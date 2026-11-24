@@ -1,7 +1,6 @@
 import { isFlowDocumentContract } from "../../services/agsdl/contract";
-import { AlertTriangle,ArrowLeft,Download,Maximize2,Pencil,Redo2,Save,Undo2,X } from "lucide-react";
-import React,{ useEffect,useMemo,useRef,useState } from "react";
-import { applyChanges } from "../../services/agsdl/document";
+import { AlertTriangle,ArrowLeft,Download,Maximize2,Redo2,Save,Undo2,X } from "lucide-react";
+import React,{ useEffect,useMemo,useState } from "react";
 import { reviewDesignChanges } from "../../services/agsdl/designReview";
 import { diagnosticOwner030,localizeDiagnostics,type LocalizedDiagnostic } from "../../services/agsdl/diagnostics";
 import { projectSystemOverview } from "../../services/agsdl/systemOverview";
@@ -57,12 +56,7 @@ export const AgsdlEditor: React.FC<{
   const canAttach = !!legacyTarget || !!onAttachContext;
   const key = agsdlSessionKey(target);
   const session = useAgsdlStore((state) => state.sessions[key]);
-  const [renameOpen, setRenameOpen] = useState(false);
   const [issuesOpen, setIssuesOpen] = useState(false);
-  const [nameDraft, setNameDraft] = useState<{ value: string; version: string }>();
-  const [nameError, setNameError] = useState("");
-  const [nameSaving, setNameSaving] = useState(false);
-  const nameInput = useRef<HTMLInputElement>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [error, setError] = useState("");
   const [discardMigrationFile, setDiscardMigrationFile] = useState<string>();
@@ -337,24 +331,14 @@ export const AgsdlEditor: React.FC<{
   const conflict = session?.draftConflict;
   const conflictTarget = "blueprintId" in target && target.number === undefined ? target : undefined;
   const savedDraft = conflict?.saved;
-  const canRename = session?.status === "draft" && (!planStatus || planStatus === "draft");
-  const closeRename = () => {
-    setRenameOpen(false);
-    setNameDraft(undefined);
-    setNameError("");
-  };
-  const cancelRename = () => { if (!nameSaving && !session?.saving) closeRename(); };
   const canvasError = error || (session?.error && agsdlErrorText(session.error, t));
-  const recoveryError = renameOpen ? nameError : error;
   const resolveConflict = async (choice: "saved" | "local") => {
     if (!conflictTarget || !savedDraft || !session) return;
     try {
       await useAgsdlStore.getState().resolveDraftConflict(conflictTarget, session.version, savedDraft.revision, choice);
-      setNameDraft(undefined);
-      setNameError("");
       setError("");
     } catch (failure) {
-      (renameOpen ? setNameError : setError)(agsdlErrorText(failure, t));
+      setError(agsdlErrorText(failure, t));
     }
   };
   // Adding by hand is offered on the draft only. A document that cannot be saved right now says why instead of hiding the action.
@@ -366,7 +350,7 @@ export const AgsdlEditor: React.FC<{
   } : undefined;
   const conflictNotice = conflict && conflictTarget && <div role="alert" className="agsdl-error">
     <p>{t("agsdl.library.revisionConflict")}</p>
-    {recoveryError && recoveryError !== t("agsdl.library.revisionConflict") && <p>{recoveryError}</p>}
+    {error && error !== t("agsdl.library.revisionConflict") && <p>{error}</p>}
     <p>{t("agsdl.library.conflictViewing", { revision: session.persistedRevision })}</p>
     {savedDraft ? <>
       <p>{t("agsdl.library.conflictSaved", { revision: savedDraft.revision })}</p>
@@ -380,7 +364,7 @@ export const AgsdlEditor: React.FC<{
       </div>
     </> : <button type="button" className="agsdl-link" disabled={session.saving} onClick={() => {
       void useAgsdlStore.getState().refreshDraftConflict(conflictTarget).catch(failure =>
-        (renameOpen ? setNameError : setError)(agsdlErrorText(failure, t)));
+        setError(agsdlErrorText(failure, t)));
     }}>{t("agsdl.library.readSavedDraft")}</button>}
   </div>;
 
@@ -401,50 +385,14 @@ export const AgsdlEditor: React.FC<{
             {expanded ? <X size={14} /> : <Maximize2 size={14} />}
           </button>}
         </div>
-        {canRename && <button type="button" className="agsdl-icon-button" aria-label={t("agsdl.canvas030.rename")} title={t("agsdl.canvas030.rename")}
-          onClick={() => setRenameOpen(true)}><Pencil size={14} /></button>}
         {diagnostics.length > 0 && <button className="agsdl-icon-button agsdl-unresolved" aria-label={t("agsdl.authoring030.diagnostics.count", { count: diagnostics.length })} title={t("agsdl.authoring030.diagnostics.count", { count: diagnostics.length })} onClick={() => setIssuesOpen(true)}><AlertTriangle size={14} /></button>}
         {canvasActions}
       </header>
-      {renameOpen && canRename && <Dialog title={t("agsdl.canvas030.rename")} onClose={cancelRename} initialFocusRef={nameInput}
-        closeOnBackdropClick panelClassName="agsdl-detail-modal !w-[min(420px,100%)]">
-        <header><strong>{t("agsdl.canvas030.rename")}</strong><button className="agsdl-icon-button" aria-label={t("agsdl.close")} disabled={nameSaving || session.saving} onClick={cancelRename}><X size={14} /></button></header>
-        <div className="agsdl-inspector-body space-y-3">
-          {session && <form className="flex flex-col gap-3" onSubmit={async event => {
-            event.preventDefault();
-            if (!nameDraft || nameSaving || session.saving || conflict) return;
-            setNameSaving(true);
-            setNameError("");
-            try {
-              const store = useAgsdlStore.getState();
-              if (edition030) {
-                const changes = [{ op: "set" as const, path: "/title", valueJson: JSON.stringify(nameDraft.value) }];
-                if (!projectTarget && !legacyTarget && session.display?.title) {
-                  store.replace(target, applyChanges(session.source, changes), undefined, nameDraft.version,
-                    { design: session.design, display: { ...session.display, title: nameDraft.value }, migration: session.migration });
-                } else await store.edit(target, changes, nameDraft.version);
-              } else store.replace(target, session.source, undefined, nameDraft.version, { design: session.design, display: { ...session.display, title: nameDraft.value }, migration: session.migration });
-              setNameDraft({ ...nameDraft, version: useAgsdlStore.getState().sessions[key].version });
-              await store.save(target);
-              closeRename();
-              setError("");
-            } catch (error) { setNameError(agsdlErrorText(error, t)); }
-            finally { setNameSaving(false); }
-          }}><label className="agsdl-edit-field !mt-0">{t("agsdl.design.name")}<input ref={nameInput} value={nameDraft?.value ?? document?.title ?? ""} disabled={nameSaving || session.saving || !!conflict} onChange={event => setNameDraft({ value: event.target.value, version: nameDraft?.version ?? session.version })} /></label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" size="sm" variant="secondary" disabled={nameSaving || session.saving} onClick={cancelRename}>{t("agsdl.cancel")}</Button>
-              <Button type="submit" size="sm" isLoading={nameSaving} disabled={!nameDraft || session.saving || !!conflict}>{t("agsdl.canvas030.saveName")}</Button>
-            </div>
-          </form>}
-          {conflictNotice}
-          {!conflict && nameError && <p role="alert" className="agsdl-unresolved">{nameError}</p>}
-        </div>
-      </Dialog>}
       {issuesOpen && <Dialog title={t("agsdl.authoring030.diagnostics.title")} onClose={() => setIssuesOpen(false)} closeOnBackdropClick panelClassName="agsdl-detail-modal">
         <header><strong>{t("agsdl.authoring030.diagnostics.title")}</strong><button className="agsdl-icon-button" aria-label={t("agsdl.close")} onClick={() => setIssuesOpen(false)}><X size={14} /></button></header>
         <Diagnostics030 issues={diagnostics} onSelect={issue => { setIssuesOpen(false); openDiagnostic(issue); }} onAttach={canAttach ? attachDiagnostic : undefined} busy={attaching} error={diagnosticError} />
       </Dialog>}
-      {!(renameOpen && canRename) && conflictNotice}
+      {conflictNotice}
       {project && project.graphRevision !== null && !project.view.projection && <p className="agsdl-canvas-notice" role="status">
         {t("agsdl.library.graphRevision", { revision: project.graphRevision })}
       </p>}
@@ -467,9 +415,9 @@ export const AgsdlEditor: React.FC<{
           }}>{t("agsdl.library.discardMigrationFile")}</button>
         </footer>
       </Dialog>}
-      {!conflict && ((!renameOpen && canvasError) || parsed.error) && (
+      {!conflict && (canvasError || parsed.error) && (
         <div role="alert" className="agsdl-error">
-          {(!renameOpen && canvasError) || (
+          {canvasError || (
             <>
               <p>{t(parsed.error?.includes("agsdl.unsupportedEdition020") ? "agsdl.unsupportedEdition020" : "agsdl.viewer.unreadable")}</p>
               <details className="agsdl-details">
@@ -478,7 +426,7 @@ export const AgsdlEditor: React.FC<{
               </details>
             </>
           )}
-          {!renameOpen && canvasError && (
+          {canvasError && (
             <button
               className="agsdl-link"
               disabled={session?.saving}

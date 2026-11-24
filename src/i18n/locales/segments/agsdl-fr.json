@@ -250,6 +250,9 @@
     }
   },
   "library": {
+    "renameConflict": "Ce système a changé. Fermez cette fenêtre et relancez le renommage depuis la liste.",
+    "renameSystem": "Renommer le système",
+    "saveName": "Enregistrer le nom",
     "reservedMcpSecret": "Ce projet déclare un nom de secret MCP réservé. Renommez-le dans le fichier des secrets requis.",
     "files": "Fichiers du projet",
     "file": "Fichier",
@@ -287,16 +290,16 @@
     "destinationParentMissing": "Le dossier « {{path}} » n’existe pas. Choisissez un dossier existant pour l’export.",
     "destinationExists": "Cette destination existe déjà. Choisissez un autre nom.",
     "projectInvalid": "AgSDL n’a pas pu ouvrir ce projet.",
-    "title": "Bibliothèque de blueprints",
+    "title": "Systèmes",
     "project": "Projet",
     "chooseProject": "Choisir un projet",
     "newProject": "Nouveau projet",
-    "newBlueprint": "Nouveau blueprint",
-    "blueprints": "Blueprints",
+    "newBlueprint": "Nouveau système",
+    "blueprints": "Systèmes",
     "archives": "Archives",
-    "noBlueprints": "Ce projet ne contient aucun blueprint.",
+    "noBlueprints": "Ce projet ne contient aucun système.",
     "loading": "Chargement de la bibliothèque…",
-    "chooseBlueprint": "Choisissez un blueprint pour ouvrir l’éditeur AgSDL.",
+    "chooseBlueprint": "Choisissez un système pour ouvrir l’éditeur AgSDL.",
     "versions": "Versions",
     "noVersions": "Aucune version enregistrée.",
     "version": "Version {{number}}",
@@ -1667,8 +1670,6 @@
     "fallback": "Replié en file"
   },
   "canvas030": {
-    "rename": "Renommer le système",
-    "saveName": "Enregistrer le nom",
     "runs": "Exécutions · {{count}}",
     "captured": "Graphe capturé",
     "capturedDifferent": "Graphe capturé différent de la conception",
@@ -1792,8 +1793,9 @@
       }
     },
     "menu": {
+      "rename": "Renommer…",
       "newProject": "Nouveau projet",
-      "newBlueprint": "Nouveau blueprint",
+      "newBlueprint": "Nouveau système",
       "importFile": "Importer un fichier .agsdl…",
       "importFolder": "Importer un dossier de projet…",
       "saveVersion": "Enregistrer une version…",
@@ -1883,19 +1885,19 @@
       }
     },
     "tree": {
-      "title": "Bibliothèque",
-      "search": "Rechercher un projet ou un blueprint…",
+      "title": "Systèmes",
+      "search": "Rechercher un projet ou un système…",
       "import": "Importer…",
       "new": "Nouveau…",
       "empty": "Aucun projet pour l’instant.",
-      "noResults": "Aucun blueprint ne correspond à cette recherche.",
+      "noResults": "Aucun système ne correspond à cette recherche.",
       "archived": "Archivés ({{count}})",
       "modified": "modifié",
       "versionShort": "v{{number}}",
       "olderVersions": "Versions plus anciennes ({{count}})",
       "hasRepair": "Une version est à réparer",
       "projectActions": "Actions du projet « {{name}} »",
-      "blueprintActions": "Actions du blueprint « {{name}} »",
+      "blueprintActions": "Actions du système « {{name}} »",
       "versionActions": "Actions de la version {{number}}"
     },
     "operate": {

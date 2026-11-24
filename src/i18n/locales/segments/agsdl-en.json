@@ -250,6 +250,9 @@
     }
   },
   "library": {
+    "renameConflict": "This system changed. Close this dialog and reopen Rename from the systems list.",
+    "renameSystem": "Rename system",
+    "saveName": "Save name",
     "reservedMcpSecret": "This project declares a reserved MCP secret name. Rename it in the secrets requirements.",
     "files": "Project files",
     "file": "File",
@@ -287,16 +290,16 @@
     "destinationParentMissing": "The folder “{{path}}” does not exist. Choose an existing folder for the export.",
     "destinationExists": "This destination already exists. Choose a new name.",
     "projectInvalid": "AgSDL could not open this project.",
-    "title": "Blueprint library",
+    "title": "Systems",
     "project": "Project",
     "chooseProject": "Choose a project",
     "newProject": "New project",
-    "newBlueprint": "New blueprint",
-    "blueprints": "Blueprints",
+    "newBlueprint": "New system",
+    "blueprints": "Systems",
     "archives": "Archives",
-    "noBlueprints": "No blueprints in this project.",
+    "noBlueprints": "No systems in this project.",
     "loading": "Loading library…",
-    "chooseBlueprint": "Choose a blueprint to open the AgSDL editor.",
+    "chooseBlueprint": "Choose a system to open the AgSDL editor.",
     "versions": "Versions",
     "noVersions": "No saved versions.",
     "version": "Version {{number}}",
@@ -1667,8 +1670,6 @@
     "fallback": "Moved to queue"
   },
   "canvas030": {
-    "rename": "Rename system",
-    "saveName": "Save name",
     "runs": "Runs · {{count}}",
     "captured": "Captured graph",
     "capturedDifferent": "Captured graph differs from design",
@@ -1792,8 +1793,9 @@
       }
     },
     "menu": {
+      "rename": "Rename…",
       "newProject": "New project",
-      "newBlueprint": "New blueprint",
+      "newBlueprint": "New system",
       "importFile": "Import a .agsdl file…",
       "importFolder": "Import a project folder…",
       "saveVersion": "Save a version…",
@@ -1883,19 +1885,19 @@
       }
     },
     "tree": {
-      "title": "Library",
-      "search": "Search a project or a blueprint…",
+      "title": "Systems",
+      "search": "Search projects and systems…",
       "import": "Import…",
       "new": "New…",
       "empty": "No project yet.",
-      "noResults": "No blueprint matches this search.",
+      "noResults": "No system matches this search.",
       "archived": "Archived ({{count}})",
       "modified": "modified",
       "versionShort": "v{{number}}",
       "olderVersions": "Older versions ({{count}})",
       "hasRepair": "A version needs repair",
       "projectActions": "Actions for project “{{name}}”",
-      "blueprintActions": "Actions for blueprint “{{name}}”",
+      "blueprintActions": "Actions for “{{name}}”",
       "versionActions": "Actions for version {{number}}"
     },
     "operate": {

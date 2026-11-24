@@ -52,9 +52,9 @@ it("offers only what makes sense for each kind of entry", () => {
   expect(projectMenu().map(action => action.id)).toEqual(["newBlueprint", "importFile", "importFolder"]);
   expect(createMenu(false).map(action => action.id)).toEqual(["newProject"]);
   expect(createMenu(true).map(action => action.id)).toEqual(["newProject", "newBlueprint"]);
-  expect(blueprintMenu({ archived: false }, false).map(action => action.id)).toEqual(["saveVersion", "exportDraft"]);
+  expect(blueprintMenu({ archived: false }, false).map(action => action.id)).toEqual(["rename", "saveVersion", "exportDraft"]);
   expect(blueprintMenu({ archived: true }, false)).toEqual([]);
-  expect(blueprintMenu({ archived: false }, true)).toEqual([]);
+  expect(blueprintMenu({ archived: false }, true).map(action => action.id)).toEqual(["rename"]);
   const normal = versionMenu({ storageState: "archive" }).map(action => action.id);
   expect(normal).toEqual(["open", "adapt", "exportArchive", "exportFolder", "delete"]);
   // A version to repair is neither exported nor launched: those entries are absent, not disabled.

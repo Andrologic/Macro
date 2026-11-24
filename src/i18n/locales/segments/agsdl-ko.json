@@ -250,6 +250,9 @@
     }
   },
   "library": {
+    "renameConflict": "시스템이 변경되었습니다. 이 창을 닫고 목록에서 이름 변경을 다시 여세요.",
+    "renameSystem": "시스템 이름 변경",
+    "saveName": "이름 저장",
     "reservedMcpSecret": "이 프로젝트는 예약된 MCP 비밀 이름을 선언합니다. 비밀 요구 사항 파일에서 이름을 변경하세요.",
     "files": "프로젝트 파일",
     "file": "파일",
@@ -287,16 +290,16 @@
     "destinationParentMissing": "“{{path}}” 폴더가 없습니다. 내보낼 위치로 기존 폴더를 선택하세요.",
     "destinationExists": "이 대상이 이미 있습니다. 다른 이름을 선택하세요.",
     "projectInvalid": "AgSDL에서 이 프로젝트를 열 수 없습니다.",
-    "title": "블루프린트 라이브러리",
+    "title": "시스템",
     "project": "프로젝트",
     "chooseProject": "프로젝트 선택",
     "newProject": "새 프로젝트",
-    "newBlueprint": "새 블루프린트",
-    "blueprints": "블루프린트",
+    "newBlueprint": "새 시스템",
+    "blueprints": "시스템",
     "archives": "보관함",
-    "noBlueprints": "이 프로젝트에는 블루프린트가 없습니다.",
+    "noBlueprints": "이 프로젝트에는 시스템이 없습니다.",
     "loading": "라이브러리 불러오는 중…",
-    "chooseBlueprint": "블루프린트를 선택해 AgSDL 편집기를 엽니다.",
+    "chooseBlueprint": "시스템을 선택해 AgSDL 편집기를 엽니다.",
     "versions": "버전",
     "noVersions": "저장된 버전이 없습니다.",
     "version": "버전 {{number}}",
@@ -1667,8 +1670,6 @@
     "fallback": "대기열로 이동"
   },
   "canvas030": {
-    "rename": "시스템 이름 변경",
-    "saveName": "이름 저장",
     "runs": "실행 · {{count}}",
     "captured": "저장된 그래프",
     "capturedDifferent": "저장된 그래프가 현재 설계와 다릅니다",
@@ -1792,8 +1793,9 @@
       }
     },
     "menu": {
+      "rename": "이름 변경…",
       "newProject": "새 프로젝트",
-      "newBlueprint": "새 블루프린트",
+      "newBlueprint": "새 시스템",
       "importFile": ".agsdl 파일 가져오기…",
       "importFolder": "프로젝트 폴더 가져오기…",
       "saveVersion": "버전 저장…",
@@ -1883,19 +1885,19 @@
       }
     },
     "tree": {
-      "title": "라이브러리",
-      "search": "프로젝트 또는 블루프린트 검색…",
+      "title": "시스템",
+      "search": "프로젝트 또는 시스템 검색…",
       "import": "가져오기…",
       "new": "새로 만들기…",
       "empty": "아직 프로젝트가 없습니다.",
-      "noResults": "검색과 일치하는 블루프린트가 없습니다.",
+      "noResults": "검색과 일치하는 시스템이 없습니다.",
       "archived": "보관됨 ({{count}})",
       "modified": "수정됨",
       "versionShort": "v{{number}}",
       "olderVersions": "이전 버전 ({{count}})",
       "hasRepair": "복구가 필요한 버전이 있습니다",
       "projectActions": "프로젝트 “{{name}}” 작업",
-      "blueprintActions": "블루프린트 “{{name}}” 작업",
+      "blueprintActions": "“{{name}}” 작업",
       "versionActions": "버전 {{number}} 작업"
     },
     "operate": {

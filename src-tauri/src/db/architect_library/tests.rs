@@ -112,6 +112,50 @@ async fn atomic_import_recovers_after_failed_freeze_and_concurrent_retry() {
 }
 
 #[tokio::test]
+async fn renaming_only_changes_the_library_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = create_pool(&dir.path().join("macro.db")).await.unwrap();
+    let project = create_project(&pool, "Project".into()).await.unwrap();
+    let draft = create_blueprint(&pool, project.id.clone(), "Original".into(), document())
+        .await
+        .unwrap();
+    let id = draft.summary.id.clone();
+    let version = save_version(&pool, id.clone(), draft.summary.revision, None, None)
+        .await
+        .unwrap();
+    let renamed = rename_blueprint(&pool, id.clone(), "Original".into(), " New name ".into())
+        .await
+        .unwrap();
+    assert_eq!(renamed.name, "New name");
+    assert_eq!(renamed.revision, draft.summary.revision);
+    assert_eq!(
+        list_blueprints(&pool, project.id).await.unwrap()[0].name,
+        "New name"
+    );
+    let saved_draft = get_draft(&pool, id.clone()).await.unwrap();
+    assert_eq!(saved_draft.document.source, draft.document.source);
+    let saved_version = get_version(&pool, version.summary.key).await.unwrap();
+    assert_eq!(saved_version.document.source, draft.document.source);
+    assert!(
+        rename_blueprint(&pool, id.clone(), "Original".into(), "Late write".into())
+            .await
+            .is_err()
+    );
+    sqlx::query(
+        "UPDATE architect_blueprints SET history=json_object('status', 'archived') WHERE id=?",
+    )
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        rename_blueprint(&pool, id, "New name".into(), "Archived write".into())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn conflicting_edits_versions_and_pinned_uses() {
     let dir = tempfile::tempdir().unwrap();
     let pool = create_pool(&dir.path().join("macro.db")).await.unwrap();

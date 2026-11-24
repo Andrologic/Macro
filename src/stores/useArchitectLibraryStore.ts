@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createEmptyBlueprintDocument } from "../services/agsdl/design";
+import { AgsdlUserError } from "../services/agsdl/userErrors";
 import {
   architectLibrary, type ArchitectProject, type BlueprintDraft, type BlueprintSummary,
   type BlueprintVersion, type BlueprintVersionSummary, type VersionKey,
@@ -34,6 +35,7 @@ interface ArchitectLibraryState {
   selectVersion: (number: number | null) => Promise<void>;
   createProject: (name: string) => Promise<void>;
   createBlueprint: (projectId: string, name: string) => Promise<void>;
+  renameBlueprint: (blueprint: BlueprintSummary, name: string) => Promise<void>;
   adaptRecoveryDraft: (blueprintId: string, expectedRevision: number, projectId: string, name: string) => Promise<void>;
   adaptVersion: (key: VersionKey, projectId: string, name: string) => Promise<void>;
   commitImport: (handle: string, projectId: string, name: string) => Promise<void>;
@@ -151,6 +153,19 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
       publishProject(projectId, request, { status: "loading" });
       try { publishProject(projectId, request, { status: "ready", value: await architectLibrary.listBlueprints(projectId) }); }
       catch { publishProject(projectId, request, { status: "error" }); }
+    },
+    async renameBlueprint(blueprint, name) {
+      if (name === blueprint.name) return;
+      try {
+        const renamed = await architectLibrary.renameBlueprint(blueprint.id, blueprint.name, name);
+        set(state => state.draft?.id === renamed.id ? { draft: { ...state.draft, name: renamed.name } } : state);
+        await get().refreshProjectBlueprints(renamed.projectId);
+      } catch (error) {
+        const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error);
+        if (!message.endsWith("stale_name")) throw error;
+        await get().refreshProjectBlueprints(blueprint.projectId);
+        throw new AgsdlUserError("agsdl.library.renameConflict", message);
+      }
     },
     async refreshAllBlueprints() {
       const { projects } = get();

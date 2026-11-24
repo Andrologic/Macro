@@ -250,6 +250,9 @@
     }
   },
   "library": {
+    "renameConflict": "El sistema ha cambiado. Cierra esta ventana y vuelve a renombrarlo desde la lista.",
+    "renameSystem": "Renombrar sistema",
+    "saveName": "Guardar nombre",
     "reservedMcpSecret": "Este proyecto declara un nombre de secreto MCP reservado. Cámbialo en el archivo de secretos requeridos.",
     "files": "Archivos del proyecto",
     "file": "Archivo",
@@ -287,16 +290,16 @@
     "destinationParentMissing": "La carpeta «{{path}}» no existe. Elige una carpeta existente para la exportación.",
     "destinationExists": "Este destino ya existe. Elige otro nombre.",
     "projectInvalid": "AgSDL no pudo abrir este proyecto.",
-    "title": "Biblioteca de blueprints",
+    "title": "Sistemas",
     "project": "Proyecto",
     "chooseProject": "Seleccionar un proyecto",
     "newProject": "Nuevo proyecto",
-    "newBlueprint": "Nuevo blueprint",
-    "blueprints": "Blueprints",
+    "newBlueprint": "Nuevo sistema",
+    "blueprints": "Sistemas",
     "archives": "Archivos",
-    "noBlueprints": "Este proyecto no contiene blueprints.",
+    "noBlueprints": "Este proyecto no contiene sistemas.",
     "loading": "Cargando la biblioteca…",
-    "chooseBlueprint": "Selecciona un blueprint para abrir el editor de AgSDL.",
+    "chooseBlueprint": "Selecciona un sistema para abrir el editor de AgSDL.",
     "versions": "Versiones",
     "noVersions": "No hay versiones guardadas.",
     "version": "Versión {{number}}",
@@ -1667,8 +1670,6 @@
     "fallback": "Pasado a la cola"
   },
   "canvas030": {
-    "rename": "Renombrar sistema",
-    "saveName": "Guardar nombre",
     "runs": "Ejecuciones · {{count}}",
     "captured": "Grafo guardado",
     "capturedDifferent": "El grafo guardado difiere del diseño",
@@ -1792,8 +1793,9 @@
       }
     },
     "menu": {
+      "rename": "Renombrar…",
       "newProject": "Nuevo proyecto",
-      "newBlueprint": "Nuevo blueprint",
+      "newBlueprint": "Nuevo sistema",
       "importFile": "Importar un archivo .agsdl…",
       "importFolder": "Importar una carpeta de proyecto…",
       "saveVersion": "Guardar una versión…",
@@ -1883,19 +1885,19 @@
       }
     },
     "tree": {
-      "title": "Biblioteca",
-      "search": "Buscar un proyecto o un blueprint…",
+      "title": "Sistemas",
+      "search": "Buscar proyectos y sistemas…",
       "import": "Importar…",
       "new": "Nuevo…",
       "empty": "Todavía no hay ningún proyecto.",
-      "noResults": "Ningún blueprint coincide con esta búsqueda.",
+      "noResults": "Ningún sistema coincide con esta búsqueda.",
       "archived": "Archivados ({{count}})",
       "modified": "modificado",
       "versionShort": "v{{number}}",
       "olderVersions": "Versiones anteriores ({{count}})",
       "hasRepair": "Una versión necesita reparación",
       "projectActions": "Acciones del proyecto «{{name}}»",
-      "blueprintActions": "Acciones del blueprint «{{name}}»",
+      "blueprintActions": "Acciones de «{{name}}»",
       "versionActions": "Acciones de la versión {{number}}"
     },
     "operate": {
