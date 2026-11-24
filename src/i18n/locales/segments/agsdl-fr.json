@@ -1666,7 +1666,10 @@
     "fallback": "Replié en file"
   },
   "canvas030": {
-    "document": "Document et définitions",
+    "document": "Réglages du système",
+    "displayedView": "Vue affichée",
+    "systemComponents": "Composants du système",
+    "saveName": "Enregistrer le nom",
     "runs": "Exécutions · {{count}}",
     "captured": "Graphe capturé",
     "capturedDifferent": "Graphe capturé différent de la conception",

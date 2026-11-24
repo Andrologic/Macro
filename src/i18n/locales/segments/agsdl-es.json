@@ -1666,7 +1666,10 @@
     "fallback": "Pasado a la cola"
   },
   "canvas030": {
-    "document": "Documento y definiciones",
+    "document": "Ajustes del sistema",
+    "displayedView": "Vista del sistema",
+    "systemComponents": "Componentes del sistema",
+    "saveName": "Guardar nombre",
     "runs": "Ejecuciones · {{count}}",
     "captured": "Grafo guardado",
     "capturedDifferent": "El grafo guardado difiere del diseño",

@@ -1,5 +1,5 @@
 import { isFlowDocumentContract } from "../../services/agsdl/contract";
-import { AlertTriangle,Download,Maximize2,Redo2,Save,Settings2,Undo2,X } from "lucide-react";
+import { AlertTriangle,ChevronDown,Download,Maximize2,Redo2,Save,Settings2,Undo2,X } from "lucide-react";
 import React,{ useEffect,useMemo,useState } from "react";
 import { applyChanges } from "../../services/agsdl/document";
 import { reviewDesignChanges } from "../../services/agsdl/designReview";
@@ -17,6 +17,7 @@ agsdlSessionKey,
 useAgsdlStore,
 type AgsdlDocumentTarget,
 } from "../../stores/useAgsdlStore";
+import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { AgentDetails } from "./AgentDetails";
 import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
@@ -391,35 +392,36 @@ export const AgsdlEditor: React.FC<{
         {canvasActions}
       </header>
       {settingsOpen && <Dialog title={t("agsdl.canvas030.document")} onClose={() => setSettingsOpen(false)} closeOnBackdropClick panelClassName="agsdl-detail-modal">
-        <header><strong>{document?.title || t("agsdl.editor")}</strong><button className="agsdl-icon-button" aria-label={t("agsdl.close")} onClick={() => setSettingsOpen(false)}><X size={14} /></button></header>
+        <header><strong>{t("agsdl.canvas030.document")}</strong><button className="agsdl-icon-button" aria-label={t("agsdl.close")} onClick={() => setSettingsOpen(false)}><X size={14} /></button></header>
         <div className="agsdl-inspector-body space-y-3">
-        {edition030 && <button onClick={() => {
-          if (graph) setDefinitions030(true);
-          else { setDefinitions030(false); setGraphChosen030(true); }
-          setSelection(undefined);
-        }}>{t("agsdl.edition030.definitions")}</button>}
-        {document && (document.graphs.length > 1 || (edition030 && document.graphs.length > 0)) && (
-          <select
-            aria-label={t("agsdl.graph")}
-            value={edition030 && !graph ? -1 : visibleGraphIndex}
-            onChange={(event) => {
-              const nextIndex = Number(event.target.value);
-              setGraphChosen030(true);
-              setDefinitions030(nextIndex === -1);
-              if (nextIndex >= 0) setGraphIndex(nextIndex);
-              setSelection(undefined);
-            }}
-          >
-            {edition030 && <option value={-1}>{t("agsdl.edition030.definitions")}</option>}
-            {document.graphs.map((graph, index) => (
-              <option key={graph.path} value={index}>
-                {graph.title || `${t("agsdl.graph")} ${index + 1}`}
-              </option>
-            ))}
-          </select>
+        {view === "flow" && document && (document.graphs.length > 1 || (edition030 && document.graphs.length > 0)) && (
+          <label className="agsdl-edit-field !mt-0">
+            {t("agsdl.canvas030.displayedView")}
+            <span className="relative block">
+              <select
+                className="appearance-none !pe-8"
+                value={edition030 && !graph ? -1 : visibleGraphIndex}
+                onChange={(event) => {
+                  const nextIndex = Number(event.target.value);
+                  setGraphChosen030(true);
+                  setDefinitions030(nextIndex === -1);
+                  if (nextIndex >= 0) setGraphIndex(nextIndex);
+                  setSelection(undefined);
+                }}
+              >
+                {edition030 && <option value={-1}>{t("agsdl.canvas030.systemComponents")}</option>}
+                {document.graphs.map((graph, index) => (
+                  <option key={graph.path} value={index}>
+                    {graph.title || `${t("agsdl.graph")} ${index + 1}`}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2" />
+            </span>
+          </label>
         )}
 
-          {session && (!project || session.status === "draft") && <form onSubmit={async event => {
+          {session && (!project || session.status === "draft") && <form className="flex flex-col gap-3" onSubmit={async event => {
             event.preventDefault();
             if (!nameDraft || session.saving || conflict) return;
             setNameError("");
@@ -439,8 +441,9 @@ export const AgsdlEditor: React.FC<{
               }).catch(error => setNameError(agsdlErrorText(error, t)));
             } catch (error) { setNameError(agsdlErrorText(error, t)); }
           }}><label className="agsdl-edit-field">{t("agsdl.design.name")}<input value={nameDraft?.value ?? document?.title ?? ""} disabled={session.status !== "draft" || session.saving || !!conflict || (!!planStatus && planStatus !== "draft")} onChange={event => setNameDraft({ value: event.target.value, version: nameDraft?.version ?? session.version })} /></label>
-            <button type="submit" className="agsdl-link" disabled={!nameDraft || session.saving || !!conflict}>{t("agsdl.save")}</button>
+            <Button type="submit" size="sm" className="self-end" disabled={!nameDraft || session.saving || !!conflict}>{t("agsdl.canvas030.saveName")}</Button>
           </form>}
+          {project && session?.status !== "draft" && document?.title && <p>{document.title}</p>}
           {conflictNotice}
           {!conflict && nameError && <p role="alert" className="agsdl-unresolved">{nameError}</p>}
         </div>

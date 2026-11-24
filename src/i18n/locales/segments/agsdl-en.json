@@ -1666,7 +1666,10 @@
     "fallback": "Moved to queue"
   },
   "canvas030": {
-    "document": "Document and definitions",
+    "document": "System settings",
+    "displayedView": "Canvas view",
+    "systemComponents": "System components",
+    "saveName": "Save name",
     "runs": "Runs · {{count}}",
     "captured": "Captured graph",
     "capturedDifferent": "Captured graph differs from design",

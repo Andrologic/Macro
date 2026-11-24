@@ -1666,7 +1666,10 @@
     "fallback": "대기열로 이동"
   },
   "canvas030": {
-    "document": "문서 및 정의",
+    "document": "시스템 설정",
+    "displayedView": "표시할 화면",
+    "systemComponents": "시스템 구성 요소",
+    "saveName": "이름 저장",
     "runs": "실행 · {{count}}",
     "captured": "저장된 그래프",
     "capturedDifferent": "저장된 그래프가 현재 설계와 다릅니다",

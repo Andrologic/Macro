@@ -154,7 +154,7 @@ const submit = () => click('[role="dialog"] button[type="submit"], [role="dialog
 const panel = () => host.querySelector("aside")!;
 const openProject = (name: string) => click(`nav section[aria-label="${name}"] button[title="${name}"]`);
 const openSave = () => buttonByText("aside header button", "Save version");
-const editDocument = () => click('aside button[aria-label="Document and definitions"]');
+const editDocument = () => click('aside button[aria-label="System settings"]');
 const newNamed = async (action: string, name: string) => {
   await click('nav button[aria-label="New…"]');
   await buttonByText('[role="menu"] button', action);

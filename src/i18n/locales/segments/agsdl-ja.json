@@ -1666,7 +1666,10 @@
     "fallback": "待機列へ移動"
   },
   "canvas030": {
-    "document": "ドキュメントと定義",
+    "document": "システム設定",
+    "displayedView": "表示するビュー",
+    "systemComponents": "システム構成要素",
+    "saveName": "名前を保存",
     "runs": "実行 · {{count}}",
     "captured": "保存されたグラフ",
     "capturedDifferent": "保存されたグラフは現在の設計と異なります",

@@ -1666,7 +1666,10 @@
     "fallback": "In Warteschlange verschoben"
   },
   "canvas030": {
-    "document": "Dokument und Definitionen",
+    "document": "Systemeinstellungen",
+    "displayedView": "Angezeigte Ansicht",
+    "systemComponents": "Systemkomponenten",
+    "saveName": "Namen speichern",
     "runs": "Ausführungen · {{count}}",
     "captured": "Gespeicherter Graph",
     "capturedDifferent": "Gespeicherter Graph weicht vom Entwurf ab",

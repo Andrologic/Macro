@@ -300,7 +300,7 @@ it("holds the launch settings in their own tab, saved at once, and keeps them ou
   await flush();
   expect(settings.workingFolderMode).toBe("atLaunch");
   expect(panel().textContent).toContain("The person who launches chooses the folder.");
-  await click(panel().querySelector('button[aria-label="Document and definitions"]'));
+  await click(panel().querySelector('button[aria-label="System settings"]'));
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).not.toContain("Working folder");
   expect(dialog.textContent).not.toContain("Require a start message");
