@@ -941,7 +941,8 @@
     "openTask": "Open task",
     "canvasMenu": "Graph actions",
     "unfold": "Expand the composition",
-    "fold": "Collapse the composition"
+    "fold": "Collapse the composition",
+    "backToOverview": "Back to overview"
   },
   "link": {
     "true": "If yes",
@@ -1667,8 +1668,6 @@
   },
   "canvas030": {
     "rename": "Rename system",
-    "displayedView": "Canvas view",
-    "systemComponents": "System components",
     "saveName": "Save name",
     "runs": "Runs · {{count}}",
     "captured": "Captured graph",

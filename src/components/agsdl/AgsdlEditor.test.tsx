@@ -62,21 +62,24 @@ describe("AgSDL viewer", () => {
     }
   });
 
-  it("returns from definitions to the previously selected graph", async () => {
+  it("unfolds and folds a composition directly in the main flow", async () => {
     const source = JSON.stringify({ contract: "agsdl-0.3.0", id: "x", agents: { a: { harness: "codex", permissions: "read-only" } },
-      flow: { entry: "one", steps: { one: { type: "agent", agent: "a", title: "Flow step" } } },
+      flow: { entry: "one", steps: { one: { type: "agent", agent: "a", title: "Flow step", next: "use" }, use: { type: "compose", composition: "fragment", title: "Open fragment" } } },
       compositions: { fragment: { title: "Fragment", entry: "two", steps: { two: { type: "agent", agent: "a", title: "Template step" } }, outputs: [] } } });
     await mount(source);
-    const graphSelect = container!.querySelector<HTMLSelectElement>('.agsdl-viewer-header select[aria-label="Canvas view"]')!;
-    expect(graphSelect.options[0]?.textContent).toBe('System components');
-    act(() => { graphSelect.value = '1'; graphSelect.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container!.textContent).toContain('Template step');
-    act(() => { graphSelect.value = '-1'; graphSelect.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container!.querySelector('.agsdl-graph-caption')).toBeNull();
-    act(() => { graphSelect.value = '1'; graphSelect.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container!.textContent).toContain('Template step');
-    expect(container!.querySelector('.agsdl-graph-caption')).toBeNull();
+    const node = (title: string) => [...container!.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node')].find(button => button.textContent?.includes(title));
+    expect(container!.querySelector('.agsdl-viewer-header select')).toBeNull();
+    expect(node('Template step')).toBeUndefined();
+    act(() => node('Open fragment')!.click());
+    expect(node('Flow step')).toBeDefined();
+    expect(node('Template step')).toBeDefined();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await inspectNode(node('Template step')!);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Template step');
+    act(() => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click());
+    act(() => container!.querySelector<HTMLButtonElement>('.agsdl-composition-heading')!.click());
+    expect(node('Open fragment')).toBeDefined();
+    expect(node('Template step')).toBeUndefined();
   });
 
   it("opens a composition from definitions when no main flow exists", async () => {
@@ -84,11 +87,12 @@ describe("AgSDL viewer", () => {
       compositions: { fragment: { title: "Fragment", entry: "only", steps: { only: { type: "call", command: "echo", title: "Template step" } }, outputs: [] } } });
     await mount(source);
     expect(container!.querySelector('.agsdl-graph-caption')).toBeNull();
-    const graphSelect = container!.querySelector<HTMLSelectElement>('.agsdl-viewer-header select')!;
-    expect(graphSelect.value).toBe('-1');
-    act(() => { graphSelect.value = '0'; graphSelect.dispatchEvent(new Event('change', { bubbles: true })); });
+    const block = [...container!.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node')].find(button => button.textContent?.includes('Fragment'))!;
+    act(() => block.click());
     expect(container!.textContent).toContain('Template step');
-    expect(container!.querySelector('.agsdl-graph-caption')).toBeNull();
+    act(() => [...container!.querySelectorAll('button')].find(button => button.textContent === 'Back to overview')!.click());
+    expect(container!.textContent).not.toContain('Template step');
+    expect(container!.querySelector('.agsdl-graph-node')).not.toBeNull();
   });
 
   it("opens details and attaches the exact block from its context menu", async () => {
@@ -224,18 +228,18 @@ describe("AgSDL viewer", () => {
     expect(container!.querySelector("input, textarea")).toBeNull();
   });
 
-  it("resets details on graph navigation and clamps the selector after agent changes", async () => {
+  it("opens legacy graphs from the overview and returns when the selected graph is removed", async () => {
     const document = JSON.parse(createLegacyExample("feature"));
     document.graphs.push(...["second", "third"].map(id => ({ ...structuredClone(document.graphs[0]), id })));
     await mount(JSON.stringify(document));
-    const selector = container!.querySelector("select")!;
-    await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
-    expect(globalThis.document.body.querySelector(".agsdl-inspector")).not.toBeNull();
-    act(() => { selector.value = "2"; selector.dispatchEvent(new Event("change", { bubbles: true })); });
-    expect(globalThis.document.body.querySelector(".agsdl-inspector")).toBeNull();
+    const overviewButtons = () => [...container!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Graph"] button')];
+    expect(overviewButtons()).toHaveLength(3);
+    act(() => overviewButtons()[2]!.click());
+    expect(container!.querySelector('.agsdl-graph-node')).not.toBeNull();
     document.graphs.pop();
     act(() => useAgsdlStore.getState().replace(target, JSON.stringify(document)));
-    expect(selector.value).toBe("1");
+    expect(container!.querySelector('.agsdl-graph-node')).toBeNull();
+    expect(overviewButtons()).toHaveLength(2);
   });
 
   it("retries saving the agent draft without reloading it", async () => {

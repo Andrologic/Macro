@@ -941,7 +941,8 @@
     "openTask": "Aufgabe öffnen",
     "canvasMenu": "Graphaktionen",
     "unfold": "Komposition aufklappen",
-    "fold": "Komposition zuklappen"
+    "fold": "Komposition zuklappen",
+    "backToOverview": "Zur Übersicht"
   },
   "link": {
     "true": "Wenn ja",
@@ -1667,8 +1668,6 @@
   },
   "canvas030": {
     "rename": "System umbenennen",
-    "displayedView": "Angezeigte Ansicht",
-    "systemComponents": "Systemkomponenten",
     "saveName": "Namen speichern",
     "runs": "Ausführungen · {{count}}",
     "captured": "Gespeicherter Graph",

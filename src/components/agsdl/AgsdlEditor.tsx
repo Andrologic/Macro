@@ -1,5 +1,5 @@
 import { isFlowDocumentContract } from "../../services/agsdl/contract";
-import { AlertTriangle,ChevronDown,Download,Maximize2,Pencil,Redo2,Save,Undo2,X } from "lucide-react";
+import { AlertTriangle,ArrowLeft,Download,Maximize2,Pencil,Redo2,Save,Undo2,X } from "lucide-react";
 import React,{ useEffect,useMemo,useRef,useState } from "react";
 import { applyChanges } from "../../services/agsdl/document";
 import { reviewDesignChanges } from "../../services/agsdl/designReview";
@@ -71,9 +71,7 @@ export const AgsdlEditor: React.FC<{
   const [dismissedVersion, setDismissedVersion] = useState("");
   const [attaching, setAttaching] = useState(false);
   const [diagnosticError, setDiagnosticError] = useState("");
-  const [graphIndex, setGraphIndex] = useState(0);
-  const [definitions030, setDefinitions030] = useState(false);
-  const [graphChosen030, setGraphChosen030] = useState(false);
+  const [focusedGraph, setFocusedGraph] = useState<string>();
   const [selection, setSelection] = useState<{ key: string; path: string; card?: ViewerCard; trail?: Array<{ key: string; path: string; card?: ViewerCard }> }>();
   useEffect(() => {
     let active = true;
@@ -136,9 +134,16 @@ export const AgsdlEditor: React.FC<{
   const inventory = useMemo(() => listView && source ? projectInventory(source) : null, [listView, source]);
   const blueprintTarget = "blueprintId" in target ? target : undefined;
   const hiddenAgents = useMemo(() => project ? projectSettings(project).hiddenAgentIds : [], [project]);
-  const visibleGraphIndex = Math.max(0, Math.min(graphIndex, Math.max(0, (document?.graphs.length ?? 0) - 1)));
   const edition030 = isFlowDocumentContract(document?.contract);
-  const graph = edition030 && (definitions030 || (!Object.hasOwn(document.systemDetails, "flow") && !graphChosen030)) ? undefined : document?.graphs[visibleGraphIndex];
+  const legacyGraphOverview = !edition030 && (document?.graphs.length ?? 0) > 1;
+  const defaultGraph = edition030 ? document?.graphs.find(item => item.path === "/flow")
+    : legacyGraphOverview ? undefined : document?.graphs[0];
+  const graph = document?.graphs.find(item => item.path === focusedGraph) ?? defaultGraph;
+  const openGraph = (path?: string) => {
+    setFocusedGraph(path);
+    setSelection(undefined);
+  };
+  const graphForStep = (path: string) => document?.graphs.find(item => item.cards.some(card => card.path === path));
   const selected = selection?.key === key ? selection.path : "";
   const system = useMemo(() => projectSystemOverview(graph, document?.legacyCards.length
     ? document.legacyCards : document?.declarations.filter(item => edition030 || ["Agent", "System"].includes(item.kind)) ?? []), [graph, document, edition030]);
@@ -147,8 +152,7 @@ export const AgsdlEditor: React.FC<{
   const openDiagnostic = (issue: LocalizedDiagnostic) => {
     if (!source) return;
     const card = diagnosticOwner030(source, issue, allCards);
-    const index = document?.graphs.findIndex(graph => graph.cards.some(item => item.path === card.path)) ?? -1;
-    if (index >= 0) { setGraphIndex(index); setDefinitions030(false); setGraphChosen030(true); }
+    setFocusedGraph(graphForStep(card.path)?.path);
     setSelection({ key, path: card.path, card });
     setDiagnosticError("");
   };
@@ -166,7 +170,7 @@ export const AgsdlEditor: React.FC<{
   const cards = useMemo(() => system.cards.map(card => ({ ...card, issueCount: diagnostics.filter(issue => issue.targets.includes(card.path)).length,
     ...(typeof card.details.agentName === "string" && hiddenAgents.includes(card.details.agentName) ? { hiddenInOperate: true } : {}) })), [system.cards, diagnostics, hiddenAgents]);
   const selectedEdge = system.edges.find(edge => edge.id === selected);
-  const currentCard = cards.find(item => item.path === selected) ?? graph?.cards.find(item => item.path === selected) ?? document?.declarations.find(item => item.path === selected);
+  const currentCard = cards.find(item => item.path === selected) ?? allCards.find(item => item.path === selected);
   // Keep an open form alive if an agent removes its component. Its captured
   // version will reject saving; the user's text remains available to copy.
   const snapshotCard = selection?.key === key ? selection.card : undefined;
@@ -175,7 +179,7 @@ export const AgsdlEditor: React.FC<{
   const selectedCard = snapshotCard && (!currentCard || currentCard.id !== snapshotCard.id) ? snapshotCard : currentCard;
   const select = (path: string) => {
     setDiagnosticError("");
-    const card = cards.find(item => item.path === path) ?? graph?.cards.find(item => item.path === path) ?? document?.declarations.find(item => item.path === path) ?? routeCardFor(system.edges.find(edge => edge.id === path));
+    const card = cards.find(item => item.path === path) ?? allCards.find(item => item.path === path) ?? routeCardFor(system.edges.find(edge => edge.id === path));
     setSelection(current => !path ? undefined : {
       key, path, card,
       trail: current?.key === key && current.path && current.path !== path
@@ -186,8 +190,7 @@ export const AgsdlEditor: React.FC<{
   const previousSelection = selection?.key === key ? selection.trail?.at(-1) : undefined;
   const goBack = () => {
     if (!previousSelection) return;
-    const index = document?.graphs.findIndex(graph => graph.cards.some(card => card.path === previousSelection.path)) ?? -1;
-    if (index >= 0) { setGraphIndex(index); setDefinitions030(false); setGraphChosen030(true); }
+    setFocusedGraph(graphForStep(previousSelection.path)?.path);
     setSelection({ ...previousSelection, trail: selection?.trail?.slice(0, -1) });
     setDiagnosticError("");
   };
@@ -384,30 +387,8 @@ export const AgsdlEditor: React.FC<{
   return (
     <div className="agsdl-viewer" data-agsdl-plan={legacyTarget?.planId} data-agsdl-blueprint={"blueprintId" in target ? target.blueprintId : undefined} aria-label={t("agsdl.editor")} onKeyDown={event => { if (event.key === "Escape" && !selectedCard && !selectedEdge) { setSelection(undefined); } }}>
       <header className="agsdl-viewer-header">
-        {view === "flow" && document && (document.graphs.length > 1 || (edition030 && document.graphs.length > 0)) && (
-          <div className="relative min-w-0 max-w-40">
-            <select
-              className="appearance-none !pe-6"
-              aria-label={t("agsdl.canvas030.displayedView")}
-              value={edition030 && !graph ? -1 : visibleGraphIndex}
-              onChange={(event) => {
-                const nextIndex = Number(event.target.value);
-                setGraphChosen030(true);
-                setDefinitions030(nextIndex === -1);
-                if (nextIndex >= 0) setGraphIndex(nextIndex);
-                setSelection(undefined);
-              }}
-            >
-              {edition030 && <option value={-1}>{t("agsdl.canvas030.systemComponents")}</option>}
-              {document.graphs.map((graph, index) => (
-                <option key={graph.path} value={index}>
-                  {graph.title || `${t("agsdl.graph")} ${index + 1}`}
-                </option>
-              ))}
-            </select>
-            <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute end-1.5 top-1/2 -translate-y-1/2" />
-          </div>
-        )}
+        {view === "flow" && graph && graph !== defaultGraph && <Button type="button" size="sm" variant="ghost"
+          leftIcon={<ArrowLeft size={14} />} onClick={() => openGraph()}>{t("agsdl.graphInteraction.backToOverview")}</Button>}
         <div className="agsdl-header-actions">
           {(source || project) && (!project || session?.status === "draft") && <>
             <button className="agsdl-icon-button" aria-label={t("agsdl.authoring030.undo")} title={t("agsdl.authoring030.undo")} disabled={session?.status !== "draft" || !!session?.saving || !(project?.past.length ?? session?.history.length) || (!!planStatus && planStatus !== "draft")} onClick={() => void changeHistory()}><Undo2 size={14} /></button>
@@ -521,12 +502,16 @@ export const AgsdlEditor: React.FC<{
           {view === "launch" && blueprintTarget ? <ArchitectLaunchSettings target={blueprintTarget} />
           : listView ? <ArchitectComponentList kind={listView} cards={document.declarations} inventory={inventory}
             hiddenAgents={hiddenAgents} adding={adding} onSelect={select} />
-          : cards.length > 0 ? <WorkflowGraph
+          : legacyGraphOverview && !graph ? <div role="group" aria-label={t("agsdl.graph")} className="flex flex-col items-start gap-2 overflow-auto p-3 pt-12">
+            {document.graphs.map((item, index) => <Button key={item.path} type="button" size="sm" variant="secondary"
+              onClick={() => openGraph(item.path)}>{item.title || `${t("agsdl.graph")} ${index + 1}`}</Button>)}
+          </div> : cards.length > 0 ? <WorkflowGraph
             key={`${key}:${graph?.path ?? "declarations"}`}
             cards={cards} edges={system.edges} entry={system.entry} compositions={document.graphs} declarations={document.declarations} selected={selected}
+            onOpenComposition={!graph ? openGraph : undefined}
             select={select} title={nodeTitle} source={source}
             onAttach={canAttach && !attaching ? path => {
-              const card = cards.find(item => item.path === path);
+              const card = allCards.find(item => item.path === path);
               if (!card) return;
               setAttaching(true);
               void attachContext({ path: card.edition030?.ownerPath ?? path, title: nodeTitle(card) }).catch((error: unknown) => {
@@ -560,8 +545,7 @@ export const AgsdlEditor: React.FC<{
       {saveOpen && session && legacyTarget && <SaveSystemDialog target={legacyTarget} title={document?.title || ""} onClose={() => setSaveOpen(false)} />}
       {library && session && legacyTarget && <DesignLibraryDialog key={`${key}:${library}`} target={legacyTarget} mode={library} onClose={() => setLibrary(undefined)} />}
       {changesOpen && review && <DesignChangesDialog review={review} onClose={() => setChangesOpen(false)} onSelect={path => {
-        const index = document?.graphs.findIndex(graph => graph.cards.some(card => card.path === path)) ?? -1;
-        if (index >= 0) setGraphIndex(index);
+        setFocusedGraph(graphForStep(path)?.path);
         select(path);
       }} onUndo={() => void changeHistory()} canUndo={session?.status === "draft" && !session.saving && (!planStatus || planStatus === "draft")} />}
       {showChanges && <div className="agsdl-change-notice"><button onClick={() => setChangesOpen(true)}>{t("agsdl.design.changes")}</button><button className="agsdl-icon-button" onClick={() => setDismissedVersion(session!.version)} aria-label={t("agsdl.design.dismissChanges")}><X size={12} /></button></div>}

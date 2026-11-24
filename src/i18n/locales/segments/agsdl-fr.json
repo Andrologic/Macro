@@ -941,7 +941,8 @@
     "openTask": "Ouvrir la tâche",
     "canvasMenu": "Actions du graphe",
     "unfold": "Déplier la composition",
-    "fold": "Replier la composition"
+    "fold": "Replier la composition",
+    "backToOverview": "Retour à la vue d’ensemble"
   },
   "link": {
     "true": "Si oui",
@@ -1667,8 +1668,6 @@
   },
   "canvas030": {
     "rename": "Renommer le système",
-    "displayedView": "Vue affichée",
-    "systemComponents": "Composants du système",
     "saveName": "Enregistrer le nom",
     "runs": "Exécutions · {{count}}",
     "captured": "Graphe capturé",
