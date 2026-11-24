@@ -1,5 +1,5 @@
 import { isFlowDocumentContract } from "../../services/agsdl/contract";
-import { AlertTriangle,ArrowLeft,Download,Maximize2,Redo2,Save,Undo2,X } from "lucide-react";
+import { AlertTriangle,ArrowLeft,Maximize2,X } from "lucide-react";
 import React,{ useEffect,useMemo,useState } from "react";
 import { reviewDesignChanges } from "../../services/agsdl/designReview";
 import { diagnosticOwner030,localizeDiagnostics,type LocalizedDiagnostic } from "../../services/agsdl/diagnostics";
@@ -24,7 +24,6 @@ import { DesignChangesDialog } from "./DesignChangesDialog";
 import { DesignLibraryDialog,DesignStart } from "./DesignLibraryDialog";
 import { Diagnostics030 } from "./Diagnostics030";
 import { DisclosureSummary } from "./DisclosureSummary";
-import { SaveSystemDialog } from "./SaveSystemDialog";
 import { WorkflowEdgeSummary } from "./WorkflowEdge";
 import { WorkflowGraph } from "./WorkflowGraph";
 import "./agsdl.css";
@@ -50,14 +49,11 @@ export const AgsdlEditor: React.FC<{
   view?: AgsdlEditorView;
 }> = ({ target, planStatus, expanded, onExpand, canvasActions, onAttachContext, view = "flow" }) => {
   const { t } = useAgsdlTranslation();
-  const demoJourney = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1';
-  const persistenceTitle = t(demoJourney ? 'agsdl.persistence.export' : 'agsdl.persistence.title');
   const legacyTarget = "planId" in target ? target : undefined;
   const canAttach = !!legacyTarget || !!onAttachContext;
   const key = agsdlSessionKey(target);
   const session = useAgsdlStore((state) => state.sessions[key]);
   const [issuesOpen, setIssuesOpen] = useState(false);
-  const [saveOpen, setSaveOpen] = useState(false);
   const [error, setError] = useState("");
   const [discardMigrationFile, setDiscardMigrationFile] = useState<string>();
   const [library, setLibrary] = useState<"start" | "blueprint" | "system">();
@@ -374,11 +370,15 @@ export const AgsdlEditor: React.FC<{
         {view === "flow" && graph && graph !== defaultGraph && <Button type="button" size="sm" variant="ghost"
           leftIcon={<ArrowLeft size={14} />} onClick={() => openGraph()}>{t("agsdl.graphInteraction.backToOverview")}</Button>}
         <div className="agsdl-header-actions">
-          {(source || project) && (!project || session?.status === "draft") && <>
-            <button className="agsdl-icon-button" aria-label={t("agsdl.authoring030.undo")} title={t("agsdl.authoring030.undo")} disabled={session?.status !== "draft" || !!session?.saving || !(project?.past.length ?? session?.history.length) || (!!planStatus && planStatus !== "draft")} onClick={() => void changeHistory()}><Undo2 size={14} /></button>
-            <button className="agsdl-icon-button" aria-label={t("agsdl.authoring030.redo")} title={t("agsdl.authoring030.redo")} disabled={session?.status !== "draft" || !!session?.saving || !(project?.future.length ?? session?.future.length) || (!!planStatus && planStatus !== "draft")} onClick={() => void changeHistory(true)}><Redo2 size={14} /></button>
-          </>}
-          {source && legacyTarget && <button className="agsdl-icon-button" title={persistenceTitle} aria-label={persistenceTitle} onClick={() => setSaveOpen(true)}>{demoJourney ? <Download size={14} /> : <Save size={14} />}</button>}
+          {(source || project) && session?.status === "draft" && (!planStatus || planStatus === "draft") && <details className="relative">
+            <summary className="cursor-pointer list-none rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">{t("agsdl.graphInteraction.editMenu")}</summary>
+            <div className="absolute right-0 top-full z-10 mt-1 min-w-max rounded border border-border bg-card p-1 shadow-lg">
+              <button type="button" className="block w-full rounded px-2 py-1 text-left hover:bg-accent disabled:opacity-50"
+                disabled={session.saving || !(project?.past.length ?? session.history.length)} onClick={() => void changeHistory()}>{t("agsdl.authoring030.undo")}</button>
+              <button type="button" className="block w-full rounded px-2 py-1 text-left hover:bg-accent disabled:opacity-50"
+                disabled={session.saving || !(project?.future.length ?? session.future.length)} onClick={() => void changeHistory(true)}>{t("agsdl.authoring030.redo")}</button>
+            </div>
+          </details>}
           {onExpand && <button className="agsdl-icon-button" onClick={onExpand}
             aria-label={t(expanded ? "agsdl.shrink" : "agsdl.expand")}
             title={t(expanded ? "agsdl.shrink" : "agsdl.expand")}>
@@ -490,7 +490,6 @@ export const AgsdlEditor: React.FC<{
       {!document && selectedCard && <ComponentDetailsDialog title={t("agsdl.authoring030.document")} target={target} card={selectedCard} canEdit={false} onClose={() => setSelection(undefined)}>
         <Diagnostics030 issues={diagnostics} onSelect={openDiagnostic} onAttach={canAttach ? attachDiagnostic : undefined} busy={attaching} error={diagnosticError} />
       </ComponentDetailsDialog>}
-      {saveOpen && session && legacyTarget && <SaveSystemDialog target={legacyTarget} title={document?.title || ""} onClose={() => setSaveOpen(false)} />}
       {library && session && legacyTarget && <DesignLibraryDialog key={`${key}:${library}`} target={legacyTarget} mode={library} onClose={() => setLibrary(undefined)} />}
       {changesOpen && review && <DesignChangesDialog review={review} onClose={() => setChangesOpen(false)} onSelect={path => {
         setFocusedGraph(graphForStep(path)?.path);

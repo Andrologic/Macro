@@ -11,6 +11,9 @@ import ArchitectLibraryNavigator from "./ArchitectLibraryNavigator";
 import ArchitectStrategyPanel from "./ArchitectStrategyPanel";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectViewStore } from "../../stores/useArchitectViewStore";
+import { useCitationsStore } from "../../stores/useCitationsStore";
+import { runSystemVersionAction } from "../../stores/agsdl/versionActions";
+import { SystemConversationCards } from "../chat/SystemConversationCards";
 
 function libraryPort() {
   const projects = new Map<string, ArchitectProject>();
@@ -51,7 +54,7 @@ function libraryPort() {
     return version;
   };
 
-  const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+  const invoke = async (command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     const projectId = String(args.projectId);
     const blueprintId = String(args.blueprintId);
     const name = String(args.name);
@@ -123,6 +126,7 @@ afterEach(() => {
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
   useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useCitationsStore.setState({ citations: [] });
 });
 
 async function mount(port: ReturnType<typeof libraryPort>) {
@@ -160,7 +164,10 @@ const pick = async (selector: string, value: string) => {
 const submit = () => click('[role="dialog"] button[type="submit"], [role="dialog"] footer button.is-primary');
 const panel = () => host.querySelector("aside")!;
 const openProject = (name: string) => click(`nav section[aria-label="${name}"] button[title="${name}"]`);
-const openSave = () => buttonByText("aside header button", "Save version");
+const openSave = () => act(async () => {
+  const draft = useArchitectLibraryStore.getState().draft!;
+  useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id });
+});
 const openRename = async (name = "Original") => {
   await click(`nav button[aria-label="Actions for “${name}”"]`);
   await buttonByText('[role="menu"] button', "Rename…");
@@ -236,6 +243,56 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(useArchitectLibraryStore.getState().draft?.id).toBe(copy.id);
   expect(panel().textContent).toContain("Adapted from version 1");
   expect(port.versions.get(blueprint.id)![1]).toEqual(v1);
+});
+
+
+it("saves an exact draft and downloads its frozen archive from a restored conversation card", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Project");
+  const draft = port.createDraft(project.id, "Catalogue", createExampleDocument("feature"), { conversationId: "design-chat" });
+  const invoke = port.invoke;
+  const savedCards: Record<string, unknown>[] = [];
+  const exports: unknown[] = [];
+  port.invoke = async (command, args = {}) => {
+    if (command === "db_upsert_conversation_citation") {
+      const row = { ...(args.input as Record<string, unknown>), created_at: "now", updated_at: "now" };
+      savedCards.push(row);
+      return row;
+    }
+    if (command === "db_list_conversation_citations") return savedCards;
+    if (command === "plugin:dialog|save") return "/test/catalogue.agsdl";
+    if (command === "architect_export_archive") {
+      exports.push(args);
+      return String(args.destination);
+    }
+    return invoke(command, args);
+  };
+
+  await mount(port);
+  await openProject(project.name);
+  await click('nav button[title="Catalogue"]');
+  const version = useAgsdlStore.getState().sessions[agsdlSessionKey({ blueprintId: draft.id })].version;
+  const scope = { blueprintId: draft.id, conversationId: "design-chat", assistantMessageId: "reply", isCurrent: () => true };
+  await expect(runSystemVersionAction({ ...scope, toolName: "agsdl_save_version", toolCallId: "stale",
+    args: { expected_revision: "wrong" } })).rejects.toThrow("The draft changed");
+  expect(port.versions.get(draft.id)).toBeUndefined();
+  await act(async () => {
+    await runSystemVersionAction({ ...scope, toolName: "agsdl_save_version", toolCallId: "save",
+      args: { expected_revision: version, note: "Verified" } });
+    await runSystemVersionAction({ ...scope, toolName: "agsdl_download", toolCallId: "offer", args: { version: 1 } });
+  });
+  expect(useArchitectLibraryStore.getState().versions).toMatchObject({ status: "ready", value: [{ number: 1, note: "Verified" }] });
+  expect(exports).toEqual([]);
+
+  await act(async () => {
+    useCitationsStore.setState({ citations: [] });
+    await useCitationsStore.getState().hydrateConversationCitations("design-chat", { throwOnError: true });
+    root.render(<SystemConversationCards conversationId="design-chat" messageId="reply" />);
+  });
+  expect(host.textContent).toContain("Catalogue-v1.agsdl");
+  expect(host.textContent).toContain("Verified");
+  await buttonByText("button", "Download");
+  expect(exports).toEqual([{ key: { blueprintId: draft.id, number: 1 }, destination: "/test/catalogue.agsdl" }]);
 });
 
 it("opens historical archives and their versions as read-only diagrams", async () => {

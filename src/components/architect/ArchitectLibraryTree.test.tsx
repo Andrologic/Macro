@@ -157,11 +157,11 @@ it("tells apart blueprints that share a name by a short identifier only", async 
   expect(rows()).toEqual(["Same · aaaaaaaa", "Same · bbbbbbbb"]);
 });
 
-it("offers version actions in a menu: open, adapt, export both ways and delete", async () => {
+it("offers version actions in a menu: open, adapt and delete", async () => {
   await mount();
   await open("Mes systèmes", "Revue de code");
   await click(nav().querySelector('button[aria-label="Actions for version 2"]'));
-  expect(menuItems()).toEqual(["Open", "Adapt…", "Export the archive (.agsdl)…", "Export as a folder…", "Delete…"]);
+  expect(menuItems()).toEqual(["Open", "Adapt…", "Delete…"]);
   expect(document.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Version 2");
 });
 
@@ -177,17 +177,7 @@ it("opens the same menu with a right click on a row, and has none for an archive
   await mount();
   await open("Mes systèmes");
   await act(async () => nav().querySelector('button[title="Veille"]')!.parentElement!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
-  expect(menuItems()).toEqual(["Rename…", "Save a version…", "Export the draft (folder)…"]);
-});
-
-it("saves a version of a blueprint that is not open yet by opening it first", async () => {
-  await mount();
-  await open("Mes systèmes");
-  await click(nav().querySelector('button[aria-label="Actions for “Veille”"]'));
-  await click(byText('[role="menuitem"]', "Save a version…", document as unknown as ParentNode));
-  await flush();
-  expect(useArchitectLibraryStore.getState().blueprintId).toBe("bp2");
-  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "saveVersion", blueprintId: "bp2" });
+  expect(menuItems()).toEqual(["Rename…"]);
 });
 
 it("filters by project and blueprint names, opens the matching projects and says when nothing matches", async () => {

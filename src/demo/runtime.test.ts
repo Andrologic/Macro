@@ -94,6 +94,23 @@ describe('isolated Macro demo runtime', () => {
     expect(events).toEqual(['ai:stream', 'ai:done']);
   });
 
+  test('routes an Architect download request to the simulated tool and waits for its reply', async () => {
+    const events: { name: string; payload: unknown }[] = [];
+    const demo = createDemoRuntime((name, payload) => events.push({ name, payload }));
+    await demo.invoke('ai_stream_chat', { request: {
+      request_id: 'download', conversation_id: 'demo-ingestion-chat',
+      messages: [{ role: 'user', content: 'Télécharge la version 2.' }],
+    } });
+    await new Promise(resolve => setTimeout(resolve, 650));
+    const event = events[0]!;
+    expect(event).toMatchObject({ name: 'ai:tool-request', payload: { request_id: 'download', tool_name: 'agsdl_download', args: { version: 2 } } });
+    expect(events).toHaveLength(1);
+    await demo.invoke('ai_submit_tool_result', { request: {
+      request_id: 'download', tool_call_id: (event.payload as { tool_call_id: string }).tool_call_id, result: 'ready',
+    } });
+    expect(events.map(item => item.name)).toEqual(['ai:tool-request', 'ai:stream', 'ai:done']);
+  });
+
   test('never forwards unknown commands or arbitrary native HTTP requests', async () => {
     const demo = createDemoRuntime();
     await expect(demo.invoke('shell_execute', { command: 'anything' })).rejects.toBeInstanceOf(DemoUnsupportedCommand);

@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { exportFileName } from "../../services/agsdl/conversationArtifacts";
 import { architectLibrary, type MacroProjectSettings, type ProjectTarget } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore, type BlueprintDocumentTarget } from "../../stores/useAgsdlStore";
 import { projectSettings } from "../../stores/agsdl/projectEdits";
@@ -14,12 +15,7 @@ import { ArchitectDialogShell, InfoBlock } from "./ArchitectDialogShell";
 
 type ExportDialog = Extract<ArchitectDialog, { kind: "export" }>;
 
-/** A file name made of what the author named the blueprint: never an internal identifier. */
-export function exportFileName(name: string, number?: number) {
-  const printable = [...name].map(char => char.charCodeAt(0) < 32 ? "-" : char).join("");
-  const safe = printable.replace(/[<>:"/\\|?*]/g, "-").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "") || "AgSDL";
-  return number === undefined ? safe : `${safe}-v${number}`;
-}
+export { exportFileName } from "../../services/agsdl/conversationArtifacts";
 
 /** Macro settings that differ from their defaults: what an export would not carry. */
 export function nonDefaultSettings(settings: MacroProjectSettings | undefined) {

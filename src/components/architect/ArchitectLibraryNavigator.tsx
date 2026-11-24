@@ -114,12 +114,6 @@ export default function ArchitectLibraryNavigator() {
   };
   const openBlueprint = (blueprint: BlueprintSummary, versionNumber: number | null = null) =>
     guarded(() => library.selectBlueprint(blueprint.projectId, blueprint.id, versionNumber));
-  /** Open a blueprint first when the action needs its draft in the editor. */
-  const withBlueprint = async (blueprint: BlueprintSummary, versionNumber: number | null, then: () => void) => {
-    if (useArchitectLibraryStore.getState().draft?.id !== blueprint.id) await openBlueprint(blueprint, versionNumber);
-    then();
-  };
-
   const run = (action: MenuAction, target: MenuTarget) => {
     setMenu(undefined);
     switch (action.id) {
@@ -133,17 +127,10 @@ export default function ArchitectLibraryNavigator() {
         startImport(action.id === "importFolder", target.kind === "project" || target.kind === "import" ? target.projectId : undefined);
         break;
       case "rename": if (target.kind === "blueprint") setRenaming(target.blueprint); break;
-      case "saveVersion": if (target.kind === "blueprint")
-        void withBlueprint(target.blueprint, null, () => openDialog({ kind: "saveVersion", blueprintId: target.blueprint.id })); break;
-      case "exportDraft": if (target.kind === "blueprint")
-        void withBlueprint(target.blueprint, null, () => openDialog({ kind: "export", target: { kind: "draft", blueprintId: target.blueprint.id }, name: target.blueprint.name })); break;
       case "open": if (target.kind === "version") void openBlueprint(target.blueprint, target.version.number); break;
       case "adapt": case "adaptRepair": if (target.kind === "version") openDialog({
         kind: "adapt", source: { kind: "version", key: { blueprintId: target.blueprint.id, number: target.version.number } },
         name: target.blueprint.name, projectId: target.blueprint.projectId, repair: action.id === "adaptRepair" }); break;
-      case "exportArchive": case "exportFolder": if (target.kind === "version") openDialog({
-        kind: "export", target: { kind: "version", key: { blueprintId: target.blueprint.id, number: target.version.number } },
-        name: target.blueprint.name, format: action.id === "exportArchive" ? "archive" : "project" }); break;
       case "downloadOriginal": if (target.kind === "version") void downloadOriginal({
         blueprintId: target.blueprint.id, revision: target.version.revision, number: target.version.number, name: target.blueprint.name }); break;
       case "delete": if (target.kind === "version")
@@ -152,7 +139,7 @@ export default function ArchitectLibraryNavigator() {
   };
   const menuActions = (target: MenuTarget): MenuAction[] => target.kind === "create" ? createMenu(projectList.length > 0)
     : target.kind === "import" ? importMenu() : target.kind === "project" ? projectMenu()
-      : target.kind === "blueprint" ? blueprintMenu(target.blueprint, target.blueprint.id === draft?.id && draft.storageState === "recovery")
+      : target.kind === "blueprint" ? blueprintMenu(target.blueprint)
         : versionMenu(target.version);
   const menuLabel = (target: MenuTarget) => target.kind === "version" ? t("agsdl.library.version", { number: target.version.number })
     : target.kind === "blueprint" ? target.blueprint.name : target.kind === "project" ? projectList.find(item => item.id === target.projectId)?.name ?? ""

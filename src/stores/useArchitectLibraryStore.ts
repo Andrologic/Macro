@@ -40,7 +40,7 @@ interface ArchitectLibraryState {
   adaptVersion: (key: VersionKey, projectId: string, name: string) => Promise<void>;
   commitImport: (handle: string, projectId: string, name: string) => Promise<void>;
   deleteVersion: (key: VersionKey) => Promise<void>;
-  saveVersion: (blueprintId: string, note: string | null) => Promise<VersionKey>;
+  saveVersion: (blueprintId: string, note: string | null, isCurrent?: () => boolean) => Promise<VersionKey>;
 }
 
 const selectionKey = "macro_architect_library_selection_v1";
@@ -273,12 +273,12 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
       if (get().versionNumber === key.number) await get().selectVersion(null);
       await get().refreshVersions();
     },
-    async saveVersion(blueprintId, note) {
+    async saveVersion(blueprintId, note, isCurrent = () => true) {
       const draft = confirmedBlueprintDraft(get());
-      if (draft?.id !== blueprintId || draft.archived) throw new Error("No editable draft selected");
+      if (!isCurrent() || draft?.id !== blueprintId || draft.archived) throw new Error("No editable draft selected");
       const request = versionRequest;
       const version = await useAgsdlStore.getState().saveVersion(blueprintId, note?.trim() || null, () =>
-        request === versionRequest && get().draft?.id === blueprintId);
+        isCurrent() && request === versionRequest && get().draft?.id === blueprintId);
       if (get().draft?.id === blueprintId) await get().refreshVersions();
       return version;
     },

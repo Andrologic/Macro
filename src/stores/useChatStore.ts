@@ -5709,6 +5709,24 @@ export const useChatStore = create<ChatStore>((set, get) => {
       architect: async (params) => {
         const { handleAgsdlToolCall, AgsdlAuthoringRefusal } = await import("./agsdl/tools");
         try {
+          if (params.toolName === "agsdl_save_version" || params.toolName === "agsdl_download") {
+            const { runSystemVersionAction } = await import("./agsdl/versionActions");
+            const toolName = params.toolName;
+            if (demoWorkflowJourney) {
+              const plan = useAppStore.getState().activePlanContext;
+              if (!plan) throw new AgsdlAuthoringRefusal("Select a system in Architect.");
+              return await runSystemVersionAction({ ...params, toolName,
+                demoTarget: { planId: plan.id, branchName: plan.targetBranch },
+                isCurrent: () => params.isCurrent() && useAppStore.getState().mode === "Architect" && useAppStore.getState().activePlanContext === plan,
+              });
+            }
+            const blueprint = selectedBlueprintForConversation(params.conversationId);
+            if (!blueprint) throw new AgsdlAuthoringRefusal("Select the system draft in Architect.");
+            return await runSystemVersionAction({ ...params, toolName, blueprintId: blueprint.id,
+              isCurrent: () => params.isCurrent() && useAppStore.getState().mode === "Architect" &&
+                selectedBlueprintForConversation(params.conversationId) === blueprint,
+            });
+          }
           if (demoWorkflowJourney) return await handleAgsdlToolCall(params);
           const blueprint = selectedBlueprintForConversation(params.conversationId);
           if (!blueprint || useAppStore.getState().mode !== "Architect") throw new AgsdlAuthoringRefusal("The blueprint is no longer selected.");
@@ -6344,7 +6362,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     repositoryInstructions: (executionContext, getProject) => loadRepositoryInstructionContext(
       resolveRepositoryInstructionProjects({ executionContext, getProject }),
     ),
-    contextCitations: id => useCitationsStore.getState().getConversationContextCitations(id),
+    contextCitations: id => useCitationsStore.getState().getConversationContextCitations(id).filter(item => !item.source.startsWith("macro-system-artifact:")),
     sourceCitations: id => useCitationsStore.getState().getConversationSourceCitations(id),
     orderedMessages: getOrderedConversationMessages,
     composerContextRefs: () => get().composerContextRefs,
@@ -6358,7 +6376,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     standaloneTaskInstruction: buildStandaloneImplementSystemInstruction,
     taskArtifactContext: (task, allowWrites) => buildTaskArtifactContextBlock({ task, getPlan: getArchitectPlan, allowWrites }),
     architectPlanInstructions: async (plan) => {
-      if (!demoWorkflowJourney) return ["Design the blueprint attached to this conversation. Read agsdl_get and its guide, then read the project files you need. Submit an ordered file_operations batch with blueprint_id and revision. Write Macro settings through macro_settings. Review the file-local diagnostics after saving."];
+      if (!demoWorkflowJourney) return ["Design the blueprint attached to this conversation. Read agsdl_get and its guide, then read the project files you need. Submit an ordered file_operations batch with blueprint_id and revision. Write Macro settings through macro_settings. Review the file-local diagnostics after saving. Use agsdl_save_version only when the user asks to freeze a version, with the exact current revision from agsdl_get. For downloads, call agsdl_download and let Macro show the card. Do not create a version merely because the user asks for a download."];
       const { buildArchitectPlanInstructions } = await import("./chat/chatArchitectPlanPrompt");
       return buildArchitectPlanInstructions(plan);
     },
@@ -7103,7 +7121,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       ) {
         return toolIds;
       }
-      return toolIds.filter((toolId) => toolId !== "agsdl_update");
+      return toolIds.filter((toolId) => toolId !== "agsdl_update" && toolId !== "agsdl_save_version");
     };
     const finalizeAllowedToolIds = (toolIds: string[]): string[] => {
       const uniqueToolIds = filterStrategyMutationToolsForActivePlan(

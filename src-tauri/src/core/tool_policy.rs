@@ -55,6 +55,8 @@ fn architect_allowed_tool_ids() -> &'static [&'static str] {
         "git_get_tree",
         "agsdl_get",
         "agsdl_update",
+        "agsdl_save_version",
+        "agsdl_download",
     ]
 }
 

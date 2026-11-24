@@ -938,6 +938,8 @@
     "commonBlueprints": "Communs à Macro"
   },
   "graphInteraction": {
+    "editMenu": "Édition",
+    "openVersion": "Ouvrir la version",
     "from": "Depuis",
     "to": "Suite",
     "expand": "Déplier le groupe",

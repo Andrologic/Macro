@@ -938,6 +938,8 @@
     "commonBlueprints": "Macro共通"
   },
   "graphInteraction": {
+    "editMenu": "編集",
+    "openVersion": "バージョンを開く",
     "from": "入力元",
     "to": "次の処理",
     "expand": "グループを展開",

@@ -167,6 +167,9 @@ export const collectAllowedTools = (params: {
   if (allowedTools.has('web_fetch') && enableWebFetch) tools.push(WEB_FETCH_TOOL);
   if (allowedTools.has('agsdl_get')) tools.push(AGSDL_GET_TOOL);
   if (allowedTools.has('agsdl_update')) tools.push(AGSDL_UPDATE_TOOL);
+  for (const id of ['agsdl_save_version', 'agsdl_download'] as const) {
+    if (allowedTools.has(id)) tools.push(toFunctionToolShape(requireMacroToolRegistryEntry(id)));
+  }
   if (allowedTools.has('task_todo_get')) tools.push(GET_TASK_TODOS_TOOL);
   if (allowedTools.has('task_todo_update')) tools.push(UPDATE_TASK_TODOS_TOOL);
   if (allowedTools.has('task_artifact_list')) tools.push(LIST_TASK_ARTIFACTS_TOOL);

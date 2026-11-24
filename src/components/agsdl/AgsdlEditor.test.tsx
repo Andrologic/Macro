@@ -213,8 +213,8 @@ describe("AgSDL viewer", () => {
       ] }] }],
     } } })));
     expect(container!.querySelector('[role="status"]')).not.toBeNull();
-    expect(container!.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.disabled).toBe(true);
-    expect(container!.querySelector<HTMLButtonElement>('[aria-label="Redo"]')!.disabled).toBe(true);
+    expect([...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Undo")!.disabled).toBe(true);
+    expect([...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Redo")!.disabled).toBe(true);
     expect(container!.querySelector('[aria-label="System details"]')).toBeNull();
   });
 
@@ -315,7 +315,7 @@ describe("AgSDL viewer", () => {
     act(() => expand.click());
     expect(expanded).toBe(true);
     const headerButtons = [...container.querySelectorAll<HTMLButtonElement>(".agsdl-viewer-header button")];
-    expect(headerButtons.find(button => button.getAttribute("aria-label") === "Save and export")).toBeDefined();
+    expect(headerButtons.find(button => button.getAttribute("aria-label") === "Save and export")).toBeUndefined();
     expect(headerButtons).toContain(expand);
     expect(container.querySelector('[aria-label="Executions"], [aria-label="System details"], [aria-label="Save as blueprint"]')).toBeNull();
     const firstCard = container.querySelector<HTMLButtonElement>(
@@ -340,10 +340,10 @@ describe("AgSDL viewer", () => {
     act(() => useAgsdlStore.getState().replace(target, source.replace('"id": "', '"id": "changed-')));
     const changed = useAgsdlStore.getState().sessions[key].source;
     expect(changed).not.toBe(source);
-    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
+    await act(async () => [...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Undo")!.click());
     expect(useAgsdlStore.getState().sessions[key].source).toBe(source);
-    expect(container!.querySelector<HTMLButtonElement>('[aria-label="Redo"]')!.disabled).toBe(false);
-    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Redo"]')!.click());
+    expect([...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Redo")!.disabled).toBe(false);
+    await act(async () => [...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Redo")!.click());
     expect(useAgsdlStore.getState().sessions[key].source).toBe(changed);
     expect(save).toHaveBeenCalledTimes(2);
   });

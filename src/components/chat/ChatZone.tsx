@@ -198,6 +198,9 @@ const ImagePreviewModal = React.lazy(() =>
 const ArchiveReaderDialog = React.lazy(() =>
   import('./ArchiveReaderDialog').then((module) => ({ default: module.ArchiveReaderDialog })),
 );
+const SystemConversationCards = React.lazy(() =>
+  import('./SystemConversationCards').then(module => ({ default: module.SystemConversationCards })),
+);
 const GoalAuditArtifactsButton = React.lazy(() =>
   import('./GoalAuditArtifactsButton').then((module) => ({ default: module.GoalAuditArtifactsButton })),
 );
@@ -819,6 +822,9 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   const { t } = useTranslation();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const message = virtualMessage.item.message;
+  const hasSystemCard = useCitationsStore(state => message.role === 'assistant' && state.citations.some(citation =>
+    citation.messageId === message.id && citation.source.startsWith('macro-system-artifact:'),
+  ));
   const historicalDate = message.portable_history ? messageDisplayDate(message) : null;
   const observedRow = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => retainArchiveImages(messageImages), [messageImages]);
@@ -933,6 +939,9 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
                     toolTraces={showToolTraces ? message.tool_traces : undefined}
                     isStreaming={assistantActivity === 'streaming'}
                   />
+                  {hasSystemCard && <React.Suspense fallback={null}>
+                    <SystemConversationCards messageId={message.id} conversationId={message.conversation_id} />
+                  </React.Suspense>}
                   <AssistantCompletionNotice
                     completionReason={message.completion_reason}
                     hasPreviousContent={hasAssistantVisibleBody}
