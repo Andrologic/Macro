@@ -1666,7 +1666,7 @@
     "fallback": "Moved to queue"
   },
   "canvas030": {
-    "document": "System settings",
+    "rename": "Rename system",
     "displayedView": "Canvas view",
     "systemComponents": "System components",
     "saveName": "Save name",

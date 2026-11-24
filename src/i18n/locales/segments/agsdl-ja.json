@@ -1666,7 +1666,7 @@
     "fallback": "待機列へ移動"
   },
   "canvas030": {
-    "document": "システム設定",
+    "rename": "システムの名前を変更",
     "displayedView": "表示するビュー",
     "systemComponents": "システム構成要素",
     "saveName": "名前を保存",

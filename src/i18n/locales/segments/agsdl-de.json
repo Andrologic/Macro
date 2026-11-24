@@ -1666,7 +1666,7 @@
     "fallback": "In Warteschlange verschoben"
   },
   "canvas030": {
-    "document": "Systemeinstellungen",
+    "rename": "System umbenennen",
     "displayedView": "Angezeigte Ansicht",
     "systemComponents": "Systemkomponenten",
     "saveName": "Namen speichern",

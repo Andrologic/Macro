@@ -1666,7 +1666,7 @@
     "fallback": "Replié en file"
   },
   "canvas030": {
-    "document": "Réglages du système",
+    "rename": "Renommer le système",
     "displayedView": "Vue affichée",
     "systemComponents": "Composants du système",
     "saveName": "Enregistrer le nom",

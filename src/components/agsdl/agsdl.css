@@ -196,7 +196,8 @@ details[open] > .agsdl-disclosure-summary > .agsdl-disclosure-chevron { transfor
 
 /* Canvas controls never take height away from the graph. */
 .agsdl-viewer { position: relative; }
-.agsdl-viewer-header { position: absolute; right: 8px; top: 8px; z-index: 6; gap: 2px; padding: 3px; border: 1px solid rgb(var(--border)); border-radius: 6px; background: rgb(var(--card) / 0.95); }
+.agsdl-viewer-header { position: absolute; right: 8px; top: 8px; z-index: 6; max-width: calc(100% - 16px); gap: 2px; padding: 3px; border: 1px solid rgb(var(--border)); border-radius: 6px; background: rgb(var(--card) / 0.95); }
+.agsdl-viewer-header:not(:has(button, select)) { display: none; }
 .agsdl-viewer-header .agsdl-header-actions { gap: 1px; }
 .agsdl-viewer > .agsdl-error { padding-top: 52px; }
 .agsdl-canvas-shell, .agsdl-run-canvas, .agsdl-captured-graph { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }

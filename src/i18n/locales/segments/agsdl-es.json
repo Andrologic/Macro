@@ -1666,7 +1666,7 @@
     "fallback": "Pasado a la cola"
   },
   "canvas030": {
-    "document": "Ajustes del sistema",
+    "rename": "Renombrar sistema",
     "displayedView": "Vista del sistema",
     "systemComponents": "Componentes del sistema",
     "saveName": "Guardar nombre",

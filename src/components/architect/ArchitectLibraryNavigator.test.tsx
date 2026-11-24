@@ -154,7 +154,7 @@ const submit = () => click('[role="dialog"] button[type="submit"], [role="dialog
 const panel = () => host.querySelector("aside")!;
 const openProject = (name: string) => click(`nav section[aria-label="${name}"] button[title="${name}"]`);
 const openSave = () => buttonByText("aside header button", "Save version");
-const editDocument = () => click('aside button[aria-label="System settings"]');
+const editDocument = () => click('aside button[aria-label="Rename system"]');
 const newNamed = async (action: string, name: string) => {
   await click('nav button[aria-label="New…"]');
   await buttonByText('[role="menu"] button', action);
@@ -184,12 +184,16 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(v1).toMatchObject({ number: 1, revision: 1, note: "Initial baseline", document: blueprint.document });
 
   await editDocument();
+  await fill('[role="dialog"] input', "Discard this name");
+  await buttonByText('[role="dialog"] button', "Cancel");
+  expect(port.writes).toEqual([]);
+  await editDocument();
   await fill('[role="dialog"] input', "Edited draft document");
   await submit();
   expect(port.writes).toEqual([{ blueprintId: blueprint.id, expectedRevision: 1 }]);
   expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Edited draft document");
   expect(panel().textContent).toContain("Edited draft document");
-  await click('[role="dialog"] button[aria-label="Close"]');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   await openSave();
   await submit();
   expect(port.versions.get(blueprint.id)?.[0]).toMatchObject({ number: 2, revision: 2, note: null });
@@ -199,10 +203,7 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(panel().textContent).toContain("Initial baseline");
   expect(panel().textContent).not.toContain("Edited draft document");
   expect(panel().textContent).not.toContain("Save version");
-  await editDocument();
-  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.disabled).toBe(true);
-  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("Original");
-  await click('[role="dialog"] button[aria-label="Close"]');
+  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
 
   await buttonByText("aside header button", "Adapt");
   await pick('[role="dialog"] select', destination.id);
@@ -567,7 +568,6 @@ it("accepts another title in the same dialog after explicit conflict overwrite",
   await fill('[role="dialog"] input', "Final title");
   await submit();
   expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Final title");
-  await click('[role="dialog"] button[aria-label="Close"]');
   await editDocument();
   await fill('[role="dialog"] input', "Final title after reopening");
   await submit();
