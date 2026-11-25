@@ -647,7 +647,6 @@
     "fillAdaptationsHint": "Diese Angaben helfen dem Agenten, das System an dieses Projekt anzupassen.",
     "defineField": "Bezeichnung und Hinweis bearbeiten",
     "pending_other": "{{count}} Angaben auszufüllen",
-    "undoChange": "Diese Änderung rückgängig machen",
     "emptyValue": "Leer",
     "loadFailed": "Einige Vorlagen konnten nicht geladen werden.",
     "preview": "Ausgewählter Ausgangspunkt",
@@ -938,7 +937,6 @@
     "commonBlueprints": "In Macro geteilt"
   },
   "graphInteraction": {
-    "editMenu": "Bearbeiten",
     "openVersion": "Version öffnen",
     "from": "Von",
     "to": "Weiter",
@@ -1059,8 +1057,6 @@
     "checked": "Statische Prüfung abgeschlossen · Ausführung nicht geprüft",
     "unchecked": "Entwurf · statische Prüfung ausstehend",
     "document": "Systemdokument",
-    "undo": "Rückgängig",
-    "redo": "Wiederholen",
     "default": "Nicht angegeben",
     "groups": {
       "general": "Arbeit",

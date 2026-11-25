@@ -78,14 +78,6 @@ export const AgsdlEditor: React.FC<{
       active = false;
     };
   }, [target]);
-  const changeHistory = async (redo = false) => {
-    try {
-      const store = useAgsdlStore.getState();
-      store.undo(target, redo);
-      await store.save(target);
-      setError("");
-    } catch (error) { setError(agsdlErrorText(error, t)); }
-  };
   const project = session?.project;
   const projectTarget = "blueprintId" in target && project ? target : undefined;
   const source = session?.source;
@@ -370,15 +362,6 @@ export const AgsdlEditor: React.FC<{
         {view === "flow" && graph && graph !== defaultGraph && <Button type="button" size="sm" variant="ghost"
           leftIcon={<ArrowLeft size={14} />} onClick={() => openGraph()}>{t("agsdl.graphInteraction.backToOverview")}</Button>}
         <div className="agsdl-header-actions">
-          {(source || project) && session?.status === "draft" && (!planStatus || planStatus === "draft") && <details className="relative">
-            <summary className="cursor-pointer list-none rounded px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground">{t("agsdl.graphInteraction.editMenu")}</summary>
-            <div className="absolute right-0 top-full z-10 mt-1 min-w-max rounded border border-border bg-card p-1 shadow-lg">
-              <button type="button" className="block w-full rounded px-2 py-1 text-left hover:bg-accent disabled:opacity-50"
-                disabled={session.saving || !(project?.past.length ?? session.history.length)} onClick={() => void changeHistory()}>{t("agsdl.authoring030.undo")}</button>
-              <button type="button" className="block w-full rounded px-2 py-1 text-left hover:bg-accent disabled:opacity-50"
-                disabled={session.saving || !(project?.future.length ?? session.future.length)} onClick={() => void changeHistory(true)}>{t("agsdl.authoring030.redo")}</button>
-            </div>
-          </details>}
           {onExpand && <button className="agsdl-icon-button" onClick={onExpand}
             aria-label={t(expanded ? "agsdl.shrink" : "agsdl.expand")}
             title={t(expanded ? "agsdl.shrink" : "agsdl.expand")}>
@@ -494,7 +477,7 @@ export const AgsdlEditor: React.FC<{
       {changesOpen && review && <DesignChangesDialog review={review} onClose={() => setChangesOpen(false)} onSelect={path => {
         setFocusedGraph(graphForStep(path)?.path);
         select(path);
-      }} onUndo={() => void changeHistory()} canUndo={session?.status === "draft" && !session.saving && (!planStatus || planStatus === "draft")} />}
+      }} />}
       {showChanges && <div className="agsdl-change-notice"><button onClick={() => setChangesOpen(true)}>{t("agsdl.design.changes")}</button><button className="agsdl-icon-button" onClick={() => setDismissedVersion(session!.version)} aria-label={t("agsdl.design.dismissChanges")}><X size={12} /></button></div>}
       {(session?.saving || session?.dirty) && <footer className="agsdl-canvas-notice" role="status">
         {t(session.saving ? "agsdl.saving" : "agsdl.unsaved")}

@@ -647,7 +647,6 @@
     "fillAdaptationsHint": "Estos datos guían al agente al adaptar el sistema a este proyecto.",
     "defineField": "Editar etiqueta y ayuda",
     "pending_other": "{{count}} datos por completar",
-    "undoChange": "Deshacer este cambio",
     "emptyValue": "Vacío",
     "loadFailed": "No se pudieron cargar algunas fuentes.",
     "preview": "Punto de partida seleccionado",
@@ -938,7 +937,6 @@
     "commonBlueprints": "Compartidos en Macro"
   },
   "graphInteraction": {
-    "editMenu": "Edición",
     "openVersion": "Abrir versión",
     "from": "Desde",
     "to": "Siguiente",
@@ -1059,8 +1057,6 @@
     "checked": "Comprobaciones estáticas completas · ejecución no evaluada",
     "unchecked": "Borrador · comprobaciones estáticas pendientes",
     "document": "Documento del sistema",
-    "undo": "Deshacer",
-    "redo": "Rehacer",
     "default": "Sin especificar",
     "groups": {
       "general": "Trabajo",

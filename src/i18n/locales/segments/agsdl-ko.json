@@ -647,7 +647,6 @@
     "fillAdaptationsHint": "에이전트가 이 정보를 참고하여 시스템을 이 프로젝트에 맞게 조정합니다.",
     "defineField": "이름과 안내 편집",
     "pending_other": "입력할 항목 {{count}}개",
-    "undoChange": "이 변경 실행 취소",
     "emptyValue": "비어 있음",
     "loadFailed": "일부 원본을 불러오지 못했습니다.",
     "preview": "선택한 원본",
@@ -938,7 +937,6 @@
     "commonBlueprints": "Macro 공통"
   },
   "graphInteraction": {
-    "editMenu": "편집",
     "openVersion": "버전 열기",
     "from": "이전 단계",
     "to": "다음 단계",
@@ -1059,8 +1057,6 @@
     "checked": "정적 검사 완료 · 실행은 평가되지 않음",
     "unchecked": "초안 · 정적 검사 대기 중",
     "document": "시스템 문서",
-    "undo": "실행 취소",
-    "redo": "다시 실행",
     "default": "지정 안 됨",
     "groups": {
       "general": "작업",

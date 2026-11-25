@@ -213,8 +213,6 @@ describe("AgSDL viewer", () => {
       ] }] }],
     } } })));
     expect(container!.querySelector('[role="status"]')).not.toBeNull();
-    expect([...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Undo")!.disabled).toBe(true);
-    expect([...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Redo")!.disabled).toBe(true);
     expect(container!.querySelector('[aria-label="System details"]')).toBeNull();
   });
 
@@ -333,19 +331,21 @@ describe("AgSDL viewer", () => {
       container.querySelector("textarea, input, [role=dialog]"),
     ).toBeNull();
   });
-  it("undoes and redoes session edits through the existing store and saves each result", async () => {
+  it("reviews a draft edit without offering undo or redo", async () => {
     const source = createExample("feature");
     await mount(source);
-    const save = spyOn(useAgsdlStore.getState(), "save").mockResolvedValue(undefined);
-    act(() => useAgsdlStore.getState().replace(target, source.replace('"id": "', '"id": "changed-')));
-    const changed = useAgsdlStore.getState().sessions[key].source;
-    expect(changed).not.toBe(source);
-    await act(async () => [...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Undo")!.click());
-    expect(useAgsdlStore.getState().sessions[key].source).toBe(source);
-    expect([...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Redo")!.disabled).toBe(false);
-    await act(async () => [...container!.querySelectorAll<HTMLButtonElement>("details button")].find(button => button.textContent === "Redo")!.click());
-    expect(useAgsdlStore.getState().sessions[key].source).toBe(changed);
-    expect(save).toHaveBeenCalledTimes(2);
+    const edited = JSON.stringify({ ...JSON.parse(source), title: "Revised title" });
+    act(() => useAgsdlStore.getState().replace(target, edited));
+
+    const toolbar = container!.querySelector(".agsdl-viewer-header")!;
+    expect(toolbar.querySelector("summary")).toBeNull();
+    expect(toolbar.textContent).not.toMatch(/undo|redo/i);
+    const review = [...container!.querySelectorAll("button")].find(button => button.textContent === "Review latest changes")!;
+    await act(async () => review.click());
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Review latest changes");
+    expect([...dialog.querySelectorAll("footer button")].map(button => button.textContent)).toEqual(["Close"]);
+    expect(useAgsdlStore.getState().sessions[key].source).toBe(edited);
   });
 
   it("filters global diagnostics, opens hidden owners and attaches their exact context to chat", async () => {

@@ -647,7 +647,6 @@
     "fillAdaptationsHint": "この情報をもとに、エージェントがシステムをこのプロジェクトに合わせて調整します。",
     "defineField": "ラベルと説明を編集",
     "pending_other": "未入力の項目：{{count}}",
-    "undoChange": "この変更を元に戻す",
     "emptyValue": "空欄",
     "loadFailed": "一部の作成元を読み込めませんでした。",
     "preview": "選択した作成元",
@@ -938,7 +937,6 @@
     "commonBlueprints": "Macro共通"
   },
   "graphInteraction": {
-    "editMenu": "編集",
     "openVersion": "バージョンを開く",
     "from": "入力元",
     "to": "次の処理",
@@ -1059,8 +1057,6 @@
     "checked": "静的検証完了 · 実行は未評価",
     "unchecked": "下書き · 静的検証待ち",
     "document": "システム文書",
-    "undo": "元に戻す",
-    "redo": "やり直す",
     "default": "指定なし",
     "groups": {
       "general": "作業",

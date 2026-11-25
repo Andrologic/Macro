@@ -647,7 +647,6 @@
     "fillAdaptationsHint": "Ces informations guideront l’agent lorsqu’il adaptera le système à ce projet.",
     "defineField": "Modifier le libellé et l’aide",
     "pending_other": "{{count}} éléments à compléter",
-    "undoChange": "Annuler cette modification",
     "emptyValue": "Vide",
     "loadFailed": "Certaines sources n’ont pas pu être chargées.",
     "preview": "Point de départ sélectionné",
@@ -938,7 +937,6 @@
     "commonBlueprints": "Communs à Macro"
   },
   "graphInteraction": {
-    "editMenu": "Édition",
     "openVersion": "Ouvrir la version",
     "from": "Depuis",
     "to": "Suite",
@@ -1059,8 +1057,6 @@
     "checked": "Contrôles statiques terminés · exécution non évaluée",
     "unchecked": "Brouillon · contrôles statiques en attente",
     "document": "Document du système",
-    "undo": "Annuler",
-    "redo": "Rétablir",
     "default": "Non précisé",
     "groups": {
       "general": "Travail",

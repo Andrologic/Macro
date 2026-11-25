@@ -647,7 +647,6 @@
     "fillAdaptationsHint": "These details guide the agent when adapting the system to this project.",
     "defineField": "Edit label and guidance",
     "pending_other": "{{count}} items to complete",
-    "undoChange": "Undo this change",
     "emptyValue": "Empty",
     "loadFailed": "Some starting points could not be loaded.",
     "preview": "Selected starting point",
@@ -938,7 +937,6 @@
     "commonBlueprints": "Shared in Macro"
   },
   "graphInteraction": {
-    "editMenu": "Edit",
     "openVersion": "Open version",
     "from": "From",
     "to": "Next",
@@ -1059,8 +1057,6 @@
     "checked": "Static checks complete · execution not assessed",
     "unchecked": "Draft · static checks pending",
     "document": "System document",
-    "undo": "Undo",
-    "redo": "Redo",
     "default": "Not specified",
     "groups": {
       "general": "Work",

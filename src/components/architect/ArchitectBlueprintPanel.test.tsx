@@ -83,7 +83,7 @@ it("puts what to do first in the header: the draft state and the system's views"
   expect(header.textContent).toContain("Revue de code");
   expect(header.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
   expect(headerButtons()).not.toContain("Save version");
-  expect(panel().querySelector(".agsdl-viewer-header summary")?.textContent).toBe("Edit");
+  expect(panel().querySelector(".agsdl-viewer-header summary")).toBeNull();
   expect([...panel().querySelectorAll('[role="tab"]')].map(item => item.textContent?.trim())).toEqual(["Flow", "Agents2", "Skills", "Tools", "Launch"]);
   expect(tab("Flow").getAttribute("aria-selected")).toBe("true");
   expect(panel().querySelectorAll(".agsdl-graph-node").length).toBeGreaterThan(0);
