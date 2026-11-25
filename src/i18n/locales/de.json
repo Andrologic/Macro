@@ -385,7 +385,7 @@
       },
       "footer": {
         "title": "Benachrichtigungen und Updates",
-        "body": "Öffne die Benachrichtigungen über die Glocke am unteren Fensterrand. Wenn ein Update verfügbar ist, erscheint daneben die Update-Schaltfläche."
+        "body": "Öffne die Benachrichtigungen über die Glocke in der Kopfzeile. Wenn ein Update verfügbar ist, erscheint daneben die Update-Schaltfläche."
       },
       "done": {
         "title": "Onboarding neu startbar",

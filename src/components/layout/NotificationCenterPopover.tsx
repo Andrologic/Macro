@@ -73,13 +73,9 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
 
-    const footer = anchorRef.current?.closest('footer');
-    footer?.addEventListener('scroll', updatePosition);
-
     return () => {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
-      footer?.removeEventListener('scroll', updatePosition);
     };
   }, [anchorRef, isOpen]);
 

@@ -385,7 +385,7 @@
       },
       "footer": {
         "title": "Notifications and updates",
-        "body": "Open the notification center using the bell at the bottom of the window. The update button appears beside it when an update is available."
+        "body": "Open the notification center using the bell in the header. The update button appears beside it when an update is available."
       },
       "done": {
         "title": "Restartable onboarding",

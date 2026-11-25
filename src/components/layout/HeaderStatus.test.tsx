@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { useNotificationCenterStore } from '../../stores/useNotificationCenterStore';
 import { installReactI18nextMock } from '../../test-utils/reactI18nextMock';
 
-describe('Footer', () => {
+describe('HeaderStatus', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -27,16 +27,13 @@ describe('Footer', () => {
     mock.restore();
   });
 
-  it('keeps updates and notifications as the only footer controls', async () => {
-    const { Footer } = await import('./Footer');
-    await act(async () => root.render(<Footer />));
+  it('shows the update and notification controls side by side', async () => {
+    const { HeaderStatus } = await import('./HeaderStatus');
+    await act(async () => root.render(<HeaderStatus />));
 
-    const footer = container.querySelector('footer[data-tour-id="footer-status-bar"]');
-    expect(footer).not.toBeNull();
-    const controls = footer!.querySelectorAll('button, select, a, input');
+    const controls = container.querySelectorAll('button');
     expect(Array.from(controls, (control) => control.getAttribute('aria-label') ?? control.textContent))
       .toEqual(['Update available', 'Notifications']);
-    expect(footer!.textContent).toBe('Update available');
   });
 
   it('opens the notification dialog from its accessible control and marks items read', async () => {
@@ -50,8 +47,8 @@ describe('Footer', () => {
         readAt: null,
       }],
     });
-    const { Footer } = await import('./Footer');
-    await act(async () => root.render(<Footer />));
+    const { HeaderStatus } = await import('./HeaderStatus');
+    await act(async () => root.render(<HeaderStatus />));
 
     const button = container.querySelector<HTMLButtonElement>('button[data-tour-id="notification-center"]')!;
     expect(button.getAttribute('aria-label')).toBe('Notifications');

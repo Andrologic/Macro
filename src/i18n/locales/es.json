@@ -385,7 +385,7 @@
       },
       "footer": {
         "title": "Notificaciones y actualizaciones",
-        "body": "Abre el centro de notificaciones con la campana en la parte inferior de la ventana. Cuando hay una actualización disponible, aparece un botón a su lado."
+        "body": "Abre el centro de notificaciones con la campana en la parte superior de la ventana. Cuando hay una actualización disponible, aparece un botón a su lado."
       },
       "done": {
         "title": "Onboarding reiniciable",

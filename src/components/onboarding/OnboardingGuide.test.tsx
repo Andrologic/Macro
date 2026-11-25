@@ -387,9 +387,9 @@ describe('OnboardingGuide positioning', () => {
               <div data-tour-id="chat-composer" ref={positionTarget(300)} />
             </>
           )}
-          <footer data-tour-id="footer-status-bar" ref={positionTarget(320)}>
+          <header>
             <button data-tour-id="notification-center" ref={positionTarget(340)} type="button">Notifications</button>
-          </footer>
+          </header>
           <button data-tour-id="onboarding-help" ref={positionTarget(360)} type="button">Help</button>
           <button data-tour-id="settings-button" ref={positionTarget(380)} type="button">Settings</button>
           <OnboardingGuide />

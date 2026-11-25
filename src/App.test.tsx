@@ -166,10 +166,6 @@ const registerAppMocks = () => {
   mock.module('./components/updates/AppUpdateController', () => ({
     default: () => null,
   }));
-
-  mock.module('./components/layout/Footer', () => ({
-    Footer: () => <footer data-testid="mock-footer" />,
-  }));
 };
 
 const loadApp = async () => {

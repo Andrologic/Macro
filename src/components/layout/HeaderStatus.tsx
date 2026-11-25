@@ -4,7 +4,6 @@ import { hasUnreadNotifications, useNotificationCenterStore } from '../../stores
 import { isTauriAvailable } from '../../services/tauriIpc';
 import { listen } from '../../services/tauriRuntimeBridge';
 import { cn } from '../../utils/cn';
-import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { NotificationCenterPopover } from './NotificationCenterPopover';
 
@@ -14,7 +13,7 @@ const UpdateStatusButton = React.lazy(() =>
   })),
 );
 
-export const Footer: React.FC = () => {
+export function ArchitectMigrationStatus() {
   const { t } = useTranslation();
   const [migration, setMigration] = useState<{ completed: number; total: number } | null>(null);
   useEffect(() => {
@@ -29,6 +28,15 @@ export const Footer: React.FC = () => {
       void subscription.then((unlisten) => unlisten(), () => {});
     };
   }, []);
+  return migration && (
+    <span role="status" className="truncate text-[11px] text-muted-foreground">
+      {t('startup.architectCutoverProgress', migration)}
+    </span>
+  );
+}
+
+export function HeaderStatus() {
+  const { t } = useTranslation();
   const hasUnread = useNotificationCenterStore((state) => hasUnreadNotifications(state.items));
   const isNotificationCenterOpen = useNotificationCenterStore((state) => state.isCenterOpen);
   const setNotificationCenterOpen = useNotificationCenterStore((state) => state.setCenterOpen);
@@ -36,36 +44,28 @@ export const Footer: React.FC = () => {
 
   return (
     <>
-      <footer
-        className="h-8 overflow-hidden border-t border-border bg-card px-3 text-[11px] text-muted-foreground"
-        data-tour-id="footer-status-bar"
+      <React.Suspense fallback={null}>
+        <UpdateStatusButton />
+      </React.Suspense>
+      <button
+        ref={notificationCenterButtonRef}
+        type="button"
+        aria-label={t('notifications.centerTitle', 'Notifications')}
+        title={t('notifications.centerTitle', 'Notifications')}
+        aria-haspopup="dialog"
+        aria-expanded={isNotificationCenterOpen}
+        aria-controls="notification-center-popover"
+        className={cn(
+          'macro-titlebar-action relative shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent',
+          isNotificationCenterOpen && 'bg-accent text-foreground',
+        )}
+        onClick={() => setNotificationCenterOpen(!isNotificationCenterOpen)}
+        data-tauri-drag-region="false"
+        data-tour-id="notification-center"
       >
-        <div className="flex h-full items-center justify-end gap-1.5">
-          {migration && <span role="status" className="mr-auto truncate">
-            {t('startup.architectCutoverProgress', migration)}
-          </span>}
-          <React.Suspense fallback={<span className="h-7 min-w-7" aria-hidden="true" />}>
-            <UpdateStatusButton />
-          </React.Suspense>
-          <Button
-            ref={notificationCenterButtonRef}
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label={t('notifications.centerTitle', 'Notifications')}
-            title={t('notifications.centerTitle', 'Notifications')}
-            aria-haspopup="dialog"
-            aria-expanded={isNotificationCenterOpen}
-            aria-controls="notification-center-popover"
-            className={cn('relative h-6 w-6 shrink-0 px-0 text-[11px]', isNotificationCenterOpen && 'bg-accent text-foreground hover:bg-accent')}
-            onClick={() => setNotificationCenterOpen(!isNotificationCenterOpen)}
-            data-tour-id="notification-center"
-          >
-            <Icon name="bell" size={12} />
-            {hasUnread && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full border border-card bg-primary" />}
-          </Button>
-        </div>
-      </footer>
+        <Icon name="bell" size={16} />
+        {hasUnread && <span className="absolute right-1 top-1 h-2 w-2 rounded-full border border-card bg-primary" />}
+      </button>
 
       <NotificationCenterPopover
         isOpen={isNotificationCenterOpen}
@@ -74,4 +74,4 @@ export const Footer: React.FC = () => {
       />
     </>
   );
-};
+}

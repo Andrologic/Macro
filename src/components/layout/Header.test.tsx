@@ -161,6 +161,7 @@ describe('Header', () => {
     expect(html).toContain('macro-topbar-inner');
     expect(html).toContain('macro-topbar-center');
     expect(html).toContain('macro-topbar-brand-label hidden lg:inline-flex');
+    expect(html).toContain('data-tour-id="notification-center"');
     expect(html).toContain('title="Minimize"');
     expect(html).toContain('title="Maximize"');
     expect(html).toContain('title="Close"');

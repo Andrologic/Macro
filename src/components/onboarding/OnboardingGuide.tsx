@@ -191,7 +191,7 @@ const TOUR_STEPS: TourStep[] = [
     id: 'footer',
     section: 'system',
     targetId: 'notification-center',
-    placement: 'top',
+    placement: 'bottom',
     icon: 'bell',
   },
   {

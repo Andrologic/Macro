@@ -8,7 +8,6 @@ import { useUiZoom } from "./hooks/useUiZoom";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
-import { Footer } from "./components/layout/Footer";
 import { Toaster } from "./components/ui/Toaster";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
@@ -662,8 +661,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           </>
         )}
       </div>
-
-      <Footer />
 
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>
