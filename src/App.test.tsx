@@ -244,6 +244,7 @@ describe('App layout containment', () => {
 
     const shell = container.querySelector('.macro-app-shell') as HTMLDivElement | null;
     expect(shell).not.toBeNull();
+    expect(shell?.style.gridTemplateRows).toBe('48px minmax(0, 1fr)');
     expect(shell?.className).toContain('h-full');
     expect(shell?.className).toContain('w-full');
     expect(shell?.className).toContain('min-h-0');
