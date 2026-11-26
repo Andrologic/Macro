@@ -19,6 +19,8 @@ describe('isolated Macro demo runtime', () => {
     }) as { content: string };
     const plan = JSON.parse(file.content);
     expect(JSON.parse(plan.agsdl.source).agents).toBeDefined();
+    const catalog = await demo.invoke('workspace_list_tasks') as { tasks: Task[] };
+    expect(catalog.tasks.map(task => task.id).sort()).toEqual(demo.tasks.map(task => task.id).sort());
     expect(await demo.invoke('db_list_messages', { conversationId: 'demo-task-chat' })).toHaveLength(2);
   });
 
@@ -310,7 +312,9 @@ describe('demo blueprint preparation and launch', () => {
     expect(tasks.filter(task => task.status === 'Blocked')).toHaveLength(blueprintWorkflowSteps(release).length - 1);
     expect(await runtime.invoke('db_list_messages', { conversationId: tasks[0].conversation_id })).toEqual(expect.arrayContaining([expect.objectContaining({ content: expect.stringContaining('Release QA') })]));
     for (let index = 0; index < blueprintWorkflowSteps(release).length; index++) await runtime.invoke('demo_blueprint_advance', { id: started.id });
-    expect(tasks.map(task => task.status)).toEqual(['Completed', 'Completed', 'InReview']);
+    const updatedCatalog = await runtime.invoke('workspace_list_tasks') as { tasks: Task[] };
+    expect(started.taskIds.map(id => updatedCatalog.tasks.find(task => task.id === id)?.status))
+      .toEqual(['Completed', 'Completed', 'InReview']);
     expect((await runtime.invoke('demo_blueprint_uses') as DemoBlueprintUse[]).find(use => use.id === started.id)!.state).toBe('running');
     await expect(runtime.invoke('demo_blueprint_prepare', { id: draft.id, blueprintId: release.id, projectId: 'demo-luma' })).rejects.toThrow('déjà été lancée');
     expect(await createDemoRuntime().invoke('demo_blueprint_uses')).toEqual([expect.objectContaining({ id: 'demo-prepared-release', state: 'prepared', taskIds: [] })]);

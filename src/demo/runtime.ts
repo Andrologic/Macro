@@ -1,4 +1,5 @@
 import { macroNativeModelEdition } from '../services/agsdl/nativeModelEdition';
+import { buildImplementTaskCatalog } from '../services/implementTaskCatalog';
 import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
 import type { TerminalTabDto } from '../types/generated/ipc/TerminalTabDto';
@@ -337,7 +338,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'workspace_get_active_root': return '/demo';
       case 'workspace_get_metadata': return { workspace_path: '/demo', metadata_path: '/demo/.macro', project_count: projects.length };
       case 'workspace_resolve_project_icons': return [];
-      case 'workspace_list_tasks': return { tasks, plans: [], hasStandaloneTasks: true, source: 'mixed' };
+      case 'workspace_list_tasks': return buildImplementTaskCatalog({ plans: [], fallbackTasks: tasks });
       case 'workspace_architect_list_plans':
         if (request.branchName !== 'main')
           return { activePlanId: null, plans: [], runtimeStatus: null };

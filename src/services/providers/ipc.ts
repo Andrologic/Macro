@@ -34,6 +34,7 @@ import { BUILT_IN_TOOLS } from '../tools/builtInTools';
 import { normalizeArchitectToolId } from '../architectToolNames';
 import { sendChatCompletion } from './chatCompletions';
 import { loadImplementTaskCatalog } from '../loadImplementTaskCatalog';
+import { demoWorkflowJourney } from '../operateWorkspace';
 import { parseToolTracesJson } from '../toolTraceState';
 import { mapDbMessageToChatMessage, parseDbContextRefs } from '../chatDbMappers';
 import {
@@ -170,6 +171,7 @@ export const listMessages = async (conversationId?: string): Promise<MessagesDto
 export const listTasks = async (options?: { persistedOnly?: boolean }): Promise<TaskCatalogDto> => {
   const taskCatalog = await tauriIpc.workspaceListTasks();
 
+  if (demoWorkflowJourney) return taskCatalog;
   return loadImplementTaskCatalog(taskCatalog.tasks as Task[], options);
 };
 
