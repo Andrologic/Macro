@@ -328,6 +328,7 @@ function validateComposerDrafts(
         !parsed.contextRefs.every(ref => knownKeys(ref, [
           'id', 'kind', 'title', 'subtitle', 'skillFilePath', 'contentHash', 'path', 'relativePath',
           'projectId', 'projectName', 'snippet', 'sourceLabel', 'url', 'conversationId', 'sourceUpdatedAt', 'location', 'source',
+          ...(ref.kind === 'agsdl' ? ['agsdl'] : []),
         ]) && (ref.location === undefined || knownKeys(ref.location, ['kind', 'uri'])) &&
           (ref.source === undefined || knownKeys(ref.source, ['kind', 'rootPath', 'namespace', 'rootId', 'priority', 'projectId', 'projectName', 'skillRootPath']))) ||
         (contextKey.startsWith('conversation:') && !contextKey.slice('conversation:'.length).trim())) {

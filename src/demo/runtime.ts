@@ -95,6 +95,14 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     const request = object(args.request);
     switch (command) {
       case 'demo_blueprint_catalog': return catalog();
+      case 'chat_admission_begin_intent': {
+        const identity = object(args.identity);
+        if (identity.kind === 'recovery' && identity.id === 'composer-draft' &&
+          (args.mutation === 'remove' || (args.mutation === 'retain' && conversations.some(item => item.id === identity.conversationId)))) {
+          return { kind: 'conversation' };
+        }
+        throw new DemoUnsupportedCommand(command);
+      }
       case 'demo_task_execution_graph': return structuredClone(taskGraphs.get(string(args.taskId)) ?? null);
       case 'demo_blueprint_uses': return structuredClone([...blueprintUses.values()]);
       case 'demo_blueprint_prepare': {
