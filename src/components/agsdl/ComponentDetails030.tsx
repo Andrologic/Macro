@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ArrowLeft, Pencil, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, MessageSquarePlus, Pencil, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
@@ -10,8 +10,9 @@ import { authoringFields030, authoringValues030, patchAuthoringValue030, updateA
 import { DisclosureSummary } from "./DisclosureSummary";
 import type { ViewerCard } from "../../services/agsdl/viewer";
 
-export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack }: {
+export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, referenceTitle }: {
   title: string; target: AgsdlDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
+  referenceTitle?: (path: string) => string | undefined;
 }) {
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
@@ -23,6 +24,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
   const values = draft ? authoringValues030(draft.properties.fields, draft.values, draft.lineInputs) : [];
   const locks = draft ? agentPropertyLocks030(draft.properties.fields, values) : undefined;
   const dirty = draft?.properties.fields.some((field, index) => field.value !== values[index]);
+  const block = card && ["agent", "call", "approval", "compose", "join"].includes(card.kind) ? card : undefined;
   const close = () => { if (!busy) { if (dirty && !applied) setDiscard("close"); else onClose(); } };
   const save = async () => {
     if (!draft || busy || !canEdit || session?.status !== "draft") return;
@@ -63,9 +65,12 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
     }
   };
   return <Dialog title={title} onClose={close} closeOnBackdropClick panelClassName="agsdl-detail-modal" backdropClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
-    <header><strong>{title}</strong><div className="agsdl-header-actions">
+    <header><div className="min-w-0">
+      {block && <div className="mb-1 text-[11px] font-medium text-muted-foreground">{t(`agsdl.authoring030.options.${block.kind}`)}</div>}
+      <strong className={block ? "block break-words text-lg leading-tight" : "break-words"}>{title}</strong>
+    </div><div className="agsdl-header-actions">
       {!draft && onBack && <button className="agsdl-icon-button" onClick={onBack} title={t("agsdl.viewer.backToComponent")} aria-label={t("agsdl.viewer.backToComponent")}><ArrowLeft size={15} /><span className="sr-only">{t("agsdl.viewer.backToComponent")}</span></button>}
-      {!draft && canEdit && session?.status === "draft" && <button className="agsdl-icon-button" title={t("agsdl.viewer.editComponent")} aria-label={t("agsdl.viewer.editComponent")} disabled={busy || session.saving || (session.project && session.project.graphVersion !== session.version)} onClick={() => void openEditor()}><Pencil size={15} /><span className="sr-only">{t("agsdl.viewer.editComponent")}</span></button>}
+      {!draft && canEdit && session?.status === "draft" && <button className={block ? "agsdl-action-button shrink-0" : "agsdl-icon-button"} title={t("agsdl.viewer.editComponent")} aria-label={t("agsdl.viewer.editComponent")} disabled={busy || session.saving || (session.project && session.project.graphVersion !== session.version)} onClick={() => void openEditor()}><Pencil size={14} /><span className={block ? "hidden sm:inline" : "sr-only"}>{t("agsdl.viewer.editComponent")}</span></button>}
       <button className="agsdl-icon-button" disabled={busy} onClick={close} title={t("agsdl.close")} aria-label={t("agsdl.close")}><X size={15} /><span className="sr-only">{t("agsdl.close")}</span></button></div></header>
     <div className="agsdl-inspector-body">
       {draft ? <form className="agsdl-exact-form" id="agsdl-exact-form" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -95,7 +100,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
           </label>)}
         </div>
       </form> : <>
-        {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} />}
+        {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} referenceTitle={referenceTitle} />}
         {children}
         {card?.edition030 && <details className="agsdl-details"><DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
           <h4>{t("agsdl.authoring030.exactJson")}</h4>
@@ -109,7 +114,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
     <footer>{draft ? <>
       <button disabled={busy} onClick={() => { if (applied) close(); else if (dirty) setDiscard("edit"); else setDraft(undefined); }}>{t("agsdl.cancel")}</button>
       <button form="agsdl-exact-form" type="submit" disabled={busy || !canEdit || session?.saving || session?.status !== "draft" || !dirty}>{t(applied ? "agsdl.retry" : "agsdl.authoring030.saveDraft")}</button>
-    </> : onAttach && <button disabled={busy} onClick={() => { setBusy(true); void onAttach().then(onClose).catch(() => setError(t("agsdl.actionFailed"))).finally(() => setBusy(false)); }}>{t("agsdl.attachToChat")}</button>}</footer>
+    </> : onAttach && <button className="agsdl-action-button" disabled={busy} onClick={() => { setBusy(true); void onAttach().then(onClose).catch(() => setError(t("agsdl.actionFailed"))).finally(() => setBusy(false)); }}><MessageSquarePlus size={14} />{t("agsdl.attachToChat")}</button>}</footer>
     {discard && <DiscardChangesDialog onCancel={() => setDiscard(undefined)} onDiscard={() => { if (discard === "close") onClose(); else setDraft(undefined); setDiscard(undefined); }} />}
   </Dialog>;
 }
@@ -127,46 +132,76 @@ function Model030({ value, disabled, onChange }: { value: string; disabled: bool
   </fieldset>;
 }
 
-function BusinessFields030({ fields, values = fields.map(field => field.value), disabled, locked, onChange, onLinesChange }: {
+function BusinessFields030({ fields, values = fields.map(field => field.value), disabled, locked, onChange, onLinesChange, block, referenceTitle }: {
   fields: ComponentProperties["fields"]; values?: string[]; disabled?: boolean; locked?: (index: number) => boolean; onChange?: (values: string[]) => void; onLinesChange?: (field: AuthoringField030, value: string) => void;
+  block?: ViewerCard; referenceTitle?: (path: string) => string | undefined;
 }) {
   const { t } = useAgsdlTranslation();
   const controls = authoringFields030(fields, values);
+  const routes = block?.edition030?.routes ?? [];
+  const agent = block?.participant;
+  const agentOwner = block?.static030?.agent?.agentPath ?? block?.edition030?.agentPath ?? agent?.target;
   let first = true;
-  return <>{(["general", "instructions", "mission", "information", "choices", "instance", "join"] as const).map(group => {
-    const members = controls.filter(field => field.group === group && (onChange || field.value));
-    const resources = group === "information" ? fields.findIndex(field => field.label === "resources") : -1;
-    const choices = group === "choices" ? fields.findIndex(field => field.label === "next") : -1;
-    if (!members.length && !(onChange && (resources >= 0 || choices >= 0))) return null;
-    // The first group sits right under the header: a rule above it would separate nothing.
-    const top = first; first = false;
-    const locations = members.filter(field => field.label === "uri");
-    const renderField = (field: (typeof members)[number]) => <label className="agsdl-edit-field" style={{ marginTop: 8, gap: 4 }} key={`${field.index}:${field.path}`}>
-        <span>{t(`agsdl.authoring030.fields.${field.label}`)}{field.name && !/^\d+$/.test(field.name) ? ` · ${field.name}` : ""}</span>
-        {!onChange ? <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{field.kind === "select" ? field.optionLabels ? field.optionLabels[field.value] ?? field.value : t(`agsdl.authoring030.options.${field.value}`, { defaultValue: field.value }) : field.value}</span>
-          : field.kind === "select" ? <select value={field.value} disabled={disabled || locked?.(field.index)} onChange={event => onChange(updateAuthoringField030(values, field, event.target.value))}>
-            {!["workType", "joinMode", "destination"].includes(field.label) && <option value="">{t("agsdl.authoring030.default")}</option>}
-            {field.label === "destination" && !field.options?.includes(field.value) && <option value={field.value} disabled>{field.value || t("agsdl.authoring030.default")}</option>}
-            {field.options?.map(value => <option key={value} value={value}>{field.optionLabels ? field.optionLabels[value] : t(`agsdl.authoring030.options.${value}`)}</option>)}
-          </select> : ["multiline", "lines"].includes(field.kind) ? <textarea rows={3} value={field.value} disabled={disabled || locked?.(field.index)} onChange={event => field.kind === "lines" ? onLinesChange?.(field, event.target.value) : onChange(updateAuthoringField030(values, field, event.target.value))} />
-            : <input value={field.value} inputMode={field.kind === "integer" ? "numeric" : undefined} disabled={disabled || locked?.(field.index)} onChange={event => onChange(updateAuthoringField030(values, field, event.target.value))} />}
-      </label>;
-    return <details key={group} className="agsdl-details" open={["general", "instructions", "mission"].includes(group)}
-      style={top ? { minWidth: 0, marginTop: 0, paddingTop: 0, borderTopWidth: 0 } : { minWidth: 0 }}>
-      <DisclosureSummary>{t(`agsdl.authoring030.groups.${group}`)}</DisclosureSummary>
-      {["instructions", "mission", "information", "instance", "join"].includes(group) && <p className="agsdl-muted">{t(`agsdl.authoring030.hints.${group}`)}</p>}
-      {/* Where a text lives (a file of the project, an address) is a detail: it stays one click away. */}
-      {members.filter(field => field.label !== "uri").map(renderField)}
-      {locations.length > 0 && <>
-        {!onChange && <p className="agsdl-muted">{t(locations.every(field => /^[a-z][a-z0-9+.-]*:\/\//i.test(field.value)) ? "agsdl.authoring030.location.web" : "agsdl.authoring030.location.file")}</p>}
-        <details className="agsdl-details"><DisclosureSummary>{t("agsdl.authoring030.location.details")}</DisclosureSummary>
-          {locations.map(renderField)}
-        </details>
-      </>}
-      {onChange && resources >= 0 && <AddProperty030 kind="resource" disabled={disabled || locked?.(resources)} value={values[resources]} onChange={value => onChange(values.map((old, i) => i === resources ? value : old))} />}
-      {onChange && choices >= 0 && <AddProperty030 kind="choice" disabled={disabled || locked?.(choices)} value={values[choices]} onChange={value => onChange(values.map((old, i) => i === choices ? value : old))} />}
-    </details>;
-  })}</>;
+  return <>
+    {!!(agent || routes.length) && <dl className="mb-5 grid divide-y divide-border rounded-lg border border-border bg-background px-3">
+      {agent && <div className="grid items-start gap-1 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3">
+        <dt className="text-muted-foreground">{t("agsdl.authoring030.fields.agent")}</dt>
+        <dd className="flex items-center gap-2 font-medium"><Bot size={15} className="shrink-0 text-primary" aria-hidden="true" />{(agentOwner && referenceTitle?.(agentOwner)) || agent.label}</dd>
+      </div>}
+      {routes.map((route, index) => <div key={`${route.path}:${index}`} className="grid items-start gap-1 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3">
+        <dt className="text-muted-foreground">{route.role === "error" ? t("agsdl.link.onError") : route.key ? t("agsdl.link.branch", { name: route.key }) : t("agsdl.link.sequence")}</dt>
+        <dd className="flex items-center gap-2 font-medium"><ArrowRight size={15} className="shrink-0 text-primary" aria-hidden="true" />
+          <span>{(route.target && referenceTitle?.(route.target)) || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved")}</span>
+        </dd>
+      </div>)}
+    </dl>}
+    {(["general", "mission", "instructions", "information", "choices", "instance", "join"] as const).map(group => {
+      const members = controls.filter(field => field.group === group && (onChange || field.value) && (!block ||
+        !["title", "workType"].includes(field.label) && !(agent && field.label === "agent") && !(routes.length && field.label === "destination")));
+      const resources = group === "information" ? fields.findIndex(field => field.label === "resources") : -1;
+      const choices = group === "choices" ? fields.findIndex(field => field.label === "next") : -1;
+      if (!members.length && !(onChange && (resources >= 0 || choices >= 0))) return null;
+      // The first group sits right under the header: a rule above it would separate nothing.
+      const top = first; first = false;
+      const locations = members.filter(field => field.label === "uri");
+      const renderField = (field: (typeof members)[number]) => !onChange ? <div className="mt-2" key={`${field.index}:${field.path}`}>
+        {!(block && members.length === 1 && field.label === group) && <div className="mb-1 text-xs text-muted-foreground">{t(`agsdl.authoring030.fields.${field.label}`)}{field.name && !/^\d+$/.test(field.name) ? ` · ${field.name}` : ""}</div>}
+        <div className="whitespace-pre-wrap break-words leading-relaxed">{field.kind === "select" ? field.optionLabels ? field.optionLabels[field.value] ?? field.value : t(`agsdl.authoring030.options.${field.value}`, { defaultValue: field.value }) : field.value}</div>
+      </div> : <label className="agsdl-edit-field" style={{ marginTop: 8, gap: 4 }} key={`${field.index}:${field.path}`}>
+          <span>{t(`agsdl.authoring030.fields.${field.label}`)}{field.name && !/^\d+$/.test(field.name) ? ` · ${field.name}` : ""}</span>
+          {field.kind === "select" ? <select value={field.value} disabled={disabled || locked?.(field.index)} onChange={event => onChange(updateAuthoringField030(values, field, event.target.value))}>
+              {!["workType", "joinMode", "destination"].includes(field.label) && <option value="">{t("agsdl.authoring030.default")}</option>}
+              {field.label === "destination" && !field.options?.includes(field.value) && <option value={field.value} disabled>{field.value || t("agsdl.authoring030.default")}</option>}
+              {field.options?.map(value => <option key={value} value={value}>{field.optionLabels ? field.optionLabels[value] : t(`agsdl.authoring030.options.${value}`)}</option>)}
+            </select> : ["multiline", "lines"].includes(field.kind) ? <textarea rows={3} value={field.value} disabled={disabled || locked?.(field.index)} onChange={event => field.kind === "lines" ? onLinesChange?.(field, event.target.value) : onChange(updateAuthoringField030(values, field, event.target.value))} />
+              : <input value={field.value} inputMode={field.kind === "integer" ? "numeric" : undefined} disabled={disabled || locked?.(field.index)} onChange={event => onChange(updateAuthoringField030(values, field, event.target.value))} />}
+        </label>;
+      const primary = ["general", "instructions", "mission"].includes(group);
+      const content = <>
+        {(!block || !primary) && ["instructions", "mission", "information", "instance", "join"].includes(group) && <p className="agsdl-muted">{t(`agsdl.authoring030.hints.${group}`)}</p>}
+        {/* Where a text lives (a file of the project, an address) is a detail: it stays one click away. */}
+        {members.filter(field => field.label !== "uri").map(renderField)}
+        {locations.length > 0 && <>
+          {!onChange && <p className="agsdl-muted">{t(locations.every(field => /^[a-z][a-z0-9+.-]*:\/\//i.test(field.value)) ? "agsdl.authoring030.location.web" : "agsdl.authoring030.location.file")}</p>}
+          <details className="agsdl-details"><DisclosureSummary>{t("agsdl.authoring030.location.details")}</DisclosureSummary>
+            {locations.map(renderField)}
+          </details>
+        </>}
+        {onChange && resources >= 0 && <AddProperty030 kind="resource" disabled={disabled || locked?.(resources)} value={values[resources]} onChange={value => onChange(values.map((old, i) => i === resources ? value : old))} />}
+        {onChange && choices >= 0 && <AddProperty030 kind="choice" disabled={disabled || locked?.(choices)} value={values[choices]} onChange={value => onChange(values.map((old, i) => i === choices ? value : old))} />}
+      </>;
+      const heading = t(`agsdl.authoring030.groups.${group}`);
+      if (block && primary) return <section key={group} className="mb-4 min-w-0">
+        <h2 className="font-semibold">{heading}</h2>
+        {content}
+      </section>;
+      return <details key={group} className="agsdl-details" open={primary}
+        style={top && !(agent || routes.length) ? { minWidth: 0, marginTop: 0, paddingTop: 0, borderTopWidth: 0 } : { minWidth: 0 }}>
+        <DisclosureSummary>{heading}</DisclosureSummary>
+        {content}
+      </details>;
+    })}
+  </>;
 }
 
 function AddProperty030({ kind, disabled, value, onChange }: { kind: "resource" | "choice"; disabled?: boolean; value: string; onChange: (value: string) => void }) {

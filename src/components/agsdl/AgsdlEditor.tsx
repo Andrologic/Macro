@@ -454,6 +454,10 @@ export const AgsdlEditor: React.FC<{
           {(selectedCard || selectedEdge) && <ComponentDetailsDialog
             key={selectedCard?.path ?? selectedEdge!.id}
             title={selectedCard ? nodeTitle(selectedCard) : selectedEdge ? t(selectedEdge.dependency ? "agsdl.viewer.dependencies" : "agsdl.viewer.connection") : document.title}
+            referenceTitle={path => {
+              const item = allCards.find(card => card.path === path);
+              return item && nodeTitle(item);
+            }}
             card={selectedCard ?? routeCard} canEdit={(!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route") && (!planStatus || planStatus === "draft")} target={target}
             onBack={previousSelection ? goBack : undefined}
             onAttach={canAttach && !attaching && ((selectedCard && selectedCard === currentCard) || selectedEdge) ? () => attachContext(selectedEdge
