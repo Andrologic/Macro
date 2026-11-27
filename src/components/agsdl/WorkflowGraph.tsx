@@ -232,8 +232,8 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   // Fit the blocks and their side rails, within the same zoom limits as the initial view.
   const fit = useCallback(() => {
     if (!width || !height || !layout.nodes.length) return;
-    if (bounds) void flow.setViewport(getViewportForBounds(bounds, width, height, minZoom, fitOptions.maxZoom, fitOptions.padding));
-  }, [flow, layout.nodes.length, bounds, width, height, minZoom]);
+    if (bounds) void flow.setViewport(getViewportForBounds(bounds, width, height, minZoom, fitOptions.maxZoom, showTaskStates ? 0.08 : fitOptions.padding));
+  }, [flow, layout.nodes.length, bounds, width, height, minZoom, showTaskStates]);
   const fitted = useRef<{ width: number; height: number } | null>(null);
   useEffect(() => {
     if (!width || !height || !layout.nodes.length ||
@@ -382,7 +382,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         onEdgeMouseEnter={(_, edge) => setHovered(edge.id)} onEdgeMouseLeave={() => setHovered("")}
         onPaneContextMenu={event => { event.preventDefault(); setDismissSignal(value => value + 1); setPaneMenu({ left: event.clientX, top: event.clientY }); }}
         onMoveStart={() => { setDismissSignal(value => value + 1); setPaneMenu(undefined); }}
-        onPaneClick={() => { setPaneMenu(undefined); clearSelection(); }} fitView fitViewOptions={{ ...fitOptions, minZoom }}
+        onPaneClick={() => { setPaneMenu(undefined); clearSelection(); }} fitView fitViewOptions={{ ...fitOptions, minZoom, padding: showTaskStates ? 0.08 : fitOptions.padding }}
         minZoom={minZoom} maxZoom={1.8} zoomOnDoubleClick={false}
       >
         <Panel position="top-left" className="agsdl-reading-tools">

@@ -394,6 +394,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const nextAction = runAttentionLabel || pendingRequestLabel || reviewNextAction;
   const instruction = nextAction || waitingReason;
   const secondaryText = instruction || task.description;
+  const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
+    ? 'Bilan des installateurs 1.7.2'
+    : getPlanFinalizationTaskDisplayTitle(task, t);
 
   return (
     <div
@@ -466,8 +469,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h3 title={getPlanFinalizationTaskDisplayTitle(task, t)} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              {getPlanFinalizationTaskDisplayTitle(task, t)}
+            <h3 title={taskTitle} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
+              {taskTitle}
             </h3>
           </div>
         </div>

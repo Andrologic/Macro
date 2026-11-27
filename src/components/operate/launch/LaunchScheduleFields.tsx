@@ -70,7 +70,7 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
         </label>
         <label className="space-y-1">
           <span className="block text-muted-foreground">{t("agsdl.schedule.repeat")}</span>
-          <Select value={value.repeat} className={selectClass}
+          <Select value={value.repeat} className={`${selectClass} !h-7`}
             onChange={event => onChange({ ...value, repeat: event.target.value as ScheduleRepeat["kind"] })}>
             {kinds.map(kind => <option key={kind} value={kind}>{t(`agsdl.schedule.${kind}`)}</option>)}
           </Select>

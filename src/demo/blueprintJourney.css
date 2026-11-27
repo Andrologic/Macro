@@ -37,6 +37,6 @@
 .demo-launch-modal > footer { justify-content: flex-end; }
 .demo-launch-modal input, .demo-launch-modal select { width: 100%; padding: 9px 10px; border: 1px solid rgb(var(--border)); border-radius: 7px; background: rgb(var(--background)); color: rgb(var(--foreground)); font-size: 12px; font-weight: 400; }
 .demo-launch-search input { border: 0; background: transparent; padding-left: 0; }
-.demo-launch-catalog > button { display: flex; text-align: left; align-items: center; gap: 10px; border: 1px solid rgb(var(--border)); padding: 9px 10px; border-radius: 7px; }
+.demo-launch-catalog > button { display: flex; text-align: left; align-items: center; gap: 10px; border: 1px solid rgb(var(--border)); padding: 6px 10px; border-radius: 7px; }
 .demo-launch-catalog > button > svg, .demo-launch-prepared button > svg { flex-shrink: 0; }
 @media (max-width: 520px) { .demo-launch-inputs > label { grid-template-columns: 1fr; gap: 6px; } }

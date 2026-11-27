@@ -166,10 +166,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           const spec = steps[use.taskIds.indexOf(current.id)];
           if (spec.finishAfter?.some(key => currentTasks[steps.findIndex(step => step.key === key)]?.status !== 'Completed')) continue;
           current.status = spec.reviewAfter ? 'InReview' : 'Completed';
-          const next = steps.find(step => step.after.includes(spec.key) && step.after.every(key =>
-            currentTasks.find(task => task.id === use.taskIds[steps.findIndex(item => item.key === key)])?.status === 'Completed'));
           messages.push(demoMessage(current.conversation_id!, 'assistant', spec.reply
-            ? [spec.reply, next && `**Suite automatique** — ${next.title}.`].filter(Boolean).join('\n\n')
+            ? spec.reply
             : spec.reviewAfter ? 'Le résultat simulé est prêt pour votre relecture.' : 'Étape simulée terminée. Le résultat est disponible pour les étapes qui en dépendent.'));
         }
         for (const next of currentTasks.filter(task => task.status === 'Blocked')) {

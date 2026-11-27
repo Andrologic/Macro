@@ -929,7 +929,8 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
               </button>
             </div>
           ) : (
-            <div className="text-sm leading-relaxed text-foreground">
+            <div className={cn("text-sm leading-relaxed text-foreground", hasSystemCard &&
+              "[&_[data-testid=tool-traces-completed]]:my-1 [&_[data-testid=tool-traces-completed]]:border-transparent [&_[data-testid=tool-traces-completed]]:bg-transparent [&_[data-testid=tool-traces-completed]]:px-0 [&_[data-testid=tool-traces-completed-trigger]]:py-1")}>
               {message.portable_history ? (
                 <HistoricalMessageContent content={message.content} date={historicalDate} />
               ) : message.role === 'assistant' ? (
@@ -1377,6 +1378,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     () => tasks.find((task) => task.id === selectedTaskId) ?? null,
     [tasks, selectedTaskId]
   );
+  const nextDemoTask = demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && !selectedTask.id.startsWith('demo-')
+    ? tasks.find(task => task.plan_id === selectedTask.plan_id && task.dependencies.includes(selectedTask.id))
+    : undefined;
   const libraryDraft = useArchitectLibraryStore(confirmedBlueprintDraft);
   const libraryDraftLoading = useArchitectLibraryStore(state => state.draftStatus === "loading");
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
@@ -4240,6 +4244,30 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 );
               })}
             </div>
+            {demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release' && transcriptItems.length === 2 && (
+              <div className="mx-auto max-w-4xl px-2 pb-3">
+                <button type="button" disabled={!!inputValue.trim()} className="rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-accent disabled:opacity-50"
+                  onClick={() => {
+                    const editor = composerEditorRef.current;
+                    if (editor?.getTextContent().trim()) return;
+                    const prompt = 'Enregistre une version du système.';
+                    setInputValue(prompt);
+                    editor?.setText(prompt, composerContextRefs);
+                    editor?.focus();
+                  }}>Préparer la demande d’enregistrement</button>
+              </div>
+            )}
+            {nextDemoTask && <div className="mx-auto max-w-4xl px-2 pb-4">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
+                <span className="text-muted-foreground">{agsdlT('agsdl.authoring030.nextStep')}</span>
+                <span className="font-semibold">{nextDemoTask.title}</span>
+                {nextDemoTask.status === 'Completed' && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">{agsdlT('agsdl.taskState.completed')}</span>}
+                <button type="button" className="ml-auto rounded border border-border px-2 py-1 hover:bg-accent"
+                  onClick={() => void useTaskStore.getState().activateTask(nextDemoTask.id).catch(error => notify.error(toServiceError(error).message))}>
+                  {agsdlT('agsdl.graphInteraction.openTask')}
+                </button>
+              </div>
+            </div>}
             {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
               <div className="mx-auto max-w-4xl px-2 pb-4">
                 <button type="button" className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"

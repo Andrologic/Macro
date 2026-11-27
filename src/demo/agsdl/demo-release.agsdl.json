@@ -6,7 +6,7 @@
     "checklist": {
       "harness": "codex",
       "permissions": "read-only",
-      "instructions": "Consignez les résultats du contrôle et signalez les points qui demandent une décision."
+      "instructions": "Vérifiez les notes de publication, la réussite des tests de démarrage et la présence des signatures. Consignez les résultats et signalez les points qui demandent une décision."
     },
     "review": {
       "harness": "codex",
