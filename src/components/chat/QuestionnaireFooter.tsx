@@ -40,7 +40,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   return (
     <div
       data-testid="questionnaire-footer"
-      className="mr-auto max-w-2xl space-y-2.5 rounded-lg border border-border bg-card/80 p-3"
+      className="space-y-2.5 rounded-lg border border-border bg-card/80 p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -103,7 +103,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
         data-testid="questionnaire-step-panel"
         className="questionnaire-step-enter space-y-2.5"
       >
-        <p className="whitespace-pre-line text-sm font-semibold leading-5 text-foreground">
+        <p className="max-w-prose whitespace-pre-line text-sm font-semibold leading-5 text-foreground">
           {activeQuestionnaire.currentStep.prompt}
         </p>
 

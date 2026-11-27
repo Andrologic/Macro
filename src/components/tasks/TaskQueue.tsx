@@ -401,6 +401,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
       tabIndex={0}
       data-task-card-variant={isCompactDraftFeatureCard ? 'compact-draft' : 'default'}
       data-tour-id="implement-task-card"
+      aria-pressed={isSelected}
       onClick={onSelect}
       onContextMenu={event => {
         if (!actions.length) return;
@@ -418,7 +419,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
         'relative w-full overflow-visible rounded-xl border text-left transition-all duration-200 group cursor-pointer',
         isCompactDraftFeatureCard ? 'h-[76px]' : 'h-[96px]',
         isSelected
-          ? 'border-primary/30 bg-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+          ? 'border-primary/60 bg-primary/15 shadow-[inset_3px_0_0_rgb(var(--primary))]'
           : 'border-border/70 bg-card/70 hover:border-primary/20 hover:bg-accent/30'
       )}
     >

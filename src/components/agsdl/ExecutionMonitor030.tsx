@@ -9,6 +9,7 @@ import { RunHistory030, RunCaptureComparison030 } from './RunHistory030';
 import { RunInspector030, ExactContent, knownPhase, type RunGraphBridge030 } from './RunInspector030';
 import { RuntimeProjectionView030, type RuntimeSelection030 } from './RuntimeProjectionView030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
+import { DisclosureSummary } from './DisclosureSummary';
 
 export interface ExecutionMonitorProps030 {
   readonly canvas?: ReactNode;
@@ -182,8 +183,8 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     </header>
     {readFailed && <p role="alert">{tr('readFailed')}</p>}
     {inspection && renderHumans?.(inspection, false, stale, openOccurrence)}
-    {exactInitialRun ? <details className="rounded-md border border-border px-3 py-2">
-      <summary className="cursor-pointer font-medium">{tr('history')}</summary>
+    {exactInitialRun ? <details className="agsdl-run-details rounded-md border border-border px-3 py-2">
+      <DisclosureSummary>{tr('history')}</DisclosureSummary>
       <div className="pt-2">{historyPanel}</div>
     </details> : historyPanel}
     {!selected && history.length > 0 && <p role="status">{tr('selectionPending')}</p>}
@@ -191,8 +192,8 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     {selected && !inspection && <p role="status">{tr(readState?.kind === 'error' ? 'readFailed' : readState?.kind === 'unavailable' ? 'unavailable' : 'loading')}</p>}
     {inspection && state && <>
       {stale && <p role="status" className="rounded border border-border p-2">{tr('stale')}</p>}
-      <details className="space-y-2 rounded-md border border-border px-3 py-2" aria-label={tr('summary')}>
-        <summary className="cursor-pointer font-medium">{tr('summary')}</summary>
+      <details className="agsdl-run-details space-y-2 rounded-md border border-border px-3 py-2" aria-label={tr('summary')}>
+        <DisclosureSummary>{tr('summary')}</DisclosureSummary>
         <p>{interrupted ? t('agsdl.execution.interrupted030') : [tr(`summarySentence.${state.verdict ?? 'pending'}`),
           ...(/^[1-9][0-9]*$/.test(state.physicalPending) ? [tr(state.stopping ? 'summarySentence.stopping' : 'summarySentence.active')] : []),
           ...(state.stop.kind === 'available' && state.stop.value.kind === 'uncertain' ? [tr('summarySentence.uncertain')] : []),
@@ -213,12 +214,12 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
       </details>
       <Messages030 key={identity} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
       {inspectorProps && (exactInitialRun && awaitingHuman
-        ? <details open={selection.occurrence ? true : undefined} className="rounded-md border border-border px-3 py-2">
-          <summary className="cursor-pointer font-medium">{t('agsdl.graph')}</summary>
+        ? <details open={selection.occurrence ? true : undefined} className="agsdl-run-details rounded-md border border-border px-3 py-2">
+          <DisclosureSummary>{t('agsdl.graph')}</DisclosureSummary>
           <RunInspector030 {...inspectorProps} renderGraph={canvasMode ? undefined : renderGraph} />
         </details>
         : <RunInspector030 {...inspectorProps} renderGraph={canvasMode ? undefined : renderGraph} />)}
-      <details><summary>{tr('runtimeDetails')}</summary>
+      <details className="agsdl-run-details rounded-md border border-border px-3 py-2"><DisclosureSummary>{tr('runtimeDetails')}</DisclosureSummary>
         {occurrences === null || state.occurrences.kind !== 'ready' || state.occurrences.revision !== state.revision ? <p>{tr('incomplete')}</p> : <RuntimeProjectionView030
           page={{ scope: state.scope, revision: state.revision, flowInvocationId: state.flowInvocationId, stopping: state.stopping, verdict: state.verdict,
             total: String(state.instances.length + occurrences.length + state.groups.length + state.paths.length), nextPage: null,

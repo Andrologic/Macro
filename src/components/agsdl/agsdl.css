@@ -112,6 +112,9 @@
 .agsdl-detail-modal > footer button[type="submit"] { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); border-color: transparent; }
 .agsdl-detail-modal button:disabled { opacity: 0.5; cursor: default; }
 .agsdl-detail-modal.agsdl-block-detail-modal { width: min(560px, 100%); }
+@media (min-width: 1024px) {
+  .agsdl-detail-modal.agsdl-block-detail-modal { margin-inline-end: 32px; }
+}
 .agsdl-block-detail-modal > header { align-items: flex-start; padding: 16px 18px 12px; border-bottom: 0; }
 .agsdl-block-detail-modal > header .agsdl-icon-button { width: 32px; height: 32px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body { padding: 0 18px 9px; }
@@ -186,6 +189,7 @@
 .agsdl-detail-modal .agsdl-disclosure-summary { display: flex; align-items: center; gap: 10px; list-style: none; padding: 8px 0; margin: 0; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; }
 .agsdl-disclosure-summary::-webkit-details-marker { display: none; }
 .agsdl-disclosure-summary::marker { content: ''; }
+.agsdl-run-details > .agsdl-disclosure-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; cursor: pointer; font-weight: 500; }
 .agsdl-disclosure-label { display: flex; flex: 1; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .agsdl-disclosure-label > svg { flex-shrink: 0; }
 .agsdl-disclosure-chevron { flex-shrink: 0; color: rgb(var(--muted-foreground)); transition: transform 150ms; transform: rotate(-90deg); }

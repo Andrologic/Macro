@@ -29,8 +29,8 @@ export function LaunchFieldsForm({ schema, hint, values, disabled, onChange }: {
           onChange(field.key, event.target.value),
       };
       const id = `${formId}-${field.key}`;
-      return <div key={field.key} className="space-y-1">
-        <label htmlFor={id} className="block">{field.label}
+      return <div key={field.key} className="grid gap-x-3 gap-y-1 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1fr)]">
+        <label htmlFor={id} className="self-center break-words">{field.label}
           {field.required && <span aria-hidden="true"> *</span>}</label>
         {field.type === "boolean" ? <Select id={id} {...props} className={selectClass}>
           <option value="">{t("agsdl.launch.fields.chooseBoolean")}</option>
@@ -38,7 +38,7 @@ export function LaunchFieldsForm({ schema, hint, values, disabled, onChange }: {
           <option value="false">{t("agsdl.launch.fields.no")}</option>
         </Select> : field.type === "number" ? <Input id={id} {...props} type="number" step="any" className="h-7 text-xs" />
           : <Textarea id={id} {...props} rows={1} className="resize-none text-xs [field-sizing:content]" />}
-        {invalid && <p role="alert" className="!m-0 text-red-500">{t("agsdl.launch.fields.invalidValues")}</p>}
+        {invalid && <p role="alert" className="!m-0 text-red-500 sm:col-start-2">{t("agsdl.launch.fields.invalidValues")}</p>}
       </div>;
     })}
   </fieldset>;

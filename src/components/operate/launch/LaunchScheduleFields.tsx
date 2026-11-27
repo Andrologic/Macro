@@ -99,7 +99,7 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
       {value.repeat === "monthly" && <p className="!m-0 text-muted-foreground">{t("agsdl.schedule.monthlyHint")}</p>}
     </>}
     {policies.map(policy => <label key={policy} className="flex items-start gap-2">
-      <input type="checkbox" className="mt-0.5" checked={value.policy[policy]}
+      <input type="checkbox" className="mt-0.5 accent-primary" checked={value.policy[policy]}
         onChange={event => onChange({ ...value, policy: { ...value.policy, [policy]: event.target.checked } })} />
       <span>{t(`agsdl.schedule.${policy}`)}
         {policy === "allowOverlap" && value.policy.allowOverlap && sharedFolder &&

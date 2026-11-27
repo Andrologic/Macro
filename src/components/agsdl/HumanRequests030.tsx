@@ -6,6 +6,7 @@ import {
 } from '../../services/agsdl/humanRequests030';
 import { claimHumanAttention030 } from '../../services/agsdl/humanAttention030';
 import { notify } from '../ui/toastService';
+import { DisclosureSummary } from './DisclosureSummary';
 import { ExecutionHumanRequest, type ExecutionHumanAnswer } from './ExecutionHumanRequest';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
@@ -180,7 +181,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
     {state.kind === 'open' && !storageUnavailable && (blocked || outcome?.kind === 'uncertain') && <p role="alert">{t('agsdl.human030.sendUncertain')}</p>}
     {(storageFailed || storageUnavailable) && <p role="alert">{t('agsdl.human030.storageFailed')}</p>}
     {(!fresh || readFailed || revisionStale) && <p role="alert">{t('agsdl.human030.stale')}</p>}
-    <details><summary>{t("agsdl.viewer.technicalDetails")}</summary>
+    <details className="agsdl-run-details"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
     {request.occurrences.map((occurrence, index) => {
       if (showOccurrence && !showOccurrence(occurrence)) return null;
       const activation = occurrence.activation;

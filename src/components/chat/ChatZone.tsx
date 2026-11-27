@@ -4417,8 +4417,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <footer className="bg-card/30 p-3" data-tour-id="chat-footer">
-          <div className="w-full max-w-3xl mx-auto space-y-3">
+        <footer className={cn("bg-card/30 py-3", activeQuestionnaire ? "px-12" : "px-3")} data-tour-id="chat-footer">
+          <div className={cn("mx-auto w-full space-y-3", activeQuestionnaire ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
