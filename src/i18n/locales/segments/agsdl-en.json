@@ -1049,6 +1049,11 @@
     }
   },
   "authoring030": {
+    "openStep": "Open step",
+    "jsonSource": "JSON source",
+    "stepPosition": "Step {{index}} of {{count}}",
+    "nextStep": "Next step",
+    "agentInstructions": "Agent instructions",
     "advanced": "Advanced properties",
     "exactJson": "Exact JSON source",
     "draftHint": "Changes are saved as a draft. Static checks do not authorize execution.",

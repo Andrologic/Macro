@@ -52,8 +52,11 @@
       "/flow/steps/review": {
         "title": "Relire les changements"
       },
+      "/agents/scene-main-prepare-review": {
+        "title": "Relais de relecture"
+      },
       "/flow/steps/prepare-review": {
-        "title": "Transmettre le rapport"
+        "title": "Transmettre le rapport au relecteur"
       },
       "/agents/installers": {
         "title": "Testeur mobile"
@@ -61,8 +64,11 @@
       "/flow/steps/installers": {
         "title": "Vérifier les installateurs"
       },
+      "/agents/scene-main-prepare-installers": {
+        "title": "Relais de tests"
+      },
       "/flow/steps/prepare-installers": {
-        "title": "Transmettre le rapport"
+        "title": "Transmettre le rapport au testeur"
       },
       "/bindings/engine": {
         "title": "Macro"

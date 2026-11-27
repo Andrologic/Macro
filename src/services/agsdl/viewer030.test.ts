@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { projectViewer } from "./viewer";
-import { projectViewer030 } from "./viewer030";
+import { linearStepPosition030, projectViewer030 } from "./viewer030";
 import { projectDocument } from "./projection";
 import { projectSystemOverview } from "./systemOverview";
 import { presentGraph } from "./graphPresentation";
@@ -22,6 +22,14 @@ const source = `{
 }`;
 
 describe("AgSDL 0.3 source projection", () => {
+  it("numbers a linear path from its entry and omits an ambiguous order", () => {
+    const linear = '{"contract":"agsdl-0.3.0","id":"ordered","agents":{},"flow":{"entry":"a","steps":{"b":{"type":"call","command":"echo"},"a":{"type":"call","command":"echo","next":"b"}}}}';
+    expect(linearStepPosition030(projectViewer030(linear).graphs[0], "/flow/steps/b")).toEqual({ index: 2, count: 2 });
+    const loop = linear.replace('"b":{"type":"call","command":"echo"}', '"b":{"type":"call","command":"echo","next":"a"}');
+    expect(linearStepPosition030(projectViewer030(loop).graphs[0], "/flow/steps/b")).toBeUndefined();
+    expect(linearStepPosition030(projectViewer030(source).graphs[0], "/flow/steps/start")).toBeUndefined();
+  });
+
   it("keeps route identity, exact numbers, terminal choices and error roles through the canvas", () => {
     const viewer = projectViewer(source), graph = viewer.graphs[0], start = graph.cards[0];
     expect(viewer.title).toBe("Révision");

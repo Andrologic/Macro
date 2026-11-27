@@ -1049,6 +1049,11 @@
     }
   },
   "authoring030": {
+    "openStep": "Schritt öffnen",
+    "jsonSource": "JSON-Quelle",
+    "stepPosition": "Schritt {{index}} von {{count}}",
+    "nextStep": "Nächster Schritt",
+    "agentInstructions": "Anweisungen für den Agenten",
     "advanced": "Erweiterte Eigenschaften",
     "exactJson": "Exakte JSON-Quelle",
     "draftHint": "Änderungen werden als Entwurf gespeichert. Statische Prüfungen erlauben keine Ausführung.",

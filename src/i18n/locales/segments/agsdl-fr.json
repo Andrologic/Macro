@@ -1049,6 +1049,11 @@
     }
   },
   "authoring030": {
+    "openStep": "Ouvrir l’étape",
+    "jsonSource": "Source JSON",
+    "stepPosition": "Étape {{index}} sur {{count}}",
+    "nextStep": "Étape suivante",
+    "agentInstructions": "Consigne de l’agent",
     "advanced": "Propriétés avancées",
     "exactJson": "Source JSON exacte",
     "draftHint": "Les modifications sont enregistrées comme brouillon. Les contrôles statiques n’autorisent pas l’exécution.",

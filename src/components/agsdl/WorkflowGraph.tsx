@@ -23,6 +23,8 @@ type GraphNode = Node<{
   title: string;
   kindLabel: string;
   active: boolean;
+  inspected: boolean;
+  next: boolean;
   subtitle: string;
   /** Who performs the step, shown as the block's heading above the action. */
   performer?: string;
@@ -64,7 +66,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
   const joinHint = joinMode === "quorum" ? joinLabel : joinMode ? t(`agsdl.viewer.${joinMode === "first" ? "joinFirstHint" : "joinAllHint"}`) : undefined;
   const maxVisits = card.edition030 ? undefined : typeof card.details.maxVisits === "number" ? card.details.maxVisits : undefined;
   const maxVisitsLabel = maxVisits === undefined ? undefined : t("agsdl.graphHints.maxVisits", { count: maxVisits });
-  const label = [data.entry ? t("agsdl.viewer.legendEntry") : "", data.kindLabel, heading !== data.kindLabel ? heading : "", subtitle,
+  const label = [data.entry ? t("agsdl.viewer.legendEntry") : "", data.next ? t("agsdl.authoring030.nextStep") : "", data.kindLabel, heading !== data.kindLabel ? heading : "", subtitle,
     joinHint, maxVisitsLabel, warning ? t("agsdl.viewer.unresolved") : ""].filter(Boolean).join(" · ");
   const status = data.task || data.native || data.occurrences?.length ? <WorkflowStatusBadge task={data.task} native={data.native} occurrences={data.occurrences} /> : null;
   const capabilities = !card.edition030 && !data.members && (card.capabilities || maxVisits !== undefined) && <span className="agsdl-node-capabilities">
@@ -90,7 +92,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
         ]}>
       <button
         type="button"
-        className={`agsdl-graph-node is-${shape} nodrag nopan${data.active ? " is-selected" : ""}${data.related ? ` is-${data.related}` : ""}`}
+        className={`agsdl-graph-node is-${shape} nodrag nopan${data.active ? " is-selected" : ""}${data.inspected ? " is-inspected" : ""}${data.next ? " is-next" : ""}${data.related ? ` is-${data.related}` : ""}`}
         onClick={event => {
           event.stopPropagation();
           if (data.expand) data.expand();
@@ -161,7 +163,7 @@ const nodeTypes = { workflow: WorkflowNode, frame: CompositionFrame, frameHeadin
 const edgeTypes = { workflow: WorkflowEdge };
 const fitOptions = { padding: 0.16, minZoom: 0.1, maxZoom: 1 };
 
-function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", onAttach, onOpenTask, onInspect, onOpenComposition }: {
+function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, onAttach, onOpenTask, onInspect, onOpenComposition }: {
   cards: ViewerCard[];
   edges: ViewerEdge[];
   /** The step that receives the entry Message. */
@@ -180,6 +182,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   /** Observed activations supplied by a captured run, keyed by static occurrenceId. Never sourcePath. */
   occurrenceBadges?: Readonly<Record<string, readonly WorkflowOccurrenceBadge030[]>>;
   selectionMode?: "inspect" | "select";
+  highlightNextSteps?: boolean;
   onAttach?: (path: string) => void;
   onOpenTask?: (path: string) => void;
   onInspect?: (path: string) => void;
@@ -211,6 +214,9 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
     ? highlightedCard && graphSourcePath(highlightedCard) === selected ? highlighted : cards.find(card => graphSourcePath(card) === selected)?.path ?? selected
     : selected || (highlightedCard ? highlighted : "");
   const presentation = useMemo(() => presentFocusedGraph(cards, connections, collapsed, active), [cards, connections, collapsed, active]);
+  const nextSteps = new Set(highlightNextSteps && selected ? presentation.edges.flatMap(edge =>
+    edge.source === active && edge.target !== active && edge.route030?.role === "normal" && !edge.exchangeOnly && !edge.dependency ? [edge.target] : []
+  ) : []);
   // Revealing exchanges must not move the process cards.
   const overview = useMemo(() => presentGraph(cards, connections, collapsed, "overview"), [cards, connections, collapsed]);
   const framed = useMemo(() => expansion.frames.map(frame => frame.members), [expansion.frames]);
@@ -259,7 +265,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
       style: { width: VIEWER_CARD_WIDTH },
       data: { card, title: displayTitle(card), kindLabel: group ? t("agsdl.designGraph.group", { defaultValue: "Group" }) : t(`agsdl.kind.${card.kind === "agent" ? "Agent" : card.kind}`, { defaultValue: card.kind }), active: active === card.path,
         // Blocks lead with who performs the step, then the action; routing steps have no performer.
-        performer,
+        performer, inspected: !!highlightNextSteps && !!selected && active === card.path, next: nextSteps.has(card.path),
         related: hoveredAgent ? agentKey(card) === hoveredAgent ? "lit" : "faded" : undefined,
         entry: card.path === entry || Boolean(group?.members.some(member => member.path === entry)),
         subtitle: group ? t("agsdl.designGraph.members", { count: group.members.length, defaultValue: "{{count}} components" })

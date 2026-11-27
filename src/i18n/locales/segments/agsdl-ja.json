@@ -1049,6 +1049,11 @@
     }
   },
   "authoring030": {
+    "openStep": "ステップを開く",
+    "jsonSource": "JSON ソース",
+    "stepPosition": "全{{count}}ステップ中{{index}}番目",
+    "nextStep": "次のステップ",
+    "agentInstructions": "エージェントへの指示",
     "advanced": "詳細プロパティ",
     "exactJson": "正確なJSONソース",
     "draftHint": "変更は下書きとして保存されます。静的検証は実行を許可しません。",

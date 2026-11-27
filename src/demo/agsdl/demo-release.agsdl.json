@@ -6,17 +6,17 @@
     "checklist": {
       "harness": "codex",
       "permissions": "read-only",
-      "instructions": "Vérifier les prérequis. Consignez le résultat et les points qui demandent une décision."
+      "instructions": "Consignez les résultats du contrôle et signalez les points qui demandent une décision."
     },
     "review": {
       "harness": "codex",
       "permissions": "read-only",
-      "instructions": "Relire les changements. Consignez le résultat et les points qui demandent une décision."
+      "instructions": "Relevez les changements risqués et indiquez les points à trancher avant la publication."
     },
     "installers": {
       "harness": "codex",
       "permissions": "read-only",
-      "instructions": "Vérifier les installateurs. Consignez le résultat et les points qui demandent une décision."
+      "instructions": "Notez séparément le résultat des contrôles iOS et Android, ainsi que les anomalies qui bloquent la publication."
     },
     "scene-main-prepare-review": {
       "harness": "codex",
@@ -41,7 +41,7 @@
       "prepare-review": {
         "type": "agent",
         "agent": "scene-main-prepare-review",
-        "title": "Transmettre le rapport",
+        "title": "Transmettre le rapport au relecteur",
         "next": "review"
       },
       "review": {
@@ -53,7 +53,7 @@
       "prepare-installers": {
         "type": "agent",
         "agent": "scene-main-prepare-installers",
-        "title": "Transmettre le rapport",
+        "title": "Transmettre le rapport au testeur",
         "next": "installers"
       },
       "installers": {

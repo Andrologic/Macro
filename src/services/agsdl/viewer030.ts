@@ -26,6 +26,26 @@ export interface ViewerRoute030 {
   valueJson?: string;
 }
 
+/** Branches, fan-out and loops have no single truthful step number. */
+export function linearStepPosition030(graph: ViewerGraph, path: string) {
+  if (graph.errorRoutes030?.length) return undefined;
+  const cards = new Map(graph.cards.map(card => [card.path, card]));
+  let current = graph.entry.target;
+  let index = 0;
+  const visited = new Set<string>();
+  while (current) {
+    const routes = cards.get(current)?.edition030?.routes;
+    if (visited.has(current) || routes?.length !== 1 || routes[0].role !== "normal" ||
+      routes[0].key !== undefined || routes[0].eachJson !== undefined) return undefined;
+    visited.add(current);
+    if (current === path) index = visited.size;
+    if (routes[0].targetKind === "terminal") break;
+    if (routes[0].targetKind !== "step" || !routes[0].target) return undefined;
+    current = routes[0].target;
+  }
+  return index && visited.size > 1 && visited.size === cards.size ? { index, count: cards.size } : undefined;
+}
+
 /** Static source inspection only. Runtime normalization and message resolution belong to 05. */
 export function projectViewer030(source: string, metadata?: AgsdlEnvelopeMetadata, report?: SourceBoundReport030, project = false) {
   const scanned = scanSource(source, project ? MAX_AGSDL_PROJECTION_BYTES : undefined);

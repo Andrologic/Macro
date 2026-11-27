@@ -15,10 +15,8 @@ import { agsdlErrorText } from "./errorText";
 import { MacroAgentConfiguration } from "./MacroAgentConfiguration";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 
-export function ComponentDetailsDialog({ referenceTitle, ...props }: Parameters<typeof HistoricalComponentDetailsDialog>[0] & {
-  referenceTitle?: (path: string) => string | undefined;
-}) {
-  return props.card?.edition030 ? <ComponentDetails030 {...props} referenceTitle={referenceTitle} /> : <HistoricalComponentDetailsDialog {...props} />;
+export function ComponentDetailsDialog({ resolveReference, stepPosition, ...props }: Parameters<typeof ComponentDetails030>[0]) {
+  return props.card?.edition030 ? <ComponentDetails030 {...props} resolveReference={resolveReference} stepPosition={stepPosition} /> : <HistoricalComponentDetailsDialog {...props} />;
 }
 
 function HistoricalComponentDetailsDialog({ title, target, card, canEdit = true, children, onClose, onAttach, onBack }: {

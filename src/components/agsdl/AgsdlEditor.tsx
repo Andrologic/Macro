@@ -4,6 +4,8 @@ import React,{ useEffect,useMemo,useState } from "react";
 import { reviewDesignChanges } from "../../services/agsdl/designReview";
 import { diagnosticOwner030,localizeDiagnostics,type LocalizedDiagnostic } from "../../services/agsdl/diagnostics";
 import { projectSystemOverview } from "../../services/agsdl/systemOverview";
+import { graphBlockPerformer } from "../../services/agsdl/graphPresentation";
+import { linearStepPosition030 } from "../../services/agsdl/viewer030";
 import {
 projectViewer,
 type ViewerCard,
@@ -159,6 +161,7 @@ export const AgsdlEditor: React.FC<{
   const routeCardFor = (edge: typeof selectedEdge): ViewerCard | undefined => edge?.route030 ? { path: edge.id, id: edge.id, title: edge.label, kind: "Route", mission: "", unresolved: false, inputs: [], outputs: [], branches: [], details: { contract: document?.contract }, edition030: { sourceJson: edge.route030.valueJson ?? "", routes: [edge.route030] } } : undefined;
   const routeCard = routeCardFor(selectedEdge);
   const selectedCard = snapshotCard && (!currentCard || currentCard.id !== snapshotCard.id) ? snapshotCard : currentCard;
+  const selectedGraph = selectedCard?.edition030 && graphForStep(selectedCard.path);
   const select = (path: string) => {
     setDiagnosticError("");
     const card = cards.find(item => item.path === path) ?? allCards.find(item => item.path === path) ?? routeCardFor(system.edges.find(edge => edge.id === path));
@@ -439,6 +442,7 @@ export const AgsdlEditor: React.FC<{
           </div> : cards.length > 0 ? <WorkflowGraph
             key={`${key}:${graph?.path ?? "declarations"}`}
             cards={cards} edges={system.edges} entry={system.entry} compositions={document.graphs} declarations={document.declarations} selected={selected}
+            highlightNextSteps={!!selectedCard?.edition030}
             onOpenComposition={!graph ? openGraph : undefined}
             select={select} title={nodeTitle} source={source}
             onAttach={canAttach && !attaching ? path => {
@@ -454,9 +458,12 @@ export const AgsdlEditor: React.FC<{
           {(selectedCard || selectedEdge) && <ComponentDetailsDialog
             key={selectedCard?.path ?? selectedEdge!.id}
             title={selectedCard ? nodeTitle(selectedCard) : selectedEdge ? t(selectedEdge.dependency ? "agsdl.viewer.dependencies" : "agsdl.viewer.connection") : document.title}
-            referenceTitle={path => {
+            stepPosition={selectedGraph && selectedCard ? linearStepPosition030(selectedGraph, selectedCard.path) : undefined}
+            resolveReference={path => {
               const item = allCards.find(card => card.path === path);
-              return item && nodeTitle(item);
+              if (!item) return undefined;
+              const title = nodeTitle(item);
+              return { title, performer: graphBlockPerformer(item, title, document.declarations), open: () => select(path) };
             }}
             card={selectedCard ?? routeCard} canEdit={(!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route") && (!planStatus || planStatus === "draft")} target={target}
             onBack={previousSelection ? goBack : undefined}

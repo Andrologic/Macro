@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bot, MessageSquarePlus, Pencil, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, ChevronRight, MessageSquarePlus, Pencil, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
@@ -10,9 +10,12 @@ import { authoringFields030, authoringValues030, patchAuthoringValue030, updateA
 import { DisclosureSummary } from "./DisclosureSummary";
 import type { ViewerCard } from "../../services/agsdl/viewer";
 
-export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, referenceTitle }: {
+type ResolveBlockReference = (path: string) => { title: string; performer?: string; open?: () => void } | undefined;
+
+export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, resolveReference, stepPosition }: {
   title: string; target: AgsdlDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
-  referenceTitle?: (path: string) => string | undefined;
+  resolveReference?: ResolveBlockReference;
+  stepPosition?: { index: number; count: number };
 }) {
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
@@ -64,13 +67,24 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
       setBusy(false);
     }
   };
-  return <Dialog title={title} onClose={close} closeOnBackdropClick panelClassName="agsdl-detail-modal" backdropClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+  const editButton = !draft && canEdit && session?.status === "draft" && <button
+    className={block ? "agsdl-block-edit" : "agsdl-icon-button"}
+    title={t("agsdl.viewer.editComponent")} aria-label={t("agsdl.viewer.editComponent")}
+    disabled={busy || session.saving || (session.project && session.project.graphVersion !== session.version)}
+    onClick={() => void openEditor()}><Pencil size={14} aria-hidden="true" />
+    <span className={block ? undefined : "sr-only"}>{t(block ? "agsdl.launch.edit" : "agsdl.viewer.editComponent")}</span></button>;
+  const readingBlock = !!block && !draft;
+  return <Dialog title={title} onClose={close} closeOnBackdropClick
+    panelClassName={readingBlock ? "agsdl-detail-modal agsdl-block-detail-modal" : "agsdl-detail-modal"}
+    backdropClassName={`fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 ${readingBlock ? "sm:bg-black/30" : ""}`}>
     <header><div className="min-w-0">
-      {block && <div className="mb-1 text-[11px] font-medium text-muted-foreground">{t(`agsdl.authoring030.options.${block.kind}`)}</div>}
+      {block && <div className="mb-1 text-xs font-medium text-foreground/75">
+        {stepPosition ? `${t("agsdl.authoring030.stepPosition", stepPosition)} · ` : ""}{t(`agsdl.authoring030.options.${block.kind}`)}
+      </div>}
       <strong className={block ? "block break-words text-lg leading-tight" : "break-words"}>{title}</strong>
     </div><div className="agsdl-header-actions">
       {!draft && onBack && <button className="agsdl-icon-button" onClick={onBack} title={t("agsdl.viewer.backToComponent")} aria-label={t("agsdl.viewer.backToComponent")}><ArrowLeft size={15} /><span className="sr-only">{t("agsdl.viewer.backToComponent")}</span></button>}
-      {!draft && canEdit && session?.status === "draft" && <button className={block ? "agsdl-action-button shrink-0" : "agsdl-icon-button"} title={t("agsdl.viewer.editComponent")} aria-label={t("agsdl.viewer.editComponent")} disabled={busy || session.saving || (session.project && session.project.graphVersion !== session.version)} onClick={() => void openEditor()}><Pencil size={14} /><span className={block ? "hidden sm:inline" : "sr-only"}>{t("agsdl.viewer.editComponent")}</span></button>}
+      {!block && editButton}
       <button className="agsdl-icon-button" disabled={busy} onClick={close} title={t("agsdl.close")} aria-label={t("agsdl.close")}><X size={15} /><span className="sr-only">{t("agsdl.close")}</span></button></div></header>
     <div className="agsdl-inspector-body">
       {draft ? <form className="agsdl-exact-form" id="agsdl-exact-form" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -100,10 +114,11 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
           </label>)}
         </div>
       </form> : <>
-        {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} referenceTitle={referenceTitle} />}
+        {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} resolveReference={resolveReference} />}
         {children}
-        {card?.edition030 && <details className="agsdl-details"><DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
-          <h4>{t("agsdl.authoring030.exactJson")}</h4>
+        {card?.edition030 && <details className={block ? "agsdl-details agsdl-block-source" : "agsdl-details"}>
+          <DisclosureSummary>{t(block ? "agsdl.authoring030.jsonSource" : "agsdl.authoring030.advanced")}</DisclosureSummary>
+          {!block && <h4>{t("agsdl.authoring030.exactJson")}</h4>}
           <pre className="agsdl-source-value">{card.edition030.sourceJson}</pre>
           {card.edition030.definitionJson && card.path !== card.edition030.agentPath && <pre className="agsdl-source-value">{card.edition030.definitionJson}</pre>}
         </details>}
@@ -111,10 +126,13 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
       {error && <p role="alert">{error}</p>}
       {applied && error && <p>{t("agsdl.viewer.editSaveFailed")}</p>}
     </div>
-    <footer>{draft ? <>
+    {(draft || onAttach || (block && editButton)) && <footer>{draft ? <>
       <button disabled={busy} onClick={() => { if (applied) close(); else if (dirty) setDiscard("edit"); else setDraft(undefined); }}>{t("agsdl.cancel")}</button>
       <button form="agsdl-exact-form" type="submit" disabled={busy || !canEdit || session?.saving || session?.status !== "draft" || !dirty}>{t(applied ? "agsdl.retry" : "agsdl.authoring030.saveDraft")}</button>
-    </> : onAttach && <button className="agsdl-action-button" disabled={busy} onClick={() => { setBusy(true); void onAttach().then(onClose).catch(() => setError(t("agsdl.actionFailed"))).finally(() => setBusy(false)); }}><MessageSquarePlus size={14} />{t("agsdl.attachToChat")}</button>}</footer>
+    </> : <>
+      {block && editButton}
+      {onAttach && <button className={readingBlock ? "agsdl-action-button is-primary" : "agsdl-action-button"} disabled={busy} onClick={() => { setBusy(true); void onAttach().then(onClose).catch(() => setError(t("agsdl.actionFailed"))).finally(() => setBusy(false)); }}><MessageSquarePlus size={14} aria-hidden="true" />{t("agsdl.attachToChat")}</button>}
+    </>}</footer>}
     {discard && <DiscardChangesDialog onCancel={() => setDiscard(undefined)} onDiscard={() => { if (discard === "close") onClose(); else setDraft(undefined); setDiscard(undefined); }} />}
   </Dialog>;
 }
@@ -132,9 +150,9 @@ function Model030({ value, disabled, onChange }: { value: string; disabled: bool
   </fieldset>;
 }
 
-function BusinessFields030({ fields, values = fields.map(field => field.value), disabled, locked, onChange, onLinesChange, block, referenceTitle }: {
+function BusinessFields030({ fields, values = fields.map(field => field.value), disabled, locked, onChange, onLinesChange, block, resolveReference }: {
   fields: ComponentProperties["fields"]; values?: string[]; disabled?: boolean; locked?: (index: number) => boolean; onChange?: (values: string[]) => void; onLinesChange?: (field: AuthoringField030, value: string) => void;
-  block?: ViewerCard; referenceTitle?: (path: string) => string | undefined;
+  block?: ViewerCard; resolveReference?: ResolveBlockReference;
 }) {
   const { t } = useAgsdlTranslation();
   const controls = authoringFields030(fields, values);
@@ -143,17 +161,29 @@ function BusinessFields030({ fields, values = fields.map(field => field.value), 
   const agentOwner = block?.static030?.agent?.agentPath ?? block?.edition030?.agentPath ?? agent?.target;
   let first = true;
   return <>
-    {!!(agent || routes.length) && <dl className="mb-5 grid divide-y divide-border rounded-lg border border-border bg-background px-3">
-      {agent && <div className="grid items-start gap-1 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3">
-        <dt className="text-muted-foreground">{t("agsdl.authoring030.fields.agent")}</dt>
-        <dd className="flex items-center gap-2 font-medium"><Bot size={15} className="shrink-0 text-primary" aria-hidden="true" />{(agentOwner && referenceTitle?.(agentOwner)) || agent.label}</dd>
+    {!!(agent || routes.length) && <dl className="agsdl-block-facts">
+      {agent && <div>
+        <dt className="text-foreground/75">{t("agsdl.authoring030.fields.agent")}</dt>
+        <dd><span className="agsdl-block-fact-icon is-current" aria-hidden="true"><Bot size={15} /></span><span className="font-medium">{(agentOwner && resolveReference?.(agentOwner)?.title) || agent.label}</span></dd>
       </div>}
-      {routes.map((route, index) => <div key={`${route.path}:${index}`} className="grid items-start gap-1 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3">
-        <dt className="text-muted-foreground">{route.role === "error" ? t("agsdl.link.onError") : route.key ? t("agsdl.link.branch", { name: route.key }) : t("agsdl.link.sequence")}</dt>
-        <dd className="flex items-center gap-2 font-medium"><ArrowRight size={15} className="shrink-0 text-primary" aria-hidden="true" />
-          <span>{(route.target && referenceTitle?.(route.target)) || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved")}</span>
-        </dd>
-      </div>)}
+      {routes.map((route, index) => {
+        const destination = route.target ? resolveReference?.(route.target) : undefined;
+        const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
+        const name = <strong className="font-medium">{destination?.performer || title}</strong>;
+        const description = destination?.performer && <span className="block text-foreground/75">{title}</span>;
+        return <div key={`${route.path}:${index}`} className={destination?.open ? "agsdl-block-route" : undefined}>
+          <dt className="text-foreground/75">{route.role === "error" ? t("agsdl.link.onError") : route.key ? t("agsdl.link.branch", { name: route.key }) : t("agsdl.authoring030.nextStep")}</dt>
+          <dd><span className={route.target && route.role === "normal" ? "agsdl-block-fact-icon is-next" : "agsdl-block-fact-icon"} aria-hidden="true"><ArrowRight size={14} /></span>
+            {destination?.open ? <button type="button" className="agsdl-block-reference"
+              aria-label={`${t("agsdl.authoring030.openStep")} · ${destination.performer || title}`} onClick={destination.open}>
+              <span className="agsdl-block-reference-heading">{name}
+                <span className="agsdl-block-reference-action" aria-hidden="true">{t("agsdl.authoring030.openStep")}<ChevronRight size={14} /></span>
+              </span>
+              {description}
+            </button> : <span>{name}{description}</span>}
+          </dd>
+        </div>;
+      })}
     </dl>}
     {(["general", "mission", "instructions", "information", "choices", "instance", "join"] as const).map(group => {
       const members = controls.filter(field => field.group === group && (onChange || field.value) && (!block ||
@@ -190,8 +220,8 @@ function BusinessFields030({ fields, values = fields.map(field => field.value), 
         {onChange && resources >= 0 && <AddProperty030 kind="resource" disabled={disabled || locked?.(resources)} value={values[resources]} onChange={value => onChange(values.map((old, i) => i === resources ? value : old))} />}
         {onChange && choices >= 0 && <AddProperty030 kind="choice" disabled={disabled || locked?.(choices)} value={values[choices]} onChange={value => onChange(values.map((old, i) => i === choices ? value : old))} />}
       </>;
-      const heading = t(`agsdl.authoring030.groups.${group}`);
-      if (block && primary) return <section key={group} className="mb-4 min-w-0">
+      const heading = t(block && group === "instructions" ? "agsdl.authoring030.agentInstructions" : `agsdl.authoring030.groups.${group}`);
+      if (block && primary) return <section key={group} className="mb-2 min-w-0">
         <h2 className="font-semibold">{heading}</h2>
         {content}
       </section>;

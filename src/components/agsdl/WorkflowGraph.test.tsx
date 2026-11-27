@@ -7,17 +7,25 @@ import { projectViewer } from '../../services/agsdl/viewer';
 import { WorkflowGraph } from './WorkflowGraph';
 
 let root: Root | undefined;
-const render = async (id: string, source?: string) => {
+const render = async (id: string, source?: string, selected = "") => {
   const plan = demoPlans.find(item => item.id === id)!;
   const projected = projectViewer(source ?? plan.agsdl.source, plan.agsdl);
   const graph = projectSystemOverview(projected.graphs[0], projected.declarations.filter(item => ['Agent', 'System'].includes(item.kind)));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root!.render(<WorkflowGraph cards={graph.cards} edges={graph.edges} entry={graph.entry} compositions={projected.graphs} declarations={projected.declarations}
-    selected="" select={() => {}} title={card => card.title} />));
+    selected={selected} highlightNextSteps select={() => {}} title={card => card.title} />));
   return host;
 };
 let host: HTMLDivElement | undefined;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); });
+
+it("marks the direct successor of the block open in Architect", async () => {
+  const graph = await render('demo-release', undefined, '/flow/steps/checklist');
+  const next = [...graph.querySelectorAll('.agsdl-graph-node.is-next')];
+  expect(next).toHaveLength(1);
+  expect(next[0].querySelector('.agsdl-node-title')?.textContent).toBe('Relais de relecture');
+  expect(next[0].getAttribute('aria-pressed')).toBe('false');
+});
 
 it('leads with the agent and lights the blocks of a shared agent together on hover', async () => {
   const blocks = [...(await render('demo-incident')).querySelectorAll<HTMLButtonElement>('.agsdl-graph-node')];
