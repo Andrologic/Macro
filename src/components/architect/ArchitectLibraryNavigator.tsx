@@ -160,8 +160,7 @@ export default function ArchitectLibraryNavigator() {
     aria-haspopup="menu" title={label} aria-label={label}
     onClick={event => {
       const rect = event.currentTarget.getBoundingClientRect();
-      const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
-      openMenu(target, target.kind === "blueprint" ? { left: (sidebar?.right ?? rect.right) + 4, top: rect.top } : { left: rect.right - 208, top: rect.bottom + 4 });
+      openMenu(target, target.kind === "blueprint" ? { left: rect.right + 4, top: rect.top } : { left: rect.right - 208, top: rect.bottom + 4 });
     }}>
     <Icon name="more-horizontal" size={12} />
   </button>;

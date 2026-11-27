@@ -65,6 +65,7 @@ function SystemCard({ artifact, conversationId }: { artifact: SystemArtifact; co
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 break-words">
           <strong className="text-sm font-semibold">{artifact.name} · {version}</strong>
+          {isSaved && <p className="mt-0.5 text-muted-foreground">{t("agsdl.saved")}</p>}
           {filename && <p className="mt-0.5 text-muted-foreground">{filename}</p>}
         </div>
         {!(artifact.kind === "demo" && artifact.saved) && <Button type="button" size="sm" variant={isSaved ? "secondary" : "primary"}

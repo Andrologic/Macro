@@ -130,10 +130,12 @@ export default function DemoBlueprintLaunchDialog({ projects, currentProjectId, 
           <LayoutTemplate size={18} /><strong>{blueprint.title} <small>· {t('agsdl.library.draft')}</small></strong>
           <button disabled={busy} onClick={() => { setBlueprintId(''); setUseId(undefined); }}>{t('agsdl.demoLaunch.changeSystem')}</button>
         </div><p className="demo-journey-muted">{blueprint.description}</p></> : <section>
-          <div className="demo-launch-section-title"><h3>{t('agsdl.demoLaunch.blueprint')}</h3><small>{t('agsdl.demoLaunch.newPreparation')}</small></div>
+          <h3 className="demo-launch-section-title">{t('agsdl.demoLaunch.blueprint')}</h3>
           <div className="demo-launch-catalog">
             {projectBlueprints.map(item => <button key={item.id} onClick={() => choose(item)}>
-              <LayoutTemplate size={16} /><span><strong>{item.title}</strong><small>{item.description}</small></span><ChevronRight size={16} />
+              <LayoutTemplate size={16} /><span><strong>{item.title}</strong><small>{item.description}</small></span>
+              {projectPreparations.some(use => use.blueprint.id === item.id) && <small className="max-w-28 text-right font-medium">{t('agsdl.demoLaunch.newPreparation')}</small>}
+              <ChevronRight size={16} />
             </button>)}
             {loaded && projectBlueprints.length === 0 && <p className="demo-journey-muted">{t('agsdl.demoLaunch.noBlueprints')}</p>}
             {commonBlueprints.length > 0 && <h3 className="mt-3">{t('agsdl.demoLaunch.commonBlueprints')}</h3>}

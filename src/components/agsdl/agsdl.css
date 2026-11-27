@@ -39,6 +39,7 @@
 .agsdl-node-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agsdl-node-subtitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; font-size: 12px; line-height: 16px; color: rgb(var(--muted-foreground)); overflow: hidden; overflow-wrap: anywhere; }
 .agsdl-node-status-label { display: block; margin-top: 4px; font-size: 11px; line-height: 14px; color: rgb(var(--muted-foreground)); }
+.agsdl-node-status-label[data-state="in_review"], .agsdl-node-status-label[data-state="awaiting_response"] { width: fit-content; padding: 1px 5px; border-radius: 4px; background: rgb(var(--primary) / .12); color: rgb(var(--primary)); font-weight: 600; }
 .agsdl-node-chevron { position: relative; flex-shrink: 0; color: rgb(var(--muted-foreground)); }
 .agsdl-node-warning { position: relative; color: rgb(var(--destructive)); flex-shrink: 0; }
 /* Sub-processes open like Macro selectors. */

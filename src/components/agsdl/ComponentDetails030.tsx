@@ -76,7 +76,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
   const readingBlock = !!block && !draft;
   return <Dialog title={title} onClose={close} closeOnBackdropClick
     panelClassName={readingBlock ? "agsdl-detail-modal agsdl-block-detail-modal" : "agsdl-detail-modal"}
-    backdropClassName={`fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 ${readingBlock ? "sm:bg-black/30" : ""}`}>
+    backdropClassName={`fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 ${readingBlock ? "sm:bg-black/40" : ""}`}>
     <header><div className="min-w-0">
       {block && <div className="mb-1 text-xs font-medium text-foreground/75">
         {stepPosition ? `${t("agsdl.authoring030.stepPosition", stepPosition)} · ` : ""}{t(`agsdl.authoring030.options.${block.kind}`)}

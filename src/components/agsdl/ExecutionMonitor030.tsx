@@ -192,7 +192,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     {inspection && state && <>
       {stale && <p role="status" className="rounded border border-border p-2">{tr('stale')}</p>}
       <details className="space-y-2 rounded-md border border-border px-3 py-2" aria-label={tr('summary')}>
-        <summary className="cursor-pointer font-medium">{t('agsdl.viewer.technicalDetails')}</summary>
+        <summary className="cursor-pointer font-medium">{tr('summary')}</summary>
         <p>{interrupted ? t('agsdl.execution.interrupted030') : [tr(`summarySentence.${state.verdict ?? 'pending'}`),
           ...(/^[1-9][0-9]*$/.test(state.physicalPending) ? [tr(state.stopping ? 'summarySentence.stopping' : 'summarySentence.active')] : []),
           ...(state.stop.kind === 'available' && state.stop.value.kind === 'uncertain' ? [tr('summarySentence.uncertain')] : []),

@@ -60,7 +60,7 @@ export function demoMessage(conversationId: string, role: string, content: strin
 }
 export const demoMessages = [
   demoMessage('demo-release-chat', 'user', 'Préparons la prochaine version de Luma. Je veux relire les changements et vérifier les installateurs iOS et Android avant de publier.'),
-  demoMessage('demo-release-chat', 'assistant', 'Le système **Release mobile** est prêt à être relu.\n\n- Le responsable vérifie les prérequis de publication.\n- Le relecteur examine les changements.\n- Le testeur contrôle les installateurs iOS et Android.\n\nOuvrez un bloc du graphe pour lire sa consigne, ou demandez-moi de l’ajuster. Quand le système vous convient, demandez-moi d’enregistrer une version pour la lancer dans Operate.'),
+  demoMessage('demo-release-chat', 'assistant', 'Le système **Release mobile** est prêt à être relu.\n\n- Le responsable vérifie les prérequis de publication.\n- Le relecteur examine les changements.\n- Le testeur contrôle les installateurs iOS et Android.\n\nOuvrez un bloc du graphe pour lire sa consigne, ou demandez-moi de l’ajuster. \n\n**Pour lancer ce système dans Operate**, dites-moi « Enregistre une version ».'),
   demoMessage('demo-assistant-chat', 'user', 'Créons un assistant pour les demandes des clients du studio.'),
   demoMessage('demo-assistant-chat', 'assistant', 'L’assistant clarifie la demande, prépare une réponse et vérifie sa cohérence. Nous pouvons ajuster les instructions ensemble.'),
   demoMessage('demo-task-chat', 'user', 'La lecture audio doit reprendre à la dernière position.'),

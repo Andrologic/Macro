@@ -856,8 +856,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             type="button"
             onClick={event => {
               const rect = event.currentTarget.getBoundingClientRect();
-              const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
-              setPlanMenuPosition({ left: (sidebar?.right ?? rect.right) + 4, top: rect.top });
+              setPlanMenuPosition({ left: rect.right + 4, top: rect.top });
               setScopeCreateMenu(null);
               setScopeContextMenu(null);
               setOpenPlanMenuKey((current) => current === planMenuKey ? null : planMenuKey);
@@ -865,6 +864,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             className={cn(
               'flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 group-hover/plan:opacity-100 group-focus-within/plan:opacity-100',
               isActive ? 'opacity-100' : 'opacity-0',
+              openPlanMenuKey === planMenuKey && 'bg-primary/10 text-primary opacity-100 ring-1 ring-inset ring-primary/40',
             )}
             title={t('architect.projectNavigator.planActions', 'Actions du plan')}
             aria-label={t('architect.projectNavigator.planActions', 'Actions du plan')}

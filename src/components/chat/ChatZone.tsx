@@ -4033,17 +4033,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           </div>
 
           <div className="flex items-center gap-2">
-            {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
-              <button type="button" className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                onClick={() => {
-                  const tasks = useTaskStore.getState();
-                  if (tasks.getTaskById(selectedTask.id)?.status !== 'InReview') return;
-                  void tasks.setTaskStatus(selectedTask.id, 'Completed').then(() => {
-                    const current = useTaskStore.getState();
-                    if (current.getTaskById(selectedTask.id)?.status !== 'Completed' && current.lastError) notify.error(current.lastError);
-                  }).catch(error => notify.error(toServiceError(error).message));
-                }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
-            )}
             {connectReady && selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.transfer.title')} aria-label={t('chat.transfer.title')} onClick={() => { try { setTransferPorts(macroConnectReaderPorts(macroPilotNativeClient)); } catch { notify.error(t('chat.transfer.errors.unavailable')); } }}><ArrowRightLeft aria-hidden="true" size={14} /></button>}
             {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
               <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
@@ -4180,7 +4169,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 'Complete the prerequisite tasks before starting implementation here.'
               )}
             />
-          ) : selectedConversationId && transcriptItems.length > 0 ? (
+          ) : selectedConversationId && transcriptItems.length > 0 ? (<>
             <div className="max-w-4xl mx-auto relative" style={{ height: renderedMessageTotalSize }}>
               {renderedMessageItems.map((virtualItem) => {
                 if (virtualItem.item.kind === 'compaction_boundary') {
@@ -4248,7 +4237,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 );
               })}
             </div>
-          ) : (
+            {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
+              <div className="mx-auto max-w-4xl px-4 pb-4">
+                <button type="button" className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => {
+                    const tasks = useTaskStore.getState();
+                    if (tasks.getTaskById(selectedTask.id)?.status !== 'InReview') return;
+                    void tasks.setTaskStatus(selectedTask.id, 'Completed').then(() => {
+                      const current = useTaskStore.getState();
+                      if (current.getTaskById(selectedTask.id)?.status !== 'Completed' && current.lastError) notify.error(current.lastError);
+                    }).catch(error => notify.error(toServiceError(error).message));
+                  }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
+              </div>
+            )}
+          </>) : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-xl bg-card border border-border flex items-center justify-center">

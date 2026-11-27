@@ -82,15 +82,19 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
         </label>}
       </div>
       {firstLabel && <p className="!m-0 font-medium text-foreground">{firstLabel}</p>}
-      {value.repeat === "weekly" && <fieldset className="flex flex-wrap gap-2">
-        <legend className="mb-1 text-muted-foreground">{t("agsdl.schedule.weekdays")}</legend>
-        {Array.from({ length: 7 }, (_, day) => <label key={day} className="flex items-center gap-1"
-          title={day === firstDay ? t("agsdl.schedule.includesFirstDay") : undefined}>
-          <input type="checkbox" checked={day === firstDay || value.weekdays.includes(day)} disabled={day === firstDay}
-            onChange={event => onChange({ ...value, weekdays: event.target.checked
-              ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })} />
-          {labelDay.format(Date.UTC(2024, 0, day + 1))}
-        </label>)}
+      {value.repeat === "weekly" && <fieldset className="space-y-1">
+        <legend className="mb-1 font-medium">{t("agsdl.schedule.weekdays")}</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from({ length: 7 }, (_, day) => <label key={day} className="relative">
+            <input type="checkbox" className="peer sr-only" checked={day === firstDay || value.weekdays.includes(day)} disabled={day === firstDay}
+              onChange={event => onChange({ ...value, weekdays: event.target.checked
+                ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })} />
+            <span className="grid min-h-8 min-w-10 cursor-pointer place-items-center rounded-md border border-border px-1.5 peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:font-semibold peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-ring peer-disabled:cursor-default">
+              {labelDay.format(Date.UTC(2024, 0, day + 1))}
+            </span>
+          </label>)}
+        </div>
+        {firstLabel && <p className="text-muted-foreground">{t("agsdl.schedule.includesFirstDay")}</p>}
       </fieldset>}
       {value.repeat === "monthly" && <p className="!m-0 text-muted-foreground">{t("agsdl.schedule.monthlyHint")}</p>}
     </>}

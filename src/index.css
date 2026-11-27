@@ -310,6 +310,10 @@
     }
   }
 
+  body:has(#notification-center-popover) [data-sonner-toaster].macro-toaster {
+    visibility: hidden;
+  }
+
   [data-sonner-toaster].macro-toaster [data-sonner-toast] {
     -webkit-user-select: none;
     user-select: none;

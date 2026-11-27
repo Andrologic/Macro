@@ -36,7 +36,7 @@ export function WorkflowStatusBadge({ task, native, occurrences, textOnly = fals
   const label = state ? t(`agsdl.taskState.${state}`)
     : t(native?.partial ? 'agsdl.execution.partial' : `agsdl.execution.state.${native?.state}`);
   const description = [task?.title, label].filter(Boolean).join(' · ');
-  if (textOnly) return <span className="agsdl-node-status-label">{label}</span>;
+  if (textOnly) return <span className="agsdl-node-status-label" data-state={state}>{label}</span>;
   return <span
     className={`agsdl-node-task ${state ? `agsdl-task-${state}` : `agsdl-native-status-${native?.partial ? 'partial' : native?.state}`}`}
     role="img" aria-label={label} title={description}
