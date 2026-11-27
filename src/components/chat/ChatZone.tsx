@@ -4095,7 +4095,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Conversation Content */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto px-12 pt-8 pb-4"
+          className={cn(
+            "min-h-0 overflow-y-auto px-12 pt-8 pb-4",
+            activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3 ? "flex-initial" : "flex-1"
+          )}
           style={{
             overflowAnchor: separatorState === 'detached' ? 'none' : undefined,
           }}
@@ -4238,7 +4241,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               })}
             </div>
             {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
-              <div className="mx-auto max-w-4xl px-4 pb-4">
+              <div className="mx-auto max-w-4xl px-2 pb-4">
                 <button type="button" className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={() => {
                     const tasks = useTaskStore.getState();

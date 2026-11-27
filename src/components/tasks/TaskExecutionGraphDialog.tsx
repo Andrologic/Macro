@@ -5,6 +5,7 @@ import { loadTaskExecutionGraph, refreshTaskExecutionGraph, type TaskExecutionGr
 import { validateDocument } from '../../services/agsdl/document';
 import type { AgsdlReport } from '../../types/agsdl';
 import { projectViewer } from '../../services/agsdl/viewer';
+import { linearStepPosition030 } from '../../services/agsdl/viewer030';
 import { projectSystemOverview } from '../../services/agsdl/systemOverview';
 import { nativeCardActivations } from '../../services/agsdl/executionView';
 import type { TrackedTask } from '../../services/agsdl/taskTracking';
@@ -97,11 +98,12 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
   const inspectedCard = system.cards.find(card => card.path === inspected);
   const title = t('implement.executionGraph', 'Workflow execution');
   const selectedTitle = tracked[selected]?.title || system.cards.find(card => card.path === selected)?.title;
+  const compactGraph = graph && linearStepPosition030(graph, graph.entry.target ?? '');
   if (view?.access030 && view.snapshot) return <Dialog title={shellT('agsdl.shell030.executions')} onClose={onClose} closeOnBackdropClick panelClassName="flex h-[min(85vh,900px)] w-[min(94vw,1200px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
     <header className="flex items-center justify-between border-b border-border p-3 text-sm"><h2>{view.title}</h2><button type="button" onClick={onClose}>{t('common.close', 'Close')}</button></header>
     <WorkflowRunView030 bundle={view.access030} target={{ scope: { systemStartId: view.snapshot.systemStartId, source: view.snapshot.source } }} />
   </Dialog>;
-  return <Dialog title={title} onClose={onClose} closeOnBackdropClick panelClassName="flex h-[min(85vh,900px)] w-[min(94vw,800px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+  return <Dialog title={title} onClose={onClose} closeOnBackdropClick panelClassName={`flex h-[min(85vh,900px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ${compactGraph ? 'w-[min(94vw,640px)]' : 'w-[min(94vw,800px)]'}`}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
       <div className="min-w-0"><p className="text-xs text-muted-foreground">{title}</p><h2 className="truncate text-sm font-semibold">{view?.title || task.title}</h2></div>
       {selectedTitle && <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">

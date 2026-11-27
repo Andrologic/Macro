@@ -139,7 +139,10 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
   return <article ref={card} tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h3 id={headingId} className="font-medium text-muted-foreground">{t(`agsdl.human030.type.${content.kind}`)}</h3>
-      <p role="status" className={state.kind === 'open' ? 'rounded bg-primary/10 px-2 py-0.5 font-medium text-primary' : 'text-muted-foreground'}>{t(`agsdl.human030.state.${state.kind}`)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="status" className={state.kind === 'open' ? 'rounded bg-primary/10 px-2 py-0.5 font-medium text-primary' : 'text-muted-foreground'}>{t(`agsdl.human030.state.${state.kind}`)}</p>
+        <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>
+      </div>
     </header>
     {command && <div className="space-y-2" data-native-command-summary>
       <p>{t('agsdl.human030.nativeCommandHint')}</p>
@@ -208,7 +211,6 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
       </>}
     </div>
     </details>
-    <button type="button" className="rounded border border-border px-2 py-1 disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>
   </article>;
 }
 

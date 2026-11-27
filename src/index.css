@@ -314,6 +314,10 @@
     visibility: hidden;
   }
 
+  body:has(footer[data-tour-id='chat-footer']) [data-sonner-toaster].macro-toaster[data-y-position='bottom'] {
+    bottom: max(7rem, var(--offset-bottom));
+  }
+
   [data-sonner-toaster].macro-toaster [data-sonner-toast] {
     -webkit-user-select: none;
     user-select: none;

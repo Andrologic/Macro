@@ -40,7 +40,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   return (
     <div
       data-testid="questionnaire-footer"
-      className="space-y-2.5 rounded-lg border border-border bg-card/80 p-3"
+      className="mr-auto max-w-2xl space-y-2.5 rounded-lg border border-border bg-card/80 p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -171,7 +171,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             size="sm"
             onClick={() => void onSubmit()}
             disabled={isBusySending || submitValue.trim().length === 0}
-            className="h-9 shrink-0 rounded-md"
+            className="h-9 shrink-0 rounded-md disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {activeQuestionnaire.isLastStep
               ? t('chat.questionnaireSubmit', 'Envoyer')
