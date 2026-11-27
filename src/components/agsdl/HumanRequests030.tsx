@@ -137,12 +137,14 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
   const answer = state.kind === 'submitted' ? state.answer : resolution?.answer;
   const clock = request.clock.kind === 'available' ? request.clock.value : null;
   const remaining = clock ? humanRemainingMs030(clock) : null;
+  const refreshNeeded = !fresh || readFailed || revisionStale || blocked;
+  const refreshButton = <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>;
   return <article ref={card} tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h3 id={headingId} className="font-medium text-muted-foreground">{t(`agsdl.human030.type.${content.kind}`)}</h3>
       <div className="flex flex-wrap items-center gap-2">
         <p role="status" className={state.kind === 'open' ? 'rounded bg-primary/10 px-2 py-0.5 font-medium text-primary' : 'text-muted-foreground'}>{t(`agsdl.human030.state.${state.kind}`)}</p>
-        <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>
+        {refreshNeeded && refreshButton}
       </div>
     </header>
     {command && <div className="space-y-2" data-native-command-summary>
@@ -181,7 +183,8 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
     {state.kind === 'open' && !storageUnavailable && (blocked || outcome?.kind === 'uncertain') && <p role="alert">{t('agsdl.human030.sendUncertain')}</p>}
     {(storageFailed || storageUnavailable) && <p role="alert">{t('agsdl.human030.storageFailed')}</p>}
     {(!fresh || readFailed || revisionStale) && <p role="alert">{t('agsdl.human030.stale')}</p>}
-    <details className="agsdl-run-details"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
+    <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
+    {!refreshNeeded && refreshButton}
     {request.occurrences.map((occurrence, index) => {
       if (showOccurrence && !showOccurrence(occurrence)) return null;
       const activation = occurrence.activation;

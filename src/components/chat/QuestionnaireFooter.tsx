@@ -121,6 +121,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                 size="sm"
                 onClick={() => void onAnswer(choice)}
                 disabled={isBusySending}
+                aria-pressed={isSelected}
                 className={cn(
                   'min-h-9 min-w-20 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
                   isBusySending
@@ -136,7 +137,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
           })}
         </div>
 
-        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <div className="flex flex-col items-start gap-2">
           <Input
             type="text"
             value={draftText}
@@ -153,8 +154,10 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             }
             aria-label={activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
             disabled={isBusySending}
-            className="h-9 min-w-0 flex-1 border-border/70 bg-background/60"
+            className="h-9 w-full max-w-xs border-border/70 bg-background/60"
           />
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-border pt-2.5">
           {activeQuestionnaire.mode === 'editing_response' && (
             <Button
               type="button"

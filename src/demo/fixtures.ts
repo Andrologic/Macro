@@ -80,8 +80,8 @@ for (const task of demoTasks.filter(task => task.conversation_id && task.id !== 
 }
 const questionnaires: Array<{ taskId: string; questions: QuestionStep[] }> = [
   { taskId: 'demo-transcript', questions: [
-    { id: 'first-name', prompt: 'À 04:12, qui présente le prototype audio ?\nRegistre des participants : Anna Martin (design).', choices: ['Ana', 'Anna', 'Anah'], free_text_placeholder: 'Autre orthographe…' },
-    { id: 'second-name', prompt: 'À 11:38, qui relit le compte rendu ?\nRegistre des participants : Maël Le Gall (qualité).', choices: ['Maël', 'Gaël', 'Manuel'], free_text_placeholder: 'Autre orthographe…' },
+    { id: 'first-name', prompt: 'À 04:12, comment s’écrit le prénom de la personne qui présente le prototype audio ?\nLe registre des participants indique Anna Martin. Les notes de réunion indiquent Ana Martin.', choices: ['Ana', 'Anna', 'Anah'], free_text_placeholder: 'Autre orthographe…' },
+    { id: 'second-name', prompt: 'À 11:38, quel prénom faut-il retenir pour la personne qui relit le compte rendu ?\nLe registre des participants indique Maël Le Gall. Les notes de réunion indiquent Gaël Le Gall.', choices: ['Maël', 'Gaël', 'Manuel'], free_text_placeholder: 'Autre orthographe…' },
   ] },
   { taskId: 'demo-writer-direction', questions: [
     { id: 'angle', prompt: 'Quel angle donner au dossier ?', choices: ['Exemples techniques', 'Usages métier', 'Les deux à parts égales'], free_text_placeholder: 'Préciser l’angle…' },
@@ -90,7 +90,7 @@ const questionnaires: Array<{ taskId: string; questions: QuestionStep[] }> = [
 for (const entry of questionnaires) {
   const task = demoTasks.find(task => task.id === entry.taskId)!;
   const message = demoMessages.slice().reverse().find(message => message.conversation_id === task.conversation_id && message.role === 'assistant')!;
-  if (entry.taskId === 'demo-transcript') message.content = 'Le compte rendu de la réunion **Revue produit Luma** est prêt. Deux noms restent à vérifier avant de le finaliser. Le registre des participants indique **Anna Martin**, côté design, et **Maël Le Gall**, côté qualité.';
+  if (entry.taskId === 'demo-transcript') message.content = 'Le compte rendu de la réunion **Revue produit Luma** est prêt. Le registre des participants et les notes de réunion divergent sur deux prénoms. Confirmez l’orthographe à retenir avant de finaliser le compte rendu.';
   message.hidden_context = buildQuestionnaireHiddenContextBlock({ source: 'tool', questions: entry.questions });
 }
 
