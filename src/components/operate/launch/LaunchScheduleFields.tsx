@@ -19,8 +19,16 @@ export const initialScheduleFields: ScheduleFields = {
 
 const mondayIndex = (date: Date) => (date.getDay() + 6) % 7;
 
+function parseFirstAt(raw: string): Date {
+  const iso = raw.trim().replace(' ', 'T');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return new Date(NaN);
+  const date = new Date(iso);
+  const local = [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()];
+  return local.every((part, index) => part === Number(iso.split(/[-T:]/)[index])) ? date : new Date(NaN);
+}
+
 export function toScheduleTiming(fields: ScheduleFields, now: number): ScheduleTiming | null {
-  const first = new Date(fields.firstAt);
+  const first = parseFirstAt(fields.firstAt);
   const firstAtMs = first.getTime();
   if (!Number.isFinite(firstAtMs) || firstAtMs <= now || first.getFullYear() > 9999) return null;
   if (fields.repeat === "hourly") {
@@ -42,7 +50,11 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
   disabled: boolean;
 }) {
   const { t, i18n } = useAgsdlTranslation();
-  const firstDay = mondayIndex(new Date(value.firstAt));
+  const first = parseFirstAt(value.firstAt);
+  const firstDay = mondayIndex(first);
+  const firstLabel = Number.isFinite(first.getTime())
+    ? new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(first)
+    : undefined;
   const labelDay = new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: "short", timeZone: "UTC" });
   const kinds = ["once", "hourly", "daily", "weekly", "monthly"] as const;
   const policies = ["catchUp", "allowOverlap", "alwaysLatest"] as const;
@@ -52,7 +64,8 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
       <div className="flex flex-wrap gap-2">
         <label className="min-w-0 flex-1 space-y-1">
           <span className="block text-muted-foreground">{t("agsdl.schedule.firstAt")}</span>
-          <Input type="datetime-local" value={value.firstAt} className="!h-7 text-xs"
+          <Input data-testid="schedule-first-at" type="text" placeholder={t("agsdl.schedule.firstAtFormat")}
+            value={value.firstAt.replace('T', ' ')} className="!h-7 text-xs tabular-nums"
             onChange={event => onChange({ ...value, firstAt: event.target.value })} />
         </label>
         <label className="space-y-1">
@@ -68,9 +81,11 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
             onChange={event => onChange({ ...value, hours: event.target.value })} />
         </label>}
       </div>
+      {firstLabel && <p className="!m-0 font-medium text-foreground">{firstLabel}</p>}
       {value.repeat === "weekly" && <fieldset className="flex flex-wrap gap-2">
         <legend className="mb-1 text-muted-foreground">{t("agsdl.schedule.weekdays")}</legend>
-        {Array.from({ length: 7 }, (_, day) => <label key={day} className="flex items-center gap-1">
+        {Array.from({ length: 7 }, (_, day) => <label key={day} className="flex items-center gap-1"
+          title={day === firstDay ? t("agsdl.schedule.includesFirstDay") : undefined}>
           <input type="checkbox" checked={day === firstDay || value.weekdays.includes(day)} disabled={day === firstDay}
             onChange={event => onChange({ ...value, weekdays: event.target.checked
               ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })} />

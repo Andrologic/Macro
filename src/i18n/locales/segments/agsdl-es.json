@@ -1,5 +1,8 @@
 {
   "schedule": {
+    "firstAtFormat": "AAAA-MM-DD HH:MM",
+    "includesFirstDay": "Se incluye el día del primer lanzamiento.",
+    "action": "Programar",
     "create": "Programar un lanzamiento",
     "configure": "Configurar programación",
     "save": "Guardar programación",
@@ -74,6 +77,7 @@
     "message": "Mensaje inicial",
     "now": "Ahora",
     "edit": "Editar",
+    "summarySettings": "Versión y configuración",
     "runName": "Nombre de la ejecución",
     "openFolder": "Abrir carpeta de trabajo",
     "chooseFolder": "Elegir una carpeta",
@@ -924,10 +928,20 @@
     "notExecuted": "No ejecutado"
   },
   "demoLaunch": {
-    "title": "Iniciar un workflow",
+    "resumePreparation": "Reanudar",
+    "newPreparation": "Nueva preparación",
+    "title": "Lanzar un sistema",
+    "projectSystemCount_one": "{{count}} sistema del proyecto",
+    "projectSystemCount_other": "{{count}} sistemas del proyecto",
+    "missingFields_one": "{{count}} campo por completar",
+    "missingFields_other": "{{count}} campos por completar",
+    "preparationReady": "Listo para lanzar",
+    "reviewConfirm": "Validar el informe",
     "prepared": "Workflows por iniciar",
     "blueprint": "Plantilla",
     "change": "Cambiar",
+    "changeProject": "Cambiar de proyecto",
+    "changeSystem": "Cambiar de sistema",
     "chooseModel": "Elegir un modelo",
     "launch": "Iniciar",
     "chooseProject": "Elegir un proyecto",

@@ -813,7 +813,9 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
           if (isBusy) return;
           setScopeCreateMenu(null);
           setScopeContextMenu(null);
-          setPlanMenuPosition(sidebarMenuPosition(event));
+          const rect = event.currentTarget.getBoundingClientRect();
+          const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
+          setPlanMenuPosition({ left: (sidebar?.right ?? rect.right) + 4, top: rect.top });
           setOpenPlanMenuKey(planMenuKey);
         }}
       >
@@ -854,7 +856,8 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             type="button"
             onClick={event => {
               const rect = event.currentTarget.getBoundingClientRect();
-              setPlanMenuPosition({ left: rect.right - 208, top: rect.bottom + 4 });
+              const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
+              setPlanMenuPosition({ left: (sidebar?.right ?? rect.right) + 4, top: rect.top });
               setScopeCreateMenu(null);
               setScopeContextMenu(null);
               setOpenPlanMenuKey((current) => current === planMenuKey ? null : planMenuKey);
@@ -871,6 +874,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
           </button>
           {openPlanMenuKey === planMenuKey && (
             <SidebarMenu position={planMenuPosition} onClose={() => setOpenPlanMenuKey(null)} aria-label={getArchitectPlanPrimaryName(entry.plan)} data-architect-plan-menu className="w-52">
+              <div className="mb-1 truncate border-b border-border px-2 py-1.5 text-xs font-semibold" title={getArchitectPlanPrimaryName(entry.plan)}>{getArchitectPlanPrimaryName(entry.plan)}</div>
               {entry.plan.status !== 'archived' && (
                 <button role="menuitem" type="button" disabled={isBusy || !folders.ready || folders.busy}
                   onClick={() => { setOpenPlanMenuKey(null); setBlueprintToMove(entry); }}
@@ -920,7 +924,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
                   role="menuitem"
                   type="button"
                   onClick={() => void archivePlan(entry)}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+                  className="mt-1 flex w-full items-center gap-2 rounded border-t border-border px-2 py-1.5 text-left hover:bg-accent"
                 >
                   <Icon name={entry.plan.status === 'archived' ? 'rotate-ccw' : 'archive'} size={11} />
                   {entry.plan.status === 'archived'

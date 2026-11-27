@@ -2,7 +2,7 @@ import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAgsdlTranslation } from '../components/agsdl/useAgsdlTranslation';
-import { LayoutTemplate, X, Play, ChevronRight, FolderGit2, Search } from 'lucide-react';
+import { LayoutTemplate, X, Play, ChevronRight, FolderGit2, Search, Clock3 } from 'lucide-react';
 import { Dialog } from '../components/ui/Dialog';
 import { Button } from '../components/ui/Button';
 import type { TaskProjectFilterOption } from '../components/tasks/TaskProjectFilter';
@@ -11,7 +11,7 @@ import { launchDemoBlueprint } from './blueprintLaunchService';
 import { createDemoWorkflowDraftWriter } from './blueprintDraft';
 import './blueprintJourney.css';
 
-export default function DemoBlueprintLaunchDialog({ projects, onClose }: { projects: TaskProjectFilterOption[]; onClose: () => void }) {
+export default function DemoBlueprintLaunchDialog({ projects, currentProjectId, onClose }: { projects: TaskProjectFilterOption[]; currentProjectId?: string; onClose: () => void }) {
   const { t } = useAgsdlTranslation();
   const [projectId, setProjectId] = useState('');
   const [projectQuery, setProjectQuery] = useState('');
@@ -101,46 +101,55 @@ export default function DemoBlueprintLaunchDialog({ projects, onClose }: { proje
           <input aria-label={t('agsdl.demoLaunch.searchProject')} placeholder={t('agsdl.demoLaunch.searchProject')} value={projectQuery} onChange={event => setProjectQuery(event.target.value)} />
         </label>
         <div className="demo-launch-project-list">
-          {visibleProjects.map(item => <button key={item.id} disabled={!loaded} onClick={() => setProjectId(item.id)}>
-            <FolderGit2 size={20} /><span><strong>{item.name}</strong></span><ChevronRight size={16} />
-          </button>)}
+          {visibleProjects.map(item => {
+            const count = catalog.filter(system => !system.shared && system.projectIds.includes(item.id)).length;
+            return <button key={item.id} disabled={!loaded} aria-current={item.id === currentProjectId ? 'true' : undefined} onClick={() => setProjectId(item.id)}>
+              <FolderGit2 size={18} /><span><strong>{item.name}</strong><small>{count ? t('agsdl.demoLaunch.projectSystemCount', { count }) : t('agsdl.demoLaunch.commonBlueprints')}</small></span><ChevronRight size={16} />
+            </button>;
+          })}
           {visibleProjects.length === 0 && <p className="demo-journey-muted">{t('agsdl.demoLaunch.noProjects')}</p>}
         </div>
       </section> : <>
         <div className="demo-launch-project-selected">
           <FolderGit2 size={18} /><strong>{project.name}</strong>
-          <button disabled={busy} onClick={changeProject}>{t('agsdl.demoLaunch.change')}</button>
+          <button disabled={busy} onClick={changeProject}>{t('agsdl.demoLaunch.changeProject')}</button>
         </div>
         {!blueprint && projectPreparations.length > 0 && <section className="demo-launch-prepared">
           <h3>{t('agsdl.demoLaunch.prepared')}</h3>
-          {projectPreparations.map(use => <button key={use.id} onClick={() => { setBlueprintId(use.blueprint.id); setValues(use.values); setObjective(use.objective); setUseId(use.id); }}>
-            <LayoutTemplate size={15} /><span>{use.objective || use.blueprint.title}{use.objective && use.objective !== use.blueprint.title && <small>{use.blueprint.title}</small>}</span><ChevronRight size={15} />
-          </button>)}
+          {projectPreparations.map(use => {
+            const missing = missingBlueprintFields(use.blueprint, use.values).length;
+            const summary = use.blueprint.fields.filter(field => !field.value).map(field => use.values[field.id]?.trim()).filter(Boolean).slice(0, 2).join(' · ');
+            const status = missing ? t('agsdl.demoLaunch.missingFields', { count: missing }) : t('agsdl.demoLaunch.preparationReady');
+            return <button key={use.id} onClick={() => { setBlueprintId(use.blueprint.id); setValues(use.values); setObjective(use.objective); setUseId(use.id); }}>
+              <Clock3 size={16} /><span><strong>{use.objective || use.blueprint.title}</strong><small>{[summary, status].filter(Boolean).join(' · ')}</small></span>
+              <small className="whitespace-nowrap font-medium text-foreground">{t('agsdl.demoLaunch.resumePreparation')}</small><ChevronRight size={16} />
+            </button>;
+          })}
         </section>}
-        {blueprint ? <div className="demo-launch-blueprint-selected">
-          <LayoutTemplate size={18} /><strong>{blueprint.title}</strong>
-          <button disabled={busy} onClick={() => { setBlueprintId(''); setUseId(undefined); }}>{t('agsdl.demoLaunch.change')}</button>
-        </div> : <section>
-          <div className="demo-launch-section-title"><h3>{t('agsdl.demoLaunch.blueprint')}</h3></div>
+        {blueprint ? <><div className="demo-launch-blueprint-selected">
+          <LayoutTemplate size={18} /><strong>{blueprint.title} <small>· {t('agsdl.library.draft')}</small></strong>
+          <button disabled={busy} onClick={() => { setBlueprintId(''); setUseId(undefined); }}>{t('agsdl.demoLaunch.changeSystem')}</button>
+        </div><p className="demo-journey-muted">{blueprint.description}</p></> : <section>
+          <div className="demo-launch-section-title"><h3>{t('agsdl.demoLaunch.blueprint')}</h3><small>{t('agsdl.demoLaunch.newPreparation')}</small></div>
           <div className="demo-launch-catalog">
             {projectBlueprints.map(item => <button key={item.id} onClick={() => choose(item)}>
-              <LayoutTemplate size={18} /><span><strong>{item.title}</strong></span><ChevronRight size={16} />
+              <LayoutTemplate size={16} /><span><strong>{item.title}</strong><small>{item.description}</small></span><ChevronRight size={16} />
             </button>)}
             {loaded && projectBlueprints.length === 0 && <p className="demo-journey-muted">{t('agsdl.demoLaunch.noBlueprints')}</p>}
             {commonBlueprints.length > 0 && <h3 className="mt-3">{t('agsdl.demoLaunch.commonBlueprints')}</h3>}
             {commonBlueprints.map(item => <button key={item.id} onClick={() => choose(item)}>
-              <LayoutTemplate size={18} /><span><strong>{item.title}</strong></span><ChevronRight size={16} />
+              <LayoutTemplate size={16} /><span><strong>{item.title}</strong><small>{item.description}</small></span><ChevronRight size={16} />
             </button>)}
           </div>
         </section>}
       </>}
       {blueprint && fieldsToComplete.length > 0 && <div className="demo-launch-inputs">
         {fieldsToComplete.map(field => <label key={field.id}>
-          <span>{field.label}</span>
-          {field.id.toLowerCase().includes('model') ? <select disabled={busy} value={values[field.id] ?? ''} onChange={event => setValues({ ...values, [field.id]: event.target.value })}>
+          <span>{field.label} <span aria-hidden="true" title={t('agsdl.launch.fields.required')}>*</span></span>
+          {field.id.toLowerCase().includes('model') ? <select aria-required="true" disabled={busy} value={values[field.id] ?? ''} onChange={event => setValues({ ...values, [field.id]: event.target.value })}>
             <option value="">{t('agsdl.demoLaunch.chooseModel')}</option>
             {[...new Set([field.value, 'Macro AI · Démo', 'Macro AI · Équilibré', 'Macro AI · Rapide'].filter(Boolean))].map(value => <option key={value} value={value}>{value}</option>)}
-          </select> : <input disabled={busy} value={values[field.id] ?? ''} onChange={event => setValues({ ...values, [field.id]: event.target.value })} />}
+          </select> : <input aria-required="true" disabled={busy} value={values[field.id] ?? ''} onChange={event => setValues({ ...values, [field.id]: event.target.value })} />}
         </label>)}
       </div>}
     </div>

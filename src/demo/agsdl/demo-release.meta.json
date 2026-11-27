@@ -13,7 +13,7 @@
     "requirements": [
       {
         "id": "releaseVersion",
-        "label": "Version à vérifier",
+        "label": "Version de l’application à vérifier",
         "description": "Exemple : 1.8.0",
         "value": ""
       },
@@ -31,7 +31,7 @@
       },
       {
         "id": "releaseRepository",
-        "label": "Connexion au dépôt",
+        "label": "Dépôt et branche à vérifier",
         "description": "Accès en lecture à Luma Mobile",
         "value": ""
       }

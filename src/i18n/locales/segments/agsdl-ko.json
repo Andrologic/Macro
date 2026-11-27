@@ -1,5 +1,8 @@
 {
   "schedule": {
+    "firstAtFormat": "예: 2026-12-01 09:00",
+    "includesFirstDay": "첫 실행의 요일이 포함됩니다.",
+    "action": "예약",
     "create": "실행 예약",
     "configure": "예약 설정",
     "save": "예약 저장",
@@ -74,6 +77,7 @@
     "message": "시작 메시지",
     "now": "지금",
     "edit": "편집",
+    "summarySettings": "버전 및 설정",
     "runName": "실행 이름",
     "openFolder": "작업 폴더 열기",
     "chooseFolder": "폴더 선택",
@@ -924,10 +928,20 @@
     "notExecuted": "실행되지 않음"
   },
   "demoLaunch": {
-    "title": "워크플로 시작",
+    "resumePreparation": "계속",
+    "newPreparation": "새 준비",
+    "title": "시스템 실행",
+    "projectSystemCount_one": "프로젝트 시스템 {{count}}개",
+    "projectSystemCount_other": "프로젝트 시스템 {{count}}개",
+    "missingFields_one": "입력할 항목 {{count}}개",
+    "missingFields_other": "입력할 항목 {{count}}개",
+    "preparationReady": "실행 준비 완료",
+    "reviewConfirm": "보고서 승인",
     "prepared": "시작 대기 중인 워크플로",
     "blueprint": "설계도",
     "change": "변경",
+    "changeProject": "프로젝트 변경",
+    "changeSystem": "시스템 변경",
     "chooseModel": "모델 선택",
     "launch": "시작",
     "chooseProject": "프로젝트 선택",

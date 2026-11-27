@@ -43,6 +43,7 @@ type GraphNode = Node<{
   pending: boolean;
   task?: TrackedTask;
   native?: NativeCardActivation;
+  showTaskStates?: boolean;
   occurrences?: readonly WorkflowOccurrenceBadge030[];
   incoming: string[];
   outgoing: string[];
@@ -120,6 +121,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
           <span className="agsdl-node-text">
             <span className="agsdl-node-title">{heading}</span>
             {subtitle && <span className="agsdl-node-subtitle">{subtitle}</span>}
+            {data.showTaskStates && <WorkflowStatusBadge task={data.task} native={data.native} textOnly />}
             {capabilities}
           </span>
           {(shape === "subprocess" || data.unfold) && <ChevronRight size={15} className="agsdl-node-chevron" aria-hidden="true" />}
@@ -163,7 +165,7 @@ const nodeTypes = { workflow: WorkflowNode, frame: CompositionFrame, frameHeadin
 const edgeTypes = { workflow: WorkflowEdge };
 const fitOptions = { padding: 0.16, minZoom: 0.1, maxZoom: 1 };
 
-function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, onAttach, onOpenTask, onInspect, onOpenComposition }: {
+function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, showTaskStates = false, onAttach, onOpenTask, onInspect, onOpenComposition }: {
   cards: ViewerCard[];
   edges: ViewerEdge[];
   /** The step that receives the entry Message. */
@@ -183,6 +185,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   occurrenceBadges?: Readonly<Record<string, readonly WorkflowOccurrenceBadge030[]>>;
   selectionMode?: "inspect" | "select";
   highlightNextSteps?: boolean;
+  showTaskStates?: boolean;
   onAttach?: (path: string) => void;
   onOpenTask?: (path: string) => void;
   onInspect?: (path: string) => void;
@@ -278,6 +281,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         details: group ? [] : blockDetails(card, declarations, [...declaredCards, ...cards, ...compositions.flatMap(graph => graph.cards)]),
         attach: !group && onAttach ? () => onAttach(graphSourcePath(card)) : undefined,
         openTask: !group && trackedTasks[card.path] && onOpenTask ? () => onOpenTask(card.path) : undefined,
+        showTaskStates,
         dismissSignal,
         members: group?.members.map(title),
         changed: changedPaths.some(path => path === graphSourcePath(card) || (group?.members.some(member => graphSourcePath(member) === path))),

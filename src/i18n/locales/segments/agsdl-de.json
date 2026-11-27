@@ -1,5 +1,8 @@
 {
   "schedule": {
+    "firstAtFormat": "JJJJ-MM-TT SS:MM",
+    "includesFirstDay": "Der Tag des ersten Starts ist enthalten.",
+    "action": "Planen",
     "create": "Start planen",
     "configure": "Zeitplan konfigurieren",
     "save": "Zeitplan speichern",
@@ -74,6 +77,7 @@
     "message": "Startnachricht",
     "now": "Jetzt",
     "edit": "Ändern",
+    "summarySettings": "Version und Einstellungen",
     "runName": "Name der Ausführung",
     "openFolder": "Arbeitsordner öffnen",
     "chooseFolder": "Ordner auswählen",
@@ -924,10 +928,20 @@
     "notExecuted": "Nicht ausgeführt"
   },
   "demoLaunch": {
-    "title": "Workflow starten",
+    "resumePreparation": "Fortsetzen",
+    "newPreparation": "Neue Vorbereitung",
+    "title": "System starten",
+    "projectSystemCount_one": "{{count}} Projektsystem",
+    "projectSystemCount_other": "{{count}} Projektsysteme",
+    "missingFields_one": "{{count}} offenes Feld",
+    "missingFields_other": "{{count}} offene Felder",
+    "preparationReady": "Startbereit",
+    "reviewConfirm": "Bericht bestätigen",
     "prepared": "Vorbereitete Workflows",
     "blueprint": "Vorlage",
     "change": "Ändern",
+    "changeProject": "Projekt wechseln",
+    "changeSystem": "System wechseln",
     "chooseModel": "Modell wählen",
     "launch": "Starten",
     "chooseProject": "Projekt auswählen",

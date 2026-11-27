@@ -8,6 +8,7 @@ import { useCitationsStore } from "../../stores/useCitationsStore";
 import { agsdlErrorText } from "../agsdl/errorText";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 
 export function SystemConversationCards({ messageId, conversationId }: { messageId: string; conversationId: string }) {
   const citations = useCitationsStore(state => state.citations);
@@ -56,16 +57,21 @@ function SystemCard({ artifact, conversationId }: { artifact: SystemArtifact; co
     }
   };
 
-  return <div className="my-2 rounded-md border border-border bg-card p-3 text-xs" aria-label={`${artifact.name} · ${version}`}>
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="min-w-0 flex-1 break-words">
-        <strong>{artifact.name}</strong>
-        <p className="text-muted-foreground">{filename ? `${version} · ${filename}` : version}</p>
+  return <div className="my-2 flex min-w-0 items-start gap-3 rounded-lg border border-border bg-card p-3 text-xs" aria-label={`${artifact.name} · ${version}`}>
+    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary" aria-hidden="true">
+      <Icon name={isSaved ? "lock" : "download"} size={15} />
+    </span>
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 break-words">
+          <strong className="text-sm font-semibold">{artifact.name} · {version}</strong>
+          {filename && <p className="mt-0.5 text-muted-foreground">{filename}</p>}
+        </div>
+        {!(artifact.kind === "demo" && artifact.saved) && <Button type="button" size="sm" variant={isSaved ? "secondary" : "primary"}
+          isLoading={busy} onClick={() => void act()}>{t(isSaved ? "agsdl.graphInteraction.openVersion" : "agsdl.persistence.download")}</Button>}
       </div>
-      {!(artifact.kind === "demo" && artifact.saved) && <Button type="button" size="sm" variant="secondary"
-        isLoading={busy} onClick={() => void act()}>{t(isSaved ? "agsdl.graphInteraction.openVersion" : "agsdl.persistence.download")}</Button>}
+      {isSaved && artifact.note && <p className="!mb-0 !mt-2 whitespace-pre-wrap break-words text-muted-foreground">{artifact.note.trim()}</p>}
+      {error && <p className="mt-2 text-red-500" role="alert">{error}</p>}
     </div>
-    {artifact.note && <p className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{artifact.note}</p>}
-    {error && <p className="mt-2 text-red-500" role="alert">{error}</p>}
   </div>;
 }

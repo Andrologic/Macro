@@ -40,7 +40,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   return (
     <div
       data-testid="questionnaire-footer"
-      className="space-y-3 rounded-xl border border-border bg-card/80 px-3 py-3 shadow-sm"
+      className="space-y-2.5 rounded-lg border border-border bg-card/80 p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -48,7 +48,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             <Icon name="message-circle-question" size={14} className="text-primary/80" />
           </span>
           <div className="flex h-8 min-w-0 items-center gap-2.5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            <div className="text-xs font-medium text-muted-foreground">
               {t('chat.questionnaireLabel', 'Question')}
             </div>
             <div
@@ -96,23 +96,20 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             </div>
           </div>
         </div>
-        <span className="inline-flex items-center rounded-full border border-border/60 bg-background/40 px-2.5 py-1 text-[11px] text-muted-foreground">
-          {t('chat.questionnaireFreeTextHint', 'Choose one option or answer freely')}
-        </span>
       </div>
 
       <div
         key={`${activeQuestionnaire.assistantMessageId}-${activeQuestionnaire.currentStepIndex}-${activeQuestionnaire.currentStep.id}`}
         data-testid="questionnaire-step-panel"
-        className="questionnaire-step-enter space-y-3"
+        className="questionnaire-step-enter space-y-2.5"
       >
-        <p className="pr-1 text-[1.02rem] font-semibold leading-7 text-foreground text-balance">
+        <p className="whitespace-pre-line text-sm font-semibold leading-5 text-foreground">
           {activeQuestionnaire.currentStep.prompt}
         </p>
 
         <div
           data-testid="questionnaire-choice-list"
-          className="flex flex-col gap-2"
+          className="flex flex-wrap gap-2"
         >
           {activeQuestionnaire.currentStep.choices.map((choice) => {
             const isSelected = selectedChoice === choice;
@@ -125,7 +122,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                 onClick={() => void onAnswer(choice)}
                 disabled={isBusySending}
                 className={cn(
-                  'h-auto min-h-[52px] w-full justify-start rounded-xl border px-3 py-3 text-left text-sm whitespace-normal',
+                  'min-h-9 min-w-20 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
                   isBusySending
                     ? 'border-border bg-muted/40 text-muted-foreground'
                     : isSelected
@@ -154,8 +151,9 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               activeQuestionnaire.currentStep.free_text_placeholder ||
               t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')
             }
+            aria-label={activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
             disabled={isBusySending}
-            className="h-11 flex-1 border-border/70 bg-background/60"
+            className="h-9 min-w-0 flex-1 border-border/70 bg-background/60"
           />
           {activeQuestionnaire.mode === 'editing_response' && (
             <Button
@@ -163,7 +161,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               variant="ghost"
               size="sm"
               onClick={onCancel}
-              className="h-11 shrink-0 rounded-xl border border-border/70 px-4"
+              className="h-9 shrink-0 rounded-md border border-border/70"
             >
               {t('common.cancel', 'Annuler')}
             </Button>
@@ -173,7 +171,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             size="sm"
             onClick={() => void onSubmit()}
             disabled={isBusySending || submitValue.trim().length === 0}
-            className="h-11 shrink-0 rounded-xl px-4"
+            className="h-9 shrink-0 rounded-md"
           >
             {activeQuestionnaire.isLastStep
               ? t('chat.questionnaireSubmit', 'Envoyer')

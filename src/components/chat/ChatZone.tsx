@@ -2199,6 +2199,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
 
     const planTitle = selectedTask.plan_title?.trim();
+    const demoSystem = demoWorkflowJourney && selectedTask.task_source === 'standalone' && selectedTask.plan_id && !selectedTask.id.startsWith('demo-')
+      ? selectedTask.description?.trim() : undefined;
     const executionTargets = selectedTask.execution_targets ?? [];
     const isDirectTask =
       selectedTask.task_kind === 'direct' ||
@@ -2206,7 +2208,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         executionTargets.every((target) => target.executionMode === 'direct'));
     const branchName = isDirectTask ? null : selectedTask.branch_name?.trim();
     return [
-      ...(planTitle
+      ...(demoSystem
+        ? [{ label: agsdlT('agsdl.system'), value: demoSystem }]
+        : planTitle
         ? [{ label: t('implement.taskContextPlan', 'Plan'), value: planTitle }]
         : []),
       {
@@ -2222,7 +2226,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         ? [{ label: t('implement.taskContextBranch', 'Branch'), value: branchName }]
         : []),
     ];
-  }, [mode, selectedTask, selectedTaskContextProjectSummary, selectedTaskProjectIds.length, t]);
+  }, [agsdlT, mode, selectedTask, selectedTaskContextProjectSummary, selectedTaskProjectIds.length, t]);
   const canStartImplementExecution = Boolean(
     selectedTaskRequiresKickoff &&
       selectedTask &&
@@ -3992,7 +3996,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </Suspense>
             )}
             <div className="min-w-0">
-              <h1 className="text-sm font-medium text-foreground truncate">{modeHeader.title}</h1>
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate text-sm font-medium text-foreground">{modeHeader.title}</h1>
+                {demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && (
+                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">{agsdlT('agsdl.taskState.completed')}</span>
+                )}
+              </div>
               {hasVerifiedConflictContext && conflictAssistantContext ? (
                 <div className="mt-0.5 truncate text-xs text-muted-foreground" data-testid="conflict-assistant-context">
                   {t('footer.sync.conflictReadOnly', 'Read-only conflict inspection')} · {conflictAssistantContext.kind === 'metadata' ? '@macro' : t('footer.sync.remoteNeededCode', 'code')} · {conflictAssistantContext.repositories.map(repo => `${projectNameById.get(repo.projectId) ?? repo.projectId}: ${repo.branch}`).join(', ')}
@@ -4024,6 +4033,17 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           </div>
 
           <div className="flex items-center gap-2">
+            {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
+              <button type="button" className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                onClick={() => {
+                  const tasks = useTaskStore.getState();
+                  if (tasks.getTaskById(selectedTask.id)?.status !== 'InReview') return;
+                  void tasks.setTaskStatus(selectedTask.id, 'Completed').then(() => {
+                    const current = useTaskStore.getState();
+                    if (current.getTaskById(selectedTask.id)?.status !== 'Completed' && current.lastError) notify.error(current.lastError);
+                  }).catch(error => notify.error(toServiceError(error).message));
+                }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
+            )}
             {connectReady && selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.transfer.title')} aria-label={t('chat.transfer.title')} onClick={() => { try { setTransferPorts(macroConnectReaderPorts(macroPilotNativeClient)); } catch { notify.error(t('chat.transfer.errors.unavailable')); } }}><ArrowRightLeft aria-hidden="true" size={14} /></button>}
             {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
               <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
@@ -4468,7 +4488,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
 
-            <div className="flex items-center justify-between" data-tour-id="chat-control-row">
+            {!activeQuestionnaire && <div className="flex items-center justify-between" data-tour-id="chat-control-row">
               <div className="flex items-center gap-2">
                 <ModelDropdown
                   isOpen={openModelSelector === 'model'}
@@ -4480,7 +4500,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 />
               </div>
 
-            </div>
+            </div>}
 
             {selectedTask && !isSelectedTaskDependencyBlocked && selectedTaskRequiresKickoff && currentMessages.length === 0 && (
               <div className="rounded-xl border border-border bg-card/70 p-3 space-y-3">

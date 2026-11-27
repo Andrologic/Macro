@@ -103,7 +103,20 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         }
         throw new DemoUnsupportedCommand(command);
       }
-      case 'demo_task_execution_graph': return structuredClone(taskGraphs.get(string(args.taskId)) ?? null);
+      case 'demo_task_execution_graph': {
+        const id = string(args.taskId);
+        const graph = taskGraphs.get(id);
+        const release = [...blueprintUses.values()].find(use => use.blueprint.id === 'demo-release' && use.taskIds.includes(id));
+        if (!graph || !release) return structuredClone(graph ?? null);
+        const activity = { ...graph.activity };
+        for (const [step, relay] of [['checklist', 'prepare-review'], ['review', 'prepare-installers']]) {
+          const prerequisite = graph.taskPaths[`/flow/steps/${step}`];
+          if (tasks.some(task => task.id === prerequisite && task.status === 'Completed')) {
+            activity[`/flow/steps/${relay}`] = { state: 'completed', activations: [] };
+          }
+        }
+        return structuredClone({ ...graph, activity });
+      }
       case 'demo_blueprint_uses': return structuredClone([...blueprintUses.values()]);
       case 'demo_blueprint_prepare': {
         if (args.projectId === DEMO_MACRO_LIBRARY_ID || !projects.some(project => project.id === args.projectId)) throw new Error('Choisissez un projet.');
@@ -133,10 +146,13 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         for (const task of created) {
           tasks.push(task);
           conversations.push({ ...structuredClone(demoConversations[3]), id: task.conversation_id!, title: task.title, scope_mode: 'Implement', project_id: use.projectId, task_id: task.id, message_count: use.blueprint.awaitsInput ? 1 : 2 });
-          if (!use.blueprint.awaitsInput) messages.push(demoMessage(task.conversation_id!, 'user', `${use.objective || use.blueprint.title}\n\n${use.blueprint.fields.map(field => `${field.label} : ${use.values[field.id] ?? field.value}`).join('\n')}`));
+          if (!use.blueprint.awaitsInput) messages.push(demoMessage(task.conversation_id!, 'user', [use.objective || use.blueprint.title,
+            use.blueprint.fields.filter(field => !field.value || (use.values[field.id] ?? field.value) !== field.value)
+              .map(field => `${field.label} : ${use.values[field.id] ?? field.value}`).join('\n'),
+          ].filter(Boolean).join('\n\n')));
           const spec = blueprintWorkflowSteps(use.blueprint)[created.indexOf(task)];
-          const stateMessage = task.status === 'AwaitingResponse' ? spec.interaction === 'approval' ? 'Votre accord est requis avant la suite. Aucun effet externe n’a été exécuté.' : 'Écrivez votre réponse ou joignez vos fichiers ici.' : task.status === 'Blocked' ? 'Cette tâche attend ses prérequis.' : 'Exécution simulée en cours.';
-          messages.push(demoMessage(task.conversation_id!, 'assistant', spec.prompt + '\n\n' + stateMessage));
+          const stateMessage = task.status === 'AwaitingResponse' ? spec.interaction === 'approval' ? 'Votre accord est requis avant la suite. Aucun effet externe n’a été exécuté.' : 'Écrivez votre réponse ou joignez vos fichiers ici.' : '';
+          messages.push(demoMessage(task.conversation_id!, 'assistant', [spec.prompt, stateMessage].filter(Boolean).join('\n\n')));
         }
         use.taskIds = created.map(task => task.id); use.state = 'running';
         return structuredClone(use);
@@ -150,7 +166,11 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           const spec = steps[use.taskIds.indexOf(current.id)];
           if (spec.finishAfter?.some(key => currentTasks[steps.findIndex(step => step.key === key)]?.status !== 'Completed')) continue;
           current.status = spec.reviewAfter ? 'InReview' : 'Completed';
-          messages.push(demoMessage(current.conversation_id!, 'assistant', spec.reviewAfter ? 'Le résultat simulé est prêt pour votre relecture.' : 'Étape simulée terminée. Le résultat est disponible pour les étapes qui en dépendent.'));
+          const next = steps.find(step => step.after.includes(spec.key) && step.after.every(key =>
+            currentTasks.find(task => task.id === use.taskIds[steps.findIndex(item => item.key === key)])?.status === 'Completed'));
+          messages.push(demoMessage(current.conversation_id!, 'assistant', spec.reply
+            ? [spec.reply, next && `**Suite automatique** — ${next.title}.`].filter(Boolean).join('\n\n')
+            : spec.reviewAfter ? 'Le résultat simulé est prêt pour votre relecture.' : 'Étape simulée terminée. Le résultat est disponible pour les étapes qui en dépendent.'));
         }
         for (const next of currentTasks.filter(task => task.status === 'Blocked')) {
           const remaining = next.dependencies.filter(id => currentTasks.find(task => task.id === id)?.status !== 'Completed');
@@ -502,9 +522,10 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         waitingTools.delete(id);
         const result = string(request.result);
         const text = request.is_error ? result : tool.name === 'agsdl_download'
-          ? 'Le fichier de démonstration est prêt.' : 'J’ai enregistré une version de démonstration.';
+          ? 'Vous pouvez télécharger cette version du système.' : 'Cette version du système est enregistrée.';
         emit('ai:stream', { request_id: id, delta: text });
-        emit('ai:done', { request_id: id, output_text: text, visible_text: text, tool_calls: [], completion_reason: 'completed' });
+        emit('ai:done', { request_id: id, output_text: text, visible_text: text, tool_calls: [], completion_reason: 'completed',
+          accepted_submission_ids: typeof request.submission_id === 'string' ? [request.submission_id] : [] });
         return;
       }
       case 'ai_cancel_stream': {

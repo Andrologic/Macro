@@ -37,16 +37,16 @@ export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, 
     if (request.kind === 'approval' && validChoice) void send({ kind: 'approval', choice: value.choice!, comment: value.text });
     if (request.kind === 'question' && value.text.trim()) void send({ kind: 'question', answer: value.text });
   };
-  return <form onSubmit={submit} className="my-2 flex min-w-0 flex-col gap-2 rounded border border-border p-2 text-xs">
-    <h3 className="break-words font-medium">{request.title}</h3>
+  return <form onSubmit={submit} className="flex min-w-0 flex-col gap-2.5 text-xs">
+    <h3 className="break-words text-sm font-semibold">{request.title}</h3>
     {request.description && !foldedDescription && <p className="whitespace-pre-wrap break-words text-muted-foreground">{request.description}</p>}
-    {labels.messageDetails ? <details>
+    {labels.messageDetails ? <details open={request.kind === 'actionApproval' && !!request.message ? true : undefined}>
       <summary className="cursor-pointer">{labels.messageDetails}</summary>
       <div tabIndex={0} className="mt-1 max-h-64 overflow-auto focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
         {request.description && foldedDescription && <p className="whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">{request.description}</p>}
         <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{request.message}</p>
       </div>
-    </details> : <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{request.message}</p>}
+    </details> : request.message && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{request.message}</p>}
     {request.kind === 'approval' && <>
       <label htmlFor={`${id}-choice`}>{labels.choice}</label>
       <select id={`${id}-choice`} className="min-w-0 max-w-full rounded border border-border bg-card px-2 py-1" value={validChoice ? String(request.choices.findIndex(item => item.value === value.choice)) : ''}
@@ -56,15 +56,15 @@ export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, 
       </select>
     </>}
     <label htmlFor={`${id}-text`}>{request.kind === 'question' ? labels.answer : labels.comment}</label>
-    <textarea id={`${id}-text`} className="min-h-16 w-full min-w-0 rounded border border-border bg-card px-2 py-1" value={value.text}
+    <textarea id={`${id}-text`} rows={2} className="min-h-12 w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5" value={value.text}
       onChange={event => update({ ...value, text: event.target.value })} readOnly={!open || busy} />
     {failed && <p role="alert">{labels.failed}</p>}
     {request.kind === 'plan' || request.kind === 'actionApproval' ? <div className="flex flex-wrap gap-2">
-      <button className="rounded border border-border px-2 py-1 disabled:opacity-50" type="button" disabled={!open || busy}
+      <button className="min-h-8 rounded-md bg-primary px-3 font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" type="button" disabled={!open || busy}
         onClick={() => void send(request.kind === 'plan' ? { kind: 'plan', approve: true, comment: value.text } : { kind: 'decision', decision: 'yes', comment: value.text })}>{labels.approve}</button>
-      <button className="rounded border border-border px-2 py-1 disabled:opacity-50" type="button" disabled={!open || busy}
+      <button className="min-h-8 rounded-md border border-border px-3 font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" type="button" disabled={!open || busy}
         onClick={() => void send(request.kind === 'plan' ? { kind: 'plan', approve: false, comment: value.text } : { kind: 'decision', decision: 'no', comment: value.text })}>{labels.reject}</button>
-    </div> : <button className="self-start rounded border border-border px-2 py-1 disabled:opacity-50" type="submit"
+    </div> : <button className="min-h-8 self-start rounded-md bg-primary px-3 font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" type="submit"
       disabled={!open || busy || (request.kind === 'approval' ? !validChoice : !value.text.trim())}>{labels.submit}</button>}
   </form>;
 }

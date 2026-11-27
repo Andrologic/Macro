@@ -1,5 +1,8 @@
 {
   "schedule": {
+    "firstAtFormat": "YYYY-MM-DD HH:MM",
+    "includesFirstDay": "The day of the first launch is included.",
+    "action": "Schedule",
     "create": "Schedule a launch",
     "configure": "Configure schedule",
     "save": "Save schedule",
@@ -74,6 +77,7 @@
     "message": "Start message",
     "now": "Now",
     "edit": "Edit",
+    "summarySettings": "Version and settings",
     "runName": "Run name",
     "openFolder": "Open working folder",
     "chooseFolder": "Choose a folder",
@@ -924,17 +928,27 @@
     "notExecuted": "Not executed"
   },
   "demoLaunch": {
-    "title": "Launch a workflow",
-    "prepared": "Workflows to launch",
-    "blueprint": "Blueprint",
+    "resumePreparation": "Resume",
+    "newPreparation": "New setup",
+    "title": "Launch a system",
+    "projectSystemCount_one": "{{count}} local system",
+    "projectSystemCount_other": "{{count}} local systems",
+    "missingFields_one": "{{count}} field to complete",
+    "missingFields_other": "{{count}} fields to complete",
+    "preparationReady": "Ready to launch",
+    "reviewConfirm": "Accept the report",
+    "prepared": "Resume a preparation",
+    "blueprint": "Project systems",
     "change": "Change",
+    "changeProject": "Change project",
+    "changeSystem": "Change system",
     "chooseModel": "Choose a model",
     "launch": "Launch",
     "chooseProject": "Choose a project",
     "searchProject": "Search projects…",
     "noProjects": "No projects found.",
     "noBlueprints": "No blueprints attached to this project.",
-    "commonBlueprints": "Shared in Macro"
+    "commonBlueprints": "Macro library"
   },
   "graphInteraction": {
     "openVersion": "Open version",

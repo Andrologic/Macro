@@ -17,11 +17,11 @@ export interface WorkflowOccurrenceBadge030 {
   partial?: boolean;
 }
 
-export function WorkflowStatusBadge({ task, native, occurrences }: { task?: TrackedTask; native?: NativeCardActivation; occurrences?: readonly WorkflowOccurrenceBadge030[] }) {
+export function WorkflowStatusBadge({ task, native, occurrences, textOnly = false }: { task?: TrackedTask; native?: NativeCardActivation; occurrences?: readonly WorkflowOccurrenceBadge030[]; textOnly?: boolean }) {
   const { t } = useAgsdlTranslation();
   if (occurrences?.length === 1) return <WorkflowStatusBadge native={{
     state: occurrences[0].state, partial: occurrences[0].partial, activations: [],
-  }} />;
+  }} textOnly={textOnly} />;
   if (occurrences?.length) return <span className="agsdl-node-occurrences" role="img"
     aria-label={t('agsdl.graph030.occurrences', { count: occurrences.length })}
     title={t('agsdl.graph030.occurrences', { count: occurrences.length })}>{occurrences.length}</span>;
@@ -36,6 +36,7 @@ export function WorkflowStatusBadge({ task, native, occurrences }: { task?: Trac
   const label = state ? t(`agsdl.taskState.${state}`)
     : t(native?.partial ? 'agsdl.execution.partial' : `agsdl.execution.state.${native?.state}`);
   const description = [task?.title, label].filter(Boolean).join(' · ');
+  if (textOnly) return <span className="agsdl-node-status-label">{label}</span>;
   return <span
     className={`agsdl-node-task ${state ? `agsdl-task-${state}` : `agsdl-native-status-${native?.partial ? 'partial' : native?.state}`}`}
     role="img" aria-label={label} title={description}

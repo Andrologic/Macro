@@ -37,7 +37,7 @@ export function LaunchFieldsForm({ schema, hint, values, disabled, onChange }: {
           <option value="true">{t("agsdl.launch.fields.yes")}</option>
           <option value="false">{t("agsdl.launch.fields.no")}</option>
         </Select> : field.type === "number" ? <Input id={id} {...props} type="number" step="any" className="h-7 text-xs" />
-          : <Textarea id={id} {...props} rows={2} className="text-xs" />}
+          : <Textarea id={id} {...props} rows={1} className="resize-y text-xs" />}
         {invalid && <p role="alert" className="!m-0 text-red-500">{t("agsdl.launch.fields.invalidValues")}</p>}
       </div>;
     })}

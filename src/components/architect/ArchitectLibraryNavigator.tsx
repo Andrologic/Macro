@@ -148,12 +148,21 @@ export default function ArchitectLibraryNavigator() {
   const rowMenu = (target: MenuTarget) => ({
     onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
       if (isSidebarTextInput(event.target) || !menuActions(target).length) return;
-      event.preventDefault(); event.stopPropagation(); openMenu(target, sidebarMenuPosition(event));
+      event.preventDefault(); event.stopPropagation();
+      if (target.kind === "blueprint") {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
+        openMenu(target, { left: (sidebar?.right ?? rect.right) + 4, top: rect.top });
+      } else openMenu(target, sidebarMenuPosition(event));
     },
   });
   const moreFor = (target: MenuTarget, label: string) => menuActions(target).length > 0 && <button type="button" className={moreButton}
     aria-haspopup="menu" title={label} aria-label={label}
-    onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu(target, { left: rect.right - 208, top: rect.bottom + 4 }); }}>
+    onClick={event => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
+      openMenu(target, target.kind === "blueprint" ? { left: (sidebar?.right ?? rect.right) + 4, top: rect.top } : { left: rect.right - 208, top: rect.bottom + 4 });
+    }}>
     <Icon name="more-horizontal" size={12} />
   </button>;
 
@@ -234,8 +243,9 @@ export default function ArchitectLibraryNavigator() {
   return <nav className="flex h-full min-h-0 flex-col bg-card text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
     onContextMenu={event => { if (isSidebarTextInput(event.target)) return; event.preventDefault(); openMenu({ kind: "create" }, sidebarMenuPosition(event)); }}>
     {menu && <SidebarMenu position={menu.position} onClose={() => setMenu(undefined)} aria-label={menuLabel(menu.target)} className="w-56">
+      {menu.target.kind === "blueprint" && <div className="mb-1 truncate border-b border-border px-2 py-1.5 text-xs font-semibold" title={menu.target.blueprint.name}>{menu.target.blueprint.name}</div>}
       {menuActions(menu.target).map(action => <button key={action.id} role="menuitem" type="button"
-        className={cn(menuItem, action.danger && "text-red-400 hover:bg-red-500/10")} onClick={() => run(action, menu.target)}>
+        className={cn(menuItem, action.danger && "text-red-400 hover:bg-red-500/10", action.id === "archive" && "mt-1 border-t border-border")} onClick={() => run(action, menu.target)}>
         <Icon name={action.icon} size={11} />{t(`agsdl.architect.menu.${action.id}`)}
       </button>)}
     </SidebarMenu>}

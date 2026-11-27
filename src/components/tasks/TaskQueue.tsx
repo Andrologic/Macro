@@ -1199,9 +1199,16 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     questionnaireDraftsByConversationId: {}, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId,
   }), [tasks, conversations, requestSignature, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId]);
 
-  const queueVisibleTasks = useMemo(() => visibleTaskQueueTasks(tasks, {
-    showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
-  }), [tasks, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
+  const queueVisibleTasks = useMemo(() => {
+    const visible = visibleTaskQueueTasks(tasks, {
+      showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
+    });
+    if (!demoWorkflowJourney) return visible;
+    const visibleIds = new Set(visible.map(task => task.id));
+    const completedDemoRunTasks = tasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
+      (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed')));
+    return [...visible, ...completedDemoRunTasks];
+  }, [tasks, selectedTaskId, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
 
   const projectFilterOptions = useMemo<TaskProjectFilterOption[]>(
     () => availableProjects.map((project) => ({
@@ -2227,6 +2234,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           {demoWorkflowJourney ? (
             <DemoBlueprintLaunchDialog
               projects={projectFilterOptions}
+              currentProjectId={projectFilter}
               onClose={() => setShowCreateTaskDialog(false)}
             />
           ) : (

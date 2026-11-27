@@ -13,7 +13,7 @@ const projectSeeds = [
   { id: 'demo-atlas', name: 'Atlas Studio', mount: 'atlas', description: 'Portail client et production éditoriale d’un studio créatif.', tags: ['React', 'Accessibilité', 'Contenu'] },
   { id: 'demo-helio', name: 'Helio Data', mount: 'helio', description: 'Import de données, contrôle de qualité et traitement des incidents.', tags: ['Python', 'Données', 'API'] },
   { id: 'demo-meridian', name: 'Meridian Commerce', mount: 'meridian', description: 'Commandes, service client et remboursements.', tags: ['TypeScript', 'Commerce', 'Support'] },
-  { id: 'demo-empty', name: 'Nouveau projet', mount: 'new-project', description: 'Un projet sans blueprint local pour essayer la bibliothèque commune.', tags: [] },
+  { id: 'demo-empty', name: 'Projet vierge', mount: 'new-project', description: 'Un projet sans blueprint local pour essayer la bibliothèque commune.', tags: [] },
 ];
 export const demoProjects: Project[] = projectSeeds.map(seed => ({
   id: seed.id, name: seed.name, mountName: seed.mount, path: `/demo/${seed.mount}`,
@@ -59,8 +59,8 @@ export function demoMessage(conversationId: string, role: string, content: strin
   return { id: crypto.randomUUID(), conversation_id: conversationId, role, content, created_at: DEMO_DATE, turn_id: null, token_count: null, tool_traces_json: null, hidden_context: null, provider_input_items_json: null, provider_turn_state_json: null, context_refs_json: null, completion_reason: role === 'assistant' ? 'completed' : null, generation_attempts_json: null };
 }
 export const demoMessages = [
-  demoMessage('demo-release-chat', 'user', 'Préparons la release de Luma. Je voudrais relire les changements et vérifier les installateurs.'),
-  demoMessage('demo-release-chat', 'assistant', 'Le blueprint décrit les vérifications de la release. Les données propres à chaque utilisation seront fournies dans Operate.\n\nLes instructions des agents sont modifiables depuis les blocs ou le chat.'),
+  demoMessage('demo-release-chat', 'user', 'Préparons la prochaine version de Luma. Je veux relire les changements et vérifier les installateurs iOS et Android avant de publier.'),
+  demoMessage('demo-release-chat', 'assistant', 'Le système **Release mobile** est prêt à être relu.\n\n- Le responsable vérifie les prérequis de publication.\n- Le relecteur examine les changements.\n- Le testeur contrôle les installateurs iOS et Android.\n\nOuvrez un bloc du graphe pour lire sa consigne, ou demandez-moi de l’ajuster. Quand le système vous convient, demandez-moi d’enregistrer une version pour la lancer dans Operate.'),
   demoMessage('demo-assistant-chat', 'user', 'Créons un assistant pour les demandes des clients du studio.'),
   demoMessage('demo-assistant-chat', 'assistant', 'L’assistant clarifie la demande, prépare une réponse et vérifie sa cohérence. Nous pouvons ajuster les instructions ensemble.'),
   demoMessage('demo-task-chat', 'user', 'La lecture audio doit reprendre à la dernière position.'),
@@ -80,8 +80,8 @@ for (const task of demoTasks.filter(task => task.conversation_id && task.id !== 
 }
 const questionnaires: Array<{ taskId: string; questions: QuestionStep[] }> = [
   { taskId: 'demo-transcript', questions: [
-    { id: 'first-name', prompt: 'Quel nom faut-il retenir à 04:12 ?', choices: ['Ana', 'Anna', 'Anah'], free_text_placeholder: 'Écrire le nom exact…' },
-    { id: 'second-name', prompt: 'Quel nom faut-il retenir à 11:38 ?', choices: ['Maël', 'Gaël', 'Manuel'], free_text_placeholder: 'Écrire le nom exact…' },
+    { id: 'first-name', prompt: 'À 04:12, qui présente le prototype audio ?\nRegistre des participants : Anna Martin (design).', choices: ['Ana', 'Anna', 'Anah'], free_text_placeholder: 'Autre orthographe…' },
+    { id: 'second-name', prompt: 'À 11:38, qui relit le compte rendu ?\nRegistre des participants : Maël Le Gall (qualité).', choices: ['Maël', 'Gaël', 'Manuel'], free_text_placeholder: 'Autre orthographe…' },
   ] },
   { taskId: 'demo-writer-direction', questions: [
     { id: 'angle', prompt: 'Quel angle donner au dossier ?', choices: ['Exemples techniques', 'Usages métier', 'Les deux à parts égales'], free_text_placeholder: 'Préciser l’angle…' },
@@ -90,6 +90,7 @@ const questionnaires: Array<{ taskId: string; questions: QuestionStep[] }> = [
 for (const entry of questionnaires) {
   const task = demoTasks.find(task => task.id === entry.taskId)!;
   const message = demoMessages.slice().reverse().find(message => message.conversation_id === task.conversation_id && message.role === 'assistant')!;
+  if (entry.taskId === 'demo-transcript') message.content = 'Le compte rendu de la réunion **Revue produit Luma** est prêt. Deux noms restent à vérifier avant de le finaliser. Le registre des participants indique **Anna Martin**, côté design, et **Maël Le Gall**, côté qualité.';
   message.hidden_context = buildQuestionnaireHiddenContextBlock({ source: 'tool', questions: entry.questions });
 }
 

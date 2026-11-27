@@ -108,9 +108,10 @@ describe('isolated Macro demo runtime', () => {
     expect(event).toMatchObject({ name: 'ai:tool-request', payload: { request_id: 'download', tool_name: 'agsdl_download', args: { version: 2 } } });
     expect(events).toHaveLength(1);
     await demo.invoke('ai_submit_tool_result', { request: {
-      request_id: 'download', tool_call_id: (event.payload as { tool_call_id: string }).tool_call_id, result: 'ready',
+      request_id: 'download', tool_call_id: (event.payload as { tool_call_id: string }).tool_call_id, result: 'ready', submission_id: 'download-receipt',
     } });
     expect(events.map(item => item.name)).toEqual(['ai:tool-request', 'ai:stream', 'ai:done']);
+    expect(events[2]?.payload).toMatchObject({ accepted_submission_ids: ['download-receipt'] });
   });
 
   test('never forwards unknown commands or arbitrary native HTTP requests', async () => {
@@ -315,6 +316,13 @@ describe('demo blueprint preparation and launch', () => {
     const updatedCatalog = await runtime.invoke('workspace_list_tasks') as { tasks: Task[] };
     expect(started.taskIds.map(id => updatedCatalog.tasks.find(task => task.id === id)?.status))
       .toEqual(['Completed', 'Completed', 'InReview']);
+    const reviewMessages = await runtime.invoke('db_list_messages', { conversationId: tasks[2].conversation_id }) as { content: string }[];
+    const report = reviewMessages.map(message => message.content).join(' ');
+    expect(report).toContain('**iOS** — signature valide et démarrage réussi.');
+    expect(report).toContain('**Android** — signature valide et démarrage réussi.');
+    expect(reviewMessages.map(message => message.content).join(' ')).not.toContain('Cette tâche attend ses prérequis');
+    const checklistMessages = await runtime.invoke('db_list_messages', { conversationId: tasks[0].conversation_id }) as { content: string }[];
+    expect(checklistMessages.map(message => message.content).join(' ')).toContain('signatures présentes');
     expect((await runtime.invoke('demo_blueprint_uses') as DemoBlueprintUse[]).find(use => use.id === started.id)!.state).toBe('running');
     await expect(runtime.invoke('demo_blueprint_prepare', { id: draft.id, blueprintId: release.id, projectId: 'demo-luma' })).rejects.toThrow('déjà été lancée');
     expect(await createDemoRuntime().invoke('demo_blueprint_uses')).toEqual([expect.objectContaining({ id: 'demo-prepared-release', state: 'prepared', taskIds: [] })]);

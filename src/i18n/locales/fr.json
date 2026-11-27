@@ -2940,8 +2940,8 @@
       "questionnaireBody": "{{conversation}} attend votre réponse : {{prompt}}",
       "approvalTitle": "Approbation requise",
       "approvalBody": "{{conversation}} attend votre approbation : {{summary}}",
-      "reviewTitle": "Review prête",
-      "reviewBody": "{{task}} est prête pour votre review."
+      "reviewTitle": "Bilan à relire",
+      "reviewBody": "{{task}} : bilan prêt à relire."
     },
     "emptyTitle": "Aucune notification",
     "emptySubtitle": "Les notifications d’informations, d’avertissements et d’erreurs apparaissent ici.",
