@@ -51,7 +51,7 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
           <span className={segment.warn ? "text-amber-500" : undefined}>{segment.text}</span>
         </span>)}
       </span>
-      <span className="agsdl-link shrink-0">{t("agsdl.launch.summarySettings")}</span>
+      <span className="shrink-0 text-muted-foreground">{t("agsdl.launch.summarySettings")}</span>
       <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
     </button>
     {open && <div id={panel} className="space-y-3 border-t border-border px-3 py-3">

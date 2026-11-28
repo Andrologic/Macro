@@ -13,6 +13,7 @@ interface QuestionnaireFooterProps {
   submitValue: string;
   hasPreviousStep: boolean;
   hasNextStep: boolean;
+  answerHint?: string;
   isBusySending: boolean;
   onAnswer: (answer: string) => Promise<void>;
   onSubmit: () => Promise<void>;
@@ -28,6 +29,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   submitValue,
   hasPreviousStep,
   hasNextStep,
+  answerHint,
   isBusySending,
   onAnswer,
   onSubmit,
@@ -37,6 +39,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
 }) => {
   const { t } = useTranslation();
   const [prompt, ...contextLines] = activeQuestionnaire.currentStep.prompt.split('\n');
+  const showSubmit = !answerHint || !!submitValue.trim();
 
   return (
     <div
@@ -108,10 +111,11 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
           {prompt}
         </p>
         {contextLines.length > 0 && <p className="max-w-prose whitespace-pre-line text-sm leading-5 text-muted-foreground">{contextLines.join('\n')}</p>}
+        {answerHint && <p className="text-xs text-muted-foreground">{answerHint}</p>}
 
         <div
           data-testid="questionnaire-choice-list"
-          className="flex flex-wrap gap-2"
+          className={cn('gap-2', answerHint ? 'grid max-w-md grid-cols-1 sm:grid-cols-3' : 'flex flex-wrap')}
         >
           {activeQuestionnaire.currentStep.choices.map((choice) => {
             const isSelected = selectedChoice === choice;
@@ -125,7 +129,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                 disabled={isBusySending}
                 aria-pressed={isSelected}
                 className={cn(
-                  'min-h-9 min-w-20 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
+                  'min-h-10 min-w-24 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
                   isBusySending
                     ? 'border-border bg-muted/40 text-muted-foreground'
                     : isSelected
@@ -156,10 +160,10 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             }
             aria-label={activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
             disabled={isBusySending}
-            className="h-9 w-full max-w-xs border-border/70 bg-background/60"
+            className={cn('h-9 w-full border-border/70 bg-background/60', answerHint ? 'max-w-md' : 'max-w-xs')}
           />
         </div>
-        <div className="flex flex-wrap gap-2 border-t border-border pt-2.5">
+        {(showSubmit || activeQuestionnaire.mode === 'editing_response') && <div className="flex flex-wrap gap-2 border-t border-border pt-2.5">
           {activeQuestionnaire.mode === 'editing_response' && (
             <Button
               type="button"
@@ -171,7 +175,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               {t('common.cancel', 'Annuler')}
             </Button>
           )}
-          <Button
+          {showSubmit && <Button
             type="button"
             size="sm"
             onClick={() => void onSubmit()}
@@ -181,8 +185,8 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             {activeQuestionnaire.isLastStep
               ? t('chat.questionnaireSubmit', 'Envoyer')
               : t('chat.questionnaireNext', 'Suivant')}
-          </Button>
-        </div>
+          </Button>}
+        </div>}
       </div>
     </div>
   );

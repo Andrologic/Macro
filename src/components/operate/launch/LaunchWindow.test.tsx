@@ -707,7 +707,7 @@ it("uses the launch checks and consent to save a schedule without starting a run
   await flush();
 
   expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "02/01/2098 09:30");
   expect(primary().disabled).toBe(true);
   await fillField(dialog().querySelector("textarea")!, "Summarize scheduled work");
   expect(primary().disabled).toBe(false);

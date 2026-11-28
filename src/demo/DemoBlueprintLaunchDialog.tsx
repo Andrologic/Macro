@@ -86,7 +86,9 @@ export default function DemoBlueprintLaunchDialog({ projects, currentProjectId, 
     } catch (error) { setError(String(error)); }
     finally { setBusy(false); }
   };
-  return <Dialog title={t('agsdl.demoLaunch.title')} onClose={() => void close()} closeOnBackdropClick panelClassName="agsdl-detail-modal demo-launch-modal">
+  return <Dialog title={t('agsdl.demoLaunch.title')} onClose={() => void close()} closeOnBackdropClick
+    backdropClassName={project && !blueprint ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm' : undefined}
+    panelClassName={`agsdl-detail-modal demo-launch-modal ${project && !blueprint ? 'demo-launch-system-picker' : ''}`}>
     <header>
       <div><Play size={17} /><strong>{t('agsdl.demoLaunch.title')}</strong></div>
       <button className="agsdl-icon-button" disabled={busy} onClick={() => void close()} aria-label={t('agsdl.close')}><X size={17} /></button>

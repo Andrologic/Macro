@@ -397,6 +397,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
     ? 'Bilan des installateurs 1.7.2'
     : getPlanFinalizationTaskDisplayTitle(task, t);
+  const releaseTitle = demoWorkflowJourney && task.plan_id === 'demo-release'
+    ? /^(.*) · (\S+)$/.exec(taskTitle)
+    : null;
 
   return (
     <div
@@ -469,8 +472,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h3 title={taskTitle} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              {taskTitle}
+            <h3 title={taskTitle} className="flex min-w-0 items-center gap-1 pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
+              <span className="min-w-0 truncate">{releaseTitle?.[1] ?? taskTitle}</span>
+              {releaseTitle && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">{releaseTitle[2]}</span>}
             </h3>
           </div>
         </div>
@@ -2256,7 +2260,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         </React.Suspense>
       )}
 
-      <div ref={taskListRef} className="flex-1 overflow-y-auto">
+      <div ref={taskListRef} className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {searchedTasks.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <Icon

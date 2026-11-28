@@ -7,17 +7,27 @@ import { projectViewer } from '../../services/agsdl/viewer';
 import { WorkflowGraph } from './WorkflowGraph';
 
 let root: Root | undefined;
-const render = async (id: string, source?: string, selected = "") => {
+const render = async (id: string, source?: string, selected = "", onSelect?: (path: string) => void) => {
   const plan = demoPlans.find(item => item.id === id)!;
   const projected = projectViewer(source ?? plan.agsdl.source, plan.agsdl);
   const graph = projectSystemOverview(projected.graphs[0], projected.declarations.filter(item => ['Agent', 'System'].includes(item.kind)));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root!.render(<WorkflowGraph cards={graph.cards} edges={graph.edges} entry={graph.entry} compositions={projected.graphs} declarations={projected.declarations}
-    selected={selected} highlightNextSteps select={() => {}} title={card => card.title} />));
+    selected={selected} highlightNextSteps openOnClick={!!onSelect} select={onSelect ?? (() => {})} title={card => card.title} />));
   return host;
 };
 let host: HTMLDivElement | undefined;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); });
+
+it("opens the selected Architect block with one click when requested", async () => {
+  const selections: string[] = [];
+  const graph = await render('demo-release', undefined, '', path => selections.push(path));
+  const entry = Array.from(graph.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node'))
+    .find(button => button.textContent?.includes('Vérifier les prérequis'));
+  expect(entry).toBeTruthy();
+  await act(async () => entry!.click());
+  expect(selections).toEqual(['/flow/steps/checklist']);
+});
 
 it("marks the direct successor of the block open in Architect", async () => {
   const graph = await render('demo-release', undefined, '/flow/steps/checklist');

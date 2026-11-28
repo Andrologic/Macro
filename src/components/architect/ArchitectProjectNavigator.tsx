@@ -856,7 +856,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             type="button"
             onClick={event => {
               const rect = event.currentTarget.getBoundingClientRect();
-              setPlanMenuPosition({ left: rect.right + 4, top: rect.bottom, alignBottom: rect.top > window.innerHeight / 2 });
+              setPlanMenuPosition({ left: rect.right, top: rect.bottom + 4, alignBottom: true, alignRight: true });
               setScopeCreateMenu(null);
               setScopeContextMenu(null);
               setOpenPlanMenuKey((current) => current === planMenuKey ? null : planMenuKey);

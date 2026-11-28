@@ -4246,7 +4246,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             </div>
             {demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release' && transcriptItems.length === 2 && (
               <div className="mx-auto max-w-4xl px-2 pb-3">
-                <button type="button" disabled={!!inputValue.trim()} className="rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-accent disabled:opacity-50"
+                <button type="button" disabled={!!inputValue.trim()} className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                   onClick={() => {
                     const editor = composerEditorRef.current;
                     if (editor?.getTextContent().trim()) return;
@@ -4445,8 +4445,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <footer className={cn("bg-card/30 py-3", activeQuestionnaire ? "px-12" : "px-3")} data-tour-id="chat-footer">
-          <div className={cn("mx-auto w-full space-y-3", activeQuestionnaire ? "max-w-4xl px-2" : "max-w-3xl")}>
+        <footer className={cn("bg-card/30 py-3", activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
+          <div className={cn("mx-auto w-full space-y-3", activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4617,6 +4617,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   submitValue={activeQuestionnaireSubmitValue}
                   hasPreviousStep={activeQuestionnaireHasPreviousStep}
                   hasNextStep={activeQuestionnaireHasNextStep && !(demoWorkflowJourney && selectedTask?.id === 'demo-transcript')}
+                  answerHint={demoWorkflowJourney && selectedTask?.id === 'demo-transcript' ? 'Choisissez une réponse pour avancer, ou saisissez une autre orthographe.' : undefined}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
                   onSubmit={handleQuestionnaireSubmit}

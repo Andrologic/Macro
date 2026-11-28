@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "options": "옵션",
     "firstAtFormat": "예: 2026-12-01 09:00",
     "includesFirstDay": "첫 실행의 요일이 포함됩니다.",
     "action": "예약",

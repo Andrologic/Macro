@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "options": "Options",
     "firstAtFormat": "YYYY-MM-DD HH:MM",
     "includesFirstDay": "The day of the first launch is included.",
     "action": "Schedule",

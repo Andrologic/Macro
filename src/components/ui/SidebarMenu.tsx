@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn';
 import { hasOpenDialog } from './dialogPresence';
 
-export interface SidebarMenuPosition { left: number; top: number; alignBottom?: boolean }
+export interface SidebarMenuPosition { left: number; top: number; alignBottom?: boolean; alignRight?: boolean }
 
 export function sidebarMenuPosition(event: React.MouseEvent<HTMLElement>): SidebarMenuPosition {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -58,7 +58,7 @@ export function SidebarMenu({ position, onClose, triggerRef, menuRef, children, 
       const opensAbove = position.alignBottom && position.top + rect.height > window.innerHeight - margin
         && position.top - rect.height >= margin;
       const next = {
-        left: Math.max(margin, Math.min(position.left, window.innerWidth - rect.width - margin)),
+        left: Math.max(margin, Math.min(position.left - (position.alignRight ? rect.width : 0), window.innerWidth - rect.width - margin)),
         top: Math.max(margin, Math.min(position.top - (opensAbove ? rect.height : 0), window.innerHeight - rect.height - margin)),
       };
       setPlaced(current => current.left === next.left && current.top === next.top ? current : next);
@@ -67,7 +67,7 @@ export function SidebarMenu({ position, onClose, triggerRef, menuRef, children, 
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
     observer?.observe(menu);
     return () => observer?.disconnect();
-  }, [position.left, position.top, position.alignBottom, children, ref]);
+  }, [position.left, position.top, position.alignBottom, position.alignRight, children, ref]);
 
   useLayoutEffect(() => {
     const menu = ref.current;

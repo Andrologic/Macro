@@ -44,6 +44,7 @@ type GraphNode = Node<{
   task?: TrackedTask;
   native?: NativeCardActivation;
   showTaskStates?: boolean;
+  openOnClick?: boolean;
   occurrences?: readonly WorkflowOccurrenceBadge030[];
   incoming: string[];
   outgoing: string[];
@@ -98,9 +99,10 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
           event.stopPropagation();
           if (data.expand) data.expand();
           else if (data.unfold) data.unfold();
+          else if (data.openOnClick) data.inspect(card.path);
           else data.select(data.active ? "" : card.path);
         }}
-        onDoubleClick={event => { event.stopPropagation(); if (!data.members) data.inspect(card.path); }}
+        onDoubleClick={event => { event.stopPropagation(); if (!data.members && !data.openOnClick) data.inspect(card.path); }}
         onMouseEnter={() => data.focus(card.path)} onMouseLeave={() => data.focus("")}
         onFocus={() => data.focus(card.path)} onBlur={() => data.focus("")}
         aria-pressed={data.members ? undefined : data.active}
@@ -124,7 +126,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
             {data.showTaskStates && <WorkflowStatusBadge task={data.task} native={data.native} textOnly />}
             {capabilities}
           </span>
-          {(shape === "subprocess" || data.unfold) && <ChevronRight size={15} className="agsdl-node-chevron" aria-hidden="true" />}
+          {(shape === "subprocess" || data.unfold || data.openOnClick) && <ChevronRight size={15} className="agsdl-node-chevron" aria-hidden="true" />}
           {data.members && <ChevronDown size={14} className="agsdl-node-chevron" aria-hidden="true" />}
         </>}
         {data.changed && <span className="agsdl-graph-change-dot" title={t("agsdl.designGraph.changed", { defaultValue: "Modified" })} />}
@@ -165,7 +167,7 @@ const nodeTypes = { workflow: WorkflowNode, frame: CompositionFrame, frameHeadin
 const edgeTypes = { workflow: WorkflowEdge };
 const fitOptions = { padding: 0.16, minZoom: 0.1, maxZoom: 1 };
 
-function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, showTaskStates = false, onAttach, onOpenTask, onInspect, onOpenComposition }: {
+function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, showTaskStates = false, openOnClick = false, onAttach, onOpenTask, onInspect, onOpenComposition }: {
   cards: ViewerCard[];
   edges: ViewerEdge[];
   /** The step that receives the entry Message. */
@@ -186,6 +188,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   selectionMode?: "inspect" | "select";
   highlightNextSteps?: boolean;
   showTaskStates?: boolean;
+  openOnClick?: boolean;
   onAttach?: (path: string) => void;
   onOpenTask?: (path: string) => void;
   onInspect?: (path: string) => void;
@@ -223,7 +226,8 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   // Revealing exchanges must not move the process cards.
   const overview = useMemo(() => presentGraph(cards, connections, collapsed, "overview"), [cards, connections, collapsed]);
   const framed = useMemo(() => expansion.frames.map(frame => frame.members), [expansion.frames]);
-  const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed, showTaskStates), [overview.cards, overview.edges, heights, framed, showTaskStates]);
+  const compact = showTaskStates || openOnClick;
+  const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed, compact), [overview.cards, overview.edges, heights, framed, compact]);
   const bounds = useMemo(() => layout.nodes.length ? viewerLayoutBounds(layout) : undefined, [layout]);
   const minZoom = bounds && width && height ? Math.min(fitOptions.minZoom, width / (bounds.width * 4), height / (bounds.height * 4)) : fitOptions.minZoom;
   const focus = inspectedEdge || active || hovered;
@@ -282,6 +286,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         attach: !group && onAttach ? () => onAttach(graphSourcePath(card)) : undefined,
         openTask: !group && trackedTasks[card.path] && onOpenTask ? () => onOpenTask(card.path) : undefined,
         showTaskStates,
+        openOnClick,
         dismissSignal,
         members: group?.members.map(title),
         changed: changedPaths.some(path => path === graphSourcePath(card) || (group?.members.some(member => graphSourcePath(member) === path))),

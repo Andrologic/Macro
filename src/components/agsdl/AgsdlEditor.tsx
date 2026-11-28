@@ -443,6 +443,7 @@ export const AgsdlEditor: React.FC<{
             key={`${key}:${graph?.path ?? "declarations"}`}
             cards={cards} edges={system.edges} entry={system.entry} compositions={document.graphs} declarations={document.declarations} selected={selected}
             highlightNextSteps={!!selectedCard?.edition030}
+            openOnClick
             onOpenComposition={!graph ? openGraph : undefined}
             select={select} title={nodeTitle} source={source}
             onAttach={canAttach && !attaching ? path => {

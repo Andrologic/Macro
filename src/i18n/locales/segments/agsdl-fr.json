@@ -1,6 +1,7 @@
 {
   "schedule": {
-    "firstAtFormat": "AAAA-MM-JJ HH:MM",
+    "options": "Options",
+    "firstAtFormat": "JJ/MM/AAAA HH:MM",
     "includesFirstDay": "Le jour du premier lancement est inclus.",
     "action": "Programmer",
     "create": "Programmer un lancement",
@@ -77,7 +78,7 @@
     "message": "Message de départ",
     "now": "Maintenant",
     "edit": "Modifier",
-    "summarySettings": "Version et paramètres",
+    "summarySettings": "Modifier la version et les paramètres",
     "runName": "Nom de l’exécution",
     "openFolder": "Ouvrir le dossier de travail",
     "chooseFolder": "Choisir un dossier",

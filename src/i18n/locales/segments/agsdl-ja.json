@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "options": "オプション",
     "firstAtFormat": "例：2026-12-01 09:00",
     "includesFirstDay": "初回起動の曜日が含まれます。",
     "action": "スケジュール",
