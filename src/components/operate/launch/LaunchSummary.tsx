@@ -31,11 +31,10 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
   const [open, setOpen] = useState(false);
   const panel = useId();
   const latest = Math.max(...versions.map(version => version.number));
-  const label = t("agsdl.library.version", { number: versionNumber });
+  const label = t(scheduled ? "agsdl.schedule.systemVersion" : "agsdl.library.version", { number: versionNumber });
   const segments: Array<{ text: string; warn?: boolean }> = [
     { text: versionNumber === latest ? label : t("agsdl.launch.olderVersion", { version: label }), warn: versionNumber !== latest },
-    { text: t("agsdl.inbox.local") },
-    { text: t(scheduled ? "agsdl.schedule.timing" : "agsdl.launch.now") },
+    ...(!scheduled ? [{ text: t("agsdl.inbox.local") }, { text: t("agsdl.launch.now") }] : []),
   ];
   if (folderMode === "atLaunch") segments.push(folder ? { text: baseName(folder) } : { text: t("agsdl.launch.folderNone"), warn: true });
   const placeholder = t("agsdl.launch.runNamePlaceholder", {

@@ -105,12 +105,10 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
   </Dialog>;
   return <Dialog title={title} onClose={onClose} closeOnBackdropClick
     backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-    panelClassName={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ${compactGraph ? 'h-[min(80vh,720px)] w-[min(94vw,580px)]' : 'h-[min(85vh,900px)] w-[min(94vw,800px)]'}`}>
+    panelClassName={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ${compactGraph ? 'h-[min(80vh,720px)] w-[min(94vw,460px)]' : 'h-[min(85vh,900px)] w-[min(94vw,800px)]'}`}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
       <div className="min-w-0 flex-1"><p className="truncate text-xs text-muted-foreground">{title}</p><h2 className="truncate text-sm font-semibold">{view?.title || task.title}</h2></div>
-      {selectedTitle && <div className="flex min-w-0 items-center gap-2" title={selectedTitle}>
-        {canOpenTask(selected) && <button type="button" className="flex shrink-0 items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => openTask(selected)}><Icon name="message-square" size={14} />{t('implement.openGraphTask', 'Open task')}</button>}
-      </div>}
+      {selectedTitle && <p className="max-w-[45%] truncate text-xs text-muted-foreground" title={selectedTitle}>{selectedTitle}</p>}
       <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent"><Icon name="x" size={16} /></button>
     </header>
     {graphs.length > 1 && <div className="px-4 pt-3"><select aria-label={t('implement.workflowGraph', 'Workflow graph')} value={graph?.path} onChange={event => { setGraphIndex(graphs.findIndex(graph => graph.path === event.target.value)); setSelected(''); }} className="rounded-md border border-border bg-card px-2 py-1 text-xs">{graphs.map(graph => <option key={graph.path} value={graph.path}>{graph.title}</option>)}</select></div>}

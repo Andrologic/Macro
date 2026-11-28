@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "systemVersion": "システムのバージョン {{number}}",
     "options": "オプション",
     "firstAtFormat": "例：2026-12-01 09:00",
     "includesFirstDay": "初回起動の曜日が含まれます。",
@@ -1178,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "指示",
+    "relayStep": "引き継ぎ",
     "keyboardHint": "右矢印でプレビューと詳細設定、Shift+F10で操作を開きます。",
     "advanced": "詳細設定",
     "declaredOnly": "宣言された設定です。利用可能性と活動状況には実行の観測が必要です。",

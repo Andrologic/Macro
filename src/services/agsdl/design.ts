@@ -80,7 +80,8 @@ export function validDisplayMetadata(value: unknown): value is AgsdlDisplayMetad
   if (value.cards === undefined) return true;
   const fields = ['title', 'description', 'macroGroup', 'macroTaskId', 'macroLegacyNodeId', 'macroStatus'];
   return isRecord(value.cards) && Object.values(value.cards).every(card =>
-    isRecord(card) && fields.every(field => card[field] === undefined || typeof card[field] === 'string'));
+    isRecord(card) && (card.macroRole === undefined || card.macroRole === 'relay') &&
+    fields.every(field => card[field] === undefined || typeof card[field] === 'string'));
 }
 /** Omission during an ordinary edit must not detach a launched copy from its blueprint. */
 export function retainDesignOrigin(previous: DesignMetadata | undefined, next: DesignMetadata | undefined): DesignMetadata | undefined {

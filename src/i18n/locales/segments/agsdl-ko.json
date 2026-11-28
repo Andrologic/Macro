@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "systemVersion": "시스템 버전 {{number}}",
     "options": "옵션",
     "firstAtFormat": "예: 2026-12-01 09:00",
     "includesFirstDay": "첫 실행의 요일이 포함됩니다.",
@@ -1178,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "지침",
+    "relayStep": "전달",
     "keyboardHint": "오른쪽 화살표로 미리보기와 고급 정보를, Shift+F10으로 작업 메뉴를 엽니다.",
     "advanced": "고급 세부 정보",
     "declaredOnly": "선언된 설정입니다. 가용성과 활동은 실행 관측이 필요합니다.",

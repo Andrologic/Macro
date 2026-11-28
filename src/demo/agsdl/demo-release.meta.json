@@ -56,7 +56,8 @@
         "title": "Relais de relecture"
       },
       "/flow/steps/prepare-review": {
-        "title": "Transmettre le rapport au relecteur"
+        "title": "Transmettre le rapport au relecteur",
+        "macroRole": "relay"
       },
       "/agents/installers": {
         "title": "Testeur mobile"
@@ -68,7 +69,8 @@
         "title": "Relais de tests"
       },
       "/flow/steps/prepare-installers": {
-        "title": "Transmettre le rapport au testeur"
+        "title": "Transmettre le rapport au testeur",
+        "macroRole": "relay"
       },
       "/bindings/engine": {
         "title": "Macro"

@@ -25,7 +25,7 @@ export interface ViewerLayoutNode {
 export interface ViewerRouteStep { y: number; x?: number; level?: boolean }
 export interface ViewerEdgeRoute { kind: "orthogonal"; steps: ViewerRouteStep[]; loop?: boolean }
 
-export const VIEWER_CARD_WIDTH = 240;
+export const VIEWER_CARD_WIDTH = 352;
 const ROW_GAP = 60;
 const CARD_GAP = 40;
 const LANE_GAP = 14;
@@ -111,7 +111,7 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
 
   // Steps framed together keep other blocks and connections outside their frame.
   const frameDepth = (path: string) => frames.filter(members => members.includes(path)).length;
-  const maxFrameDepth = Math.max(1, ...cards.map(card => frameDepth(card.path)));
+  const maxFrameDepth = Math.max(0, ...cards.map(card => frameDepth(card.path)));
   const frameOf = new Map(frames.flatMap((members, index) => members.map(path => [path, index] as const)));
   // Longest path over the acyclic reading graph. A block reached from a frame starts below the whole frame.
   const forward = flow.filter(edge => !returns.has(edge));
@@ -301,7 +301,7 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
   // ordinary routes their own channel. Rails do not expand unrelated rows.
   const rowGap = compact && !frames.length && layers.every(layer => layer.length === 1)
     && flow.length === cards.length - 1 && flow.every(edge => rank.get(edge.target) === rank.get(edge.source)! + 1)
-    ? 36 : ROW_GAP;
+    ? 28 : ROW_GAP;
   const rowGaps = new Array<number>(layerCount).fill(rowGap);
   const parallel = new Map<string, ViewerEdge[]>();
   for (const [edge, chain] of chains) {

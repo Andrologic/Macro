@@ -37,7 +37,7 @@
 .agsdl-node-tile > .agsdl-node-task { width: 100%; height: 100%; }
 .agsdl-node-text { position: relative; flex: 1; min-width: 0; }
 .agsdl-node-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agsdl-node-subtitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; font-size: 12px; line-height: 16px; color: rgb(var(--muted-foreground)); overflow: hidden; overflow-wrap: anywhere; }
+.agsdl-node-subtitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; font-size: 12px; line-height: 16px; color: rgb(var(--foreground) / 0.8); overflow: hidden; overflow-wrap: anywhere; }
 .agsdl-node-status-label { display: block; margin-top: 4px; font-size: 12px; line-height: 16px; color: rgb(var(--muted-foreground)); }
 .agsdl-node-status-label[data-state="completed"] { color: rgb(var(--foreground) / .76); }
 .agsdl-node-status-label[data-state="in_review"], .agsdl-node-status-label[data-state="awaiting_response"] { width: fit-content; padding: 1px 5px; border-radius: 4px; background: rgb(var(--primary) / .12); color: rgb(var(--primary)); font-weight: 600; }
@@ -61,7 +61,7 @@
 .agsdl-graph-node.is-routing .agsdl-node-task { width: 18px; height: 18px; border-radius: 999px; }
 .agsdl-canvas .react-flow__handle { opacity: 0; pointer-events: none; width: 1px; height: 1px; min-width: 1px; min-height: 1px; border: 0; }
 .agsdl-graph-controls { display: flex; gap: 1px; border: 1px solid rgb(var(--border)); border-radius: 5px; background: rgb(var(--background)); }
-.agsdl-graph-controls button { display: grid; place-items: center; width: 27px; height: 27px; color: rgb(var(--muted-foreground)); }
+.agsdl-graph-controls button { display: grid; place-items: center; width: 32px; height: 32px; color: rgb(var(--foreground) / 0.8); }
 .agsdl-graph-controls button:hover { color: rgb(var(--foreground)); background: rgb(var(--muted)); }
 .agsdl-canvas .react-flow__attribution { background: rgb(var(--background)); color: rgb(var(--muted-foreground)); font-size: 8px; }
 .agsdl-graph-caption { display: flex; align-items: center; gap: 6px; padding: 6px 12px; color: rgb(var(--muted-foreground)); font-size: 10px; flex-wrap: wrap; }

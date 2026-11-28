@@ -34,7 +34,7 @@ export const demoExecutionScenes: Scene[] = [
   { id: 'release', planId: 'demo-release', tasks: [
     step('demo-release-checklist', 'checklist', 'Completed', 'Les prérequis de publication sont réunis.', 'Version 1.8.0 : notes préparées, tests de démarrage réussis et signatures présentes.'),
     step('demo-release-review', 'review', 'Completed', 'La revue des changements ne laisse aucun point bloquant.', 'Les changements audio et accessibilité sont couverts. Deux remarques mineures ont été corrigées.', ['demo-release-checklist']),
-    step('demo-installers', 'installers', 'InReview', 'Relire les contrôles d’installation iOS et Android.', '**iOS** — signature valide et démarrage réussi.\n\n**Android** — signature valide et démarrage réussi.\n\nValider le bilan clôt cette vérification.', ['demo-release-review'], { reviewAfter: true }),
+    step('demo-installers', 'installers', 'InReview', 'Bilan iOS et Android à relire.', '**iOS** — signature valide et démarrage réussi.\n\n**Android** — signature valide et démarrage réussi.\n\nValider le bilan clôt cette vérification.', ['demo-release-review'], { reviewAfter: true }),
   ] },
   { id: 'client', planId: 'demo-assistant', tasks: [
     step('demo-client-brief', 'specify', 'AwaitingResponse', 'Préciser le délai et le public de la réponse.', 'La demande concerne-t-elle un client existant ou une première prise de contact ? Quel délai pouvons-nous annoncer ?', [], { interaction: 'question' }),

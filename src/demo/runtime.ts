@@ -97,7 +97,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'demo_blueprint_catalog': return catalog();
       case 'chat_admission_begin_intent': {
         const identity = object(args.identity);
-        if (identity.kind === 'recovery' && identity.id === 'composer-draft' &&
+        if (identity.kind === 'recovery' && (identity.id === 'composer-draft' || identity.id === 'questionnaire-draft') &&
           (args.mutation === 'remove' || (args.mutation === 'retain' && conversations.some(item => item.id === identity.conversationId)))) {
           return { kind: 'conversation' };
         }

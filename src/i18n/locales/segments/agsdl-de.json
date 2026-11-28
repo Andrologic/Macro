@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "systemVersion": "Systemversion {{number}}",
     "options": "Optionen",
     "firstAtFormat": "JJJJ-MM-TT SS:MM",
     "includesFirstDay": "Der Tag des ersten Starts ist enthalten.",
@@ -1178,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "Anleitung",
+    "relayStep": "Weiterleitung",
     "keyboardHint": "Pfeil rechts öffnet Vorschau und erweiterte Details. Umschalt+F10 öffnet die Aktionen.",
     "advanced": "Erweiterte Details",
     "declaredOnly": "Deklarierte Konfiguration. Verfügbarkeit und Aktivität erfordern Beobachtungen eines Laufs.",

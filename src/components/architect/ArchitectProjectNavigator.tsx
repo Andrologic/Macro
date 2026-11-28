@@ -835,7 +835,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             <span className="flex items-center gap-1.5">
               <span className={cn('truncate text-xs', isActive && 'font-medium')}>{getArchitectPlanPrimaryName(entry.plan)}</span>
             </span>
-            {showScope && <span className="block truncate text-[10px] text-muted-foreground/75">{entry.scopeLabel}</span>}
+            {showScope && <span className="block truncate text-xs text-muted-foreground">{entry.scopeLabel}</span>}
           </span>
         </button>
         <button

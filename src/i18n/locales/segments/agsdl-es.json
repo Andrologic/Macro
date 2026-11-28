@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "systemVersion": "Versión {{number}} del sistema",
     "options": "Opciones",
     "firstAtFormat": "AAAA-MM-DD HH:MM",
     "includesFirstDay": "Se incluye el día del primer lanzamiento.",
@@ -1178,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "Instrucción",
+    "relayStep": "Transferencia",
     "keyboardHint": "Flecha derecha abre la vista previa y los detalles avanzados. Mayús+F10 abre las acciones.",
     "advanced": "Detalles avanzados",
     "declaredOnly": "Configuración declarada. La disponibilidad y la actividad requieren observaciones de ejecución.",

@@ -393,7 +393,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
     : null;
   const nextAction = runAttentionLabel || pendingRequestLabel || reviewNextAction;
   const instruction = nextAction || waitingReason;
-  const secondaryText = instruction || task.description;
+  const secondaryText = demoWorkflowJourney && task.id === 'demo-transcript' && instruction
+    ? 'Répondre à la question'
+    : instruction || task.description;
   const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
     ? 'Bilan des installateurs 1.7.2'
     : getPlanFinalizationTaskDisplayTitle(task, t);
@@ -473,7 +475,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
 
           <div className="min-w-0 flex-1">
             <h3 title={taskTitle} className="flex min-w-0 items-center gap-1 pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              <span className="min-w-0 truncate">{releaseTitle?.[1] ?? taskTitle}</span>
+              <span className={cn('min-w-0', demoWorkflowJourney && task.id === 'demo-transcript' ? 'line-clamp-2' : 'truncate')}>{releaseTitle?.[1] ?? taskTitle}</span>
               {releaseTitle && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">{releaseTitle[2]}</span>}
             </h3>
           </div>
@@ -486,7 +488,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
                 data-task-card-next-action={nextAction ? 'true' : undefined}
                 data-task-card-waiting-reason={!nextAction && waitingReason ? 'true' : undefined}
                 title={secondaryText}
-                className={cn('min-w-0 flex-1 truncate text-xs leading-4', instruction ? 'text-amber-500' : 'text-muted-foreground')}
+                className={cn('min-w-0 flex-1 truncate text-xs leading-4', instruction ? 'ml-[38px] text-amber-500' : 'text-muted-foreground')}
               >
                 {secondaryText}
               </p>

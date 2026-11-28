@@ -1,5 +1,5 @@
 {
-  "title": "Améliorer la lecture audio",
+  "title": "Reprise audio",
   "description": "Préciser le besoin, réaliser la reprise de lecture puis vérifier les cas de pause et de chargement.",
   "projectId": "demo-luma",
   "planKind": "feature",
@@ -20,7 +20,7 @@
     ]
   },
   "display": {
-    "title": "Améliorer la lecture audio",
+    "title": "Reprise audio",
     "cards": {
       "/agents/scope": {
         "title": "Analyste produit"
@@ -35,13 +35,13 @@
         "title": "Préciser la reprise audio"
       },
       "/flow/steps/implement": {
-        "title": "Améliorer la lecture audio"
+        "title": "Reprise audio"
       },
       "/flow/steps/verify": {
         "title": "Vérifier la reprise audio"
       },
       "/flow": {
-        "title": "Améliorer la lecture audio"
+        "title": "Reprise audio"
       },
       "/bindings/engine": {
         "title": "Macro"

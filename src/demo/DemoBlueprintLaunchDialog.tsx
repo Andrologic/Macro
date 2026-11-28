@@ -123,8 +123,7 @@ export default function DemoBlueprintLaunchDialog({ projects, currentProjectId, 
             const summary = use.blueprint.fields.filter(field => !field.value).map(field => use.values[field.id]?.trim()).filter(Boolean).slice(0, 2).join(' · ');
             const status = missing ? t('agsdl.demoLaunch.missingFields', { count: missing }) : t('agsdl.demoLaunch.preparationReady');
             return <button key={use.id} onClick={() => { setBlueprintId(use.blueprint.id); setValues(use.values); setObjective(use.objective); setUseId(use.id); }}>
-              <Clock3 size={16} /><span><strong>{use.objective || use.blueprint.title}</strong><small>{[summary, status].filter(Boolean).join(' · ')}</small></span>
-              <small className="whitespace-nowrap font-medium text-foreground">{t('agsdl.demoLaunch.resumePreparation')}</small><ChevronRight size={16} />
+              <Clock3 size={16} /><span><strong>{t('agsdl.demoLaunch.resumePreparation')} · {use.objective || use.blueprint.title}</strong><small>{[summary, status].filter(Boolean).join(' · ')}</small></span><ChevronRight size={16} />
             </button>;
           })}
         </section>}
@@ -135,9 +134,9 @@ export default function DemoBlueprintLaunchDialog({ projects, currentProjectId, 
           <h3 className="demo-launch-section-title">{t('agsdl.demoLaunch.blueprint')}</h3>
           <div className="demo-launch-catalog">
             {projectBlueprints.map(item => <button key={item.id} onClick={() => choose(item)}>
-              <LayoutTemplate size={16} /><span><strong>{item.title}</strong><small>{item.description}</small></span>
-              {projectPreparations.some(use => use.blueprint.id === item.id) && <small className="max-w-28 text-right font-medium">{t('agsdl.demoLaunch.newPreparation')}</small>}
-              <ChevronRight size={16} />
+              <LayoutTemplate size={16} /><span><strong>{projectPreparations.some(use => use.blueprint.id === item.id)
+                ? `${t('agsdl.demoLaunch.newPreparation')} · ${item.title}`
+                : item.title}</strong><small>{item.description}</small></span><ChevronRight size={16} />
             </button>)}
             {loaded && projectBlueprints.length === 0 && <p className="demo-journey-muted">{t('agsdl.demoLaunch.noBlueprints')}</p>}
             {commonBlueprints.length > 0 && <h3 className="mt-3">{t('agsdl.demoLaunch.commonBlueprints')}</h3>}

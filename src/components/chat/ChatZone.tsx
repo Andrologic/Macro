@@ -869,6 +869,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
     <div
       ref={(element) => { observedRow.current = element; measureElement(element); }}
       data-index={virtualMessage.index}
+      data-chat-message-role={message.role}
       data-scroll-magnet-anchor={message.id}
       id={`chat-message-${message.id}`}
       className={cn(
@@ -1386,6 +1387,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
   const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
+  const releaseDemo = demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release';
+  const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
   const activePlanContext = libraryMode ? null : legacyPlanContext;
   const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
   const shouldShowContextControlsForActiveContext = shouldShowContextControls({
@@ -1629,7 +1632,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [contextDiagnostics, currentMessages, t]);
   const shouldShowContextIndicator =
     Boolean(selectedConversationId) &&
-    (shouldShowContextControlsForActiveContext ||
+    ((shouldShowContextControlsForActiveContext && !releaseDemo) ||
       Boolean(contextDiagnostics) ||
       isActiveContextCompacting);
   const runtimeAssistantActivityAnchorId = resolveAssistantActivityAnchorId(
@@ -4049,7 +4052,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   refreshKey={activeConversationGoal?.revision ?? 0} />
               </Suspense>
             )}
-            {shouldShowContextIndicator && selectedConversationId && (
+            {shouldShowContextIndicator && selectedConversationId && !releaseDemo && (
               <Suspense fallback={null}>
                 <ContextWindowIndicator
                   diagnostics={contextDiagnostics}
@@ -4101,7 +4104,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           ref={scrollContainerRef}
           className={cn(
             "min-h-0 overflow-y-auto px-12 pt-8 pb-4",
-            activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3 ? "flex-initial" : "flex-1"
+            (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
+            ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
           )}
           style={{
             overflowAnchor: separatorState === 'detached' ? 'none' : undefined,
@@ -4177,7 +4181,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               )}
             />
           ) : selectedConversationId && transcriptItems.length > 0 ? (<>
-            <div className="max-w-4xl mx-auto relative" style={{ height: renderedMessageTotalSize }}>
+            <div className={cn("mx-auto relative", transcriptDemo ? "max-w-3xl" : "max-w-4xl")} style={{ height: renderedMessageTotalSize }}>
               {renderedMessageItems.map((virtualItem) => {
                 if (virtualItem.item.kind === 'compaction_boundary') {
                   const previousItem = transcriptItems[virtualItem.index - 1];
@@ -4244,17 +4248,18 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 );
               })}
             </div>
-            {demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release' && transcriptItems.length === 2 && (
-              <div className="mx-auto max-w-4xl px-2 pb-3">
-                <button type="button" disabled={!!inputValue.trim()} className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+            {releaseDemo && transcriptItems.length === 2 && (
+              <div className="mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">Préparer le lancement dans Operate</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Enregistrez la version du système que vous souhaitez lancer.</p>
+                </div>
+                <button type="button" disabled={isComposerDisabled || !!inputValue.trim()} className="shrink-0 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                   onClick={() => {
                     const editor = composerEditorRef.current;
                     if (editor?.getTextContent().trim()) return;
-                    const prompt = 'Enregistre une version du système.';
-                    setInputValue(prompt);
-                    editor?.setText(prompt, composerContextRefs);
-                    editor?.focus();
-                  }}>Insérer « Enregistre une version » dans le chat</button>
+                    void sendComposerMessage('Enregistre une version du système.');
+                  }}>Enregistrer une version</button>
               </div>
             )}
             {nextDemoTask && <div className="mx-auto max-w-4xl px-2 pb-4">
@@ -4446,7 +4451,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
         <footer className={cn("bg-card/30 py-3", activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
-          <div className={cn("mx-auto w-full space-y-3", activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
+          <div className={cn("mx-auto w-full space-y-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4616,8 +4621,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   selectedChoice={activeQuestionnaireSelectedChoice}
                   submitValue={activeQuestionnaireSubmitValue}
                   hasPreviousStep={activeQuestionnaireHasPreviousStep}
-                  hasNextStep={activeQuestionnaireHasNextStep && !(demoWorkflowJourney && selectedTask?.id === 'demo-transcript')}
-                  answerHint={demoWorkflowJourney && selectedTask?.id === 'demo-transcript' ? 'Choisissez une réponse pour avancer, ou saisissez une autre orthographe.' : undefined}
+                  hasNextStep={activeQuestionnaireHasNextStep && !transcriptDemo}
+                  answerHint={transcriptDemo ? activeQuestionnaire.currentStepIndex + 1 < activeQuestionnaire.totalSteps
+                    ? 'Un clic valide la réponse et ouvre la question suivante.'
+                    : 'Un clic valide la dernière réponse.' : undefined}
+                  choiceSources={transcriptDemo ? ['Registre des participants', 'Notes de réunion', 'Signaler le prénom comme incertain'] : undefined}
+                  freeTextLabel={transcriptDemo ? 'Autre orthographe' : undefined}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
                   onSubmit={handleQuestionnaireSubmit}

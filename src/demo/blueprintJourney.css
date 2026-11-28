@@ -1,7 +1,7 @@
 .demo-journey-muted { color: rgb(var(--muted-foreground)); font-size: 12px; line-height: 1.6; }
 
 .demo-launch-modal { width: min(600px, 100%); max-height: 85vh; display: flex; flex-direction: column; }
-.demo-launch-modal.demo-launch-system-picker { max-height: min(78vh, 665px); }
+.demo-launch-modal.demo-launch-system-picker { max-height: min(86vh, 740px); }
 .demo-launch-modal > header { flex-shrink: 0; }
 .demo-launch-modal > header > div { display: flex; align-items: center; gap: 10px; }
 .demo-launch-body { overflow-y: auto; min-height: 0; padding: 18px; display: flex; flex-direction: column; gap: 14px; }

@@ -1,6 +1,7 @@
 {
   "schedule": {
-    "options": "Options",
+    "systemVersion": "Version {{number}} du système",
+    "options": "Options avancées",
     "firstAtFormat": "JJ/MM/AAAA HH:MM",
     "includesFirstDay": "Le jour du premier lancement est inclus.",
     "action": "Programmer",
@@ -1178,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "Consigne",
+    "relayStep": "Transmission",
     "keyboardHint": "Flèche droite ouvre l’aperçu et les détails avancés. Maj+F10 ouvre les actions.",
     "advanced": "Détails avancés",
     "declaredOnly": "Configuration déclarée. La disponibilité et l’activité nécessitent des observations d’exécution.",

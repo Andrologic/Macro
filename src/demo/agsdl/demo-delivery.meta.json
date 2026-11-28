@@ -1,5 +1,5 @@
 {
-  "title": "Livraison multi-plateforme",
+  "title": "Livraison multi-OS",
   "description": "Réutiliser le même contrôle qualité pour le web et le mobile, puis autoriser une livraison avec un périmètre précis.",
   "projectId": "demo-luma",
   "planKind": "feature",
@@ -20,7 +20,7 @@
     ]
   },
   "display": {
-    "title": "Livraison multi-plateforme",
+    "title": "Livraison multi-OS",
     "cards": {
       "/agents/coordinator": {
         "title": "Coordinateur de livraison"
@@ -80,7 +80,7 @@
         "title": "Publication de la version"
       },
       "/flow": {
-        "title": "Livraison multi-plateforme"
+        "title": "Livraison multi-OS"
       },
       "/compositions/evidenceReview": {
         "title": "Contrôle des preuves"

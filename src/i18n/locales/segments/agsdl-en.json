@@ -1,5 +1,6 @@
 {
   "schedule": {
+    "systemVersion": "Version {{number}} of the system",
     "options": "Options",
     "firstAtFormat": "YYYY-MM-DD HH:MM",
     "includesFirstDay": "The day of the first launch is included.",
@@ -1178,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "Instructions",
+    "relayStep": "Handoff",
     "keyboardHint": "Press Right Arrow for the preview and advanced details, or Shift+F10 for actions.",
     "advanced": "Advanced details",
     "declaredOnly": "Declared configuration. Availability and activity require run observations.",
