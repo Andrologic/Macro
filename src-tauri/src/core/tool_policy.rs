@@ -358,7 +358,12 @@ mod tests {
 
     #[test]
     fn agsdl_authoring_is_scoped_to_architect() {
-        for tool in ["agsdl_get", "agsdl_update"] {
+        for tool in [
+            "agsdl_get",
+            "agsdl_update",
+            "agsdl_save_version",
+            "agsdl_download",
+        ] {
             assert!(get_mode_policy("Architect")
                 .allowed_tool_ids
                 .contains(&tool.to_string()));
