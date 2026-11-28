@@ -60,7 +60,7 @@ export function demoMessage(conversationId: string, role: string, content: strin
 }
 export const demoMessages = [
   demoMessage('demo-release-chat', 'user', 'Préparons la prochaine version de Luma. Je veux relire les changements et vérifier les installateurs iOS et Android avant de publier.'),
-  demoMessage('demo-release-chat', 'assistant', 'Le système **Release mobile** est prêt à être relu.\n\n- Le responsable vérifie les prérequis de publication.\n- Le relecteur examine les changements.\n- Le testeur contrôle les installateurs iOS et Android.\n\nOuvrez un bloc du graphe pour lire sa consigne, ou demandez-moi de l’ajuster. \n\n**Pour lancer ce système dans Operate**, dites-moi « Enregistre une version ».'),
+  demoMessage('demo-release-chat', 'assistant', 'Le système **Release mobile** est prêt à être relu.\n\n- Le responsable vérifie les prérequis de publication.\n- Le relecteur examine les changements.\n- Le testeur contrôle les installateurs iOS et Android.\n\nDouble-cliquez sur une étape du graphe pour lire sa consigne.\n\n**Pour lancer ce système dans Operate**, demandez-moi d’enregistrer une version.'),
   demoMessage('demo-assistant-chat', 'user', 'Créons un assistant pour les demandes des clients du studio.'),
   demoMessage('demo-assistant-chat', 'assistant', 'L’assistant clarifie la demande, prépare une réponse et vérifie sa cohérence. Nous pouvons ajuster les instructions ensemble.'),
   demoMessage('demo-task-chat', 'user', 'La lecture audio doit reprendre à la dernière position.'),
@@ -80,8 +80,8 @@ for (const task of demoTasks.filter(task => task.conversation_id && task.id !== 
 }
 const questionnaires: Array<{ taskId: string; questions: QuestionStep[] }> = [
   { taskId: 'demo-transcript', questions: [
-    { id: 'first-name', prompt: 'À 04:12, comment s’écrit le prénom de la personne qui présente le prototype audio ?\nLe registre des participants indique Anna Martin. Les notes de réunion indiquent Ana Martin.', choices: ['Ana', 'Anna', 'Anah'], free_text_placeholder: 'Autre orthographe…' },
-    { id: 'second-name', prompt: 'À 11:38, quel prénom faut-il retenir pour la personne qui relit le compte rendu ?\nLe registre des participants indique Maël Le Gall. Les notes de réunion indiquent Gaël Le Gall.', choices: ['Maël', 'Gaël', 'Manuel'], free_text_placeholder: 'Autre orthographe…' },
+    { id: 'first-name', prompt: 'À 04:12, comment s’écrit le prénom de la personne qui présente le prototype audio ?\nLe registre des participants indique Anna Martin. Les notes de réunion indiquent Ana Martin.', choices: ['Ana', 'Anna', 'Nom à confirmer'], free_text_placeholder: 'Autre orthographe…' },
+    { id: 'second-name', prompt: 'À 11:38, quel prénom faut-il retenir pour la personne qui relit le compte rendu ?\nLe registre des participants indique Maël Le Gall. Les notes de réunion indiquent Gaël Le Gall.', choices: ['Maël', 'Gaël', 'Nom à confirmer'], free_text_placeholder: 'Autre orthographe…' },
   ] },
   { taskId: 'demo-writer-direction', questions: [
     { id: 'angle', prompt: 'Quel angle donner au dossier ?', choices: ['Exemples techniques', 'Usages métier', 'Les deux à parts égales'], free_text_placeholder: 'Préciser l’angle…' },

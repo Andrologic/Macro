@@ -4003,7 +4003,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               <div className="flex min-w-0 items-center gap-2">
                 <h1 className="truncate text-sm font-medium text-foreground">{modeHeader.title}</h1>
                 {demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && (
-                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">{agsdlT('agsdl.taskState.completed')}</span>
+                  <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">{agsdlT('agsdl.taskState.completed')}</span>
                 )}
               </div>
               {hasVerifiedConflictContext && conflictAssistantContext ? (
@@ -4254,15 +4254,15 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     setInputValue(prompt);
                     editor?.setText(prompt, composerContextRefs);
                     editor?.focus();
-                  }}>Préremplir la demande dans le chat</button>
+                  }}>Insérer « Enregistre une version » dans le chat</button>
               </div>
             )}
             {nextDemoTask && <div className="mx-auto max-w-4xl px-2 pb-4">
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
                 <span className="text-muted-foreground">{agsdlT('agsdl.authoring030.nextStep')}</span>
                 <span className="font-semibold">{nextDemoTask.title}</span>
-                {nextDemoTask.status === 'Completed' && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">{agsdlT('agsdl.taskState.completed')}</span>}
-                <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent"
+                {nextDemoTask.status === 'Completed' && <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400">{agsdlT('agsdl.taskState.completed')}</span>}
+                <button type="button" className="rounded bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={() => void useTaskStore.getState().activateTask(nextDemoTask.id).catch(error => notify.error(toServiceError(error).message))}>
                   {agsdlT('agsdl.graphInteraction.openTask')}
                 </button>
@@ -4616,7 +4616,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   selectedChoice={activeQuestionnaireSelectedChoice}
                   submitValue={activeQuestionnaireSubmitValue}
                   hasPreviousStep={activeQuestionnaireHasPreviousStep}
-                  hasNextStep={activeQuestionnaireHasNextStep}
+                  hasNextStep={activeQuestionnaireHasNextStep && !(demoWorkflowJourney && selectedTask?.id === 'demo-transcript')}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
                   onSubmit={handleQuestionnaireSubmit}
