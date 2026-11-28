@@ -19,8 +19,9 @@ async function mount() {
   fixture.read(async (id, dispatch) => {
     if (dispatch.kind !== 'submit' || dispatch.request.operation !== 'instance.models') throw Error('unexpected read');
     reads.push(id); const original = id === 'instance:alpha';
+    const observed = Date.now();
     return { contract_version: '2.0', type: 'response', operation: 'instance.models', account_id: fixture.ports.context().accountId, request_id: dispatch.request.request_id,
-      result: { instance_id: id, observed_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30000).toISOString(), models: removed ? [] : [{ provider_id: original ? 'macro-ai' : 'chatgpt', provider_name: original ? 'Macro AI' : 'Codex', model_id: original ? 'original' : 'alternative', model_name: 'Synthetic model', reasoning_efforts: [] }] } };
+      result: { instance_id: id, observed_at: new Date(observed).toISOString(), expires_at: new Date(observed + 30000).toISOString(), models: removed ? [] : [{ provider_id: original ? 'macro-ai' : 'chatgpt', provider_name: original ? 'Macro AI' : 'Codex', model_id: original ? 'original' : 'alternative', model_name: 'Synthetic model', reasoning_efforts: [] }] } };
   });
   const send = mock(async () => 'target-chat'), close = mock(() => {}), complete = mock(() => {});
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
