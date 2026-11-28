@@ -182,9 +182,7 @@ fn describe(graph: &Graph<'_>) -> J {
                     opt(scope.composition.as_deref()),
                     opt(scope.compose.as_deref()),
                     opt(scope.compose_name.as_deref()),
-                    scope
-                        .parent
-                        .map_or(J::Null, |parent| s(&graph.scopes[parent].prefix)),
+                    s(&graph.scopes[compose.parent].prefix),
                     J::A(
                         scope
                             .bindings

@@ -33,8 +33,8 @@ fn parse(request: &Json) -> Json {
     let mut bytes = unhex(string(request, "hex"));
     let original = bytes.clone();
     let parsed = match string(request, "mode") {
-        "shared" => exact::scan::parse_shared(&bytes),
-        "experimental" => exact::scan::parse_experimental(&bytes),
+        // Both TypeScript scanners use the same key order as Argentic's shared scanner.
+        "shared" | "experimental" => exact::scan::parse_shared(&bytes),
         "v030" => exact::scan::parse_v030(&bytes),
         mode => panic!("unknown scanner {mode}"),
     };
@@ -123,7 +123,8 @@ fn evaluate(request: &Json) -> Result<Json, Failure> {
                 json!({"equal":exact::equal(&left,&right),"equal030":exact::values::equal_v030(&left,&right),
                 "equalText":exact::equal_texts(string(request,"left"),string(request,"right"))?,
                 "left":exact::encode(&left),"right":exact::encode(&right),"decimal":decimal,"compare":comparison,
-                "integer":exact::values::integer(&left),"integer030":exact::values::is_integer(&left),
+                "integer":left.as_number().is_some_and(|number| !exact::values::decimal(number).exponent.is_negative()),
+                "integer030":exact::values::is_integer(&left),
                 "uint":exact::values::uint(&left,false),"positiveUint":exact::values::uint(&left,true),"types":types}),
             )
         }
@@ -147,7 +148,7 @@ fn evaluate(request: &Json) -> Result<Json, Failure> {
                     json!(exact::encode(value.as_ref().unwrap()))
                 }
                 "text" => json!(exact::text(value.as_ref(), pointer)?),
-                "has" => json!(exact::has(exact::record(value.as_ref(), pointer)?, key)),
+                "has" => json!(exact::record(value.as_ref(), pointer)?.get(key).is_some()),
                 action => panic!("unknown accessor {action}"),
             })
         }

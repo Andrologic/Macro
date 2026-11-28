@@ -17,6 +17,7 @@ fn error(e: Error) -> Value {
 }
 fn eval(op: &str, input: &Value) -> Result<String, Error> {
     let budget = SourceBudget::default();
+    let available = crate::calculation::default_available_harnesses();
     let out = match op {
         "host" => {
             return host::compile(
@@ -24,14 +25,18 @@ fn eval(op: &str, input: &Value) -> Result<String, Error> {
                 input.get("source"),
                 input.get("registry"),
                 &budget,
+                &available,
             )
         }
-        "plan" => plan::finish(&mut plan::prepare(
-            input.get("authored"),
-            input.get("source"),
-            input.get("registry"),
-            &budget,
-        )),
+        "plan" => plan::finish(
+            &mut plan::prepare(
+                input.get("authored"),
+                input.get("source"),
+                input.get("registry"),
+                &budget,
+            ),
+            &available,
+        ),
         "snapshot" => {
             let mut mutated = input.clone();
             let mut prepared = plan::prepare(
@@ -61,7 +66,7 @@ fn eval(op: &str, input: &Value) -> Result<String, Error> {
                 registry.set("agents", a(agents));
                 mutated.set("registry", registry);
             }
-            plan::finish(&mut prepared)
+            plan::finish(&mut prepared, &available)
         }
         "graph" => {
             let doc = contract::decode_input(input.get("document"))?;
@@ -123,10 +128,6 @@ fn eval(op: &str, input: &Value) -> Result<String, Error> {
         "contract" => contract::create(input.get("input"))?,
         "copyContract" => contract::copy(input.get("contract"))?,
         "source" => m::capture_source(input.get("value"))?,
-        "nativeCapture" => m::capture_native_json(
-            input.get("value"),
-            &input.get("pointer").text().unwrap().utf8().unwrap(),
-        )?,
         "metadata" => {
             let v = input.get("value");
             let p = input.get("pointer").text().unwrap().utf8().unwrap();

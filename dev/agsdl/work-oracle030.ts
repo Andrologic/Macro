@@ -36,14 +36,15 @@ export function evaluateWork030(request: WorkRequest030): string {
                 if (input.mutateContract) Object.assign(contract, input.mutateContract);
                 if (input.mutateOptions) Object.assign(input.options, input.mutateOptions);
                 for (const step of input.steps) {
+                    // The current Argentic controller exposes the events, not this query.
+                    if (step.kind === 'allows') continue;
                     let result;
                     try {
                         if (step.kind === 'snapshot') {
                             const snapshot = controller.snapshot();
                             result = ok(snapshot);
                             if (step.mutate) Object.assign(snapshot, step.mutate);
-                        } else if (step.kind === 'allows') result = ok(controller.allowsEffect(step.effect));
-                        else {
+                        } else {
                             const event = step.input ?? { owner: input.owner, eventId: step.id, event: step.event };
                             const receipt = controller.dispatch(event);
                             result = ok(receipt);

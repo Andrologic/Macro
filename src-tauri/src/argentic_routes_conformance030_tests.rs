@@ -107,8 +107,9 @@ fn evaluate(request: &Json, captures: &mut Captures) -> Result<String, Failure> 
             if request.pointer("/content/entries").is_some() {
                 content.resolve_source = Some(captures);
             }
-            stringify(&messages::resolve_route_message(
-                s(request, "document"),
+            let document = exact::decode(s(request, "document"))?;
+            stringify(&messages::resolve_route_message_in_document(
+                exact::record(Some(&document), "")?,
                 &target,
                 &source(),
                 &item(),

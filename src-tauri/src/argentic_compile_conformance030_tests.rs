@@ -1,9 +1,6 @@
 //! Strict differential of the compilation APIs and explicit native JSON codec.
 //! All process/file IO lives in this host test module, outside the engine ports.
-use crate::argentic_core::{
-    compile::metadata,
-    native::{self, a, o, s, Text, Value},
-};
+use crate::argentic_core::native::{self, a, o, s, Text, Value};
 use crate::argentic_runtime::native_json as codec;
 use crate::argentic_values_conformance030_tests::Oracle;
 use serde_json::{json, Value as Json};
@@ -15,14 +12,6 @@ fn digest(raw: &[u8]) -> String {
 }
 fn field<'a>(q: &'a Json, k: &str) -> &'a str {
     q[k].as_str().unwrap()
-}
-fn error(e: native::Error) -> Value {
-    o([
-        ("status", s("failure")),
-        ("code", s(e.code)),
-        ("pointer", s(e.pointer)),
-        ("message", s(e.message)),
-    ])
 }
 fn native_codec(q: &Json) -> String {
     match field(q, "op") {
@@ -47,17 +36,7 @@ fn native_codec(q: &Json) -> String {
         .stringify(),
         "parse" => match codec::parse(field(q, "json")) {
             Err(_) => o([("status", s("parseError"))]).stringify(),
-            Ok(v) => {
-                let capture = metadata::capture_native_json(&v, "/native")
-                    .map(|v| o([("status", s("ok")), ("text", s(v.stringify()))]))
-                    .unwrap_or_else(error);
-                o([
-                    ("status", s("ok")),
-                    ("text", s(v.stringify())),
-                    ("capture", capture),
-                ])
-                .stringify()
-            }
+            Ok(v) => o([("status", s("ok")), ("text", s(v.stringify()))]).stringify(),
         },
         _ => panic!("unknown native operation"),
     }
@@ -79,9 +58,20 @@ async fn native_json_differential() {
                 "ARGENTIC_NATIVE_JSON_RESOURCE",
             )
             .await;
-        let expected = output["json"]
-            .as_str()
-            .expect("native oracle returns raw JSON text");
+        let expected = codec::parse(
+            output["json"]
+                .as_str()
+                .expect("native oracle returns raw JSON text"),
+        )
+        .unwrap();
+        // The oracle also exercises TS metadata capture. Compare the codec fields,
+        // using the native decoder to preserve unpaired UTF-16 in the response.
+        let expected = o([
+            ("status", expected.get("status").clone()),
+            ("bits", expected.get("bits").clone()),
+            ("text", expected.get("text").clone()),
+        ])
+        .stringify();
         let actual = native_codec(q);
         assert_eq!(actual, expected, "{id} input {q}");
         *counts.entry(*family).or_insert(0usize) += 1;
@@ -150,6 +140,9 @@ async fn compilation_differential() {
         let id = field(case, "id");
         let family = field(case, "family");
         let op = field(case, "op");
+        if op == "nativeCapture" {
+            panic!("nativeCapture corpus requires the removed Argentic API");
+        }
         let input = field(case, "json");
         let request = json!({"op":op,"json":input});
         let expected = oracle
@@ -245,9 +238,9 @@ async fn compilation_differential() {
     );
 }
 #[test]
-fn native_capture_keeps_signed_zero_and_copies_utf16_data() {
+fn native_parse_keeps_signed_zero_and_utf16_data() {
     let value = codec::parse(r#"{"\ud800":[-0,"\udc00"]}"#).unwrap();
-    let captured = metadata::capture_native_json(&value, "/native").unwrap();
+    let captured = value;
     assert_eq!(captured.stringify(), r#"{"\ud800":[0,"\udc00"]}"#);
     let item = &captured.object().unwrap()[0].1.array().unwrap()[0];
     assert!(matches!(item,Value::Number(native::Number::Finite(raw))if raw=="-0"));

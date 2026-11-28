@@ -30,6 +30,9 @@ fn main() {
         let numbers = core.join("../argentic-runtime/src/native_numbers.rs");
         let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
         let parity_core = output.join("argentic-parity");
+        if parity_core.exists() {
+            fs::remove_dir_all(&parity_core).expect("clear copied Argentic parity sources");
+        }
         for directory in ["src", "assets"] {
             let source = core.join(directory);
             println!("cargo:rerun-if-changed={}", source.display());
@@ -44,6 +47,8 @@ fn main() {
             ("compile/host.rs", "fn encode("),
             ("compile/configuration.rs", "fn json(value:"),
             ("graph/mod.rs", "fn immediate_dominators("),
+            ("work/mod.rs", "mod controller;"),
+            ("work/mod.rs", "mod journal;"),
         ] {
             expose_for_parity(&parity_core.join("src"), file, item);
         }
@@ -54,7 +59,8 @@ fn main() {
             format!(
                 "#[path = {source:?}]\nmod argentic_core;\n\
                  pub(crate) use argentic_core::{{calculation, compile, exact, graph, native, native_json, reader, resource, validate, \
-                 validate_document_json, SourceBudget, AGSDL_040, GRAPH_LIMIT_CODE, MAX_SOURCE_BYTES, MAX_SOURCE_WORK}};\n"
+                 is_json_media, validate_document_json, SourceBudget, AGSDL_040, GRAPH_LIMIT_CODE, \
+                 MAX_HUMAN_CLOCK_JOURNAL_BYTES, MAX_SOURCE_BYTES, MAX_SOURCE_JSON_DEPTH, MAX_SOURCE_WORK}};\n"
             ),
         ).expect("write editor parity module");
         fs::write(

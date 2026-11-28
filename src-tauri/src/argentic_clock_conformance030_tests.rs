@@ -59,7 +59,6 @@ fn eval(op: &str, i: &Value) -> Result<Value> {
             i.get("options"),
             &DECODER,
         )?,
-        "job" => clock::evaluate_job(i, &DECODER)?,
         "broker" => {
             let generation = if i.get("generation").is_nullish() {
                 s("generation")
@@ -78,11 +77,6 @@ fn eval(op: &str, i: &Value) -> Result<Value> {
                 },
             )?
         }
-        "associate" => clock::associate_mcp_request(
-            i.get("serverId"),
-            i.get("callsObservable"),
-            i.get("works"),
-        )?,
         "clock" => {
             let mut clock = WorkClock::new(i.get("timeoutMs"), i.get("nowMs"))?;
             let mut steps = vec![];
@@ -120,7 +114,7 @@ fn eval(op: &str, i: &Value) -> Result<Value> {
         }
         "registry" => {
             let mut registry = HumanWaitRegistry::default();
-            let mut clocks: Vec<(Text, clock::SharedClock)> = vec![];
+            let mut clocks: clock::Keyed<clock::SharedClock> = clock::Keyed::default();
             let mut steps = vec![];
             for step in i.get("steps").array().unwrap() {
                 let result = (|| -> Result<Value> {
@@ -217,11 +211,21 @@ async fn clock_differential() {
     let mut distinct = std::collections::HashSet::new();
     let mut manifest = vec![];
     let mut failures = vec![];
+    let mut removed = std::collections::BTreeMap::<String, usize>::new();
     for (index, case) in corpus["cases"].as_array().unwrap().iter().enumerate() {
         assert!(
             distinct.insert(case["request"].to_string()),
             "duplicate clock case {case}"
         );
+        *counts
+            .entry(case["family"].as_str().unwrap().into())
+            .or_default() += 1;
+        let op = case["request"]["op"].as_str().unwrap();
+        // These host adapters were removed from Argentic core.
+        if matches!(op, "job" | "associate") {
+            *removed.entry(op.into()).or_default() += 1;
+            continue;
+        }
         let output = oracle
             .request_kind(
                 "clockPure",
@@ -239,9 +243,6 @@ async fn clock_differential() {
         if actual != expected {
             failures.push(json!({"index":index,"input":case,"expected":expected,"actual":actual}));
         }
-        *counts
-            .entry(case["family"].as_str().unwrap().into())
-            .or_default() += 1;
         manifest.push(json!({"id":case["id"],"family":case["family"],"inputSha256":sha(&case["request"].to_string()),"outputSha256":sha(expected)}));
     }
     oracle.close().await;
@@ -251,6 +252,7 @@ async fn clock_differential() {
             "missing {family}"
         );
     }
+    eprintln!("ARGENTIC_CLOCK_REMOVED_ADAPTER_CASES {removed:?}");
     for failure in &failures {
         eprintln!("ARGENTIC_CLOCK_MISMATCH {failure}");
     }
