@@ -399,9 +399,6 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
     ? 'Bilan des installateurs 1.7.2'
     : getPlanFinalizationTaskDisplayTitle(task, t);
-  const releaseTitle = demoWorkflowJourney && task.plan_id === 'demo-release'
-    ? /^(.*) · (\S+)$/.exec(taskTitle)
-    : null;
 
   return (
     <div
@@ -427,7 +424,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
         'relative w-full overflow-visible rounded-xl border text-left transition-all duration-200 group cursor-pointer',
         isCompactDraftFeatureCard ? 'h-[76px]' : 'h-[96px]',
         isSelected
-          ? 'border-primary/60 bg-primary/15 shadow-[inset_3px_0_0_rgb(var(--primary))]'
+          ? 'border-primary/30 bg-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
           : 'border-border/70 bg-card/70 hover:border-primary/20 hover:bg-accent/30'
       )}
     >
@@ -474,9 +471,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h3 title={taskTitle} className="flex min-w-0 items-center gap-1 pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              <span className={cn('min-w-0', demoWorkflowJourney && task.id === 'demo-transcript' ? 'line-clamp-2' : 'truncate')}>{releaseTitle?.[1] ?? taskTitle}</span>
-              {releaseTitle && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">{releaseTitle[2]}</span>}
+            <h3 title={taskTitle} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
+              {taskTitle}
             </h3>
           </div>
         </div>
@@ -488,7 +484,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
                 data-task-card-next-action={nextAction ? 'true' : undefined}
                 data-task-card-waiting-reason={!nextAction && waitingReason ? 'true' : undefined}
                 title={secondaryText}
-                className={cn('min-w-0 flex-1 truncate text-xs leading-4', instruction ? 'ml-[38px] text-amber-500' : 'text-muted-foreground')}
+                className={cn('min-w-0 flex-1 truncate text-xs leading-4', instruction ? 'text-amber-500' : 'text-muted-foreground')}
               >
                 {secondaryText}
               </p>
@@ -2262,7 +2258,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         </React.Suspense>
       )}
 
-      <div ref={taskListRef} className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <div ref={taskListRef} className="flex-1 overflow-y-auto">
         {searchedTasks.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <Icon
