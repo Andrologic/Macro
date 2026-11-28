@@ -101,7 +101,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let mut document = manifest();
     document["mcpServers"] = json!({"unused":{"url":"https://example.invalid/mcp"}});
     document["secrets"] = json!({"unused":["UNUSED_TOKEN"]});
-    let (pool, version) = archive_fixture(data.path(), document).await;
+    let (pool, version) = archive_fixture(data.path(), document.clone()).await;
     let manager = ConfigManager::initialize(data.path().join("config"))
         .await
         .unwrap();
@@ -118,6 +118,26 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     executor.install(&host);
     let tasks = StreamTasks::default();
     let storage = Storage::new(data.path());
+    let draft = storage
+        .open_draft_project(&pool, &version.blueprint_id)
+        .await
+        .unwrap();
+    document["secrets"] = json!({"file":"secrets.json"});
+    document["flow"]["steps"]["run"]["prompt"] = json!("Respond with DRAFT only.");
+    let batch = serde_json::from_value(json!({
+        "files": [{"kind":"write","path":"agsdl.json","text":document.to_string()}],
+    }))
+    .unwrap();
+    storage
+        .edit_project(
+            &pool,
+            &version.blueprint_id,
+            draft.project.revision,
+            batch,
+            true,
+        )
+        .await
+        .unwrap();
     let input = VersionInput::read(&pool, &storage, version.clone())
         .await
         .unwrap();
@@ -212,6 +232,13 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     assert_eq!(scope["root"], json!(folder));
     let retained = manager.root().join("agsdl-snapshots").join(&snapshot);
     assert!(retained.is_dir());
+    let captured: Value =
+        serde_json::from_str(&fs::read_to_string(retained.join("project/agsdl.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        captured["flow"]["steps"]["run"]["prompt"],
+        "Respond with OK."
+    );
     assert!(fs::metadata(retained.join("project/agsdl.json"))
         .unwrap()
         .permissions()

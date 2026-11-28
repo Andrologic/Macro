@@ -14,7 +14,7 @@ const key = agsdlSessionKey(target);
 let root: Root | undefined;
 let container: HTMLDivElement | undefined;
 const inspectNode = async (node: HTMLButtonElement) => act(async () => {
-  node.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  node.click();
 });
 afterEach(() => {
   act(() => root?.unmount());
