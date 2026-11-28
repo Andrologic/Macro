@@ -10,13 +10,14 @@ export interface ExecutionHumanRequestLabels {
 
 /** Key by scope/request, never by revision. A controlled draft also survives
  * unmounting; its owner persists it independently of native answer history. */
-export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, onDraftChange }: {
+export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, onDraftChange, titleInHeader = false }: {
   request: ExecutionHumanRequestView;
   labels: ExecutionHumanRequestLabels;
   open: boolean;
   onAnswer: (answer: ExecutionHumanAnswer) => Promise<void>;
   draft?: HumanFormDraft030;
   onDraftChange?: (draft: HumanFormDraft030) => void;
+  titleInHeader?: boolean;
 }) {
   const id = useId();
   const [localDraft, setLocalDraft] = useState<HumanFormDraft030>({ text: '', choice: null });
@@ -38,7 +39,7 @@ export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, 
     if (request.kind === 'question' && value.text.trim()) void send({ kind: 'question', answer: value.text });
   };
   return <form onSubmit={submit} className="flex min-w-0 flex-col gap-2.5 text-xs">
-    <h3 className="break-words text-sm font-semibold">{request.title}</h3>
+    {!titleInHeader && <h3 className="break-words text-sm font-semibold">{request.title}</h3>}
     {request.description && !foldedDescription && <p className="whitespace-pre-wrap break-words text-muted-foreground">{request.description}</p>}
     {labels.messageDetails ? <details open={request.kind === 'actionApproval' && !!request.message ? true : undefined}>
       <summary className="cursor-pointer">{labels.messageDetails}</summary>
@@ -56,7 +57,7 @@ export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, 
       </select>
     </>}
     <label htmlFor={`${id}-text`}>{request.kind === 'question' ? labels.answer : labels.comment}</label>
-    <textarea id={`${id}-text`} rows={2} className="min-h-12 w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5" value={value.text}
+    <textarea id={`${id}-text`} rows={2} className="min-h-12 w-full min-w-0 max-w-xl rounded-md border border-border bg-background px-2 py-1.5" value={value.text}
       onChange={event => update({ ...value, text: event.target.value })} readOnly={!open || busy} />
     {failed && <p role="alert">{labels.failed}</p>}
     {request.kind === 'plan' || request.kind === 'actionApproval' ? <div className="flex flex-wrap gap-2">

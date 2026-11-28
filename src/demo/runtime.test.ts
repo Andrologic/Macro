@@ -320,6 +320,8 @@ describe('demo blueprint preparation and launch', () => {
     const report = reviewMessages.map(message => message.content).join(' ');
     expect(report).toContain('**iOS** — signature valide et démarrage réussi.');
     expect(report).toContain('**Android** — signature valide et démarrage réussi.');
+    expect(report).not.toContain('1.7.2');
+    expect(reviewMessages).toHaveLength(2);
     expect(reviewMessages.map(message => message.content).join(' ')).not.toContain('Cette tâche attend ses prérequis');
     const checklistMessages = await runtime.invoke('db_list_messages', { conversationId: tasks[0].conversation_id }) as { content: string }[];
     expect(checklistMessages.map(message => message.content).join(' ')).toContain('signatures présentes');

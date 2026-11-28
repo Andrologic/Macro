@@ -29,7 +29,7 @@
 .agsdl-canvas { --agsdl-block-border: rgb(var(--muted-foreground) / 0.35); --agsdl-block-border-hover: rgb(var(--primary) / 0.5); --agsdl-block-border-selected: rgb(var(--primary) / 0.7); }
 .agsdl-graph-node { position: relative; pointer-events: auto; width: 100%; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 8px; text-align: left; border: 1px solid var(--agsdl-block-border); border-radius: 12px; background: rgb(var(--card)); color: rgb(var(--foreground)); }
 .agsdl-graph-node:hover { border-color: var(--agsdl-block-border-hover); background: rgb(var(--accent) / 0.3); }
-.agsdl-graph-node.is-selected { border-color: var(--agsdl-block-border-selected); background: rgb(var(--primary) / 0.1); }
+.agsdl-graph-node.is-selected { border-color: var(--agsdl-block-border-selected); background: linear-gradient(rgb(var(--primary) / 0.1), rgb(var(--primary) / 0.1)), rgb(var(--card)); }
 .agsdl-graph-node.is-inspected { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 .agsdl-graph-node.is-next { outline: 2px dashed rgb(var(--primary)); outline-offset: 2px; }
 .agsdl-graph-node:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 3px; }

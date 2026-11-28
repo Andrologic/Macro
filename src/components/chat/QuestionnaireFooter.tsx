@@ -36,6 +36,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   onCancel,
 }) => {
   const { t } = useTranslation();
+  const [prompt, ...contextLines] = activeQuestionnaire.currentStep.prompt.split('\n');
 
   return (
     <div
@@ -104,8 +105,9 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
         className="questionnaire-step-enter space-y-2.5"
       >
         <p className="max-w-prose whitespace-pre-line text-sm font-semibold leading-5 text-foreground">
-          {activeQuestionnaire.currentStep.prompt}
+          {prompt}
         </p>
+        {contextLines.length > 0 && <p className="max-w-prose whitespace-pre-line text-sm leading-5 text-muted-foreground">{contextLines.join('\n')}</p>}
 
         <div
           data-testid="questionnaire-choice-list"

@@ -223,7 +223,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   // Revealing exchanges must not move the process cards.
   const overview = useMemo(() => presentGraph(cards, connections, collapsed, "overview"), [cards, connections, collapsed]);
   const framed = useMemo(() => expansion.frames.map(frame => frame.members), [expansion.frames]);
-  const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed), [overview.cards, overview.edges, heights, framed]);
+  const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed, showTaskStates), [overview.cards, overview.edges, heights, framed, showTaskStates]);
   const bounds = useMemo(() => layout.nodes.length ? viewerLayoutBounds(layout) : undefined, [layout]);
   const minZoom = bounds && width && height ? Math.min(fitOptions.minZoom, width / (bounds.width * 4), height / (bounds.height * 4)) : fitOptions.minZoom;
   const focus = inspectedEdge || active || hovered;

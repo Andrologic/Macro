@@ -141,7 +141,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
   const refreshButton = <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>;
   return <article ref={card} tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id={headingId} className="font-medium text-muted-foreground">{t(`agsdl.human030.type.${content.kind}`)}</h3>
+      <h3 id={headingId} className="break-words text-sm font-semibold">{view.title}</h3>
       <div className="flex flex-wrap items-center gap-2">
         <p role="status" className={state.kind === 'open' ? 'rounded bg-primary/10 px-2 py-0.5 font-medium text-primary' : 'text-muted-foreground'}>{t(`agsdl.human030.state.${state.kind}`)}</p>
         {refreshNeeded && refreshButton}
@@ -162,14 +162,14 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
       <dd><McpApprovalArguments key={`${request.revision}:${state.kind}`} mcp={mcp} pending={state.kind === 'open'} /></dd>
     </dl>}
     {state.kind !== "open" && <details><summary>{t("agsdl.human030.draftHint")}</summary>
-      <ExecutionHumanRequest request={view} labels={{ choice: t("agsdl.human030.choice"), comment: t("agsdl.human030.comment"), answer: t("agsdl.human030.answer"), submit: t("agsdl.human030.submit"), approve: t("agsdl.human030.approve"), reject: t("agsdl.human030.reject"), failed: t("agsdl.human030.sendUncertain") }} open={false} onAnswer={send} draft={draft} />
+      <ExecutionHumanRequest request={view} labels={{ choice: t("agsdl.human030.choice"), comment: t("agsdl.human030.comment"), answer: t("agsdl.human030.answer"), submit: t("agsdl.human030.submit"), approve: t("agsdl.human030.approve"), reject: t("agsdl.human030.reject"), failed: t("agsdl.human030.sendUncertain") }} open={false} onAnswer={send} draft={draft} titleInHeader />
     </details>}
     {state.kind === "open" && <ExecutionHumanRequest request={view} labels={{ choice: t('agsdl.human030.choice'), comment: t('agsdl.human030.comment'), answer: t('agsdl.human030.answer'),
       submit: t('agsdl.human030.submit'), approve: t('agsdl.human030.approve'), reject: t('agsdl.human030.reject'), failed: t('agsdl.human030.sendUncertain'),
       messageDetails: content.kind === 'flowChoice' ? t('agsdl.human030.messageDetails') : content.kind === 'actionApproval' && !mcp ? t('agsdl.human030.actionDetails')
         : view.kind === 'plan' && view.message.length > 480 ? t('agsdl.human030.planDetails')
         : view.kind === 'question' ? t('agsdl.human030.questionDetails') : undefined }}
-      open={open} onAnswer={send} draft={draft} onDraftChange={saveDraft} />}
+      open={open} onAnswer={send} draft={draft} onDraftChange={saveDraft} titleInHeader />}
     {state.kind !== 'open' && (draft.choice !== null || draft.text !== '') && <p className="text-muted-foreground">{t('agsdl.human030.draftHint')}</p>}
     {resolution && <p data-human-reason>{t(`agsdl.human030.reason.${resolution.reason}`)}</p>}
     {answer && <AttestedAnswer answer={answer} />}

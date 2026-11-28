@@ -145,14 +145,15 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         }
         for (const task of created) {
           tasks.push(task);
-          conversations.push({ ...structuredClone(demoConversations[3]), id: task.conversation_id!, title: task.title, scope_mode: 'Implement', project_id: use.projectId, task_id: task.id, message_count: use.blueprint.awaitsInput ? 1 : 2 });
+          const isRelease = use.blueprint.id === 'demo-release';
+          conversations.push({ ...structuredClone(demoConversations[3]), id: task.conversation_id!, title: task.title, scope_mode: 'Implement', project_id: use.projectId, task_id: task.id, message_count: use.blueprint.awaitsInput || isRelease ? 1 : 2 });
           if (!use.blueprint.awaitsInput) messages.push(demoMessage(task.conversation_id!, 'user', [use.objective || use.blueprint.title,
             use.blueprint.fields.filter(field => !field.value || (use.values[field.id] ?? field.value) !== field.value)
               .map(field => `${field.label} : ${use.values[field.id] ?? field.value}`).join('\n'),
           ].filter(Boolean).join('\n\n')));
           const spec = blueprintWorkflowSteps(use.blueprint)[created.indexOf(task)];
           const stateMessage = task.status === 'AwaitingResponse' ? spec.interaction === 'approval' ? 'Votre accord est requis avant la suite. Aucun effet externe n’a été exécuté.' : 'Écrivez votre réponse ou joignez vos fichiers ici.' : '';
-          messages.push(demoMessage(task.conversation_id!, 'assistant', [spec.prompt, stateMessage].filter(Boolean).join('\n\n')));
+          if (!isRelease || stateMessage) messages.push(demoMessage(task.conversation_id!, 'assistant', [spec.prompt, stateMessage].filter(Boolean).join('\n\n')));
         }
         use.taskIds = created.map(task => task.id); use.state = 'running';
         return structuredClone(use);

@@ -4254,7 +4254,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     setInputValue(prompt);
                     editor?.setText(prompt, composerContextRefs);
                     editor?.focus();
-                  }}>Préparer la demande d’enregistrement</button>
+                  }}>Préremplir la demande dans le chat</button>
               </div>
             )}
             {nextDemoTask && <div className="mx-auto max-w-4xl px-2 pb-4">
@@ -4262,7 +4262,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 <span className="text-muted-foreground">{agsdlT('agsdl.authoring030.nextStep')}</span>
                 <span className="font-semibold">{nextDemoTask.title}</span>
                 {nextDemoTask.status === 'Completed' && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">{agsdlT('agsdl.taskState.completed')}</span>}
-                <button type="button" className="ml-auto rounded border border-border px-2 py-1 hover:bg-accent"
+                <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent"
                   onClick={() => void useTaskStore.getState().activateTask(nextDemoTask.id).catch(error => notify.error(toServiceError(error).message))}>
                   {agsdlT('agsdl.graphInteraction.openTask')}
                 </button>

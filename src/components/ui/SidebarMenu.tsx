@@ -55,9 +55,11 @@ export function SidebarMenu({ position, onClose, triggerRef, menuRef, children, 
     const place = () => {
       const margin = position.alignBottom ? 16 : 8;
       const rect = menu.getBoundingClientRect();
+      const opensAbove = position.alignBottom && position.top + rect.height > window.innerHeight - margin
+        && position.top - rect.height >= margin;
       const next = {
         left: Math.max(margin, Math.min(position.left, window.innerWidth - rect.width - margin)),
-        top: Math.max(margin, Math.min(position.top - (position.alignBottom ? rect.height : 0), window.innerHeight - rect.height - margin)),
+        top: Math.max(margin, Math.min(position.top - (opensAbove ? rect.height : 0), window.innerHeight - rect.height - margin)),
       };
       setPlaced(current => current.left === next.left && current.top === next.top ? current : next);
     };
