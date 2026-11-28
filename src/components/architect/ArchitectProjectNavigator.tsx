@@ -606,7 +606,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
         projectIds: editableProjectIds,
         contextProjectIds,
         agsdl: isBlueprint
-          ? createEmptyBlueprintDocument(t('architect.projectNavigator.newBlueprint', 'New blueprint'))
+          ? createEmptyBlueprintDocument(t('architect.projectNavigator.newBlueprint', 'New system'))
           : { source: '', annexes: {} },
         status: 'draft',
         setActive: true,
@@ -813,7 +813,9 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
           if (isBusy) return;
           setScopeCreateMenu(null);
           setScopeContextMenu(null);
-          setPlanMenuPosition(sidebarMenuPosition(event));
+          const rect = event.currentTarget.getBoundingClientRect();
+          const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
+          setPlanMenuPosition({ left: (sidebar?.right ?? rect.right) + 4, top: rect.top });
           setOpenPlanMenuKey(planMenuKey);
         }}
       >
@@ -833,7 +835,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             <span className="flex items-center gap-1.5">
               <span className={cn('truncate text-xs', isActive && 'font-medium')}>{getArchitectPlanPrimaryName(entry.plan)}</span>
             </span>
-            {showScope && <span className="block truncate text-[10px] text-muted-foreground/75">{entry.scopeLabel}</span>}
+            {showScope && <span className="block truncate text-xs text-muted-foreground">{entry.scopeLabel}</span>}
           </span>
         </button>
         <button
@@ -854,7 +856,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             type="button"
             onClick={event => {
               const rect = event.currentTarget.getBoundingClientRect();
-              setPlanMenuPosition({ left: rect.right - 208, top: rect.bottom + 4 });
+              setPlanMenuPosition({ left: rect.right, top: rect.bottom + 4, alignBottom: true, alignRight: true });
               setScopeCreateMenu(null);
               setScopeContextMenu(null);
               setOpenPlanMenuKey((current) => current === planMenuKey ? null : planMenuKey);
@@ -862,6 +864,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             className={cn(
               'flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 group-hover/plan:opacity-100 group-focus-within/plan:opacity-100',
               isActive ? 'opacity-100' : 'opacity-0',
+              openPlanMenuKey === planMenuKey && 'bg-primary/10 text-primary opacity-100 ring-1 ring-inset ring-primary/40',
             )}
             title={t('architect.projectNavigator.planActions', 'Actions du plan')}
             aria-label={t('architect.projectNavigator.planActions', 'Actions du plan')}
@@ -871,6 +874,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
           </button>
           {openPlanMenuKey === planMenuKey && (
             <SidebarMenu position={planMenuPosition} onClose={() => setOpenPlanMenuKey(null)} aria-label={getArchitectPlanPrimaryName(entry.plan)} data-architect-plan-menu className="w-52">
+              <div className="mb-1 truncate border-b border-border px-2 py-1.5 text-xs font-semibold" title={getArchitectPlanPrimaryName(entry.plan)}>{getArchitectPlanPrimaryName(entry.plan)}</div>
               {entry.plan.status !== 'archived' && (
                 <button role="menuitem" type="button" disabled={isBusy || !folders.ready || folders.busy}
                   onClick={() => { setOpenPlanMenuKey(null); setBlueprintToMove(entry); }}
@@ -920,7 +924,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
                   role="menuitem"
                   type="button"
                   onClick={() => void archivePlan(entry)}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"
+                  className="mt-1 flex w-full items-center gap-2 rounded border-t border-border px-2 py-1.5 text-left hover:bg-accent"
                 >
                   <Icon name={entry.plan.status === 'archived' ? 'rotate-ccw' : 'archive'} size={11} />
                   {entry.plan.status === 'archived'
@@ -984,7 +988,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
   const scopeCreateMenuPortal = scopeCreateMenu && createMenuScope && createMenuPosition && typeof document !== 'undefined'
     ? (
         <SidebarMenu position={createMenuPosition} onClose={() => setScopeCreateMenu(null)}
-          aria-label={t('architect.projectNavigator.newPlan', 'Nouveau plan')}
+          aria-label={t('architect.projectNavigator.newPlan', 'Nouveau système')}
           className={createMenuScope.id === macroScope?.id ? 'w-52' : 'w-60'}
           data-architect-scope-menu
           data-architect-scope-create-menu
@@ -1003,7 +1007,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-medium text-foreground">
-                {createMenuScope.id === macroScope?.id ? t('architect.projectNavigator.newBlueprint', 'New blueprint') : agsdlT('agsdl.design.createSystem', { defaultValue: 'Create a system' })}
+                {createMenuScope.id === macroScope?.id ? t('architect.projectNavigator.newBlueprint', 'New system') : agsdlT('agsdl.design.createSystem', { defaultValue: 'Create a system' })}
               </span>
               {createMenuScope.id !== macroScope?.id && <span className="block text-[10px] text-muted-foreground">
                 {agsdlT('agsdl.design.createSystemHelp', { defaultValue: 'Start from scratch or use a blueprint.' })}
@@ -1031,7 +1035,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
           <button type="button" role="menuitem" disabled={isBusy || isLoading || Boolean(creatingScopeId) || !contextMenuScope.projects.some(isProjectPlanActionable)}
             onClick={() => { setScopeContextMenu(null); void createPlan(contextMenuScope, undefined, 'blueprint'); }}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50">
-            <Icon name="layout-template" size={11} />{t('architect.projectNavigator.newBlueprint', 'New blueprint')}
+            <Icon name="layout-template" size={11} />{t('architect.projectNavigator.newBlueprint', 'New system')}
           </button>
           <button type="button" role="menuitem" disabled={!folders.ready || folders.busy || isBusy} onClick={() => openFolderForm(contextMenuScope.id)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50">
             <Icon name="folder" size={11} />{t('architect.projectNavigator.newFolder', 'New folder')}
@@ -1084,7 +1088,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder={t('architect.projectNavigator.searchPlans', 'Rechercher des plans...')}
+            placeholder={t('architect.projectNavigator.searchPlans', 'Rechercher des systèmes…')}
             className="h-8 min-w-0 flex-1 rounded-md py-1 focus-within:border-border focus-within:ring-0"
             showClear={false}
             inputAutoFocus
@@ -1101,7 +1105,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
             icon={isSearchOpen ? 'x' : 'search'}
             label={isSearchOpen
               ? t('common.close', 'Close')
-              : t('architect.projectNavigator.searchPlans', 'Rechercher des plans...')}
+              : t('architect.projectNavigator.searchPlans', 'Rechercher des systèmes…')}
             pressed={isSearchOpen}
             className={isSearchOpen ? 'h-8 w-8' : undefined}
             onClick={() => {
@@ -1319,8 +1323,8 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
                         'mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 group-hover/scope:opacity-100 disabled:cursor-not-allowed disabled:opacity-30',
                         isSelected ? 'opacity-100' : 'opacity-0',
                       )}
-                      title={t('architect.projectNavigator.newPlan', 'Nouveau plan')}
-                      aria-label={t('architect.projectNavigator.newPlanFor', 'Nouveau plan pour {{project}}', { project: scope.label })}
+                      title={t('architect.projectNavigator.newPlan', 'Nouveau système')}
+                      aria-label={t('architect.projectNavigator.newPlanFor', 'Nouveau système pour {{project}}', { project: scope.label })}
                       aria-haspopup="menu"
                       aria-expanded={scopeCreateMenu?.scopeId === scope.id && scopeCreateMenu.triggerKey === 'header'}
                     >
@@ -1344,7 +1348,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
                           className="mt-0.5 flex min-h-8 w-full items-center gap-2 rounded-md border border-dashed border-border/70 bg-muted/10 px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/30 hover:bg-primary/5 hover:text-foreground disabled:cursor-default disabled:opacity-50"
                         >
                           <Icon name="plus" size={11} />
-                          {t('architect.projectNavigator.firstPlan', 'Créer le premier plan')}
+                          {t('architect.projectNavigator.firstPlan', 'Créer le premier système')}
                         </button>
                       ))}
                       {hiddenCount > 0 && (
@@ -1376,7 +1380,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
         ) : (
           <section aria-labelledby="architect-archived-plans-title">
             <h3 id="architect-archived-plans-title" className="px-1.5 pb-1.5 pt-0.5 text-[11px] font-medium text-muted-foreground">
-              {t('architect.projectNavigator.archivedPlans', 'Plans archivés')}
+              {t('architect.projectNavigator.archivedPlans', 'Systèmes archivés')}
             </h3>
             {searchedArchivedEntries.length > 0 ? (
               <div className="space-y-0.5">{searchedArchivedEntries.map((entry) => renderPlanRow(entry, true))}</div>
@@ -1384,7 +1388,7 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
               <div className="mx-2 mt-8 text-center">
                 <Icon name="archive" size={20} className="mx-auto mb-2 text-muted-foreground/45" />
                 <p className="text-xs text-muted-foreground">
-                  {t('architect.projectNavigator.noArchivedPlans', 'Aucun plan archivé.')}
+                  {t('architect.projectNavigator.noArchivedPlans', 'Aucun système archivé.')}
                 </p>
               </div>
             ) : null}
@@ -1396,6 +1400,10 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
         <PlanFormModal
           initialValue={getArchitectPlanEditableName(planToEdit.plan)}
           isCanonicalPlan={isCanonicalArchitectPlan(planToEdit.plan)}
+          title={t('architect.projectNavigator.renameSystem', 'Rename system')}
+          fieldLabel={t('architect.projectNavigator.systemName', 'System name')}
+          confirmLabel={t('common.rename', 'Rename')}
+          placeholder={getArchitectPlanPrimaryName(planToEdit.plan)}
           onConfirm={(value) => void editPlan(value)}
           onClose={() => {
             if (!formLoading) setPlanToEdit(null);

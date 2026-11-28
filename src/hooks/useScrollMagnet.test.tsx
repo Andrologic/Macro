@@ -220,6 +220,21 @@ describe('useScrollMagnet', () => {
     expect(el.scrollTop).toBe(1350);
   });
 
+  it('keeps final reply cards visible while transcript measurements settle', async () => {
+    const el = await mount({ isStreaming: false, dep: 0 });
+    setScrollMetrics(el, { clientHeight: 200, scrollHeight: 1000, scrollTop: 0 });
+    await renderHookHarness({ isStreaming: true, dep: 0 });
+    await renderHookHarness({ isStreaming: false, dep: 1 });
+    expect(latestState).toBe('releasing');
+
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1200 });
+    await act(async () => {
+      triggerResizeObservers();
+      await flushRaf();
+    });
+    expect(el.scrollTop).toBe(1200);
+  });
+
   it('preserves the visible anchor when detached content updates move scrollTop', async () => {
     const el = await mount({ isStreaming: false, dep: 0 });
     setScrollMetrics(el, { clientHeight: 200, scrollHeight: 1000, scrollTop: 100 });

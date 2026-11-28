@@ -30,6 +30,7 @@ import { comboboxClass, failureCode, failureText, isFolderFailure, isRecheckFail
 interface SystemChoice {
   id: string;
   name: string;
+  projectName?: string;
   /** Launchable versions, newest first. */
   versions: BlueprintVersionSummary[];
 }
@@ -37,12 +38,13 @@ interface SystemChoice {
 export async function loadLaunchSystems(): Promise<SystemChoice[]> {
   const projects = await architectLibrary.listProjects();
   const groups = await Promise.all(projects.map(project => architectLibrary.listBlueprints(project.id)));
-  return Promise.all(groups.flat().map(async blueprint => ({
+  return Promise.all(groups.flatMap((group, index) => group.map(async blueprint => ({
     id: blueprint.id,
     name: blueprint.name,
+    projectName: projects[index]?.name,
     versions: (await architectLibrary.listVersions(blueprint.id))
       .filter(version => version.storageState === "archive").sort((a, b) => b.number - a.number),
-  })));
+  }))));
 }
 
 /** The secrets a version's tools ask for, with their stored state. The values never come back. */
@@ -299,7 +301,8 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const title = consent ? t("agsdl.launch.permissions")
     : schedule ? t(existing ? "agsdl.schedule.configure" : "agsdl.schedule.create")
     : initialVersion && selected ? t("agsdl.launch.titleNamed", { name: selected.name }) : t("agsdl.launch.title");
-  const subtitle = consent ? `${t("agsdl.launch.step2")} · ${[selected?.name, versionLabel, t("agsdl.inbox.local")].filter(Boolean).join(" · ")}` : undefined;
+  const subtitle = consent ? `${t("agsdl.launch.step2")} · ${[selected?.name, versionLabel, t("agsdl.inbox.local")].filter(Boolean).join(" · ")}`
+    : schedule && selected ? [selected.name, selected.projectName].filter(Boolean).join(" · ") : undefined;
   const nothingToLaunch = !!systems && !systems.some(system => system.versions.length > 0) && !initialVersion;
   const showSystemPicker = !!systems && !nothingToLaunch && (!initialVersion || !selected);
   const noVersion = !!systems && !!selected && !selected.versions.length;
@@ -359,7 +362,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         <label htmlFor="launch-start-message" className="block font-medium">{t("agsdl.launch.message")}</label>
         {current.startMessageHint && <p className="!m-0 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
           {t("agsdl.launch.authorHint", { hint: current.startMessageHint })}</p>}
-        <Textarea id="launch-start-message" rows={4} className="text-xs" value={message} disabled={busy} autoFocus
+        <Textarea id="launch-start-message" rows={3} className="text-xs" value={message} disabled={busy}
           placeholder={current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")} onChange={event => setMessage(event.target.value)}
           onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); proceed(); } }} />
       </div>}

@@ -75,6 +75,10 @@ describe('interface examples', () => {
     const payload = rendered.questionnaire!;
     const artifacts = buildQuestionnaireResponseArtifacts(message.id, payload, { 'first-name': 'Ana', 'second-name': 'Maël' });
     const runtime = createDemoRuntime();
+    const identity = { conversationId: task.conversation_id, kind: 'recovery', id: 'questionnaire-draft' };
+    await expect(runtime.invoke('chat_admission_begin_intent', { identity, mutation: 'retain' })).resolves.toEqual({ kind: 'conversation' });
+    await expect(runtime.invoke('chat_admission_begin_intent', { identity, mutation: 'remove' })).resolves.toEqual({ kind: 'conversation' });
+    await expect(runtime.invoke('chat_admission_begin_intent', { identity: { ...identity, conversationId: 'missing' }, mutation: 'retain' })).rejects.toThrow();
     await runtime.invoke('db_create_message', { params: { id: 'demo-question-answer', conversationId: task.conversation_id, role: 'user', content: artifacts.visibleContent, hiddenContext: artifacts.hiddenContext, contextRefsJson: '[]' } });
     const saved = (await runtime.invoke('db_list_messages', { conversationId: task.conversation_id }) as typeof demoMessages).find(message => message.id === 'demo-question-answer')!;
     expect(saved.context_refs_json).toBe('[]');

@@ -101,7 +101,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let mut document = manifest();
     document["mcpServers"] = json!({"unused":{"url":"https://example.invalid/mcp"}});
     document["secrets"] = json!({"unused":["UNUSED_TOKEN"]});
-    let (pool, version) = archive_fixture(data.path(), document).await;
+    let (pool, version) = archive_fixture(data.path(), document.clone()).await;
     let manager = ConfigManager::initialize(data.path().join("config"))
         .await
         .unwrap();
@@ -118,6 +118,26 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     executor.install(&host);
     let tasks = StreamTasks::default();
     let storage = Storage::new(data.path());
+    let draft = storage
+        .open_draft_project(&pool, &version.blueprint_id)
+        .await
+        .unwrap();
+    document["secrets"] = json!({"file":"secrets.json"});
+    document["flow"]["steps"]["run"]["prompt"] = json!("Respond with DRAFT only.");
+    let batch = serde_json::from_value(json!({
+        "files": [{"kind":"write","path":"agsdl.json","text":document.to_string()}],
+    }))
+    .unwrap();
+    storage
+        .edit_project(
+            &pool,
+            &version.blueprint_id,
+            draft.project.revision,
+            batch,
+            true,
+        )
+        .await
+        .unwrap();
     let input = VersionInput::read(&pool, &storage, version.clone())
         .await
         .unwrap();
@@ -212,6 +232,13 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     assert_eq!(scope["root"], json!(folder));
     let retained = manager.root().join("agsdl-snapshots").join(&snapshot);
     assert!(retained.is_dir());
+    let captured: Value =
+        serde_json::from_str(&fs::read_to_string(retained.join("project/agsdl.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        captured["flow"]["steps"]["run"]["prompt"],
+        "Respond with OK."
+    );
     assert!(fs::metadata(retained.join("project/agsdl.json"))
         .unwrap()
         .permissions()
@@ -883,10 +910,16 @@ async fn mcp_requirements_use_reachable_calls_and_refuse_unqualified_launch() {
     let manager = manager_for_test(data.path()).await;
     let prepared = preview(&manager, &pool, data.path(), version.clone(), None).await;
     assert!(prepared.secrets.is_empty());
+    let expected = if LOCAL_MCP_SUPPORTED {
+        "mcpRetainedProgramRequired"
+    } else {
+        "mcpIsolationUnavailable"
+    };
+    assert_eq!(prepared.blockers[0].code, expected);
     assert!(prepared
-        .blockers
+        .mcp_notes
         .iter()
-        .any(|blocker| blocker.code == "mcpRetainedProgramRequired"));
+        .any(|note| note.server == "spare" && !note.unsupported_endpoint));
     let host = HostState::new();
     let refused = start::launch(
         runtime(&host, &manager, &pool, data.path()),
@@ -1155,11 +1188,16 @@ async fn stdio_credentials_follow_the_verified_destination_across_versions() {
             &call_permissions(&policy).unwrap(),
             &policy.agsdl_host_permissions,
             data.path(),
-            true,
+            LOCAL_MCP_SUPPORTED,
             &LaunchConfiguration::default(),
         )
         .unwrap();
-        assert_eq!(blockers[0].code, "mcpWorkspaceRequired");
+        let expected = if LOCAL_MCP_SUPPORTED {
+            "mcpWorkspaceRequired"
+        } else {
+            "mcpIsolationUnavailable"
+        };
+        assert_eq!(blockers[0].code, expected);
         assert!(servers.secrets.is_empty());
     }
     set_host_ceiling(&manager, json!("workspace")).await;
@@ -1171,12 +1209,35 @@ async fn stdio_credentials_follow_the_verified_destination_across_versions() {
             &call_permissions(&policy).unwrap(),
             &policy.agsdl_host_permissions,
             data.path(),
-            true,
+            LOCAL_MCP_SUPPORTED,
             &LaunchConfiguration::default(),
         )
         .unwrap();
-        assert!(blockers.is_empty());
-        launch
+        // Exercise credential binding independently of whether the platform can launch stdio.
+        let server = &preview.mcp_servers["used"];
+        assert!(qualify_mcp(input, "used", server).is_ok());
+        let McpTransport::Local { command } = &server.transport else {
+            panic!("expected a local MCP fixture");
+        };
+        let fingerprint = mcp::stdio_fingerprint(&input.archive, command, &server.packaged_files)
+            .expect("retained fixture program");
+        let binding = mcp::LaunchMcp {
+            secrets: BTreeMap::from([("used".into(), server.required_secrets.clone())]),
+            stdio: BTreeMap::from([("used".into(), fingerprint)]),
+            direct_tools: BTreeMap::from([("used".into(), BTreeSet::from(["hello".into()]))]),
+            ..Default::default()
+        };
+        if LOCAL_MCP_SUPPORTED {
+            assert!(blockers.is_empty());
+            assert_eq!(launch.secrets, binding.secrets);
+            assert_eq!(launch.stdio, binding.stdio);
+            assert_eq!(launch.direct_tools, binding.direct_tools);
+        } else {
+            assert_eq!(blockers[0].code, "mcpIsolationUnavailable");
+            assert!(launch.secrets.is_empty());
+            assert!(launch.stdio.is_empty());
+        }
+        binding
     };
     let servers = qualify(&input, &projected);
     assert_eq!(servers.secrets.len(), 1);

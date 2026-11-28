@@ -10,13 +10,46 @@ const source = '{"contract":"agsdl-0.3.0","id":"example","agents":{"a":{"harness
 const originalSave = useAgsdlStore.getState().save;
 let root: Root | undefined, host: HTMLDivElement;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); mock.restore(); useAgsdlStore.setState({ sessions: {}, save: originalSave }); });
-const mount = async (documentSource = source, path = "/agents/a") => {
+const mount = async (documentSource = source, path = "/agents/a", edit = true, open?: () => void) => {
  useAgsdlStore.setState({ sessions: { [key]: { source: documentSource, annexes: {}, version: "initial", persistedRevision: 1, dirty: false, saving: false, status: "draft", history: [], future: [], reports: [], error: null } } });
  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
  const card = [...projectViewer030(documentSource).declarations, ...projectViewer030(documentSource).graphs.flatMap(graph => graph.cards)].find(card => card.path === path)!;
- await act(async () => root!.render(<ComponentDetailsDialog title="Agent" target={target} card={card} onClose={() => {}}><p>Standing instructions</p></ComponentDetailsDialog>));
- act(() => Array.from(document.body.querySelectorAll("button")).find(button => button.textContent === "Edit component")!.click());
+ await act(async () => root!.render(<ComponentDetailsDialog title={edit ? "Agent" : card.title} target={target} card={card}
+   resolveReference={path => path === "/agents/a" ? { title: "Release manager" } : path === "/flow/steps/done" ? { title: "Publish report", performer: "Publisher", open } : undefined}
+   onClose={() => {}}><p>Details</p></ComponentDetailsDialog>));
+ if (edit) act(() => document.body.querySelector<HTMLButtonElement>('[aria-label="Edit component"]')!.click());
 };
+
+it("summarizes a block with readable agent and destination titles before advanced details", async () => {
+ const documentSource = JSON.stringify({
+  contract: "agsdl-0.3.0", id: "summary",
+  agents: { a: { harness: "codex", permissions: "read-only", instructions: "Report blockers." } },
+  flow: { entry: "one", steps: {
+   one: { type: "agent", title: "Check prerequisites", agent: "a", prompt: "Check the installers.", next: { ready: "done", blocked: [] }, onError: "done" },
+   done: { type: "call", command: "echo" },
+  } },
+ });
+ const open = mock(() => {});
+ await mount(documentSource, "/flow/steps/one", false, open);
+ const panel = document.body.querySelector('[role="dialog"]')!;
+ const summary = panel.querySelector("dl")!;
+ expect(summary.textContent).toContain("Release manager");
+ expect(summary.textContent).toContain("Publish report");
+ expect(summary.textContent).toContain("Publisher");
+ expect(summary.textContent).toContain("blocked");
+ expect(summary.textContent).toContain("On error");
+ const destination = summary.querySelector("button")!;
+ expect(destination.textContent).toContain("Publish report");
+ act(() => destination.click());
+ expect(open).toHaveBeenCalledTimes(1);
+ expect(panel.querySelector("header strong")?.textContent).toBe("Check prerequisites");
+ expect(panel.querySelector("header [aria-label='Edit component']")).toBeNull();
+ expect(panel.querySelector("footer [aria-label='Edit component']")?.textContent).toBe("Edit");
+ expect(panel.querySelector(".agsdl-inspector-body")?.textContent).not.toContain("Work title");
+ expect(panel.querySelector("section")?.textContent).toContain("Check the installers.");
+ expect([...panel.querySelectorAll("section")].some(section => section.textContent.includes("Report blockers."))).toBe(true);
+ expect(panel.querySelector("details")?.open).toBe(false);
+});
 const model = (name: string) => act(() => {
  const input = document.body.querySelector("fieldset input")!;
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,name);

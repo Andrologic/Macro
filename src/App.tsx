@@ -8,7 +8,6 @@ import { useUiZoom } from "./hooks/useUiZoom";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
-import { Footer } from "./components/layout/Footer";
 import { Toaster } from "./components/ui/Toaster";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
@@ -609,7 +608,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       className="macro-app-shell grid h-full w-full min-h-0 min-w-0 overflow-hidden bg-background"
       data-tour-id="app-shell"
       style={{
-        gridTemplateRows: `${titleBarLayout.titleBarHeightPx}px 1fr 32px`,
+        gridTemplateRows: `${titleBarLayout.titleBarHeightPx}px minmax(0, 1fr)`,
       }}
     >
       <Header
@@ -662,8 +661,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           </>
         )}
       </div>
-
-      <Footer />
 
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>

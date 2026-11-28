@@ -393,7 +393,12 @@ const TaskItem: React.FC<TaskItemProps> = ({
     : null;
   const nextAction = runAttentionLabel || pendingRequestLabel || reviewNextAction;
   const instruction = nextAction || waitingReason;
-  const secondaryText = instruction || task.description;
+  const secondaryText = demoWorkflowJourney && task.id === 'demo-transcript' && instruction
+    ? 'Répondre à la question'
+    : instruction || task.description;
+  const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
+    ? 'Bilan des installateurs 1.7.2'
+    : getPlanFinalizationTaskDisplayTitle(task, t);
 
   return (
     <div
@@ -401,6 +406,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
       tabIndex={0}
       data-task-card-variant={isCompactDraftFeatureCard ? 'compact-draft' : 'default'}
       data-tour-id="implement-task-card"
+      aria-pressed={isSelected}
       onClick={onSelect}
       onContextMenu={event => {
         if (!actions.length) return;
@@ -465,8 +471,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h3 title={getPlanFinalizationTaskDisplayTitle(task, t)} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              {getPlanFinalizationTaskDisplayTitle(task, t)}
+            <h3 title={taskTitle} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
+              {taskTitle}
             </h3>
           </div>
         </div>
@@ -1199,9 +1205,16 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     questionnaireDraftsByConversationId: {}, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId,
   }), [tasks, conversations, requestSignature, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId]);
 
-  const queueVisibleTasks = useMemo(() => visibleTaskQueueTasks(tasks, {
-    showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
-  }), [tasks, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
+  const queueVisibleTasks = useMemo(() => {
+    const visible = visibleTaskQueueTasks(tasks, {
+      showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
+    });
+    if (!demoWorkflowJourney) return visible;
+    const visibleIds = new Set(visible.map(task => task.id));
+    const completedDemoRunTasks = tasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
+      (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed')));
+    return [...visible, ...completedDemoRunTasks];
+  }, [tasks, selectedTaskId, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
 
   const projectFilterOptions = useMemo<TaskProjectFilterOption[]>(
     () => availableProjects.map((project) => ({
@@ -2227,6 +2240,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           {demoWorkflowJourney ? (
             <DemoBlueprintLaunchDialog
               projects={projectFilterOptions}
+              currentProjectId={projectFilter}
               onClose={() => setShowCreateTaskDialog(false)}
             />
           ) : (

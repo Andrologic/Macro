@@ -13,7 +13,7 @@
     "requirements": [
       {
         "id": "releaseVersion",
-        "label": "Version à vérifier",
+        "label": "Version de l’application à vérifier",
         "description": "Exemple : 1.8.0",
         "value": ""
       },
@@ -31,7 +31,7 @@
       },
       {
         "id": "releaseRepository",
-        "label": "Connexion au dépôt",
+        "label": "Dépôt et branche à vérifier",
         "description": "Accès en lecture à Luma Mobile",
         "value": ""
       }
@@ -52,8 +52,12 @@
       "/flow/steps/review": {
         "title": "Relire les changements"
       },
+      "/agents/scene-main-prepare-review": {
+        "title": "Relais de relecture"
+      },
       "/flow/steps/prepare-review": {
-        "title": "Transmettre le rapport"
+        "title": "Transmettre le rapport au relecteur",
+        "macroRole": "relay"
       },
       "/agents/installers": {
         "title": "Testeur mobile"
@@ -61,8 +65,12 @@
       "/flow/steps/installers": {
         "title": "Vérifier les installateurs"
       },
+      "/agents/scene-main-prepare-installers": {
+        "title": "Relais de tests"
+      },
       "/flow/steps/prepare-installers": {
-        "title": "Transmettre le rapport"
+        "title": "Transmettre le rapport au testeur",
+        "macroRole": "relay"
       },
       "/bindings/engine": {
         "title": "Macro"

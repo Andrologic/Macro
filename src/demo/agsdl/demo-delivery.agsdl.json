@@ -1,7 +1,7 @@
 {
   "contract": "agsdl-0.3.0",
   "id": "demo-delivery",
-  "title": "Livraison multi-plateforme",
+  "title": "Livraison multi-OS",
   "agents": {
     "coordinator": {
       "harness": "codex",

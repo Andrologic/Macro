@@ -12,8 +12,8 @@ const collect = (ids: string[], extra: Partial<Parameters<typeof collectAllowedT
 const names = (tools: unknown[]) => tools.map(getFunctionToolName);
 
 describe("tool availability at the model boundary", () => {
-  it("uses the native AgSDL tool contracts only when both IDs are allowed", () => {
-    const ids = ["agsdl_get", "agsdl_update"] as const;
+  it("exposes each AgSDL tool contract only when allowed", () => {
+    const ids = ["agsdl_get", "agsdl_update", "agsdl_save_version", "agsdl_download"] as const;
     const tools = collect([...ids]);
     expect(names(tools)).toEqual([...ids]);
     expect(tools).toEqual(ids.map(id => toFunctionToolShape(requireMacroToolRegistryEntry(id))));

@@ -1031,6 +1031,7 @@ pub fn run() {
             commands::architect_library::architect_list_projects,
             commands::architect_library::architect_create_project,
             commands::architect_library::architect_list_blueprints,
+            commands::architect_library::architect_rename_blueprint,
             commands::architect_library::architect_create_blueprint,
             commands::architect_library::architect_get_draft,
             commands::architect_library::architect_save_draft,

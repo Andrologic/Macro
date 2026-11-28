@@ -1326,6 +1326,8 @@ const FRONTEND_RELAY_PAGED_GIT_READ_IDS = new Set([
 const FRONTEND_RELAY_AGSDL_IDS = new Set([
   'agsdl_get',
   'agsdl_update',
+  'agsdl_save_version',
+  'agsdl_download',
 ]);
 const TOOL_HOST_GIT_READ_IDS = new Set([
   'git_status',

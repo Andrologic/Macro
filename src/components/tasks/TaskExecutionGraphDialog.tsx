@@ -5,6 +5,7 @@ import { loadTaskExecutionGraph, refreshTaskExecutionGraph, type TaskExecutionGr
 import { validateDocument } from '../../services/agsdl/document';
 import type { AgsdlReport } from '../../types/agsdl';
 import { projectViewer } from '../../services/agsdl/viewer';
+import { linearStepPosition030 } from '../../services/agsdl/viewer030';
 import { projectSystemOverview } from '../../services/agsdl/systemOverview';
 import { nativeCardActivations } from '../../services/agsdl/executionView';
 import type { TrackedTask } from '../../services/agsdl/taskTracking';
@@ -96,13 +97,18 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
   };
   const inspectedCard = system.cards.find(card => card.path === inspected);
   const title = t('implement.executionGraph', 'Workflow execution');
+  const selectedTitle = tracked[selected]?.title || system.cards.find(card => card.path === selected)?.title;
+  const compactGraph = graph && linearStepPosition030(graph, graph.entry.target ?? '');
   if (view?.access030 && view.snapshot) return <Dialog title={shellT('agsdl.shell030.executions')} onClose={onClose} closeOnBackdropClick panelClassName="flex h-[min(85vh,900px)] w-[min(94vw,1200px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
     <header className="flex items-center justify-between border-b border-border p-3 text-sm"><h2>{view.title}</h2><button type="button" onClick={onClose}>{t('common.close', 'Close')}</button></header>
     <WorkflowRunView030 bundle={view.access030} target={{ scope: { systemStartId: view.snapshot.systemStartId, source: view.snapshot.source } }} />
   </Dialog>;
-  return <Dialog title={title} onClose={onClose} closeOnBackdropClick panelClassName="flex h-[min(85vh,900px)] w-[min(94vw,1200px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+  return <Dialog title={title} onClose={onClose} closeOnBackdropClick
+    backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+    panelClassName={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ${compactGraph ? 'h-[min(80vh,720px)] w-[min(94vw,460px)]' : 'h-[min(85vh,900px)] w-[min(94vw,800px)]'}`}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
-      <div className="min-w-0"><h2 className="truncate text-sm font-semibold">{view?.title || title}</h2><p className="truncate text-xs text-muted-foreground">{task.title}</p></div>
+      <div className="min-w-0 flex-1"><p className="truncate text-xs text-muted-foreground">{title}</p><h2 className="truncate text-sm font-semibold">{view?.title || task.title}</h2></div>
+      {selectedTitle && <p className="max-w-[45%] truncate text-xs text-muted-foreground" title={selectedTitle}>{selectedTitle}</p>}
       <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent"><Icon name="x" size={16} /></button>
     </header>
     {graphs.length > 1 && <div className="px-4 pt-3"><select aria-label={t('implement.workflowGraph', 'Workflow graph')} value={graph?.path} onChange={event => { setGraphIndex(graphs.findIndex(graph => graph.path === event.target.value)); setSelected(''); }} className="rounded-md border border-border bg-card px-2 py-1 text-xs">{graphs.map(graph => <option key={graph.path} value={graph.path}>{graph.title}</option>)}</select></div>}
@@ -110,8 +116,7 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
       {error || (view && !document) ? <div role="alert" className="m-auto flex items-center gap-2 text-sm text-muted-foreground"><Icon name="alert-circle" size={16} />{t('implement.executionGraphError', 'The workflow could not be loaded.')}<button className="text-primary" onClick={() => setAttempt(value => value + 1)}>{t('common.retry', 'Retry')}</button></div>
         : view === undefined ? <div role="status" className="m-auto"><SpinnerIcon size={20} /></div>
         : !view ? <p className="m-auto px-6 text-center text-sm text-muted-foreground">{t('implement.executionGraphEmpty', 'No AgSDL execution is linked to this task.')}</p>
-        : <WorkflowGraph onInspect={setInspected} onOpenTask={task.task_source === 'agsdl' ? undefined : openTask} selectionMode="select" cards={system.cards} edges={system.edges} entry={system.entry} compositions={document?.graphs} declarations={document?.declarations} selected={selected} select={setSelected} title={card => tracked[card.path]?.title || card.title} trackedTasks={tracked} nativeActivations={native} />}
-      {selected && canOpenTask(selected) && <button type="button" className="absolute bottom-4 right-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-primary shadow-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => openTask(selected)}><Icon name="message-square" size={14} />{t('implement.openGraphTask', 'Open task')}</button>}
+        : <WorkflowGraph onInspect={setInspected} onOpenTask={task.task_source === 'agsdl' ? undefined : openTask} selectionMode="select" showTaskStates cards={system.cards} edges={system.edges} entry={system.entry} compositions={document?.graphs} declarations={document?.declarations} selected={selected} select={setSelected} title={card => tracked[card.path]?.title || card.title} trackedTasks={tracked} nativeActivations={native} />}
     </div>
     {inspectedCard && <Dialog title={tracked[inspected]?.title || inspectedCard.title} onClose={() => setInspected('')} closeOnBackdropClick panelClassName="agsdl-detail-modal">
       <header><strong>{tracked[inspected]?.title || inspectedCard.title}</strong><button type="button" className="agsdl-icon-button" aria-label={t('common.close', 'Close')} onClick={() => setInspected('')}><Icon name="x" size={16} /></button></header>

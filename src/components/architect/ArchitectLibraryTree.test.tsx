@@ -119,8 +119,8 @@ it("opens a project to show its blueprints, and says when a project has none", a
   await open("Mes systèmes");
   expect(rows()).toEqual(["Revue de code", "Veille"]);
   await open("Essais");
-  expect(nav().textContent).toContain("No blueprints in this project.");
-  expect(byText("button", "New blueprint", nav())).toBeDefined();
+  expect(nav().textContent).toContain("No systems in this project.");
+  expect(byText("button", "New system", nav())).toBeDefined();
   await click(projectButton("Mes systèmes"));
   expect(rows()).toEqual([]);
 });
@@ -157,11 +157,11 @@ it("tells apart blueprints that share a name by a short identifier only", async 
   expect(rows()).toEqual(["Same · aaaaaaaa", "Same · bbbbbbbb"]);
 });
 
-it("offers version actions in a menu: open, adapt, export both ways and delete", async () => {
+it("offers version actions in a menu: open, adapt and delete", async () => {
   await mount();
   await open("Mes systèmes", "Revue de code");
   await click(nav().querySelector('button[aria-label="Actions for version 2"]'));
-  expect(menuItems()).toEqual(["Open", "Adapt…", "Export the archive (.agsdl)…", "Export as a folder…", "Delete…"]);
+  expect(menuItems()).toEqual(["Open", "Adapt…", "Delete…"]);
   expect(document.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Version 2");
 });
 
@@ -177,29 +177,19 @@ it("opens the same menu with a right click on a row, and has none for an archive
   await mount();
   await open("Mes systèmes");
   await act(async () => nav().querySelector('button[title="Veille"]')!.parentElement!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
-  expect(menuItems()).toEqual(["Save a version…", "Export the draft (folder)…"]);
-});
-
-it("saves a version of a blueprint that is not open yet by opening it first", async () => {
-  await mount();
-  await open("Mes systèmes");
-  await click(nav().querySelector('button[aria-label="Actions for blueprint “Veille”"]'));
-  await click(byText('[role="menuitem"]', "Save a version…", document as unknown as ParentNode));
-  await flush();
-  expect(useArchitectLibraryStore.getState().blueprintId).toBe("bp2");
-  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "saveVersion", blueprintId: "bp2" });
+  expect(menuItems()).toEqual(["Rename…"]);
 });
 
 it("filters by project and blueprint names, opens the matching projects and says when nothing matches", async () => {
   await mount();
-  await click(nav().querySelector('button[aria-label="Search a project or a blueprint…"]'));
+  await click(nav().querySelector('button[aria-label="Search projects and systems…"]'));
   const input = nav().querySelector("input")!;
   await fillField(input, "veille");
   expect(nav().querySelector('section[aria-label="Mes systèmes"]')).not.toBeNull();
   expect(nav().querySelector('section[aria-label="Essais"]')).toBeNull();
   expect(rows()).toEqual(["Veille"]);
   await fillField(input, "zzz");
-  expect(nav().textContent).toContain("No blueprint matches this search.");
+  expect(nav().textContent).toContain("No system matches this search.");
   await fillField(input, "");
   expect(nav().querySelector('section[aria-label="Essais"]')).not.toBeNull();
 });

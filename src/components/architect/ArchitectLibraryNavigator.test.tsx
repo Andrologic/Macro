@@ -11,6 +11,9 @@ import ArchitectLibraryNavigator from "./ArchitectLibraryNavigator";
 import ArchitectStrategyPanel from "./ArchitectStrategyPanel";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectViewStore } from "../../stores/useArchitectViewStore";
+import { useCitationsStore } from "../../stores/useCitationsStore";
+import { runSystemVersionAction } from "../../stores/agsdl/versionActions";
+import { SystemConversationCards } from "../chat/SystemConversationCards";
 
 function libraryPort() {
   const projects = new Map<string, ArchitectProject>();
@@ -51,7 +54,7 @@ function libraryPort() {
     return version;
   };
 
-  const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+  const invoke = async (command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     const projectId = String(args.projectId);
     const blueprintId = String(args.blueprintId);
     const name = String(args.name);
@@ -71,6 +74,13 @@ function libraryPort() {
         const text = projectFileContents.get(path);
         if (text === undefined) throw new Error("Missing file");
         return { revision, content: { kind: "text", file: { path, size: text.length, executable: false }, text } };
+      }
+      case "architect_rename_blueprint": {
+        const draft = readDraft(blueprintId);
+        if (draft.archived || draft.name !== args.expectedName) throw new Error("Stale name");
+        const renamed = { ...draft, name: String(args.name) };
+        drafts.set(blueprintId, renamed);
+        return renamed;
       }
       case "architect_save_draft": {
         writes.push({ blueprintId, expectedRevision });
@@ -116,6 +126,7 @@ afterEach(() => {
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
   useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useCitationsStore.setState({ citations: [] });
 });
 
 async function mount(port: ReturnType<typeof libraryPort>) {
@@ -153,8 +164,17 @@ const pick = async (selector: string, value: string) => {
 const submit = () => click('[role="dialog"] button[type="submit"], [role="dialog"] footer button.is-primary');
 const panel = () => host.querySelector("aside")!;
 const openProject = (name: string) => click(`nav section[aria-label="${name}"] button[title="${name}"]`);
-const openSave = () => buttonByText("aside header button", "Save version");
-const editDocument = () => click('aside button[aria-label="Document and definitions"]');
+const openSave = () => act(async () => {
+  const draft = useArchitectLibraryStore.getState().draft!;
+  useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id });
+});
+const openRename = async (name = "Original") => {
+  await click(`nav button[aria-label="Actions for “${name}”"]`);
+  await buttonByText('[role="menu"] button', "Rename…");
+};
+const editTitle = (blueprintId: string, title: string) => useAgsdlStore.getState().edit(
+  { blueprintId }, [{ op: "set", path: "/title", valueJson: JSON.stringify(title) }],
+);
 const newNamed = async (action: string, name: string) => {
   await click('nav button[aria-label="New…"]');
   await buttonByText('[role="menu"] button', action);
@@ -169,7 +189,7 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   await newNamed("New project", "Logical project");
   const source = [...port.projects.values()].find(project => project.name === "Logical project")!;
   expect(useArchitectLibraryStore.getState().projectId).toBe(source.id);
-  await newNamed("New blueprint", "Original");
+  await newNamed("New system", "Original");
   const blueprint = [...port.drafts.values()][0];
   expect(blueprint.projectId).toBe(source.id);
   expect(JSON.parse(blueprint.document.source).contract).toBe("agsdl-0.4.0");
@@ -183,26 +203,36 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   const v1 = port.versions.get(blueprint.id)![0];
   expect(v1).toMatchObject({ number: 1, revision: 1, note: "Initial baseline", document: blueprint.document });
 
-  await editDocument();
-  await fill('[role="dialog"] input', "Edited draft document");
+  await openRename();
+  await fill('[role="dialog"] input', "Discard this name");
+  await buttonByText('[role="dialog"] button', "Cancel");
+  expect(port.drafts.get(blueprint.id)?.name).toBe("Original");
+  await openRename();
+  await fill('[role="dialog"] input', "Renamed system");
   await submit();
-  expect(port.writes).toEqual([{ blueprintId: blueprint.id, expectedRevision: 1 }]);
-  expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Edited draft document");
-  expect(panel().textContent).toContain("Edited draft document");
-  await click('[role="dialog"] button[aria-label="Close"]');
+  expect(port.drafts.get(blueprint.id)).toMatchObject({
+    name: "Renamed system", revision: 1, document: blueprint.document,
+  });
+  expect(port.writes).toEqual([]);
+  expect(document.querySelector('nav button[title="Renamed system"]')).not.toBeNull();
+  expect(panel().textContent).toContain("Renamed system");
+  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+  await act(async () => {
+    await editTitle(blueprint.id, "Edited draft document");
+    await useAgsdlStore.getState().save({ blueprintId: blueprint.id });
+  });
   await openSave();
   await submit();
   expect(port.versions.get(blueprint.id)?.[0]).toMatchObject({ number: 2, revision: 2, note: null });
 
   await buttonByText('nav [aria-label="Versions"] button', "v1Initial baseline");
   expect(panel().textContent).toContain("Version 1 · read-only");
-  expect(panel().textContent).toContain("Initial baseline");
+  expect(document.querySelector('nav [aria-label="Versions"]')?.textContent).toContain("Initial baseline");
   expect(panel().textContent).not.toContain("Edited draft document");
   expect(panel().textContent).not.toContain("Save version");
-  await editDocument();
-  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.disabled).toBe(true);
-  expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe("Original");
-  await click('[role="dialog"] button[aria-label="Close"]');
+  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
 
   await buttonByText("aside header button", "Adapt");
   await pick('[role="dialog"] select', destination.id);
@@ -213,6 +243,56 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(useArchitectLibraryStore.getState().draft?.id).toBe(copy.id);
   expect(panel().textContent).toContain("Adapted from version 1");
   expect(port.versions.get(blueprint.id)![1]).toEqual(v1);
+});
+
+
+it("saves an exact draft and downloads its frozen archive from a restored conversation card", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Project");
+  const draft = port.createDraft(project.id, "Catalogue", createExampleDocument("feature"), { conversationId: "design-chat" });
+  const invoke = port.invoke;
+  const savedCards: Record<string, unknown>[] = [];
+  const exports: unknown[] = [];
+  port.invoke = async (command, args = {}) => {
+    if (command === "db_upsert_conversation_citation") {
+      const row = { ...(args.input as Record<string, unknown>), created_at: "now", updated_at: "now" };
+      savedCards.push(row);
+      return row;
+    }
+    if (command === "db_list_conversation_citations") return savedCards;
+    if (command === "plugin:dialog|save") return "/test/catalogue.agsdl";
+    if (command === "architect_export_archive") {
+      exports.push(args);
+      return String(args.destination);
+    }
+    return invoke(command, args);
+  };
+
+  await mount(port);
+  await openProject(project.name);
+  await click('nav button[title="Catalogue"]');
+  const version = useAgsdlStore.getState().sessions[agsdlSessionKey({ blueprintId: draft.id })].version;
+  const scope = { blueprintId: draft.id, conversationId: "design-chat", assistantMessageId: "reply", isCurrent: () => true };
+  await expect(runSystemVersionAction({ ...scope, toolName: "agsdl_save_version", toolCallId: "stale",
+    args: { expected_revision: "wrong" } })).rejects.toThrow("The draft changed");
+  expect(port.versions.get(draft.id)).toBeUndefined();
+  await act(async () => {
+    await runSystemVersionAction({ ...scope, toolName: "agsdl_save_version", toolCallId: "save",
+      args: { expected_revision: version, note: "Verified" } });
+    await runSystemVersionAction({ ...scope, toolName: "agsdl_download", toolCallId: "offer", args: { version: 1 } });
+  });
+  expect(useArchitectLibraryStore.getState().versions).toMatchObject({ status: "ready", value: [{ number: 1, note: "Verified" }] });
+  expect(exports).toEqual([]);
+
+  await act(async () => {
+    useCitationsStore.setState({ citations: [] });
+    await useCitationsStore.getState().hydrateConversationCitations("design-chat", { throwOnError: true });
+    root.render(<SystemConversationCards conversationId="design-chat" messageId="reply" />);
+  });
+  expect(host.textContent).toContain("Catalogue-v1.agsdl");
+  expect(host.textContent).toContain("Verified");
+  await buttonByText("button", "Download");
+  expect(exports).toEqual([{ key: { blueprintId: draft.id, number: 1 }, destination: "/test/catalogue.agsdl" }]);
 });
 
 it("opens historical archives and their versions as read-only diagrams", async () => {
@@ -275,26 +355,26 @@ it("retains local edits and refuses a new version when the stored draft revision
   expect(JSON.parse(session.source).title).toBe("Local edits");
 });
 
-it("retries a transient title write failure in the same dialog", async () => {
+it("retries a transient system rename in the same dialog", async () => {
   const port = libraryPort();
   const project = port.createProject("Project");
   const blueprint = port.createDraft(project.id, "Original", createExampleDocument("feature"));
   const invoke = port.invoke;
   let attempts = 0;
   port.invoke = async (command, args) => {
-    if (command === "architect_save_draft" && ++attempts === 1) throw new Error("Temporary failure");
+    if (command === "architect_rename_blueprint" && ++attempts === 1) throw new Error("Temporary failure");
     return invoke(command, args);
   };
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await editDocument();
+  await openRename();
   await fill('[role="dialog"] input', "Renamed");
   await submit();
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("Try again");
   await submit();
   expect(attempts).toBe(2);
-  expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Renamed");
+  expect(port.drafts.get(blueprint.id)).toMatchObject({ name: "Renamed", document: blueprint.document });
   expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
 });
 
@@ -349,16 +429,16 @@ it("requires a fresh decision after each CAS conflict and preserves edits made d
   port.delayedReads.set(blueprint.id, release.promise);
   const saved = external(2, "Saved elsewhere");
   port.drafts.set(blueprint.id, saved);
-  await editDocument();
-  await fill('[role="dialog"] input', "Local title");
-  await submit();
+  await act(async () => {
+    await editTitle(blueprint.id, "Local title");
+    void useAgsdlStore.getState().save(target).catch(() => undefined);
+  });
   expect(local().saving).toBe(true);
   act(() => rename("Intervening edit"));
   await act(async () => release.resolve(saved));
   port.delayedReads.delete(blueprint.id);
-  expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("revision 1");
-  expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("revision read: 2");
-  await click('[role="dialog"] button[aria-label="Close"]');
+  expect(panel().querySelector('[role="alert"]')?.textContent).toContain("revision 1");
+  expect(panel().querySelector('[role="alert"]')?.textContent).toContain("revision read: 2");
   await click('nav button[title="Other"]');
   await click('nav button[title="Original"]');
   expect(JSON.parse(local().source).title).toBe("Intervening edit");
@@ -391,18 +471,19 @@ it("retries a failed conflict read and can adopt the saved draft without writing
   await click('nav button[title="Original"]');
   port.drafts.set(blueprint.id, { ...blueprint, revision: 2 });
   failRead = true;
-  await editDocument();
-  await fill('[role="dialog"] input', "Local title");
-  await submit();
+  await act(async () => {
+    await editTitle(blueprint.id, "Local title");
+    await useAgsdlStore.getState().save(target).catch(() => undefined);
+  });
   const local = () => useAgsdlStore.getState().sessions[agsdlSessionKey(target)];
   expect(JSON.parse(local().source).title).toBe("Local title");
   expect(local().draftConflict?.saved).toBeNull();
   failRead = false;
-  await buttonByText('[role="dialog"] button', "Read saved draft");
-  await buttonByText('[role="dialog"] button', "Use saved draft and discard local edits");
+  await buttonByText('aside [role="alert"] button', "Read saved draft");
+  await buttonByText('aside [role="alert"] button', "Use saved draft and discard local edits");
   expect(local()).toMatchObject({ persistedRevision: 2, dirty: false, source: blueprint.document.source });
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1]);
-  expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
+  expect(panel().querySelector('[role="alert"]')).toBeNull();
 });
 
 it("reloads a clean draft on return from a version and keeps a dirty draft", async () => {
@@ -542,39 +623,28 @@ it("shows conversion diagnostics and keeps local edits when version saving is re
   expect(port.versions.get(draft.id)).toBeUndefined();
 });
 
-it("accepts another title in the same dialog after explicit conflict overwrite", async () => {
+it("renames the selected system while keeping its open version", async () => {
   const port = libraryPort();
   const project = port.createProject("Project");
   const blueprint = port.createDraft(project.id, "Original", createExampleDocument("feature"));
-  const target = { blueprintId: blueprint.id };
-  const local = () => useAgsdlStore.getState().sessions[agsdlSessionKey(target)];
-  const release = Promise.withResolvers<BlueprintDraft>();
-  const saved = { ...blueprint, revision: 2 };
+  port.createDraft(project.id, "Other", createExampleDocument("feature"));
+  const version = structuredClone(port.freeze(blueprint, "Review notes"));
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  port.drafts.set(blueprint.id, saved);
-  port.delayedReads.set(blueprint.id, release.promise);
-  await editDocument();
-  await fill('[role="dialog"] input', "Title from the dialog");
+  await buttonByText('nav [aria-label="Versions"] button', "v1Review notes");
+  await openRename("Other");
+  await fill('[role="dialog"] input', "Sibling system");
   await submit();
-  expect(local().saving).toBe(true);
-  act(() => useAgsdlStore.getState().edit(target, [{ op: "set", path: "/title", valueJson: '"Intervening title"' }]));
-  await act(async () => release.resolve(saved));
-  await buttonByText('[role="dialog"] button', "Apply local edits and replace saved draft");
-  expect(local()).toMatchObject({ persistedRevision: 3, dirty: false });
-  expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Intervening title");
-  await fill('[role="dialog"] input', "Final title");
+  expect(useArchitectLibraryStore.getState().draft?.id).toBe(blueprint.id);
+  await openRename();
+  await fill('[role="dialog"] input', "Reviewed system");
   await submit();
-  expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Final title");
-  await click('[role="dialog"] button[aria-label="Close"]');
-  await editDocument();
-  await fill('[role="dialog"] input', "Final title after reopening");
-  await submit();
-  expect({ title: JSON.parse(port.drafts.get(blueprint.id)!.document.source).title,
-    alert: document.querySelector('[role="dialog"] [role="alert"]')?.textContent,
-    expectedRevisions: port.writes.map(write => write.expectedRevision),
-  }).toEqual({ title: "Final title after reopening", alert: undefined, expectedRevisions: [1, 2, 3, 4] });
+  expect(useArchitectLibraryStore.getState().versionNumber).toBe(1);
+  expect(port.versions.get(blueprint.id)).toEqual([version]);
+  expect(port.writes).toEqual([]);
+  expect(panel().textContent).toContain("Reviewed system");
+  expect(document.querySelector('nav button[title="Sibling system"]')).not.toBeNull();
 });
 
 it("restores the exact blueprint and selected version into a fresh store", async () => {

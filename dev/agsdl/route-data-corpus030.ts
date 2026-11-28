@@ -67,7 +67,7 @@ export async function buildRouteDataCorpus030() {
   const planJson = await plan(authored);
   const base = { planJson, reference:{route:{source:['lead'],kind:'normal',key:null}},producer:{activationId:'terminal',step:['lead'],kind:'agent',inputJson:'{}',messageJson:null,itemJson:null,outputJson:'{"text":"","results":{"xs":[1,1]}}'},source:{kind:'agent',terminalId:'terminal',producerStep:['lead'],producerAgent:'lead',outputJson:'{"text":"","results":{"xs":[1,1]}}',provenance:{instructions:[]}},nativeReceiptId:'receipt'};
   const emptyCache = {format:'macro-agsdl-route-content/1',occurrences:[]};
-  const routeInputs:any[] = [base,{...base,deferPromptUris:true},{...base,shared:{identity,receipts:[receipt]}},{...base,cache:emptyCache},{...base,cache:{...cache,occurrences:[{...occurrence,targetOrdinal:0},{...occurrence,targetOrdinal:0,itemIndex:'1',contextId:'second',receipts:[{...receipt,payload:{kind:'text',text:'Second'}}]}]}}];
+  const routeInputs:any[] = [base,{...base,deferPromptUris:true},{...base,cache:{...cache,occurrences:[{...occurrence,targetOrdinal:0},{...occurrence,targetOrdinal:0,itemIndex:'1',contextId:'second'}]}},{...base,cache:emptyCache},{...base,cache:{...cache,occurrences:[{...occurrence,targetOrdinal:0},{...occurrence,targetOrdinal:0,itemIndex:'1',contextId:'second',receipts:[{...receipt,payload:{kind:'text',text:'Second'}}]}]}}];
   for (const xs of [[],[1],[1,1],[1,2,3],null,'wrong']) {const outputJson=JSON.stringify({text:'',results:{xs}});routeInputs.push({...base,producer:{...base.producer,outputJson},source:{...base.source,outputJson},deferPromptUris:true});}
   for (const field of ['nativeReceiptId','planJson']) for (const value of ['',null,'{}','{']) routeInputs.push({...base,[field]:value});
   for (const field of ['activationId','step','kind','outputJson']) routeInputs.push({...base,producer:{...base.producer,[field]:field==='step'?['missing']:'wrong'}});
@@ -77,7 +77,7 @@ export async function buildRouteDataCorpus030() {
   for (const mutate of mutations){const p=JSON.parse(planJson);mutate(p);routeInputs.push({...base,planJson:JSON.stringify(p)});}
   for (const extra of [1,Number.POSITIVE_INFINITY,'\ud800',{'2':true,'1':false,z:null}]) routeInputs.push({...base,deferPromptUris:true,producer:{...base.producer,extra},source:{...base.source,extra}});
   const broker=(input:unknown,generation='generation')=>({job:{ticket:'ticket',generation,inputDigest:'digest',inputJson:JSON.stringify(input)}});
-  for (const input of routeInputs){add('route-preparation','route',input);const {cache:captures,shared:_shared,...rest}=input;add('route-broker','broker',broker({...rest,contentReceipts:captures??emptyCache}));}
+  for (const input of routeInputs){add('route-preparation','route',input);const {cache:captures,...rest}=input;add('route-broker','broker',broker({...rest,contentReceipts:captures??emptyCache}));}
   for (const raw of ['null','false','[]','{}','{','1.1.']) add('broker-priority','broker',{job:{ticket:'ticket',generation:'generation',inputDigest:'digest',inputJson:raw}});
   add('broker-generation','broker',broker({},'retired'));
   for (const input of [{operation:'prepare',stepJson:'{}',source},{operation:'normalize',prepared:{kind:'command'},receipt:{complete:false}},{operation:'normalize',prepared:{kind:'mcp'},receipt:{text:'original',isError:false}},{operation:'other',...base,contentReceipts:emptyCache,content:{bad:true},contentForOccurrence:{bad:true}}]) add('broker-operation','broker',broker(input));

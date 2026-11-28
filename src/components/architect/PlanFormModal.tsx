@@ -8,6 +8,7 @@ interface PlanFormModalProps {
   initialValue?: string;
   isCanonicalPlan?: boolean;
   title?: string;
+  fieldLabel?: string;
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
@@ -23,6 +24,7 @@ export const PlanFormModal: React.FC<PlanFormModalProps> = ({
   initialValue = '',
   isCanonicalPlan = false,
   title,
+  fieldLabel,
   description,
   confirmLabel,
   cancelLabel,
@@ -110,9 +112,9 @@ export const PlanFormModal: React.FC<PlanFormModalProps> = ({
 
           <div>
             <label htmlFor={fieldId} className="block text-sm text-muted-foreground mb-2">
-              {isCanonicalPlan
+              {fieldLabel ?? (isCanonicalPlan
                 ? t('architect.planForm.labelLabel', 'Plan label')
-                : t('architect.planForm.nameLabel', 'Plan name')}{' '}
+                : t('architect.planForm.nameLabel', 'Plan name'))}{' '}
               {!effectiveRequireValue && isCanonicalPlan ? (
                 <span className="text-xs text-muted-foreground/80">
                   ({t('common.optional', 'optional')})

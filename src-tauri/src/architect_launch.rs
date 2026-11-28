@@ -827,12 +827,17 @@ fn requirements(
         if !qualified.is_used() {
             launch_mcp.notes.push(mcp::UnusedServer {
                 server: id.clone(),
-                unsupported_endpoint: qualified.diagnostic.is_some(),
+                unsupported_endpoint: matches!(&server.transport, McpTransport::Remote { .. })
+                    && qualified.diagnostic.is_some(),
             });
             continue;
         }
-        if qualified.blocking_diagnostic().is_some() {
-            blockers.push(Blocker::new("mcpEndpointUnsupported", id));
+        if let Some(diagnostic) = qualified.blocking_diagnostic() {
+            let code = match diagnostic.code.as_str() {
+                "MCP_STDIO_UNAVAILABLE" => "mcpIsolationUnavailable",
+                _ => "mcpEndpointUnsupported",
+            };
+            blockers.push(Blocker::new(code, id));
             continue;
         }
         let direct = !qualified.direct_call_steps.is_empty();

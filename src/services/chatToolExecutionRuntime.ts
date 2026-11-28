@@ -510,12 +510,13 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       return taskArtifactToolResult;
     }
 
-    if (modeAtSend === "Architect" && (normalizedToolName === "agsdl_get" || normalizedToolName === "agsdl_update")) {
+    if (modeAtSend === "Architect" && (normalizedToolName === "agsdl_get" || normalizedToolName === "agsdl_update" || normalizedToolName === "agsdl_save_version" || normalizedToolName === "agsdl_download")) {
       const result = await ports.handlers.architect({
         conversationId,
         toolName: normalizedToolName,
         args,
         isCurrent: isCurrentOperation,
+        ...(normalizedToolName === "agsdl_save_version" || normalizedToolName === "agsdl_download" ? { assistantMessageId, toolCallId } : {}),
       }).catch((error) => {
         if (!isCurrentOperation()) return undefined;
         if (!ports.policy.isPlanReplicaDivergence(error)) {

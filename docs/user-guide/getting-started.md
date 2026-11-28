@@ -27,7 +27,7 @@ dans un message à l'agent ni dans un fichier du projet.
 
 ## 2. Créer le système dans Architect
 
-Dans **Architect**, ouvrez la **Bibliothèque de blueprints**. Cliquez sur **Nouveau projet** et donnez-lui un nom, par exemple « Réunions ». Ce projet range vos systèmes dans Macro. Sélectionnez-le, cliquez sur **Nouveau blueprint** et nommez le brouillon « Actions de réunion ».
+Dans **Architect**, ouvrez **Systèmes**. Cliquez sur **Nouveau projet** et donnez-lui un nom, par exemple « Réunions ». Dans ce projet, choisissez **Nouveau système** et nommez-le « Actions de réunion ».
 
 Décrivez le résultat souhaité dans la conversation du nouveau système. Par exemple :
 
@@ -37,9 +37,11 @@ Le panneau droit affiche le graphe du système sélectionné. Cliquez sur l’ag
 
 ## 3. Enregistrer et retrouver la première version
 
-Cliquez sur **Enregistrer une version**. Vous pouvez ajouter une note, par exemple « Trois actions avec responsable », pour la reconnaître plus tard. Ouvrez **Version 1** dans la liste **Versions** et vérifiez les instructions de l’agent.
+Dans la conversation du système, demandez « Enregistre une version avec la note “Trois actions avec responsable”. » L’assistant fige le brouillon et affiche une carte **Version 1**. Ouvrez la version depuis la carte ou depuis le panneau de gauche et vérifiez les instructions de l’agent.
 
-Choisissez **Retour au brouillon** pour poursuivre la conception. Les modifications suivantes touchent le brouillon. Après avoir rouvert Macro, vous pouvez retrouver la première définition dans **Versions**. Pour essayer une autre conception dans un blueprint distinct, ouvrez la version souhaitée puis choisissez **Adapter cette version**.
+Choisissez **Retour au brouillon** pour poursuivre la conception. Les modifications suivantes touchent le brouillon. Après avoir rouvert Macro, vous pouvez retrouver la première définition sous le système, à gauche. Pour essayer une autre conception dans un système distinct, ouvrez la version souhaitée puis choisissez **Adapter**.
+
+Pour partager une version, demandez « Prépare le téléchargement de la version 1 en archive AgSDL. » Cliquez sur **Télécharger** dans la conversation et choisissez la destination.
 
 Si deux fenêtres modifient le même brouillon, Architect affiche le numéro de la révision que vous avez ouverte et celui de la dernière révision enregistrée. Reprendre le brouillon enregistré abandonne les modifications de votre fenêtre. Réappliquer vos modifications remplace le brouillon enregistré en entier, annexes comprises.
 

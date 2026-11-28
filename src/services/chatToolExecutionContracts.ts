@@ -75,7 +75,9 @@ export interface ChatToolExecutionPorts {
     taskArtifact: TaskTool;
     architect(params: {
       conversationId: string;
-      toolName: "agsdl_get" | "agsdl_update";
+      toolName: "agsdl_get" | "agsdl_update" | "agsdl_save_version" | "agsdl_download";
+      assistantMessageId?: string;
+      toolCallId?: string;
       args: Record<string, unknown>;
       isCurrent: () => boolean;
     }): Promise<ToolCallResolution | string | void>;

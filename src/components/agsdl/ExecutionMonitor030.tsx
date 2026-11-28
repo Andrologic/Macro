@@ -9,6 +9,7 @@ import { RunHistory030, RunCaptureComparison030 } from './RunHistory030';
 import { RunInspector030, ExactContent, knownPhase, type RunGraphBridge030 } from './RunInspector030';
 import { RuntimeProjectionView030, type RuntimeSelection030 } from './RuntimeProjectionView030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
+import { DisclosureSummary } from './DisclosureSummary';
 
 export interface ExecutionMonitorProps030 {
   readonly canvas?: ReactNode;
@@ -28,6 +29,8 @@ export interface ExecutionMonitorProps030 {
   readonly refreshIntervalMs?: number;
   readonly renderHumans?: (inspection: RunInspection030, pendingOnly: boolean, readOnly: boolean, openOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void, instanceActivationIds?: ReadonlySet<string>) => ReactNode;
   readonly openRun?: () => void;
+  readonly systemLabel?: string;
+  readonly runLabel?: string;
   readonly operate?: { readonly local: boolean; readonly conversationId?: string };
 }
 function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot']>['runs'][string]) { return retainedRunValue030(read); }
@@ -36,7 +39,7 @@ function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot
 export function ExecutionMonitor030(props: ExecutionMonitorProps030) {
   return <ScopedMonitor030 key={props.access.scopeKey} {...props} />;
 }
-function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate }: ExecutionMonitorProps030) {
+function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
   const { t } = useAgsdlTranslation();
   const tr = (key: string) => t(`agsdl.run030.${key}`);
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access]);
@@ -124,13 +127,17 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
   const inspectorProps = inspection ? { inspection, stale, refreshing: readState?.kind === 'loading', selectedStepId: selection.step, selectedOccurrenceKey: selection.occurrence,
     selectStep: (step: string | undefined) => { choose({ step, occurrence: undefined }); }, selectOccurrence: (occurrence: string) => choose({ occurrence }) } : undefined;
   const canvasMode = canvas !== undefined;
+  const awaitingHuman = state?.humans.kind === 'ready' && state.humans.value.some(request => request.state.kind === 'open');
+  const contextLabel = [systemLabel, selected === initialRunId ? runLabel : undefined].filter(Boolean).join(' · ');
+  const historyPanel = <RunHistory030 history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => { setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />;
   const runControls = operate && inspection && !design ? <RunOperatorControls030 key={identity} run={inspection} stale={stale}
     local={operate.local} conversationId={operate.conversationId} /> : undefined;
   if (initialInstanceId) return <section aria-label={tr('instance')} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground">
     <header className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
-        <h2 className="break-words font-medium">{initialInstance?.agent ?? tr('instance')}</h2>
-        {initialInstance && <p className="break-all text-muted-foreground">{initialInstance.selectorName ?? initialInstance.id}</p>}
+        {contextLabel && <p className="break-words text-muted-foreground">{contextLabel}</p>}
+        <h2 className="break-words text-sm font-semibold">{initialInstance?.agent ?? tr('instance')}</h2>
+        {initialInstance?.selectorName && <p className="break-words text-muted-foreground">{initialInstance.selectorName}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {operate && inspection && initialInstance && <RunOperatorControls030 key={identity} run={inspection} instance={initialInstance} stale={stale}
@@ -142,8 +149,8 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     {readFailed && <p role="alert">{tr('readFailed')}</p>}
     {stale && <p role="status">{tr('stale')}</p>}
     {inspection && state && initialInstance ? <>
-      <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
       {renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))}
+      <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
       <details open={instanceDetailsOpen} onToggle={event => {
         if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
       }}><summary>{tr('instanceActivity')}</summary>
@@ -162,20 +169,31 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
       {inspection && <div className="agsdl-human-overlay">{renderHumans?.(inspection, true, stale, openOccurrence)}</div>}
       <button className="agsdl-runs-toggle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(open => !open)}>{t('agsdl.canvas030.runs', { count: history.length })}</button>
     </>}
-    <div hidden={canvasMode && !drawerOpen} className={canvasMode ? 'agsdl-runs-drawer' : 'space-y-3 p-3'}>
+    <div hidden={canvasMode && !drawerOpen} className={canvasMode ? 'agsdl-runs-drawer' : 'mx-auto max-w-4xl space-y-4 p-4'}>
     {projectPicker}
-    {!canvasMode && runControls}
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">{tr('monitor')}</h2>
-      <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={refresh}>{tr('refresh')}</button></div>
+    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+      <div className="min-w-0">
+        <h2 className="break-words text-sm font-semibold">{contextLabel || tr('monitor')}</h2>
+        {state && !awaitingHuman && <p className="mt-0.5 text-muted-foreground">{interrupted ? t('agsdl.execution.interrupted030') : tr(`verdict.${state.verdict ?? 'pending'}`)}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="rounded-md border border-border px-2.5 py-1.5 hover:bg-accent" onClick={refresh}>{tr('refresh')}</button>
+        {!canvasMode && runControls}
+      </div>
+    </header>
     {readFailed && <p role="alert">{tr('readFailed')}</p>}
-    <RunHistory030 history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => { setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />
+    {inspection && renderHumans?.(inspection, false, stale, openOccurrence)}
+    {exactInitialRun ? <details className="agsdl-run-details rounded-md border border-border px-3 py-2">
+      <DisclosureSummary>{tr('history')}</DisclosureSummary>
+      <div className="pt-2">{historyPanel}</div>
+    </details> : historyPanel}
     {!selected && history.length > 0 && <p role="status">{tr('selectionPending')}</p>}
     {left && right && <RunCaptureComparison030 left={left} right={right} />}
     {selected && !inspection && <p role="status">{tr(readState?.kind === 'error' ? 'readFailed' : readState?.kind === 'unavailable' ? 'unavailable' : 'loading')}</p>}
     {inspection && state && <>
       {stale && <p role="status" className="rounded border border-border p-2">{tr('stale')}</p>}
-      <section className="space-y-1 rounded border border-border p-2" aria-label={tr('summary')}>
-        <h3 className="font-medium">{interrupted ? t('agsdl.execution.interrupted030') : tr(`verdict.${state.verdict ?? 'pending'}`)}</h3>
+      <details className="agsdl-run-details space-y-2 rounded-md border border-border px-3 py-2" aria-label={tr('summary')}>
+        <DisclosureSummary>{tr('summary')}</DisclosureSummary>
         <p>{interrupted ? t('agsdl.execution.interrupted030') : [tr(`summarySentence.${state.verdict ?? 'pending'}`),
           ...(/^[1-9][0-9]*$/.test(state.physicalPending) ? [tr(state.stopping ? 'summarySentence.stopping' : 'summarySentence.active')] : []),
           ...(state.stop.kind === 'available' && state.stop.value.kind === 'uncertain' ? [tr('summarySentence.uncertain')] : []),
@@ -188,16 +206,20 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
           <p key={agent}>{t('agsdl.launch.replacementModel', { agent })} · {model.name}{model.effort && ' · ' + model.effort}</p>)}
         <p title={tr('ownerHelp')}>{tr('owner')}: {tr(`ownerState.${state.ownerStatus}`)}</p>
         <details><summary>{tr('termsHelp')}</summary><p>{tr('physicalHelp')}</p><p>{tr('ownerHelp')}</p><p>{tr('occurrenceHelp')}</p></details>
-        {state.humans.kind === 'ready' ? state.humans.value.some(request => request.state.kind === 'open') && <p>{tr('waitingHuman')}</p> : <p>{tr('humanUnknown')}</p>}
-        {renderHumans?.(inspection, false, stale, openOccurrence)}
+        {state.humans.kind !== 'ready' && <p>{tr('humanUnknown')}</p>}
         {state.uncertainties.kind === 'available' ? state.uncertainties.value.map(item => <details key={item.id}><summary>{tr(`uncertainty.${item.state}`)}</summary><pre className="whitespace-pre-wrap break-all">{JSON.stringify(item, null, 2)}</pre></details>) : <p>{tr('uncertaintyUnavailable')}</p>}
         <details><summary>{tr('captureDetails')}</summary><pre className="whitespace-pre-wrap break-all">{JSON.stringify({ systemStartId: state.scope.systemStartId, snapshotId: state.scope.snapshotId, source: inspection.capture.source, versions: inspection.capture.versions, chronology: state.chronology, stop: state.stop }, null, 2)}</pre></details>
         <ExactContent label={tr('capturedSource')} value={inspection.capture.authoredSource} />
         {currentSource !== undefined && <ExactContent label={tr('currentDocument')} value={currentSource} />}
-      </section>
+      </details>
       <Messages030 key={identity} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
-      {inspectorProps && <RunInspector030 {...inspectorProps} renderGraph={canvasMode ? undefined : renderGraph} />}
-      <details><summary>{tr('runtimeDetails')}</summary>
+      {inspectorProps && (exactInitialRun && awaitingHuman
+        ? <details open={selection.occurrence ? true : undefined} className="agsdl-run-details rounded-md border border-border px-3 py-2">
+          <DisclosureSummary>{t('agsdl.graph')}</DisclosureSummary>
+          <RunInspector030 {...inspectorProps} renderGraph={canvasMode ? undefined : renderGraph} />
+        </details>
+        : <RunInspector030 {...inspectorProps} renderGraph={canvasMode ? undefined : renderGraph} />)}
+      <details className="agsdl-run-details rounded-md border border-border px-3 py-2"><DisclosureSummary>{tr('runtimeDetails')}</DisclosureSummary>
         {occurrences === null || state.occurrences.kind !== 'ready' || state.occurrences.revision !== state.revision ? <p>{tr('incomplete')}</p> : <RuntimeProjectionView030
           page={{ scope: state.scope, revision: state.revision, flowInvocationId: state.flowInvocationId, stopping: state.stopping, verdict: state.verdict,
             total: String(state.instances.length + occurrences.length + state.groups.length + state.paths.length), nextPage: null,

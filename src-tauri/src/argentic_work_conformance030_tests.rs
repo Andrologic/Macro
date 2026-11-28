@@ -83,7 +83,7 @@ fn eval(op: &str, input: &Value) -> Result<Value, work::Error> {
                     .collect()
             })
             .collect::<Vec<_>>();
-        return Ok(s(work::assemble_visible_text(&messages)));
+        return Ok(s(work::controller::assemble_visible_text(&messages)));
     }
     if op == "host" {
         return work::evaluate_host(input, &DECODER);
@@ -96,13 +96,18 @@ fn eval(op: &str, input: &Value) -> Result<Value, work::Error> {
         return work::requires_submission(&contract).map(Value::Bool);
     }
     if op == "journal" {
-        return work::evaluate_journal(
+        return work::journal::evaluate_journal(
             input.get("stateJson"),
             input.get("expectedRevision"),
             input.get("eventJson"),
             input.get("owner"),
             &contract,
             input.get("options"),
+            crate::argentic_core::resource::work_envelope_bytes(
+                &input.get("owner").stringify(),
+                &contract.stringify(),
+                &input.get("options").stringify(),
+            ),
             &DECODER,
         );
     }
@@ -112,12 +117,12 @@ fn eval(op: &str, input: &Value) -> Result<Value, work::Error> {
     assign_fields(&mut options, input.get("mutateOptions"));
     let mut steps = vec![];
     for step in input.get("steps").array().unwrap() {
+        // The upstream controller no longer exposes allows_effect.
+        if step.get("kind").eq_str("allows") {
+            continue;
+        }
         let result = if step.get("kind").eq_str("snapshot") {
             Ok(controller.snapshot())
-        } else if step.get("kind").eq_str("allows") {
-            Ok(Value::Bool(controller.allows_effect(
-                &step.get("effect").text().unwrap().utf8().unwrap(),
-            )))
         } else {
             let event = o([
                 ("owner", input.get("owner").clone()),

@@ -33,10 +33,10 @@ export function demoNavigationPreferences() {
     ['demo-meridian', 'demo-refund', 'commerce-support'], ['demo-meridian', 'demo-resident', 'commerce-support'],
   ];
   for (const [projectId, planId, folderId] of placements) organization = moveBlueprintToFolder(organization, `project:${projectId}`, toPlanLocatorKey({ branchName: 'main', planId }), folderId);
-  organization.collapsedIds = ['atlas-checks', 'helio-incidents'];
+  organization.collapsedIds = ['mobile-audio', 'atlas-checks', 'helio-incidents'];
   return {
     architectBlueprintFolders: organization,
     architectPinnedPlanIds: ['macro-assistant', 'demo-voice'].map(planId => toPlanLocatorKey({ branchName: 'main', planId })),
-    architectNavigatorExpandedScopeIds: [`project:${DEMO_MACRO_LIBRARY_ID}`, 'project:demo-luma'],
+    architectNavigatorExpandedScopeIds: ['project:demo-luma'],
   };
 }

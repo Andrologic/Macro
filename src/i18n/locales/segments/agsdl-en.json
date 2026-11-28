@@ -1,5 +1,10 @@
 {
   "schedule": {
+    "systemVersion": "Version {{number}} of the system",
+    "options": "Options",
+    "firstAtFormat": "YYYY-MM-DD HH:MM",
+    "includesFirstDay": "The day of the first launch is included.",
+    "action": "Schedule",
     "create": "Schedule a launch",
     "configure": "Configure schedule",
     "save": "Save schedule",
@@ -74,6 +79,7 @@
     "message": "Start message",
     "now": "Now",
     "edit": "Edit",
+    "summarySettings": "Version and settings",
     "runName": "Run name",
     "openFolder": "Open working folder",
     "chooseFolder": "Choose a folder",
@@ -250,6 +256,9 @@
     }
   },
   "library": {
+    "renameConflict": "This system changed. Close this dialog and reopen Rename from the systems list.",
+    "renameSystem": "Rename system",
+    "saveName": "Save name",
     "reservedMcpSecret": "This project declares a reserved MCP secret name. Rename it in the secrets requirements.",
     "files": "Project files",
     "file": "File",
@@ -287,16 +296,16 @@
     "destinationParentMissing": "The folder “{{path}}” does not exist. Choose an existing folder for the export.",
     "destinationExists": "This destination already exists. Choose a new name.",
     "projectInvalid": "AgSDL could not open this project.",
-    "title": "Blueprint library",
+    "title": "Systems",
     "project": "Project",
     "chooseProject": "Choose a project",
     "newProject": "New project",
-    "newBlueprint": "New blueprint",
-    "blueprints": "Blueprints",
+    "newBlueprint": "New system",
+    "blueprints": "Systems",
     "archives": "Archives",
-    "noBlueprints": "No blueprints in this project.",
+    "noBlueprints": "No systems in this project.",
     "loading": "Loading library…",
-    "chooseBlueprint": "Choose a blueprint to open the AgSDL editor.",
+    "chooseBlueprint": "Choose a system to open the AgSDL editor.",
     "versions": "Versions",
     "noVersions": "No saved versions.",
     "version": "Version {{number}}",
@@ -644,7 +653,6 @@
     "fillAdaptationsHint": "These details guide the agent when adapting the system to this project.",
     "defineField": "Edit label and guidance",
     "pending_other": "{{count}} items to complete",
-    "undoChange": "Undo this change",
     "emptyValue": "Empty",
     "loadFailed": "Some starting points could not be loaded.",
     "preview": "Selected starting point",
@@ -922,26 +930,38 @@
     "notExecuted": "Not executed"
   },
   "demoLaunch": {
-    "title": "Launch a workflow",
-    "prepared": "Workflows to launch",
-    "blueprint": "Blueprint",
+    "resumePreparation": "Resume",
+    "newPreparation": "New setup",
+    "title": "Launch a system",
+    "projectSystemCount_one": "{{count}} local system",
+    "projectSystemCount_other": "{{count}} local systems",
+    "missingFields_one": "{{count}} field to complete",
+    "missingFields_other": "{{count}} fields to complete",
+    "preparationReady": "Ready to launch",
+    "reviewConfirm": "Accept the report",
+    "prepared": "Resume a preparation",
+    "blueprint": "Project systems",
     "change": "Change",
+    "changeProject": "Change project",
+    "changeSystem": "Change system",
     "chooseModel": "Choose a model",
     "launch": "Launch",
     "chooseProject": "Choose a project",
     "searchProject": "Search projects…",
     "noProjects": "No projects found.",
     "noBlueprints": "No blueprints attached to this project.",
-    "commonBlueprints": "Shared in Macro"
+    "commonBlueprints": "Macro library"
   },
   "graphInteraction": {
+    "openVersion": "Open version",
     "from": "From",
     "to": "Next",
     "expand": "Expand group",
     "openTask": "Open task",
     "canvasMenu": "Graph actions",
     "unfold": "Expand the composition",
-    "fold": "Collapse the composition"
+    "fold": "Collapse the composition",
+    "backToOverview": "Back to overview"
   },
   "link": {
     "true": "If yes",
@@ -1045,6 +1065,11 @@
     }
   },
   "authoring030": {
+    "openStep": "Open step",
+    "jsonSource": "JSON source",
+    "stepPosition": "Step {{index}} of {{count}}",
+    "nextStep": "Next step",
+    "agentInstructions": "Agent instructions",
     "advanced": "Advanced properties",
     "exactJson": "Exact JSON source",
     "draftHint": "Changes are saved as a draft. Static checks do not authorize execution.",
@@ -1053,8 +1078,6 @@
     "checked": "Static checks complete · execution not assessed",
     "unchecked": "Draft · static checks pending",
     "document": "System document",
-    "undo": "Undo",
-    "redo": "Redo",
     "default": "Not specified",
     "groups": {
       "general": "Work",
@@ -1156,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "Instructions",
+    "relayStep": "Handoff",
     "keyboardHint": "Press Right Arrow for the preview and advanced details, or Shift+F10 for actions.",
     "advanced": "Advanced details",
     "declaredOnly": "Declared configuration. Availability and activity require run observations.",
@@ -1666,7 +1691,6 @@
     "fallback": "Moved to queue"
   },
   "canvas030": {
-    "document": "Document and definitions",
     "runs": "Runs · {{count}}",
     "captured": "Captured graph",
     "capturedDifferent": "Captured graph differs from design",
@@ -1790,8 +1814,9 @@
       }
     },
     "menu": {
+      "rename": "Rename…",
       "newProject": "New project",
-      "newBlueprint": "New blueprint",
+      "newBlueprint": "New system",
       "importFile": "Import a .agsdl file…",
       "importFolder": "Import a project folder…",
       "saveVersion": "Save a version…",
@@ -1881,19 +1906,19 @@
       }
     },
     "tree": {
-      "title": "Library",
-      "search": "Search a project or a blueprint…",
+      "title": "Systems",
+      "search": "Search projects and systems…",
       "import": "Import…",
       "new": "New…",
       "empty": "No project yet.",
-      "noResults": "No blueprint matches this search.",
+      "noResults": "No system matches this search.",
       "archived": "Archived ({{count}})",
       "modified": "modified",
       "versionShort": "v{{number}}",
       "olderVersions": "Older versions ({{count}})",
       "hasRepair": "A version needs repair",
       "projectActions": "Actions for project “{{name}}”",
-      "blueprintActions": "Actions for blueprint “{{name}}”",
+      "blueprintActions": "Actions for “{{name}}”",
       "versionActions": "Actions for version {{number}}"
     },
     "operate": {

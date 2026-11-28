@@ -1,11 +1,16 @@
 {
   "schedule": {
+    "systemVersion": "Version {{number}} du système",
+    "options": "Options avancées",
+    "firstAtFormat": "JJ/MM/AAAA HH:MM",
+    "includesFirstDay": "Le jour du premier lancement est inclus.",
+    "action": "Programmer",
     "create": "Programmer un lancement",
     "configure": "Configurer la programmation",
     "save": "Enregistrer la programmation",
     "saving": "Enregistrement…",
     "timing": "Programmation",
-    "firstAt": "Premier lancement",
+    "firstAt": "Date et heure locales du premier lancement",
     "repeat": "Répétition",
     "once": "Une fois",
     "hourly": "Toutes les N heures",
@@ -16,7 +21,7 @@
     "weekdays": "Jours de la semaine",
     "monthlyHint": "Les mois qui ne comportent pas le jour choisi sont sautés.",
     "catchUp": "Rattraper une fois les échéances manquées",
-    "allowOverlap": "Autoriser le chevauchement",
+    "allowOverlap": "Autoriser plusieurs exécutions simultanées",
     "alwaysLatest": "Toujours utiliser la dernière version",
     "sharedFolder": "Les exécutions simultanées peuvent utiliser le même dossier choisi.",
     "invalidTiming": "Choisissez une date future et un intervalle valide.",
@@ -74,6 +79,7 @@
     "message": "Message de départ",
     "now": "Maintenant",
     "edit": "Modifier",
+    "summarySettings": "Modifier la version et les paramètres",
     "runName": "Nom de l’exécution",
     "openFolder": "Ouvrir le dossier de travail",
     "chooseFolder": "Choisir un dossier",
@@ -250,6 +256,9 @@
     }
   },
   "library": {
+    "renameConflict": "Ce système a changé. Fermez cette fenêtre et relancez le renommage depuis la liste.",
+    "renameSystem": "Renommer le système",
+    "saveName": "Enregistrer le nom",
     "reservedMcpSecret": "Ce projet déclare un nom de secret MCP réservé. Renommez-le dans le fichier des secrets requis.",
     "files": "Fichiers du projet",
     "file": "Fichier",
@@ -287,16 +296,16 @@
     "destinationParentMissing": "Le dossier « {{path}} » n’existe pas. Choisissez un dossier existant pour l’export.",
     "destinationExists": "Cette destination existe déjà. Choisissez un autre nom.",
     "projectInvalid": "AgSDL n’a pas pu ouvrir ce projet.",
-    "title": "Bibliothèque de blueprints",
+    "title": "Systèmes",
     "project": "Projet",
     "chooseProject": "Choisir un projet",
     "newProject": "Nouveau projet",
-    "newBlueprint": "Nouveau blueprint",
-    "blueprints": "Blueprints",
+    "newBlueprint": "Nouveau système",
+    "blueprints": "Systèmes",
     "archives": "Archives",
-    "noBlueprints": "Ce projet ne contient aucun blueprint.",
+    "noBlueprints": "Ce projet ne contient aucun système.",
     "loading": "Chargement de la bibliothèque…",
-    "chooseBlueprint": "Choisissez un blueprint pour ouvrir l’éditeur AgSDL.",
+    "chooseBlueprint": "Choisissez un système pour ouvrir l’éditeur AgSDL.",
     "versions": "Versions",
     "noVersions": "Aucune version enregistrée.",
     "version": "Version {{number}}",
@@ -644,7 +653,6 @@
     "fillAdaptationsHint": "Ces informations guideront l’agent lorsqu’il adaptera le système à ce projet.",
     "defineField": "Modifier le libellé et l’aide",
     "pending_other": "{{count}} éléments à compléter",
-    "undoChange": "Annuler cette modification",
     "emptyValue": "Vide",
     "loadFailed": "Certaines sources n’ont pas pu être chargées.",
     "preview": "Point de départ sélectionné",
@@ -922,26 +930,38 @@
     "notExecuted": "Non exécuté"
   },
   "demoLaunch": {
-    "title": "Lancer un workflow",
-    "prepared": "Workflows à lancer",
-    "blueprint": "Blueprint",
+    "resumePreparation": "Reprendre",
+    "newPreparation": "Nouvelle préparation",
+    "title": "Lancer un système",
+    "projectSystemCount_one": "{{count}} système du projet",
+    "projectSystemCount_other": "{{count}} systèmes du projet",
+    "missingFields_one": "{{count}} champ à compléter",
+    "missingFields_other": "{{count}} champs à compléter",
+    "preparationReady": "Prêt à lancer",
+    "reviewConfirm": "Valider le bilan",
+    "prepared": "Reprendre une préparation",
+    "blueprint": "Systèmes du projet",
     "change": "Changer",
+    "changeProject": "Changer de projet",
+    "changeSystem": "Changer de système",
     "chooseModel": "Choisir un modèle",
     "launch": "Lancer",
     "chooseProject": "Choisir un projet",
     "searchProject": "Rechercher un projet…",
     "noProjects": "Aucun projet trouvé.",
-    "noBlueprints": "Aucun blueprint rattaché à ce projet.",
-    "commonBlueprints": "Communs à Macro"
+    "noBlueprints": "Aucun système rattaché à ce projet.",
+    "commonBlueprints": "Bibliothèque Macro"
   },
   "graphInteraction": {
+    "openVersion": "Ouvrir la version",
     "from": "Depuis",
     "to": "Suite",
     "expand": "Déplier le groupe",
     "openTask": "Ouvrir la tâche",
     "canvasMenu": "Actions du graphe",
     "unfold": "Déplier la composition",
-    "fold": "Replier la composition"
+    "fold": "Replier la composition",
+    "backToOverview": "Retour à la vue d’ensemble"
   },
   "link": {
     "true": "Si oui",
@@ -1045,6 +1065,11 @@
     }
   },
   "authoring030": {
+    "openStep": "Ouvrir l’étape",
+    "jsonSource": "Source JSON",
+    "stepPosition": "Étape {{index}} sur {{count}}",
+    "nextStep": "Étape suivante",
+    "agentInstructions": "Consigne de l’agent",
     "advanced": "Propriétés avancées",
     "exactJson": "Source JSON exacte",
     "draftHint": "Les modifications sont enregistrées comme brouillon. Les contrôles statiques n’autorisent pas l’exécution.",
@@ -1053,8 +1078,6 @@
     "checked": "Contrôles statiques terminés · exécution non évaluée",
     "unchecked": "Brouillon · contrôles statiques en attente",
     "document": "Document du système",
-    "undo": "Annuler",
-    "redo": "Rétablir",
     "default": "Non précisé",
     "groups": {
       "general": "Travail",
@@ -1156,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "Consigne",
+    "relayStep": "Transmission",
     "keyboardHint": "Flèche droite ouvre l’aperçu et les détails avancés. Maj+F10 ouvre les actions.",
     "advanced": "Détails avancés",
     "declaredOnly": "Configuration déclarée. La disponibilité et l’activité nécessitent des observations d’exécution.",
@@ -1666,7 +1691,6 @@
     "fallback": "Replié en file"
   },
   "canvas030": {
-    "document": "Document et définitions",
     "runs": "Exécutions · {{count}}",
     "captured": "Graphe capturé",
     "capturedDifferent": "Graphe capturé différent de la conception",
@@ -1790,8 +1814,9 @@
       }
     },
     "menu": {
+      "rename": "Renommer…",
       "newProject": "Nouveau projet",
-      "newBlueprint": "Nouveau blueprint",
+      "newBlueprint": "Nouveau système",
       "importFile": "Importer un fichier .agsdl…",
       "importFolder": "Importer un dossier de projet…",
       "saveVersion": "Enregistrer une version…",
@@ -1881,19 +1906,19 @@
       }
     },
     "tree": {
-      "title": "Bibliothèque",
-      "search": "Rechercher un projet ou un blueprint…",
+      "title": "Systèmes",
+      "search": "Rechercher un projet ou un système…",
       "import": "Importer…",
       "new": "Nouveau…",
       "empty": "Aucun projet pour l’instant.",
-      "noResults": "Aucun blueprint ne correspond à cette recherche.",
+      "noResults": "Aucun système ne correspond à cette recherche.",
       "archived": "Archivés ({{count}})",
       "modified": "modifié",
       "versionShort": "v{{number}}",
       "olderVersions": "Versions plus anciennes ({{count}})",
       "hasRepair": "Une version est à réparer",
       "projectActions": "Actions du projet « {{name}} »",
-      "blueprintActions": "Actions du blueprint « {{name}} »",
+      "blueprintActions": "Actions du système « {{name}} »",
       "versionActions": "Actions de la version {{number}}"
     },
     "operate": {

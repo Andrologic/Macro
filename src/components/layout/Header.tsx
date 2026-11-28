@@ -16,6 +16,7 @@ import { getPlatformChromeState } from '../../utils/desktopPlatform';
 import { getEffectiveUiZoomScale } from '../../utils/uiZoom';
 import { Logo } from '../ui/Logo';
 import { Icon, type IconName } from '../ui/Icon';
+import { ArchitectMigrationStatus, HeaderStatus } from './HeaderStatus';
 import { WindowControls } from './WindowControls';
 import { useWorkspaceShell } from '../../composition/useWorkspaceShell';
 import {
@@ -282,6 +283,7 @@ export function Header({
                 Macro
               </span>
             </div>
+            <ArchitectMigrationStatus />
           </div>
 
           <div className="macro-topbar-center justify-self-center" data-tauri-drag-region="false">
@@ -371,6 +373,7 @@ export function Header({
 
             <div className="hidden sm:block w-px h-5 bg-border mx-1" />
 
+            <HeaderStatus />
             {renderHeaderIconButton(
               () => window.dispatchEvent(new Event('macro:start-onboarding')),
               'book-open',

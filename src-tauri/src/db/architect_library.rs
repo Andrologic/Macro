@@ -225,6 +225,30 @@ pub(crate) async fn list_blueprints(
     rows.iter().map(summary).collect()
 }
 
+pub(crate) async fn rename_blueprint(
+    pool: &SqlitePool,
+    blueprint_id: String,
+    expected_name: String,
+    name: String,
+) -> DbResult<Summary> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(invalid("empty_name"));
+    }
+    let row = sqlx::query(
+        "UPDATE architect_blueprints SET name=?
+         WHERE id=? AND name=? AND archived=0
+         RETURNING id,project_id,name,revision,conversation_id,archived,origin_blueprint_id,origin_number",
+    )
+    .bind(name)
+    .bind(blueprint_id)
+    .bind(expected_name)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| invalid("stale_name"))?;
+    summary(&row)
+}
+
 async fn insert_blueprint(
     db: &mut SqliteConnection,
     project_id: &str,

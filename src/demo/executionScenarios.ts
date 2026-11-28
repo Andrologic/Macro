@@ -34,7 +34,7 @@ export const demoExecutionScenes: Scene[] = [
   { id: 'release', planId: 'demo-release', tasks: [
     step('demo-release-checklist', 'checklist', 'Completed', 'Les prérequis de publication sont réunis.', 'Version 1.8.0 : notes préparées, tests de démarrage réussis et signatures présentes.'),
     step('demo-release-review', 'review', 'Completed', 'La revue des changements ne laisse aucun point bloquant.', 'Les changements audio et accessibilité sont couverts. Deux remarques mineures ont été corrigées.', ['demo-release-checklist']),
-    step('demo-installers', 'installers', 'InReview', 'Relire le bilan des paquets iOS et Android.', 'Les deux paquets démarrent. Le bilan de vérification attend votre relecture avant la publication.', ['demo-release-review'], { reviewAfter: true }),
+    step('demo-installers', 'installers', 'InReview', 'Bilan iOS et Android à relire.', '**iOS** — signature valide et démarrage réussi.\n\n**Android** — signature valide et démarrage réussi.\n\nValider le bilan clôt cette vérification.', ['demo-release-review'], { reviewAfter: true }),
   ] },
   { id: 'client', planId: 'demo-assistant', tasks: [
     step('demo-client-brief', 'specify', 'AwaitingResponse', 'Préciser le délai et le public de la réponse.', 'La demande concerne-t-elle un client existant ou une première prise de contact ? Quel délai pouvons-nous annoncer ?', [], { interaction: 'question' }),
@@ -174,7 +174,7 @@ export function demoBlueprintSteps(plan: Plan): DemoWorkflowStep[] | undefined {
     if (!card) throw new Error(`Missing demo component: ${plan.id}${task.path}`);
     const declaration = task.path.startsWith('/agents/') ? object(source.agents)[task.path.slice('/agents/'.length)] : object(source.agents)[text(object(card.details).agent)];
     const prompt = Array.isArray(object(declaration).prompt) ? (object(declaration).prompt as Array<{ value?: string }>).map(part => part.value ?? '').join('\n') : task.description;
-    return { key: task.id, path: task.path, title: card.title, prompt, after: task.after, interaction: task.interaction, reviewAfter: task.reviewAfter, finishAfter: task.finishAfter };
+    return { key: task.id, path: task.path, title: card.title, prompt, reply: task.reply, after: task.after, interaction: task.interaction, reviewAfter: task.reviewAfter, finishAfter: task.finishAfter };
   });
 }
 

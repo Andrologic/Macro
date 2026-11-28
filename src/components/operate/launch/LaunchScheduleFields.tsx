@@ -1,5 +1,6 @@
 import type { SchedulePolicy, ScheduleRepeat, ScheduleTiming } from "../../../services/ipc/architectSchedule";
 import { useAgsdlTranslation } from "../../agsdl/useAgsdlTranslation";
+import { DisclosureSummary } from "../../agsdl/DisclosureSummary";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { selectClass } from "./launchModel";
@@ -19,8 +20,16 @@ export const initialScheduleFields: ScheduleFields = {
 
 const mondayIndex = (date: Date) => (date.getDay() + 6) % 7;
 
+function parseFirstAt(raw: string): Date {
+  const iso = raw.trim().replace(/^(\d{2})\/(\d{2})\/(\d{4})(?= )/, '$3-$2-$1').replace(' ', 'T');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return new Date(NaN);
+  const date = new Date(iso);
+  const local = [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()];
+  return local.every((part, index) => part === Number(iso.split(/[-T:]/)[index])) ? date : new Date(NaN);
+}
+
 export function toScheduleTiming(fields: ScheduleFields, now: number): ScheduleTiming | null {
-  const first = new Date(fields.firstAt);
+  const first = parseFirstAt(fields.firstAt);
   const firstAtMs = first.getTime();
   if (!Number.isFinite(firstAtMs) || firstAtMs <= now || first.getFullYear() > 9999) return null;
   if (fields.repeat === "hourly") {
@@ -42,22 +51,31 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
   disabled: boolean;
 }) {
   const { t, i18n } = useAgsdlTranslation();
-  const firstDay = mondayIndex(new Date(value.firstAt));
+  const french = i18n.resolvedLanguage?.split('-')[0] === 'fr';
+  const localDate = value.firstAt.replace('T', ' ');
+  const displayDate = french ? localDate.replace(/^(\d{4})-(\d{2})-(\d{2})(?= )/, '$3/$2/$1') : localDate;
+  const first = parseFirstAt(value.firstAt);
+  const firstDay = mondayIndex(first);
+  const firstLabel = Number.isFinite(first.getTime())
+    ? new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(first)
+    : undefined;
   const labelDay = new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: "short", timeZone: "UTC" });
   const kinds = ["once", "hourly", "daily", "weekly", "monthly"] as const;
   const policies = ["catchUp", "allowOverlap", "alwaysLatest"] as const;
   return <fieldset className="space-y-2 rounded-md border border-border px-3 py-2" disabled={disabled}>
     <legend className="px-1 font-medium">{t("agsdl.schedule.timing")}</legend>
     {!editing && <>
-      <div className="flex flex-wrap gap-2">
-        <label className="min-w-0 flex-1 space-y-1">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="min-w-0 space-y-1">
           <span className="block text-muted-foreground">{t("agsdl.schedule.firstAt")}</span>
-          <Input type="datetime-local" value={value.firstAt} className="!h-7 text-xs"
+          <Input data-testid="schedule-first-at" type="text" placeholder={t("agsdl.schedule.firstAtFormat")}
+            value={displayDate} className="!h-7 text-xs tabular-nums"
             onChange={event => onChange({ ...value, firstAt: event.target.value })} />
+          <span className="block text-xs text-muted-foreground">{t("agsdl.schedule.firstAtFormat")}</span>
         </label>
         <label className="space-y-1">
           <span className="block text-muted-foreground">{t("agsdl.schedule.repeat")}</span>
-          <Select value={value.repeat} className={selectClass}
+          <Select value={value.repeat} className={`${selectClass} !h-7`}
             onChange={event => onChange({ ...value, repeat: event.target.value as ScheduleRepeat["kind"] })}>
             {kinds.map(kind => <option key={kind} value={kind}>{t(`agsdl.schedule.${kind}`)}</option>)}
           </Select>
@@ -68,24 +86,35 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
             onChange={event => onChange({ ...value, hours: event.target.value })} />
         </label>}
       </div>
-      {value.repeat === "weekly" && <fieldset className="flex flex-wrap gap-2">
-        <legend className="mb-1 text-muted-foreground">{t("agsdl.schedule.weekdays")}</legend>
-        {Array.from({ length: 7 }, (_, day) => <label key={day} className="flex items-center gap-1">
-          <input type="checkbox" checked={day === firstDay || value.weekdays.includes(day)} disabled={day === firstDay}
-            onChange={event => onChange({ ...value, weekdays: event.target.checked
-              ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })} />
-          {labelDay.format(Date.UTC(2024, 0, day + 1))}
-        </label>)}
+      {firstLabel && <p className="!m-0 pt-1.5 font-medium text-muted-foreground">{firstLabel} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
+      {value.repeat === "weekly" && <fieldset className="space-y-1">
+        <legend className="mb-1 font-medium">{t("agsdl.schedule.weekdays")}</legend>
+        <div className="grid grid-cols-7 gap-1.5">
+          {Array.from({ length: 7 }, (_, day) => <label key={day} className="relative">
+            <input type="checkbox" className="peer sr-only" checked={day === firstDay || value.weekdays.includes(day)} disabled={day === firstDay}
+              onChange={event => onChange({ ...value, weekdays: event.target.checked
+                ? [...value.weekdays, day] : value.weekdays.filter(item => item !== day) })} />
+            <span className="grid min-h-9 cursor-pointer place-items-center rounded-md border border-border px-1 peer-checked:border-primary peer-checked:bg-primary peer-checked:font-semibold peer-checked:text-primary-foreground peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-ring peer-disabled:cursor-default">
+              {labelDay.format(Date.UTC(2024, 0, day + 1))}
+            </span>
+          </label>)}
+        </div>
+        {firstLabel && <p className="text-muted-foreground">{t("agsdl.schedule.includesFirstDay")}</p>}
       </fieldset>}
       {value.repeat === "monthly" && <p className="!m-0 text-muted-foreground">{t("agsdl.schedule.monthlyHint")}</p>}
     </>}
-    {policies.map(policy => <label key={policy} className="flex items-start gap-2">
-      <input type="checkbox" className="mt-0.5" checked={value.policy[policy]}
-        onChange={event => onChange({ ...value, policy: { ...value.policy, [policy]: event.target.checked } })} />
-      <span>{t(`agsdl.schedule.${policy}`)}
-        {policy === "allowOverlap" && value.policy.allowOverlap && sharedFolder &&
-          <span className="block text-amber-500">{t("agsdl.schedule.sharedFolder")}</span>}
-      </span>
-    </label>)}
+    <details className="agsdl-run-details border-t border-border pt-2">
+      <DisclosureSummary>{t('agsdl.schedule.options')}</DisclosureSummary>
+      <div className="space-y-2 pt-2">
+      {policies.map(policy => <label key={policy} className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5 accent-primary" checked={value.policy[policy]}
+          onChange={event => onChange({ ...value, policy: { ...value.policy, [policy]: event.target.checked } })} />
+        <span>{t(`agsdl.schedule.${policy}`)}
+          {policy === "allowOverlap" && value.policy.allowOverlap && sharedFolder &&
+            <span className="block text-amber-500">{t("agsdl.schedule.sharedFolder")}</span>}
+        </span>
+      </label>)}
+      </div>
+    </details>
   </fieldset>;
 }

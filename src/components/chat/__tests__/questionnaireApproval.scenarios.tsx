@@ -51,7 +51,8 @@ export const registerQuestionnaireApprovalScenarios = (
     const stepPanel = requireContainer().querySelector('[data-testid="questionnaire-step-panel"]');
     expect(footer?.textContent).toContain('Question');
     expect(footer?.textContent).not.toContain('Need one blocking decision.');
-    expect(choiceList?.className).toContain('flex-col');
+    expect(Array.from(choiceList?.querySelectorAll('button') ?? [], choice => choice.textContent))
+      .toEqual(['Minimal', 'Balanced', 'Large']);
     expect(stepPanel?.className).toContain('questionnaire-step-enter');
     expect(requireContainer().querySelector('[data-testid="composer-editor"]')).toBeNull();
   });

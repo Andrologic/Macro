@@ -49,6 +49,7 @@ export default function ArchitectLibraryNavigator() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [creation, setCreation] = useState<{ kind: "project" } | { kind: "blueprint"; projectId: string }>();
+  const [renaming, setRenaming] = useState<BlueprintSummary>();
   const [menu, setMenu] = useState<{ target: MenuTarget; position: SidebarMenuPosition }>();
   const [error, setError] = useState("");
   const [highlight, setHighlight] = useState<number>();
@@ -113,12 +114,6 @@ export default function ArchitectLibraryNavigator() {
   };
   const openBlueprint = (blueprint: BlueprintSummary, versionNumber: number | null = null) =>
     guarded(() => library.selectBlueprint(blueprint.projectId, blueprint.id, versionNumber));
-  /** Open a blueprint first when the action needs its draft in the editor. */
-  const withBlueprint = async (blueprint: BlueprintSummary, versionNumber: number | null, then: () => void) => {
-    if (useArchitectLibraryStore.getState().draft?.id !== blueprint.id) await openBlueprint(blueprint, versionNumber);
-    then();
-  };
-
   const run = (action: MenuAction, target: MenuTarget) => {
     setMenu(undefined);
     switch (action.id) {
@@ -131,17 +126,11 @@ export default function ArchitectLibraryNavigator() {
       case "importFile": case "importFolder":
         startImport(action.id === "importFolder", target.kind === "project" || target.kind === "import" ? target.projectId : undefined);
         break;
-      case "saveVersion": if (target.kind === "blueprint")
-        void withBlueprint(target.blueprint, null, () => openDialog({ kind: "saveVersion", blueprintId: target.blueprint.id })); break;
-      case "exportDraft": if (target.kind === "blueprint")
-        void withBlueprint(target.blueprint, null, () => openDialog({ kind: "export", target: { kind: "draft", blueprintId: target.blueprint.id }, name: target.blueprint.name })); break;
+      case "rename": if (target.kind === "blueprint") setRenaming(target.blueprint); break;
       case "open": if (target.kind === "version") void openBlueprint(target.blueprint, target.version.number); break;
       case "adapt": case "adaptRepair": if (target.kind === "version") openDialog({
         kind: "adapt", source: { kind: "version", key: { blueprintId: target.blueprint.id, number: target.version.number } },
         name: target.blueprint.name, projectId: target.blueprint.projectId, repair: action.id === "adaptRepair" }); break;
-      case "exportArchive": case "exportFolder": if (target.kind === "version") openDialog({
-        kind: "export", target: { kind: "version", key: { blueprintId: target.blueprint.id, number: target.version.number } },
-        name: target.blueprint.name, format: action.id === "exportArchive" ? "archive" : "project" }); break;
       case "downloadOriginal": if (target.kind === "version") void downloadOriginal({
         blueprintId: target.blueprint.id, revision: target.version.revision, number: target.version.number, name: target.blueprint.name }); break;
       case "delete": if (target.kind === "version")
@@ -150,7 +139,7 @@ export default function ArchitectLibraryNavigator() {
   };
   const menuActions = (target: MenuTarget): MenuAction[] => target.kind === "create" ? createMenu(projectList.length > 0)
     : target.kind === "import" ? importMenu() : target.kind === "project" ? projectMenu()
-      : target.kind === "blueprint" ? blueprintMenu(target.blueprint, target.blueprint.id === draft?.id && draft.storageState === "recovery")
+      : target.kind === "blueprint" ? blueprintMenu(target.blueprint)
         : versionMenu(target.version);
   const menuLabel = (target: MenuTarget) => target.kind === "version" ? t("agsdl.library.version", { number: target.version.number })
     : target.kind === "blueprint" ? target.blueprint.name : target.kind === "project" ? projectList.find(item => item.id === target.projectId)?.name ?? ""
@@ -159,12 +148,20 @@ export default function ArchitectLibraryNavigator() {
   const rowMenu = (target: MenuTarget) => ({
     onContextMenu: (event: React.MouseEvent<HTMLElement>) => {
       if (isSidebarTextInput(event.target) || !menuActions(target).length) return;
-      event.preventDefault(); event.stopPropagation(); openMenu(target, sidebarMenuPosition(event));
+      event.preventDefault(); event.stopPropagation();
+      if (target.kind === "blueprint") {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const sidebar = event.currentTarget.closest('aside')?.getBoundingClientRect();
+        openMenu(target, { left: (sidebar?.right ?? rect.right) + 4, top: rect.top });
+      } else openMenu(target, sidebarMenuPosition(event));
     },
   });
   const moreFor = (target: MenuTarget, label: string) => menuActions(target).length > 0 && <button type="button" className={moreButton}
     aria-haspopup="menu" title={label} aria-label={label}
-    onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu(target, { left: rect.right - 208, top: rect.bottom + 4 }); }}>
+    onClick={event => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      openMenu(target, target.kind === "blueprint" ? { left: rect.right, top: rect.bottom + 4, alignBottom: true, alignRight: true } : { left: rect.right - 208, top: rect.bottom + 4 });
+    }}>
     <Icon name="more-horizontal" size={12} />
   </button>;
 
@@ -178,18 +175,21 @@ export default function ArchitectLibraryNavigator() {
         const target: MenuTarget = { kind: "version", blueprint, version };
         const recovery = version.storageState === "recovery";
         const selected = versionNumber === version.number;
-        return <li key={version.number} className={cn("group/row flex min-w-0 items-center rounded-md pr-1 transition-colors duration-700",
+        return <li key={version.number} className={cn("min-w-0 rounded-md transition-colors duration-700",
           selected ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
           highlight === version.number && "bg-primary/10")} {...rowMenu(target)}>
-          <button type="button" className={cn(rowButton, "pl-9")} aria-current={selected ? "true" : undefined}
-            title={version.note ?? undefined} onClick={() => void guarded(() => library.selectVersion(version.number))}>
-            <Icon name={recovery ? "triangle-alert" : "lock"} size={11} className={cn("shrink-0", recovery ? "text-amber-500" : "opacity-60")} />
-            <span className="shrink-0 text-xs">{t("agsdl.architect.tree.versionShort", { number: version.number })}</span>
-            {recovery ? <span className="truncate text-[10px] text-amber-500">{t("agsdl.library.needsRepair").toLocaleLowerCase(i18n.language)}</span>
-              : version.note && <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground/80">{version.note}</span>}
-            {version.createdAt && !Number.isNaN(Date.parse(version.createdAt)) && <span className="ml-auto shrink-0 text-[10px] text-muted-foreground/70">{dateFormat.format(new Date(version.createdAt))}</span>}
-          </button>
-          {moreFor(target, t("agsdl.architect.tree.versionActions", { number: version.number }))}
+          <div className="group/row flex min-w-0 items-center pr-1">
+            <button type="button" className={cn(rowButton, "pl-9")} aria-current={selected ? "true" : undefined}
+              title={version.note ?? undefined} onClick={() => void guarded(() => library.selectVersion(version.number))}>
+              <Icon name={recovery ? "triangle-alert" : "lock"} size={11} className={cn("shrink-0", recovery ? "text-amber-500" : "opacity-60")} />
+              <span className="shrink-0 text-xs">{t("agsdl.architect.tree.versionShort", { number: version.number })}</span>
+              {recovery ? <span className="truncate text-[10px] text-amber-500">{t("agsdl.library.needsRepair").toLocaleLowerCase(i18n.language)}</span>
+                : version.note && <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground/80">{version.note}</span>}
+              {version.createdAt && !Number.isNaN(Date.parse(version.createdAt)) && <span className="ml-auto shrink-0 text-[10px] text-muted-foreground/70">{dateFormat.format(new Date(version.createdAt))}</span>}
+            </button>
+            {moreFor(target, t("agsdl.architect.tree.versionActions", { number: version.number }))}
+          </div>
+          {selected && version.note && <p className="m-0 whitespace-pre-wrap break-words pb-2 pl-9 pr-3 text-[11px] text-muted-foreground">{version.note}</p>}
         </li>;
       })}</ul>
       {hidden > 0 && <button type="button" className="px-2 py-1 pl-9 text-left text-[10px] text-muted-foreground hover:text-foreground"
@@ -214,6 +214,7 @@ export default function ArchitectLibraryNavigator() {
             if (selected && versionNumber === null) { toggle(`b:${blueprint.id}`, true); return; }
             void openBlueprint(blueprint);
           }}>
+          <Icon name={open && selected ? "chevron-down" : "chevron-right"} size={10} className="shrink-0 opacity-70" />
           <Icon name="layout-template" size={12} className={cn("shrink-0", selected ? "text-primary" : "opacity-70")} />
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate text-xs", selected && "font-medium")}>{label}</span>
@@ -241,8 +242,9 @@ export default function ArchitectLibraryNavigator() {
   return <nav className="flex h-full min-h-0 flex-col bg-card text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
     onContextMenu={event => { if (isSidebarTextInput(event.target)) return; event.preventDefault(); openMenu({ kind: "create" }, sidebarMenuPosition(event)); }}>
     {menu && <SidebarMenu position={menu.position} onClose={() => setMenu(undefined)} aria-label={menuLabel(menu.target)} className="w-56">
+      {menu.target.kind === "blueprint" && <div className="mb-1 truncate border-b border-border px-2 py-1.5 text-xs font-semibold" title={menu.target.blueprint.name}>{menu.target.blueprint.name}</div>}
       {menuActions(menu.target).map(action => <button key={action.id} role="menuitem" type="button"
-        className={cn(menuItem, action.danger && "text-red-400 hover:bg-red-500/10")} onClick={() => run(action, menu.target)}>
+        className={cn(menuItem, action.danger && "text-red-400 hover:bg-red-500/10", action.id === "archive" && "mt-1 border-t border-border")} onClick={() => run(action, menu.target)}>
         <Icon name={action.icon} size={11} />{t(`agsdl.architect.menu.${action.id}`)}
       </button>)}
     </SidebarMenu>}
@@ -309,6 +311,8 @@ export default function ArchitectLibraryNavigator() {
     </div>
     {creation?.kind === "project" && <BlueprintNameDialog title={t("agsdl.library.newProject")} onSave={library.createProject} onClose={() => setCreation(undefined)} />}
     {creation?.kind === "blueprint" && <BlueprintNameDialog title={t("agsdl.library.newBlueprint")} onSave={name => library.createBlueprint(creation.projectId, name)} onClose={() => setCreation(undefined)} />}
+    {renaming && <BlueprintNameDialog title={t("agsdl.library.renameSystem")} actionLabel={t("agsdl.library.saveName")}
+      initialName={renaming.name} onSave={name => library.renameBlueprint(renaming, name)} onClose={() => setRenaming(undefined)} />}
     <ArchitectLibraryDialogs />
   </nav>;
 }

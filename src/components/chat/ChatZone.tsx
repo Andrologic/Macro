@@ -198,6 +198,9 @@ const ImagePreviewModal = React.lazy(() =>
 const ArchiveReaderDialog = React.lazy(() =>
   import('./ArchiveReaderDialog').then((module) => ({ default: module.ArchiveReaderDialog })),
 );
+const SystemConversationCards = React.lazy(() =>
+  import('./SystemConversationCards').then(module => ({ default: module.SystemConversationCards })),
+);
 const GoalAuditArtifactsButton = React.lazy(() =>
   import('./GoalAuditArtifactsButton').then((module) => ({ default: module.GoalAuditArtifactsButton })),
 );
@@ -819,6 +822,9 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   const { t } = useTranslation();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const message = virtualMessage.item.message;
+  const hasSystemCard = useCitationsStore(state => message.role === 'assistant' && state.citations.some(citation =>
+    citation.messageId === message.id && citation.source.startsWith('macro-system-artifact:'),
+  ));
   const historicalDate = message.portable_history ? messageDisplayDate(message) : null;
   const observedRow = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => retainArchiveImages(messageImages), [messageImages]);
@@ -863,6 +869,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
     <div
       ref={(element) => { observedRow.current = element; measureElement(element); }}
       data-index={virtualMessage.index}
+      data-chat-message-role={message.role}
       data-scroll-magnet-anchor={message.id}
       id={`chat-message-${message.id}`}
       className={cn(
@@ -923,7 +930,8 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
               </button>
             </div>
           ) : (
-            <div className="text-sm leading-relaxed text-foreground">
+            <div className={cn("text-sm leading-relaxed text-foreground", hasSystemCard &&
+              "[&_[data-testid=tool-traces-completed]]:my-1 [&_[data-testid=tool-traces-completed]]:border-transparent [&_[data-testid=tool-traces-completed]]:bg-transparent [&_[data-testid=tool-traces-completed]]:px-0 [&_[data-testid=tool-traces-completed-trigger]]:py-1")}>
               {message.portable_history ? (
                 <HistoricalMessageContent content={message.content} date={historicalDate} />
               ) : message.role === 'assistant' ? (
@@ -933,6 +941,9 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
                     toolTraces={showToolTraces ? message.tool_traces : undefined}
                     isStreaming={assistantActivity === 'streaming'}
                   />
+                  {hasSystemCard && <React.Suspense fallback={null}>
+                    <SystemConversationCards messageId={message.id} conversationId={message.conversation_id} />
+                  </React.Suspense>}
                   <AssistantCompletionNotice
                     completionReason={message.completion_reason}
                     hasPreviousContent={hasAssistantVisibleBody}
@@ -1368,11 +1379,16 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     () => tasks.find((task) => task.id === selectedTaskId) ?? null,
     [tasks, selectedTaskId]
   );
+  const nextDemoTask = demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && !selectedTask.id.startsWith('demo-')
+    ? tasks.find(task => task.plan_id === selectedTask.plan_id && task.dependencies.includes(selectedTask.id))
+    : undefined;
   const libraryDraft = useArchitectLibraryStore(confirmedBlueprintDraft);
   const libraryDraftLoading = useArchitectLibraryStore(state => state.draftStatus === "loading");
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
   const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
+  const releaseDemo = demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release';
+  const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
   const activePlanContext = libraryMode ? null : legacyPlanContext;
   const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
   const shouldShowContextControlsForActiveContext = shouldShowContextControls({
@@ -1616,7 +1632,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [contextDiagnostics, currentMessages, t]);
   const shouldShowContextIndicator =
     Boolean(selectedConversationId) &&
-    (shouldShowContextControlsForActiveContext ||
+    ((shouldShowContextControlsForActiveContext && !releaseDemo) ||
       Boolean(contextDiagnostics) ||
       isActiveContextCompacting);
   const runtimeAssistantActivityAnchorId = resolveAssistantActivityAnchorId(
@@ -2190,6 +2206,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
 
     const planTitle = selectedTask.plan_title?.trim();
+    const demoSystem = demoWorkflowJourney && selectedTask.task_source === 'standalone' && selectedTask.plan_id && !selectedTask.id.startsWith('demo-')
+      ? selectedTask.description?.trim() : undefined;
     const executionTargets = selectedTask.execution_targets ?? [];
     const isDirectTask =
       selectedTask.task_kind === 'direct' ||
@@ -2197,7 +2215,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         executionTargets.every((target) => target.executionMode === 'direct'));
     const branchName = isDirectTask ? null : selectedTask.branch_name?.trim();
     return [
-      ...(planTitle
+      ...(demoSystem
+        ? [{ label: agsdlT('agsdl.system'), value: demoSystem }]
+        : planTitle
         ? [{ label: t('implement.taskContextPlan', 'Plan'), value: planTitle }]
         : []),
       {
@@ -2213,7 +2233,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         ? [{ label: t('implement.taskContextBranch', 'Branch'), value: branchName }]
         : []),
     ];
-  }, [mode, selectedTask, selectedTaskContextProjectSummary, selectedTaskProjectIds.length, t]);
+  }, [agsdlT, mode, selectedTask, selectedTaskContextProjectSummary, selectedTaskProjectIds.length, t]);
   const canStartImplementExecution = Boolean(
     selectedTaskRequiresKickoff &&
       selectedTask &&
@@ -3983,7 +4003,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </Suspense>
             )}
             <div className="min-w-0">
-              <h1 className="text-sm font-medium text-foreground truncate">{modeHeader.title}</h1>
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate text-sm font-medium text-foreground">{modeHeader.title}</h1>
+                {demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && (
+                  <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">{agsdlT('agsdl.taskState.completed')}</span>
+                )}
+              </div>
               {hasVerifiedConflictContext && conflictAssistantContext ? (
                 <div className="mt-0.5 truncate text-xs text-muted-foreground" data-testid="conflict-assistant-context">
                   {t('footer.sync.conflictReadOnly', 'Read-only conflict inspection')} · {conflictAssistantContext.kind === 'metadata' ? '@macro' : t('footer.sync.remoteNeededCode', 'code')} · {conflictAssistantContext.repositories.map(repo => `${projectNameById.get(repo.projectId) ?? repo.projectId}: ${repo.branch}`).join(', ')}
@@ -4027,7 +4052,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   refreshKey={activeConversationGoal?.revision ?? 0} />
               </Suspense>
             )}
-            {shouldShowContextIndicator && selectedConversationId && (
+            {shouldShowContextIndicator && selectedConversationId && !releaseDemo && (
               <Suspense fallback={null}>
                 <ContextWindowIndicator
                   diagnostics={contextDiagnostics}
@@ -4077,7 +4102,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Conversation Content */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto px-12 pt-8 pb-4"
+          className={cn(
+            "min-h-0 overflow-y-auto px-12 pt-8 pb-4",
+            (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
+            ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
+          )}
           style={{
             overflowAnchor: separatorState === 'detached' ? 'none' : undefined,
           }}
@@ -4151,8 +4180,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 'Complete the prerequisite tasks before starting implementation here.'
               )}
             />
-          ) : selectedConversationId && transcriptItems.length > 0 ? (
-            <div className="max-w-4xl mx-auto relative" style={{ height: renderedMessageTotalSize }}>
+          ) : selectedConversationId && transcriptItems.length > 0 ? (<>
+            <div className={cn("mx-auto relative", transcriptDemo ? "max-w-3xl" : "max-w-4xl")} style={{ height: renderedMessageTotalSize }}>
               {renderedMessageItems.map((virtualItem) => {
                 if (virtualItem.item.kind === 'compaction_boundary') {
                   const previousItem = transcriptItems[virtualItem.index - 1];
@@ -4219,7 +4248,45 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 );
               })}
             </div>
-          ) : (
+            {releaseDemo && transcriptItems.length === 2 && (
+              <div className="mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">Préparer le lancement dans Operate</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Enregistrez la version du système que vous souhaitez lancer.</p>
+                </div>
+                <button type="button" disabled={isComposerDisabled || !!inputValue.trim()} className="shrink-0 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                  onClick={() => {
+                    const editor = composerEditorRef.current;
+                    if (editor?.getTextContent().trim()) return;
+                    void sendComposerMessage('Enregistre une version du système.');
+                  }}>Enregistrer une version</button>
+              </div>
+            )}
+            {nextDemoTask && <div className="mx-auto max-w-4xl px-2 pb-4">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
+                <span className="text-muted-foreground">{agsdlT('agsdl.authoring030.nextStep')}</span>
+                <span className="font-semibold">{nextDemoTask.title}</span>
+                {nextDemoTask.status === 'Completed' && <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400">{agsdlT('agsdl.taskState.completed')}</span>}
+                <button type="button" className="rounded bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => void useTaskStore.getState().activateTask(nextDemoTask.id).catch(error => notify.error(toServiceError(error).message))}>
+                  {agsdlT('agsdl.graphInteraction.openTask')}
+                </button>
+              </div>
+            </div>}
+            {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
+              <div className="mx-auto max-w-4xl px-2 pb-4">
+                <button type="button" className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => {
+                    const tasks = useTaskStore.getState();
+                    if (tasks.getTaskById(selectedTask.id)?.status !== 'InReview') return;
+                    void tasks.setTaskStatus(selectedTask.id, 'Completed').then(() => {
+                      const current = useTaskStore.getState();
+                      if (current.getTaskById(selectedTask.id)?.status !== 'Completed' && current.lastError) notify.error(current.lastError);
+                    }).catch(error => notify.error(toServiceError(error).message));
+                  }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
+              </div>
+            )}
+          </>) : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-xl bg-card border border-border flex items-center justify-center">
@@ -4383,8 +4450,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <footer className="bg-card/30 p-3" data-tour-id="chat-footer">
-          <div className="w-full max-w-3xl mx-auto space-y-3">
+        <footer className={cn("bg-card/30 py-3", activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
+          <div className={cn("mx-auto w-full space-y-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4459,7 +4526,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
 
-            <div className="flex items-center justify-between" data-tour-id="chat-control-row">
+            {!activeQuestionnaire && <div className="flex items-center justify-between" data-tour-id="chat-control-row">
               <div className="flex items-center gap-2">
                 <ModelDropdown
                   isOpen={openModelSelector === 'model'}
@@ -4471,7 +4538,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 />
               </div>
 
-            </div>
+            </div>}
 
             {selectedTask && !isSelectedTaskDependencyBlocked && selectedTaskRequiresKickoff && currentMessages.length === 0 && (
               <div className="rounded-xl border border-border bg-card/70 p-3 space-y-3">
@@ -4554,7 +4621,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   selectedChoice={activeQuestionnaireSelectedChoice}
                   submitValue={activeQuestionnaireSubmitValue}
                   hasPreviousStep={activeQuestionnaireHasPreviousStep}
-                  hasNextStep={activeQuestionnaireHasNextStep}
+                  hasNextStep={activeQuestionnaireHasNextStep && !transcriptDemo}
+                  answerHint={transcriptDemo ? activeQuestionnaire.currentStepIndex + 1 < activeQuestionnaire.totalSteps
+                    ? 'Un clic valide la réponse et ouvre la question suivante.'
+                    : 'Un clic valide la dernière réponse.' : undefined}
+                  choiceSources={transcriptDemo ? ['Registre des participants', 'Notes de réunion', 'Signaler le prénom comme incertain'] : undefined}
+                  freeTextLabel={transcriptDemo ? 'Autre orthographe' : undefined}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
                   onSubmit={handleQuestionnaireSubmit}

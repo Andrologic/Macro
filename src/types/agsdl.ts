@@ -11,7 +11,7 @@ export interface DesignMetadata {
 }
 export interface AgsdlDisplayMetadata {
   title?: string;
-  cards?: Record<string, { title?: string; description?: string; macroGroup?: string; macroTaskId?: string; macroLegacyNodeId?: string; macroStatus?: string }>;
+  cards?: Record<string, { title?: string; description?: string; macroGroup?: string; macroTaskId?: string; macroLegacyNodeId?: string; macroStatus?: string; macroRole?: 'relay' }>;
 }
 export interface AgsdlMigrationMetadata {
   version: 1;

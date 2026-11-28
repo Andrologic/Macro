@@ -617,6 +617,16 @@ export const BUILT_IN_TOOLS: Tool[] = [
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
   {
+    id: 'agsdl_save_version', name: 'Save system version', category: 'productivity', status: 'enabled',
+    description: 'Freeze the current system as a numbered version', icon: 'save',
+    config: { enabled: true, visible: true, chatMode: true, internal: true },
+  },
+  {
+    id: 'agsdl_download', name: 'Prepare system download', category: 'productivity', status: 'enabled',
+    description: 'Offer a system artifact in the conversation', icon: 'download',
+    config: { enabled: true, visible: true, chatMode: true, internal: true },
+  },
+  {
     id: 'agsdl_update', name: 'Edit AgSDL', category: 'productivity', status: 'enabled',
     description: 'Edit and save the plan AgSDL document', icon: 'edit',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
@@ -670,5 +680,7 @@ export const defaultToolSettings: Record<string, boolean> = {
   task_artifact_put: true,
   agsdl_get: true,
   agsdl_update: true,
+  agsdl_save_version: true,
+  agsdl_download: true,
 };
 export const defaultMCPServerSettings: Record<string, boolean> = {};

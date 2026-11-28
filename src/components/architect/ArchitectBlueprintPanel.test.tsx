@@ -77,12 +77,13 @@ const panel = () => document.querySelector("aside")!;
 const tab = (label: string) => [...panel().querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent?.startsWith(label))!;
 const headerButtons = () => [...panel().querySelectorAll("header > div:first-of-type button")].map(button => button.textContent?.trim()).filter(Boolean);
 
-it("puts what to do first in the header: the draft state, saving a version, and the system's views", async () => {
+it("puts what to do first in the header: the draft state and the system's views", async () => {
   await mount();
   const header = panel().querySelector("header")!;
   expect(header.textContent).toContain("Revue de code");
   expect(header.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
-  expect(headerButtons()).toEqual(["Save version"]);
+  expect(headerButtons()).not.toContain("Save version");
+  expect(panel().querySelector(".agsdl-viewer-header summary")).toBeNull();
   expect([...panel().querySelectorAll('[role="tab"]')].map(item => item.textContent?.trim())).toEqual(["Flow", "Agents2", "Skills", "Tools", "Launch"]);
   expect(tab("Flow").getAttribute("aria-selected")).toBe("true");
   expect(panel().querySelectorAll(".agsdl-graph-node").length).toBeGreaterThan(0);
@@ -196,7 +197,7 @@ it("keeps the files out of sight until asked, remembers the choice, and shows th
   expect(tab("Flow").getAttribute("aria-selected")).toBe("true");
 });
 
-it("shows a saved version read only, with its note, Adapt and Export, and no way to save", async () => {
+it("shows a saved version read only, with its note and Adapt, while save and export stay in chat", async () => {
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
   await click(panel().ownerDocument.querySelector('nav [aria-label="Versions"] button'));
@@ -205,12 +206,8 @@ it("shows a saved version read only, with its note, Adapt and Export, and no way
   expect(header.querySelector('[role="status"]')?.textContent).toContain("Version 2");
   expect(header.querySelector('[role="status"]')?.textContent).toContain("read-only");
   expect(header.textContent).toContain("First line");
-  expect(headerButtons().filter(label => ["Adapt", "Export", "Save version"].includes(label!))).toEqual(["Adapt", "Export"]);
+  expect(headerButtons().filter(label => ["Adapt", "Export", "Save version"].includes(label!))).toEqual(["Adapt"]);
   expect(header.querySelector("button[aria-label='More actions']")).not.toBeNull();
-  await click(byText("button", "Export", header));
-  expect([...document.querySelectorAll('[role="menuitem"]')].map(entry => entry.textContent?.trim())).toEqual(["Archive (.agsdl)…", "Project folder…"]);
-  await click(document.querySelectorAll('[role="menuitem"]')[1]);
-  expect(useArchitectDialogStore.getState().dialog).toMatchObject({ kind: "export", format: "project", target: { kind: "version", key: { blueprintId: "bp", number: 2 } } });
   await click(byText("button", "Show more", header));
   expect(header.textContent).toContain("Back to draft");
 });
@@ -224,12 +221,12 @@ it("replaces the editor with a recovery card for a draft that could not be recov
   expect(panel().textContent).toContain("This draft could not be recovered");
 });
 
-it("opens the save-version dialog with Ctrl+S from the panel, but never for a version", async () => {
+it("does not open the save-version dialog from the panel", async () => {
   await mount();
   const event = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
   await act(async () => panel().querySelector("header")!.dispatchEvent(event));
-  expect(event.defaultPrevented).toBe(true);
-  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "saveVersion", blueprintId: "bp" });
+  expect(event.defaultPrevented).toBe(false);
+  expect(useArchitectDialogStore.getState().dialog).toBeNull();
 });
 
 it("states where an adapted draft comes from, by the origin's name", async () => {
@@ -300,46 +297,37 @@ it("holds the launch settings in their own tab, saved at once, and keeps them ou
   await flush();
   expect(settings.workingFolderMode).toBe("atLaunch");
   expect(panel().textContent).toContain("The person who launches chooses the folder.");
-  await click(panel().querySelector('button[aria-label="Document and definitions"]'));
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).not.toContain("Working folder");
-  expect(dialog.textContent).not.toContain("Require a start message");
+  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
 });
 
-it("keeps the draft's Save version button off while nothing changed since the latest version, and says why", async () => {
+it("shows when the draft matches the latest version", async () => {
   versions = [
     { blueprintId: "bp", number: 1, revision: 0, note: null, storageState: "archive" },
     { blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" },
   ];
   await mount();
   const header = panel().querySelector("header")!;
-  const save = byText("button", "Save version", header)!;
-  expect(save.disabled).toBe(true);
-  expect(save.title).toBe("Nothing changed since version 2.");
   expect(header.querySelector('[role="status"]')?.textContent).toBe("Draft · same as version 2");
   const event = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
   await act(async () => header.dispatchEvent(event));
   expect(useArchitectDialogStore.getState().dialog).toBeNull();
 });
 
-it("offers Save version again once the draft is ahead of the latest version", async () => {
+it("updates the draft status after a change since the latest version", async () => {
   versions = [{ blueprintId: "bp", number: 1, revision: 1, note: null, storageState: "archive" }];
   await mount();
-  const save = () => byText("button", "Save version", panel().querySelector("header")!)!;
-  expect(save().disabled).toBe(true);
   // A change made after the version: Macro's settings are saved with the draft and with each version.
   await click(tab("Launch"));
   const box = panel().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   await act(async () => box.click());
   await flush();
-  expect(save().disabled).toBe(false);
   expect(panel().querySelector("header")?.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
 });
 
 it("never ignores a version that cannot become an archive when comparing the draft", async () => {
   versions = [{ blueprintId: "bp", number: 1, revision: 1, note: null, storageState: "recovery" }];
   await mount();
-  expect(byText("button", "Save version", panel().querySelector("header")!)!.disabled).toBe(false);
+  expect(panel().querySelector("header")?.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
 });
 
 it("keeps a long blueprint name readable: two lines at most, the full name in a tooltip", async () => {

@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import type { reviewDesignChanges } from "../../services/agsdl/designReview";
-export function DesignChangesDialog({ review, onSelect, onClose, onUndo, canUndo }: { review: ReturnType<typeof reviewDesignChanges>; onSelect: (path: string) => void; onClose: () => void; onUndo: () => void; canUndo: boolean }) {
+export function DesignChangesDialog({ review, onSelect, onClose }: { review: ReturnType<typeof reviewDesignChanges>; onSelect: (path: string) => void; onClose: () => void }) {
   const { t } = useAgsdlTranslation();
   const aspectLabel = (aspect: string) => t(aspect === "identity" ? "agsdl.viewer.componentName" : aspect === "instructions" ? "agsdl.instructions" : aspect === "connections" ? "agsdl.designGraph.exchanges" : "agsdl.macroConfig.title");
   return <Dialog title={t("agsdl.design.changes")} onClose={onClose} closeOnBackdropClick backdropClassName="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" panelClassName="agsdl-detail-modal">
@@ -30,6 +30,6 @@ export function DesignChangesDialog({ review, onSelect, onClose, onUndo, canUndo
       {review.design && !review.designDetails?.length && <p>{t("agsdl.design.designChanged")}</p>}
       {review.other && <p>{t("agsdl.design.otherChanged")}</p>}
     </div>
-    <footer><button disabled={!canUndo} onClick={() => { onUndo(); onClose(); }}>{t("agsdl.design.undoChange")}</button><button onClick={onClose}>{t("agsdl.close")}</button></footer>
+    <footer><button onClick={onClose}>{t("agsdl.close")}</button></footer>
   </Dialog>;
 }

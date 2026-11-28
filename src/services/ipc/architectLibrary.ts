@@ -163,6 +163,8 @@ export const architectLibrary = {
   listProjects: () => invoke<ArchitectProject[]>("architect_list_projects"),
   createProject: (name: string) => invoke<ArchitectProject>("architect_create_project", { name }),
   listBlueprints: (projectId: string) => invoke<BlueprintSummary[]>("architect_list_blueprints", { projectId }),
+  renameBlueprint: (blueprintId: string, expectedName: string, name: string) =>
+    invoke<BlueprintSummary>("architect_rename_blueprint", { blueprintId, expectedName, name }),
   createBlueprint: (projectId: string, name: string, document: BlueprintDocument) =>
     invoke<OpenResponse<BlueprintDraft>>("architect_create_blueprint", { projectId, name, document }).then(opened<BlueprintDraft>),
   getDraft: (blueprintId: string) => invoke<OpenResponse<BlueprintDraft>>("architect_get_draft", { blueprintId }).then(opened<BlueprintDraft>),

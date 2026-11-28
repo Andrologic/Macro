@@ -1,7 +1,7 @@
 {
   "contract": "agsdl-0.3.0",
   "id": "demo-audio-feature",
-  "title": "Améliorer la lecture audio",
+  "title": "Reprise audio",
   "agents": {
     "scope": {
       "harness": "codex",
@@ -31,7 +31,7 @@
       "implement": {
         "type": "agent",
         "agent": "implement",
-        "title": "Améliorer la lecture audio",
+        "title": "Reprise audio",
         "next": "verify"
       },
       "verify": {

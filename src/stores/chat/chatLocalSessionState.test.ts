@@ -515,6 +515,23 @@ describe("chatLocalSessionState", () => {
     });
   });
 
+  it("stores a validated AgSDL attachment with the composer draft", async () => {
+    const ref: PersistedContextReference = {
+      id: "block", kind: "agsdl", title: "Check prerequisites",
+      agsdl: {
+        id: "block", document: "agsdl", conversationId: "conv-a", blueprintId: "system",
+        title: "Check prerequisites", path: "/flow/steps/check", version: "draft-1", persistedRevision: 1,
+      },
+    };
+    const draft = { text: "", images: [], contextRefs: [ref] };
+    expect(await saveComposerDraftsToStorage({ "conversation:conv-a": draft })).toBe(true);
+    expect(readComposerDraftsFromStorage()).toEqual({ "conversation:conv-a": draft });
+    expect(await saveComposerDraftsToStorage({
+      "conversation:conv-a": { ...draft, contextRefs: [{ ...ref, id: "unrelated" }] },
+    })).toBe(false);
+    expect(readComposerDraftsFromStorage()).toEqual({ "conversation:conv-a": draft });
+  });
+
   it("validates composer draft pieces without mutating the caller content", () => {
     const image: MessageImageAttachment = {
       id: "image-1",

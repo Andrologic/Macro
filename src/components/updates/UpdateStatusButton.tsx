@@ -139,7 +139,8 @@ export const UpdateStatusButton: React.FC = () => {
       title={presentation.label}
       disabled={isBusy}
       onClick={() => void handleClick()}
-      data-tour-id="footer-app-update"
+      data-tauri-drag-region="false"
+      data-tour-id="header-app-update"
     >
       {phase === 'downloading' ? (
         <span

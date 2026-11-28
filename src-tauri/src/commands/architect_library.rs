@@ -110,6 +110,22 @@ pub(crate) async fn architect_create_blueprint(
 }
 
 #[tauri::command]
+pub(crate) async fn architect_rename_blueprint(
+    pool: State<'_, DbPool>,
+    blueprint_id: String,
+    expected_name: String,
+    name: String,
+) -> CommandResult<Summary> {
+    Ok(architect_library::rename_blueprint(
+        &get_pool(&pool).await?,
+        blueprint_id,
+        expected_name,
+        name,
+    )
+    .await?)
+}
+
+#[tauri::command]
 pub(crate) async fn architect_get_draft(
     app: tauri::AppHandle,
     pool: State<'_, DbPool>,

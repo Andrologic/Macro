@@ -84,7 +84,8 @@ export function useScrollMagnet(
     const isPinnedState = useCallback((nextState: SeparatorState) => (
         nextState === 'locked' ||
         nextState === 'detaching' ||
-        nextState === 'reattaching'
+        nextState === 'reattaching' ||
+        nextState === 'releasing'
     ), []);
 
     const schedulePinnedScrollToBottom = useCallback(() => {
@@ -328,7 +329,13 @@ export function useScrollMagnet(
                 return;
             }
 
-            // In detached / idle / releasing → allow normal scrolling
+            // Keep the final reply visible while its cards finish measuring.
+            // A wheel gesture during release immediately hands control back.
+            if (s === 'releasing') {
+                clearTimer();
+                stateRef.current = 'idle';
+                setState('idle');
+            }
         };
 
         // Must be non-passive to allow preventDefault

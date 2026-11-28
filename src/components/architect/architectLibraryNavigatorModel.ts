@@ -78,9 +78,8 @@ export const importMenu = (): MenuAction[] => [
 ];
 
 /** A blueprint's draft is where work happens. Archived and recovery drafts offer nothing to do from the tree. */
-export function blueprintMenu(blueprint: Pick<BlueprintSummary, "archived">, recovery: boolean): MenuAction[] {
-  if (blueprint.archived || recovery) return [];
-  return [{ id: "saveVersion", icon: "save" }, { id: "exportDraft", icon: "download" }];
+export function blueprintMenu(blueprint: Pick<BlueprintSummary, "archived">): MenuAction[] {
+  return blueprint.archived ? [] : [{ id: "rename", icon: "edit" }];
 }
 
 /** A version that could not become an archive can be repaired or downloaded, never exported or run. */
@@ -93,8 +92,6 @@ export function versionMenu(version: Pick<BlueprintVersionSummary, "storageState
   return [
     { id: "open", icon: "eye" },
     { id: "adapt", icon: "copy" },
-    { id: "exportArchive", icon: "archive" },
-    { id: "exportFolder", icon: "folder-open" },
     { id: "delete", icon: "trash", danger: true },
   ];
 }

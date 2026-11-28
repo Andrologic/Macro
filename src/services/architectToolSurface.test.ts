@@ -9,6 +9,6 @@ describe('Architect AgSDL authoring surface', () => {
       'plan_create', 'plan_list', 'plan_get', 'plan_update', 'plan_delete', 'plan_restore', 'plan_set_active',
       'create_plan', 'list_plans', 'get_plan', 'update_plan', 'delete_plan', 'restore_plan', 'set_active_plan',
     ]);
-    expect(tools).toEqual(['read', 'agsdl_get', 'agsdl_update']);
+    expect(tools).toEqual(['read', 'agsdl_get', 'agsdl_update', 'agsdl_save_version', 'agsdl_download']);
   });
 });

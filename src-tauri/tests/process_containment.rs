@@ -7,6 +7,7 @@ mod unix_tests {
     use std::process::Stdio;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::{Duration, Instant};
+    use tokio::io::{AsyncBufReadExt, BufReader};
 
     const DESCENDANT_BASE_SLEEP_SECONDS: u64 = 987_654_300;
 
@@ -75,14 +76,28 @@ mod unix_tests {
 
     #[tokio::test]
     async fn spawn_creates_dedicated_process_group() {
-        let mut fixture = spawn_shell_with_descendant().await;
-        let pid = fixture.contained.id().expect("child pid");
-        assert_eq!(observed_pgid(pid), Some(pid as i64));
-        fixture
-            .contained
-            .terminate_bounded()
+        let mut command = background_contained_tokio_command("sh");
+        command
+            .args(["-c", "printf '%s\\n' \"$$\"; exec sleep 60"])
+            .stdout(Stdio::piped());
+        let mut contained =
+            ContainedBackgroundProcess::spawn(command).expect("spawn contained shell");
+        let mut output = BufReader::new(contained.take_stdout().expect("shell stdout"));
+        let mut line = String::new();
+        tokio::time::timeout(Duration::from_secs(3), output.read_line(&mut line))
             .await
-            .expect("terminate");
+            .expect("shell reported its PID")
+            .expect("read shell PID");
+        let workload_pid = line.trim().parse().expect("workload PID");
+
+        // On Linux the child handle belongs to the supervisor, which has its own group.
+        let group = contained
+            .unix_process_group_id()
+            .expect("workload group ID");
+        assert_eq!(observed_pgid(workload_pid), Some(i64::from(group)));
+        let parent_group = observed_pgid(std::process::id()).expect("test process group");
+        assert_ne!(parent_group, i64::from(group));
+        contained.terminate_bounded().await.expect("terminate");
     }
 
     #[tokio::test]

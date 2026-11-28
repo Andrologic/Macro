@@ -4,10 +4,7 @@ use crate::{
         calls_data::{self as c, Error},
         messages::captured::{CapturedOccurrences, CapturedReceipts},
         native::{self, o, s, JsonDecoder, Text, Value},
-        route::{
-            data,
-            preparation::{self, Content},
-        },
+        route::{data, preparation},
     },
     argentic_runtime::native_json::DECODER,
     argentic_values_conformance030_tests::Oracle,
@@ -48,31 +45,29 @@ fn eval(op: &str, i: &Value) -> c::Result<Value> {
             i.get("use").get("usage"),
             i.get("use").get("pointer"),
         )?,
-        "occurrence" => CapturedOccurrences::new(i.get("cache"))?.resolve(
-            i.get("ordinal"),
-            i.get("index"),
-            i.get("sourceJson"),
-            i.get("use").get("usage"),
-            i.get("use").get("pointer"),
-        )?,
+        "occurrence" => {
+            let mut occurrences = CapturedOccurrences::new(i.get("cache"))?;
+            let ordinal = i.get("ordinal").stringify().parse::<usize>().ok();
+            let index = i.get("index").text().and_then(|v| v.utf8());
+            match ordinal
+                .zip(index)
+                .and_then(|(ordinal, index)| occurrences.select(ordinal, &index))
+            {
+                Some(receipts) => receipts.resolve(
+                    i.get("sourceJson"),
+                    i.get("use").get("usage"),
+                    i.get("use").get("pointer"),
+                )?,
+                None => o([]),
+            }
+        }
         "route" => {
-            let mut shared = CapturedReceipts::new(
-                i.get("shared").get("identity"),
-                i.get("shared").get("receipts"),
-            );
             let mut occurrences = if i.has("cache") {
-                Some(CapturedOccurrences::new(i.get("cache"))?)
+                CapturedOccurrences::new(i.get("cache"))?
             } else {
-                None
+                CapturedOccurrences::default()
             };
-            let mut content = if let Some(c) = &mut occurrences {
-                Content::Occurrences(c)
-            } else if i.has("shared") {
-                Content::Shared(&mut shared)
-            } else {
-                Content::None
-            };
-            preparation::prepare_flow_route(i, &mut content, &DECODER)?
+            preparation::prepare_flow_route(i, &mut occurrences, &DECODER)?
         }
         "broker" => {
             let generation = if i.get("generation").is_nullish() {

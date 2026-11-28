@@ -1,5 +1,10 @@
 {
   "schedule": {
+    "systemVersion": "시스템 버전 {{number}}",
+    "options": "옵션",
+    "firstAtFormat": "예: 2026-12-01 09:00",
+    "includesFirstDay": "첫 실행의 요일이 포함됩니다.",
+    "action": "예약",
     "create": "실행 예약",
     "configure": "예약 설정",
     "save": "예약 저장",
@@ -74,6 +79,7 @@
     "message": "시작 메시지",
     "now": "지금",
     "edit": "편집",
+    "summarySettings": "버전 및 설정",
     "runName": "실행 이름",
     "openFolder": "작업 폴더 열기",
     "chooseFolder": "폴더 선택",
@@ -250,6 +256,9 @@
     }
   },
   "library": {
+    "renameConflict": "시스템이 변경되었습니다. 이 창을 닫고 목록에서 이름 변경을 다시 여세요.",
+    "renameSystem": "시스템 이름 변경",
+    "saveName": "이름 저장",
     "reservedMcpSecret": "이 프로젝트는 예약된 MCP 비밀 이름을 선언합니다. 비밀 요구 사항 파일에서 이름을 변경하세요.",
     "files": "프로젝트 파일",
     "file": "파일",
@@ -287,16 +296,16 @@
     "destinationParentMissing": "“{{path}}” 폴더가 없습니다. 내보낼 위치로 기존 폴더를 선택하세요.",
     "destinationExists": "이 대상이 이미 있습니다. 다른 이름을 선택하세요.",
     "projectInvalid": "AgSDL에서 이 프로젝트를 열 수 없습니다.",
-    "title": "블루프린트 라이브러리",
+    "title": "시스템",
     "project": "프로젝트",
     "chooseProject": "프로젝트 선택",
     "newProject": "새 프로젝트",
-    "newBlueprint": "새 블루프린트",
-    "blueprints": "블루프린트",
+    "newBlueprint": "새 시스템",
+    "blueprints": "시스템",
     "archives": "보관함",
-    "noBlueprints": "이 프로젝트에는 블루프린트가 없습니다.",
+    "noBlueprints": "이 프로젝트에는 시스템이 없습니다.",
     "loading": "라이브러리 불러오는 중…",
-    "chooseBlueprint": "블루프린트를 선택해 AgSDL 편집기를 엽니다.",
+    "chooseBlueprint": "시스템을 선택해 AgSDL 편집기를 엽니다.",
     "versions": "버전",
     "noVersions": "저장된 버전이 없습니다.",
     "version": "버전 {{number}}",
@@ -644,7 +653,6 @@
     "fillAdaptationsHint": "에이전트가 이 정보를 참고하여 시스템을 이 프로젝트에 맞게 조정합니다.",
     "defineField": "이름과 안내 편집",
     "pending_other": "입력할 항목 {{count}}개",
-    "undoChange": "이 변경 실행 취소",
     "emptyValue": "비어 있음",
     "loadFailed": "일부 원본을 불러오지 못했습니다.",
     "preview": "선택한 원본",
@@ -922,10 +930,20 @@
     "notExecuted": "실행되지 않음"
   },
   "demoLaunch": {
-    "title": "워크플로 시작",
+    "resumePreparation": "계속",
+    "newPreparation": "새 준비",
+    "title": "시스템 실행",
+    "projectSystemCount_one": "프로젝트 시스템 {{count}}개",
+    "projectSystemCount_other": "프로젝트 시스템 {{count}}개",
+    "missingFields_one": "입력할 항목 {{count}}개",
+    "missingFields_other": "입력할 항목 {{count}}개",
+    "preparationReady": "실행 준비 완료",
+    "reviewConfirm": "보고서 승인",
     "prepared": "시작 대기 중인 워크플로",
     "blueprint": "설계도",
     "change": "변경",
+    "changeProject": "프로젝트 변경",
+    "changeSystem": "시스템 변경",
     "chooseModel": "모델 선택",
     "launch": "시작",
     "chooseProject": "프로젝트 선택",
@@ -935,13 +953,15 @@
     "commonBlueprints": "Macro 공통"
   },
   "graphInteraction": {
+    "openVersion": "버전 열기",
     "from": "이전 단계",
     "to": "다음 단계",
     "expand": "그룹 펼치기",
     "openTask": "작업 열기",
     "canvasMenu": "그래프 작업",
     "unfold": "구성 펼치기",
-    "fold": "구성 접기"
+    "fold": "구성 접기",
+    "backToOverview": "전체 보기로 돌아가기"
   },
   "link": {
     "true": "조건 충족 시",
@@ -1045,6 +1065,11 @@
     }
   },
   "authoring030": {
+    "openStep": "단계 열기",
+    "jsonSource": "JSON 소스",
+    "stepPosition": "{{count}}단계 중 {{index}}단계",
+    "nextStep": "다음 단계",
+    "agentInstructions": "에이전트 지침",
     "advanced": "고급 속성",
     "exactJson": "정확한 JSON 소스",
     "draftHint": "변경 사항은 초안으로 저장됩니다. 정적 검사는 실행을 허가하지 않습니다.",
@@ -1053,8 +1078,6 @@
     "checked": "정적 검사 완료 · 실행은 평가되지 않음",
     "unchecked": "초안 · 정적 검사 대기 중",
     "document": "시스템 문서",
-    "undo": "실행 취소",
-    "redo": "다시 실행",
     "default": "지정 안 됨",
     "groups": {
       "general": "작업",
@@ -1156,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "지침",
+    "relayStep": "전달",
     "keyboardHint": "오른쪽 화살표로 미리보기와 고급 정보를, Shift+F10으로 작업 메뉴를 엽니다.",
     "advanced": "고급 세부 정보",
     "declaredOnly": "선언된 설정입니다. 가용성과 활동은 실행 관측이 필요합니다.",
@@ -1666,7 +1691,6 @@
     "fallback": "대기열로 이동"
   },
   "canvas030": {
-    "document": "문서 및 정의",
     "runs": "실행 · {{count}}",
     "captured": "저장된 그래프",
     "capturedDifferent": "저장된 그래프가 현재 설계와 다릅니다",
@@ -1790,8 +1814,9 @@
       }
     },
     "menu": {
+      "rename": "이름 변경…",
       "newProject": "새 프로젝트",
-      "newBlueprint": "새 블루프린트",
+      "newBlueprint": "새 시스템",
       "importFile": ".agsdl 파일 가져오기…",
       "importFolder": "프로젝트 폴더 가져오기…",
       "saveVersion": "버전 저장…",
@@ -1881,19 +1906,19 @@
       }
     },
     "tree": {
-      "title": "라이브러리",
-      "search": "프로젝트 또는 블루프린트 검색…",
+      "title": "시스템",
+      "search": "프로젝트 또는 시스템 검색…",
       "import": "가져오기…",
       "new": "새로 만들기…",
       "empty": "아직 프로젝트가 없습니다.",
-      "noResults": "검색과 일치하는 블루프린트가 없습니다.",
+      "noResults": "검색과 일치하는 시스템이 없습니다.",
       "archived": "보관됨 ({{count}})",
       "modified": "수정됨",
       "versionShort": "v{{number}}",
       "olderVersions": "이전 버전 ({{count}})",
       "hasRepair": "복구가 필요한 버전이 있습니다",
       "projectActions": "프로젝트 “{{name}}” 작업",
-      "blueprintActions": "블루프린트 “{{name}}” 작업",
+      "blueprintActions": "“{{name}}” 작업",
       "versionActions": "버전 {{number}} 작업"
     },
     "operate": {

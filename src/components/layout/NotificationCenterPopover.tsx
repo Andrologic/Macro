@@ -73,13 +73,9 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
 
-    const footer = anchorRef.current?.closest('footer');
-    footer?.addEventListener('scroll', updatePosition);
-
     return () => {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
-      footer?.removeEventListener('scroll', updatePosition);
     };
   }, [anchorRef, isOpen]);
 
@@ -191,7 +187,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                 data-testid={`notification-group-${group.id}`}
               >
                 <div className="px-1">
-                  <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <h3 className="text-[11px] font-medium text-muted-foreground">
                     {group.label}
                   </h3>
                 </div>
@@ -209,7 +205,9 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                           interactive={Boolean(getNotificationCenterActions(item)?.length)}
                           pendingActionIndex={item.pendingActionIndex ?? null}
                           onActionClick={(actionIndex) => {
-                            void executeRegisteredNotificationAction(item.id, actionIndex);
+                            void executeRegisteredNotificationAction(item.id, actionIndex).then(succeeded => {
+                              if (succeeded && item.workflowNavigation) onClose();
+                            });
                           }}
                           snapshotLabel={
                             getNotificationCenterActions(item)?.length

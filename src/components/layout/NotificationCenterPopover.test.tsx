@@ -164,6 +164,7 @@ describe('NotificationCenterPopover', () => {
 
   it('renders an Open button for a restored workflow descriptor without session closures', async () => {
     const { NotificationCenterPopover } = await loadNotificationCenterPopover();
+    const onClose = mock(() => undefined);
     useNotificationCenterStore.setState({ items: [{
       id: 'restored-workflow', level: 'info', variant: 'actionable',
       category: 'task_attention_required', title: 'Question waiting',
@@ -171,13 +172,17 @@ describe('NotificationCenterPopover', () => {
       workflowNavigation: { kind: 'conversation', requestKind: 'questionnaire', conversationId: 'conversation-1' },
     }] });
     await act(async () => {
-      root?.render(<NotificationCenterPopover isOpen anchorRef={{ current: anchor }} onClose={() => undefined} />);
+      root?.render(<NotificationCenterPopover isOpen anchorRef={{ current: anchor }} onClose={onClose} />);
     });
     const button = Array.from(document.body.querySelectorAll('button')).find((candidate) => candidate.textContent === 'Open');
     expect(button).toBeDefined();
     expect(button?.disabled).toBe(false);
+    executeRegisteredNotificationActionMock.mockImplementationOnce(async () => false);
+    await act(async () => { button?.click(); });
+    expect(onClose).not.toHaveBeenCalled();
     await act(async () => { button?.click(); });
     expect(executeRegisteredNotificationActionMock).toHaveBeenCalledWith('restored-workflow', 0);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to a snapshot label when an actionable item was restored without session actions', async () => {

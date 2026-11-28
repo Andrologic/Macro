@@ -345,7 +345,7 @@ describe('ArchitectProjectNavigator search', () => {
           : container!.querySelector<HTMLElement>('[data-architect-scope-id="project:project-1"]')!;
         selected.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await flushRender();
       });
-      const create = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes('New blueprint'))!;
+      const create = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes('New system'))!;
       expect(create.disabled).toBe(false);
       await act(async () => { create.click(); await flushRender(); });
       expect(planCreator).toHaveBeenCalledTimes(count);
@@ -363,7 +363,7 @@ describe('ArchitectProjectNavigator search', () => {
       useAppStore.setState({ standaloneProjects: [{ id: 'project-1', name: 'Sample project', path: '/demo/project', gitSetupState: 'ready', isReadOnly: true }] as never }); await flushRender();
       container!.querySelector<HTMLElement>('[data-blueprint-folder="mobile"] [data-blueprint-folder-header]')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await flushRender();
     });
-    const readOnlyCreate = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes('New blueprint'))!;
+    const readOnlyCreate = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes('New system'))!;
     expect(readOnlyCreate.disabled).toBe(true);
     await act(async () => { readOnlyCreate.click(); await flushRender(); });
     expect(planCreator).toHaveBeenCalledTimes(2);
@@ -389,7 +389,7 @@ describe('ArchitectProjectNavigator search', () => {
     };
     const second = container!.querySelector<HTMLElement>('[data-architect-scope-id="project:project-2"]')!;
     await rightClick(second);
-    expect(document.querySelector('[role="menu"]')?.textContent).toContain('New blueprint');
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain('New system');
     expect(document.querySelector('[role="menu"]')?.textContent).toContain('New folder');
     expect(useAppStore.getState().selectedProjectId).toBe('project-1');
     const localButton = [...container!.querySelectorAll('button')].find(item => item.textContent?.includes('Local blueprint'))!;
@@ -770,9 +770,9 @@ describe('ArchitectProjectNavigator search', () => {
       expect(document.body.textContent).toContain('Impossible de charger les plans.');
       expect(publishedStates.at(-1)?.status).toBe('error');
       expect(document.body.querySelector('[data-architect-scope-create-menu]')).toBeNull();
-      expect(document.body.querySelector<HTMLButtonElement>('button[aria-label="Nouveau plan pour Macro"]')?.disabled).toBe(true);
+      expect(document.body.querySelector<HTMLButtonElement>('button[aria-label="Nouveau système pour Macro"]')?.disabled).toBe(true);
       const firstPlanButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-        .find((button) => button.textContent?.includes('Créer le premier plan'));
+        .find((button) => button.textContent?.includes('Créer le premier système'));
       expect(firstPlanButton?.disabled).toBe(true);
     } finally {
       window.removeEventListener('macro:architect-plan-selector-state', handleState);

@@ -1,5 +1,10 @@
 {
   "schedule": {
+    "systemVersion": "システムのバージョン {{number}}",
+    "options": "オプション",
+    "firstAtFormat": "例：2026-12-01 09:00",
+    "includesFirstDay": "初回起動の曜日が含まれます。",
+    "action": "スケジュール",
     "create": "起動を予約",
     "configure": "予約を設定",
     "save": "予約を保存",
@@ -74,6 +79,7 @@
     "message": "開始メッセージ",
     "now": "今すぐ",
     "edit": "編集",
+    "summarySettings": "バージョンと設定",
     "runName": "実行名",
     "openFolder": "作業フォルダーを開く",
     "chooseFolder": "フォルダーを選択",
@@ -250,6 +256,9 @@
     }
   },
   "library": {
+    "renameConflict": "システムが変更されました。画面を閉じ、一覧から名前の変更を開き直してください。",
+    "renameSystem": "システムの名前を変更",
+    "saveName": "名前を保存",
     "reservedMcpSecret": "このプロジェクトは予約済みの MCP シークレット名を宣言しています。シークレット要件ファイルで名前を変更してください。",
     "files": "プロジェクトファイル",
     "file": "ファイル",
@@ -287,16 +296,16 @@
     "destinationParentMissing": "フォルダー「{{path}}」が存在しません。エクスポート先に既存のフォルダーを選択してください。",
     "destinationExists": "この保存先はすでに存在します。別の名前を選んでください。",
     "projectInvalid": "AgSDL がこのプロジェクトを開けませんでした。",
-    "title": "ブループリントライブラリ",
+    "title": "システム",
     "project": "プロジェクト",
     "chooseProject": "プロジェクトを選択",
     "newProject": "新しいプロジェクト",
-    "newBlueprint": "新しいブループリント",
-    "blueprints": "ブループリント",
+    "newBlueprint": "新しいシステム",
+    "blueprints": "システム",
     "archives": "アーカイブ",
-    "noBlueprints": "このプロジェクトにはブループリントがありません。",
+    "noBlueprints": "このプロジェクトにはシステムがありません。",
     "loading": "ライブラリを読み込み中…",
-    "chooseBlueprint": "ブループリントを選択して AgSDL エディターを開きます。",
+    "chooseBlueprint": "システムを選択して AgSDL エディターを開きます。",
     "versions": "バージョン",
     "noVersions": "保存済みのバージョンはありません。",
     "version": "バージョン {{number}}",
@@ -644,7 +653,6 @@
     "fillAdaptationsHint": "この情報をもとに、エージェントがシステムをこのプロジェクトに合わせて調整します。",
     "defineField": "ラベルと説明を編集",
     "pending_other": "未入力の項目：{{count}}",
-    "undoChange": "この変更を元に戻す",
     "emptyValue": "空欄",
     "loadFailed": "一部の作成元を読み込めませんでした。",
     "preview": "選択した作成元",
@@ -922,10 +930,20 @@
     "notExecuted": "未実行"
   },
   "demoLaunch": {
-    "title": "ワークフローを開始",
+    "resumePreparation": "再開",
+    "newPreparation": "新しい準備",
+    "title": "システムを起動",
+    "projectSystemCount_one": "プロジェクトのシステム {{count}} 件",
+    "projectSystemCount_other": "プロジェクトのシステム {{count}} 件",
+    "missingFields_one": "未入力の項目 {{count}} 件",
+    "missingFields_other": "未入力の項目 {{count}} 件",
+    "preparationReady": "起動できます",
+    "reviewConfirm": "報告を承認",
     "prepared": "開始待ちのワークフロー",
     "blueprint": "設計図",
     "change": "変更",
+    "changeProject": "プロジェクトを変更",
+    "changeSystem": "システムを変更",
     "chooseModel": "モデルを選択",
     "launch": "開始",
     "chooseProject": "プロジェクトを選択",
@@ -935,13 +953,15 @@
     "commonBlueprints": "Macro共通"
   },
   "graphInteraction": {
+    "openVersion": "バージョンを開く",
     "from": "入力元",
     "to": "次の処理",
     "expand": "グループを展開",
     "openTask": "タスクを開く",
     "canvasMenu": "グラフの操作",
     "unfold": "構成を展開",
-    "fold": "構成を折りたたむ"
+    "fold": "構成を折りたたむ",
+    "backToOverview": "全体表示に戻る"
   },
   "link": {
     "true": "条件を満たす場合",
@@ -1045,6 +1065,11 @@
     }
   },
   "authoring030": {
+    "openStep": "ステップを開く",
+    "jsonSource": "JSON ソース",
+    "stepPosition": "全{{count}}ステップ中{{index}}番目",
+    "nextStep": "次のステップ",
+    "agentInstructions": "エージェントへの指示",
     "advanced": "詳細プロパティ",
     "exactJson": "正確なJSONソース",
     "draftHint": "変更は下書きとして保存されます。静的検証は実行を許可しません。",
@@ -1053,8 +1078,6 @@
     "checked": "静的検証完了 · 実行は未評価",
     "unchecked": "下書き · 静的検証待ち",
     "document": "システム文書",
-    "undo": "元に戻す",
-    "redo": "やり直す",
     "default": "指定なし",
     "groups": {
       "general": "作業",
@@ -1156,6 +1179,8 @@
     }
   },
   "graph030": {
+    "viewInstructions": "指示",
+    "relayStep": "引き継ぎ",
     "keyboardHint": "右矢印でプレビューと詳細設定、Shift+F10で操作を開きます。",
     "advanced": "詳細設定",
     "declaredOnly": "宣言された設定です。利用可能性と活動状況には実行の観測が必要です。",
@@ -1666,7 +1691,6 @@
     "fallback": "待機列へ移動"
   },
   "canvas030": {
-    "document": "ドキュメントと定義",
     "runs": "実行 · {{count}}",
     "captured": "保存されたグラフ",
     "capturedDifferent": "保存されたグラフは現在の設計と異なります",
@@ -1790,8 +1814,9 @@
       }
     },
     "menu": {
+      "rename": "名前を変更…",
       "newProject": "新規プロジェクト",
-      "newBlueprint": "新規ブループリント",
+      "newBlueprint": "新しいシステム",
       "importFile": ".agsdl ファイルをインポート…",
       "importFolder": "プロジェクトフォルダーをインポート…",
       "saveVersion": "バージョンを保存…",
@@ -1881,19 +1906,19 @@
       }
     },
     "tree": {
-      "title": "ライブラリ",
-      "search": "プロジェクトまたはブループリントを検索…",
+      "title": "システム",
+      "search": "プロジェクトまたはシステムを検索…",
       "import": "インポート…",
       "new": "新規…",
       "empty": "まだプロジェクトがありません。",
-      "noResults": "この検索に一致するブループリントはありません。",
+      "noResults": "この検索に一致するシステムはありません。",
       "archived": "アーカイブ済み（{{count}}）",
       "modified": "変更あり",
       "versionShort": "v{{number}}",
       "olderVersions": "以前のバージョン（{{count}}）",
       "hasRepair": "修復が必要な版があります",
       "projectActions": "プロジェクト「{{name}}」の操作",
-      "blueprintActions": "ブループリント「{{name}}」の操作",
+      "blueprintActions": "「{{name}}」の操作",
       "versionActions": "バージョン {{number}} の操作"
     },
     "operate": {

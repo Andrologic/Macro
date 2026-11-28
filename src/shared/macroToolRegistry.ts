@@ -71,6 +71,8 @@ const COPILOT_SUPPORTED_TOOL_ID_SET = new Set([
   "strategy_generate",
   "agsdl_get",
   "agsdl_update",
+  "agsdl_save_version",
+  "agsdl_download",
   "strategy_get",
   "strategy_update",
   "plan_create",
@@ -1306,6 +1308,16 @@ export const MACRO_TOOL_REGISTRY = [
       design_json: { type: "string", description: "Complete Macro design metadata as JSON text. Read design_context from agsdl_get first. Metadata stays outside 0.3/0.4 source; requirement targetPath values explicitly adapt supported source fields." },
       display_json: { type: "string", description: "AgSDL 0.3/0.4 Macro display metadata patch as JSON text. Read display_context first. Use title and cards mapping existing JSON pointers to title, description or macroGroup strings. Omitted fields remain unchanged; empty strings clear display overrides. Keeps source identities and bytes unchanged." },
     }, required: ["expected_revision"] },
+  ),
+  objectTool(
+    "agsdl_save_version",
+    "Freeze the current system draft as a numbered version. Only call when the user explicitly requests a version. Supply the exact draft revision from agsdl_get, and the user's note if provided.",
+    { type: "object", properties: { expected_revision: { type: "string" }, note: { type: "string" } }, required: ["expected_revision"] },
+  ),
+  objectTool(
+    "agsdl_download",
+    "Show a download card in the conversation for an existing version of the current system. Omit version for the latest saved version. format defaults to the portable .agsdl archive; use project when the user wants the files as a folder. This does not save a version or write to a destination.",
+    { type: "object", properties: { version: { type: "number" }, format: { type: "string", enum: ["archive", "project"] } }, required: [] },
   ),
   objectTool(
     "plan_get",

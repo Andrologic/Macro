@@ -117,12 +117,15 @@ export const detectNewReviewAttentionEvents = (
       )?.id ??
       null;
 
+    const demoContext = demoWorkflowJourney && task.description
+      ? task.description.split(' · ').filter(part => !task.title.endsWith(` · ${part}`)).join(' · ')
+      : '';
     return [
       {
         kind: 'review',
         key: `workflow-attention:review:${task.id}`,
         taskId: task.id,
-        taskTitle: task.title,
+        taskTitle: [task.title, demoContext].filter(Boolean).join(' · '),
         conversationId,
         catalogScope: {
           selectedGroupId: context.selectedGroupId,

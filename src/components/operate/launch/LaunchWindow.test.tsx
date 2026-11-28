@@ -707,7 +707,7 @@ it("uses the launch checks and consent to save a schedule without starting a run
   await flush();
 
   expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector('input[type="datetime-local"]')!, "2098-01-02T09:30");
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "02/01/2098 09:30");
   expect(primary().disabled).toBe(true);
   await fillField(dialog().querySelector("textarea")!, "Summarize scheduled work");
   expect(primary().disabled).toBe(false);
@@ -773,7 +773,7 @@ it("switches to the latest version's fields before saving a following schedule",
   view = createHost();
   await view.render(<ArchitectLaunchDialog initialVersion={older} schedule={{ onSaved }} />);
   await flush();
-  await fillField(dialog().querySelector('input[type="datetime-local"]')!, "2098-01-02T09:30");
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
   await fillField(dialog().querySelector('input[type="number"]')!, "42");
   expect(primary().disabled).toBe(false);
   const follow = byText("label", "Always use the latest version", dialog())!;
@@ -804,7 +804,7 @@ it("refreshes the latest version when the prepared archive disappears before sav
   view = createHost();
   await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved }} />);
   await flush();
-  await fillField(dialog().querySelector('input[type="datetime-local"]')!, "2098-01-02T09:30");
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
   await click(byText("label", "Always use the latest version", dialog())!.querySelector("input"));
   await flush();
   await click(primary());
@@ -854,7 +854,7 @@ it("retries preparation when the listed latest archive becomes readable again", 
   view = createHost();
   await view.render(<ArchitectLaunchDialog initialVersion={{ ...archive, number: 1 }} schedule={{ onSaved: () => {} }} />);
   await flush();
-  await fillField(dialog().querySelector('input[type="datetime-local"]')!, "2098-01-02T09:30");
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
   await click(byText("label", "Always use the latest version", dialog())!.querySelector("input"));
   await flush();
   expect(primary().disabled).toBe(true);

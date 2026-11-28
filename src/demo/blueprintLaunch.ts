@@ -6,6 +6,7 @@ export interface DemoWorkflowStep {
   path: string;
   title: string;
   prompt: string;
+  reply?: string;
   after: string[];
   interaction?: 'question' | 'approval';
   reviewAfter?: boolean;
@@ -45,6 +46,7 @@ export function blueprintWorkflowSteps(blueprint: DemoBlueprint): DemoWorkflowSt
 }
 export function blueprintAgentTasks(use: DemoBlueprintUse): Task[] {
   const steps = blueprintWorkflowSteps(use.blueprint);
+  const runLabel = use.objective && use.objective !== use.blueprint.title ? use.objective : use.blueprint.id === 'demo-release' ? use.values.releaseVersion?.trim() : undefined;
   const ids = new Map(steps.map((step, index) => [step.key, `${use.id}-${index}`]));
   return steps.map((step, index) => {
     const dependencies = step.after.map(key => {
@@ -54,7 +56,8 @@ export function blueprintAgentTasks(use: DemoBlueprintUse): Task[] {
     });
     return {
       id: `${use.id}-${index}`, plan_id: use.blueprint.id, project_id: use.projectId,
-      title: step.title, description: use.objective && use.objective !== use.blueprint.title ? `${use.blueprint.title} · ${use.objective}` : use.blueprint.title,
+      title: use.blueprint.id === 'demo-release' && runLabel ? `${step.title} · ${runLabel}` : step.title,
+      description: [use.blueprint.title, runLabel].filter(Boolean).join(' · '),
       status: dependencies.length ? 'Blocked' : step.interaction ? 'AwaitingResponse' : 'InProgress',
       dependencies, blocked_by_task_ids: dependencies, is_blocked: dependencies.length > 0, is_ready: false, estimated_changes: [],
       task_source: 'standalone',

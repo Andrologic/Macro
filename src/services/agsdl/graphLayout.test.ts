@@ -17,6 +17,15 @@ const overlaps = (nodes: ViewerLayoutNode[]) => nodes.some((a, index) => nodes.s
   && a.position.y < b.position.y + b.height && b.position.y < a.position.y + a.height));
 
 describe("AgSDL reading layout", () => {
+  it("compacts a direct sequence while keeping the spacing of branched graphs", () => {
+    const cards = [card("a"), card("b"), card("c")];
+    const sequence = [edge("a", "b"), edge("b", "c")];
+    const compact = layoutViewer(cards, sequence, {}, [], true);
+    expect(at(compact, "c").position.y).toBeLessThan(at(layoutViewer(cards, sequence), "c").position.y);
+    expect(overlaps(compact.nodes)).toBe(false);
+    const branched = [...sequence, edge("a", "c")];
+    expect(layoutViewer(cards, branched, {}, [], true)).toEqual(layoutViewer(cards, branched));
+  });
   it("keeps 0.3 choices with identical endpoints separately selectable", () => {
     const cards = [card("a"), card("b")];
     const choices = ["onError", "next"].map(key => ({ ...edge("a", "b", key), route030: {

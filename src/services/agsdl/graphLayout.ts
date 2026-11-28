@@ -25,7 +25,7 @@ export interface ViewerLayoutNode {
 export interface ViewerRouteStep { y: number; x?: number; level?: boolean }
 export interface ViewerEdgeRoute { kind: "orthogonal"; steps: ViewerRouteStep[]; loop?: boolean }
 
-export const VIEWER_CARD_WIDTH = 240;
+export const VIEWER_CARD_WIDTH = 352;
 const ROW_GAP = 60;
 const CARD_GAP = 40;
 const LANE_GAP = 14;
@@ -81,7 +81,7 @@ function crossings(upper: LayerNode[], lower: LayerNode[], links: LayerLink[]) {
  * stretch the process into one column. A connection skipping one row gets an
  * inner lane; longer ones and returns follow side rails shared per target.
  */
-export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: Readonly<Record<string, number>> = {}, frames: string[][] = []) {
+export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: Readonly<Record<string, number>> = {}, frames: string[][] = [], compact = false) {
   const byPath = new Map(cards.map(card => [card.path, card]));
   const cardIndex = new Map(cards.map((card, index) => [card.path, index]));
   const flow = edges.filter(edge => !edge.exchangeOnly && byPath.has(edge.source) && byPath.has(edge.target));
@@ -111,7 +111,7 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
 
   // Steps framed together keep other blocks and connections outside their frame.
   const frameDepth = (path: string) => frames.filter(members => members.includes(path)).length;
-  const maxFrameDepth = Math.max(1, ...cards.map(card => frameDepth(card.path)));
+  const maxFrameDepth = Math.max(0, ...cards.map(card => frameDepth(card.path)));
   const frameOf = new Map(frames.flatMap((members, index) => members.map(path => [path, index] as const)));
   // Longest path over the acyclic reading graph. A block reached from a frame starts below the whole frame.
   const forward = flow.filter(edge => !returns.has(edge));
@@ -299,7 +299,10 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
   }
   // Allocate distinct bands per parallel group in each corridor, leaving the
   // ordinary routes their own channel. Rails do not expand unrelated rows.
-  const rowGaps = new Array<number>(layerCount).fill(ROW_GAP);
+  const rowGap = compact && !frames.length && layers.every(layer => layer.length === 1)
+    && flow.length === cards.length - 1 && flow.every(edge => rank.get(edge.target) === rank.get(edge.source)! + 1)
+    ? 28 : ROW_GAP;
+  const rowGaps = new Array<number>(layerCount).fill(rowGap);
   const parallel = new Map<string, ViewerEdge[]>();
   for (const [edge, chain] of chains) {
     if (edge.route030?.role !== "normal") continue;
@@ -327,7 +330,7 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
     rowBottom.push(y + height);
     y += height + after[index] + rowGaps[index];
   });
-  const channel = (layer: number) => rowBottom[layer] + after[layer] + rowGaps[layer] - ROW_GAP / 2;
+  const channel = (layer: number) => rowBottom[layer] + after[layer] + rowGaps[layer] - rowGap / 2;
 
   // Horizontal runs sharing a corridor get separate tracks unless they share an end.
   const routes = new Map<string, ViewerEdgeRoute>();

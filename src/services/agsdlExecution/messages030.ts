@@ -19,7 +19,7 @@ export interface ResolvedMessage030 {
   readonly promptProvenance: PromptProvenance030;
 }
 const noPrompt: PromptProvenance030 = Object.freeze({ kind: 'none' });
-const jsonMedia = (mediaType: string) => mediaType === 'application/json' || /^[^/]+\/[^/]+\+json$/.test(mediaType);
+const jsonMedia = (mediaType: string) => mediaType === 'application/json' || mediaType.endsWith('+json');
 
 /** Raw traversal has no item namespace. Used for MCP operands and source fan-out. */
 export function readPath030(current: ExactValue, path: ExactValue): ExactValue {
