@@ -237,9 +237,9 @@ export default function ArchitectLibraryNavigator() {
     </li>;
   };
 
-  const empty = !loading && projects.status === "ready" && !projectList.length;
-  const nothingFound = searching && !entries.length && !archived.length;
-  return <nav className="flex h-full min-h-0 flex-col bg-card text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
+  const empty = projects.status === "ready" && !projectList.length;
+  const nothingFound = !empty && projects.status === "ready" && searching && !entries.length && !archived.length;
+  return <nav className="flex h-full min-h-0 flex-col border-r border-border bg-background text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
     onContextMenu={event => { if (isSidebarTextInput(event.target)) return; event.preventDefault(); openMenu({ kind: "create" }, sidebarMenuPosition(event)); }}>
     {menu && <SidebarMenu position={menu.position} onClose={() => setMenu(undefined)} aria-label={menuLabel(menu.target)} className="w-56">
       {menu.target.kind === "blueprint" && <div className="mb-1 truncate border-b border-border px-2 py-1.5 text-xs font-semibold" title={menu.target.blueprint.name}>{menu.target.blueprint.name}</div>}
@@ -249,11 +249,11 @@ export default function ArchitectLibraryNavigator() {
       </button>)}
     </SidebarMenu>}
     <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-      {searchOpen
+      {!empty && searchOpen
         ? <SearchBar value={query} onChange={setQuery} placeholder={t("agsdl.architect.tree.search")} className="h-8 min-w-0 flex-1 rounded-md py-1 focus-within:border-border focus-within:ring-0" showClear={false} inputAutoFocus />
         : <div className="flex min-w-0 items-center gap-2"><Icon name="folder-tree" size={15} className="shrink-0 text-primary" />
           <h2 className="truncate text-sm font-semibold text-foreground">{t("agsdl.architect.tree.title")}</h2></div>}
-      <div className="flex shrink-0 items-center gap-1">
+      {!empty && <div className="flex shrink-0 items-center gap-1">
         <PanelHeaderIconButton icon={searchOpen ? "x" : "search"} label={searchOpen ? t("agsdl.close") : t("agsdl.architect.tree.search")} pressed={searchOpen}
           className={searchOpen ? "h-8 w-8" : undefined} onClick={() => { if (searchOpen) setQuery(""); setSearchOpen(open => !open); }} />
         {!searchOpen && <>
@@ -262,19 +262,20 @@ export default function ArchitectLibraryNavigator() {
           <PanelHeaderIconButton icon="plus" label={t("agsdl.architect.tree.new")} aria-haspopup="menu"
             onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu({ kind: "create" }, { left: rect.right - 224, top: rect.bottom + 4 }); }} />
         </>}
-      </div>
+      </div>}
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
       {error && <div role="alert" className="mx-1 mb-2 rounded-md bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">{error}</div>}
       {projects.status === "error" && <LibraryReadFailure retry={library.refreshProjects} />}
       {loading && projects.status !== "error" && <div role="status" className="space-y-1.5">
         <span className="sr-only">{t("agsdl.library.loading")}</span><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>}
-      {empty && <div className="mx-2 mt-8 space-y-3 text-center">
-        <Icon name="folder" size={22} className="mx-auto text-muted-foreground/45" />
+      {empty && <div className="mx-2 mt-6 text-center">
+        <Icon name="folder" size={22} className="mx-auto mb-2 text-muted-foreground/65" />
         <p className="text-xs text-muted-foreground">{t("agsdl.architect.tree.empty")}</p>
-        <div className="flex justify-center gap-2">
-          <button type="button" className="agsdl-action-button is-primary !h-7 !py-0" onClick={() => setCreation({ kind: "project" })}>{t("agsdl.library.newProject")}</button>
-        </div>
+        <button type="button" className="mt-3 inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+          onClick={() => setCreation({ kind: "project" })}>
+          <Icon name="plus" size={12} />{t("agsdl.library.newProject")}
+        </button>
       </div>}
       {nothingFound && <div className="mx-2 mt-8 text-center"><Icon name="search" size={20} className="mx-auto mb-2 text-muted-foreground/45" />
         <p className="text-xs text-muted-foreground">{t("agsdl.architect.tree.noResults")}</p></div>}
@@ -294,9 +295,13 @@ export default function ArchitectLibraryNavigator() {
           {open && <div>
             {read?.status === "error" && <LibraryReadFailure retry={() => library.refreshProjectBlueprints(project.id)} />}
             {(!read || read.status === "loading") && <Skeleton className="mx-2 h-6" />}
-            {read?.status === "ready" && !blueprints.length && !searching && <p className="px-2 py-1 pl-7 text-[10px] text-muted-foreground">
-              {t("agsdl.library.noBlueprints")}{" "}
-              <button type="button" className="agsdl-link" onClick={() => setCreation({ kind: "blueprint", projectId: project.id })}>{t("agsdl.library.newBlueprint")}</button></p>}
+            {read?.status === "ready" && !blueprints.length && !searching && <div className="mb-2 ml-7 mr-1 mt-1 space-y-1.5">
+              <p className="text-[11px] text-muted-foreground">{t("agsdl.library.noBlueprints")}</p>
+              <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70"
+                onClick={() => setCreation({ kind: "blueprint", projectId: project.id })}>
+                <Icon name="plus" size={12} className="shrink-0" />{t("agsdl.library.newBlueprint")}
+              </button>
+            </div>}
             <ul>{blueprints.map(blueprint => blueprintRow(blueprint))}</ul>
           </div>}
         </section>;

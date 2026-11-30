@@ -109,7 +109,8 @@ it("invites to create the first project when the library is empty", async () => 
   projects = [];
   await mount();
   expect(nav().textContent).toContain("No project yet.");
-  expect(nav().querySelector<HTMLButtonElement>('button[aria-label="Import…"]')!.disabled).toBe(true);
+  expect(nav().querySelector('button[aria-label="Import…"]')).toBeNull();
+  expect(nav().querySelector('button[aria-label="Search projects and systems…"]')).toBeNull();
   await click(byText("button", "New project", nav()));
   expect(dialogText()).toContain("New project");
 });
@@ -120,7 +121,9 @@ it("opens a project to show its blueprints, and says when a project has none", a
   expect(rows()).toEqual(["Revue de code", "Veille"]);
   await open("Essais");
   expect(nav().textContent).toContain("No systems in this project.");
-  expect(byText("button", "New system", nav())).toBeDefined();
+  await click(byText("button", "New system", nav()));
+  expect(dialogText()).toContain("New system");
+  await click(byText("button", "Cancel", document.querySelector('[role="dialog"]')!));
   await click(projectButton("Mes systèmes"));
   expect(rows()).toEqual([]);
 });

@@ -77,6 +77,15 @@ const panel = () => document.querySelector("aside")!;
 const tab = (label: string) => [...panel().querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent?.startsWith(label))!;
 const headerButtons = () => [...panel().querySelectorAll("header > div:first-of-type button")].map(button => button.textContent?.trim()).filter(Boolean);
 
+it("shows what the AgSDL viewer contains before any system is opened", async () => {
+  view = createHost();
+  await view.render(<ArchitectStrategyPanel />);
+
+  expect(panel().querySelector("h2")?.textContent).toBe("AgSDL viewer");
+  expect(panel().textContent).toContain("The selected system’s workflow, agents, skills, and tools appear here.");
+  expect(panel().querySelector('[role="tab"]')).toBeNull();
+});
+
 it("puts what to do first in the header: the draft state and the system's views", async () => {
   await mount();
   const header = panel().querySelector("header")!;

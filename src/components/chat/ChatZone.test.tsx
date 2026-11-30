@@ -2667,6 +2667,27 @@ describe('ChatZone', () => {
     )).toBeNull();
   });
 
+  it('points to project creation only once the Architect library is confirmed empty', async () => {
+    await loadChatZoneModule(false, useChatStore, false);
+    const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');
+    const previous = library.getState();
+    appState = { ...appState, mode: 'Architect' };
+    try {
+      library.setState({ projects: { status: 'loading' }, draft: null, versionNumber: null, draftStatus: 'idle' });
+      await act(async () => requireRoot().render(<ChatZone />));
+      const transcript = requireContainer().querySelector('[data-tour-id="chat-transcript"]');
+      expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
+
+      await act(async () => library.setState({ projects: { status: 'ready', value: [] } }));
+      expect(transcript?.textContent).toContain('Add a project to start using Macro.');
+
+      await act(async () => library.setState({ projects: { status: 'ready', value: [{ id: 'p', name: 'Project' }] } }));
+      expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
+    } finally {
+      await act(async () => library.setState(previous));
+    }
+  });
+
   it('hides the blueprint transcript and locks the composer until the draft is confirmed', async () => {
     await loadChatZoneModule(false, useChatStore, false);
     const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');

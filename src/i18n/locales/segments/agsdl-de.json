@@ -306,6 +306,7 @@
     "noBlueprints": "Dieses Projekt enthält keine Systeme.",
     "loading": "Bibliothek wird geladen…",
     "chooseBlueprint": "Wähle ein System aus, um den AgSDL-Editor zu öffnen.",
+    "viewerEmpty": "Hier erscheinen der Ablauf, die Agenten, die Skills und die Werkzeuge des ausgewählten Systems.",
     "versions": "Versionen",
     "noVersions": "Keine gespeicherten Versionen.",
     "version": "Version {{number}}",
