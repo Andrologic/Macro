@@ -510,6 +510,22 @@
     color: rgb(var(--muted-foreground) / 0.96);
   }
 
+  .macro-toaster [data-notification-tone='error'] {
+    padding-block: 0.625rem;
+  }
+
+  /* Keep the preview compact. The notification center shows the complete message. */
+  .macro-toaster [data-notification-tone='error'] [data-notification-title],
+  .macro-toaster [data-notification-tone='error'] [data-notification-description],
+  .macro-toaster .macro-toast-error [data-title],
+  .macro-toaster .macro-toast-error [data-description] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
   [data-sonner-toaster].macro-toaster [data-notification-title='true'],
   [data-sonner-toaster].macro-toaster [data-notification-description='true'] {
     -webkit-user-select: text;
