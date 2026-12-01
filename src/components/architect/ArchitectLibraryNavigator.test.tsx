@@ -227,9 +227,9 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   await submit();
   expect(port.versions.get(blueprint.id)?.[0]).toMatchObject({ number: 2, revision: 2, note: null });
 
-  await buttonByText('nav [aria-label="Versions"] button', "v1Initial baseline");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
-  expect(document.querySelector('nav [aria-label="Versions"]')?.textContent).toContain("Initial baseline");
+  expect(panel().textContent).toContain("Initial baseline");
   expect(panel().textContent).not.toContain("Edited draft document");
   expect(panel().textContent).not.toContain("Save version");
   expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
@@ -310,7 +310,7 @@ it("opens historical archives and their versions as read-only diagrams", async (
   expect(panel().querySelectorAll(".agsdl-graph-node").length).toBeGreaterThan(0);
   expect(panel().textContent).not.toContain("Save version");
   expect(useArchitectLibraryStore.getState().draft?.conversationId).toBe("historical-conversation");
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
   expect([...panel().querySelectorAll("header button")].some(button => button.textContent === "Adapt")).toBe(true);
   await buttonByText("aside button", "Back to archive");
@@ -496,11 +496,11 @@ it("reloads a clean draft on return from a version and keeps a dirty draft", asy
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   port.drafts.set(blueprint.id, { ...blueprint, revision: 2 });
   await buttonByText("aside button", "Back to draft");
   expect(local().persistedRevision).toBe(2);
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   act(() => useAgsdlStore.getState().edit(target, [{ op: "set", path: "/title", valueJson: '"Dirty draft"' }]));
   port.drafts.set(blueprint.id, { ...blueprint, revision: 3 });
   await buttonByText("aside button", "Back to draft");
@@ -517,11 +517,11 @@ it("ignores a delayed return-to-draft read after a newer version selection", asy
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   const release = Promise.withResolvers<BlueprintDraft>();
   port.delayedReads.set(blueprint.id, release.promise);
   await buttonByText("aside button", "Back to draft");
-  await buttonByText('nav [aria-label="Versions"] button', "v2");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
   await act(async () => release.resolve({ ...blueprint, revision: 2 }));
   expect(useArchitectLibraryStore.getState()).toMatchObject({ versionNumber: 2, draftStatus: "idle" });
   expect(panel().textContent).toContain("Version 2");
@@ -536,7 +536,7 @@ it("keeps a local edit made after a return-to-draft read has started", async () 
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   const release = Promise.withResolvers<BlueprintDraft>();
   port.delayedReads.set(blueprint.id, release.promise);
   await buttonByText("aside button", "Back to draft");
@@ -632,7 +632,7 @@ it("renames the selected system while keeping its open version", async () => {
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1Review notes");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   await openRename("Other");
   await fill('[role="dialog"] input', "Sibling system");
   await submit();
@@ -688,7 +688,7 @@ it("switches files in an archived project without exposing draft editor controls
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Native project"]');
-  await buttonByText("nav li button span", "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
   expect(panel().textContent).not.toContain("Save version");
   expect(panel().querySelector('[role="tab"]')).toBeNull();

@@ -208,7 +208,7 @@ it("opens files in a read-only dialog and keeps the flow mounted", async () => {
 it("shows a saved version read only, with its note and Adapt, while save and export stay in chat", async () => {
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
-  await click(panel().ownerDocument.querySelector('nav [aria-label="Versions"] button'));
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
   await flush();
   const header = panel().querySelector("header")!;
   expect(header.querySelector('[role="status"]')?.textContent).toContain("Version 2");
@@ -288,7 +288,7 @@ it("offers to add an agent by hand on the draft, and not on a saved version", as
   await openDetails("Agents");
   expect(byText("button", "Add an agent", dialog())).toBeDefined();
   await closeDetails();
-  await click(panel().ownerDocument.querySelector('nav [aria-label="Versions"] button'));
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   await flush();
   await openDetails("Agents");
   expect(byText("button", "Add an agent", dialog())).toBeUndefined();
