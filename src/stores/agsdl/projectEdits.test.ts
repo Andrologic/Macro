@@ -191,13 +191,23 @@ test("agents page source files at a revision and apply one ordered file-local ba
   expect(lastBatch).toBeUndefined();
   const updated = await call("agsdl_update", {
     blueprint_id: "p", expected_revision: latest.revision, file_operations: operations, plan_id: "", target_branch: "",
-    macro_settings: { hidden_agent_ids: ["review"] },
+    macro_settings: { hidden_agent_ids: ["review"], working_folder_mode: "atLaunch", start_message_required: false,
+      launch_fields: [{ key: "topic", label: "Topic", type: "text", required: true }] },
   });
   expect(lastBatch?.files.map(file => file.kind)).toEqual(["write", "write", "remove"]);
   expect(updated.persisted_revision).toBe(7);
   expect(source.has("notes.txt")).toBe(false);
   expect(source.get("agents/review.json")).toContain("Edited");
   expect(settings.hiddenAgentIds).toEqual(["review"]);
+  expect(lastBatch?.settings).toMatchObject({
+    workingFolderMode: "atLaunch", startMessageRequired: false,
+    launchFields: { version: "macro-launch-fields/1", fields: [{ key: "topic", label: "Topic", type: "text", required: true }] },
+  });
+  await expect(call("agsdl_update", { blueprint_id: "p", expected_revision: updated.revision,
+    macro_settings: { launch_fields: [{ key: "invalid key", label: "Invalid", type: "text", required: true }] },
+  })).rejects.toThrow("Launch fields must have unique valid keys");
+  await call("agsdl_update", { blueprint_id: "p", expected_revision: updated.revision, macro_settings: { launch_fields: [] } });
+  expect(lastBatch?.settings?.launchFields).toBeNull();
 });
 
 test("launch settings save through the draft batch and can be undone", async () => {

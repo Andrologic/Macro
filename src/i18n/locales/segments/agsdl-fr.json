@@ -1868,7 +1868,7 @@
       "captionDraft": "{{name}} · brouillon",
       "title": "Cette version n’a pas pu être récupérée",
       "titleDraft": "Ce brouillon n’a pas pu être récupéré",
-      "body": "Son contenu est conservé, mais Macro n’a pas réussi à le transformer : il ne peut être ni lancé ni exporté en l’état. Vous pouvez l’adapter pour le réparer, ou télécharger l’original.",
+      "body": "Son contenu est conservé. Ouvrez le menu du système à gauche pour l’adapter en vue de le réparer ou télécharger l’original.",
       "why": "Élément en cause : {{item}}",
       "downloaded": "Original téléchargé",
       "downloadFailed": "Le téléchargement a échoué"

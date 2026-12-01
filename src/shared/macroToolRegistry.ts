@@ -1301,6 +1301,14 @@ export const MACRO_TOOL_REGISTRY = [
       macro_settings: { type: "object", properties: {
         hidden_agent_ids: { type: "array", items: { type: "string" } },
         entry_message_hint: { type: "string", allowEmpty: true, description: "Author's hint for the initial message. Empty clears it." },
+        working_folder_mode: { type: "string", enum: ["perExecution", "atLaunch"] },
+        start_message_required: { type: "boolean" },
+        launch_fields: { type: "array", description: "Replace launch fields. An empty array clears them.", items: {
+          type: "object", properties: {
+            key: { type: "string" }, label: { type: "string" },
+            type: { type: "string", enum: ["text", "number", "boolean"] }, required: { type: "boolean" },
+          }, required: ["key", "label", "type", "required"],
+        } },
       }, required: [] },
       changes: { type: "array", items: { type: "object", properties: { op: { type: "string", enum: ["set", "remove"] }, path: { type: "string", allowEmpty: true }, value_json: { type: "string", description: "Exact JSON value as text, required for set." } }, required: ["op", "path"] } },
       source: { type: "string", description: "Complete replacement document; prefer changes for focused edits." },

@@ -1868,7 +1868,7 @@
       "captionDraft": "{{name}} · borrador",
       "title": "Esta versión no se pudo recuperar",
       "titleDraft": "Este borrador no se pudo recuperar",
-      "body": "Su contenido se conserva, pero Macro no logró convertirlo: no se puede lanzar ni exportar tal cual. Puede adaptarlo para repararlo o descargar el original.",
+      "body": "Se conserva su contenido. Abre el menú del sistema a la izquierda para adaptarlo y repararlo o descargar el original.",
       "why": "Elemento afectado: {{item}}",
       "downloaded": "Original descargado",
       "downloadFailed": "La descarga falló"

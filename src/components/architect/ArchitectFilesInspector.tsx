@@ -8,8 +8,7 @@ import { Icon } from "../ui/Icon";
 import { cn } from "../../utils/cn";
 
 /**
- * The files behind a draft or a version, for people who want to see them. Read only:
- * an item is changed through its card or by asking the Architect agent.
+ * The read-only files behind a draft or a version.
  */
 export function ArchitectFilesInspector({ target }: { target: BlueprintDocumentTarget }) {
   const { t } = useAgsdlTranslation();
@@ -35,7 +34,6 @@ export function ArchitectFilesInspector({ target }: { target: BlueprintDocumentT
   if (!session) return <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
   if (!files.length) return <p className="agsdl-empty text-xs text-muted-foreground">{t("agsdl.architect.views.empty.files")}</p>;
   return <div className="flex min-h-0 flex-1 flex-col text-xs">
-    <p className="m-0 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">{t("agsdl.architect.views.filesHint")}</p>
     <nav aria-label={t("agsdl.library.files")} className="max-h-[40%] shrink-0 overflow-y-auto border-b border-border py-1">
       {groups.map(({ group, files: members }) => <section key={group} aria-label={t(`agsdl.architect.views.fileGroup.${group}`)}>
         <h3 className="m-0 px-3 pb-0.5 pt-1.5 text-[11px] font-medium text-muted-foreground">{t(`agsdl.architect.views.fileGroup.${group}`)}</h3>

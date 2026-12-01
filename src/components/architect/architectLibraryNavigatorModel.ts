@@ -38,7 +38,7 @@ export function archivedEntries(
     .map(blueprint => ({ project, blueprint })));
 }
 
-export interface MenuAction { id: string; icon: IconName }
+export interface MenuAction { id: string; icon: IconName; labelKey?: string; danger?: boolean }
 
 export const projectMenu = (): MenuAction[] => [
   { id: "newBlueprint", icon: "plus" },

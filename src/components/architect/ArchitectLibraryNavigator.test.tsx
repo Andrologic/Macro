@@ -168,10 +168,11 @@ const openSave = () => act(async () => {
   const draft = useArchitectLibraryStore.getState().draft!;
   useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id });
 });
-const openRename = async (name = "Original") => {
+const systemAction = async (label: string, name = "Original") => {
   await click(`nav button[aria-label="Actions for “${name}”"]`);
-  await buttonByText('[role="menu"] button', "Rename…");
+  await buttonByText('[role="menu"] button', label);
 };
+const openRename = (name = "Original") => systemAction("Rename…", name);
 const editTitle = (blueprintId: string, title: string) => useAgsdlStore.getState().edit(
   { blueprintId }, [{ op: "set", path: "/title", valueJson: JSON.stringify(title) }],
 );
@@ -234,7 +235,7 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(panel().textContent).not.toContain("Save version");
   expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
 
-  await buttonByText("aside header button", "Adapt");
+  await systemAction("Adapt…", "Renamed system");
   await pick('[role="dialog"] select', destination.id);
   await fill('[role="dialog"] input', "Copy of v1");
   await submit();
@@ -312,7 +313,7 @@ it("opens historical archives and their versions as read-only diagrams", async (
   expect(useArchitectLibraryStore.getState().draft?.conversationId).toBe("historical-conversation");
   await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
-  expect([...panel().querySelectorAll("header button")].some(button => button.textContent === "Adapt")).toBe(true);
+  expect([...panel().querySelectorAll("header button")].some(button => button.textContent === "Adapt")).toBe(false);
   await buttonByText("aside button", "Back to archive");
   expect(panel().textContent).toContain("Archived · Read-only");
 });
@@ -445,11 +446,11 @@ it("requires a fresh decision after each CAS conflict and preserves edits made d
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1]);
 
   port.drafts.set(blueprint.id, external(3, "Newer saved draft"));
-  await buttonByText('aside [role="alert"] button', "Apply local edits and replace saved draft");
+  await systemAction("Apply local edits and replace saved draft");
   expect(panel().textContent).toContain("revision read: 3");
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1, 2]);
   expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Newer saved draft");
-  await buttonByText('aside [role="alert"] button', "Apply local edits and replace saved draft");
+  await systemAction("Apply local edits and replace saved draft");
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1, 2, 3]);
   expect(local()).toMatchObject({ persistedRevision: 4, dirty: false, error: null });
   expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Intervening edit");
@@ -479,8 +480,8 @@ it("retries a failed conflict read and can adopt the saved draft without writing
   expect(JSON.parse(local().source).title).toBe("Local title");
   expect(local().draftConflict?.saved).toBeNull();
   failRead = false;
-  await buttonByText('aside [role="alert"] button', "Read saved draft");
-  await buttonByText('aside [role="alert"] button', "Use saved draft and discard local edits");
+  await systemAction("Read saved draft");
+  await systemAction("Use saved draft and discard local edits");
   expect(local()).toMatchObject({ persistedRevision: 2, dirty: false, source: blueprint.document.source });
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1]);
   expect(panel().querySelector('[role="alert"]')).toBeNull();
@@ -560,7 +561,7 @@ it("requires adopting the saved revision before retrying a conflicting version s
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("The draft changed elsewhere");
   expect(port.versions.get(blueprint.id)).toBeUndefined();
   await buttonByText('[role="dialog"] button', "Cancel");
-  await buttonByText('aside [role="alert"] button', "Use saved draft and discard local edits");
+  await systemAction("Use saved draft and discard local edits");
   await openSave();
   await submit();
   expect(port.versions.get(blueprint.id)?.[0].revision).toBe(2);

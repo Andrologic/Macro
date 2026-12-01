@@ -1868,7 +1868,7 @@
       "captionDraft": "{{name}} · draft",
       "title": "This version could not be recovered",
       "titleDraft": "This draft could not be recovered",
-      "body": "Its content is kept, but Macro could not convert it: it can be neither launched nor exported as is. You can adapt it to repair it, or download the original.",
+      "body": "Its content is kept. Open the system’s menu on the left to adapt it for repair or download the original.",
       "why": "Item concerned: {{item}}",
       "downloaded": "Original downloaded",
       "downloadFailed": "The download failed"

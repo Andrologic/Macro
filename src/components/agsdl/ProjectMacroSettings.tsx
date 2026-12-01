@@ -14,7 +14,7 @@ import { useAgsdlTranslation } from "./useAgsdlTranslation";
  * Settings that belong to Macro, not to the document: they travel with a version inside Macro
  * and are never written into the AgSDL source.
  */
-export function ProjectMacroSettings({ target, agentId }: { target: BlueprintDocumentTarget; agentId?: string }) {
+export function ProjectMacroSettings({ target, agentId, readOnly = false }: { target: BlueprintDocumentTarget; agentId?: string; readOnly?: boolean }) {
   const { t } = useAgsdlTranslation();
   const visibilityId = useId();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
@@ -25,7 +25,7 @@ export function ProjectMacroSettings({ target, agentId }: { target: BlueprintDoc
   useEffect(() => () => clearTimeout(timer.current), []);
   if (!session?.project) return null;
   const settings = projectSettings(session.project);
-  const editable = session.status === "draft";
+  const editable = !readOnly && session.status === "draft";
   const disabled = session.saving || !!session.draftConflict;
 
   const persist = async (patch: MacroSettingsChange) => {

@@ -17,7 +17,6 @@ let settings: MacroProjectSettings;
 let revision: number;
 let versions: BlueprintVersionSummary[];
 let draftState: Partial<BlueprintDraft>;
-let saveFailures: number;
 const initialLibrary = useArchitectLibraryStore.getState();
 
 const projectView = (): ProjectView => ({
@@ -33,7 +32,6 @@ beforeEach(() => {
   revision = 1;
   versions = [];
   draftState = {};
-  saveFailures = 0;
   installNative(async (command, args) => {
     calls.push({ command, args });
     switch (command) {
@@ -45,7 +43,6 @@ beforeEach(() => {
       case "architect_export_original_envelope": return undefined;
       case "architect_get_version": return { ...versions.find(item => item.number === (args.key as { number: number }).number)!, project: { ...projectView(), settings: { ...settings, hiddenAgentIds: [] } } };
       case "architect_save_draft": {
-        if (saveFailures-- > 0) throw new Error("disk full");
         const batch = args.batch as { settings?: Partial<MacroProjectSettings> };
         settings = { ...settings, ...batch.settings };
         revision += 1;
@@ -111,7 +108,9 @@ it("downloads the original of an editable draft with a missing migration resourc
     diagnostics: [{ code: "MIGRATION_RESOURCE", file: "missing.txt", pointer: "", message: "File not found" }],
   };
   await mount();
-  await click(byText("button", "Download original", panel()));
+  expect(byText("button", "Download original", panel())).toBeUndefined();
+  await click(document.querySelector('nav button[aria-label="Actions for “Revue de code”"]'));
+  await click(byText('[role="menuitem"]', "Download the original"));
   await flush();
   expect(calls.find(call => call.command === "architect_export_original_envelope")?.args)
     .toEqual({ blueprintId: "bp", revision, number: null, destination: "/tmp/original.json" });
@@ -149,55 +148,32 @@ it("says plainly when a kind of item is absent", async () => {
   expect(dialog().textContent).toContain("This system uses no tool server.");
 });
 
-it("hides an agent's thread from Operate with a checkbox that saves at once, as a Macro setting", async () => {
+it("shows agent information and Operate visibility without editing controls", async () => {
+  settings = { ...defaultSettings, hiddenAgentIds: ["implement"] };
   await mount();
   await openDetails("Agents");
-  await click(dialog().querySelector('ul[aria-label="Agents"] li button'));
+  const list = dialog().querySelector('ul[aria-label="Agents"]')!;
+  expect(list.textContent).toContain("Hidden in Operate");
+  expect(dialog().className).not.toContain("h-[min(76vh,640px)] w-[min(92vw,760px)]");
+  expect(byText("button", "Add an agent", dialog())).toBeUndefined();
+  await click([...list.querySelectorAll("button")].find(button => button.textContent?.includes("implement")));
   const details = dialog();
-  expect(details.querySelector("section[aria-label='In Operate']")?.textContent).toContain("A Macro setting");
-  const toggle = details.querySelector<HTMLButtonElement>('[role="switch"]')!;
-  expect(toggle.labels?.[0]?.textContent).toBe("Hide this thread in Operate");
-  expect(toggle.getAttribute("aria-checked")).toBe("false");
-  await click(toggle);
-  await flush();
-  const save = calls.find(call => call.command === "architect_save_draft")!;
-  expect(save.args).toMatchObject({ blueprintId: "bp", expectedRevision: 1, batch: { files: [], settings: { hiddenAgentIds: ["implement"] } } });
-  expect(details.querySelector('[role="status"]')?.textContent).toBe("Saved");
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(settings.hiddenAgentIds).toEqual(["implement"]);
-  await click(details.querySelector('button[aria-label="Close"]'));
-  expect(dialog().querySelector('ul[aria-label="Agents"]')?.textContent).toContain("Hidden in Operate");
-  // The block of the graph carries the same small sign, and only for that agent.
+  expect(details.textContent).toContain("Hidden in Operate");
+  expect(details.querySelector('[role="switch"], [aria-label="Edit component"], textarea')).toBeNull();
+  expect(byText("button", "Attach to chat", details)).toBeUndefined();
+  expect(calls.some(call => call.command === "architect_save_draft")).toBe(false);
+  await closeDetails();
   await closeDetails();
   const marked = [...panel().querySelectorAll(".agsdl-graph-node")].filter(node => node.querySelector('[aria-label="Hidden in Operate"]'));
   expect(marked).toHaveLength(1);
   expect(marked[0].textContent).toContain("implement");
 });
 
-it("keeps the previous switch state and offers a retry when the setting could not be saved", async () => {
-  await mount();
-  await openDetails("Agents");
-  await click(dialog().querySelector('ul[aria-label="Agents"] li button'));
-  const details = dialog();
-  saveFailures = 1;
-  const toggle = details.querySelector('[role="switch"]')!;
-  await click(toggle);
-  await flush();
-  expect(details.querySelector('[role="alert"]')?.textContent).toContain("The setting was not saved.");
-  expect(toggle.getAttribute("aria-checked")).toBe("false");
-  expect(settings.hiddenAgentIds).toEqual([]);
-  await click(byText("button", "Retry", details));
-  await flush();
-  expect(details.querySelector('[role="alert"]')).toBeNull();
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(settings.hiddenAgentIds).toEqual(["implement"]);
-});
-
 it("opens files in a read-only dialog and keeps the flow mounted", async () => {
   await mount();
   const canvas = panel().querySelector(".agsdl-canvas");
   await openDetails("Files");
-  expect(dialog().textContent).toContain("Read only. To change an item");
+  expect(dialog().querySelector("nav")?.textContent).toContain("agsdl.json");
   expect(dialog().querySelector("textarea")).toBeNull();
   expect(panel().querySelector(".agsdl-canvas")).toBe(canvas);
   await closeDetails();
@@ -205,7 +181,7 @@ it("opens files in a read-only dialog and keeps the flow mounted", async () => {
   expect(panel().querySelector(".agsdl-canvas")).toBe(canvas);
 });
 
-it("shows a saved version read only, with its note and Adapt, while save and export stay in chat", async () => {
+it("shows a saved version and its note without management actions in the panel", async () => {
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
   await openDetails("Versions");
@@ -221,7 +197,7 @@ it("shows a saved version read only, with its note and Adapt, while save and exp
   expect(header.querySelector('[role="status"]')?.textContent).toContain("Version 2");
   expect(header.querySelector('[role="status"]')?.textContent).toContain("read-only");
   expect(header.textContent).toContain("First line");
-  expect(headerButtons().filter(label => ["Adapt", "Export", "Save version"].includes(label!))).toEqual(["Adapt"]);
+  expect(headerButtons().filter(label => ["Adapt", "Export", "Save version"].includes(label!))).toEqual([]);
   expect(header.querySelector("button[aria-label='More actions']")).not.toBeNull();
   const system = document.querySelector<HTMLButtonElement>('nav button[title="Revue de code"]')!;
   expect(system.getAttribute("aria-current")).toBe("page");
@@ -245,6 +221,22 @@ it("replaces the editor with a recovery card for a draft that could not be recov
   expect(panel().querySelector('[role="tab"]')).toBeNull();
   expect(headerButtons()).not.toContain("Save version");
   expect(panel().textContent).toContain("This draft could not be recovered");
+});
+
+it.each([null, 1])("offers recovery management on the system row for revision %s", async (number) => {
+  if (number === null) draftState = { storageState: "recovery", project: undefined };
+  else versions = [{ blueprintId: "bp", number, revision: 1, note: null, storageState: "recovery" }];
+  await mount();
+  if (number !== null) await act(async () => useArchitectLibraryStore.getState().selectVersion(number));
+  expect(panel().querySelector('[data-recovery-card] button')).toBeNull();
+  await click(document.querySelector('nav button[aria-label="Actions for “Revue de code”"]'));
+  expect(byText('[role="menuitem"]', "Download the original")).toBeDefined();
+  expect(!!byText('[role="menuitem"]', "Delete…")).toBe(number !== null);
+  await click(byText('[role="menuitem"]', "Adapt to repair…"));
+  expect(useArchitectDialogStore.getState().dialog).toMatchObject({
+    kind: "adapt", repair: true,
+    source: number === null ? { kind: "recoveryDraft", blueprintId: "bp" } : { kind: "version", key: { blueprintId: "bp", number } },
+  });
 });
 
 it("does not open the save-version dialog from the panel", async () => {
@@ -290,20 +282,19 @@ it("shows the same panels when the draft has no project files, as in the legacy 
   await openDetails("Agents");
   expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
   expect(dialog().textContent).toContain("This system contains no agent.");
-  expect(byText("button", "Add an agent", dialog())).toBeDefined();
-  // Skills are files of the project: without project files they are not offered.
+  expect(byText("button", "Add an agent", dialog())).toBeUndefined();
   await closeDetails();
   await openDetails("Skills");
   expect(dialog().textContent).toContain("This system uses no skill.");
   expect(byText("button", "Add a skill", dialog())).toBeUndefined();
 });
 
-it("offers to add an agent by hand on the draft, and not on a saved version", async () => {
+it("keeps the agent list read-only on both drafts and saved versions", async () => {
   draftState = { document: { source: emptySource, annexes: {} }, project: withoutAgents() };
   versions = [{ blueprintId: "bp", number: 1, revision: 0, note: null, storageState: "archive" }];
   await mount();
   await openDetails("Agents");
-  expect(byText("button", "Add an agent", dialog())).toBeDefined();
+  expect(byText("button", "Add an agent", dialog())).toBeUndefined();
   await closeDetails();
   await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   await flush();
@@ -311,7 +302,8 @@ it("offers to add an agent by hand on the draft, and not on a saved version", as
   expect(byText("button", "Add an agent", dialog())).toBeUndefined();
 });
 
-it("opens launch settings in a dialog and saves changes at once", async () => {
+it("shows launch settings without interactive fields", async () => {
+  settings = { ...defaultSettings, entryMessageHint: "Describe the expected result." };
   await mount();
   await openDetails("Launch settings");
   expect(dialog().querySelector("header strong")?.textContent).toBe("Launch settings");
@@ -320,13 +312,9 @@ it("opens launch settings in a dialog and saves changes at once", async () => {
   expect(text).toContain("Working folder");
   expect(text).toContain("Each run gets its own folder");
   expect(text).toContain("Require a start message");
-  expect(text).toContain("Entry message hint");
-  const folder = dialog().querySelector<HTMLSelectElement>("select")!;
-  await act(async () => { folder.value = "atLaunch"; folder.dispatchEvent(new Event("change", { bubbles: true })); });
-  await flush();
-  expect(settings.workingFolderMode).toBe("atLaunch");
-  expect(dialog().textContent).toContain("The person who launches chooses the folder.");
-  expect(dialog().querySelector('button[aria-label="Rename system"]')).toBeNull();
+  expect(text).toContain("Describe the expected result.");
+  expect(dialog().querySelector("select, input, textarea, form")).toBeNull();
+  expect(calls.some(call => call.command === "architect_save_draft")).toBe(false);
 });
 
 it("shows when the draft matches the latest version", async () => {
@@ -345,11 +333,9 @@ it("shows when the draft matches the latest version", async () => {
 it("updates the draft status after a change since the latest version", async () => {
   versions = [{ blueprintId: "bp", number: 1, revision: 1, note: null, storageState: "archive" }];
   await mount();
-  // A change made after the version: Macro's settings are saved with the draft and with each version.
-  await openDetails("Launch settings");
-  const box = dialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  await act(async () => box.click());
-  await flush();
+  await act(async () => useAgsdlStore.getState().applyProjectBatch(
+    { blueprintId: "bp" }, [], { startMessageRequired: false }, undefined, undefined, true,
+  ));
   expect(panel().querySelector("header")?.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
 });
 

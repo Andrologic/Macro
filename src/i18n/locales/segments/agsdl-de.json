@@ -1868,7 +1868,7 @@
       "captionDraft": "{{name}} · Entwurf",
       "title": "Diese Version konnte nicht wiederhergestellt werden",
       "titleDraft": "Dieser Entwurf konnte nicht wiederhergestellt werden",
-      "body": "Der Inhalt bleibt erhalten, aber Macro konnte ihn nicht umwandeln: Er kann so weder gestartet noch exportiert werden. Sie können ihn zum Reparieren anpassen oder das Original herunterladen.",
+      "body": "Der Inhalt bleibt erhalten. Öffnen Sie links das Systemmenü, um eine Kopie zur Reparatur zu erstellen oder das Original herunterzuladen.",
       "why": "Betroffenes Element: {{item}}",
       "downloaded": "Original heruntergeladen",
       "downloadFailed": "Der Download ist fehlgeschlagen"

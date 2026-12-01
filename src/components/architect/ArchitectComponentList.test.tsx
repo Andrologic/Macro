@@ -23,7 +23,7 @@ const mount = async (kind: "agents" | "skills" | "tools", cards: ViewerCard[], h
   return view.host;
 };
 
-it("shows each agent on one line: the author's description first, else the start of its work", async () => {
+it("shows a compact agent preview using the description or the start of its work", async () => {
   const host = await mount("agents", [
     card("Agent", "writer", { mission: "A very long mission\nover several lines", details: { description: "Writes the fix" } }),
     card("Agent", "reviewer", { mission: "Reads\nthe change" }),
@@ -34,7 +34,7 @@ it("shows each agent on one line: the author's description first, else the start
   expect(rows[0].textContent).toContain("Writes the fix");
   expect(rows[0].textContent).not.toContain("A very long mission");
   expect(rows[1].textContent).toContain("Reads the change");
-  expect(rows[1].querySelector(".line-clamp-1")).not.toBeNull();
+  expect(rows[1].querySelector(".line-clamp-2")).not.toBeNull();
 });
 
 it("tells which agents the flow uses and which it never reaches, by words", async () => {
@@ -108,7 +108,6 @@ it("says why adding is not possible right now instead of hiding the action", asy
 it("offers no addition on a saved version, and skills only where project files exist", async () => {
   const readOnly = await mount("agents", [], [], () => {});
   expect(readOnly.querySelector("button")).toBeNull();
-  expect(readOnly.textContent).toContain("This version is read-only. Adapt it to add or change items.");
   view.unmount();
   const document030 = await mount("skills", [], [], () => {}, adding({ projectFiles: false }));
   expect(addButton(document030, "Add a skill")).toBeUndefined();

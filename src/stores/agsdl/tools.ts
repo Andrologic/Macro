@@ -10,6 +10,7 @@ import { getArchitectPlan } from "../../services/architectPlanService";
 import { paginateTextBytes,TOOL_OUTPUT_LIMITS } from "../../shared/toolOutputLimits";
 import type { AgsdlChange } from "../../types/agsdl";
 import type { MacroSettingsChange } from "../../services/ipc/architectLibrary";
+import { launchFieldTypes, validLaunchFields, type LaunchField } from "../../services/agsdl/launchFields";
 import { localProjectEdit, projectFileEntries, projectSettings, type ProjectOperation } from "./projectEdits";
 import { agsdlSessionKey,useAgsdlStore, type BlueprintDocumentTarget } from "../useAgsdlStore";
 import { useProviderStore } from "../useProviderStore";
@@ -222,14 +223,31 @@ function projectSettingsPatch(value: unknown): MacroSettingsChange | undefined {
   const settings = object(value);
   const ids = settings.hidden_agent_ids;
   const hint = settings.entry_message_hint;
+  const folder = settings.working_folder_mode;
+  const required = settings.start_message_required;
+  const fields = settings.launch_fields;
   if ((ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== "string"))) ||
       (hint !== undefined && typeof hint !== "string") ||
-      Object.keys(settings).some(key => !["hidden_agent_ids", "entry_message_hint"].includes(key))) {
-    throw new AgsdlAuthoringRefusal("Use hidden_agent_ids (logical agent IDs) or entry_message_hint (text, empty to clear).");
+      (folder !== undefined && folder !== "perExecution" && folder !== "atLaunch") ||
+      (required !== undefined && typeof required !== "boolean") ||
+      Object.keys(settings).some(key => !["hidden_agent_ids", "entry_message_hint", "working_folder_mode", "start_message_required", "launch_fields"].includes(key))) {
+    throw new AgsdlAuthoringRefusal("Use the documented Macro settings returned by the project settings guide.");
   }
+  const isLaunchField = (field: unknown): field is LaunchField => {
+    const { key, label, type, required } = object(field);
+    return typeof key === "string" && typeof label === "string" &&
+      launchFieldTypes.some(value => value === type) && typeof required === "boolean";
+  };
+  if (fields !== undefined && (!Array.isArray(fields) || !fields.every(isLaunchField) || !validLaunchFields(fields)))
+    throw new AgsdlAuthoringRefusal("Launch fields must have unique valid keys, a label, a type, and a required flag.");
   return {
     ...(ids === undefined ? {} : { hiddenAgentIds: ids as string[] }),
     ...(hint === undefined ? {} : { entryMessageHint: hint || null }),
+    ...(folder === undefined ? {} : { workingFolderMode: folder }),
+    ...(required === undefined ? {} : { startMessageRequired: required }),
+    ...(fields === undefined ? {} : { launchFields: fields.length
+      ? { version: "macro-launch-fields/1", fields: fields.map(({ key, label, type, required }) => ({ key, label, type, required })) }
+      : null }),
   };
 }
 
@@ -270,7 +288,7 @@ async function handleProjectToolRequest(params: AgsdlToolCall, target: Blueprint
   const section = args.section ?? "files";
   if (section === "guide") return textPage(JSON.stringify({
     project: "Read section files and page its inventory using expected_revision. Read section file with file_path for exact text. Concatenate pages until next_offset is null. Use agsdl_update file_operations in order. Each operation names a project-relative file; set/remove use JSON pointers within that file. Write new text files before referencing them in agsdl.json. The manifest declares projectFormat agsdl-project-1 and contract agsdl-0.4.0. Named components may be inline or {file}. Resolve relative resources from the file that declares them. Preserve imported file layout. Validate and inspect file-local diagnostics after each batch.",
-    macro_settings: "Read section project_settings. Update hidden_agent_ids using logical agent IDs and entry_message_hint as text (empty clears it). Keep these values outside the AgSDL files.",
+    macro_settings: "Read section project_settings. Use hidden_agent_ids (logical IDs), entry_message_hint (empty clears it), working_folder_mode (perExecution or atLaunch), start_message_required (boolean), or launch_fields (an empty array clears fields). Keep these values outside the AgSDL files.",
     language: flowAuthoringGuide(),
   }), args, "guide", base);
   if (section === "project_settings") return textPage(JSON.stringify(projectSettings(project)), args, section, base);
