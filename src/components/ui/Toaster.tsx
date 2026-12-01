@@ -9,7 +9,7 @@ import {
 } from './toastBatchController';
 import { attachNotificationRenderer, subscribeToNotificationCenterOpen } from './toastService';
 
-const TOAST_MARGIN_PX = 16;
+const TOAST_TOP_MARGIN_PX = 16;
 const COMPACT_VISIBLE_TOASTS = 3;
 const EXPANDED_VISIBLE_TOASTS = 99;
 
@@ -69,7 +69,7 @@ export function Toaster({ titleBarHeight }: { titleBarHeight: number }) {
     resumeToastBatchTimer();
   }, [isExpanded, toastBatch.activeToastIds.length]);
 
-  const offset = { top: titleBarHeight + TOAST_MARGIN_PX, right: TOAST_MARGIN_PX };
+  const offset = { top: titleBarHeight + TOAST_TOP_MARGIN_PX, right: 0 };
 
   return (
     <SonnerToaster
@@ -77,7 +77,7 @@ export function Toaster({ titleBarHeight }: { titleBarHeight: number }) {
       className="macro-toaster"
       position="top-right"
       offset={offset}
-      mobileOffset={{ ...offset, left: TOAST_MARGIN_PX }}
+      mobileOffset={{ ...offset, left: 0 }}
       expand={isExpanded}
       richColors
       closeButton

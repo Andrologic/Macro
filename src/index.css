@@ -401,6 +401,49 @@
     left: calc(var(--macro-stacked-toast-width-reduction) / 2);
   }
 
+  [data-sonner-toaster].macro-toaster[data-y-position='top'][data-x-position='right'] {
+    left: auto;
+    width: var(--macro-toast-width);
+  }
+
+  [data-sonner-toaster].macro-toaster[data-y-position='top'][data-x-position='right']
+    [data-sonner-toast] {
+    left: auto;
+  }
+
+  /* Reveal the older cards above the newest one while keeping the front card anchored. */
+  [data-sonner-toaster].macro-toaster[data-y-position='top'][data-x-position='right']
+    [data-sonner-toast][data-expanded='false'][data-front='false'][data-removed='false'] {
+    --y: translateY(calc(-7px * var(--toasts-before)));
+    right: var(--macro-stacked-toast-width-reduction);
+  }
+
+  /* Sonner supplies newest-first DOM order. Expand in reading order within the viewport. */
+  [data-sonner-toaster].macro-toaster[data-y-position='top'][data-x-position='right']:has(
+    [data-sonner-toast][data-mounted='true'][data-expanded='true']
+  ) {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--gap);
+    max-height: calc(100dvh - var(--offset-top) - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  [data-sonner-toaster].macro-toaster[data-y-position='top'][data-x-position='right']
+    [data-sonner-toast][data-mounted='true'][data-expanded='true'] {
+    --y: translateY(0);
+    position: relative;
+    flex-shrink: 0;
+    width: 100%;
+  }
+
+  [data-sonner-toaster].macro-toaster[data-y-position='top'][data-x-position='right']
+    [data-sonner-toast][data-mounted='true'][data-expanded='true'][data-removed='true'] {
+    --y: translateX(100%);
+  }
+
   [data-sonner-toaster].macro-toaster
     [data-sonner-toast].macro-toast[data-styled='true'] {
     --macro-toast-accent: rgb(var(--muted-foreground) / 0.82);
@@ -420,7 +463,7 @@
 
   [data-sonner-toaster].macro-toaster
     [data-sonner-toast][data-expanded='false'][data-front='false'][data-styled='true'] {
-    border-color: rgb(var(--border) / 0.78) !important;
+    border-color: rgb(var(--foreground) / 0.18) !important;
     background: rgb(var(--card) / 0.98) !important;
     box-shadow:
       0 14px 30px -28px rgb(0 0 0 / 0.42),
@@ -447,7 +490,7 @@
     [data-sonner-toast][data-expanded='false'][data-front='false'][data-styled='false']
     [data-notification-surface='true'] {
     min-height: var(--macro-stacked-toast-visible-height);
-    border-color: rgb(var(--border) / 0.78);
+    border-color: rgb(var(--foreground) / 0.18);
     background: rgb(var(--card) / 0.98);
     box-shadow:
       0 14px 30px -28px rgb(0 0 0 / 0.42),

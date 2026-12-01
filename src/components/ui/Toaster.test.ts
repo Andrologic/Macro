@@ -259,8 +259,8 @@ describe('toast wrapper', () => {
       expect.objectContaining({
         className: 'macro-toaster',
         position: 'top-right',
-        offset: { top: 72, right: 16 },
-        mobileOffset: { top: 72, right: 16, left: 16 },
+        offset: { top: 72, right: 0 },
+        mobileOffset: { top: 72, right: 0, left: 0 },
         expand: false,
         duration: TOAST_BATCH_DURATION_MS,
         visibleToasts: 3,
