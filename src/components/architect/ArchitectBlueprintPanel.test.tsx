@@ -75,7 +75,7 @@ const mount = async () => {
 };
 const panel = () => document.querySelector("aside")!;
 const tab = (label: string) => [...panel().querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent?.startsWith(label))!;
-const headerButtons = () => [...panel().querySelectorAll("header > div:first-of-type button")].map(button => button.textContent?.trim()).filter(Boolean);
+const headerButtons = () => [...panel().querySelectorAll("header button")].map(button => button.textContent?.trim()).filter(Boolean);
 
 it("shows what the AgSDL viewer contains before any system is opened", async () => {
   view = createHost();
@@ -89,7 +89,10 @@ it("shows what the AgSDL viewer contains before any system is opened", async () 
 it("puts what to do first in the header: the draft state and the system's views", async () => {
   await mount();
   const header = panel().querySelector("header")!;
-  expect(header.textContent).toContain("Revue de code");
+  expect(document.querySelector("nav > header")?.classList.contains("architect-panel-heading")).toBe(true);
+  const heading = header.querySelector(".architect-panel-heading");
+  expect(heading?.textContent).toContain("Revue de code");
+  expect(heading?.querySelector('[role="status"], [role="tab"]')).toBeNull();
   expect(header.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
   expect(headerButtons()).not.toContain("Save version");
   expect(panel().querySelector(".agsdl-viewer-header summary")).toBeNull();

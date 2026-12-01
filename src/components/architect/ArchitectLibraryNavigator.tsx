@@ -249,7 +249,7 @@ export default function ArchitectLibraryNavigator() {
         <Icon name={action.icon} size={11} />{t(`agsdl.architect.menu.${action.id}`)}
       </button>)}
     </SidebarMenu>}
-    <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+    <header className="architect-panel-heading flex items-center justify-between gap-2 px-3">
       {!empty && searchOpen
         ? <SearchBar value={query} onChange={setQuery} placeholder={t("agsdl.architect.tree.search")} className="h-8 min-w-0 flex-1 rounded-md py-1 focus-within:border-border focus-within:ring-0" showClear={false} inputAutoFocus />
         : <div className="flex min-w-0 items-center gap-2"><Icon name="folder-tree" size={15} className="shrink-0 text-primary" />
@@ -264,7 +264,7 @@ export default function ArchitectLibraryNavigator() {
             onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu({ kind: "create" }, { left: rect.right - 224, top: rect.bottom + 4 }); }} />
         </>}
       </div>}
-    </div>
+    </header>
     <div className={cn("min-h-0 flex-1 overflow-y-auto", !empty && !nothingFound && "px-2 pb-4 pt-2.5")}>
       {error && <div role="alert" className="mx-1 mb-2 rounded-md bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">{error}</div>}
       {projects.status === "error" && <LibraryReadFailure retry={library.refreshProjects} />}

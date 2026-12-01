@@ -3975,7 +3975,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       >
         {/* Header */}
         <header
-          className="h-14 border-b border-border/50 flex items-center justify-between px-4 bg-card/30"
+          className={cn(
+            "flex items-center justify-between px-4 bg-card/30",
+            libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50",
+          )}
           data-tour-id="mode-context-header"
           data-chat-conversation-header
         >

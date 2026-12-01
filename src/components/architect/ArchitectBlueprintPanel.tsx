@@ -115,19 +115,22 @@ function ArchitectPanelHeader({ draft, versionNumber, view }: { draft: Blueprint
   ];
   const menuButton = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent";
 
-  return <header className="shrink-0 space-y-1.5 border-b border-border px-3 py-2 text-xs">
-    {/* The name keeps the full width it needs: when the buttons do not fit beside it, they go to the next line. */}
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-      <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <strong className="line-clamp-2 min-w-0 max-w-full break-words text-sm" title={draft.name}>{draft.name}</strong>
-        <span className="flex shrink-0 items-center gap-1 text-muted-foreground" role="status">
-          {versionNumber !== null && <Icon name="lock" size={11} />}
+  return <header className="shrink-0 text-xs">
+    <div className="architect-panel-heading flex items-center justify-between gap-2 px-3">
+      <strong className="line-clamp-2 min-w-0 break-words text-sm" title={draft.name}>{draft.name}</strong>
+      <button type="button" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        aria-haspopup="menu" aria-label={t("agsdl.architect.header.more")} title={t("agsdl.architect.header.more")}
+        onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ left: rect.right - 224, top: rect.bottom + 4 }); }}>
+        <Icon name="more-horizontal" size={13} /></button>
+    </div>
+    <div className="space-y-1.5 border-b border-border px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <span className="flex min-w-0 items-center gap-1 text-muted-foreground" role="status">
+          {versionNumber !== null && <Icon name="lock" size={11} className="shrink-0" />}
           {versionNumber !== null
             ? [t("agsdl.library.version", { number: versionNumber }), createdAt, t("agsdl.architect.header.readOnly")].filter(Boolean).join(" · ")
             : state}
         </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
         {missingMigrationFiles && selected && <Button size="sm" variant="secondary" className="!h-7 !px-2.5 !py-0 text-xs"
           onClick={() => void downloadOriginal({ blueprintId: draft.id, revision: session?.persistedRevision ?? selected.revision, number: versionNumber, name: draft.name })}>
           {t("agsdl.library.downloadOriginal")}</Button>}
@@ -136,34 +139,30 @@ function ArchitectPanelHeader({ draft, versionNumber, view }: { draft: Blueprint
             onClick={() => open({ kind: "adapt", source: { kind: "version", key: { blueprintId: draft.id, number: versionNumber } }, name: draft.name, projectId: draft.projectId, repair: false })}>
             {t("agsdl.architect.header.adapt")}</Button>
         </>}
-        <button type="button" className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-          aria-haspopup="menu" aria-label={t("agsdl.architect.header.more")} title={t("agsdl.architect.header.more")}
-          onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ left: rect.right - 224, top: rect.bottom + 4 }); }}>
-          <Icon name="more-horizontal" size={13} /></button>
       </div>
+      {versionNumber !== null && <div className="space-y-1">
+        {note && <p className={cn("m-0 whitespace-pre-wrap break-words text-muted-foreground", !noteOpen && "line-clamp-2")}>{note}</p>}
+        {note && (note.length > 140 || note.includes("\n")) && <button type="button" className="agsdl-link text-[11px]" aria-expanded={noteOpen} onClick={() => setNoteOpen(open => !open)}>
+          {t(noteOpen ? "agsdl.architect.header.less" : "agsdl.architect.header.showMore")}</button>}
+        <button type="button" className="agsdl-link flex items-center gap-1 text-[11px]" onClick={() => void selectVersion(null)}>
+          <Icon name="chevron-left" size={11} />{t(draft.archived ? "agsdl.library.backToArchive" : "agsdl.library.backToDraft")}</button>
+      </div>}
+      {draft.origin && <p className="m-0 break-words text-muted-foreground">{repairOrigin ? t("agsdl.architect.header.repairOrigin")
+        : originName ? t("agsdl.architect.header.origin", { number: draft.origin.number, blueprint: originName })
+          : t("agsdl.architect.header.originUnknown", { number: draft.origin.number })}</p>}
+      <Tabs value={view} defaultValue="flow" onValueChange={setView}>
+        <TabsList className="!rounded-md !p-0.5 text-xs" aria-label={t("agsdl.architect.views.label")}>
+          {tabs.map(({ id, count }) => <TabsTrigger key={id} value={id} aria-controls={VIEW_PANEL_ID} data-empty={count === 0 ? "true" : undefined}
+            className={cn("!rounded !px-2.5 !py-1 !text-xs", count === 0 && "opacity-60")}>
+            {t(`agsdl.architect.views.${id}`)}{!!count && count > 1 && <span className="ml-1 text-[10px] text-muted-foreground">{count}</span>}
+          </TabsTrigger>)}
+        </TabsList>
+      </Tabs>
     </div>
     {menu && <SidebarMenu position={menu} onClose={() => setMenu(undefined)} aria-label={t("agsdl.architect.header.more")} className="w-56">
       <button role="menuitemcheckbox" aria-checked={filesVisible} type="button" className={menuButton}
         onClick={() => { setMenu(undefined); useArchitectViewStore.getState().setFilesVisible(!filesVisible); }}>
         <Icon name={filesVisible ? "check-square" : "square"} size={11} />{t("agsdl.architect.header.showFiles")}</button>
     </SidebarMenu>}
-    {versionNumber !== null && <div className="space-y-1">
-      {note && <p className={cn("m-0 whitespace-pre-wrap break-words text-muted-foreground", !noteOpen && "line-clamp-2")}>{note}</p>}
-      {note && (note.length > 140 || note.includes("\n")) && <button type="button" className="agsdl-link text-[11px]" aria-expanded={noteOpen} onClick={() => setNoteOpen(open => !open)}>
-        {t(noteOpen ? "agsdl.architect.header.less" : "agsdl.architect.header.showMore")}</button>}
-      <button type="button" className="agsdl-link flex items-center gap-1 text-[11px]" onClick={() => void selectVersion(null)}>
-        <Icon name="chevron-left" size={11} />{t(draft.archived ? "agsdl.library.backToArchive" : "agsdl.library.backToDraft")}</button>
-    </div>}
-    {draft.origin && <p className="m-0 break-words text-muted-foreground">{repairOrigin ? t("agsdl.architect.header.repairOrigin")
-      : originName ? t("agsdl.architect.header.origin", { number: draft.origin.number, blueprint: originName })
-        : t("agsdl.architect.header.originUnknown", { number: draft.origin.number })}</p>}
-    <Tabs value={view} defaultValue="flow" onValueChange={setView}>
-      <TabsList className="!rounded-md !p-0.5 text-xs" aria-label={t("agsdl.architect.views.label")}>
-        {tabs.map(({ id, count }) => <TabsTrigger key={id} value={id} aria-controls={VIEW_PANEL_ID} data-empty={count === 0 ? "true" : undefined}
-          className={cn("!rounded !px-2.5 !py-1 !text-xs", count === 0 && "opacity-60")}>
-          {t(`agsdl.architect.views.${id}`)}{!!count && count > 1 && <span className="ml-1 text-[10px] text-muted-foreground">{count}</span>}
-        </TabsTrigger>)}
-      </TabsList>
-    </Tabs>
   </header>;
 }

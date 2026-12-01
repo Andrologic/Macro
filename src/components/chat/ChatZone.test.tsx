@@ -2676,6 +2676,7 @@ describe('ChatZone', () => {
       library.setState({ projects: { status: 'loading' }, draft: null, versionNumber: null, draftStatus: 'idle' });
       await act(async () => requireRoot().render(<ChatZone />));
       const transcript = requireContainer().querySelector('[data-tour-id="chat-transcript"]');
+      expect(requireContainer().querySelector('[data-chat-conversation-header]')?.classList.contains('architect-panel-heading')).toBe(true);
       expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
 
       await act(async () => library.setState({ projects: { status: 'ready', value: [] } }));
