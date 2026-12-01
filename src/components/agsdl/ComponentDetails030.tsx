@@ -116,12 +116,6 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
       </form> : <>
         {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} resolveReference={resolveReference} />}
         {children}
-        {card?.edition030 && <details className={block ? "agsdl-details agsdl-block-source" : "agsdl-details"}>
-          <DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
-          <h4>{t(block ? "agsdl.authoring030.jsonSource" : "agsdl.authoring030.exactJson")}</h4>
-          <pre className="agsdl-source-value">{card.edition030.sourceJson}</pre>
-          {card.edition030.definitionJson && card.path !== card.edition030.agentPath && <pre className="agsdl-source-value">{card.edition030.definitionJson}</pre>}
-        </details>}
       </>}
       {error && <p role="alert">{error}</p>}
       {applied && error && <p>{t("agsdl.viewer.editSaveFailed")}</p>}

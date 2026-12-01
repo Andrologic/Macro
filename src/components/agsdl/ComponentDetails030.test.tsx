@@ -20,7 +20,7 @@ const mount = async (documentSource = source, path = "/agents/a", edit = true, o
  if (edit) act(() => document.body.querySelector<HTMLButtonElement>('[aria-label="Edit component"]')!.click());
 };
 
-it("summarizes a block with readable agent and destination titles before advanced details", async () => {
+it("summarizes a block with readable agent and destination titles", async () => {
  const documentSource = JSON.stringify({
   contract: "agsdl-0.3.0", id: "summary",
   agents: { a: { harness: "codex", permissions: "read-only", instructions: "Report blockers." } },
@@ -48,7 +48,16 @@ it("summarizes a block with readable agent and destination titles before advance
  expect(panel.querySelector(".agsdl-inspector-body")?.textContent).not.toContain("Work title");
  expect(panel.querySelector("section")?.textContent).toContain("Check the installers.");
  expect([...panel.querySelectorAll("section")].some(section => section.textContent.includes("Report blockers."))).toBe(true);
- expect(panel.querySelector("details")?.open).toBe(false);
+ expect(panel.textContent).not.toContain("Advanced properties");
+ expect(panel.querySelector("pre")).toBeNull();
+});
+
+it("shows agent details without a raw JSON preview", async () => {
+ await mount(source, "/agents/a", false);
+ const panel = document.body.querySelector('[role="dialog"]')!;
+ expect(panel.querySelector(".agsdl-inspector-body")?.textContent).toContain("Details");
+ expect(panel.textContent).not.toContain("Advanced properties");
+ expect(panel.querySelector("pre")).toBeNull();
 });
 const model = (name: string) => act(() => {
  const input = document.body.querySelector("fieldset input")!;
