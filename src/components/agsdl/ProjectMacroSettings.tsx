@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { executionInput } from "../../services/agsdl/executionView";
 import { readLaunchFields } from "../../services/agsdl/launchFields";
 import type { MacroSettingsChange } from "../../services/ipc/architectLibrary";
 import { projectSettings } from "../../stores/agsdl/projectEdits";
 import { agsdlSessionKey, useAgsdlStore, type BlueprintDocumentTarget } from "../../stores/useAgsdlStore";
 import { Icon } from "../ui/Icon";
+import { Switch } from "../ui/Switch";
 import { ProjectLaunchFields } from "./ProjectLaunchFields";
 import { agsdlErrorText } from "./errorText";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
@@ -15,6 +16,7 @@ import { useAgsdlTranslation } from "./useAgsdlTranslation";
  */
 export function ProjectMacroSettings({ target, agentId }: { target: BlueprintDocumentTarget; agentId?: string }) {
   const { t } = useAgsdlTranslation();
+  const visibilityId = useId();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
   const [hint, setHint] = useState<string>();
   const [error, setError] = useState<{ message: string; retry: () => void }>();
@@ -50,17 +52,17 @@ export function ProjectMacroSettings({ target, agentId }: { target: BlueprintDoc
     const hidden = settings.hiddenAgentIds.includes(agentId);
     if (!editable) return hidden ? <p className="flex items-center gap-1.5"><Icon name="eye-off" size={12} />{t("agsdl.library.hiddenAgent")}</p> : null;
     const change = (next: boolean) => next ? [...settings.hiddenAgentIds, agentId] : settings.hiddenAgentIds.filter(id => id !== agentId);
-    // Not an .agsdl-edit-field: that class stretches every input to the full width.
     return <section className="mt-4 space-y-1" aria-label={t("agsdl.architect.operate.title")}>
       <h4 className="m-0 text-[11px] font-medium text-muted-foreground">{t("agsdl.architect.operate.title")}</h4>
-      <label className="flex min-w-0 items-start gap-2">
-        <input type="checkbox" className="mt-0.5 size-3.5 shrink-0 accent-primary" checked={hidden} disabled={disabled} onChange={event => {
-          void persist({ hiddenAgentIds: change(event.target.checked) });
-        }} />
-        <span><span className="block">{t("agsdl.library.hideAgent")}</span>
-          <span className="block text-xs text-muted-foreground">{t("agsdl.architect.operate.hideHint")}</span></span>
-      </label>
-      <div className="min-h-4 pl-[22px]">{feedback}</div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <label htmlFor={visibilityId} className="block">{t("agsdl.library.hideAgent")}</label>
+          <span id={`${visibilityId}-hint`} className="block text-xs text-muted-foreground">{t("agsdl.architect.operate.hideHint")}</span>
+        </div>
+        <Switch id={visibilityId} aria-describedby={`${visibilityId}-hint`} checked={hidden} disabled={disabled}
+          onCheckedChange={next => void persist({ hiddenAgentIds: change(next) })} />
+      </div>
+      <div className="min-h-4">{feedback}</div>
     </section>;
   }
   const folderMode = settings.workingFolderMode;

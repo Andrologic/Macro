@@ -155,14 +155,15 @@ it("hides an agent's thread from Operate with a checkbox that saves at once, as 
   await click(dialog().querySelector('ul[aria-label="Agents"] li button'));
   const details = dialog();
   expect(details.querySelector("section[aria-label='In Operate']")?.textContent).toContain("A Macro setting");
-  const box = details.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  expect(box.checked).toBe(false);
-  await act(async () => box.click());
+  const toggle = details.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  expect(toggle.labels?.[0]?.textContent).toBe("Hide this thread in Operate");
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  await click(toggle);
   await flush();
   const save = calls.find(call => call.command === "architect_save_draft")!;
   expect(save.args).toMatchObject({ blueprintId: "bp", expectedRevision: 1, batch: { files: [], settings: { hiddenAgentIds: ["implement"] } } });
   expect(details.querySelector('[role="status"]')?.textContent).toBe("Saved");
-  expect(details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(settings.hiddenAgentIds).toEqual(["implement"]);
   await click(details.querySelector('button[aria-label="Close"]'));
   expect(dialog().querySelector('ul[aria-label="Agents"]')?.textContent).toContain("Hidden in Operate");
@@ -173,21 +174,22 @@ it("hides an agent's thread from Operate with a checkbox that saves at once, as 
   expect(marked[0].textContent).toContain("implement");
 });
 
-it("puts the box back and offers a retry when the setting could not be saved", async () => {
+it("keeps the previous switch state and offers a retry when the setting could not be saved", async () => {
   await mount();
   await openDetails("Agents");
   await click(dialog().querySelector('ul[aria-label="Agents"] li button'));
   const details = dialog();
   saveFailures = 1;
-  await act(async () => details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  const toggle = details.querySelector('[role="switch"]')!;
+  await click(toggle);
   await flush();
   expect(details.querySelector('[role="alert"]')?.textContent).toContain("The setting was not saved.");
-  expect(details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
   expect(settings.hiddenAgentIds).toEqual([]);
   await click(byText("button", "Retry", details));
   await flush();
   expect(details.querySelector('[role="alert"]')).toBeNull();
-  expect(details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(settings.hiddenAgentIds).toEqual(["implement"]);
 });
 
