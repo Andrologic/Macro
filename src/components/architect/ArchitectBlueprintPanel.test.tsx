@@ -61,7 +61,7 @@ afterEach(() => {
   useArchitectLibraryStore.setState(initialLibrary);
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
-  useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useArchitectViewStore.setState({ views: {} });
   try { localStorage.clear(); } catch { /* not available */ }
 });
 
@@ -74,35 +74,35 @@ const mount = async () => {
   await flush();
 };
 const panel = () => document.querySelector("aside")!;
-const tab = (label: string) => [...panel().querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent?.startsWith(label))!;
+const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+const closeDetails = () => click(dialog().querySelector('button[aria-label="Close"]'));
+const openDetails = async (label: string) => {
+  await click(panel().querySelector('button[aria-label="More actions"]'));
+  await click(byText('[role="menuitem"]', label));
+};
 const headerButtons = () => [...panel().querySelectorAll("header button")].map(button => button.textContent?.trim()).filter(Boolean);
 
 it("shows what the AgSDL viewer contains before any system is opened", async () => {
   view = createHost();
   await view.render(<ArchitectStrategyPanel />);
 
-  expect(panel().querySelector('[data-empty-state="panel"] h3')?.textContent).toBe("AgSDL viewer");
-  expect(panel().textContent).toContain("The selected system’s workflow, agents, skills, and tools appear here.");
+  expect(panel().querySelector("header h2")?.textContent).toBe("Flow");
+  expect(panel().querySelector('[data-empty-state="panel"]')?.textContent).toContain("Select a system to see its flow.");
   expect(panel().querySelector('[role="tab"]')).toBeNull();
 });
 
-it("puts what to do first in the header: the draft state and the system's views", async () => {
+it("keeps the draft status aligned with Systems and gives the canvas the whole panel", async () => {
   await mount();
   const header = panel().querySelector("header")!;
   expect(document.querySelector("nav > header")?.classList.contains("architect-panel-heading")).toBe(true);
   const heading = header.querySelector(".architect-panel-heading");
   expect(heading?.textContent).toContain("Revue de code");
-  expect(heading?.querySelector('[role="status"], [role="tab"]')).toBeNull();
+  expect(heading?.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
   expect(header.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
   expect(headerButtons()).not.toContain("Save version");
   expect(panel().querySelector(".agsdl-viewer-header summary")).toBeNull();
-  expect([...panel().querySelectorAll('[role="tab"]')].map(item => item.textContent?.trim())).toEqual(["Flow", "Agents2", "Skills", "Tools", "Launch"]);
-  expect(tab("Flow").getAttribute("aria-selected")).toBe("true");
+  expect(panel().querySelector('[role="tab"], [role="tabpanel"]')).toBeNull();
   expect(panel().querySelectorAll(".agsdl-graph-node").length).toBeGreaterThan(0);
-  // Every tab points at the one panel that shows the chosen view.
-  const panelId = panel().querySelector('[role="tabpanel"]')?.id;
-  expect(panelId).toBeTruthy();
-  expect([...panel().querySelectorAll('[role="tab"]')].every(item => item.getAttribute("aria-controls") === panelId)).toBe(true);
 });
 
 it("downloads the original of an editable draft with a missing migration resource", async () => {
@@ -119,54 +119,55 @@ it("downloads the original of an editable draft with a missing migration resourc
 
 it("lists agents as plain rows that open the same card as a block of the graph", async () => {
   await mount();
-  await click(tab("Agents"));
-  const list = panel().querySelector('ul[aria-label="Agents"]')!;
+  await openDetails("Agents");
+  const list = dialog().querySelector('ul[aria-label="Agents"]')!;
   expect(list.querySelectorAll("li")).toHaveLength(2);
   expect(list.textContent).toContain("implement");
   expect(list.textContent).toContain("used in the flow");
-  expect(panel().querySelector(".agsdl-graph-node")).toBeNull();
+  expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
   await click(list.querySelector("li button"));
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("implement");
+  expect(dialog()?.textContent).toContain("implement");
 });
 
 it("shows the name an author gave an agent, while the identifier stays what the files use", async () => {
   settings = { ...defaultSettings, agentNames: { implement: "Rédacteur du correctif" } };
   await mount();
-  await click(tab("Agents"));
-  const row = panel().querySelector('ul[aria-label="Agents"] li button')!;
+  await openDetails("Agents");
+  const row = dialog().querySelector('ul[aria-label="Agents"] li button')!;
   expect(row.textContent).toContain("Rédacteur du correctif");
   expect(row.querySelector("strong")?.textContent).toBe("Rédacteur du correctif");
   await click(row);
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Rédacteur du correctif");
+  expect(dialog()?.textContent).toContain("Rédacteur du correctif");
 });
 
 it("says plainly when a kind of item is absent", async () => {
   await mount();
-  await click(tab("Skills"));
-  expect(panel().textContent).toContain("This system uses no skill.");
-  await click(tab("Tools"));
-  expect(panel().textContent).toContain("This system uses no tool server.");
+  await openDetails("Skills");
+  expect(dialog().textContent).toContain("This system uses no skill.");
+  await closeDetails();
+  await openDetails("Tools");
+  expect(dialog().textContent).toContain("This system uses no tool server.");
 });
 
 it("hides an agent's thread from Operate with a checkbox that saves at once, as a Macro setting", async () => {
   await mount();
-  await click(tab("Agents"));
-  await click(panel().querySelector('ul[aria-label="Agents"] li button'));
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.querySelector("section[aria-label='In Operate']")?.textContent).toContain("A Macro setting");
-  const box = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  await openDetails("Agents");
+  await click(dialog().querySelector('ul[aria-label="Agents"] li button'));
+  const details = dialog();
+  expect(details.querySelector("section[aria-label='In Operate']")?.textContent).toContain("A Macro setting");
+  const box = details.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   expect(box.checked).toBe(false);
   await act(async () => box.click());
   await flush();
   const save = calls.find(call => call.command === "architect_save_draft")!;
   expect(save.args).toMatchObject({ blueprintId: "bp", expectedRevision: 1, batch: { files: [], settings: { hiddenAgentIds: ["implement"] } } });
-  expect(dialog.querySelector('[role="status"]')?.textContent).toBe("Saved");
-  expect(dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  expect(details.querySelector('[role="status"]')?.textContent).toBe("Saved");
+  expect(details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
   expect(settings.hiddenAgentIds).toEqual(["implement"]);
-  await click(dialog.querySelector('button[aria-label="Close"]'));
-  expect(panel().querySelector('ul[aria-label="Agents"]')?.textContent).toContain("Hidden in Operate");
+  await click(details.querySelector('button[aria-label="Close"]'));
+  expect(dialog().querySelector('ul[aria-label="Agents"]')?.textContent).toContain("Hidden in Operate");
   // The block of the graph carries the same small sign, and only for that agent.
-  await click(tab("Flow"));
+  await closeDetails();
   const marked = [...panel().querySelectorAll(".agsdl-graph-node")].filter(node => node.querySelector('[aria-label="Hidden in Operate"]'));
   expect(marked).toHaveLength(1);
   expect(marked[0].textContent).toContain("implement");
@@ -174,39 +175,32 @@ it("hides an agent's thread from Operate with a checkbox that saves at once, as 
 
 it("puts the box back and offers a retry when the setting could not be saved", async () => {
   await mount();
-  await click(tab("Agents"));
-  await click(panel().querySelector('ul[aria-label="Agents"] li button'));
-  const dialog = document.querySelector('[role="dialog"]')!;
+  await openDetails("Agents");
+  await click(dialog().querySelector('ul[aria-label="Agents"] li button'));
+  const details = dialog();
   saveFailures = 1;
-  await act(async () => dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await flush();
-  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("The setting was not saved.");
-  expect(dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  expect(details.querySelector('[role="alert"]')?.textContent).toContain("The setting was not saved.");
+  expect(details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
   expect(settings.hiddenAgentIds).toEqual([]);
-  await click(byText("button", "Retry", dialog));
+  await click(byText("button", "Retry", details));
   await flush();
-  expect(dialog.querySelector('[role="alert"]')).toBeNull();
-  expect(dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  expect(details.querySelector('[role="alert"]')).toBeNull();
+  expect(details.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
   expect(settings.hiddenAgentIds).toEqual(["implement"]);
 });
 
-it("keeps the files out of sight until asked, remembers the choice, and shows them read only", async () => {
+it("opens files in a read-only dialog and keeps the flow mounted", async () => {
   await mount();
-  expect(tab("Files")).toBeUndefined();
-  await click(panel().querySelector('button[aria-label="More actions"]'));
-  const item = document.querySelector('[role="menuitemcheckbox"]')!;
-  expect(item.getAttribute("aria-checked")).toBe("false");
-  await click(item);
-  expect(tab("Files")).toBeDefined();
-  expect(localStorage.getItem("macro_architect_show_files_v1")).toBe("1");
-  await click(tab("Files"));
-  expect(panel().textContent).toContain("Read only. To change an item");
-  expect(panel().querySelector("textarea")).toBeNull();
-  // Hiding them again returns to the flow, never to an empty view.
-  await click(panel().querySelector('button[aria-label="More actions"]'));
-  await click(document.querySelector('[role="menuitemcheckbox"]'));
-  expect(tab("Files")).toBeUndefined();
-  expect(tab("Flow").getAttribute("aria-selected")).toBe("true");
+  const canvas = panel().querySelector(".agsdl-canvas");
+  await openDetails("Files");
+  expect(dialog().textContent).toContain("Read only. To change an item");
+  expect(dialog().querySelector("textarea")).toBeNull();
+  expect(panel().querySelector(".agsdl-canvas")).toBe(canvas);
+  await closeDetails();
+  expect(dialog()).toBeUndefined();
+  expect(panel().querySelector(".agsdl-canvas")).toBe(canvas);
 });
 
 it("shows a saved version read only, with its note and Adapt, while save and export stay in chat", async () => {
@@ -221,7 +215,8 @@ it("shows a saved version read only, with its note and Adapt, while save and exp
   expect(headerButtons().filter(label => ["Adapt", "Export", "Save version"].includes(label!))).toEqual(["Adapt"]);
   expect(header.querySelector("button[aria-label='More actions']")).not.toBeNull();
   await click(byText("button", "Show more", header));
-  expect(header.textContent).toContain("Back to draft");
+  await click(byText("button", "Back to draft", header));
+  expect(panel().querySelector('header [role="status"]')?.textContent).toContain("Draft");
 });
 
 it("replaces the editor with a recovery card for a draft that could not be recovered", async () => {
@@ -258,58 +253,61 @@ it("says a draft comes from a version to repair, with what to do next", async ()
 const emptySource = '{"contract":"agsdl-0.4.0","id":"blank","title":"Blank","agents":{}}';
 const withoutAgents = () => ({ ...projectView(), projection: { source: emptySource, origins: {} } });
 
-it("gives every component tab its own panel and an empty state, never the graph", async () => {
+it("opens each empty component list in its own dialog", async () => {
   draftState = { document: { source: emptySource, annexes: {} }, project: withoutAgents() };
   await mount();
   for (const [label, text] of [["Agents", "This system contains no agent."], ["Skills", "This system uses no skill."], ["Tools", "This system uses no tool server."]]) {
-    await click(tab(label));
-    expect(tab(label).getAttribute("aria-selected")).toBe("true");
-    expect(panel().querySelector(".agsdl-graph-node")).toBeNull();
-    expect(panel().textContent).toContain(text);
+    await openDetails(label);
+    expect(dialog().querySelector("header strong")?.textContent).toBe(label);
+    expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
+    expect(dialog().textContent).toContain(text);
+    await closeDetails();
   }
 });
 
 it("shows the same panels when the draft has no project files, as in the legacy library", async () => {
   draftState = { document: { source: emptySource, annexes: {} }, project: undefined };
   await mount();
-  await click(tab("Agents"));
-  expect(panel().querySelector(".agsdl-graph-node")).toBeNull();
-  expect(panel().textContent).toContain("This system contains no agent.");
-  expect(byText("button", "Add an agent", panel())).toBeDefined();
+  await openDetails("Agents");
+  expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
+  expect(dialog().textContent).toContain("This system contains no agent.");
+  expect(byText("button", "Add an agent", dialog())).toBeDefined();
   // Skills are files of the project: without project files they are not offered.
-  await click(tab("Skills"));
-  expect(panel().textContent).toContain("This system uses no skill.");
-  expect(byText("button", "Add a skill", panel())).toBeUndefined();
+  await closeDetails();
+  await openDetails("Skills");
+  expect(dialog().textContent).toContain("This system uses no skill.");
+  expect(byText("button", "Add a skill", dialog())).toBeUndefined();
 });
 
 it("offers to add an agent by hand on the draft, and not on a saved version", async () => {
   draftState = { document: { source: emptySource, annexes: {} }, project: withoutAgents() };
   versions = [{ blueprintId: "bp", number: 1, revision: 0, note: null, storageState: "archive" }];
   await mount();
-  await click(tab("Agents"));
-  expect(byText("button", "Add an agent", panel())).toBeDefined();
+  await openDetails("Agents");
+  expect(byText("button", "Add an agent", dialog())).toBeDefined();
+  await closeDetails();
   await click(panel().ownerDocument.querySelector('nav [aria-label="Versions"] button'));
   await flush();
-  await click(tab("Agents"));
-  expect(byText("button", "Add an agent", panel())).toBeUndefined();
+  await openDetails("Agents");
+  expect(byText("button", "Add an agent", dialog())).toBeUndefined();
 });
 
-it("holds the launch settings in their own tab, saved at once, and keeps them out of the document dialog", async () => {
+it("opens launch settings in a dialog and saves changes at once", async () => {
   await mount();
-  await click(tab("Launch"));
-  expect(tab("Launch").getAttribute("aria-selected")).toBe("true");
-  expect(panel().querySelector(".agsdl-graph-node")).toBeNull();
-  const text = panel().textContent ?? "";
+  await openDetails("Launch");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("Launch");
+  expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
+  const text = dialog().textContent ?? "";
   expect(text).toContain("Working folder");
   expect(text).toContain("Each run gets its own folder");
   expect(text).toContain("Require a start message");
   expect(text).toContain("Entry message hint");
-  const folder = panel().querySelector<HTMLSelectElement>("select")!;
+  const folder = dialog().querySelector<HTMLSelectElement>("select")!;
   await act(async () => { folder.value = "atLaunch"; folder.dispatchEvent(new Event("change", { bubbles: true })); });
   await flush();
   expect(settings.workingFolderMode).toBe("atLaunch");
-  expect(panel().textContent).toContain("The person who launches chooses the folder.");
-  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
+  expect(dialog().textContent).toContain("The person who launches chooses the folder.");
+  expect(dialog().querySelector('button[aria-label="Rename system"]')).toBeNull();
 });
 
 it("shows when the draft matches the latest version", async () => {
@@ -329,8 +327,8 @@ it("updates the draft status after a change since the latest version", async () 
   versions = [{ blueprintId: "bp", number: 1, revision: 1, note: null, storageState: "archive" }];
   await mount();
   // A change made after the version: Macro's settings are saved with the draft and with each version.
-  await click(tab("Launch"));
-  const box = panel().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  await openDetails("Launch");
+  const box = dialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   await act(async () => box.click());
   await flush();
   expect(panel().querySelector("header")?.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
@@ -342,14 +340,13 @@ it("never ignores a version that cannot become an archive when comparing the dra
   expect(panel().querySelector("header")?.querySelector('[role="status"]')?.textContent).toBe("Draft · saved");
 });
 
-it("keeps a long blueprint name readable: two lines at most, the full name in a tooltip", async () => {
+it("preserves the full blueprint name in the tooltip of the compact header", async () => {
   const name = "Revue de code approfondie avec relecture croisée et rapport final";
   draftState = { name };
   await mount();
-  const title = panel().querySelector("header strong")!;
+  const title = panel().querySelector("header h2")!;
   expect(title.getAttribute("title")).toBe(name);
-  expect(title.className).toContain("line-clamp-2");
-  expect(title.className).not.toContain("truncate");
+  expect(title.className).toContain("truncate");
 });
 
 it("keeps the location of an agent's instructions file under a collapsed detail", async () => {
@@ -358,16 +355,16 @@ it("keeps the location of an agent's instructions file under a collapsed detail"
   const text = JSON.stringify(doc);
   draftState = { document: { source: text, annexes: {} }, project: { ...projectView(), projection: { source: text, origins: {} } } };
   await mount();
-  await click(tab("Agents"));
-  await click([...panel().querySelectorAll('ul[aria-label="Agents"] li button')].find(button => button.textContent?.includes("implement")));
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain("The text is in a file of the project.");
-  const where = [...dialog.querySelectorAll("details")].find(item => item.querySelector("summary")?.textContent?.includes("Where it is stored"))!;
+  await openDetails("Agents");
+  await click([...dialog().querySelectorAll('ul[aria-label="Agents"] li button')].find(button => button.textContent?.includes("implement")));
+  const details = dialog();
+  expect(details.textContent).toContain("The text is in a file of the project.");
+  const where = [...details.querySelectorAll("details")].find(item => item.querySelector("summary")?.textContent?.includes("Where it is stored"))!;
   expect(where).toBeDefined();
   expect(where.open).toBe(false);
   expect(where.textContent).toContain("agents/implement/instructions.md");
   // Outside the collapsed details (this one and the advanced properties), the path is not shown.
-  const clone = dialog.cloneNode(true) as HTMLElement;
+  const clone = details.cloneNode(true) as HTMLElement;
   clone.querySelectorAll("details").forEach(item => item.remove());
   expect(clone.textContent).not.toContain("agents/implement/instructions.md");
 });

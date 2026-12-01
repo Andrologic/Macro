@@ -125,7 +125,7 @@ afterEach(() => {
   useArchitectLibraryStore.setState(initialLibrary);
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
-  useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useArchitectViewStore.setState({ views: {} });
   useCitationsStore.setState({ citations: [] });
 });
 
@@ -691,13 +691,12 @@ it("switches files in an archived project without exposing draft editor controls
   await buttonByText("nav li button span", "v1");
   expect(panel().textContent).toContain("Version 1 · read-only");
   expect(panel().textContent).not.toContain("Save version");
-  // Files stay hidden until asked for, then open read only.
-  expect(panel().querySelector('[role="tab"][id$="files"]')).toBeNull();
+  expect(panel().querySelector('[role="tab"]')).toBeNull();
   await click('aside button[aria-label="More actions"]');
-  await click('[role="menuitemcheckbox"]');
-  await buttonByText('aside [role="tab"]', "Files");
-  await buttonByText("aside nav button", "agents/build.json");
-  expect(panel().querySelector("pre")?.textContent).toContain("Frozen instructions");
-  expect(panel().querySelector("textarea")).toBeNull();
+  await buttonByText('[role="menuitem"]', "Files");
+  await buttonByText('[role="dialog"] nav button', "agents/build.json");
+  const files = document.querySelector('[role="dialog"]')!;
+  expect(files.querySelector("pre")?.textContent).toContain("Frozen instructions");
+  expect(files.querySelector("textarea")).toBeNull();
   expect(port.writes).toEqual([]);
 });

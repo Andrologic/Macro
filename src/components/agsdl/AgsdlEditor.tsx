@@ -20,6 +20,7 @@ type AgsdlDocumentTarget,
 } from "../../stores/useAgsdlStore";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { PanelEmptyState } from "../shared/PanelEmptyState";
 import { AgentDetails } from "./AgentDetails";
 import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
 import { DesignChangesDialog } from "./DesignChangesDialog";
@@ -455,7 +456,9 @@ export const AgsdlEditor: React.FC<{
               }).finally(() => setAttaching(false));
             } : undefined}
             changedPaths={showChanges ? review?.changes.flatMap(change => change.path ? [change.path] : []) : []}
-          /> : <div className="agsdl-start"><h3>{document.title}</h3><p>{t("agsdl.design.emptySystem")}</p></div>}
+          /> : <div className="min-h-0 flex-1 overflow-y-auto">
+            <PanelEmptyState compact icon="workflow" description={t("agsdl.design.emptySystem")} />
+          </div>}
           {(selectedCard || selectedEdge) && <ComponentDetailsDialog
             key={selectedCard?.path ?? selectedEdge!.id}
             title={selectedCard ? nodeTitle(selectedCard) : selectedEdge ? t(selectedEdge.dependency ? "agsdl.viewer.dependencies" : "agsdl.viewer.connection") : document.title}

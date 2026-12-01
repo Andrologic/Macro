@@ -72,7 +72,7 @@ afterEach(() => {
   useArchitectLibraryStore.setState(initialLibrary);
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
-  useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useArchitectViewStore.setState({ views: {} });
   try { localStorage.clear(); } catch { /* not available */ }
 });
 

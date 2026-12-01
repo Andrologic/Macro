@@ -4,6 +4,7 @@ import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useArchitectViewStore } from "../../stores/useArchitectViewStore";
+import { useAppStore } from "../../stores/useAppStore";
 import { agsdlErrorText } from "../agsdl/errorText";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { ConfirmPromptModal } from "../ui/ConfirmPromptModal";
@@ -25,7 +26,9 @@ export function ArchitectLibraryDialogs() {
       return <SaveVersionDialog blueprintId={dialog.blueprintId} onClose={close}
         onShow={view => {
           const state = useArchitectLibraryStore.getState();
-          if (state.draft?.id === dialog.blueprintId) useArchitectViewStore.getState().setView(agsdlSessionKey({ blueprintId: dialog.blueprintId }), view);
+          if (state.draft?.id !== dialog.blueprintId) return;
+          useArchitectViewStore.getState().setView(agsdlSessionKey({ blueprintId: dialog.blueprintId }), view);
+          useAppStore.getState().setRightPanelOpen(true);
         }} />;
     case "export":
       return <ArchitectExportDialog dialog={dialog} onClose={close} />;
