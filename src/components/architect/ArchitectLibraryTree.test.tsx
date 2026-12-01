@@ -108,10 +108,11 @@ it("shows a loading state, then the projects collapsed", async () => {
 it("invites to create the first project when the library is empty", async () => {
   projects = [];
   await mount();
-  expect(nav().textContent).toContain("No project yet.");
+  const emptyState = nav().querySelector('[data-empty-state="panel"]');
+  expect(emptyState?.textContent).toContain("No project yet.");
   expect(nav().querySelector('button[aria-label="Import…"]')).toBeNull();
   expect(nav().querySelector('button[aria-label="Search projects and systems…"]')).toBeNull();
-  await click(byText("button", "New project", nav()));
+  await click(byText("button", "New project", emptyState!));
   expect(dialogText()).toContain("New project");
 });
 

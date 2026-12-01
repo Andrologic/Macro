@@ -8,6 +8,7 @@ import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore"
 import { agsdlErrorText } from "../agsdl/errorText";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { Skeleton } from "../shared/Skeleton";
+import { PanelEmptyState } from "../shared/PanelEmptyState";
 import { Icon } from "../ui/Icon";
 import { PanelHeaderIconButton } from "../ui/PanelHeaderIconButton";
 import { SearchBar } from "../ui/SearchBar";
@@ -264,21 +265,18 @@ export default function ArchitectLibraryNavigator() {
         </>}
       </div>}
     </div>
-    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
+    <div className={cn("min-h-0 flex-1 overflow-y-auto", !empty && !nothingFound && "px-2 pb-4 pt-2.5")}>
       {error && <div role="alert" className="mx-1 mb-2 rounded-md bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">{error}</div>}
       {projects.status === "error" && <LibraryReadFailure retry={library.refreshProjects} />}
       {loading && projects.status !== "error" && <div role="status" className="space-y-1.5">
         <span className="sr-only">{t("agsdl.library.loading")}</span><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>}
-      {empty && <div className="mx-2 mt-6 text-center">
-        <Icon name="folder" size={22} className="mx-auto mb-2 text-muted-foreground/65" />
-        <p className="text-xs text-muted-foreground">{t("agsdl.architect.tree.empty")}</p>
-        <button type="button" className="mt-3 inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+      {empty && <PanelEmptyState compact icon="folder" description={t("agsdl.architect.tree.empty")} action={
+        <button type="button" className="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
           onClick={() => setCreation({ kind: "project" })}>
           <Icon name="plus" size={12} />{t("agsdl.library.newProject")}
         </button>
-      </div>}
-      {nothingFound && <div className="mx-2 mt-8 text-center"><Icon name="search" size={20} className="mx-auto mb-2 text-muted-foreground/45" />
-        <p className="text-xs text-muted-foreground">{t("agsdl.architect.tree.noResults")}</p></div>}
+      } />}
+      {nothingFound && <PanelEmptyState compact icon="search" description={t("agsdl.architect.tree.noResults")} />}
       {entries.map(({ project, blueprints, matched }) => {
         const open = matched || isOpen(`p:${project.id}`, false);
         const target: MenuTarget = { kind: "project", projectId: project.id };

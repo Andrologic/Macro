@@ -2679,7 +2679,7 @@ describe('ChatZone', () => {
       expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
 
       await act(async () => library.setState({ projects: { status: 'ready', value: [] } }));
-      expect(transcript?.textContent).toContain('Add a project to start using Macro.');
+      expect(transcript?.querySelector('[data-empty-state="panel"]')?.textContent).toContain('Add a project to start using Macro.');
 
       await act(async () => library.setState({ projects: { status: 'ready', value: [{ id: 'p', name: 'Project' }] } }));
       expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');

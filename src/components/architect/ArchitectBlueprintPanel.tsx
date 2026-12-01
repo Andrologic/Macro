@@ -7,6 +7,7 @@ import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useArchitectViewStore, type ArchitectView } from "../../stores/useArchitectViewStore";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
+import { PanelEmptyState } from "../shared/PanelEmptyState";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { SidebarMenu, type SidebarMenuPosition } from "../ui/SidebarMenu";
@@ -38,14 +39,8 @@ export function ArchitectBlueprintPanel() {
   let body: React.ReactNode;
   if (draftStatus === "error" && projectId && blueprintId) body = <LibraryReadFailure retry={() => selectBlueprint(projectId, blueprintId)} />;
   else if (draftStatus === "loading") body = <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
-  else if (!draft) body = <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 py-6 text-center">
-    <div className="my-auto max-w-60">
-      <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-background">
-        <Icon name="workflow" size={18} className="text-muted-foreground" />
-      </div>
-      <h2 className="text-sm font-semibold text-foreground">{t("agsdl.editor")}</h2>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("agsdl.library.viewerEmpty")}</p>
-    </div>
+  else if (!draft) body = <div className="min-h-0 flex-1 overflow-y-auto">
+    <PanelEmptyState compact icon="workflow" title={t("agsdl.editor")} description={t("agsdl.library.viewerEmpty")} />
   </div>;
   else if (versionNumber !== null && version.status === "error") body = <LibraryReadFailure retry={() => selectVersion(versionNumber)} />;
   else if (versionNumber !== null && version.status !== "ready") body = <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;

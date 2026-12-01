@@ -81,7 +81,7 @@ it("shows what the AgSDL viewer contains before any system is opened", async () 
   view = createHost();
   await view.render(<ArchitectStrategyPanel />);
 
-  expect(panel().querySelector("h2")?.textContent).toBe("AgSDL viewer");
+  expect(panel().querySelector('[data-empty-state="panel"] h3')?.textContent).toBe("AgSDL viewer");
   expect(panel().textContent).toContain("The selected system’s workflow, agents, skills, and tools appear here.");
   expect(panel().querySelector('[role="tab"]')).toBeNull();
 });

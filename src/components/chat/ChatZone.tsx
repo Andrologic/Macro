@@ -110,6 +110,7 @@ import {
   type ArchitectPlanSelectorStateDetail,
 } from '../architect/planSelectorEvents';
 import { ProjectWorkspaceEmptyState } from '../shared/ProjectWorkspaceEmptyState';
+import { PanelEmptyState } from '../shared/PanelEmptyState';
 import { getPlanNodeTodoState } from '../../services/planNodeTodos';
 import {
   getDependencyBlockedMessage,
@@ -1392,6 +1393,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
   const activePlanContext = libraryMode ? null : legacyPlanContext;
   const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
+  const isArchitectLibrarySelectionMissing = libraryMode && isArchitectPlanSelectionMissing;
   const shouldShowContextControlsForActiveContext = shouldShowContextControls({
     mode,
     selectedConversationId,
@@ -4106,7 +4108,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         <div
           ref={scrollContainerRef}
           className={cn(
-            "min-h-0 overflow-y-auto px-12 pt-8 pb-4",
+            "min-h-0 overflow-y-auto",
+            (isConversationPending || !isArchitectLibrarySelectionMissing) && "px-12 pt-8 pb-4",
             (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
             ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
           )}
@@ -4133,6 +4136,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               stateKind={workspaceState.kind}
               onPrimaryAction={() => openProjectModal(null)}
             />
+          ) : isArchitectLibrarySelectionMissing ? (
+            <PanelEmptyState compact icon="compass" description={missingArchitectPlanMessage} />
           ) : isArchitectPlanSelectionMissing ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
@@ -4142,7 +4147,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 <p className="text-muted-foreground text-sm">
                   {missingArchitectPlanMessage}
                 </p>
-                {!libraryMode && <button
+                <button
                   ref={missingArchitectPlanActionRef}
                   type="button"
                   onClick={handleMissingArchitectPlanAction}
@@ -4171,7 +4176,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     className={cn(isMissingArchitectPlanActionPending && 'animate-spin')}
                   />
                   {missingArchitectPlanActionLabel}
-                </button>}
+                </button>
               </div>
             </div>
           ) : isSelectedTaskDependencyBlocked && selectedTask ? (
