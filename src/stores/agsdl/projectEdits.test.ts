@@ -165,8 +165,15 @@ test("version creation flushes file and settings changes before freeze", async (
 test("agents page source files at a revision and apply one ordered file-local batch", async () => {
   const call = (toolName: string, args: Record<string, unknown>, isCurrent = () => true) =>
     handleAgsdlToolCall({ toolName, args, blueprintId: "p", conversationId: "chat", isCurrent }).then(JSON.parse);
-  const first = await call("agsdl_get", { section: "files", limit: 1 });
+  const unusedArguments = { blueprint_id: "", plan_id: "", target_branch: "", path: "", file_path: "", cursor: "", expected_revision: "", offset: 0, entry_index: 0, report_index: 0 };
+  const first = await call("agsdl_get", { ...unusedArguments, section: "files", limit: 1 });
+  expect(first).toMatchObject({ blueprint_id: "p", persisted_revision: 5 });
   expect(first.next_offset).toBe(1);
+  const guide = await call("agsdl_get", { ...unusedArguments, section: "guide", limit: 100 });
+  expect(guide.text_page.content).toContain("Read section files");
+  await expect(call("agsdl_get", { ...unusedArguments, offset: 1 })).rejects.toThrow("expected_revision is required");
+  await expect(call("agsdl_get", { blueprint_id: "another" })).rejects.toThrow("Omit blueprint_id");
+  await expect(call("agsdl_get", { plan_id: "another" })).rejects.toThrow("Omit plan_id and target_branch");
   const file = await call("agsdl_get", { section: "file", file_path: "agents/review.json", limit: 9, expected_revision: first.revision });
   expect(file.text_page.content).toBe(agent.slice(0, 9));
   revision++;
@@ -178,8 +185,11 @@ test("agents page source files at a revision and apply one ordered file-local ba
     { op: "set", file: "agents/review.json", pointer: "/description", value_json: '"Edited"' },
     { op: "remove_file", file: "notes.txt" },
   ];
+  await expect(call("agsdl_update", { blueprint_id: "another", expected_revision: latest.revision, file_operations: operations })).rejects.toThrow("pass its blueprint_id");
+  await expect(call("agsdl_update", { blueprint_id: "p", expected_revision: "", file_operations: operations })).rejects.toThrow("project changed");
+  expect(lastBatch).toBeUndefined();
   const updated = await call("agsdl_update", {
-    blueprint_id: "p", expected_revision: latest.revision, file_operations: operations,
+    blueprint_id: "p", expected_revision: latest.revision, file_operations: operations, plan_id: "", target_branch: "",
     macro_settings: { hidden_agent_ids: ["review"] },
   });
   expect(lastBatch?.files.map(file => file.kind)).toEqual(["write", "write", "remove"]);

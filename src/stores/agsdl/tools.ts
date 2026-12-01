@@ -316,20 +316,33 @@ async function handleProjectToolRequest(params: AgsdlToolCall, target: Blueprint
 
 async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
   if (!params.isCurrent()) throw new Error("The authoring turn has ended.");
-  const { args } = params;
-  const { target, editable } = params.blueprintId ? {
-    target: { blueprintId: params.blueprintId }, editable: true,
+  const { blueprintId, toolName } = params;
+  let { args } = params;
+  if (blueprintId) {
+    // Some providers fill unused optional strings. Keep explicit targets and write preconditions exact.
+    args = { ...args };
+    const optional = toolName === "agsdl_get"
+      ? ["plan_id", "target_branch", "blueprint_id", "expected_revision", "cursor"]
+      : ["plan_id", "target_branch"];
+    for (const key of optional) {
+      if (args[key] === "") delete args[key];
+    }
+  }
+  const { target, editable } = blueprintId ? {
+    target: { blueprintId }, editable: true,
   } : await resolveLegacyDocument(params, args);
-  if (params.blueprintId && (args.plan_id !== undefined || args.target_branch !== undefined ||
-      (args.blueprint_id !== undefined && args.blueprint_id !== params.blueprintId) ||
-      (params.toolName === "agsdl_update" && args.blueprint_id !== params.blueprintId)))
-    throw new AgsdlAuthoringRefusal("Read the selected blueprint with agsdl_get before editing.");
+  if (blueprintId && (args.plan_id !== undefined || args.target_branch !== undefined))
+    throw new AgsdlAuthoringRefusal("Omit plan_id and target_branch. The target is the blueprint attached to this conversation.");
+  if (blueprintId && toolName === "agsdl_get" && args.blueprint_id !== undefined && args.blueprint_id !== blueprintId)
+    throw new AgsdlAuthoringRefusal("Omit blueprint_id to read the blueprint attached to this conversation.");
+  if (blueprintId && toolName === "agsdl_update" && args.blueprint_id !== blueprintId)
+    throw new AgsdlAuthoringRefusal("Call agsdl_get without a target, then pass its blueprint_id and revision as blueprint_id and expected_revision.");
   const store = useAgsdlStore.getState;
   await store().load(target);
   if ("blueprintId" in target && store().sessions[agsdlSessionKey(target)]?.project) {
     // Pagination and agent writes must see revisions published by other windows.
     await store().load(target, true);
-    return handleProjectToolRequest(params, target);
+    return handleProjectToolRequest({ ...params, args }, target);
   }
   if (!params.isCurrent()) throw new Error("The authoring turn has ended.");
   const current = () => store().sessions[agsdlSessionKey(target)];

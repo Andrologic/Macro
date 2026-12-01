@@ -1,6 +1,7 @@
 import { isNativeToolAlias } from '../../shared/nativeToolAlias';
 import type { WebSearchOptions } from '../webSearch';
 import { isMacroToolCopilotBuiltInOverride, type JsonSchema, type MacroToolRegistryEntry, requireMacroToolRegistryEntry, toFunctionToolShape } from '../../shared/macroToolRegistry';
+import { demoWorkflowJourney } from '../operateWorkspace';
 import { toMCPFunctionToolShape } from '../mcp';
 import { allowedMcpTools, mcpDiscoveryToolShapes, shouldDiscoverMcpTools } from '../mcp/toolDiscovery';
 import type { MCPTool } from '../../types';
@@ -48,8 +49,19 @@ export const TERMINAL_CREATE_SESSION_TOOL = toFunctionToolShape(
 export const TERMINAL_RUN_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('terminal_run'));
 export const TERMINAL_READ_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('terminal_read'));
 export const TERMINAL_KILL_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('terminal_kill'));
-const agsdlToolShape = (id: 'agsdl_get' | 'agsdl_update') =>
-  toFunctionToolShape(requireMacroToolRegistryEntry(id));
+const agsdlToolShape = (id: 'agsdl_get' | 'agsdl_update') => {
+  const entry = requireMacroToolRegistryEntry(id);
+  const schema = entry.parameters;
+  if (demoWorkflowJourney || !('type' in schema) || schema.type !== 'object') return toFunctionToolShape(entry);
+
+  const { plan_id: _plan, target_branch: _branch, blueprint_id: blueprintId, ...properties } = schema.properties ?? {};
+  const read = id === 'agsdl_get';
+  return toFunctionToolShape({ ...entry, parameters: {
+    ...schema,
+    properties: read ? properties : { blueprint_id: blueprintId, ...properties },
+    required: read ? [] : ['blueprint_id', 'expected_revision'],
+  } });
+};
 export const AGSDL_GET_TOOL = agsdlToolShape('agsdl_get');
 export const AGSDL_UPDATE_TOOL = agsdlToolShape('agsdl_update');
 export const GET_TASK_TODOS_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_todo_get'));
