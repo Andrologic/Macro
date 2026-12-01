@@ -3264,16 +3264,22 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
     if (composerEditSession) {
       if (!text || isBusySending) return;
-      await requestReplay({
-        kind: 'edit',
-        messageId: composerEditSession.messageId,
-        content: text,
-        images: snapshot.images,
-        contextRefs: capturedRefs ?? [],
-        hiddenContext: replaceAgsdlChatContext(currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context, agsdlContext, runtimeCapture),
-        providerInputItems: currentMessages.find(message => message.id === composerEditSession.messageId)?.provider_input_items,
-        replaceStructuredFields: true,
-      });
+      clearComposerSubmissionError(composerDraftContextKey);
+      try {
+        await requestReplay({
+          kind: 'edit',
+          messageId: composerEditSession.messageId,
+          content: text,
+          images: snapshot.images,
+          contextRefs: capturedRefs ?? [],
+          hiddenContext: replaceAgsdlChatContext(currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context, agsdlContext, runtimeCapture),
+          providerInputItems: currentMessages.find(message => message.id === composerEditSession.messageId)?.provider_input_items,
+          replaceStructuredFields: true,
+        });
+      } catch (error) {
+        const submissionError = toServiceError(error);
+        setComposerSubmissionErrors(current => ({ ...current, [composerDraftContextKey]: submissionError }));
+      }
       return;
     }
     const goalCommand = parseConversationGoalCommand(text);
@@ -3734,6 +3740,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const handleEditCancel = useMessageAction(() => {
     if (!composerEditSession) return;
+    clearComposerSubmissionError(composerDraftContextKey);
     restoreComposerDraft(composerEditSession);
   });
 
@@ -3802,11 +3809,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const handleRegenerate = useMessageAction(async (messageId: string, content: string) => {
     if (useChatStore.getState().messages.find(message => message.id === messageId)?.portable_history) return;
-    await requestReplay({
-      kind: 'regenerate',
-      messageId,
-      content,
-    });
+    try {
+      await requestReplay({ kind: 'regenerate', messageId, content });
+    } catch (error) {
+      notify.error(toServiceError(error).message);
+    }
   });
 
   const canSend =
@@ -3823,6 +3830,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
+  const sendLabel = composerEditSession ? t('common.save', 'Save') : t('chat.send', 'Send');
   const isGoalComposerDraft = useMemo(
     () => !composerEditSession && parseConversationGoalCommand(inputValue) !== null,
     [composerEditSession, inputValue],
@@ -4844,12 +4852,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                         data-tour-id="chat-send-button"
                         aria-label={isStreaming
                           ? t('chat.sendDuringActiveTurn', 'Send during active turn')
-                          : t('chat.send', 'Send')}
+                          : sendLabel}
                         title={isStreaming
                           ? `${activeTurnSendBehavior === 'steer'
                             ? t('chat.steerActiveTurn', 'Steer active turn')
                             : t('chat.queueNextTurn', 'Queue for next turn')}. ${t('chat.secondaryAction', 'Alternate action')}: ${formatBindingForDisplay(secondarySendBinding)}`
-                          : t('chat.send', 'Send')}
+                          : sendLabel}
                         disabled={speechDictation.isBusy || !canSend || !selectedProviderId || !selectedModelId || isComposerDisabled}
                         className={cn(
                           'rounded-lg px-3 h-9 flex items-center transition-colors',
@@ -4858,7 +4866,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                         )}
                       >
-                        <Icon name="arrow-up" size={14} />
+                        <Icon name={composerEditSession ? 'check' : 'arrow-up'} size={14} />
                       </button>
                     </>
                   ) : null}

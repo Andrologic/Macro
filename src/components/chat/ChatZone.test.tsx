@@ -3671,6 +3671,31 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).not.toHaveBeenCalled();
   });
 
+  it('shows a rejected message edit and keeps the text available for retry', async () => {
+    chatState = {
+      ...chatState,
+      messages: [buildMessage({ id: 'msg-user-1', role: 'user', content: 'Original prompt' })],
+      editMessage: mock(async () => { throw new Error('Replay recovery is pending.'); }),
+    };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const edit = requireContainer().querySelector<HTMLButtonElement>('button[title="common.edit"]');
+    expect(edit).not.toBeNull();
+    await act(async () => { edit?.click(); });
+
+    await setComposerText('Keep this edit');
+    await clickSendButton();
+
+    expect(chatState.editMessage).toHaveBeenCalledTimes(1);
+    expect(chatState.sendMessage).not.toHaveBeenCalled();
+    expect(getComposerEditor().value).toBe('Keep this edit');
+    await clickButtonWithText('Show details');
+    expect(requireContainer().querySelector('pre')?.textContent).toContain('Replay recovery is pending.');
+
+    const cancel = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-edit-cancel-button"]');
+    await act(async () => { cancel?.click(); });
+    expect(requireContainer().querySelector('[data-chat-floating-notices]')).toBeNull();
+  });
+
   it('restores an existing composer draft and context refs after canceling message editing', async () => {
     chatState = {
       ...chatState,
