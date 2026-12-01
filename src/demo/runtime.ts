@@ -3,6 +3,7 @@ import { buildImplementTaskCatalog } from '../services/implementTaskCatalog';
 import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
 import type { TerminalTabDto } from '../types/generated/ipc/TerminalTabDto';
+import { createDemoArchitectLibrary } from './architectLibrary';
 import { blueprintAgentTasks,blueprintWorkflowSteps,missingBlueprintFields,type DemoBlueprint,type DemoBlueprintUse } from './blueprintLaunch';
 import { demoBlueprintSteps } from './executionScenarios';
 import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessages,demoModel,demoPlans,demoProjects,demoProvider,demoSkill,demoTasks } from './fixtures';
@@ -17,13 +18,14 @@ export class DemoUnsupportedCommand extends Error {
   constructor(public command: string) { super(`Mode démo : cette action n’est pas encore simulée (${command}).`); }
 }
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
-export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }) {
+export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false } = {}) {
+  const library = architect ? createDemoArchitectLibrary() : undefined;
   const projects = structuredClone(demoProjects);
   const tasks = structuredClone(demoTasks);
   const plans = structuredClone(demoPlans);
   const taskGraphs = initialDemoTaskGraphs(demoExecutionGraphs);
-  const conversations = structuredClone(demoConversations);
-  const messages = structuredClone(demoMessages);
+  const conversations = structuredClone([...demoConversations, ...library?.conversations ?? []]);
+  const messages = structuredClone([...demoMessages, ...library?.messages ?? []]);
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string }>();
@@ -93,6 +95,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const invoke = async (command: string, args: Args = {}): Promise<unknown> => {
     seen.set(command, (seen.get(command) ?? 0) + 1);
     const request = object(args.request);
+    if (library && command.startsWith('architect_')) return structuredClone(library.invoke(command, args));
     switch (command) {
       case 'demo_blueprint_catalog': return catalog();
       case 'chat_admission_begin_intent': {

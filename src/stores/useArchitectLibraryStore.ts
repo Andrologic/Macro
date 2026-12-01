@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createEmptyBlueprintDocument } from "../services/agsdl/design";
 import { AgsdlUserError } from "../services/agsdl/userErrors";
 import {
-  architectLibrary, type ArchitectProject, type BlueprintDraft, type BlueprintSummary,
+  ARCHITECT_LIBRARY_SELECTION_KEY, architectLibrary, type ArchitectProject, type BlueprintDraft, type BlueprintSummary,
   type BlueprintVersion, type BlueprintVersionSummary, type VersionKey,
 } from "../services/ipc/architectLibrary";
 import { useAgsdlStore } from "./useAgsdlStore";
@@ -43,9 +43,8 @@ interface ArchitectLibraryState {
   saveVersion: (blueprintId: string, note: string | null, isCurrent?: () => boolean) => Promise<VersionKey>;
 }
 
-const selectionKey = "macro_architect_library_selection_v1";
 function rememberSelection(projectId: string | null, blueprintId: string | null, versionNumber: number | null) {
-  localStorage.setItem(selectionKey, JSON.stringify({ projectId, blueprintId, versionNumber }));
+  localStorage.setItem(ARCHITECT_LIBRARY_SELECTION_KEY, JSON.stringify({ projectId, blueprintId, versionNumber }));
 }
 
 export function confirmedBlueprintDraft({ draft, draftStatus, versionNumber }: ArchitectLibraryState) {
@@ -133,7 +132,7 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
     async restoreSelection() {
       if (get().projectId || draftRequest) return;
       let saved;
-      try { saved = JSON.parse(localStorage.getItem(selectionKey) || "null"); } catch { return; }
+      try { saved = JSON.parse(localStorage.getItem(ARCHITECT_LIBRARY_SELECTION_KEY) || "null"); } catch { return; }
       if (typeof saved?.projectId !== "string") return;
       if (typeof saved.blueprintId !== "string") { await get().selectProject(saved.projectId); return; }
       await get().selectBlueprint(saved.projectId, saved.blueprintId, Number.isSafeInteger(saved.versionNumber) ? saved.versionNumber : null);

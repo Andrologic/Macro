@@ -3,6 +3,7 @@ import { snapshotLegacyLocalStorage } from "../agsdl/legacyLocalStorage";
 import { AgsdlUserError } from "../agsdl/userErrors";
 import { invoke } from "../tauriRuntimeBridge";
 
+export const ARCHITECT_LIBRARY_SELECTION_KEY = "macro_architect_library_selection_v1";
 export const ARCHITECT_LIBRARY_IMPORT_STEP = "Architect library import";
 
 export type BlueprintDocument = Omit<AgsdlEditorDocument, "revision">;

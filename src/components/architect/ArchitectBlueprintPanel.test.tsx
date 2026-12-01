@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { act } from "react";
+import { createDemoRuntime } from "../../demo/runtime";
 import { createExampleDocument } from "../../services/agsdl/examples";
 import type { BlueprintDraft, BlueprintVersionSummary, MacroProjectSettings, ProjectView } from "../../services/ipc/architectLibrary";
 import { useAgsdlStore } from "../../stores/useAgsdlStore";
@@ -410,4 +411,34 @@ it("keeps the location of an agent's instructions file under a collapsed detail"
   const clone = details.cloneNode(true) as HTMLElement;
   clone.querySelectorAll("details").forEach(item => item.remove());
   expect(clone.textContent).not.toContain("agents/implement/instructions.md");
+});
+
+it("opens the seeded Architect demo and switches snapshots inside the current system", async () => {
+  installNative(createDemoRuntime(undefined, { architect: true }).invoke);
+  view = createHost();
+  await view.render(<><ArchitectLibraryNavigator /><ArchitectStrategyPanel /></>);
+  await flush();
+  await click(document.querySelector('nav section[aria-label="Opérations"] button'));
+  await click(document.querySelector('nav button[title="Contrôle du catalogue"]'));
+  expect(panel().textContent).toContain("Contrôle du catalogue");
+
+  for (const [label, content] of [
+    ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "catalogue-registry"],
+    ["Resources", "catalogue.csv"], ["Launch preview", "Nom du catalogue"],
+  ]) {
+    await openDetails(label);
+    expect(dialog().textContent).toContain(content);
+    await closeDetails();
+  }
+
+  const conversationId = useArchitectLibraryStore.getState().draft?.conversationId;
+  expect(conversationId).toBeTruthy();
+  await openDetails("Versions");
+  await click([...document.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent?.startsWith("Version 1")));
+  await flush();
+  expect(useArchitectLibraryStore.getState().versionNumber).toBe(1);
+  expect(useArchitectLibraryStore.getState().draft?.conversationId).toBe(conversationId);
+  await openDetails("Resources");
+  expect(dialog().textContent).toContain("catalogue.csv");
+  expect(dialog().textContent).not.toContain("criteres.md");
 });
