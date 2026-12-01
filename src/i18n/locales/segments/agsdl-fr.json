@@ -313,6 +313,7 @@
     "saveVersion": "Enregistrer une version",
     "versionNote": "Note (facultative)",
     "adaptVersion": "Adapter cette version",
+    "messageDraft": "Écrire un message pour le brouillon…",
     "versionReadOnly": "Version {{number}} · Lecture seule",
     "archivedReadOnly": "Archive · Lecture seule",
     "draft": "Brouillon",

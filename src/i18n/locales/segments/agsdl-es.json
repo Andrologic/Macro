@@ -313,6 +313,7 @@
     "saveVersion": "Guardar versión",
     "versionNote": "Nota (opcional)",
     "adaptVersion": "Adaptar esta versión",
+    "messageDraft": "Escribe un mensaje sobre el borrador…",
     "versionReadOnly": "Versión {{number}} · Solo lectura",
     "archivedReadOnly": "Archivado · Solo lectura",
     "draft": "Borrador",

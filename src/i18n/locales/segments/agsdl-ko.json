@@ -313,6 +313,7 @@
     "saveVersion": "버전 저장",
     "versionNote": "메모(선택 사항)",
     "adaptVersion": "이 버전으로 새 초안 만들기",
+    "messageDraft": "초안에 대한 메시지 입력…",
     "versionReadOnly": "버전 {{number}} · 읽기 전용",
     "archivedReadOnly": "보관됨 · 읽기 전용",
     "draft": "초안",

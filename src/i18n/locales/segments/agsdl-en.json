@@ -313,6 +313,7 @@
     "saveVersion": "Save version",
     "versionNote": "Note (optional)",
     "adaptVersion": "Adapt this version",
+    "messageDraft": "Message the draft…",
     "versionReadOnly": "Version {{number}} · Read-only",
     "archivedReadOnly": "Archived · Read-only",
     "draft": "Draft",

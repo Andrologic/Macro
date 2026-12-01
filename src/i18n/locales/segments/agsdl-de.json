@@ -313,6 +313,7 @@
     "saveVersion": "Version speichern",
     "versionNote": "Notiz (optional)",
     "adaptVersion": "Diese Version anpassen",
+    "messageDraft": "Nachricht zum Entwurf schreiben…",
     "versionReadOnly": "Version {{number}} · Schreibgeschützt",
     "archivedReadOnly": "Archiviert · Schreibgeschützt",
     "draft": "Entwurf",

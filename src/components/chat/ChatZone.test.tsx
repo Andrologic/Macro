@@ -2716,15 +2716,21 @@ describe('ChatZone', () => {
     chatState.conversations = [{ ...buildConversation(), scope_mode: 'Architect' }];
     chatState.messages = [buildMessage({ content: 'Existing blueprint transcript', role: 'user' })];
     try {
-      library.setState({ draft, versionNumber: null, draftStatus: 'loading' });
+      library.setState({ draft: null, versionNumber: null, draftStatus: 'loading' });
       await act(async () => requireRoot().render(<ChatZone />));
       expect(getComposerEditor().disabled).toBe(true);
       expect(requireContainer().textContent).not.toContain('Existing blueprint transcript');
       await act(async () => library.setState({ draftStatus: 'error' }));
       expect(getComposerEditor().disabled).toBe(true);
       expect(requireContainer().textContent).not.toContain('Existing blueprint transcript');
-      await act(async () => library.setState({ draftStatus: 'idle' }));
+      await act(async () => library.setState({ draft, draftStatus: 'idle' }));
       expect(getComposerEditor().disabled).toBe(false);
+      expect(requireContainer().textContent).toContain('Existing blueprint transcript');
+      await act(async () => library.setState({ versionNumber: 1 }));
+      expect(getComposerEditor().disabled).toBe(false);
+      expect(requireContainer().textContent).toContain('Existing blueprint transcript');
+      await act(async () => library.setState({ versionNumber: null, draftStatus: 'loading' }));
+      expect(getComposerEditor().disabled).toBe(true);
       expect(requireContainer().textContent).toContain('Existing blueprint transcript');
     } finally {
       await act(async () => library.setState(previous));

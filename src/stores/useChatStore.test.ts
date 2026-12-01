@@ -3180,7 +3180,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       spyOn(architectLibrary, 'getVersion').mockResolvedValue({ blueprintId: a.id, revision, document, number: 1, note: null });
       spyOn(architectLibrary, 'listBlueprints').mockResolvedValue([a,b]);
       spyOn(architectLibrary, 'listVersions').mockResolvedValue([]);
-      const ensure = spyOn(architectLibrary, 'ensureConversation').mockImplementation(async id => drafts.get(id)!);
+      spyOn(architectLibrary, 'ensureConversation').mockImplementation(async id => drafts.get(id)!);
       const save = spyOn(architectLibrary, 'saveDraft').mockImplementation(async (id, revision, document) =>
         ({ ...drafts.get(id)!, document, revision: revision + 1 }));
       chatSnapshotConversations = [a,b].map(draft => ({ ...createChatSnapshotConversation(draft.conversationId), project_id: null, group_id: null }));
@@ -3224,16 +3224,19 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       await tool('agsdl_update', { blueprint_id: a.id, expected_revision: read.revision, source: b.document.source });
       expect(save).toHaveBeenCalledWith(a.id, 1, expect.objectContaining({ source: b.document.source }));
       await library.getState().selectVersion(1);
+      expect(await chat.getState().ensureConversationForCurrentMode()).toBe(a.conversationId);
+      expect(chat.getState().activeContextKey).toBe(JSON.stringify(["Architect", a.id, null]));
+      const currentRead = JSON.parse(String(await tool('agsdl_get', {}, 'read-draft-while-viewing-version')));
+      expect(currentRead.source).toBe(b.document.source);
+      expect(editor.getState().sessions[agsdlSessionKey({ blueprintId: a.id, number: 1 })].source).toBe(a.document.source);
       const readResult = Promise.withResolvers<typeof a>();
       readDraft.mockImplementationOnce(() => readResult.promise);
       const back = library.getState().selectVersion(null);
       const assertChatBlocked = async () => {
-        const calls = ensure.mock.calls.length;
-        expect(await chat.getState().ensureConversationForCurrentMode()).toBeNull();
-        expect(ensure.mock.calls).toHaveLength(calls);
+        expect(await chat.getState().ensureConversationForCurrentMode()).toBe(a.conversationId);
         await expect(chat.getState().sendMessage({ conversationId: a.conversationId, content: 'Send while returning' }))
           .rejects.toThrow('Open the editable blueprint');
-        expect(chat.getState().selectedConversationId).toBeNull();
+        expect(chat.getState().selectedConversationId).toBe(a.conversationId);
       };
       await assertChatBlocked();
       readResult.reject(new Error('Unable to read the draft'));

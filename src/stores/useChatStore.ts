@@ -1,4 +1,4 @@
-import { confirmedBlueprintDraft, selectedBlueprintForConversation, useArchitectLibraryStore } from "./useArchitectLibraryStore";
+import { selectedBlueprintForConversation, useArchitectLibraryStore } from "./useArchitectLibraryStore";
 import { agsdlSessionKey, useAgsdlStore } from "./useAgsdlStore";
 import { architectLibrary } from "../services/ipc/architectLibrary";
 import { isAgsdlChatContextCurrent, resolveAgsdlSelectionPath } from "./agsdl/selectionRevision";
@@ -1057,8 +1057,8 @@ const buildChatContextKey = (
 ): ChatContextKey => {
   if (appState.mode === "Architect") {
     if (!demoWorkflowJourney) {
-      const draft = confirmedBlueprintDraft(useArchitectLibraryStore.getState());
-      // Keep the persisted composer key for confirmed drafts.
+      const { draft } = useArchitectLibraryStore.getState();
+      // The composer key follows the system across document versions.
       return JSON.stringify(["Architect", draft?.id ?? null, null]);
     }
     if (appState.activeArchitectPlanId) {
@@ -3567,7 +3567,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
     if (!demoWorkflowJourney) scope.own(useArchitectLibraryStore.subscribe((next, previous) => {
       if (scope.isActive() && useAppStore.getState().mode === "Architect" &&
-          confirmedBlueprintDraft(next)?.id !== confirmedBlueprintDraft(previous)?.id) {
+          next.draft?.id !== previous.draft?.id) {
         if (previous.draft?.conversationId) stopConversationRuntimeLocally(previous.draft.conversationId);
         beginArchitectPlanSwitchSelection();
         void scope.track(get().ensureConversationForCurrentMode(scope)).catch(() => undefined);
@@ -6827,7 +6827,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
     if (mode === "Architect") {
       if (!demoWorkflowJourney) {
-        const draft = confirmedBlueprintDraft(useArchitectLibraryStore.getState());
+        const { draft } = useArchitectLibraryStore.getState();
         return draft?.conversationId === conversation.id && !conversation.task_id;
       }
       if (!selectedGroupId && !selectedProjectId) {
@@ -11246,13 +11246,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
       appState;
     let state = get();
     if (mode === "Architect" && !demoWorkflowJourney) {
-      const draft = confirmedBlueprintDraft(useArchitectLibraryStore.getState());
+      const { draft } = useArchitectLibraryStore.getState();
       if (!draft) return modeFallback(null);
       if (draft.archived && !draft.conversationId && !draft.history?.legacyConversationId &&
           !(Array.isArray(draft.history?.origins) && draft.history.origins.some(origin => origin?.transcript)))
         return modeFallback(null);
       const linked = await architectLibrary.ensureConversation(draft.id);
-      const isDraftCurrent = () => isCurrentRequest() && confirmedBlueprintDraft(useArchitectLibraryStore.getState()) === draft;
+      const isDraftCurrent = () => isCurrentRequest() && useArchitectLibraryStore.getState().draft?.id === draft.id;
       lifecycle?.assertActive();
       if (!isDraftCurrent() || !linked.conversationId || linked.id !== draft.id || linked.projectId !== draft.projectId) return modeFallback(null);
       const row = await tauriIpc.getConversation(linked.conversationId);
@@ -11303,7 +11303,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
           return { ...saved, contextRefs: valid };
         });
       }
-      if (draft.conversationId !== row.id) useArchitectLibraryStore.setState({ draft: { ...draft, conversationId: row.id } });
+      useArchitectLibraryStore.setState(current =>
+        current.draft?.id === draft.id && current.draft.conversationId !== row.id
+          ? { draft: { ...current.draft, conversationId: row.id } } : current);
       return modeFallback(row.id);
     }
     const architectWorkspaceState =

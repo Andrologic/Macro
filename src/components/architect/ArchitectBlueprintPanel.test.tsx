@@ -208,7 +208,9 @@ it("opens files in a read-only dialog and keeps the flow mounted", async () => {
 it("shows a saved version read only, with its note and Adapt, while save and export stay in chat", async () => {
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
-  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
+  await openDetails("Versions");
+  expect(byText('[role="menuitemradio"]', "Draft")?.getAttribute("aria-checked")).toBe("true");
+  await click(document.querySelector('[role="menuitemradio"][aria-checked="false"]'));
   await flush();
   const header = panel().querySelector("header")!;
   expect(header.querySelector('[role="status"]')?.textContent).toContain("Version 2");
@@ -216,6 +218,16 @@ it("shows a saved version read only, with its note and Adapt, while save and exp
   expect(header.textContent).toContain("First line");
   expect(headerButtons().filter(label => ["Adapt", "Export", "Save version"].includes(label!))).toEqual(["Adapt"]);
   expect(header.querySelector("button[aria-label='More actions']")).not.toBeNull();
+  const system = document.querySelector<HTMLButtonElement>('nav button[title="Revue de code"]')!;
+  expect(system.getAttribute("aria-current")).toBe("page");
+  await click(system);
+  expect(useArchitectLibraryStore.getState().versionNumber).toBe(2);
+  await openDetails("Versions");
+  expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toContain("Version 2");
+  await click(byText('[role="menuitemradio"]', "Draft"));
+  expect(panel().querySelector('header [role="status"]')?.textContent).toContain("Draft");
+  await openDetails("Versions");
+  await click(document.querySelector('[role="menuitemradio"][aria-checked="false"]'));
   await click(byText("button", "Show more", header));
   await click(byText("button", "Back to draft", header));
   expect(panel().querySelector('header [role="status"]')?.textContent).toContain("Draft");

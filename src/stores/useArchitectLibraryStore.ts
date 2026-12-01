@@ -53,8 +53,9 @@ export function confirmedBlueprintDraft({ draft, draftStatus, versionNumber }: A
 }
 
 export function selectedBlueprintForConversation(conversationId: string) {
-  const draft = confirmedBlueprintDraft(useArchitectLibraryStore.getState());
-  return draft?.conversationId === conversationId && !draft.archived && draft.storageState !== "recovery" ? draft : null;
+  const { draft, draftStatus } = useArchitectLibraryStore.getState();
+  return draftStatus === "idle" && draft?.conversationId === conversationId &&
+    !draft.archived && draft.storageState !== "recovery" ? draft : null;
 }
 
 export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get) => {
@@ -223,7 +224,7 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
         }
         return;
       }
-      set({ draftStatus: "idle", versionNumber: number, version: { status: "loading" } });
+      set({ draftStatus: draftStatus === "error" ? "error" : "idle", versionNumber: number, version: { status: "loading" } });
       try {
         const version = await architectLibrary.getVersion({ blueprintId: draft.id, number });
         if (request !== versionRequest) return;

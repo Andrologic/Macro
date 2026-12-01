@@ -131,7 +131,9 @@ export default function ArchitectLibraryNavigator() {
       <div className={cn("group/row flex min-w-0 items-center rounded-md pr-1 transition-colors",
         selected ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} {...rowMenu(target)}>
         <button type="button" className={rowButton} aria-current={selected ? "page" : undefined}
-          title={label} onClick={() => void openBlueprint(blueprint)}>
+          title={label} onClick={() => {
+            if (!selected || !library.draft) void openBlueprint(blueprint);
+          }}>
           <Icon name="layout-template" size={12} className={cn("shrink-0", selected ? "text-primary" : "opacity-70")} />
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate text-xs", selected && "font-medium")}>{label}</span>

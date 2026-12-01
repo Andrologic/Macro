@@ -313,6 +313,7 @@
     "saveVersion": "バージョンを保存",
     "versionNote": "メモ（任意）",
     "adaptVersion": "このバージョンを元に作成",
+    "messageDraft": "下書きについてメッセージを入力…",
     "versionReadOnly": "バージョン {{number}} · 読み取り専用",
     "archivedReadOnly": "アーカイブ済み · 読み取り専用",
     "draft": "下書き",

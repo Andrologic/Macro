@@ -1,5 +1,5 @@
 import { demoWorkflowJourney } from "../../services/operateWorkspace";
-import { confirmedBlueprintDraft, useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
+import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { captureAgsdlChatContext, getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
 import { createComposerTransaction } from "../../services/chat/composerTransaction";
 import { COMPOSER_REFERENCE_PATTERN, resolveReference, referenceText } from "../../services/chat/composerReferenceText";
@@ -1383,8 +1383,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const nextDemoTask = demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && !selectedTask.id.startsWith('demo-')
     ? tasks.find(task => task.plan_id === selectedTask.plan_id && task.dependencies.includes(selectedTask.id))
     : undefined;
-  const libraryDraft = useArchitectLibraryStore(confirmedBlueprintDraft);
-  const libraryDraftLoading = useArchitectLibraryStore(state => state.draftStatus === "loading");
+  const libraryDraft = useArchitectLibraryStore(state => state.draft);
+  const libraryDraftStatus = useArchitectLibraryStore(state => state.draftStatus);
   const isArchitectLibraryEmpty = useArchitectLibraryStore(({ projects }) => projects.status === "ready" && projects.value.length === 0);
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
@@ -1813,7 +1813,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   );
 
   const isConversationPending =
-    (libraryMode && libraryDraftLoading) ||
+    (libraryMode && !libraryDraft && libraryDraftStatus === "loading") ||
     hydrationStatus === 'idle' ||
     hydrationStatus === 'hydrating' ||
     restoreStatus === 'idle' ||
@@ -2356,7 +2356,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   }, [copyRestoredConversation, isCopyingRestored, selectedConversationId, t]);
   const isComposerDisabled =
-    (libraryMode && (!libraryDraft || libraryDraft.archived || libraryDraft.conversationId !== selectedConversationId)) ||
+    (libraryMode && (libraryDraftStatus !== "idle" || !libraryDraft || libraryDraft.archived ||
+      libraryDraft.storageState === "recovery" || libraryDraft.conversationId !== selectedConversationId)) ||
     isConversationPending ||
     isModeProjectWorkspaceMissing ||
     isArchitectPlanSelectionMissing ||
@@ -2511,11 +2512,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       : missingArchitectPlanActionKind === 'configure'
         ? t('architect.projectNavigator.manageProjects', 'Manage projects')
       : t('architect.selectPlanAction', 'Select a plan');
-  const librarySelectionMessage = libraryVersionNumber !== null
-    ? agsdlT("agsdl.library.versionReadOnly", { number: libraryVersionNumber })
-    : isArchitectLibraryEmpty
-      ? t("project.emptyWorkspaceTitle", "Add a project to start using Macro.")
-      : agsdlT("agsdl.library.chooseBlueprint");
+  const librarySelectionMessage = isArchitectLibraryEmpty
+    ? t("project.emptyWorkspaceTitle", "Add a project to start using Macro.")
+    : agsdlT("agsdl.library.chooseBlueprint");
   const missingArchitectPlanMessage = libraryMode ? librarySelectionMessage : isMissingArchitectPlanActionUnavailable
     ? t('architect.projectNavigator.loadError', 'Unable to load plans.')
     : missingArchitectPlanActionKind === 'create'
@@ -4775,7 +4774,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             ? t('implement.executionNotesPlaceholder', 'Optional guidance for this task kickoff')
                             : !selectedProviderId || !selectedModelId
                               ? t('chat.selectProvider')
-                              : t('chat.typeMessage')
+                              : libraryMode && libraryVersionNumber !== null && !isComposerDisabled
+                                ? agsdlT("agsdl.library.messageDraft")
+                                : t('chat.typeMessage')
                         }
                         onTextChange={(text, origin) => {
                           if (origin !== 'programmatic' && composerError) {
