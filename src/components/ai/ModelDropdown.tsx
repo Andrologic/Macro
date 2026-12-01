@@ -5,7 +5,6 @@ import { lookupModelCatalogMetadata } from '../../services/modelContextCatalog';
 import { providerHasCredentials, useProviderStore } from '../../stores/useProviderStore';
 import { cn } from '../../utils/cn';
 import { Icon } from '../ui/Icon';
-import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { useDropdownListNavigation } from './useDropdownListNavigation';
 
 export const ModelDropdown: React.FC<{
@@ -123,8 +122,6 @@ export const ModelDropdown: React.FC<{
             ? `${selectedProvider.name} · ${selectedModel.name || selectedModel.id}`
             : t('chat.selectModel', 'Select a model')}
         </span>
-        {isLoadingModels && <SpinnerIcon size={12} className="text-muted-foreground shrink-0"
-          label={t('chat.loadingModels', 'Loading models')} />}
         <Icon name="chevron-down" size={10} className="text-muted-foreground" />
       </button>
 

@@ -27,7 +27,7 @@ const models: AIModel[] = [
   { id: 'accented-id', name: 'Modèle Élite', provider_id: 'macro-ai', description: 'Famille précise' },
 ];
 
-const loadModelDropdown = async (availableModels = models) => {
+const loadModelDropdown = async (availableModels = models, isLoadingModels = false) => {
   mock.restore();
   selectModelMock.mockClear();
   refreshCatalogMock.mockClear();
@@ -48,7 +48,7 @@ const loadModelDropdown = async (availableModels = models) => {
       providerConfigs: [{ id: 'macro-ai', name: 'Macro AI', providerType: 'openai', baseUrl: 'https://macro.invalid/v1', nativeToolCalling: true, isEnabled: true, isLocal: true }, { id: 'other', name: 'Second Provider', providerType: 'openai', isEnabled: true, isLocal: true }, { id: 'disabled', name: 'Disconnected', isEnabled: false, isLocal: true }],
       selectProviderModel: selectModelMock,
       refreshModelPickerCatalog: refreshCatalogMock,
-      isLoadingModels: false,
+      isLoadingModels,
     }),
   }));
   mock.module('../ui/Icon', () => ({
@@ -78,7 +78,7 @@ describe('ModelDropdown', () => {
   });
 
   it('shows compact model/provider rows and keeps descriptions in their tooltip', async () => {
-    const { ModelDropdown } = await loadModelDropdown();
+    const { ModelDropdown } = await loadModelDropdown(models, true);
 
     await act(async () => {
       root = createRoot(container);
@@ -92,6 +92,9 @@ describe('ModelDropdown', () => {
     act(() => trigger?.click());
 
     expect(trigger?.textContent).toContain('Macro AI · Macro AI Fast');
+    expect(trigger?.querySelector('[data-spinner-icon]')).toBeNull();
+    expect(trigger?.disabled).toBe(false);
+    expect(container.querySelector('[role="listbox"]')?.getAttribute('aria-busy')).toBe('true');
     expect(container.textContent).not.toContain('Qwen3.6-35B-A3B');
     expect(container.querySelector('[role="option"]')?.getAttribute('title')).toContain('Qwen3.6-35B-A3B');
     expect(container.querySelectorAll('[role="option"]')[3]?.textContent).toContain('Second Provider');
