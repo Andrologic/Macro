@@ -462,7 +462,7 @@ describe('NotificationsView', () => {
 
     expect(informationalPanel?.textContent).toContain('Custom informational title');
     expect(informationalPanel?.textContent).toContain('A much longer debug description.');
-    expect(surface?.className).toContain('bg-background');
+    expect(surface?.getAttribute('data-notification-tone')).toBe('error');
   });
 
   it('emits the current blueprint drafts through the dedicated helper functions', async () => {

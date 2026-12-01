@@ -714,7 +714,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         </Dialog>
       )}
 
-      <Toaster />
+      <Toaster titleBarHeight={titleBarLayout.titleBarHeightPx} />
       {isTauriAvailable() && <McpFormHostView />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />

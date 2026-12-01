@@ -58,9 +58,14 @@ describe('UnresolvedToolInvocationsNotice', () => {
     await render('first', 'idle');
     expect(container.textContent).toContain('terminal_run');
     expect(container.textContent).toContain('outcome unknown');
-    expect(container.textContent).toContain('Inspect the tool');
+    expect(container.textContent).toContain('Check what changed');
     expect(container.textContent).not.toContain('secret-hash');
-    expect(container.querySelector('button')).toBeNull();
+    const details = container.querySelector('button');
+    expect(details?.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('ul')?.closest('[hidden]')).not.toBeNull();
+    await act(async () => details?.click());
+    expect(details?.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('ul')?.closest('[hidden]')).toBeNull();
   });
 
   it('keeps live pending calls hidden and refreshes when the turn ends', async () => {
@@ -76,23 +81,23 @@ describe('UnresolvedToolInvocationsNotice', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('shows inspection in progress when the first pending entry is not yet readable', async () => {
+  it('keeps refresh silent until a pending entry is readable', async () => {
     const afterTurn = createDeferred<ToolInvocation[]>();
     list.mockImplementationOnce(async () => []);
     list.mockImplementationOnce(() => afterTurn.promise);
     await render('first', 'streaming', 'turn');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await render('first', 'idle');
-    expect(container.textContent).toContain('Checking local tool effects');
+    expect(container.textContent).toBe('');
     await act(async () => afterTurn.resolve([invocation('pending')]));
     expect(container.textContent).toContain('pending after turn ended');
   });
 
-  it('shows a neutral read status while the first read of an active turn is pending', async () => {
+  it('keeps the first read of an active turn silent', async () => {
     const pendingRead = createDeferred<ToolInvocation[]>();
     list.mockImplementationOnce(() => pendingRead.promise);
     await render('first', 'streaming', 'turn');
-    expect(container.textContent).toContain('Checking local tool effects');
+    expect(container.textContent).toBe('');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await act(async () => pendingRead.resolve([invocation('pending')]));
     expect(container.textContent).toBe('');
@@ -147,7 +152,8 @@ describe('UnresolvedToolInvocationsNotice', () => {
     await act(async () => window.dispatchEvent(new CustomEvent(TOOL_INVOCATIONS_CHANGED_EVENT, {
       detail: { conversationId: 'first' },
     })));
-    expect(container.querySelector('li')?.textContent).toContain(`${remainingReference} write`);
+    expect(container.querySelector('li')?.textContent).toContain(remainingReference!);
+    expect(container.querySelector('li')?.textContent).toContain('write');
     expect(container.textContent).not.toContain('secret-hash');
   });
 

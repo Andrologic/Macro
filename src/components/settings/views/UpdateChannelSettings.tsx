@@ -15,7 +15,6 @@ import { useAppUpdateStore } from '../../../stores/useAppUpdateStore';
 import { Button } from '../../ui/Button';
 import { ConfirmPromptModal } from '../../ui/ConfirmPromptModal';
 import { Icon } from '../../ui/Icon';
-import { notify } from '../../ui/toastService';
 import { cn } from '../../../utils/cn';
 
 const getProgress = (downloadedBytes: number, totalBytes: number | null): number | null =>
@@ -30,10 +29,10 @@ export const UpdateChannelSettings: React.FC = () => {
   const { t } = useTranslation();
   const [channel, setChannel] = useState<UpdateChannel>('stable');
   const [saving, setSaving] = useState(false);
+  const [channelSaveError, setChannelSaveError] = useState<string | null>(null);
   const [channelRefreshError, setChannelRefreshError] = useState<string | null>(null);
   const [pendingStableConfirmation, setPendingStableConfirmation] = useState(false);
   const mountedRef = useRef(true);
-  const retryChannelRefreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const [
     phase,
     update,
@@ -41,6 +40,7 @@ export const UpdateChannelSettings: React.FC = () => {
     totalBytes,
     checkInProgress,
     error,
+    errorOperation,
     initialize,
     checkForUpdates,
     openDetails,
@@ -52,6 +52,7 @@ export const UpdateChannelSettings: React.FC = () => {
     state.totalBytes,
     state.checkInProgress,
     state.error,
+    state.errorOperation,
     state.initialize,
     state.checkForUpdates,
     state.openDetails,
@@ -82,28 +83,6 @@ export const UpdateChannelSettings: React.FC = () => {
     await checkForChannel();
   }, [checkForChannel, reset]);
 
-  const reportChannelRefreshError = useCallback((error: unknown) => {
-    if (!mountedRef.current) return;
-    const message = getErrorMessage(error);
-    setChannelRefreshError(message);
-    notify.actionRequired(
-      t(
-        'settings.updateChannel.refreshFailed',
-        'Update channel saved, but update information could not be refreshed.',
-      ),
-      {
-        description: message,
-        notificationKey: 'update-channel-refresh',
-        tone: 'warning',
-        actions: [{
-          label: t('common.retry', 'Retry'),
-          variant: 'primary',
-          onClick: () => retryChannelRefreshRef.current(),
-        }],
-      },
-    );
-  }, [t]);
-
   useEffect(() => {
     let cancelled = false;
     void Promise.all([loadUpdateChannel(), initialize()]).then(([value]) => {
@@ -116,6 +95,7 @@ export const UpdateChannelSettings: React.FC = () => {
     if (nextChannel === channel || saving) return;
     const previousChannel = channel;
     setChannel(nextChannel);
+    setChannelSaveError(null);
     setChannelRefreshError(null);
     setSaving(true);
     let channelSaved = false;
@@ -129,14 +109,12 @@ export const UpdateChannelSettings: React.FC = () => {
     } catch (changeError) {
       if (!mountedRef.current) return;
       if (channelSaved) {
-        reportChannelRefreshError(changeError);
+        setChannelRefreshError(getErrorMessage(changeError));
         return;
       }
       setChannel(previousChannel);
       setChannelRefreshError(null);
-      notify.error(t('settings.configuration.saveFailed', 'Could not save configuration'), {
-        description: getErrorMessage(changeError),
-      });
+      setChannelSaveError(getErrorMessage(changeError));
     } finally {
       if (mountedRef.current) setSaving(false);
     }
@@ -149,15 +127,11 @@ export const UpdateChannelSettings: React.FC = () => {
       await refreshForChannel();
       if (mountedRef.current) setChannelRefreshError(null);
     } catch (refreshError) {
-      reportChannelRefreshError(refreshError);
+      if (mountedRef.current) setChannelRefreshError(getErrorMessage(refreshError));
     } finally {
       if (mountedRef.current) setSaving(false);
     }
-  }, [channelRefreshError, refreshForChannel, reportChannelRefreshError, saving]);
-
-  useEffect(() => {
-    retryChannelRefreshRef.current = retryChannelRefresh;
-  }, [retryChannelRefresh]);
+  }, [channelRefreshError, refreshForChannel, saving]);
 
   const requestChannelChange = (nextChannel: UpdateChannel) => {
     if (nextChannel === 'stable' && channel === 'preview') {
@@ -168,13 +142,8 @@ export const UpdateChannelSettings: React.FC = () => {
   };
 
   const check = async () => {
-    const outcome = await checkForUpdates({ explicit: true });
-    if (!mountedRef.current) return;
-    if (outcome === 'error') {
-      notify.error(t('updates.checkFailed', 'Unable to check for updates'), {
-        description: useAppUpdateStore.getState().error ?? undefined,
-      });
-    }
+    setChannelRefreshError(null);
+    await checkForUpdates({ explicit: true });
   };
 
   const redownload = async () => {
@@ -186,7 +155,8 @@ export const UpdateChannelSettings: React.FC = () => {
   const checking = phase === 'checking';
   const downloading = phase === 'downloading';
   const busy = checkInProgress || checking || downloading || saving || phase === 'installing';
-  const hasStatus = checking || downloading || phase === 'ready' || phase === 'upToDate' || phase === 'error';
+  const hasUpdateError = phase === 'error' && !channelRefreshError;
+  const hasStatus = checking || downloading || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
   const channelOptions: Array<{
     value: UpdateChannel;
     label: string;
@@ -266,6 +236,18 @@ export const UpdateChannelSettings: React.FC = () => {
         </div>
       </fieldset>
 
+      {channelSaveError && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2">
+          <Icon name="alert-circle" size={14} className="mt-0.5 shrink-0 text-destructive" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground">
+              {t('settings.configuration.saveFailed', 'Could not save configuration')}
+            </p>
+            <p className="break-words text-xs text-muted-foreground">{channelSaveError}</p>
+          </div>
+        </div>
+      )}
+
       {channelRefreshError ? (
         <div
           role="alert"
@@ -321,13 +303,18 @@ export const UpdateChannelSettings: React.FC = () => {
               <p className="text-sm font-medium text-foreground">
                 {t('updates.upToDate', 'Macro is up to date')}
               </p>
-            ) : phase === 'error' ? (
-              <>
-                <p className="text-sm font-medium text-amber-400">
-                  {t('updates.updateFailed', 'The update could not be completed')}
-                </p>
-                {error ? <p className="max-w-xl break-words text-xs text-muted-foreground">{error}</p> : null}
-              </>
+            ) : hasUpdateError ? (
+              <div role="alert" className="flex items-start gap-2 text-destructive">
+                <Icon name="alert-circle" size={14} className="mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">
+                    {errorOperation === 'check'
+                      ? t('updates.checkFailed', 'Unable to check for updates')
+                      : t('updates.updateFailed', 'The update could not be completed')}
+                  </p>
+                  {error ? <p className="max-w-xl break-words text-xs text-muted-foreground">{error}</p> : null}
+                </div>
+              </div>
             ) : null}
             {downloading ? (
               <div className="mt-2 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress ?? undefined} aria-valuemin={0} aria-valuemax={100}>
