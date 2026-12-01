@@ -34,7 +34,7 @@ const TONE_PRESENTATION: Record<
   },
   error: {
     icon: 'circle-x',
-    iconClassName: 'text-red-400',
+    iconClassName: 'text-destructive',
   },
 };
 
@@ -52,8 +52,10 @@ export function NotificationSurface({
   return (
     <div
       data-notification-surface="true"
+      data-notification-tone={tone}
       className={cn(
         'relative w-full min-w-0 rounded-xl border border-border/60 bg-background px-3 py-3 text-foreground shadow-[0_22px_44px_-36px_rgba(0,0,0,0.35)]',
+        tone === 'error' && 'border-destructive/25 bg-card',
         className
       )}
     >
@@ -76,7 +78,8 @@ export function NotificationSurface({
         <div
           className={cn(
             'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background shadow-inner',
-            description && 'mt-0.5'
+            description && 'mt-0.5',
+            tone === 'error' && 'border-destructive/20 bg-destructive/10 shadow-none'
           )}
         >
           <Icon name={presentation.icon} size={16} className={presentation.iconClassName} />
@@ -85,12 +88,12 @@ export function NotificationSurface({
         <div className={cn('min-w-0 flex-1', !description && 'flex min-h-9 items-center')}>
           <div
             data-notification-title="true"
-            className={cn('text-sm font-semibold leading-5 text-foreground break-words', onDismiss && 'pr-8')}
+            className={cn('text-sm font-semibold leading-5 text-foreground [overflow-wrap:anywhere]', onDismiss && 'pr-8')}
           >
             {title}
           </div>
           {description ? (
-            <div data-notification-description="true" className="mt-1 text-xs leading-relaxed text-muted-foreground break-words">
+            <div data-notification-description="true" className="mt-1 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
               {description}
             </div>
           ) : null}

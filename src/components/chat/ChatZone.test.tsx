@@ -1575,7 +1575,11 @@ describe('ChatZone', () => {
     installUnresolvedJournalMock();
     chatState = { ...chatState, restoreStatus: 'error' };
     await act(async () => { requireRoot().render(<ChatZone />); });
-    expect(requireContainer().textContent).toContain('old_tool');
+    const notice = requireContainer().querySelector('[data-testid="unresolved-tool-invocations"]');
+    expect(notice?.textContent).toContain('old_tool');
+    expect(notice?.closest('[data-chat-composer-notices]')?.previousElementSibling).toBe(
+      requireContainer().querySelector('[data-tour-id="chat-transcript"]'),
+    );
   });
 
   it('hides a selected conversation outside the active mode', async () => {
@@ -2299,10 +2303,10 @@ describe('ChatZone', () => {
     });
     await setComposerText('B draft');
     await clickSendButton();
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     await act(async () => { releaseA.resolve(); await new Promise((resolve) => setTimeout(resolve, 10)); });
     expect(getComposerEditor().value).toBe('B draft');
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
     expect(getComposerEditor().value).toBe('A draft');
     await clickButtonWithText('Show details');
@@ -2317,11 +2321,11 @@ describe('ChatZone', () => {
     await act(async () => { requireRoot().render(<ChatZone />); });
     await setComposerText('A draft');
     await clickSendButton();
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')).not.toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]')).not.toBeNull();
     await act(async () => {
       useChatStore.setState({ selectedConversationId: 'conv-2', conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }] });
     });
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')).toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).not.toBeNull();
     if (action === 'remove_image') {
       const remove = requireContainer().querySelector('button[title="Remove image"]');
@@ -2330,20 +2334,20 @@ describe('ChatZone', () => {
       expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
     } else if (action === 'send') {
       await clickSendButton();
-      expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     } else {
       await setComposerText('B edited draft');
     }
     await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
     expect(getComposerEditor().value).toBe('A draft');
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     // Editing A dismisses A's refusal; it must not remove B's refusal either.
     await setComposerText('A edited draft');
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')).toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     if (action === 'send') {
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
       expect(getComposerEditor().value).toBe('B draft');
-      expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     }
   });
 
@@ -2354,7 +2358,7 @@ describe('ChatZone', () => {
     await act(async () => { requireRoot().render(<ChatZone />); });
     await setComposerText('A draft');
     await clickSendButton();
-    const notice = requireContainer().querySelector('[data-chat-floating-notices]');
+    const notice = requireContainer().querySelector('[data-chat-composer-notices]');
     expect(notice?.textContent).toContain(fr.errors.degraded.service.resourcePressure.title);
     await clickButtonWithText('Show details');
     expect(requireContainer().querySelector('pre')?.textContent).toContain('Too many open files');
@@ -2430,17 +2434,17 @@ describe('ChatZone', () => {
     expect(clear).not.toHaveBeenCalled();
     const details = Array.from(requireContainer().querySelectorAll('button')).find((button) => button.textContent === 'Show details');
     expect(details).toBeDefined();
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     await act(async () => { details?.click(); });
     expect(requireContainer().querySelector('pre')?.textContent).toContain(failureMessage);
     // Passive rerenders and programmatic restoration keep the notice durable.
     await act(async () => { requireRoot().render(<ChatZone />); await new Promise((resolve) => setTimeout(resolve, 10)); });
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     if (retry === 'navigate') {
       await act(async () => { useChatStore.setState({ selectedConversationId: source.id }); });
       expect(requireContainer().textContent).not.toContain(fr.chat.conversationSourceEmpty);
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
-      expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
       editable = requireContainer().querySelector('[contenteditable="true"]') as typeof editable;
     }
     const { $getRoot, KEY_ENTER_COMMAND } = await import('lexical');
@@ -2450,12 +2454,12 @@ describe('ChatZone', () => {
         await Promise.resolve();
       });
       expect(clear).toHaveBeenCalledTimes(1);
-      expect(requireContainer().querySelector('[data-chat-floating-notices]')).toBeNull();
+      expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     }
     await act(async () => { useChatStore.setState({ composerContextRefs: [] }); });
     if (retry === 'send') {
       expect(clear).not.toHaveBeenCalled();
-      expect(requireContainer().querySelector('[data-chat-floating-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     }
     // Enter follows the real Lexical submit command, with no reload or stop.
     await act(async () => {
@@ -2465,7 +2469,7 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).toHaveBeenCalledTimes(2);
     expect(chatState.sendMessage.mock.calls[1]?.[0]).toMatchObject({ conversationId: 'conv-1', images: [image] });
     expect(providerRequest).toHaveBeenCalledTimes(1);
-    expect(requireContainer().querySelector('[data-chat-floating-notices]')).toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     expect(editable.textContent).toBe('');
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });
@@ -2712,7 +2716,7 @@ describe('ChatZone', () => {
     expect(composer?.placeholder).toBe('Restoring conversation...');
   });
 
-  it('shows archived conversation information in the floating chat notice area', async () => {
+  it('shows archived conversation information above the composer', async () => {
     useConversationArchiveStore.setState({
       archivedConversationIds: new Set(['conv-1']),
       isArchiveHydrated: true,
@@ -2724,11 +2728,11 @@ describe('ChatZone', () => {
     });
 
     const notice = Array.from(
-      requireContainer().querySelectorAll('[data-chat-floating-notice="true"]'),
+      requireContainer().querySelectorAll('[data-chat-composer-notice="true"]'),
     ).find((element) => element.textContent?.includes('This conversation is archived.'));
     const footer = requireContainer().querySelector('[data-tour-id="chat-footer"]');
     expect(notice).toBeDefined();
-    expect(notice?.closest('[data-chat-floating-notices="true"]')).not.toBeNull();
+    expect(notice?.closest('[data-chat-composer-notices="true"]')).not.toBeNull();
     expect(footer?.contains(notice ?? null)).toBe(false);
   });
 
@@ -3872,9 +3876,9 @@ describe('ChatZone', () => {
       'Skills require a native tool-calling model/provider.'
     );
     const skillNotice = Array.from(
-      requireContainer().querySelectorAll('[data-chat-floating-notice="true"]'),
+      requireContainer().querySelectorAll('[data-chat-composer-notice="true"]'),
     ).find((element) => element.textContent?.includes('Skills require a native tool-calling model/provider.'));
-    expect(skillNotice?.getAttribute('data-chat-floating-notice-tone')).toBe('warning');
+    expect(skillNotice?.getAttribute('data-chat-composer-notice-tone')).toBe('warning');
     expect(
       requireContainer().querySelector('[data-tour-id="chat-footer"]')?.contains(skillNotice ?? null),
     ).toBe(false);
@@ -4027,7 +4031,7 @@ describe('ChatZone', () => {
     );
   });
 
-  it('keeps Macro runtime errors in the floating chat notice area', async () => {
+  it('renders Macro runtime errors between the transcript and composer', async () => {
     chatState = {
       ...chatState,
       sendState: 'error',
@@ -4050,11 +4054,11 @@ describe('ChatZone', () => {
     expect(requireContainer().textContent).toContain('Show details');
     const errorCallout = Array.from(requireContainer().querySelectorAll('button')).find(
       (button) => button.textContent === 'Show details'
-    )?.closest('[data-chat-floating-notices="true"]');
-    expect(errorCallout).not.toBeNull();
-    expect(
-      requireContainer().querySelector('[data-tour-id="chat-footer"]')?.contains(errorCallout ?? null),
-    ).toBe(false);
+    )?.closest('[data-chat-composer-notices="true"]');
+    expect(errorCallout?.querySelector('[role="alert"]')).not.toBeNull();
+    expect(errorCallout?.previousElementSibling).toBe(
+      requireContainer().querySelector('[data-tour-id="chat-transcript"]'),
+    );
     await act(async () => {
       Array.from(requireContainer().querySelectorAll('button')).find(
         (button) => button.textContent === 'Show details'

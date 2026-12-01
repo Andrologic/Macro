@@ -461,7 +461,6 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
         ? activationError.message
         : t('architect.projectNavigator.activateError', 'Ce plan n’est plus disponible.');
       setError(message);
-      notify.error(message);
     } finally {
       setActivatingPlanId(null);
     }
@@ -629,7 +628,6 @@ export const ArchitectProjectNavigator: React.FC<ArchitectProjectNavigatorProps>
         ? creationError.message
         : t('architect.projectNavigator.createError', 'Impossible de créer le plan.');
       setError(message);
-      notify.error(message);
     } finally {
       setCreatingScopeId(null);
     }

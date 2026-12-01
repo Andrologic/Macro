@@ -136,7 +136,7 @@ import { isTauriAvailable } from '../../services/ipc/runtime';
 import { chatAdmissionMode, type ChatAdmissionMode } from '../../services/ipc/chatAdmission';
 import { StandaloneTaskLaunchProgressCard } from './StandaloneTaskLaunchProgressCard';
 import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
-import { ChatFloatingNotice, ChatFloatingNoticeStack } from './ChatFloatingNotices';
+import { ChatComposerNotice, ChatComposerNoticeStack } from './ChatComposerNotices';
 import { UnresolvedToolInvocationsNotice } from './UnresolvedToolInvocationsNotice';
 import {
   CONVERSATION_ATTACHMENT_ACCEPT,
@@ -4073,20 +4073,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           </div>
         </header>
 
-        <UnresolvedToolInvocationsNotice
-          conversationId={
-            hydrationStatus === 'ready' &&
-            (restoreStatus === 'ready' ||
-              (restoreStatus === 'error' &&
-                activeContextKey !== null &&
-                selectedConversationContextKey === activeContextKey)) &&
-            currentConversation?.scope_mode === mode
-              ? selectedConversationId : null
-          }
-          phase={selectedConversationRuntime.phase}
-          activeTurnId={selectedConversationRuntime.turnId ?? null}
-        />
-
         {activeConversationGoal && (
           <Suspense fallback={null}>
             <ConversationGoalBanner
@@ -4327,126 +4313,134 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           )}
         </div>
 
-        {(showManualDraftComposerNotice ||
-          (selectedTask && isSelectedTaskDependencyBlocked && currentMessages.length === 0) ||
-          composerError ||
-          toolApprovalRecoveryError ||
-          showSkillNativeToolWarning ||
-          isSelectedConversationArchived ||
-          isSelectedConversationHeld) && (
-          <ChatFloatingNoticeStack>
-            {composerError && (
-              <ActionableErrorCallout
-                className="shadow-lg shadow-black/15 backdrop-blur"
-                compact
-                presentation={presentServiceError(composerError, {
-                  fallbackBody: composerErrorMessage === 'No available provider or model could be restored for this conversation.'
-                    ? t(
-                        'chat.providerRestoreUnavailable',
-                        'The provider or model previously used by this conversation is no longer available. Select another one to continue.'
-                      )
-                    : composerErrorMessage === 'The selected conversation has no completed text to cite.'
-                      ? t('chat.conversationSourceEmpty', 'The selected conversation has no completed text to cite. Remove this source or choose another conversation, then send again.')
-                    : t('chat.runtimeErrorFallback', 'Macro could not complete this action. Review the details, then try again.'),
-                })}
-              />
-            )}
+        <ChatComposerNoticeStack>
+          <UnresolvedToolInvocationsNotice
+            conversationId={
+              hydrationStatus === 'ready' &&
+              (restoreStatus === 'ready' ||
+                (restoreStatus === 'error' &&
+                  activeContextKey !== null &&
+                  selectedConversationContextKey === activeContextKey)) &&
+              currentConversation?.scope_mode === mode
+                ? selectedConversationId : null
+            }
+            phase={selectedConversationRuntime.phase}
+            activeTurnId={selectedConversationRuntime.turnId ?? null}
+          />
 
-            {toolApprovalRecoveryError && (
-              <ActionableErrorCallout
-                className="shadow-lg shadow-black/15 backdrop-blur"
-                compact
-                presentation={{
-                  ...presentServiceError(toolApprovalRecoveryError, {
-                    fallbackBody: t('chat.toolApprovalRecoveryWarning', 'Some saved tool requests could not be restored. Their data has been kept. You can close this notice and continue chatting.'),
-                  }),
-                  severity: 'warning',
-                  nextStep: null,
-                }}
-                actionLabel={t('common.close', 'Close')}
-                onAction={dismissToolApprovalRecoveryError}
-              />
-            )}
+          {composerError && (
+            <ActionableErrorCallout
+              className="shrink-0"
+              announce
+              compact
+              presentation={presentServiceError(composerError, {
+                fallbackBody: composerErrorMessage === 'No available provider or model could be restored for this conversation.'
+                  ? t(
+                      'chat.providerRestoreUnavailable',
+                      'The provider or model previously used by this conversation is no longer available. Select another one to continue.'
+                    )
+                  : composerErrorMessage === 'The selected conversation has no completed text to cite.'
+                    ? t('chat.conversationSourceEmpty', 'The selected conversation has no completed text to cite. Remove this source or choose another conversation, then send again.')
+                  : t('chat.runtimeErrorFallback', 'Macro could not complete this action. Review the details, then try again.'),
+              })}
+            />
+          )}
 
-            {selectedTask && isSelectedTaskDependencyBlocked && currentMessages.length === 0 && (
-              <ChatFloatingNotice icon="lock" tone="neutral">
-                <div className="font-medium text-foreground">
-                  {t('implement.taskBlockedTitle', 'Task blocked')}
-                </div>
-                {selectedTaskBlockedMessage && (
-                  <p className="mt-1">{selectedTaskBlockedMessage}</p>
-                )}
-              </ChatFloatingNotice>
-            )}
+          {toolApprovalRecoveryError && (
+            <ActionableErrorCallout
+              className="shrink-0"
+              announce
+              compact
+              presentation={{
+                ...presentServiceError(toolApprovalRecoveryError, {
+                  fallbackBody: t('chat.toolApprovalRecoveryWarning', 'Some saved tool requests could not be restored. Their data has been kept. You can close this notice and continue chatting.'),
+                }),
+                severity: 'warning',
+                nextStep: null,
+              }}
+              actionLabel={t('common.close', 'Close')}
+              onAction={dismissToolApprovalRecoveryError}
+            />
+          )}
 
-            {showSkillNativeToolWarning && (
-              <ChatFloatingNotice icon="triangle-alert" tone="warning">
-                {t(
-                  'skills.nativeToolRequiredWarning',
-                  'Skills require a native tool-calling model/provider.'
-                )}
-              </ChatFloatingNotice>
-            )}
+          {selectedTask && isSelectedTaskDependencyBlocked && currentMessages.length === 0 && (
+            <ChatComposerNotice icon="lock" tone="neutral">
+              <div className="font-medium text-foreground">
+                {t('implement.taskBlockedTitle', 'Task blocked')}
+              </div>
+              {selectedTaskBlockedMessage && (
+                <p className="mt-1">{selectedTaskBlockedMessage}</p>
+              )}
+            </ChatComposerNotice>
+          )}
 
-            {isSelectedConversationArchived && (
-              <ChatFloatingNotice icon="archive" tone="neutral">
-                {t(
-                  'chat.archivedConversationReadOnly',
-                  'This conversation is archived. Restore it before sending another message.'
-                )}
-              </ChatFloatingNotice>
-            )}
+          {showSkillNativeToolWarning && (
+            <ChatComposerNotice icon="triangle-alert" tone="warning">
+              {t(
+                'skills.nativeToolRequiredWarning',
+                'Skills require a native tool-calling model/provider.'
+              )}
+            </ChatComposerNotice>
+          )}
 
-            {selectedAdmissionMode === 'restore_hold' && (
-              <ChatFloatingNotice icon="archive" tone="neutral" testId="restored-conversation-notice">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    {t(
-                      'chat.restoredCopy.notice',
-                      'This conversation comes from a restored backup and stays read-only. Continue in a copy with new identifiers.'
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyRestoredConversation()}
-                    disabled={isCopyingRestored}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-60"
-                  >
-                    {isCopyingRestored && <SpinnerIcon size={12} />}
-                    {t('chat.restoredCopy.action', 'Copy to a new conversation')}
-                  </button>
-                </div>
-              </ChatFloatingNotice>
-            )}
+          {isSelectedConversationArchived && (
+            <ChatComposerNotice icon="archive" tone="neutral">
+              {t(
+                'chat.archivedConversationReadOnly',
+                'This conversation is archived. Restore it before sending another message.'
+              )}
+            </ChatComposerNotice>
+          )}
 
-            {selectedAdmissionMode === 'frozen' && (
-              <ChatFloatingNotice icon="lock" tone="neutral">
-                {t(
-                  'chat.admission.frozen',
-                  'This conversation is being transferred to another computer and is read-only until the transfer ends.'
-                )}
-              </ChatFloatingNotice>
-            )}
+          {selectedAdmissionMode === 'restore_hold' && (
+            <ChatComposerNotice icon="archive" tone="neutral" testId="restored-conversation-notice">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {t(
+                    'chat.restoredCopy.notice',
+                    'This conversation comes from a restored backup and stays read-only. Continue in a copy with new identifiers.'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyRestoredConversation()}
+                  disabled={isCopyingRestored}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+                >
+                  {isCopyingRestored && <SpinnerIcon size={12} />}
+                  {t('chat.restoredCopy.action', 'Copy to a new conversation')}
+                </button>
+              </div>
+            </ChatComposerNotice>
+          )}
 
-            {selectedAdmissionMode === 'ceded' && (
-              <ChatFloatingNotice icon="lock" tone="neutral">
-                {t(
-                  'chat.admission.ceded',
-                  'This conversation was transferred to another computer. It continues there; this copy is read-only.'
-                )}
-              </ChatFloatingNotice>
-            )}
+          {selectedAdmissionMode === 'frozen' && (
+            <ChatComposerNotice icon="lock" tone="neutral">
+              {t(
+                'chat.admission.frozen',
+                'This conversation is being transferred to another computer and is read-only until the transfer ends.'
+              )}
+            </ChatComposerNotice>
+          )}
 
-            {showManualDraftComposerNotice && (
-              <ChatFloatingNotice icon="alert-circle" testId="manual-draft-composer-notice">
-                {t(
-                  'terminal.manualDraftBanner',
-                  'Send a first message to name this feature and initialize its terminal.'
-                )}
-              </ChatFloatingNotice>
-            )}
-          </ChatFloatingNoticeStack>
-        )}
+          {selectedAdmissionMode === 'ceded' && (
+            <ChatComposerNotice icon="lock" tone="neutral">
+              {t(
+                'chat.admission.ceded',
+                'This conversation was transferred to another computer. It continues there; this copy is read-only.'
+              )}
+            </ChatComposerNotice>
+          )}
+
+          {showManualDraftComposerNotice && (
+            <ChatComposerNotice icon="alert-circle" testId="manual-draft-composer-notice">
+              {t(
+                'terminal.manualDraftBanner',
+                'Send a first message to name this feature and initialize its terminal.'
+              )}
+            </ChatComposerNotice>
+          )}
+        </ChatComposerNoticeStack>
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />

@@ -12,9 +12,7 @@ const resetMock = mock(async (beforeReset?: () => Promise<void>) => {
 const loadUpdateChannelMock = mock(async (): Promise<'stable' | 'preview'> => 'preview');
 const saveUpdateChannelMock = mock(async (_channel?: 'stable' | 'preview') => undefined);
 const notifyErrorMock = mock(() => undefined);
-const notifyActionRequiredMock = mock((
-  ..._args: [string, { actions?: Array<{ onClick?: () => void | Promise<void> }> }]
-) => undefined);
+const notifyActionRequiredMock = mock(() => undefined);
 
 let updateState: Record<string, unknown>;
 
@@ -229,22 +227,10 @@ describe('UpdateChannelSettings', () => {
       'Update channel saved, but update information could not be refreshed.',
     );
     expect(buttonByText('Retry')).toBeDefined();
-    expect(notifyActionRequiredMock).toHaveBeenCalledWith(
-      'Update channel saved, but update information could not be refreshed.',
-      expect.objectContaining({
-        description: 'cache reset denied',
-        notificationKey: 'update-channel-refresh',
-        tone: 'warning',
-        actions: [expect.objectContaining({ label: 'Retry', variant: 'primary' })],
-      }),
-    );
-
-    const notificationAction = notifyActionRequiredMock.mock.calls[0]?.[1]
-      ?.actions?.[0]?.onClick;
-    expect(notificationAction).toBeInstanceOf(Function);
+    expect(notifyActionRequiredMock).not.toHaveBeenCalled();
 
     await act(async () => {
-      await notificationAction?.();
+      buttonByText('Retry')?.click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -273,9 +259,20 @@ describe('UpdateChannelSettings', () => {
     expect(choices[0]?.getAttribute('aria-checked')).toBe('true');
     expect(choices[1]?.getAttribute('aria-checked')).toBe('false');
     expect(resetMock).toHaveBeenCalledTimes(1);
-    expect(notifyErrorMock).toHaveBeenCalledWith(
-      'Could not save configuration',
-      { description: 'preference write denied' },
-    );
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('preference write denied');
+    expect(notifyErrorMock).not.toHaveBeenCalled();
+  });
+
+  it('shows a failed manual check next to the button without a notification', async () => {
+    Object.assign(updateState, { phase: 'idle', availableUpdate: null });
+    await renderSettings();
+    await act(async () => buttonByText('Check for updates')?.click());
+    expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
+    Object.assign(updateState, { phase: 'error', errorOperation: 'check', error: 'Connection timed out' });
+    await renderSettings();
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Unable to check for updates');
+    expect(alert?.textContent).toContain('Connection timed out');
+    expect(notifyErrorMock).not.toHaveBeenCalled();
   });
 });

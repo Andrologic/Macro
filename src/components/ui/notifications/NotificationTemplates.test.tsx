@@ -53,6 +53,16 @@ describe('notification templates', () => {
     expect(snapshotMarkup).not.toContain('<button');
   });
 
+  it('exposes the error tone without truncating the stored notification content', () => {
+    const diagnostic = 'Failed to load project data. '.repeat(12).trim();
+    const markup = renderToStaticMarkup(
+      <InformationalNotificationTemplate tone="error" title="Project unavailable" description={diagnostic} />,
+    );
+
+    expect(markup).toContain('data-notification-tone="error"');
+    expect(markup).toContain(diagnostic);
+  });
+
   it('centers the title vertically when no description is provided', () => {
     const markup = renderToStaticMarkup(
       <InformationalNotificationTemplate

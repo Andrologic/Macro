@@ -626,13 +626,13 @@ export const registerImplementScenarios = (context: ImplementScenarioContext) =>
     expect(requireContainer().textContent).not.toContain('Task briefing');
     expect(requireContainer().textContent).not.toContain('Optional guidance for this task kickoff');
     expect(requireContainer().querySelector('[data-icon="lock"]')).not.toBeNull();
-    const floatingBlockedNotice = Array.from(
-      requireContainer().querySelectorAll('[data-chat-floating-notice="true"]'),
+    const blockedNotice = Array.from(
+      requireContainer().querySelectorAll('[data-chat-composer-notice="true"]'),
     ).find((element) => element.textContent?.includes('Blocked by: Prepare checkout model'));
-    expect(floatingBlockedNotice).toBeDefined();
+    expect(blockedNotice).toBeDefined();
     expect(
       requireContainer().querySelector('[data-tour-id="chat-footer"]')?.contains(
-        floatingBlockedNotice ?? null,
+        blockedNotice ?? null,
       ),
     ).toBe(false);
     const composer = requireContainer().querySelector('[data-testid="composer-editor"]') as HTMLTextAreaElement | null;
