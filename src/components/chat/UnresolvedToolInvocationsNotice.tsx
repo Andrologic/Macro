@@ -4,6 +4,7 @@ import { isTauriAvailable, listUnresolvedToolInvocations } from '../../services/
 import { TOOL_INVOCATIONS_CHANGED_EVENT } from '../../services/ipc/toolInvocations';
 import type { ConversationExecutionPhase } from '../../types';
 import type { ToolInvocation } from '../../types/generated/ipc';
+import { ChatComposerNotice } from './ChatComposerNotices';
 
 interface Props {
   conversationId: string | null;
@@ -95,47 +96,44 @@ export function UnresolvedToolInvocationsNotice({ conversationId, phase, activeT
     : [];
   if (result?.conversationId === conversationId && result.items === null) {
     return (
-      <div role="alert" data-testid="unresolved-tool-invocations-error" className="border-b border-amber-500/20 bg-amber-500/5 px-4 py-2 text-xs text-foreground">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+      <ChatComposerNotice role="alert" icon="triangle-alert" tone="warning" testId="unresolved-tool-invocations-error">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p>{t('chat.toolJournalUnavailable', 'Unable to check the local tool journal. Inspect recent tool effects before sending another request.')}</p>
-          <button type="button" className="shrink-0 rounded border border-amber-500/30 px-2 py-1 hover:bg-amber-500/10" onClick={() => setRevision((current) => current + 1)}>
+          <button type="button" className="rounded border border-amber-500/30 px-2 py-1 hover:bg-amber-500/10" onClick={() => setRevision((current) => current + 1)}>
             {t('chat.toolJournalRetryRead', 'Retry journal read')}
           </button>
         </div>
-      </div>
+      </ChatComposerNotice>
     );
   }
   if (items.length === 0 && !isCurrentResult) {
     return (
-      <div role="status" data-testid="unresolved-tool-invocations-checking" className="border-b border-amber-500/20 bg-amber-500/5 px-4 py-2 text-xs text-foreground">
-        <p className="mx-auto max-w-4xl">
-          {t('chat.toolJournalChecking', 'Checking local tool effects. Inspect them before sending another request.')}
-        </p>
-      </div>
+      <ChatComposerNotice icon="clock" tone="neutral" testId="unresolved-tool-invocations-checking">
+        {t('chat.toolJournalChecking', 'Checking local tool history…')}
+      </ChatComposerNotice>
     );
   }
   if (items.length === 0) return null;
 
   return (
-    <div role="alert" data-testid="unresolved-tool-invocations" className="border-b border-amber-500/20 bg-amber-500/5 px-4 py-2 text-xs text-foreground">
-      <div className="mx-auto max-w-4xl">
-        <p className="font-medium">{t('chat.toolJournalWarning', 'Tool effects need inspection')}</p>
-        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-          {items.map((item) => (
-            <li key={`${item.turn_id}:${item.message_id}:${item.call_id}`}>
-              <span className="font-mono text-muted-foreground">#{invocationReference(item)}</span>{' '}
-              <span className="font-medium">{item.tool_name}</span>
-              {' · '}
-              {item.status === 'unknown'
-                ? t('chat.toolOutcomeUnknown', 'outcome unknown')
-                : t('chat.toolJournalPending', 'pending after turn ended')}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1 text-muted-foreground">
-          {t('chat.toolJournalInspectFirst', 'Inspect the tool’s effect before sending another request. Do not assume it failed or run it again.')}
-        </p>
-      </div>
-    </div>
+    <ChatComposerNotice role="alert" icon="triangle-alert" tone="warning" testId="unresolved-tool-invocations">
+      <p className="font-medium">{t('chat.toolJournalWarning', 'Check recent tool actions')}</p>
+      <p className="mt-1 text-muted-foreground">
+        {t('chat.toolJournalInspectFirst', 'Check what changed before sending another request or running the tool again.')}
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {items.map((item) => (
+          <li key={`${item.turn_id}:${item.message_id}:${item.call_id}`} className="break-words">
+            <span className="font-medium">{item.tool_name}</span>
+            {' · '}
+            {item.status === 'unknown'
+              ? t('chat.toolOutcomeUnknown', 'outcome unknown')
+              : t('chat.toolJournalPending', 'pending after turn ended')}
+            {' '}
+            <span className="font-mono text-muted-foreground">#{invocationReference(item)}</span>
+          </li>
+        ))}
+      </ul>
+    </ChatComposerNotice>
   );
 }

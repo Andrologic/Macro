@@ -52,7 +52,7 @@ describe('UnresolvedToolInvocationsNotice', () => {
     await render('first', 'idle');
     expect(container.textContent).toContain('terminal_run');
     expect(container.textContent).toContain('outcome unknown');
-    expect(container.textContent).toContain('Inspect the tool');
+    expect(container.textContent).toContain('Check what changed');
     expect(container.textContent).not.toContain('secret-hash');
     expect(container.querySelector('button')).toBeNull();
   });
@@ -77,7 +77,7 @@ describe('UnresolvedToolInvocationsNotice', () => {
     await render('first', 'streaming', 'turn');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await render('first', 'idle');
-    expect(container.textContent).toContain('Checking local tool effects');
+    expect(container.textContent).toContain('Checking local tool history');
     await act(async () => afterTurn.resolve([invocation('pending')]));
     expect(container.textContent).toContain('pending after turn ended');
   });
@@ -86,7 +86,7 @@ describe('UnresolvedToolInvocationsNotice', () => {
     const pendingRead = createDeferred<ToolInvocation[]>();
     list.mockImplementationOnce(() => pendingRead.promise);
     await render('first', 'streaming', 'turn');
-    expect(container.textContent).toContain('Checking local tool effects');
+    expect(container.textContent).toContain('Checking local tool history');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await act(async () => pendingRead.resolve([invocation('pending')]));
     expect(container.textContent).toBe('');
@@ -141,7 +141,8 @@ describe('UnresolvedToolInvocationsNotice', () => {
     await act(async () => window.dispatchEvent(new CustomEvent(TOOL_INVOCATIONS_CHANGED_EVENT, {
       detail: { conversationId: 'first' },
     })));
-    expect(container.querySelector('li')?.textContent).toContain(`${remainingReference} write`);
+    expect(container.querySelector('li')?.textContent).toContain(remainingReference!);
+    expect(container.querySelector('li')?.textContent).toContain('write');
     expect(container.textContent).not.toContain('secret-hash');
   });
 

@@ -1575,7 +1575,11 @@ describe('ChatZone', () => {
     installUnresolvedJournalMock();
     chatState = { ...chatState, restoreStatus: 'error' };
     await act(async () => { requireRoot().render(<ChatZone />); });
-    expect(requireContainer().textContent).toContain('old_tool');
+    const notice = requireContainer().querySelector('[data-testid="unresolved-tool-invocations"]');
+    expect(notice?.textContent).toContain('old_tool');
+    expect(notice?.closest('[data-chat-composer-notices]')?.previousElementSibling).toBe(
+      requireContainer().querySelector('[data-tour-id="chat-transcript"]'),
+    );
   });
 
   it('hides a selected conversation outside the active mode', async () => {
@@ -2321,7 +2325,7 @@ describe('ChatZone', () => {
     await act(async () => {
       useChatStore.setState({ selectedConversationId: 'conv-2', conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }] });
     });
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')).toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).not.toBeNull();
     if (action === 'remove_image') {
       const remove = requireContainer().querySelector('button[title="Remove image"]');
@@ -2339,7 +2343,7 @@ describe('ChatZone', () => {
     expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
     // Editing A dismisses A's refusal; it must not remove B's refusal either.
     await setComposerText('A edited draft');
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')).toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     if (action === 'send') {
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
       expect(getComposerEditor().value).toBe('B draft');
@@ -2450,7 +2454,7 @@ describe('ChatZone', () => {
         await Promise.resolve();
       });
       expect(clear).toHaveBeenCalledTimes(1);
-      expect(requireContainer().querySelector('[data-chat-composer-notices]')).toBeNull();
+      expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     }
     await act(async () => { useChatStore.setState({ composerContextRefs: [] }); });
     if (retry === 'send') {
@@ -2465,7 +2469,7 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).toHaveBeenCalledTimes(2);
     expect(chatState.sendMessage.mock.calls[1]?.[0]).toMatchObject({ conversationId: 'conv-1', images: [image] });
     expect(providerRequest).toHaveBeenCalledTimes(1);
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')).toBeNull();
+    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
     expect(editable.textContent).toBe('');
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });

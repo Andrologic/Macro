@@ -17,7 +17,7 @@ const iconClasses: Record<ChatComposerNoticeTone, string> = {
 };
 
 export const ChatComposerNoticeStack: React.FC<React.PropsWithChildren> = ({ children }) => (
-  <div className="mx-auto flex max-h-[30vh] w-full max-w-3xl flex-col gap-2 overflow-y-auto px-3 py-2" data-chat-composer-notices="true">
+  <div className="mx-auto flex max-h-[30vh] w-full max-w-3xl flex-col gap-2 overflow-y-auto px-3 py-2 empty:hidden" data-chat-composer-notices="true">
     {children}
   </div>
 );
@@ -26,6 +26,7 @@ interface ChatComposerNoticeProps extends React.PropsWithChildren {
   icon: IconName;
   tone?: ChatComposerNoticeTone;
   testId?: string;
+  role?: 'alert' | 'status';
 }
 
 export const ChatComposerNotice: React.FC<ChatComposerNoticeProps> = ({
@@ -33,12 +34,13 @@ export const ChatComposerNotice: React.FC<ChatComposerNoticeProps> = ({
   icon,
   tone = 'info',
   testId,
+  role = 'status',
 }) => (
   <div
     data-testid={testId}
     data-chat-composer-notice="true"
     data-chat-composer-notice-tone={tone}
-    role="status"
+    role={role}
     className={cn(
       'flex w-full shrink-0 items-start gap-2 rounded-lg border px-3 py-2 text-xs',
       toneClasses[tone],
