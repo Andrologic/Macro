@@ -78,7 +78,6 @@ export function Toaster({ titleBarHeight }: { titleBarHeight: number }) {
       position="top-right"
       offset={offset}
       mobileOffset={{ ...offset, left: 0 }}
-      expand={isExpanded}
       richColors
       closeButton
       duration={TOAST_BATCH_DURATION_MS}

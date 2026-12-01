@@ -261,7 +261,6 @@ describe('toast wrapper', () => {
         position: 'top-right',
         offset: { top: 72, right: 0 },
         mobileOffset: { top: 72, right: 0, left: 0 },
-        expand: false,
         duration: TOAST_BATCH_DURATION_MS,
         visibleToasts: 3,
         toastOptions: expect.objectContaining({
@@ -293,7 +292,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: false,
         visibleToasts: 3,
       })
     );
@@ -308,7 +306,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: true,
         visibleToasts: 99,
       })
     );
@@ -321,7 +318,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: false,
         visibleToasts: 3,
       })
     );
@@ -353,7 +349,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: true,
         visibleToasts: 99,
       })
     );
@@ -365,7 +360,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: true,
         visibleToasts: 99,
       })
     );
@@ -396,7 +390,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: true,
         visibleToasts: 99,
       })
     );
@@ -409,7 +402,6 @@ describe('toast wrapper', () => {
 
     expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
-        expand: false,
         visibleToasts: 3,
       })
     );
