@@ -187,7 +187,7 @@ it("shows a saved version and its note without management actions in the panel",
   await openDetails("Versions");
   const back = document.querySelector('[role="menuitem"][aria-label="Back to system actions"]');
   await click(back);
-  expect(byText('[role="menuitem"]', "Launch settings")).toBeDefined();
+  expect(byText('[role="menuitem"]', "Launch preview")).toBeDefined();
   await click(byText('[role="menuitem"]', "Versions"));
   expect(byText('[role="menuitemradio"]', "Draft")?.getAttribute("aria-checked")).toBe("true");
   expect(document.querySelector('[role="menuitemradio"][aria-checked="false"]')?.textContent).toContain("Nov 22");
@@ -302,19 +302,56 @@ it("keeps the agent list read-only on both drafts and saved versions", async () 
   expect(byText("button", "Add an agent", dialog())).toBeUndefined();
 });
 
-it("shows launch settings without interactive fields", async () => {
+it("shows what to prepare and what Macro handles without interactive fields", async () => {
   settings = { ...defaultSettings, entryMessageHint: "Describe the expected result." };
   await mount();
-  await openDetails("Launch settings");
-  expect(dialog().querySelector("header strong")?.textContent).toBe("Launch settings");
+  await openDetails("Launch preview");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("Launch preview");
   expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
   const text = dialog().textContent ?? "";
   expect(text).toContain("Working folder");
   expect(text).toContain("Each run gets its own folder");
-  expect(text).toContain("Require a start message");
+  expect(text).toContain("What to prepare in Operate");
+  expect(text).toContain("Prepare a start message.");
   expect(text).toContain("Describe the expected result.");
   expect(dialog().querySelector("select, input, textarea, form")).toBeNull();
   expect(calls.some(call => call.command === "architect_save_draft")).toBe(false);
+});
+
+it("shows launch fields with their labels, types, and requirements instead of a free-form message", async () => {
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" }];
+  settings = { ...defaultSettings, workingFolderMode: "atLaunch", launchFields: {
+    version: "macro-launch-fields/1", fields: [
+      { key: "project_notes", label: "Project notes", type: "text", required: true },
+      { key: "review", label: "Include a review", type: "boolean", required: false },
+    ],
+  } };
+  await mount();
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
+  await openDetails("Launch preview");
+  expect(dialog().querySelector("header")?.textContent).toContain("Version 2");
+  const rows = [...dialog().querySelectorAll("li")];
+  expect(rows).toHaveLength(2);
+  expect(rows[0].textContent).toContain("Project notes");
+  expect(rows[0].textContent).toContain("Required");
+  expect(rows[1].textContent).toContain("Yes or no");
+  expect(rows[1].textContent).toContain("Optional");
+  expect(dialog().textContent).toContain("Choose a folder at launch");
+  expect(dialog().textContent).not.toContain("project_notes");
+  expect(dialog().textContent).not.toContain("Prepare a start message.");
+});
+
+it("omits a start message and its hint when the flow has no entry", async () => {
+  settings = { ...defaultSettings, entryMessageHint: "Unused hint", launchFields: {
+    version: "macro-launch-fields/1", fields: [{ key: "example", label: "Unavailable field", type: "text", required: true }],
+  } };
+  draftState = { document: { source: emptySource, annexes: {} }, project: withoutAgents() };
+  await mount();
+  await openDetails("Launch preview");
+  expect(dialog().textContent).toContain("Launch fields require a flow with an entry step.");
+  expect(dialog().textContent).toContain("No start message is asked at launch.");
+  expect(dialog().textContent).not.toContain("Unavailable field");
+  expect(dialog().textContent).not.toContain("Unused hint");
 });
 
 it("shows when the draft matches the latest version", async () => {

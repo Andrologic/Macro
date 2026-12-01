@@ -66,7 +66,12 @@ export function ArchitectBlueprintPanel() {
         panelClassName={cn("flex max-h-[min(76vh,640px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl",
           view === "files" ? "h-[min(76vh,640px)] w-[min(92vw,760px)]" : "w-[min(92vw,560px)]")}>
         <header className="architect-panel-heading flex items-center justify-between gap-2 px-3">
-          <strong className="text-sm">{t(`agsdl.architect.views.${view}`)}</strong>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <strong className="text-sm">{t(`agsdl.architect.views.${view}`)}</strong>
+            {view === "launch" && <span className="text-[11px] text-muted-foreground">{versionNumber === null
+              ? t(draft.archived ? "agsdl.library.archivedReadOnly" : "agsdl.library.draft")
+              : t("agsdl.library.version", { number: versionNumber })}</span>}
+          </div>
           <PanelHeaderIconButton icon="x" label={t("agsdl.close")} onClick={closeDetails} />
         </header>
         {view === "files" ? <ArchitectFilesInspector target={target} /> : <ArchitectViewer target={target} view={view} />}

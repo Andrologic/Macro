@@ -1971,7 +1971,7 @@
         "tools": "A tool server gives agents access to a service, such as a code host or a knowledge base. Add one, then give it to an agent."
       },
       "emptyReadOnly": "This version is read-only. Adapt it to add or change items.",
-      "launch": "Launch settings"
+      "launch": "Launch preview"
     },
     "add": {
       "agent": {
@@ -2054,7 +2054,9 @@
       "agentFileName": "Its files are named “{{id}}”."
     },
     "launch": {
-      "intro": "What the person who launches this system is asked or allowed to set. These are Macro settings: they follow each saved version and are not included in exports.",
+      "prepare": "What to prepare in Operate",
+      "prepareMessage": "Prepare a start message.",
+      "optionalField": "Optional",
       "unavailable": "These settings are not available for this draft.",
       "folderHelp": {
         "perExecution": "Each run gets its own folder, created by Macro and available from Operate.",

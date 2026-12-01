@@ -34,7 +34,7 @@ import { agsdlErrorText, agsdlProjectIssueText } from "./errorText";
 import { ProjectMacroSettings } from "./ProjectMacroSettings";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import { ArchitectComponentList, type ComponentAdding, type ComponentListKind } from "../architect/ArchitectComponentList";
-import { ArchitectLaunchSettings } from "../architect/ArchitectLaunchSettings";
+import { ArchitectLaunchPreview } from "../architect/ArchitectLaunchPreview";
 import { projectInventory } from "../../services/agsdl/projectInventory";
 import { projectSettings } from "../../stores/agsdl/projectEdits";
 
@@ -436,7 +436,7 @@ export const AgsdlEditor: React.FC<{
       {!session ? <div className="agsdl-empty">{t("agsdl.loading")}</div>
         : !source ? !readOnly && legacyTarget && session.status === "draft" && (!planStatus || planStatus === "draft") ? <DesignStart onChoose={setLibrary} /> : <div className="agsdl-empty">{t("agsdl.emptyTitle")}</div>
         : document && <>
-          {view === "launch" && blueprintTarget ? <ArchitectLaunchSettings target={blueprintTarget} readOnly={readOnly} />
+          {view === "launch" && blueprintTarget ? <ArchitectLaunchPreview target={blueprintTarget} />
           : listView ? <ArchitectComponentList kind={listView} cards={document.declarations} inventory={inventory}
             hiddenAgents={hiddenAgents} adding={adding} onSelect={select} />
           : legacyGraphOverview && !graph ? <div role="group" aria-label={t("agsdl.graph")} className="flex flex-col items-start gap-2 overflow-auto p-3 pt-12">

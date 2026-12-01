@@ -1971,7 +1971,7 @@
         "tools": "Un serveur d’outils donne aux agents accès à un service, comme une forge de code ou une base de connaissances. Ajoutez-en un, puis donnez-le à un agent."
       },
       "emptyReadOnly": "Cette version est en lecture seule. Adaptez-la pour ajouter ou modifier des éléments.",
-      "launch": "Paramètres de lancement"
+      "launch": "Aperçu du lancement"
     },
     "add": {
       "agent": {
@@ -2054,7 +2054,9 @@
       "agentFileName": "Ses fichiers s’appelleront « {{id}} »."
     },
     "launch": {
-      "intro": "Ce que la personne qui lance ce système doit ou peut régler. Ce sont des réglages propres à Macro : ils suivent chaque version enregistrée et ne sont pas transmis à l’export.",
+      "prepare": "À préparer dans Operate",
+      "prepareMessage": "Préparez un message de départ.",
+      "optionalField": "Facultatif",
       "unavailable": "Ces réglages ne sont pas disponibles pour ce brouillon.",
       "folderHelp": {
         "perExecution": "Chaque exécution reçoit son propre dossier, créé par Macro et consultable depuis Operate.",

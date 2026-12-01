@@ -1971,7 +1971,7 @@
         "tools": "Ein Werkzeugserver gibt Agenten Zugriff auf einen Dienst, etwa eine Code-Plattform oder eine Wissensdatenbank. Fügen Sie einen hinzu und geben Sie ihn dann einem Agenten."
       },
       "emptyReadOnly": "Diese Version ist schreibgeschützt. Passen Sie sie an, um Elemente hinzuzufügen oder zu ändern.",
-      "launch": "Starteinstellungen"
+      "launch": "Startvorschau"
     },
     "add": {
       "agent": {
@@ -2054,7 +2054,9 @@
       "agentFileName": "Seine Dateien heißen „{{id}}“."
     },
     "launch": {
-      "intro": "Was die Person, die dieses System startet, einstellen muss oder kann. Das sind Macro-Einstellungen: Sie begleiten jede gespeicherte Version und werden nicht exportiert.",
+      "prepare": "In Operate vorzubereiten",
+      "prepareMessage": "Bereiten Sie eine Startnachricht vor.",
+      "optionalField": "Nicht erforderlich",
       "unavailable": "Diese Einstellungen sind für diesen Entwurf nicht verfügbar.",
       "folderHelp": {
         "perExecution": "Jede Ausführung erhält einen eigenen Ordner, den Macro anlegt und der in Operate einsehbar ist.",

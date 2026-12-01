@@ -1971,7 +1971,7 @@
         "tools": "Un servidor de herramientas da a los agentes acceso a un servicio, como un alojamiento de código o una base de conocimiento. Añada uno y asígnelo después a un agente."
       },
       "emptyReadOnly": "Esta versión es de solo lectura. Adáptela para añadir o cambiar elementos.",
-      "launch": "Ajustes de lanzamiento"
+      "launch": "Vista previa del lanzamiento"
     },
     "add": {
       "agent": {
@@ -2054,7 +2054,9 @@
       "agentFileName": "Sus archivos se llamarán «{{id}}»."
     },
     "launch": {
-      "intro": "Lo que la persona que lanza este sistema debe o puede ajustar. Son ajustes propios de Macro: acompañan a cada versión guardada y no se incluyen en la exportación.",
+      "prepare": "Qué preparar en Operate",
+      "prepareMessage": "Prepara un mensaje inicial.",
+      "optionalField": "Opcional",
       "unavailable": "Estos ajustes no están disponibles para este borrador.",
       "folderHelp": {
         "perExecution": "Cada ejecución recibe su propia carpeta, creada por Macro y consultable desde Operate.",
