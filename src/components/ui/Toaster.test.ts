@@ -252,13 +252,15 @@ describe('toast wrapper', () => {
   });
 
   it('mounts Sonner with the scoped toaster class used for stacked height rules', () => {
-    renderToStaticMarkup(createElement(Toaster));
+    renderToStaticMarkup(createElement(Toaster, { topOffset: 68 }));
 
     expect(SonnerToasterMock).toHaveBeenCalledTimes(1);
     expect(SonnerToasterMock.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
         className: 'macro-toaster',
-        position: 'bottom-right',
+        position: 'top-right',
+        offset: { top: 68, right: 16 },
+        mobileOffset: { top: 68, right: 16, left: 16 },
         expand: false,
         duration: TOAST_BATCH_DURATION_MS,
         visibleToasts: 3,
@@ -277,7 +279,7 @@ describe('toast wrapper', () => {
 
   it('expands to reveal all active toasts and pauses the shared batch while hovered', async () => {
     await act(async () => {
-      root?.render(createElement(Toaster));
+      root?.render(createElement(Toaster, { topOffset: 68 }));
       await Promise.resolve();
     });
 
@@ -328,7 +330,7 @@ describe('toast wrapper', () => {
 
   it('keeps expanded visibleToasts stable while a toast is dismissed from the middle of the batch', async () => {
     await act(async () => {
-      root?.render(createElement(Toaster));
+      root?.render(createElement(Toaster, { topOffset: 68 }));
       await Promise.resolve();
     });
 
@@ -371,7 +373,7 @@ describe('toast wrapper', () => {
 
   it('collapses immediately when hover leaves even if the toaster kept focus', async () => {
     await act(async () => {
-      root?.render(createElement(Toaster));
+      root?.render(createElement(Toaster, { topOffset: 68 }));
       await Promise.resolve();
     });
 
@@ -425,7 +427,7 @@ describe('toast wrapper', () => {
     expect(sonnerToastMock.custom).not.toHaveBeenCalled();
     expect(getToastBatchSnapshot().activeToastIds).toHaveLength(0);
     expect(useNotificationCenterStore.getState().items[0]?.sessionActions?.[0]?.onClick).toBe(action);
-    await act(async () => { root?.render(createElement(Toaster)); });
+    await act(async () => { root?.render(createElement(Toaster, { topOffset: 68 })); });
     expect(sonnerToastMock.custom).toHaveBeenCalledTimes(1);
     expect(getToastBatchSnapshot().activeToastIds).toEqual(['pending-review']);
   });
@@ -437,7 +439,7 @@ describe('toast wrapper', () => {
       actions: [{ label: 'Resolve', onClick: () => undefined }],
     });
     await expect(__testables.executeRegisteredNotificationAction('pending-action', 0)).resolves.toBe(true);
-    await act(async () => { root?.render(createElement(Toaster)); });
+    await act(async () => { root?.render(createElement(Toaster, { topOffset: 68 })); });
     expect(sonnerToastMock.custom).not.toHaveBeenCalled();
     expect(getToastBatchSnapshot().activeToastIds).toHaveLength(0);
   });
@@ -809,7 +811,7 @@ describe('toast wrapper', () => {
 
   it('dismisses all visible toasts when the notification center opens', async () => {
     await act(async () => {
-      root?.render(createElement(Toaster));
+      root?.render(createElement(Toaster, { topOffset: 68 }));
       await Promise.resolve();
     });
 

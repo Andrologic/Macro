@@ -136,7 +136,7 @@ import { isTauriAvailable } from '../../services/ipc/runtime';
 import { chatAdmissionMode, type ChatAdmissionMode } from '../../services/ipc/chatAdmission';
 import { StandaloneTaskLaunchProgressCard } from './StandaloneTaskLaunchProgressCard';
 import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
-import { ChatFloatingNotice, ChatFloatingNoticeStack } from './ChatFloatingNotices';
+import { ChatComposerNotice, ChatComposerNoticeStack } from './ChatComposerNotices';
 import { UnresolvedToolInvocationsNotice } from './UnresolvedToolInvocationsNotice';
 import {
   CONVERSATION_ATTACHMENT_ACCEPT,
@@ -4334,10 +4334,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           showSkillNativeToolWarning ||
           isSelectedConversationArchived ||
           isSelectedConversationHeld) && (
-          <ChatFloatingNoticeStack>
+          <ChatComposerNoticeStack>
             {composerError && (
               <ActionableErrorCallout
-                className="shadow-lg shadow-black/15 backdrop-blur"
+                className="shrink-0"
+                announce
                 compact
                 presentation={presentServiceError(composerError, {
                   fallbackBody: composerErrorMessage === 'No available provider or model could be restored for this conversation.'
@@ -4354,7 +4355,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
             {toolApprovalRecoveryError && (
               <ActionableErrorCallout
-                className="shadow-lg shadow-black/15 backdrop-blur"
+                className="shrink-0"
+                announce
                 compact
                 presentation={{
                   ...presentServiceError(toolApprovalRecoveryError, {
@@ -4369,36 +4371,36 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             )}
 
             {selectedTask && isSelectedTaskDependencyBlocked && currentMessages.length === 0 && (
-              <ChatFloatingNotice icon="lock" tone="neutral">
+              <ChatComposerNotice icon="lock" tone="neutral">
                 <div className="font-medium text-foreground">
                   {t('implement.taskBlockedTitle', 'Task blocked')}
                 </div>
                 {selectedTaskBlockedMessage && (
                   <p className="mt-1">{selectedTaskBlockedMessage}</p>
                 )}
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
 
             {showSkillNativeToolWarning && (
-              <ChatFloatingNotice icon="triangle-alert" tone="warning">
+              <ChatComposerNotice icon="triangle-alert" tone="warning">
                 {t(
                   'skills.nativeToolRequiredWarning',
                   'Skills require a native tool-calling model/provider.'
                 )}
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
 
             {isSelectedConversationArchived && (
-              <ChatFloatingNotice icon="archive" tone="neutral">
+              <ChatComposerNotice icon="archive" tone="neutral">
                 {t(
                   'chat.archivedConversationReadOnly',
                   'This conversation is archived. Restore it before sending another message.'
                 )}
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
 
             {selectedAdmissionMode === 'restore_hold' && (
-              <ChatFloatingNotice icon="archive" tone="neutral" testId="restored-conversation-notice">
+              <ChatComposerNotice icon="archive" tone="neutral" testId="restored-conversation-notice">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {t(
@@ -4416,36 +4418,36 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     {t('chat.restoredCopy.action', 'Copy to a new conversation')}
                   </button>
                 </div>
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
 
             {selectedAdmissionMode === 'frozen' && (
-              <ChatFloatingNotice icon="lock" tone="neutral">
+              <ChatComposerNotice icon="lock" tone="neutral">
                 {t(
                   'chat.admission.frozen',
                   'This conversation is being transferred to another computer and is read-only until the transfer ends.'
                 )}
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
 
             {selectedAdmissionMode === 'ceded' && (
-              <ChatFloatingNotice icon="lock" tone="neutral">
+              <ChatComposerNotice icon="lock" tone="neutral">
                 {t(
                   'chat.admission.ceded',
                   'This conversation was transferred to another computer. It continues there; this copy is read-only.'
                 )}
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
 
             {showManualDraftComposerNotice && (
-              <ChatFloatingNotice icon="alert-circle" testId="manual-draft-composer-notice">
+              <ChatComposerNotice icon="alert-circle" testId="manual-draft-composer-notice">
                 {t(
                   'terminal.manualDraftBanner',
                   'Send a first message to name this feature and initialize its terminal.'
                 )}
-              </ChatFloatingNotice>
+              </ChatComposerNotice>
             )}
-          </ChatFloatingNoticeStack>
+          </ChatComposerNoticeStack>
         )}
 
         {/* Input Area */}

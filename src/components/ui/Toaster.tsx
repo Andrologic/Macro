@@ -16,7 +16,7 @@ const EXPANDED_VISIBLE_TOASTS = 99;
  * Toaster component to be placed at the app root.
  * Uses CSS variables from the theme for consistent styling.
  */
-export function Toaster() {
+export function Toaster({ topOffset }: { topOffset: number }) {
   const toasterRef = useRef<HTMLElement | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const toastBatch = useSyncExternalStore(
@@ -72,7 +72,9 @@ export function Toaster() {
     <SonnerToaster
       ref={toasterRef}
       className="macro-toaster"
-      position="bottom-right"
+      position="top-right"
+      offset={{ top: topOffset, right: 16 }}
+      mobileOffset={{ top: topOffset, right: 16, left: 16 }}
       expand={isExpanded}
       richColors
       closeButton

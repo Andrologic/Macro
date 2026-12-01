@@ -304,18 +304,8 @@
     font-family: inherit;
   }
 
-  @media (min-width: 601px) {
-    [data-sonner-toaster].macro-toaster[data-x-position='right'] {
-      right: calc(var(--offset-right) - 34px);
-    }
-  }
-
   body:has(#notification-center-popover) [data-sonner-toaster].macro-toaster {
     visibility: hidden;
-  }
-
-  body:has(footer[data-tour-id='chat-footer']) [data-sonner-toaster].macro-toaster[data-y-position='bottom'] {
-    bottom: max(7rem, var(--offset-bottom));
   }
 
   [data-sonner-toaster].macro-toaster [data-sonner-toast] {
