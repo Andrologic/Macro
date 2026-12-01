@@ -71,6 +71,7 @@ const sortModelsByName = (models: AIModel[]): AIModel[] =>
 
 type ProviderModelRefreshReason =
   | 'boot'
+  | 'model_picker'
   | 'provider_selection'
   | 'model_selection'
   | 'pre_send'
@@ -806,6 +807,7 @@ interface ProviderStore {
   fetchModelsForProvider: (providerId: string) => Promise<AIModel[]>;
   loadProviderModels: (providerId: string, lifecycle?: LifecycleContext) => Promise<AIModel[]>;
   scanModelsForProvider: (providerId: string, lifecycle?: LifecycleContext) => Promise<AIModel[]>;
+  refreshModelPickerCatalog: () => Promise<void>;
   refreshModelsForProviderIfNeeded: (
     providerId: string,
     reason: ProviderModelRefreshReason,
@@ -975,6 +977,15 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
   selectedSupportsReasoningEffort: () => {
     const state = get();
     return state.getAvailableReasoningEfforts(state.selectedProviderId, state.selectedModelId).length > 0;
+  },
+
+  refreshModelPickerCatalog: async () => {
+    const { providerConfigs, refreshModelsForProviderIfNeeded } = get();
+    await Promise.all(providerConfigs
+      .filter(provider => provider.isEnabled && providerHasCredentials(provider) && (
+        isLinkedProviderType(provider.providerType) || provider.isLocal || (provider.apiKeyLoaded && provider.apiKey)
+      ))
+      .map(provider => refreshModelsForProviderIfNeeded(provider.id, 'model_picker')));
   },
 
   refreshModelsForProviderIfNeeded: async (providerId, reason, lifecycle) => {

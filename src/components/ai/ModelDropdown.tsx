@@ -18,6 +18,7 @@ export const ModelDropdown: React.FC<{
     selectedModelId,
     modelsByProvider,
     providerConfigs,
+    refreshModelPickerCatalog,
     selectProviderModel,
     isLoadingModels,
   } = useProviderStore();
@@ -75,8 +76,9 @@ export const ModelDropdown: React.FC<{
   });
 
   useEffect(() => {
-    if (!isOpen) setQuery('');
-  }, [isOpen]);
+    if (isOpen) void refreshModelPickerCatalog();
+    else setQuery('');
+  }, [isOpen, refreshModelPickerCatalog]);
 
   useEffect(() => {
     if (isOpen) optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });

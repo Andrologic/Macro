@@ -3288,6 +3288,30 @@ describe('useProviderStore secret resolution', () => {
     expect(context).not.toHaveBeenCalled();
   });
 
+  it('refreshes linked and local providers from the picker without opening the vault for other providers', async () => {
+    const { useProviderStore } = await loadProviderStore();
+    const refresh = mock(async (_id: string, _reason: string) => []);
+    const remote = { id: 'key', name: 'API provider', providerType: 'openai' as const, baseUrl: 'https://example.test/v1',
+      isEnabled: true, isLocal: false, hasStoredApiKey: true };
+    useProviderStore.setState({
+      providerConfigs: [
+        remote,
+        { ...remote, id: 'key-loaded', apiKeyLoaded: true, apiKey: 'test-key' },
+        { ...remote, id: 'local', isLocal: true },
+        { ...remote, id: 'chatgpt', providerType: 'chatgpt', authStatus: 'authenticated' },
+        { ...remote, id: 'disconnected', providerType: 'chatgpt', authStatus: 'unauthenticated' },
+        { ...remote, id: 'disabled', isEnabled: false, isLocal: true },
+      ],
+      refreshModelsForProviderIfNeeded: refresh,
+    });
+
+    await useProviderStore.getState().refreshModelPickerCatalog();
+
+    expect(refresh.mock.calls).toEqual([
+      ['key-loaded', 'model_picker'], ['local', 'model_picker'], ['chatgpt', 'model_picker'],
+    ]);
+  });
+
   it('lets manual refresh bypass the provider selection cooldown', async () => {
     const providerStore = await loadProviderStore();
     providerStore.useProviderStore.setState({

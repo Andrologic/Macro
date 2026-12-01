@@ -5,6 +5,7 @@ import type { AIModel } from '../../types';
 import { __testables } from '../../services/modelContextCatalog';
 
 const selectModelMock = mock((_providerId: string, _modelId: string) => undefined);
+const refreshCatalogMock = mock(async () => {});
 let importCounter = 0;
 
 const models: AIModel[] = [
@@ -29,6 +30,7 @@ const models: AIModel[] = [
 const loadModelDropdown = async (availableModels = models) => {
   mock.restore();
   selectModelMock.mockClear();
+  refreshCatalogMock.mockClear();
 
   mock.module('react-i18next', () => ({
     useTranslation: () => ({
@@ -45,6 +47,7 @@ const loadModelDropdown = async (availableModels = models) => {
       modelsByProvider: { 'macro-ai': availableModels, other: availableModels.length ? [{ id: 'macro-ai', name: 'Macro AI Fast', provider_id: 'other' }] : [], disabled: [{ id: 'hidden', name: 'Disconnected model', provider_id: 'disabled' }], unknown: [{ id: 'unknown', name: 'Unconfigured model', provider_id: 'unknown' }] },
       providerConfigs: [{ id: 'macro-ai', name: 'Macro AI', providerType: 'openai', baseUrl: 'https://macro.invalid/v1', nativeToolCalling: true, isEnabled: true, isLocal: true }, { id: 'other', name: 'Second Provider', providerType: 'openai', isEnabled: true, isLocal: true }, { id: 'disabled', name: 'Disconnected', isEnabled: false, isLocal: true }],
       selectProviderModel: selectModelMock,
+      refreshModelPickerCatalog: refreshCatalogMock,
       isLoadingModels: false,
     }),
   }));
@@ -85,6 +88,7 @@ describe('ModelDropdown', () => {
     const trigger = container.querySelector<HTMLButtonElement>('[data-tour-id="model-dropdown"] > button');
     expect(trigger).not.toBeNull();
 
+    expect(refreshCatalogMock).not.toHaveBeenCalled();
     act(() => trigger?.click());
 
     expect(trigger?.textContent).toContain('Macro AI · Macro AI Fast');
@@ -92,6 +96,7 @@ describe('ModelDropdown', () => {
     expect(container.querySelector('[role="option"]')?.getAttribute('title')).toContain('Qwen3.6-35B-A3B');
     expect(container.querySelectorAll('[role="option"]')[3]?.textContent).toContain('Second Provider');
     expect(container.querySelectorAll('[aria-selected="true"]').length).toBe(1);
+    expect(refreshCatalogMock).toHaveBeenCalledTimes(1);
   });
 
   it('exposes a named listbox and selects models with the keyboard', async () => {
