@@ -3,6 +3,7 @@ import { open, save } from "../../services/tauriDialog";
 import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { exportFileName, readSystemArtifact, verifySystemArtifact, type SystemArtifact } from "../../services/agsdl/conversationArtifacts";
 import { downloadAgsdlExport } from "../../services/agsdl/exportDocument";
+import { useAppStore } from "../../stores/useAppStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useCitationsStore } from "../../stores/useCitationsStore";
 import { agsdlErrorText } from "../agsdl/errorText";
@@ -43,6 +44,7 @@ function SystemCard({ artifact, conversationId }: { artifact: SystemArtifact; co
       const key = { blueprintId: draft.id, number: artifact.number };
       if (artifact.kind === "version") {
         await useArchitectLibraryStore.getState().selectBlueprint(draft.projectId, draft.id, artifact.number);
+        useAppStore.getState().setRightPanelOpen(true);
       } else if (artifact.kind === "archive") {
         const destination = await save({ defaultPath: filename, filters: [{ name: "AgSDL", extensions: ["agsdl"] }] });
         if (destination) await architectLibrary.exportArchive(key, destination);

@@ -548,7 +548,7 @@ describe('appBootstrap ownership', () => {
 });
 
 describe('production app initialization lifetime',()=>{
-  it('sends a fresh legacy storage snapshot via native IPC and skips browser-only runtimes', async () => {
+  it('initializes Architect through native IPC and the browser bridge, but not a standalone browser', async () => {
     const { getAppBootstrapDependencies } = await import('./appBootstrap');
     const bridge = await import('./tauriRuntimeBridge');
     const available = spyOn(tauriIpc, 'isTauriAvailable').mockReturnValue(false);
@@ -563,17 +563,15 @@ describe('production app initialization lifetime',()=>{
     try {
       const migrate = getAppBootstrapDependencies().migrateArchitectLibrary!;
       await migrate();
+      expect(invoke).not.toHaveBeenCalled();
       available.mockReturnValue(true);
       browser.mockReturnValue(true);
-      await migrate();
-      expect(invoke).not.toHaveBeenCalled();
-
-      browser.mockReturnValue(false);
       localStorage.setItem(key, '{ "id": "startup-test" }');
       await expect(migrate()).rejects.toThrow('workspace.json: Unreadable registry');
       expect(invoke).toHaveBeenCalledWith('architect_migrate_legacy', {
         localStorage: { state: 'snapshot', value: expect.objectContaining({ [key]: '{ "id": "startup-test" }' }) },
       });
+      browser.mockReturnValue(false);
       localStorage.setItem(key, '{}');
       invoke.mockResolvedValue({ status: 'complete' });
       await migrate();

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
 type AppStoreState = {
@@ -309,6 +310,28 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="panel-right"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(2);
     expect(container.querySelector('[data-testid="panel-left"]')?.parentElement?.style.width).toBe('340px');
+  });
+
+  it('keeps the selected Architect version accessible on narrow screens with the right panel collapsed', async () => {
+    appState.mode = 'Architect';
+    appState.isRightPanelOpen = false;
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    useArchitectLibraryStore.setState({ versionNumber: 1 });
+    try {
+      await act(async () => { root?.render(<App />); });
+
+      const center = container.querySelector('[data-testid="panel-center"]')?.parentElement;
+      const right = container.querySelector('[data-testid="panel-right"]')?.parentElement;
+      expect(center?.className).toContain('max-sm:hidden');
+      expect(right?.className).toContain('min-w-full');
+      expect(right?.className).toContain('sm:hidden');
+    } finally {
+      await act(async () => { useArchitectLibraryStore.setState({ versionNumber: null }); });
+    }
   });
 
   it('hosts the project navigator outside the header when it is open', async () => {

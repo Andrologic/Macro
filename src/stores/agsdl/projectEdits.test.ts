@@ -169,6 +169,7 @@ test("agents page source files at a revision and apply one ordered file-local ba
   const first = await call("agsdl_get", { ...unusedArguments, section: "files", limit: 1 });
   expect(first).toMatchObject({ blueprint_id: "p", persisted_revision: 5 });
   expect(first.next_offset).toBe(1);
+  expect((await call("agsdl_get", { ...unusedArguments, section: "files", limit: 0 })).files).toHaveLength(3);
   const guide = await call("agsdl_get", { ...unusedArguments, section: "guide", limit: 100 });
   expect(guide.text_page.content).toContain("Read section files");
   await expect(call("agsdl_get", { ...unusedArguments, offset: 1 })).rejects.toThrow("expected_revision is required");

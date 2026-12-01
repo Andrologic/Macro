@@ -234,7 +234,8 @@ function projectSettingsPatch(value: unknown): MacroSettingsChange | undefined {
 }
 
 async function handleProjectToolRequest(params: AgsdlToolCall, target: BlueprintDocumentTarget): Promise<string> {
-  const { args } = params;
+  const args = params.toolName === "agsdl_get" && params.args.limit === 0
+    ? { ...params.args, limit: undefined } : params.args;
   const store = useAgsdlStore.getState;
   const current = () => store().sessions[agsdlSessionKey(target)];
   const check = (revision: string) => {

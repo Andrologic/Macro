@@ -9511,7 +9511,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
       closePreparation: closeChatPreparation,
     },
     owner: turnRuntime,
-    transport: streamChat,
+    transport: options => streamChat({ ...options, architectProject: Boolean(
+      options.mode === "Architect" && options.conversationId && selectedBlueprintForConversation(options.conversationId)?.project,
+    ) }),
     isDeleted: (id) => deletedConversationIds.has(id),
     messages: {
       get: id => findChatMessageInState(get(), id) ?? undefined,

@@ -12,7 +12,6 @@ import { useTaskStore } from '../stores/useTaskStore';
 import { useToolsStore } from '../stores/useToolsStore';
 import { devLogger } from '../utils/devLogger';
 import { toServiceError } from './contracts/errors';
-import { isBrowserRuntimeBridgeEnabled } from './tauriRuntimeBridge';
 import { ARCHITECT_LIBRARY_IMPORT_STEP } from './ipc/architectLibrary';
 import {
   architectLibrary,
@@ -476,7 +475,6 @@ export const getAppBootstrapDependencies = (): AppBootstrapDependencies => ({
   migrateArchitectLibrary: async (context) => {
     if (
       !isTauriAvailable() ||
-      isBrowserRuntimeBridgeEnabled() ||
       (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1')
     ) return;
     context?.assertActive();

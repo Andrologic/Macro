@@ -14,6 +14,7 @@ import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
 import { useAppStore } from "./stores/useAppStore";
+import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
 import { useConversationArchiveStore } from "./stores/useConversationArchiveStore";
 import { Skeleton } from "./components/shared/Skeleton";
 import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
@@ -231,6 +232,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const { view: workspaceView } = useWorkspaceShell();
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const hasRightPanel = Boolean(workspaceView?.panels.right);
+  const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
+  const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
   const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
   const resizeActiveLeftPanel = workspaceView?.leftWidthPreference === "architect" ? setArchitectLeftPanelWidth : setLeftPanelWidth;
 
@@ -654,20 +657,24 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         )}
 
         {/* Center - Chat Zone (all modes use chat in center) */}
-        <div className="flex-1 h-full min-h-0 min-w-0 overflow-hidden" data-tour-id="center-panel">
+        <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
           <ModeRouter panel="center" />
         </div>
 
         {/* Right Panel - Mode-specific content */}
-        {hasRightPanel && isRightOpen && (
+        {hasRightPanel && (isRightOpen || showCompactVersion) && (
           <>
-            <PanelResizer
+            {isRightOpen && <PanelResizer
               onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
               className="hidden sm:flex"
               ariaLabel="Resize right panel"
-            />
+            />}
             <div
-              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
+              className={`h-full min-h-0 shrink-0 overflow-hidden ${
+                showCompactVersion
+                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
+                  : "hidden min-w-0 sm:flex sm:flex-col"
+              }`}
               data-tour-id="right-panel"
               style={{ width: rightPanelWidth }}
             >

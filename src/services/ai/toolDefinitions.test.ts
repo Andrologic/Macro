@@ -29,6 +29,19 @@ describe("tool availability at the model boundary", () => {
     expect(names(collect([]))).toEqual([]);
   });
 
+  it('advertises only file-backed operations when Architect opens a project', () => {
+    const [read, update] = collect(['agsdl_get', 'agsdl_update'], { architectProject: true }) as ReturnType<typeof toFunctionToolShape>[];
+    expect(read.function.parameters).not.toHaveProperty('properties.report_index');
+    expect(read.function.parameters).toMatchObject({ properties: { section: { enum: expect.arrayContaining(['files', 'file']) } } });
+    expect(update.function.parameters).toMatchObject({
+      required: ['blueprint_id', 'expected_revision'],
+      properties: { blueprint_id: {}, expected_revision: {}, file_operations: {}, macro_settings: {} },
+    });
+    for (const field of ['changes', 'source', 'example', 'design_json', 'display_json']) {
+      expect(update.function.parameters).not.toHaveProperty(`properties.${field}`);
+    }
+  });
+
   it('refuses a provider batch with a missing call ID before any tool runs', async () => {
     const handler = mock(() => 'unexpected');
     const options: StreamingChatOptions = {
