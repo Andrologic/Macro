@@ -135,6 +135,12 @@
     @apply h-12 shrink-0 border-b border-border;
   }
 
+  .composer-input-text {
+    @apply px-1 text-sm;
+    line-height: 1.125rem;
+    padding-block: 0.4375rem;
+  }
+
   /* Base button styles */
   .btn {
     @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
