@@ -327,8 +327,9 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="mock-project-navigator"]')).not.toBeNull();
   });
 
-  it('shows the Architect import diagnostic and retries without replacing the shell', async () => {
-    appBootstrapSnapshot.warnings = { 'Architect library import': 'workspace.json: Unreadable registry' };
+  it('keeps Architect import diagnostics in an on-demand dialog and retries without replacing the shell', async () => {
+    const diagnostic = '/projects/example: No such file or directory\nworkspace.json: Unreadable registry';
+    appBootstrapSnapshot.warnings = { 'Architect library import': diagnostic };
     const { default: App } = await loadApp();
     const { notify } = await import('./components/ui/toastService');
     const notification = spyOn(notify, 'actionRequired').mockReturnValue('architect-import-test');
@@ -340,8 +341,16 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(notification).toHaveBeenCalledTimes(1);
     const [, options] = notification.mock.calls[0];
-    expect(options.description).toContain('workspace.json: Unreadable registry');
-    expect(options.description).toContain('choose Retry');
+    expect(options.description).toContain('You can keep using Macro');
+    expect(options.description).not.toContain('/projects/example');
+    const importDialog = () => document.querySelector('[role="dialog"][aria-describedby="architect-import-retry-hint"]');
+    expect(!!importDialog()).toBe(false);
+    await act(async () => options.actions[0].onClick());
+    const dialog = importDialog();
+    expect(dialog?.querySelector('pre')?.textContent).toBe(diagnostic);
+    expect(dialog?.textContent).toContain('Make any missing folders available');
+    await act(async () => dialog?.querySelector('button')?.click());
+    expect(!!importDialog()).toBe(false);
     const { useArchitectLibraryStore } = await import('./stores/useArchitectLibraryStore');
     const { architectLibrary } = await import('./services/ipc/architectLibrary');
     const project = { id: 'project', name: 'Notes' };
@@ -352,14 +361,20 @@ describe('App layout containment', () => {
     const previous = useArchitectLibraryStore.getState();
     useArchitectLibraryStore.setState({ projectId: project.id, projects: { status: 'ready', value: [project] },
       blueprints: { status: 'ready', value: [] } });
+    retryArchitectLibraryMock.mockImplementationOnce(async () => { throw new Error(diagnostic); });
     retryArchitectLibraryMock.mockImplementationOnce(async () => { appBootstrapSnapshot.warnings = {}; });
     try {
-      await act(async () => options.actions[0].onClick());
+      await act(async () => {
+        await expect(options.actions[1].onClick()).rejects.toThrow('Architect library import is incomplete.');
+      });
+      expect(importDialog()?.querySelector('pre')?.textContent).toBe(diagnostic);
+      await act(async () => options.actions[1].onClick());
+      expect(!!importDialog()).toBe(false);
       expect(useArchitectLibraryStore.getState().blueprints).toEqual({ status: 'ready', value: [blueprint] });
     } finally {
       useArchitectLibraryStore.setState(previous, true);
     }
-    expect(retryArchitectLibraryMock).toHaveBeenCalledTimes(1);
+    expect(retryArchitectLibraryMock).toHaveBeenCalledTimes(2);
     expect(restartBootstrapMock).not.toHaveBeenCalled();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
   });

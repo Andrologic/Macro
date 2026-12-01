@@ -127,7 +127,8 @@
     "failedDescription": "Macro could not initialize its local data. You can retry safely.",
     "failedSteps": "Failed steps",
     "architectImportIncomplete": "Architect library import is incomplete.",
-    "architectImportRetryHint": "Check the problem below, then choose Retry.",
+    "architectImportCanContinue": "You can keep using Macro while the import is pending.",
+    "architectImportRetryHint": "Check the sources below. Make any missing folders available at the listed paths, then retry.",
     "metadataRecovery": {
       "restoredWithCommit": "Metadata @macro restored from history ({{commit}})",
       "restored": "Metadata @macro restored from history",

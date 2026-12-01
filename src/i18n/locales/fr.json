@@ -127,7 +127,8 @@
     "failedDescription": "Macro n’a pas pu initialiser ses données locales. Vous pouvez réessayer sans risque.",
     "failedSteps": "Étapes en échec",
     "architectImportIncomplete": "L’importation de la bibliothèque Architect est incomplète.",
-    "architectImportRetryHint": "Consultez le problème ci-dessous, puis sélectionnez Réessayer.",
+    "architectImportCanContinue": "Vous pouvez continuer à utiliser Macro pendant que l’importation est en attente.",
+    "architectImportRetryHint": "Vérifiez les sources ci-dessous. Rendez les dossiers manquants accessibles aux emplacements indiqués, puis réessayez.",
     "metadataRecovery": {
       "restoredWithCommit": "Métadonnées @macro restaurées depuis l'historique ({{commit}})",
       "restored": "Métadonnées @macro restaurées depuis l'historique",
