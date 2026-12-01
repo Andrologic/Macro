@@ -37,7 +37,7 @@ import { useConversationGoalStore } from '../../stores/useConversationGoalStore'
 import { useConversationArchiveStore } from '../../stores/useConversationArchiveStore';
 import { useCitationsStore } from '../../stores/useCitationsStore';
 import { ActionableErrorCallout } from '../shared/ActionableErrorCallout';
-import { presentServiceError } from '../../services/degradedErrorPresentation';
+import { presentServiceError, resolveDegradedErrorPresentation } from '../../services/degradedErrorPresentation';
 import type {
   ComposerDraft,
   ManualCompactionResult,
@@ -1827,6 +1827,46 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const composerError = composerRuntimeError ?? lastError ??
     composerSubmissionErrors[composerDraftContextKey];
   const composerErrorMessage = composerError ? toServiceError(composerError).message : null;
+  const missingComposerModel = composerErrorMessage === 'No available provider or model could be restored for this conversation.';
+  const reportedComposerError = missingComposerModel && selectedProviderId && selectedModelId ? null : composerError;
+
+  useEffect(() => {
+    if (!reportedComposerError) return;
+    const notificationKey = `chat-composer-error:${composerDraftContextKey}`;
+    if (missingComposerModel) {
+      notify.actionRequired(t('chat.selectModel', 'Select a model'), {
+        tone: 'error',
+        notificationKey,
+        description: t('chat.providerRestoreUnavailable', 'The provider or model previously used by this conversation is no longer available. Select another one to continue.'),
+        actions: [{
+          label: t('chat.modelSelector', 'Choose AI model'),
+          onClick: () => setOpenModelSelector('model'),
+        }],
+      });
+    } else {
+      const presentation = resolveDegradedErrorPresentation(presentServiceError(reportedComposerError, {
+        fallbackBody: composerErrorMessage === 'The selected conversation has no completed text to cite.'
+          ? t('chat.conversationSourceEmpty', 'The selected conversation has no completed text to cite. Remove this source or choose another conversation, then send again.')
+          : t('chat.runtimeErrorFallback', 'Macro could not complete this action. Review the details, then try again.'),
+      }), (key, options) => String(t(key, options)));
+      const options = { description: presentation.body, notificationKey };
+      const details = presentation.technicalDetails?.trim();
+      if (details) {
+        notify.actionRequired(presentation.title, {
+          ...options,
+          tone: 'error',
+          actions: [{
+            label: t('backup.copyDiagnostics', 'Copy diagnostics'),
+            onClick: () => navigator.clipboard.writeText(details),
+            dismissOnSuccess: false,
+          }],
+        });
+      } else {
+        notify.error(presentation.title, options);
+      }
+    }
+    return () => { notify.dismiss(notificationKey); };
+  }, [composerDraftContextKey, composerErrorMessage, missingComposerModel, reportedComposerError, t]);
 
   const promptHistory = useMemo(() => {
     return currentMessages
@@ -4346,24 +4386,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             phase={selectedConversationRuntime.phase}
             activeTurnId={selectedConversationRuntime.turnId ?? null}
           />
-
-          {composerError && (
-            <ActionableErrorCallout
-              className="shrink-0"
-              announce
-              compact
-              presentation={presentServiceError(composerError, {
-                fallbackBody: composerErrorMessage === 'No available provider or model could be restored for this conversation.'
-                  ? t(
-                      'chat.providerRestoreUnavailable',
-                      'The provider or model previously used by this conversation is no longer available. Select another one to continue.'
-                    )
-                  : composerErrorMessage === 'The selected conversation has no completed text to cite.'
-                    ? t('chat.conversationSourceEmpty', 'The selected conversation has no completed text to cite. Remove this source or choose another conversation, then send again.')
-                  : t('chat.runtimeErrorFallback', 'Macro could not complete this action. Review the details, then try again.'),
-              })}
-            />
-          )}
 
           {toolApprovalRecoveryError && (
             <ActionableErrorCallout
