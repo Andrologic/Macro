@@ -800,7 +800,6 @@
     "toolJournalInspectFirst": "Vérifiez ce qui a changé avant d’envoyer un autre message ou de relancer l’outil.",
     "toolJournalUnavailable": "Impossible de consulter le journal local des outils. Vérifiez leurs effets récents avant toute nouvelle demande.",
     "toolJournalRetryRead": "Relire le journal",
-    "toolJournalChecking": "Vérification de l’historique local des outils…",
     "generationAttempts_one": "{{count}} tentative de génération",
     "generationAttempts_other": "{{count}} tentatives de génération",
     "generationAttemptNumber": "Tentative {{number}}",

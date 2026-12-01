@@ -800,7 +800,6 @@
     "toolJournalInspectFirst": "次の依頼を送る前に、ツールの影響を確認してください。失敗したと決めつけず、確認せずに再実行しないでください。",
     "toolJournalUnavailable": "ローカルのツール履歴を確認できません。次の依頼を送る前に、最近のツールの影響を確認してください。",
     "toolJournalRetryRead": "履歴を再読み込み",
-    "toolJournalChecking": "ローカルのツール履歴を確認中…",
     "generationAttempts_one": "生成試行 {{count}} 回",
     "generationAttempts_other": "生成試行 {{count}} 回",
     "generationAttemptNumber": "試行 {{number}}",
