@@ -1754,6 +1754,7 @@
         "archive": "Archivo (.agsdl)…",
         "project": "Carpeta de proyecto…"
       },
+      "backToActions": "Volver a las acciones del sistema",
       "more": "Más acciones",
       "showFiles": "Mostrar los archivos del proyecto",
       "saveHint": "Guardar una versión (Ctrl/Cmd+S). El borrador ya se guarda solo.",
@@ -1970,7 +1971,7 @@
         "tools": "Un servidor de herramientas da a los agentes acceso a un servicio, como un alojamiento de código o una base de conocimiento. Añada uno y asígnelo después a un agente."
       },
       "emptyReadOnly": "Esta versión es de solo lectura. Adáptela para añadir o cambiar elementos.",
-      "launch": "Lanzamiento"
+      "launch": "Ajustes de lanzamiento"
     },
     "add": {
       "agent": {

@@ -1754,6 +1754,7 @@
         "archive": "Archive (.agsdl)…",
         "project": "Project folder…"
       },
+      "backToActions": "Back to system actions",
       "more": "More actions",
       "showFiles": "Show the project files",
       "saveHint": "Save a version (Ctrl/Cmd+S). The draft already saves itself.",
@@ -1970,7 +1971,7 @@
         "tools": "A tool server gives agents access to a service, such as a code host or a knowledge base. Add one, then give it to an agent."
       },
       "emptyReadOnly": "This version is read-only. Adapt it to add or change items.",
-      "launch": "Launch"
+      "launch": "Launch settings"
     },
     "add": {
       "agent": {

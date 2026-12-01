@@ -209,7 +209,12 @@ it("shows a saved version read only, with its note and Adapt, while save and exp
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
   await openDetails("Versions");
+  const back = document.querySelector('[role="menuitem"][aria-label="Back to system actions"]');
+  await click(back);
+  expect(byText('[role="menuitem"]', "Launch settings")).toBeDefined();
+  await click(byText('[role="menuitem"]', "Versions"));
   expect(byText('[role="menuitemradio"]', "Draft")?.getAttribute("aria-checked")).toBe("true");
+  expect(document.querySelector('[role="menuitemradio"][aria-checked="false"]')?.textContent).toContain("Nov 22");
   await click(document.querySelector('[role="menuitemradio"][aria-checked="false"]'));
   await flush();
   const header = panel().querySelector("header")!;
@@ -308,8 +313,8 @@ it("offers to add an agent by hand on the draft, and not on a saved version", as
 
 it("opens launch settings in a dialog and saves changes at once", async () => {
   await mount();
-  await openDetails("Launch");
-  expect(dialog().querySelector("header strong")?.textContent).toBe("Launch");
+  await openDetails("Launch settings");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("Launch settings");
   expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
   const text = dialog().textContent ?? "";
   expect(text).toContain("Working folder");
@@ -341,7 +346,7 @@ it("updates the draft status after a change since the latest version", async () 
   versions = [{ blueprintId: "bp", number: 1, revision: 1, note: null, storageState: "archive" }];
   await mount();
   // A change made after the version: Macro's settings are saved with the draft and with each version.
-  await openDetails("Launch");
+  await openDetails("Launch settings");
   const box = dialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   await act(async () => box.click());
   await flush();

@@ -9,7 +9,7 @@ import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { PanelEmptyState } from "../shared/PanelEmptyState";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { PanelHeaderIconButton } from "../ui/PanelHeaderIconButton";
 import { SidebarMenu, type SidebarMenuPosition } from "../ui/SidebarMenu";
 import { cn } from "../../utils/cn";
@@ -20,7 +20,13 @@ import { ArchitectViewer } from "./ArchitectViewer";
 import { LibraryReadFailure } from "./BlueprintVersionDialogs";
 import { useDraftMatchesVersion } from "./useDraftMatchesVersion";
 
-const detailViews = ["agents", "skills", "tools", "launch", "files"] as const satisfies readonly ArchitectView[];
+const detailViews = [
+  { view: "agents", icon: "cpu" },
+  { view: "skills", icon: "sparkles" },
+  { view: "tools", icon: "tool" },
+  { view: "files", icon: "file-text" },
+  { view: "launch", icon: "settings" },
+] as const satisfies readonly { view: ArchitectView; icon: IconName }[];
 
 export function ArchitectBlueprintPanel() {
   const { t } = useAgsdlTranslation();
@@ -117,8 +123,10 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
   const note = versionNumber !== null ? record?.note : undefined;
   const selected = versionNumber === null ? draft : record;
   const missingMigrationFiles = (session?.project?.saved ?? selected?.project)?.diagnostics.some(issue => issue.code === "MIGRATION_RESOURCE");
-  const createdAt = versionNumber !== null && record?.createdAt && !Number.isNaN(Date.parse(record.createdAt))
-    ? new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(new Date(record.createdAt)) : undefined;
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }), [i18n.language]);
+  const formatDate = (date?: string | null) =>
+    date && !Number.isNaN(Date.parse(date)) ? dateFormat.format(new Date(date)) : undefined;
+  const createdAt = formatDate(record?.createdAt);
   const originName = draft.origin ? Object.values(projectBlueprints).flatMap(read => read.status === "ready" ? read.value : [])
     .find(blueprint => blueprint.id === draft.origin!.blueprintId)?.name : undefined;
   const state = versionNumber !== null ? undefined
@@ -169,7 +177,14 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
     {menu && <SidebarMenu key={menu.kind} position={menu.position} triggerRef={menuTrigger} onClose={() => setMenu(undefined)}
       aria-label={t(menu.kind === "versions" ? "agsdl.library.versions" : "agsdl.architect.header.more")} className="w-56">
       {menu.kind === "versions" ? <>
-        <VersionOption label={t(draft.archived ? "agsdl.library.archivedReadOnly" : "agsdl.library.draft")} selected={versionNumber === null}
+        <button type="button" role="menuitem" className={cn(panelMenuItem, "font-medium")}
+          aria-label={t("agsdl.architect.header.backToActions")} onClick={() => setMenu({ ...menu, kind: "actions" })}>
+          <Icon name="chevron-left" size={14} className={panelMenuIcon} />
+          {t("agsdl.library.versions")}
+        </button>
+        <hr role="separator" className={panelMenuSeparator} />
+        <VersionOption label={t(draft.archived ? "agsdl.library.archivedReadOnly" : "agsdl.library.draft")}
+          icon={draft.archived ? "archive" : "edit"} selected={versionNumber === null}
           onClick={() => { setMenu(undefined); void selectVersion(null); }} />
         {versions.status === "error" && <button type="button" role="menuitem" className={panelMenuItem} onClick={() => void refreshVersions()}>
           {t("agsdl.retry")}
@@ -179,32 +194,46 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
           ? <p className="px-2 py-1.5 text-muted-foreground">{t("agsdl.library.noVersions")}</p>
           : [...versions.value].sort((a, b) => b.number - a.number).map(item =>
             <VersionOption key={item.number} label={t("agsdl.library.version", { number: item.number })}
+              icon={item.storageState === "recovery" ? "triangle-alert" : "lock"} date={formatDate(item.createdAt)}
               note={item.storageState === "recovery" ? t("agsdl.library.needsRepair") : item.note}
               selected={versionNumber === item.number}
               onClick={() => { setMenu(undefined); void selectVersion(item.number); }} />))}
       </> : <>
-        <button type="button" role="menuitem" className={panelMenuItem}
+        <button type="button" role="menuitem" className={cn(panelMenuItem, "font-medium")}
           onClick={() => setMenu({ ...menu, kind: "versions" })}>
-          <Icon name="history" size={13} />{t("agsdl.library.versions")}
-          <Icon name="chevron-right" size={12} className="ml-auto text-muted-foreground" />
+          <Icon name="history" size={14} className={panelMenuIcon} />
+          <span className="min-w-0 flex-1 truncate">{t("agsdl.library.versions")}</span>
+          <Icon name="chevron-right" size={12} className={panelMenuIcon} />
         </button>
-        {canShowDetails && detailViews.map(detail => <button key={detail} role="menuitem" type="button" className={panelMenuItem}
-          onClick={() => { setMenu(undefined); useArchitectViewStore.getState().setView(key, detail); }}>
-          {t(`agsdl.architect.views.${detail}`)}
-        </button>)}
+        {canShowDetails && <>
+          <hr role="separator" className={panelMenuSeparator} />
+          {detailViews.map(({ view, icon }) => <button key={view} role="menuitem" type="button" className={panelMenuItem}
+            onClick={() => { setMenu(undefined); useArchitectViewStore.getState().setView(key, view); }}>
+            <Icon name={icon} size={14} className={panelMenuIcon} />
+            <span className="min-w-0 truncate">{t(`agsdl.architect.views.${view}`)}</span>
+          </button>)}
+        </>}
       </>}
     </SidebarMenu>}
   </header>;
 }
 
-const panelMenuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent";
+const panelMenuItem = "flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-accent";
+const panelMenuIcon = "shrink-0 text-muted-foreground";
+const panelMenuSeparator = "mx-1 my-1 border-0 border-t border-border";
 
-function VersionOption({ label, note, selected, onClick }: { label: string; note?: string | null; selected: boolean; onClick: () => void }) {
+function VersionOption({ label, icon, date, note, selected, onClick }: {
+  label: string; icon: IconName; date?: string; note?: string | null; selected: boolean; onClick: () => void;
+}) {
   return <button type="button" role="menuitemradio" aria-checked={selected} className={panelMenuItem} onClick={onClick} title={note ?? undefined}>
-    <span className="w-3 shrink-0">{selected && <Icon name="check" size={12} className="text-primary" />}</span>
+    <Icon name={icon} size={14} className={panelMenuIcon} />
     <span className="min-w-0 flex-1">
-      <span className="block truncate">{label}</span>
+      <span className="flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {date && <span className="shrink-0 text-[11px] text-muted-foreground">{date}</span>}
+      </span>
       {note && <span className="block truncate text-[11px] text-muted-foreground">{note}</span>}
     </span>
+    <span className="w-3 shrink-0">{selected && <Icon name="check" size={12} className="text-primary" />}</span>
   </button>;
 }

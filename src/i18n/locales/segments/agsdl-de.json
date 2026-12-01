@@ -1754,6 +1754,7 @@
         "archive": "Archiv (.agsdl)…",
         "project": "Projektordner…"
       },
+      "backToActions": "Zurück zu den Systemaktionen",
       "more": "Weitere Aktionen",
       "showFiles": "Projektdateien anzeigen",
       "saveHint": "Version speichern (Strg/Cmd+S). Der Entwurf wird bereits automatisch gespeichert.",
@@ -1970,7 +1971,7 @@
         "tools": "Ein Werkzeugserver gibt Agenten Zugriff auf einen Dienst, etwa eine Code-Plattform oder eine Wissensdatenbank. Fügen Sie einen hinzu und geben Sie ihn dann einem Agenten."
       },
       "emptyReadOnly": "Diese Version ist schreibgeschützt. Passen Sie sie an, um Elemente hinzuzufügen oder zu ändern.",
-      "launch": "Start"
+      "launch": "Starteinstellungen"
     },
     "add": {
       "agent": {

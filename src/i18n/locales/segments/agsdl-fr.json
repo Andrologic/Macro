@@ -1754,6 +1754,7 @@
         "archive": "Archive (.agsdl)…",
         "project": "Dossier de projet…"
       },
+      "backToActions": "Retour aux actions du système",
       "more": "Autres actions",
       "showFiles": "Afficher les fichiers du projet",
       "saveHint": "Enregistrer une version (Ctrl/Cmd+S). Le brouillon s’enregistre déjà seul.",
@@ -1970,7 +1971,7 @@
         "tools": "Un serveur d’outils donne aux agents accès à un service, comme une forge de code ou une base de connaissances. Ajoutez-en un, puis donnez-le à un agent."
       },
       "emptyReadOnly": "Cette version est en lecture seule. Adaptez-la pour ajouter ou modifier des éléments.",
-      "launch": "Lancement"
+      "launch": "Paramètres de lancement"
     },
     "add": {
       "agent": {
