@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Bot, ChevronRight, MessageSquarePlus, Pencil, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
@@ -19,8 +19,6 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
 }) {
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
-  const tabId = useId();
-  const [tab, setTab] = useState("properties");
   const [draft, setDraft] = useState<{ properties: ComponentProperties; values: string[]; lineInputs: Record<string, string>; version: string }>();
   const [busy, setBusy] = useState(false), [applied, setApplied] = useState(false), [error, setError] = useState("");
   const [discard, setDiscard] = useState<"close" | "edit">();
@@ -60,7 +58,6 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
         : componentProperties(session.source, card);
       if (useAgsdlStore.getState().sessions[agsdlSessionKey(target)]?.version !== session.version) throw new Error("conflict");
       setDraft({ properties, values: properties.fields.map(field => field.value), lineInputs: {}, version: session.version });
-      setTab("properties");
     } catch {
       setError(t("agsdl.edition030.editFailed"));
     } finally {
@@ -91,28 +88,12 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
         <p className="agsdl-muted">{t("agsdl.authoring030.draftHint")}</p>
         {draft.properties.shared && <p className="agsdl-muted">{t("agsdl.viewer.sharedProperties")}</p>}
         {(locks?.referenceChanged || locks?.definitionChanged) && <p role="status">{t(locks.referenceChanged ? "agsdl.authoring030.ownerChangeHint" : "agsdl.authoring030.definitionChangeHint")}</p>}
-        <div role="tablist" aria-label={t("agsdl.properties")} className="flex gap-3 border-b border-[rgb(var(--border))] pb-2">
-          {["properties", "json"].map(value => <button key={value} type="button" role="tab" id={`${tabId}-${value}`} aria-selected={tab === value} aria-controls={`${tabId}-${value}-panel`} className={tab === value ? "font-semibold" : "agsdl-muted"} onClick={() => setTab(value)} onKeyDown={event => {
-            if (["ArrowLeft", "ArrowRight"].includes(event.key)) { event.preventDefault(); setTab(value === "json" ? "properties" : "json"); document.getElementById(`${tabId}-${value === "json" ? "properties" : "json"}`)?.focus(); }
-          }}>{t(value === "properties" ? "agsdl.properties" : "agsdl.authoring030.exactJson")}</button>)}
-        </div>
-        <div role="tabpanel" id={`${tabId}-properties-panel`} aria-labelledby={`${tabId}-properties`} hidden={tab !== "properties"}>
-          <BusinessFields030 fields={draft.properties.fields} values={values} disabled={busy || applied} locked={locks?.locked} onChange={nextValues => {
-            const next = agentPropertyLocks030(draft.properties.fields, nextValues);
-            if (!(next.referenceChanged && next.definitionChanged)) setDraft({ ...draft, values: nextValues });
-          }} onLinesChange={(field, value) => { if (!locks?.locked(field.index)) setDraft({ ...draft, lineInputs: { ...draft.lineInputs, [`${field.index}:${field.path}`]: value } }); }} />
-          <details className="agsdl-details"><DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
-            {draft.properties.fields.map((field, index) => field.label === "model" ? <Model030 key={`model-${field.path}`} value={values[index]} disabled={busy || applied || !!locks?.locked(index)} onChange={value => update(index, value)} /> : null)}
-            <p className="agsdl-muted">{t("agsdl.authoring030.exactHint")}</p>
-            <button type="button" className="agsdl-link" onClick={() => setTab("json")}>{t("agsdl.authoring030.exactJson")}</button>
-          </details>
-        </div>
-        <div role="tabpanel" id={`${tabId}-json-panel`} aria-labelledby={`${tabId}-json`} hidden={tab !== "json"}>
-          <p className="agsdl-muted">{t("agsdl.edition030.exactHint")}</p>
-          {draft.properties.fields.map((field, index) => <label key={field.path} className="agsdl-edit-field"><span>{field.label}</span><small>{field.path}</small>
-            <textarea rows={Math.min(12, Math.max(2, values[index].split("\n").length))} spellCheck={false} value={values[index]} readOnly={field.readonly} disabled={busy || applied || locks?.locked(index)} onChange={event => update(index, event.target.value)} />
-          </label>)}
-        </div>
+        <BusinessFields030 fields={draft.properties.fields} values={values} disabled={busy || applied} locked={locks?.locked} onChange={nextValues => {
+          const next = agentPropertyLocks030(draft.properties.fields, nextValues);
+          if (!(next.referenceChanged && next.definitionChanged)) setDraft({ ...draft, values: nextValues });
+        }} onLinesChange={(field, value) => { if (!locks?.locked(field.index)) setDraft({ ...draft, lineInputs: { ...draft.lineInputs, [`${field.index}:${field.path}`]: value } }); }} />
+        {draft.properties.fields.map((field, index) => field.label === "model" ? <Model030 key={field.path}
+          value={values[index]} disabled={busy || applied || !!locks?.locked(index)} onChange={value => update(index, value)} /> : null)}
       </form> : <>
         {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} resolveReference={resolveReference} />}
         {children}
