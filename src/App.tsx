@@ -675,7 +675,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         <ReleaseNotesModal enabled={initStatus.ready} />
       </Suspense>
 
-      <Toaster topOffset={titleBarLayout.titleBarHeightPx + 12} />
+      <Toaster titleBarHeight={titleBarLayout.titleBarHeightPx} />
       {isTauriAvailable() && <McpFormHostView />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />

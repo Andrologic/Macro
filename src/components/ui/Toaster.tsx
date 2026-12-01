@@ -9,6 +9,7 @@ import {
 } from './toastBatchController';
 import { attachNotificationRenderer, subscribeToNotificationCenterOpen } from './toastService';
 
+const TOAST_MARGIN_PX = 16;
 const COMPACT_VISIBLE_TOASTS = 3;
 const EXPANDED_VISIBLE_TOASTS = 99;
 
@@ -16,7 +17,7 @@ const EXPANDED_VISIBLE_TOASTS = 99;
  * Toaster component to be placed at the app root.
  * Uses CSS variables from the theme for consistent styling.
  */
-export function Toaster({ topOffset }: { topOffset: number }) {
+export function Toaster({ titleBarHeight }: { titleBarHeight: number }) {
   const toasterRef = useRef<HTMLElement | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const toastBatch = useSyncExternalStore(
@@ -68,13 +69,15 @@ export function Toaster({ topOffset }: { topOffset: number }) {
     resumeToastBatchTimer();
   }, [isExpanded, toastBatch.activeToastIds.length]);
 
+  const offset = { top: titleBarHeight + TOAST_MARGIN_PX, right: TOAST_MARGIN_PX };
+
   return (
     <SonnerToaster
       ref={toasterRef}
       className="macro-toaster"
       position="top-right"
-      offset={{ top: topOffset, right: 16 }}
-      mobileOffset={{ top: topOffset, right: 16, left: 16 }}
+      offset={offset}
+      mobileOffset={{ ...offset, left: TOAST_MARGIN_PX }}
       expand={isExpanded}
       richColors
       closeButton
