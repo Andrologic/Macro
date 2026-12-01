@@ -1931,13 +1931,22 @@
       "notSaved": "El ajuste no se guardó.",
       "entryHintHelp": "Ayuda a quien lanza el sistema a redactar su mensaje inicial. Ajuste propio de Macro, no incluido en la exportación."
     },
+    "resources": {
+      "add": "Añadir recursos de texto…",
+      "added": "Recursos añadidos",
+      "empty": "Este sistema no contiene recursos.",
+      "emptyDraft": "Añade archivos de texto desde el menú del sistema a la izquierda.",
+      "duplicate": "Ya existe un recurso llamado «{{details}}».",
+      "textOnly": "«{{details}}» no es un archivo de texto UTF-8.",
+      "invalidName": "«{{details}}» no es un nombre de recurso válido."
+    },
     "views": {
       "label": "Vista del sistema",
       "flow": "Flujo",
       "agents": "Agentes",
       "skills": "Skills",
       "tools": "Herramientas",
-      "files": "Archivos",
+      "resources": "Recursos",
       "empty": {
         "agents": "Este sistema no contiene ningún agente.",
         "skills": "Este sistema no usa ninguna skill.",

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createExampleDocument } from "../../services/agsdl/examples";
 import type {
-  ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, VersionKey,
+  ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, ProjectBatch, VersionKey,
 } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
@@ -86,6 +86,22 @@ function libraryPort() {
         writes.push({ blueprintId, expectedRevision });
         const draft = readDraft(blueprintId);
         if (draft.revision !== expectedRevision) throw { message: "Validation error: stale_revision" };
+        if (draft.project && args.batch) {
+          const batch = args.batch as ProjectBatch;
+          const files = new Map(draft.project.files.map(file => [file.path, file]));
+          for (const change of batch.files) {
+            if (change.kind === "remove") {
+              files.delete(change.path);
+              projectFileContents.delete(change.path);
+            } else {
+              files.set(change.path, { path: change.path, size: new TextEncoder().encode(change.text).length, executable: change.executable ?? false });
+              projectFileContents.set(change.path, change.text);
+            }
+          }
+          const project = { ...draft.project, revision: draft.revision + 1, files: [...files.values()] };
+          drafts.set(blueprintId, { ...draft, revision: project.revision, project });
+          return project;
+        }
         const saved = { ...draft, revision: draft.revision + 1, document: structuredClone(args.document as BlueprintDocument) };
         drafts.set(blueprintId, saved);
         return saved;
@@ -666,7 +682,7 @@ it("restores the exact blueprint and selected version into a fresh store", async
     draft: { conversationId: "feature-chat" }, versionNumber: 1, version: { status: "ready" } });
 });
 
-it("switches files in an archived project without exposing draft editor controls", async () => {
+it("shows only resources in a saved version without exposing AgSDL files", async () => {
   const port = libraryPort();
   const project = port.createProject("Project");
   const source = createExampleDocument("feature");
@@ -677,14 +693,17 @@ it("switches files in an archived project without exposing draft editor controls
       files: [
         { path: "agsdl.json", size: 24, executable: false },
         { path: "agents/build.json", size: 31, executable: false },
+        { path: "resources/agent.json", size: 40, executable: false },
+        { path: "resources/guide.txt", size: 16, executable: false },
       ],
       settings: { schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: "perExecution" },
-      projection: { source: source.source, origins: {} },
+      projection: { source: source.source, origins: { "/agents/reviewer": { file: "resources/agent.json", pointer: "" } } },
       diagnostics: [],
     },
   });
   port.projectFileContents.set("agsdl.json", '{"projectFormat":"agsdl-project-1"}');
   port.projectFileContents.set("agents/build.json", '{"instructions":"Frozen instructions"}');
+  port.projectFileContents.set("resources/guide.txt", "Frozen checklist");
   port.freeze(draft, "Native archive");
   await mount(port);
   await openProject(project.name);
@@ -694,10 +713,41 @@ it("switches files in an archived project without exposing draft editor controls
   expect(panel().textContent).not.toContain("Save version");
   expect(panel().querySelector('[role="tab"]')).toBeNull();
   await click('aside button[aria-label="More actions"]');
-  await buttonByText('[role="menuitem"]', "Files");
-  await buttonByText('[role="dialog"] nav button', "agents/build.json");
+  await buttonByText('[role="menuitem"]', "Resources");
   const files = document.querySelector('[role="dialog"]')!;
-  expect(files.querySelector("pre")?.textContent).toContain("Frozen instructions");
+  expect(files.querySelector("pre")?.textContent).toContain("Frozen checklist");
+  expect([...files.querySelectorAll("nav button")].map(button => button.textContent?.trim())).toEqual(["guide.txt"]);
   expect(files.querySelector("textarea")).toBeNull();
   expect(port.writes).toEqual([]);
+});
+
+it("imports text resources from the system menu without overwriting existing files", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Project");
+  const source = createExampleDocument("feature");
+  const draft = port.createDraft(project.id, "System", source, {
+    storageState: "draft",
+    project: {
+      revision: 1, files: [],
+      settings: { schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: "perExecution" },
+      projection: { source: source.source, origins: {} }, diagnostics: [],
+    },
+  });
+  await mount(port);
+  await openProject(project.name);
+  await click('nav button[title="System"]');
+  const importFile = async (file: File) => {
+    await systemAction("Add text resources…", "System");
+    const input = document.querySelector<HTMLInputElement>('[data-testid="architect-resource-input"]')!;
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  };
+  await importFile(new File(["Project context"], "Brief.md"));
+  expect(port.projectFileContents.get("resources/Brief.md")).toBe("Project context");
+  expect(port.drafts.get(draft.id)?.project?.files).toEqual([{ path: "resources/Brief.md", size: 15, executable: false }]);
+  await importFile(new File(["Different text"], "brief.md"));
+  expect(host.querySelector('nav [role="alert"]')?.textContent).toContain("already exists");
+  await importFile(new File([new Uint8Array([0xff])], "invalid.txt"));
+  expect(host.querySelector('nav [role="alert"]')?.textContent).toContain("is not a UTF-8 text file");
+  expect(port.writes).toEqual([{ blueprintId: draft.id, expectedRevision: 1 }]);
 });

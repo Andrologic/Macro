@@ -1931,13 +1931,22 @@
       "notSaved": "Réglage non enregistré.",
       "entryHintHelp": "Aide la personne qui lance le système à rédiger son message de départ. Réglage propre à Macro, non transmis à l’export."
     },
+    "resources": {
+      "add": "Ajouter des ressources texte…",
+      "added": "Ressources ajoutées",
+      "empty": "Ce système ne contient aucune ressource.",
+      "emptyDraft": "Ajoutez des fichiers texte depuis le menu du système à gauche.",
+      "duplicate": "Une ressource nommée « {{details}} » existe déjà.",
+      "textOnly": "« {{details}} » n’est pas un fichier texte UTF-8.",
+      "invalidName": "« {{details}} » n’est pas un nom de ressource valide."
+    },
     "views": {
       "label": "Vue du système",
       "flow": "Flow",
       "agents": "Agents",
       "skills": "Skills",
       "tools": "Outils",
-      "files": "Fichiers",
+      "resources": "Ressources",
       "empty": {
         "agents": "Ce système ne contient aucun agent.",
         "skills": "Ce système n’utilise aucune skill.",

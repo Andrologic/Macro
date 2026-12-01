@@ -1931,13 +1931,22 @@
       "notSaved": "The setting was not saved.",
       "entryHintHelp": "Helps whoever launches the system write their starting message. A Macro setting, not carried by the export."
     },
+    "resources": {
+      "add": "Add text resources…",
+      "added": "Resources added",
+      "empty": "No resources in this system.",
+      "emptyDraft": "Add text files from the system menu on the left.",
+      "duplicate": "A resource named “{{details}}” already exists.",
+      "textOnly": "“{{details}}” is not a UTF-8 text file.",
+      "invalidName": "“{{details}}” is not a valid resource name."
+    },
     "views": {
       "label": "System view",
       "flow": "Flow",
       "agents": "Agents",
       "skills": "Skills",
       "tools": "Tools",
-      "files": "Files",
+      "resources": "Resources",
       "empty": {
         "agents": "This system contains no agent.",
         "skills": "This system uses no skill.",

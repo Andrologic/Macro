@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ArchitectView = "flow" | "agents" | "skills" | "tools" | "launch" | "files";
+export type ArchitectView = "flow" | "agents" | "skills" | "tools" | "launch" | "resources";
 
 interface ArchitectViewState {
   /** The detail dialog requested for each draft or version. Flow dismisses it. */

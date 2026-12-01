@@ -1931,13 +1931,22 @@
       "notSaved": "Die Einstellung wurde nicht gespeichert.",
       "entryHintHelp": "Hilft beim Verfassen der Startnachricht, wenn das System gestartet wird. Eine Macro-Einstellung, nicht im Export enthalten."
     },
+    "resources": {
+      "add": "Textressourcen hinzufügen…",
+      "added": "Ressourcen hinzugefügt",
+      "empty": "Dieses System enthält keine Ressourcen.",
+      "emptyDraft": "Fügen Sie Textdateien über das Systemmenü links hinzu.",
+      "duplicate": "Eine Ressource mit dem Namen „{{details}}“ ist bereits vorhanden.",
+      "textOnly": "„{{details}}“ ist keine UTF-8-Textdatei.",
+      "invalidName": "„{{details}}“ ist kein gültiger Ressourcenname."
+    },
     "views": {
       "label": "Systemansicht",
       "flow": "Ablauf",
       "agents": "Agenten",
       "skills": "Skills",
       "tools": "Werkzeuge",
-      "files": "Dateien",
+      "resources": "Ressourcen",
       "empty": {
         "agents": "Dieses System enthält keinen Agenten.",
         "skills": "Dieses System verwendet keine Skill.",

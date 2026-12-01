@@ -1931,13 +1931,22 @@
       "notSaved": "설정이 저장되지 않았습니다.",
       "entryHintHelp": "시스템을 실행하는 사람이 시작 메시지를 쓰는 데 도움이 됩니다. Macro 고유 설정이며 내보내기에는 포함되지 않습니다."
     },
+    "resources": {
+      "add": "텍스트 리소스 추가…",
+      "added": "리소스가 추가되었습니다",
+      "empty": "이 시스템에 리소스가 없습니다.",
+      "emptyDraft": "왼쪽 시스템 메뉴에서 텍스트 파일을 추가하세요.",
+      "duplicate": "이름이 “{{details}}”인 리소스가 이미 있습니다.",
+      "textOnly": "“{{details}}”은(는) UTF-8 텍스트 파일이 아닙니다.",
+      "invalidName": "“{{details}}”은(는) 유효한 리소스 이름이 아닙니다."
+    },
     "views": {
       "label": "시스템 보기",
       "flow": "플로우",
       "agents": "에이전트",
       "skills": "스킬",
       "tools": "도구",
-      "files": "파일",
+      "resources": "리소스",
       "empty": {
         "agents": "이 시스템에는 에이전트가 없습니다.",
         "skills": "이 시스템은 스킬을 사용하지 않습니다.",

@@ -169,11 +169,12 @@ it("shows agent information and Operate visibility without editing controls", as
   expect(marked[0].textContent).toContain("implement");
 });
 
-it("opens files in a read-only dialog and keeps the flow mounted", async () => {
+it("keeps the flow mounted and excludes source files from the resources view", async () => {
   await mount();
   const canvas = panel().querySelector(".agsdl-canvas");
-  await openDetails("Files");
-  expect(dialog().querySelector("nav")?.textContent).toContain("agsdl.json");
+  await openDetails("Resources");
+  expect(dialog().textContent).toContain("No resources in this system.");
+  expect(dialog().textContent).not.toContain("agsdl.json");
   expect(dialog().querySelector("textarea")).toBeNull();
   expect(panel().querySelector(".agsdl-canvas")).toBe(canvas);
   await closeDetails();

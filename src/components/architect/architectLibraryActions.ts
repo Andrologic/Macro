@@ -5,6 +5,10 @@ import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { agsdlErrorText } from "../agsdl/errorText";
 import { notify } from "../ui/toastService";
 import { exportFileName } from "./ArchitectExportDialog";
+import { prepareSystemResources } from "../../services/agsdl/systemResources";
+import { AgsdlUserError } from "../../services/agsdl/userErrors";
+import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
+import { confirmedBlueprintDraft, useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 
 const t = () => i18n.getFixedT(null, "agsdl");
 
@@ -15,6 +19,24 @@ export async function chooseImport(directory: boolean, projectId: string): Promi
     filters: directory ? undefined : [{ name: "AgSDL", extensions: ["agsdl"] }],
   });
   if (path) useArchitectDialogStore.getState().open({ kind: "import", path, projectId });
+}
+
+/** A resource import is a single revision-checked save of new, non-executable files. */
+export async function importSystemResources(files: File[], target: { blueprintId: string; version: string }): Promise<void> {
+  const { blueprintId, version } = target;
+  const documentTarget = { blueprintId };
+  const store = useAgsdlStore.getState();
+  const session = store.sessions[agsdlSessionKey(documentTarget)];
+  const isCurrent = () => {
+    const draft = confirmedBlueprintDraft(useArchitectLibraryStore.getState());
+    return draft?.id === blueprintId && !draft.archived;
+  };
+  if (!isCurrent() || !session?.project || session.status !== "draft" || session.version !== version ||
+      session.saving || session.dirty || session.draftConflict)
+    throw new AgsdlUserError("agsdl.viewer.editConflict", "The draft changed before importing resources.");
+  const changes = await prepareSystemResources(files, session.project.saved.files);
+  await store.applyProjectBatch(documentTarget, changes, undefined, version, isCurrent, true);
+  notify.success(t()("agsdl.architect.resources.added"));
 }
 
 /** Save the original legacy blueprint draft or version exactly as it was stored. */

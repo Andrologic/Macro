@@ -10,7 +10,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { PanelHeaderIconButton } from "../ui/PanelHeaderIconButton";
 import { SidebarMenu, type SidebarMenuPosition } from "../ui/SidebarMenu";
 import { cn } from "../../utils/cn";
-import { ArchitectFilesInspector } from "./ArchitectFilesInspector";
+import { ArchitectResourcesInspector } from "./ArchitectResourcesInspector";
 import { ArchitectRecoveryCard } from "./ArchitectRecoveryCard";
 import { ArchitectViewer } from "./ArchitectViewer";
 import { LibraryReadFailure } from "./BlueprintVersionDialogs";
@@ -20,7 +20,7 @@ const detailViews = [
   { view: "agents", icon: "cpu" },
   { view: "skills", icon: "sparkles" },
   { view: "tools", icon: "tool" },
-  { view: "files", icon: "file-text" },
+  { view: "resources", icon: "file-text" },
   { view: "launch", icon: "settings" },
 ] as const satisfies readonly { view: ArchitectView; icon: IconName }[];
 
@@ -64,7 +64,7 @@ export function ArchitectBlueprintPanel() {
       <ArchitectViewer key={key} target={target} />
       {view !== "flow" && <Dialog title={t(`agsdl.architect.views.${view}`)} onClose={closeDetails} closeOnBackdropClick
         panelClassName={cn("flex max-h-[min(76vh,640px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl",
-          view === "files" ? "h-[min(76vh,640px)] w-[min(92vw,760px)]" : "w-[min(92vw,560px)]")}>
+          view === "resources" ? "h-[min(76vh,640px)] w-[min(92vw,760px)]" : "w-[min(92vw,560px)]")}>
         <header className="architect-panel-heading flex items-center justify-between gap-2 px-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <strong className="text-sm">{t(`agsdl.architect.views.${view}`)}</strong>
@@ -74,7 +74,7 @@ export function ArchitectBlueprintPanel() {
           </div>
           <PanelHeaderIconButton icon="x" label={t("agsdl.close")} onClick={closeDetails} />
         </header>
-        {view === "files" ? <ArchitectFilesInspector target={target} /> : <ArchitectViewer target={target} view={view} />}
+        {view === "resources" ? <ArchitectResourcesInspector target={target} /> : <ArchitectViewer target={target} view={view} />}
       </Dialog>}
     </>;
   }

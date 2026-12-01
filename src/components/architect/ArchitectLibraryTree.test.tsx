@@ -165,7 +165,7 @@ it("opens the same menu with a right click on a row, and has none for an archive
 it("filters by project and blueprint names, opens the matching projects and says when nothing matches", async () => {
   await mount();
   await click(nav().querySelector('button[aria-label="Search projects and systems…"]'));
-  const input = nav().querySelector("input")!;
+  const input = nav().querySelector('input[placeholder="Search projects and systems…"]')!;
   await fillField(input, "veille");
   expect(nav().querySelector('section[aria-label="Mes systèmes"]')).not.toBeNull();
   expect(nav().querySelector('section[aria-label="Essais"]')).toBeNull();
