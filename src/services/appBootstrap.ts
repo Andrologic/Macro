@@ -328,20 +328,21 @@ export const createAppBootstrapController = (
           if (!isActive()) { release(); return; }
           void scope.track((async () => {
             try {
+              const providerInit = initWithTracking('Provider Store', dependencies.initializeProviders, 'low');
+              const chatRestore = Promise.all([providerInit, highPriorityInit]).then(async () => {
+                if (!isActive()) return;
+                await initWithTracking(
+                  'Chat Context Restore',
+                  dependencies.restoreChatSelectionAfterProviderInit,
+                  'low',
+                  { warningOnly: true }
+                );
+              });
               await Promise.all([
                 initWithTracking('Tools Store', dependencies.initializeTools, 'low'),
                 initWithTracking('Skills Store', dependencies.initializeSkills, 'low'),
-                initWithTracking('Provider Store', dependencies.initializeProviders, 'low'),
+                chatRestore,
               ]);
-              if (!isActive()) return;
-              await highPriorityInit;
-              if (!isActive()) return;
-              await initWithTracking(
-                'Chat Context Restore',
-                dependencies.restoreChatSelectionAfterProviderInit,
-                'low',
-                { warningOnly: true }
-              );
               if (isActive()) {
                 updateSnapshotForRun(activeRunId, (current) => ({ ...current, low: true }));
               }
@@ -493,7 +494,8 @@ export const getAppBootstrapDependencies = (): AppBootstrapDependencies => ({
   resumeTasksAfterInitialize: useTaskStore.getState().resumeAfterInitialize,
   initializeTools: useToolsStore.getState().loadSettings,
   initializeSkills: useSkillsStore.getState().loadSettings,
-  initializeProviders: useProviderStore.getState().initialize,
+  initializeProviders: (context) =>
+    useProviderStore.getState().initialize(context, { selectDefault: false }),
   restoreChatSelectionAfterProviderInit:
     useChatStore.getState().reapplySelectionForCurrentContext,
   initializeShortcuts: useShortcutsStore.getState().initialize,

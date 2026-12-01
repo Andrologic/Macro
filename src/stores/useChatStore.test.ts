@@ -253,6 +253,7 @@ const appState = {
 };
 
 const providerState = {
+  initialProviderConfigStatus: 'ready' as 'pending' | 'ready' | 'error',
   providers: [{ id: 'provider-1', name: 'Test provider', status: 'online' as const }],
   providerConfigs: DEFAULT_PROVIDER_CONFIGS.map((provider) => ({ ...provider })),
   modelsByProvider: Object.fromEntries(
@@ -2931,6 +2932,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     toolsStoreState.lastError = null;
     toolsStoreState.loadSettings.mockClear();
 
+    providerState.initialProviderConfigStatus = 'ready';
     providerState.providerConfigs = DEFAULT_PROVIDER_CONFIGS.map((provider) => ({ ...provider }));
     providerState.providers = [{ id: 'provider-1', name: 'Test provider', status: 'online' }];
     providerState.modelsByProvider = Object.fromEntries(

@@ -2,6 +2,7 @@ import { confirmedBlueprintDraft, selectedBlueprintForConversation, useArchitect
 import { agsdlSessionKey, useAgsdlStore } from "./useAgsdlStore";
 import { architectLibrary } from "../services/ipc/architectLibrary";
 import { isAgsdlChatContextCurrent, resolveAgsdlSelectionPath } from "./agsdl/selectionRevision";
+import { MACRO_AI_DEFAULT_MODEL_ID, MACRO_AI_PROVIDER_ID } from "../config/macroAi";
 import { demoWorkflowJourney, isOperateWorkspace } from '../services/operateWorkspace';
 import {
   getConversationFallbackTitle,
@@ -2527,6 +2528,17 @@ export const useChatStore = create<ChatStore>((set, get) => {
     };
 
     try {
+      const { initialProviderConfigStatus, lastError: providerConfigError } = useProviderStore.getState();
+      if (initialProviderConfigStatus === "pending" || initialProviderConfigStatus === "error") {
+        // Bootstrap reapplies the active context after the first provider load.
+        // Keep the transcript visible and retain the saved selection meanwhile.
+        set({
+          restoreStatus: "ready",
+          lastError: initialProviderConfigStatus === "error" ? providerConfigError : null,
+        });
+        return false;
+      }
+
       const nextSelections = cloneAIContextSelections(aiSelections);
       let selectionsChanged = false;
       let appliedSelection: PersistedAISelection | null = null;
@@ -2628,13 +2640,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
           const providerConfigs = useProviderStore
             .getState()
-            .providerConfigs.filter((provider) => providerHasCredentials(provider))
-            .sort((left, right) => {
-              const leftExcluded = step.excludedProviderIds.includes(left.id);
-              const rightExcluded = step.excludedProviderIds.includes(right.id);
-              if (leftExcluded === rightExcluded) return 0;
-              return leftExcluded ? 1 : -1;
-            });
+            .providerConfigs.filter((provider) => providerHasCredentials(provider));
+          // Prefer the managed default only after trying the saved selections.
+          const fallbackPriority = (providerId: string) => {
+            if (step.excludedProviderIds.includes(providerId)) return 2;
+            return providerId === MACRO_AI_PROVIDER_ID ? 0 : 1;
+          };
+          providerConfigs.sort((left, right) => fallbackPriority(left.id) - fallbackPriority(right.id));
 
           for (const provider of providerConfigs) {
             if (!isCurrentRequest()) {
@@ -2646,7 +2658,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
               .commitRestoredSelection(
                 {
                   providerId: provider.id,
-                  modelId: null,
+                  modelId: provider.id === MACRO_AI_PROVIDER_ID ? MACRO_AI_DEFAULT_MODEL_ID : null,
                   reasoningEffort: null,
                 },
                 { isActive: isCurrentRequest, lifecycle },

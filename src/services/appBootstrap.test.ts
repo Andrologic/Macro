@@ -342,6 +342,33 @@ const bootstrapDependencies = (overrides: Partial<AppBootstrapDependencies> = {}
 });
 
 describe('appBootstrap ownership', () => {
+  it('restores the conversation model after providers load while tools are still loading', async () => {
+    const providers = deferred();
+    const tools = deferred();
+    const restoreChatSelectionAfterProviderInit = mock(async () => undefined);
+    const controller = createAppBootstrapController(() => bootstrapDependencies({
+      initializeProviders: () => providers.promise,
+      initializeTools: () => tools.promise,
+      restoreChatSelectionAfterProviderInit,
+    }));
+
+    const started = controller.ensureStarted();
+    try {
+      await tick();
+      expect(restoreChatSelectionAfterProviderInit).not.toHaveBeenCalled();
+
+      providers.resolve();
+      await tick();
+      expect(restoreChatSelectionAfterProviderInit).toHaveBeenCalledTimes(1);
+      expect(controller.getSnapshot().ready).toBe(false);
+    } finally {
+      providers.resolve();
+      tools.resolve();
+      await started;
+      await controller.stop();
+    }
+  });
+
   it('imports after database initialization and retries an unavailable source on restart', async () => {
     const events: string[] = [];
     let available = false;

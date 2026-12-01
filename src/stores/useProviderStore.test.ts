@@ -1419,7 +1419,7 @@ describe('useProviderStore secret resolution', () => {
     expect(providerStore.useProviderStore.getState().selectedModelId).toBeNull();
   });
 
-  it('selects the compatible Fast model by default when both managed models are available', async () => {
+  it.each([true, false])('selects the managed Fast model only when asked to select a default (%s)', async (selectDefault) => {
     listProviderConfigsMock.mockImplementationOnce(async () => [
       {
         id: 'macro-ai',
@@ -1460,10 +1460,11 @@ describe('useProviderStore secret resolution', () => {
     );
     const providerStore = await loadProviderStore();
 
-    await providerStore.useProviderStore.getState().initialize();
+    await providerStore.useProviderStore.getState().initialize(undefined, { selectDefault });
 
-    expect(providerStore.useProviderStore.getState().selectedProviderId).toBe('macro-ai');
-    expect(providerStore.useProviderStore.getState().selectedModelId).toBe('macro-ai');
+    expect(providerStore.useProviderStore.getState().initialProviderConfigStatus).toBe('ready');
+    expect(providerStore.useProviderStore.getState().selectedProviderId).toBe(selectDefault ? 'macro-ai' : null);
+    expect(providerStore.useProviderStore.getState().selectedModelId).toBe(selectDefault ? 'macro-ai' : null);
   });
 
   it('clears cached secret metadata when the key is removed', async () => {
