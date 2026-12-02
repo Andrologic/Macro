@@ -2240,15 +2240,35 @@ pub(crate) fn profile_recovery_reveal(
     .map_err(|error| error.to_string())
 }
 
-fn publish_status(dir: &Path, status: &BackupStatus) -> Result<()> {
+const FALLBACK_STATUS: &str = "status-fallback.json";
+
+fn status_path(dir: &Path) -> Result<PathBuf> {
+    let fallback = dir.join(FALLBACK_STATUS);
+    // Keep using the alternate slot once written so it cannot hide a newer result.
+    match fs::symlink_metadata(&fallback) {
+        Ok(_) => Ok(fallback),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(dir.join("status.json")),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn write_status(path: &Path, status: &BackupStatus) -> Result<()> {
     atomic(
-        &dir.join("status.json"),
+        path,
         &serde_json::to_vec(status).map_err(|error| error.to_string())?,
     )
 }
 
+fn publish_status(dir: &Path, status: &BackupStatus) -> Result<()> {
+    write_status(&status_path(dir)?, status)
+}
+
 fn finish_request_best_effort(dir: &Path, request: &Path, status: &BackupStatus) {
-    let published = match publish_status(dir, status) {
+    let result = publish_status(dir, status).or_else(|primary_error| {
+        let fallback = dir.join(FALLBACK_STATUS);
+        write_status(&fallback, status).map_err(|error| format!("{primary_error}; {error}"))
+    });
+    let published = match result {
         Ok(()) => true,
         Err(error) => {
             tracing::warn!(%error, "Could not publish profile backup status");
@@ -2548,40 +2568,71 @@ async fn schedule_backup(data: &Path, config: &Path, request: Request) -> Result
 #[tauri::command]
 pub fn local_backup_status(app: tauri::AppHandle) -> Result<BackupStatus> {
     let data = resolve_backup_root(&app.path().app_data_dir().map_err(|e| e.to_string())?)?;
-    let path = data.join("local-backup/status.json");
-    if !path.exists() {
-        return Ok(BackupStatus::default());
+    read_backup_status(&data)
+}
+
+fn read_backup_status(data: &Path) -> Result<BackupStatus> {
+    let path = status_path(&data.join("local-backup"))?;
+    safe_parent(&path, data)?;
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BackupStatus::default()),
+        Err(error) => Err(error.to_string()),
+        Ok(_) => read_bounded(&path)
+            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|error| error.to_string())),
     }
-    match safe_parent(&path, &data)
-        .and_then(|()| read_bounded(&path))
-        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|error| error.to_string()))
-    {
-        Ok(status) => Ok(status),
-        Err(error) => {
-            tracing::warn!(%error, "Could not read profile backup status");
-            Ok(BackupStatus::default())
-        }
-    }
+    .map_err(|error| format!("Could not read profile backup status: {error}"))
 }
 #[tauri::command]
 pub fn local_backup_acknowledge(app: tauri::AppHandle) -> Result<()> {
     let data = resolve_backup_root(&app.path().app_data_dir().map_err(|e| e.to_string())?)?;
-    let path = data.join("local-backup/status.json");
-    let dir = path.parent().ok_or("Missing backup directory")?;
+    let dir = data.join("local-backup");
     if !dir.exists() {
         return Ok(());
     }
-    let _backup_lock = backup_lock(dir)?;
-    let mut status = local_backup_status(app)?;
+    let _backup_lock = backup_lock(&dir)?;
+    let mut status = read_backup_status(&data)?;
     status.browser = None;
-    atomic(
-        &path,
-        &serde_json::to_vec(&status).map_err(|e| e.to_string())?,
-    )
+    publish_status(&dir, &status)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unreadable_status_blocks_startup_instead_of_reporting_no_restore() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("local-backup");
+        assert!(super::read_backup_status(root.path())
+            .unwrap()
+            .code
+            .is_none());
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("status.json"), b"{truncated").unwrap();
+        assert!(super::read_backup_status(root.path()).is_err());
+    }
+
+    #[test]
+    fn completed_request_reports_its_result_when_the_primary_status_cannot_be_replaced() {
+        use super::*;
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("local-backup");
+        fs::create_dir_all(dir.join("status.json")).unwrap();
+        let request = dir.join("request.json");
+        fs::write(&request, b"{}").unwrap();
+        let status = BackupStatus {
+            code: Some(BackupStatusCode::Exported),
+            ..BackupStatus::default()
+        };
+        finish_request_best_effort(&dir, &request, &status);
+        assert!(!request.exists());
+        assert_eq!(read_backup_status(root.path()).unwrap().code, status.code);
+        let next = BackupStatus {
+            code: Some(BackupStatusCode::Failed),
+            ..BackupStatus::default()
+        };
+        publish_status(&dir, &next).unwrap();
+        assert_eq!(read_backup_status(root.path()).unwrap().code, next.code);
+    }
+
     #[tokio::test]
     async fn exports_after_restarting_a_paused_030_run_and_rejects_changed_optional_ddl() {
         let (temp, data, config) = profile().await;
