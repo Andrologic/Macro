@@ -22,7 +22,8 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
   if (sourceOptions.signal?.aborted) abort();
   else sourceOptions.signal?.addEventListener('abort', abort, { once: true });
   const options = { ...sourceOptions, signal: controller.signal };
-  const { providerId, providerType, baseUrl, apiKey, modelId, reasoningEffort, reasoningTransportMode } = options;
+  const { providerId, providerType, apiKey, modelId, reasoningEffort, reasoningTransportMode } = options;
+  const baseUrl = options.baseUrl.replace(/\/+$/, '');
   const sessionId = getStreamSessionId(options.sessionId);
   const activeResources = resources ?? createActiveStreamResources(sessionId);
   if (!resources) activeResources.cancel = abort;

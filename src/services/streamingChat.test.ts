@@ -485,7 +485,7 @@ describe('streamingChat SSE stream handling', () => {
 
   it('skips non-object SSE data and accepts a null error field', async () => {
     const encoder = new TextEncoder();
-    const fetchMock = mock(async () => ({
+    const fetchMock = mock(async (_url: string) => ({
       ok: true,
       body: new ReadableStream({
         start(controller) {
@@ -507,7 +507,7 @@ describe('streamingChat SSE stream handling', () => {
     await streamChat({ providerAdmission: { kind: 'utility' },
       providerId: 'provider-1',
       providerType: 'openai',
-      baseUrl: 'https://provider.invalid',
+      baseUrl: 'https://provider.invalid/v1/',
       modelId: 'model',
       messages: [{ role: 'user', content: 'Hello.' }],
       enableWebSearch: false,
@@ -517,6 +517,7 @@ describe('streamingChat SSE stream handling', () => {
       onError,
     });
 
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://provider.invalid/v1/chat/completions');
     expect(onError).not.toHaveBeenCalled();
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ completionReason: 'completed' }),
