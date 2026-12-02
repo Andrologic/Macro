@@ -1672,7 +1672,7 @@ mod tests {
     #[tokio::test]
     async fn reports_immediate_exit_errors_and_returns_for_long_lived_launchers() {
         let run = |script| {
-            tokio::process::Command::new("sh")
+            crate::core::process::background_tokio_command("sh")
                 .args(["-c", script])
                 .spawn()
                 .unwrap()

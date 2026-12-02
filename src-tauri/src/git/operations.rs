@@ -6718,7 +6718,7 @@ mod read_reference_tests {
             .unwrap()
             .starts_with(&branch.to_string()));
 
-        let log = std::process::Command::new("git")
+        let log = crate::core::process::background_command("git")
             .current_dir(directory.path())
             .args(["log", "-z", WSL_COMMIT_FORMAT, "DETACHED"])
             .output()
