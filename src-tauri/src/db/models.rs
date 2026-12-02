@@ -169,6 +169,9 @@ pub struct PortableMessageOrigin {
 pub struct Message {
     #[serde(default)]
     pub portable_history: Option<PortableMessageOrigin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub has_restored_images: Option<bool>,
     pub id: String,
     pub conversation_id: String,
     pub turn_id: Option<String>,

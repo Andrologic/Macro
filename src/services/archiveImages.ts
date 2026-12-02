@@ -2,6 +2,7 @@ import type { MessageImageAttachment } from '../stores/chat/chatLocalSessionStat
 import type { ChatMessage } from '../types';
 import { ArchiveReaderSession, type ArchiveValue } from './conversationPortableArchive';
 import type { ArchiveBacking, ArchiveResource } from './ipc/connectArchive';
+import { chatAdmissionRestoredMessageImages } from './ipc/chatAdmission';
 import type { LifecycleContext } from './lifecycleScope';
 import type { ChatRequestResources } from './chatStreamContracts';
 
@@ -108,11 +109,17 @@ export async function prepareArchiveImages(values: Record<string, MessageImageAt
     const archived = new Set<string>();
     // Cache eviction/restart cannot omit historical images from preparation.
     // Read each native resource selection anew, with fresh admission.
-    for (const message of history) if (message.portable_history) {
-      const attachments = await loadArchiveMessageImages(message, lifecycle);
-      owned.push(...attachments);
-      prepared[message.id] = attachments;
-      archived.add(message.id);
+    for (const message of history) {
+      if (message.portable_history) {
+        const attachments = await loadArchiveMessageImages(message, lifecycle);
+        owned.push(...attachments);
+        prepared[message.id] = attachments;
+        archived.add(message.id);
+      } else if (message.has_restored_images && !values[message.id]?.length) {
+        prepared[message.id] = await chatAdmissionRestoredMessageImages(message.id);
+        lifecycle?.assertActive();
+        archived.add(message.id);
+      }
     }
     for (const [message, attachments] of Object.entries(values)) {
       if (archived.has(message)) continue;

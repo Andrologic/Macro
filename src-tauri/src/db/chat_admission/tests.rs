@@ -3348,14 +3348,18 @@ async fn restored_copy_is_a_new_open_chat_and_leaves_the_source_held() {
         .execute(&pool)
         .await
         .unwrap();
-    assert!(restored_copy::copy_restored(&pool, "source", "Copy")
-        .await
-        .is_err());
+    assert!(
+        restored_copy::copy_restored(&pool, "source", "Copy", Default::default())
+            .await
+            .is_err()
+    );
     hold_restored_profile(&pool).await.unwrap();
-    assert!(restored_copy::copy_restored(&pool, "source", "  ")
-        .await
-        .is_err());
-    let copy = restored_copy::copy_restored(&pool, "source", "Copy")
+    assert!(
+        restored_copy::copy_restored(&pool, "source", "  ", Default::default())
+            .await
+            .is_err()
+    );
+    let copy = restored_copy::copy_restored(&pool, "source", "Copy", Default::default())
         .await
         .unwrap();
     let id = &copy.conversation.id;
@@ -3417,4 +3421,60 @@ async fn restored_copy_is_a_new_open_chat_and_leaves_the_source_held() {
         .execute(&pool)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn restored_copy_publishes_all_images_and_rolls_back_after_an_image_write_failure() {
+    let (_dir, pool) = fixture().await;
+    hold_restored_profile(&pool).await.unwrap();
+    let image = restored_copy::RestoredCopyImage {
+        id: "source-image".into(),
+        mime_type: "image/png".into(),
+        data_url: "data:image/png;base64,AAAA".into(),
+        width: Some(1),
+        height: Some(1),
+        created_at: "t".into(),
+    };
+    let images = std::collections::HashMap::from([("message".into(), vec![image.clone()])]);
+    sqlx::raw_sql("CREATE TRIGGER fail_copy_image BEFORE INSERT ON restored_copy_images BEGIN SELECT RAISE(ABORT,'synthetic image write failure'); END;")
+        .execute(&pool).await.unwrap();
+    assert!(
+        restored_copy::copy_restored(&pool, "source", "Interrupted copy", images.clone())
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("synthetic image write failure")
+    );
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM conversations WHERE id<>'source'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    sqlx::query("DROP TRIGGER fail_copy_image")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let copy = restored_copy::copy_restored(&pool, "source", "Complete copy", images)
+        .await
+        .unwrap();
+    let messages = repository::list_messages(&pool, &copy.conversation.id)
+        .await
+        .unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].has_restored_images, Some(true));
+    let message_id = &messages[0].id;
+    let saved = restored_copy::message_images(&pool, message_id)
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_ne!(saved[0].id, image.id);
+    assert_eq!(saved[0].data_url, image.data_url);
+    assert_eq!(saved[0].width, image.width);
+    repository::delete_conversation(&pool, &copy.conversation.id)
+        .await
+        .unwrap();
+    assert!(restored_copy::message_images(&pool, message_id)
+        .await
+        .is_err());
 }

@@ -1019,7 +1019,8 @@ async fn list_messages_with_connection(
 ) -> DbResult<Vec<Message>> {
     let rows = sqlx::query(
         r#"
-        SELECT id, conversation_id, turn_id, role, content, created_at, token_count, tool_traces_json, hidden_context, provider_input_items_json, provider_turn_state_json, context_refs_json, completion_reason, generation_attempts_json, o.*
+        SELECT id, conversation_id, turn_id, role, content, created_at, token_count, tool_traces_json, hidden_context, provider_input_items_json, provider_turn_state_json, context_refs_json, completion_reason, generation_attempts_json, o.*,
+            EXISTS(SELECT 1 FROM restored_copy_images images WHERE images.message_id=messages.id) AS has_restored_images
         FROM messages LEFT JOIN connect_message_origins o ON o.message_id=messages.id
         WHERE conversation_id = ?
         ORDER BY created_at ASC, id ASC
@@ -1042,6 +1043,10 @@ async fn list_messages_with_connection(
 pub(crate) fn map_list_message_row(row: &sqlx::sqlite::SqliteRow) -> Message {
     Message {
         portable_history: portable_origin(row),
+        has_restored_images: row
+            .try_get::<bool, _>("has_restored_images")
+            .ok()
+            .filter(|value| *value),
         id: row.get(0),
         conversation_id: row.get(1),
         turn_id: row.get(2),
@@ -1072,7 +1077,7 @@ pub async fn list_messages_bounded(
         return Err(DbError::Validation("resource_limit".into()));
     }
     let rows = sqlx::query(
-        "SELECT messages.*, o.* FROM messages LEFT JOIN connect_message_origins o ON o.message_id=messages.id WHERE conversation_id = ? ORDER BY created_at ASC, id ASC",
+        "SELECT messages.*, o.*, EXISTS(SELECT 1 FROM restored_copy_images images WHERE images.message_id=messages.id) AS has_restored_images FROM messages LEFT JOIN connect_message_origins o ON o.message_id=messages.id WHERE conversation_id = ? ORDER BY created_at ASC, id ASC",
     )
     .bind(conversation_id)
     .fetch_all(&mut *tx)
@@ -1122,6 +1127,7 @@ pub async fn list_all_messages(pool: &SqlitePool) -> DbResult<Vec<Message>> {
         .into_iter()
         .map(|row| Message {
             portable_history: portable_origin(&row),
+            has_restored_images: None,
             id: row.get("id"),
             conversation_id: row.get("conversation_id"),
             turn_id: row.get("turn_id"),
@@ -1225,6 +1231,7 @@ pub async fn get_chat_bootstrap_snapshot(
         for row in rows {
             let message = Message {
                 portable_history: portable_origin(&row),
+                has_restored_images: None,
                 id: row.get("id"),
                 conversation_id: row.get("conversation_id"),
                 turn_id: row.get("turn_id"),
@@ -1313,6 +1320,7 @@ pub async fn create_message(pool: &SqlitePool, input: CreateMessageInput) -> DbR
 
     Ok(Message {
         portable_history: None,
+        has_restored_images: None,
         id,
         conversation_id: input.conversation_id,
         turn_id: input.turn_id,
@@ -1378,6 +1386,7 @@ pub async fn import_messages(
         last_created_at = Some(message.created_at.clone());
         inserted.push(Message {
             portable_history: None,
+            has_restored_images: None,
             id: message.id,
             conversation_id: conversation_id.to_string(),
             turn_id: message.turn_id,
@@ -1697,6 +1706,10 @@ pub async fn trim_conversation_replay(
 fn map_message_row(row: &sqlx::sqlite::SqliteRow) -> Message {
     Message {
         portable_history: portable_origin(row),
+        has_restored_images: row
+            .try_get::<bool, _>("has_restored_images")
+            .ok()
+            .filter(|value| *value),
         id: row.get("id"),
         conversation_id: row.get("conversation_id"),
         turn_id: row.get("turn_id"),

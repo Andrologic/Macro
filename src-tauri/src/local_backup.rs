@@ -898,6 +898,7 @@ async fn check_database(path: &Path) -> Result<()> {
             || table == "migration_identity_history"
             || table.starts_with("connect_")
             || table.starts_with("chat_admission_")
+            || table == "restored_copy_images"
             || table.starts_with("e_inactive_")
             || table.starts_with("e_source_")
             || table == "conversation_catalog_version"
@@ -3065,7 +3066,7 @@ mod tests {
                 .fetch_one(&mut restored)
                 .await
                 .unwrap(),
-            crate::db::operate_inbox::DELETE_SCHEMA_VERSION
+            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
         );
         restored.close().await.unwrap();
 
@@ -3076,7 +3077,7 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
-            crate::db::operate_inbox::DELETE_SCHEMA_VERSION
+            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
         );
         assert_eq!(
             sqlx::query_scalar::<_, String>(
@@ -3175,7 +3176,10 @@ mod tests {
             .fetch_one(&mut db)
             .await
             .unwrap();
-        assert_eq!(version, crate::db::operate_inbox::DELETE_SCHEMA_VERSION);
+        assert_eq!(
+            version,
+            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+        );
         sqlx::query("INSERT INTO schema_migrations VALUES (99, 'future', 'synthetic')")
             .execute(&mut db)
             .await
@@ -4711,7 +4715,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::raw_sql(
-            "DROP TABLE architect_legacy_import; DELETE FROM schema_migrations WHERE version>45;
+            "DROP TABLE architect_legacy_import; DROP TABLE restored_copy_images; DELETE FROM schema_migrations WHERE version>45;
              INSERT INTO conversations(id,title,scope_mode,created_at,updated_at) VALUES('old-chat','Design','Architect','now','now');
              INSERT INTO architect_plan_conversation_sync(conversation_id,plan_id,target_branch,updated_at)
              VALUES('old-chat','legacy','main','now');",
@@ -5439,7 +5443,7 @@ mod content_backup_tests {
                 .fetch_one(&mut db)
                 .await
                 .unwrap(),
-            crate::db::operate_inbox::DELETE_SCHEMA_VERSION
+            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
         );
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM conversation_content_versions")
@@ -5634,7 +5638,7 @@ mod content_legacy_backup_tests {
                     .fetch_one(&pool)
                     .await
                     .unwrap(),
-                crate::db::operate_inbox::DELETE_SCHEMA_VERSION
+                crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
             );
             assert_eq!(
                 sqlx::query_scalar::<_, String>(
@@ -5819,7 +5823,7 @@ mod catalog_backup_tests {
                 .fetch_one(&mut connection(&copy).await.unwrap())
                 .await
                 .unwrap(),
-            crate::db::operate_inbox::DELETE_SCHEMA_VERSION
+            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
         );
         assert_eq!(fs::read(&original).unwrap(), before);
     }
@@ -5946,7 +5950,7 @@ mod catalog_backup_tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
-            crate::db::operate_inbox::DELETE_SCHEMA_VERSION
+            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
         );
         sqlx::query("DROP TRIGGER connect_preparation_metadata")
             .execute(&pool)

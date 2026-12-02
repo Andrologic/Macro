@@ -1128,6 +1128,7 @@ pub fn run() {
             commands::chat_admission::chat_admission_open_browser,
             commands::chat_admission::chat_admission_mode,
             commands::chat_admission::chat_admission_copy_restored,
+            commands::chat_admission::chat_admission_restored_message_images,
             commands::chat_admission::chat_admission_begin_reconciliation,
             commands::chat_admission::chat_admission_complete_reconciliation,
             commands::chat_admission::chat_admission_begin_intent,

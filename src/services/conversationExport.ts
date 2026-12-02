@@ -3,6 +3,7 @@ import type { MessageImageAttachment } from '../stores/useChatStore';
 import type { ChatMessage, Conversation, PersistedContextReference, ToolTrace } from '../types';
 import { loadArchiveMessageImages, releaseArchiveImages } from './archiveImages';
 import { messageDisplayDate } from './chatHistoryDisplay';
+import { chatAdmissionRestoredMessageImages } from './ipc/chatAdmission';
 import { dbPilotMessageImages } from './ipc/pilotFiles';
 import { isTauriAvailable } from './ipc/runtime';
 import { isBrowserRuntimeBridgeEnabled } from './tauriRuntimeBridge';
@@ -30,8 +31,10 @@ getCachedImages: (id: string) => MessageImageAttachment[],
   for (const [index, message] of messages.entries()) {
     const archived = message.portable_history ? await loadArchiveMessageImages(message) : undefined;
     try {
-      let images = archived ?? getCachedImages(message.id);
-      if (!archived && message.role === 'user' && !message.persistence_state &&
+      let images = archived ?? (message.has_restored_images
+        ? await chatAdmissionRestoredMessageImages(message.id)
+        : getCachedImages(message.id));
+      if (!archived && !message.has_restored_images && message.role === 'user' && !message.persistence_state &&
           isTauriAvailable() && !isBrowserRuntimeBridgeEnabled()) {
         const native = await dbPilotMessageImages(message.id);
         if (native.length) {

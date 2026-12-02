@@ -17,21 +17,23 @@ it('copies each source image from its own path into plain images of the copy', a
   const ports: RestoredCopyImagePorts = {
     cached: id => (id === 'browser' ? [cached] : undefined),
     pilot: async id => (id === 'sent' ? [image('pilot')] : []),
+    restored: async () => [image('already-copied')],
     archive: async () => [archived],
     release,
   };
   const copied = await copyRestoredImages(
     [message('browser', 'user'), message('sent', 'user'), message('imported', 'user', true),
-      message('answer', 'assistant'), message('plain', 'user')],
-    [['browser', 'b'], ['sent', 's'], ['imported', 'i'], ['answer', 'a'], ['plain', 'p']],
+      message('answer', 'assistant'), message('plain', 'user'),
+      { ...message('restored', 'assistant'), has_restored_images: true }],
     ports,
   );
-  expect(Object.keys(copied).sort()).toEqual(['b', 'i', 's']);
-  expect(copied.b).toEqual([cached]);
-  expect(copied.s.map(item => item.id)).toEqual(['pilot']);
+  expect(Object.keys(copied).sort()).toEqual(['browser', 'imported', 'restored', 'sent']);
+  expect(copied.browser).toEqual([cached]);
+  expect(copied.sent.map(item => item.id)).toEqual(['pilot']);
+  expect(copied.restored).toEqual([image('already-copied')]);
   // The copy never shares the archive owner of its source.
-  expect(copied.i).toEqual([archived]);
-  expect(copied.i[0]).not.toBe(archived);
+  expect(copied.imported).toEqual([archived]);
+  expect(copied.imported[0]).not.toBe(archived);
   expect(release).toHaveBeenCalledWith([archived]);
 });
 
@@ -39,11 +41,10 @@ it('fails the copy rather than lose an image', async () => {
   const ports: RestoredCopyImagePorts = {
     cached: () => [image('remote', 'blob:native')],
     pilot: async () => [],
+    restored: async () => [],
     archive: async () => [],
     release: () => undefined,
   };
-  await expect(copyRestoredImages([message('m', 'user')], [['m', 'c']], ports))
+  await expect(copyRestoredImages([message('m', 'user')], ports))
     .rejects.toThrow('restored_copy_image_unavailable');
-  await expect(copyRestoredImages([], [['m', 'c']], ports))
-    .rejects.toThrow('restored_copy_message_missing');
 });
