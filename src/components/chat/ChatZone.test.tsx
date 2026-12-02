@@ -1756,6 +1756,20 @@ describe('ChatZone', () => {
     }
   });
 
+  it('persists a global draft when no conversation or context is selected', async () => {
+    chatState = { ...chatState, selectedConversationId: null, activeContextKey: null, conversations: [] };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    await setComposerText('Mon premier brouillon.');
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+
+    const key = 'context:mode:Chat';
+    const draft = composerDraftsByContextKey[key];
+    expect(draft?.text).toBe('Mon premier brouillon.');
+    expect(await saveComposerDraftsToStorage({ [key]: { text: draft.text, images: [], contextRefs: [] } })).toBe(true);
+    expect(loadComposerDraftsFromStorage()[key]?.text).toBe('Mon premier brouillon.');
+    window.localStorage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY);
+  });
+
   it('clears the composer as soon as an accepted send starts preparing', async () => {
     const sendDeferred = createDeferred<{ status: 'sent' }>();
     chatState = {

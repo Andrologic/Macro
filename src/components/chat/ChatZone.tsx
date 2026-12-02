@@ -1461,7 +1461,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     ? `conversation:${draftConversationId}`
     : activeContextKey
       ? `context:${activeContextKey}`
-      : `mode:${mode}`;
+      : `context:mode:${mode}`;
   useEffect(() => {
     pendingSpeechInsertionRef.current = null;
   }, [composerDraftContextKey]);
