@@ -88,7 +88,8 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
   const mcp = useMemo(() => actionJson === null ? null : nativeMcpSummary030(actionJson), [actionJson]);
   const command = useMemo(() => actionJson === null || mcp ? null : nativeCommandSummary030(actionJson), [actionJson, mcp]);
   const qualified = content.kind !== 'unclassified' && (content.kind !== 'question' || content.answerContract.kind === 'available');
-  const open = request.state.kind === 'open' && fresh && !readFailed && !revisionStale && !blocked && !storageFailed && !storageUnavailable && qualified && !busy;
+  const editable = request.state.kind === 'open' && fresh && !readFailed && !revisionStale && !blocked && !storageUnavailable && qualified && !busy;
+  const open = editable && !storageFailed;
   const view = mcp && content.kind === 'actionApproval'
     ? { kind: 'actionApproval' as const, title: mcpApprovalLabel030(content.title), message: '' }
     : runHumanView030(request, { plan: t('agsdl.human030.plan'), question: t('agsdl.human030.question'), unknown: t('agsdl.human030.unknown') });
@@ -169,7 +170,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
       messageDetails: content.kind === 'flowChoice' ? t('agsdl.human030.messageDetails') : content.kind === 'actionApproval' && !mcp ? t('agsdl.human030.actionDetails')
         : view.kind === 'plan' && view.message.length > 480 ? t('agsdl.human030.planDetails')
         : view.kind === 'question' ? t('agsdl.human030.questionDetails') : undefined }}
-      open={open} onAnswer={send} draft={draft} onDraftChange={saveDraft} titleInHeader />}
+      open={open} editable={editable} onAnswer={send} draft={draft} onDraftChange={saveDraft} titleInHeader />}
     {state.kind !== 'open' && (draft.choice !== null || draft.text !== '') && <p className="text-muted-foreground">{t('agsdl.human030.draftHint')}</p>}
     {resolution && <p data-human-reason>{t(`agsdl.human030.reason.${resolution.reason}`)}</p>}
     {answer && <AttestedAnswer answer={answer} />}
