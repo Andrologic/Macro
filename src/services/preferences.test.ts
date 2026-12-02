@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../test-utils/tauriRuntime';
 import { useConfigStore } from '../stores/useConfigStore';
+import { useSpeechToTextStore } from '../stores/useSpeechToTextStore';
+import { MACRO_AI_SPEECH_PROVIDER_ID } from '../config/macroAi';
 
 let isolatedImportCounter = 0;
 
@@ -324,6 +326,56 @@ describe('preferences JSON configuration adapter', () => {
         maxDurationSeconds: 240,
       },
     });
+  });
+
+  it('keeps speech opt-out across reload and clamps the recording limit after provider fallback', async () => {
+    const initial = useSpeechToTextStore.getState();
+    const builtin = { id: MACRO_AI_SPEECH_PROVIDER_ID, isEnabled: true };
+    const custom = { id: 'speech-custom', isEnabled: true };
+    let catalogue = [builtin, custom];
+    let speech: Record<string, unknown> = { providerId: '', maxDurationSeconds: 600 };
+    let revision = 0;
+    const document = () => ({ ...baseDocuments.settings, kind: 'providers', value: { schemaVersion: 1, speech }, etag: String(revision) });
+    installTauriRuntimeMock(mock(async (command, payload) => {
+      if (command === 'speech_list_provider_configs') return catalogue;
+      if (command === 'config_get_document') return document();
+      if (command === 'config_apply_patch') {
+        const request = payload?.request as { expectedEtag: string; patch: Array<{ op: string; path: string; value: unknown }> };
+        expect(request.expectedEtag).toBe(String(revision));
+        for (const { op, path, value } of request.patch) {
+          if (path === '/speech') speech = op === 'remove' ? {} : value as Record<string, unknown>;
+          else if (op === 'remove') delete speech[path.slice('/speech/'.length)];
+          else speech = { ...speech, [path.slice('/speech/'.length)]: value };
+        }
+        revision += 1;
+        return { status: 'applied', document: document(), pendingChange: null, restartRequired: false };
+      }
+      if (command === 'config_get_snapshot') {
+        return { schemaVersion: 1, effective: { providers: document().value }, documents: [document()], pendingRestartPaths: [] };
+      }
+      if (command === 'config_list_pending_changes') return [];
+      return undefined;
+    }));
+    try {
+      await initial.initialize();
+      expect(useSpeechToTextStore.getState()).toMatchObject({ isInitialized: true, selectedProviderId: null });
+      await initial.reloadProviders();
+      expect(useSpeechToTextStore.getState().selectedProviderId).toBeNull();
+      expect(speech.providerId).toBe('');
+
+      await initial.selectProvider(custom.id);
+      expect(useSpeechToTextStore.getState().maxDurationSeconds).toBe(600);
+      expect(speech).toMatchObject({ providerId: custom.id, maxDurationSeconds: 600 });
+      catalogue = [builtin];
+      await initial.reloadProviders();
+      expect(useSpeechToTextStore.getState()).toMatchObject({ selectedProviderId: builtin.id, maxDurationSeconds: 120 });
+      expect(speech).toEqual({});
+      useSpeechToTextStore.setState(initial, true);
+      await initial.initialize();
+      expect(useSpeechToTextStore.getState()).toMatchObject({ selectedProviderId: builtin.id, maxDurationSeconds: 120 });
+    } finally {
+      useSpeechToTextStore.setState(initial, true);
+    }
   });
 
   it('stores the dedicated metadata model in the agents model-selection format', async () => {
