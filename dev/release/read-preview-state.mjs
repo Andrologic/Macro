@@ -22,7 +22,20 @@ export function isMissingPreviewReleaseError(stderr) {
   return /HTTP 404\b/i.test(String(stderr ?? ''));
 }
 
-export function readPreviewState({ repository, allowMissing = false, executeGh = runGh }) {
+export function checkStablePrerequisite({ repository, executeGh = runGh }) {
+  const result = executeGh(['api', `repos/${repository}/releases/tags/v0.1.1`]);
+  if (result.status !== 0) {
+    if (isMissingPreviewReleaseError(result.stderr)) return false;
+    throw new Error(`Unable to read stable v0.1.1: ${result.stderr.trim()}`);
+  }
+  const release = JSON.parse(result.stdout.toString('utf8'));
+  if (release?.draft !== false || release.prerelease !== false) {
+    throw new Error('v0.1.1 must be a published stable release before previews can start.');
+  }
+  return true;
+}
+
+export function readPreviewState({ repository, allowMissing = false, allowIncomplete = false, executeGh = runGh }) {
   const endpoint = `repos/${repository}/releases/tags/preview`;
   const releaseResult = executeGh(['api', endpoint]);
   if (releaseResult.status !== 0) {
@@ -36,8 +49,9 @@ export function readPreviewState({ repository, allowMissing = false, executeGh =
   } catch (error) {
     throw new Error(`Remote Preview release metadata is invalid: ${error instanceof Error ? error.message : error}`);
   }
-  const latestAsset = release.assets?.find((asset) => asset?.name === 'latest.json');
+  const latestAsset = release.assets?.find((asset) => asset?.name === 'latest.json' && asset.state !== 'starter');
   if (!latestAsset?.id) {
+    if (allowIncomplete && !latestAsset) return { release, manifest: null };
     throw new Error('Remote Preview release exists but latest.json is missing.');
   }
   const manifestResult = executeGh([
@@ -63,9 +77,11 @@ function main() {
   const repository = argumentValue(args, '--repository');
   const output = argumentValue(args, '--output');
   if (!repository || !output) {
-    throw new Error('Usage: read-preview-state.mjs --repository <owner/name> --output <path> [--allow-missing]');
+    throw new Error('Usage: read-preview-state.mjs --repository <owner/name> --output <path> [--allow-missing] [--allow-incomplete] [--stable-prerequisite]');
   }
-  const state = readPreviewState({ repository, allowMissing: args.includes('--allow-missing') });
+  const state = args.includes('--stable-prerequisite')
+    ? checkStablePrerequisite({ repository })
+    : readPreviewState({ repository, allowMissing: args.includes('--allow-missing'), allowIncomplete: args.includes('--allow-incomplete') });
   writeFileSync(output, `${JSON.stringify(state)}\n`);
 }
 
