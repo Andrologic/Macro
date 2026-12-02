@@ -41,6 +41,9 @@ export interface WorkflowRunAccess030 {
 export interface WorkflowRunRegistration030 extends WorkflowRunAccess030 { scope: WorkflowRunScope030 }
 let runFactory030: ((scope: WorkflowRunScope030) => WorkflowRunAccess030) | undefined;
 let runAccesses030: readonly WorkflowRunRegistration030[] = [];
+let registryGeneration = 0;
+let archiveRefreshInFlight: Promise<void> | undefined;
+let archiveRefreshFollowup: Promise<void> | undefined;
 const runAccessListeners030 = new Set<() => void>();
 export const subscribeWorkflowRunAccess030 = (listener: () => void) => {
   runAccessListeners030.add(listener);
@@ -49,6 +52,7 @@ export const subscribeWorkflowRunAccess030 = (listener: () => void) => {
 export const workflowRunAccessSnapshot030 = () => runAccesses030;
 export function configureWorkflowRunAccess030(factory: typeof runFactory030): void {
   if (runFactory030 === factory) return;
+  registryGeneration += 1;
   runFactory030 = factory;
   if (!factory) runAccesses030 = [];
   runAccessListeners030.forEach(listener => listener());
@@ -80,9 +84,25 @@ export function getWorkflowRunAccess030(scope: WorkflowRunScope030): WorkflowRun
   runAccessListeners030.forEach(listener => listener());
   return bundle;
 }
-export async function refreshArchiveRunAccess(): Promise<void> {
+export function refreshArchiveRunAccess(options?: { poll?: boolean }): Promise<void> {
+  const pending = archiveRefreshInFlight;
+  if (!pending) {
+    archiveRefreshInFlight = readArchiveRunAccess(registryGeneration).finally(() => { archiveRefreshInFlight = undefined; });
+    return archiveRefreshInFlight;
+  }
+  if (options?.poll) return pending;
+  archiveRefreshFollowup ??= pending.catch(() => undefined).then(() => {
+    archiveRefreshFollowup = undefined;
+    return refreshArchiveRunAccess();
+  });
+  return archiveRefreshFollowup;
+}
+
+async function readArchiveRunAccess(generation: number): Promise<void> {
+  const records = await architectLaunch.runRecords();
+  if (generation !== registryGeneration) return;
   const groups = new Map<string, ArchiveRunRecord[]>();
-  for (const run of await architectLaunch.runRecords()) {
+  for (const run of records) {
     const runs = groups.get(run.owner.planId);
     if (runs) runs.push(run);
     else groups.set(run.owner.planId, [run]);

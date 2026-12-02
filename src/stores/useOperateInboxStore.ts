@@ -157,7 +157,7 @@ export function subscribeOperateInbox(): () => void {
     if (next.standaloneProjects !== previous.standaloneProjects || next.projectGroups !== previous.projectGroups) publish();
   });
   follow();
-  const refreshArchives = () => { void refreshArchiveRunAccess().catch(() => {}); };
+  const refreshArchives = () => { void refreshArchiveRunAccess({ poll: true }).catch(() => {}); };
   refreshArchives();
   const archivePoll = setInterval(refreshArchives, 5_000);
   return () => {
