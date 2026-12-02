@@ -2682,16 +2682,36 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     });
   }, [transcriptItems.length, scrollContainerRef, scrollToMessageIndex, selectedConversationId]);
 
-  const ensureConversation = useCallback(async (): Promise<string | null> => {
+  const attachmentContextChanged = useCallback(() => new Error(t(
+    'chat.contextToolbox.importContextChanged', 'Conversation changed. No files were added; select them again.',
+  )), [t]);
+
+  const ensureConversation = useCallback(async (requireCurrentSelection = false): Promise<string | null> => {
     if (mode === 'Architect' && isWorkspaceMissing) return null;
     if (isArchitectPlanSelectionMissing) return null;
     if (selectedConversationId) return selectedConversationId;
-    const ensured = await ensureConversationForCurrentMode();
+    let superseded = false;
+    const ensured = await ensureConversationForCurrentMode(undefined, undefined,
+      requireCurrentSelection ? () => { superseded = true; } : undefined);
+    if (superseded) throw attachmentContextChanged();
     if (ensured) return ensured;
     if (mode === 'Architect' || mode === 'Implement') return null;
+    if (requireCurrentSelection) {
+      const before = useChatStore.getState();
+      if (before.selectedConversationId || useAppStore.getState().mode !== mode) throw attachmentContextChanged();
+      const conversation = await createConversation(t('chat.newConversation', 'New Conversation'), null, null,
+        undefined, { selectConversation: false });
+      const current = useChatStore.getState();
+      if (current.selectionRequestId !== before.selectionRequestId || current.selectedConversationId ||
+          useAppStore.getState().mode !== mode || !await current.selectConversation(conversation.id)) {
+        throw attachmentContextChanged();
+      }
+      return conversation.id;
+    }
     const conversation = await createConversation(t('chat.newConversation', 'New Conversation'), null, null);
     return conversation.id;
   }, [
+    attachmentContextChanged,
     createConversation,
     ensureConversationForCurrentMode,
     mode,
@@ -2953,17 +2973,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         existingCount: composerFileCitations.length,
       });
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current) {
-        throw new Error(t('chat.contextToolbox.importContextChanged', 'Conversation changed. No files were added; select them again.'));
+        throw attachmentContextChanged();
       }
       const draftBeforeCreation = latestComposerDraftRef.current;
       if (!selectedConversationId) {
         saveComposerDraftForContext(originalContextKey, draftBeforeCreation);
       }
-      const conversationId = await ensureConversation();
+      const conversationId = await ensureConversation(true);
       if (!conversationId) {
         throw new Error(t('chat.contextToolbox.conversationRequired', 'Select a task or plan before attaching files.'));
       }
       const targetContextKey = `conversation:${conversationId}`;
+      if (useAppStore.getState().mode !== mode || useChatStore.getState().selectedConversationId !== conversationId) {
+        throw attachmentContextChanged();
+      }
       if (!selectedConversationId) {
         migrateComposerDraftContext(originalContextKey, targetContextKey);
         // Selection can render before ensureConversation resolves. Restore the
@@ -3030,8 +3053,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   }, [
     addCitationAndPersist,
+    attachmentContextChanged,
     composerFileCitations,
     ensureConversation,
+    mode,
     selectedConversationId,
     saveComposerDraftForContext,
     migrateComposerDraftContext,

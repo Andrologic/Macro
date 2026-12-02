@@ -852,7 +852,11 @@ interface ChatStore {
   resolveComposerDraftConversationId: (conversationId: string) => string;
   /** An archived or deleted plan no longer offers the draft written before its first conversation. */
   discardArchitectPlanPendingDraft: (params: { targetBranch: string; planId: string }) => void;
-  ensureConversationForCurrentMode: (lifecycle?: LifecycleContext, isOwnerCurrent?: () => boolean) => Promise<string | null>;
+  ensureConversationForCurrentMode: (
+    lifecycle?: LifecycleContext,
+    isOwnerCurrent?: () => boolean,
+    onSuperseded?: () => void,
+  ) => Promise<string | null>;
   reapplySelectionForCurrentContext: (lifecycle?: LifecycleContext) => Promise<void>;
   renameConversation: (conversationId: string, title: string) => Promise<void>;
   togglePinConversation: (conversationId: string) => Promise<boolean>;
@@ -12571,15 +12575,19 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return ensuredConversation;
     },
 
-    ensureConversationForCurrentMode: async (lifecycle, isOwnerCurrent = () => true) => {
+    ensureConversationForCurrentMode: async (lifecycle, isOwnerCurrent = () => true, onSuperseded) => {
       lifecycle?.assertActive();
+      const currentSelectionInstead = () => {
+        onSuperseded?.();
+        return get().selectedConversationId;
+      };
       const resolutionGeneration = conversationResolutionGeneration;
       const selectionRequestAtStart = get().selectionRequestId;
       await waitForHydration();
       lifecycle?.assertActive();
       if (!isOwnerCurrent() || resolutionGeneration !== conversationResolutionGeneration ||
           selectionRequestAtStart !== get().selectionRequestId) {
-        return get().selectedConversationId;
+        return currentSelectionInstead();
       }
 
       const appState = useAppStore.getState();
@@ -12629,12 +12637,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
         );
         lifecycle?.assertActive();
         if (!isCurrentRequest()) {
-          return get().selectedConversationId;
+          return currentSelectionInstead();
         }
         const conversationId = resolution.conversationId;
         if (resolution.deferredUntilTurnCompletion) {
           set({ restoreStatus: "ready", lastError: null });
-          return get().selectedConversationId;
+          return currentSelectionInstead();
         }
 
         const latestState = get();
@@ -12664,7 +12672,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
               });
             lifecycle?.assertActive();
             if (!isCurrentRequest()) {
-              return get().selectedConversationId;
+              return currentSelectionInstead();
             }
             const latestAppState = useAppStore.getState();
             if (
@@ -12688,7 +12696,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 lastError: "Failed to select the resolved conversation.",
               });
             }
-            return get().selectedConversationId;
+            return currentSelectionInstead();
           }
 
           set({ selectedConversationContextKey: contextKey });
@@ -12703,12 +12711,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
           await hydrateConversationCitationsIfAvailable(conversationId);
           lifecycle?.assertActive();
           if (!isCurrentRequest()) {
-            return get().selectedConversationId;
+            return currentSelectionInstead();
           }
           await hydrateConversationToolboxStateIfAvailable(conversationId, lifecycle);
           lifecycle?.assertActive();
           if (!isCurrentRequest()) {
-            return get().selectedConversationId;
+            return currentSelectionInstead();
           }
           await getConversationCompactionState(conversationId, lifecycle);
           lifecycle?.assertActive();
@@ -12723,6 +12731,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             isOwnerCurrent,
           });
           lifecycle?.assertActive();
+          if (!isCurrentRequest()) onSuperseded?.();
           return conversationId;
         }
 
@@ -12745,6 +12754,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           isOwnerCurrent,
         });
         lifecycle?.assertActive();
+        if (!isCurrentRequest()) onSuperseded?.();
         return null;
       } catch (error) {
         lifecycle?.assertActive();
@@ -12758,7 +12768,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             pendingArchitectPlanSwitchRequestId: null,
             lastError: normalized.message,
           });
-        }
+        } else onSuperseded?.();
         return null;
       }
     },

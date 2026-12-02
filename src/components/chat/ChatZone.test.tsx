@@ -1756,6 +1756,43 @@ describe('ChatZone', () => {
     }
   });
 
+  it('keeps an attachment and its draft out of a conversation selected while resolving the import', async () => {
+    const originalPersist = useCitationsStore.getState().addCitationAndPersist;
+    const persist = mock(async () => 'citation-id');
+    const resolving = createDeferred<void>();
+    const released = createDeferred<void>();
+    useCitationsStore.setState({ addCitationAndPersist: persist });
+    chatState = {
+      ...chatState,
+      selectedConversationId: null,
+      conversations: [buildConversation()],
+      ensureConversationForCurrentMode: mock(async (_lifecycle, _owner, onSuperseded) => {
+        resolving.resolve();
+        await released.promise;
+        onSuperseded?.();
+        return 'conv-1';
+      }),
+    };
+    try {
+      await act(async () => { requireRoot().render(<ChatZone />); });
+      await setComposerText('Le brouillon reste dans le compositeur global.');
+      const input = requireContainer().querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', { value: [new File(['notes'], 'notes.txt', { type: 'text/plain' })] });
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await resolving.promise;
+      });
+      await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
+      await act(async () => { released.resolve(); await new Promise(resolve => window.setTimeout(resolve, 0)); });
+      expect(persist).not.toHaveBeenCalled();
+      expect(composerDraftsByContextKey['conversation:conv-1']?.text).toBeUndefined();
+      expect(composerDraftsByContextKey['context:Chat::scope-a']?.text).toBe('Le brouillon reste dans le compositeur global.');
+    } finally {
+      released.resolve();
+      useCitationsStore.setState({ addCitationAndPersist: originalPersist });
+    }
+  });
+
   it('persists a global draft when no conversation or context is selected', async () => {
     chatState = { ...chatState, selectedConversationId: null, activeContextKey: null, conversations: [] };
     await act(async () => { requireRoot().render(<ChatZone />); });
