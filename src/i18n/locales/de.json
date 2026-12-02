@@ -3330,6 +3330,7 @@
   },
   "composer": {
     "searchingFiles": "Dateien werden gesucht...",
+    "fileSearchFailed": "Die Dateisuche konnte nicht abgeschlossen werden.",
     "noMatchingSlashContext": "Kein passender Kontext.",
     "noSlashContext": "Kein Kontext verfügbar.",
     "slashMenuLabel": "Kontext oder Befehl einfügen"

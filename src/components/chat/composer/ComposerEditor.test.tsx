@@ -1106,6 +1106,20 @@ describe('ComposerEditor context references', () => {
     expect(document.body.textContent).toContain('test-skill');
   });
 
+  it('reports an interrupted file search apart from an empty successful result', async () => {
+    searchWorkspaceFilesMock.mockRejectedValueOnce(new Error('Workspace search limit reached'));
+    const editorRef = React.createRef<ComposerEditorHandle>();
+    await act(async () => {
+      root.render(<ComposerEditor ref={editorRef} editable placeholder="Message"
+        onTextChange={() => undefined} onSend={() => undefined} />);
+    });
+    expect(await openSlashMenu(editorRef, '/missing-file')).not.toBeNull();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
+    const menu = document.body.querySelector('[data-slash-context-menu]');
+    expect(menu?.textContent).toContain('File search could not be completed.');
+    expect(menu?.textContent).not.toContain('No matching context.');
+  });
+
   it('searches workspace files and inserts a file as a lazy context chip', async () => {
     const file = buildFile('src/App.tsx');
     fileSearchResults = [file];
