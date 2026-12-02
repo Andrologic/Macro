@@ -64,12 +64,10 @@ export const createSseEventParser = (): SseEventParser => {
       }
     }
 
-    if (flush && input.length > 0) {
-      eventLines.push(input);
-      input = '';
-    }
     if (flush) {
-      dispatchEvent(events);
+      // EOF discards an event unless its terminating empty line was read.
+      input = '';
+      eventLines = [];
     }
 
     return events;

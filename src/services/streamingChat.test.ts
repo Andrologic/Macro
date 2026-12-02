@@ -8,6 +8,7 @@ import { collectAllowedTools } from './ai/toolDefinitions';
 import { getActiveStreamingSessionIds } from './ai/streamResources';
 import { readStreamChunkWithIdleTimeout } from './ai/httpTransport';
 import { extractSseData, createSseEventParser } from './ai/sse';
+import { getRetryDelayMs } from './ai/httpTransport';
 import { classifyReasoningRejection, isReasoningUnsupportedError, isReasoningReplayRequiredError, isContextOverflowError, classifyProviderError } from './ai/providerErrors';
 import { getToolCallLoopKey, isRepeatedToolCallLoop } from './ai/toolCallRunner';
 import { isToolInterruptResolution, normalizeToolCallResolution } from './ai/toolCallResolution';
@@ -467,20 +468,50 @@ describe('streamingChat SSE parsing', () => {
     ).toBe('first\nsecond');
   });
 
-  it('flushes an unterminated final event across chunk boundaries', async () => {
+  it('discards an unterminated final event across chunk boundaries', async () => {
     const { __testables } = await loadStreamingChat();
     const parser = __testables.createSseEventParser();
 
     expect(parser.push('data: {"choices":[')).toEqual([]);
     expect(parser.push(']}\r')).toEqual([]);
     expect(parser.push('\ndata: tail')).toEqual([]);
-    expect(parser.flush()).toEqual(['data: {"choices":[]}\ndata: tail']);
+    expect(parser.flush()).toEqual([]);
+    expect(parser.push('data: valid\r\r')).toEqual([]);
+    expect(parser.flush()).toEqual(['data: valid']);
   });
+});
+
+it('honours a provider wait longer than the ordinary backoff and declines excessive retries', () => {
+  expect(getRetryDelayMs(12)).toBe(5_000);
+  expect(getRetryDelayMs(1, 21_000)).toBe(21_000);
+  expect(getRetryDelayMs(1, 0)).toBe(0);
+  expect(getRetryDelayMs(1, 121_000)).toBeNull();
 });
 
 describe('streamingChat SSE stream handling', () => {
   beforeEach(() => {
     mock.restore();
+  });
+
+  it.each([
+    'data: {"choices":[{"delta":{"content":\n\ndata: {"choices":[{"delta":{"content":"Skipped tail."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    'data: {"choices":[{"finish_reason":"stop"}]}\n',
+    'data: [DONE]',
+  ])('reports interrupted content from an invalid or unterminated event: %s', async tail => {
+    const fetchMock = mock(async () => new Response(
+      'data: {"choices":[{"delta":{"content":"A valid prefix."}}]}\n\n' + tail,
+    ));
+    const { streamChat } = await loadStreamingChat(fetchMock);
+    const onComplete = mock(() => undefined);
+    await streamChat({ providerAdmission: { kind: 'utility' },
+      providerId: 'provider-1', providerType: 'openai', baseUrl: 'https://provider.invalid/v1',
+      modelId: 'model', messages: [{ role: 'user', content: 'Hello.' }],
+      enableWebSearch: false, enableWebFetch: false, onToken: () => undefined, onComplete,
+      onError: (error: Error) => { throw error; },
+    });
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
+      completionReason: 'incomplete', visibleContent: 'A valid prefix.',
+    }));
   });
 
   it('skips non-object SSE data and accepts a null error field', async () => {

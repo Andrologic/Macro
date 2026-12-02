@@ -10,10 +10,13 @@ export const GENERIC_RETRY_MAX_DELAY_MS = 5_000;
 export const GENERIC_RETRY_BASE_DELAY_MS = 250;
 export const GENERIC_STREAM_IDLE_TIMEOUT_MS = 45_000;
 export const GENERIC_REQUEST_TIMEOUT_MS = 120_000;
-export const getRetryDelayMs = (attempt: number, retryAfterMs?: number): number => {
+export const getRetryDelayMs = (attempt: number, retryAfterMs?: number): number | null => {
+  if (retryAfterMs !== undefined) {
+    // Surface the provider error when its wait exceeds the request budget.
+    return retryAfterMs <= GENERIC_REQUEST_TIMEOUT_MS ? Math.max(0, retryAfterMs) : null;
+  }
   const exponential = GENERIC_RETRY_BASE_DELAY_MS * 2 ** Math.max(0, attempt - 1);
-  const delay = retryAfterMs ?? exponential;
-  return Math.min(GENERIC_RETRY_MAX_DELAY_MS, Math.max(0, delay));
+  return Math.min(GENERIC_RETRY_MAX_DELAY_MS, exponential);
 };
 
 export const sleep = (ms: number, signal?: AbortSignal): Promise<void> => {
