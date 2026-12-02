@@ -262,21 +262,24 @@ export class McpFormHost {
         operationId: request.operationId,
         answers,
       });
-      if (this.leaseId !== leaseId || this.generation !== generation) return false;
+      if (this.leaseId !== leaseId || this.generation !== generation || !this.snapshotValue.queue.includes(item)) return false;
       this.remove(requestId);
       return true;
     } catch (error) {
       if (this.leaseId !== leaseId || this.generation !== generation) return false;
       const code = toServiceError(error).code;
+      if (code === 'MCP_INTERACTION_HOST_CLOSED' || code === 'MCP_INTERACTION_PORT_STALE') {
+        await this.stop();
+        this.update({ status: 'unavailable', issue: 'hostUnavailable' });
+        return false;
+      }
+      if (this.snapshotValue.submittingId !== requestId || !this.snapshotValue.queue.includes(item)) return false;
       if (code === 'MCP_INTERACTION_STALE' || code === 'MCP_RUNTIME_OPERATION_CANCELLED') {
         this.remove(requestId);
         this.update({ issue: 'cancelled' });
       } else if (code === 'MCP_INTERACTION_TIMEOUT') {
         this.remove(requestId);
         this.update({ issue: 'expired' });
-      } else if (code === 'MCP_INTERACTION_HOST_CLOSED' || code === 'MCP_INTERACTION_PORT_STALE') {
-        await this.stop();
-        this.update({ status: 'unavailable', issue: 'hostUnavailable' });
       } else {
         this.update({ submittingId: null, issue: code === 'MCP_INTERACTION_INVALID_RESPONSE' ? 'invalid' : 'failed' });
       }
