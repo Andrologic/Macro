@@ -506,6 +506,24 @@ describe('preferences JSON configuration adapter', () => {
     ]);
   });
 
+  it('reports failed shortcut resets through the preference service', async () => {
+    const { useShortcutsStore } = await import('../stores/useShortcutsStore');
+    const { PREF_KEYS, subscribePreferencePersistenceErrors } = await import('./preferences');
+    const errors = mock((_error: unknown, _key: string) => undefined);
+    installTauriRuntimeMock(mock(async (command) => {
+      if (command === 'state_set_value') throw new Error('shortcut write failed');
+      return { schemaVersion: 1, values: {} };
+    }));
+    const unsubscribe = subscribePreferencePersistenceErrors(errors);
+    try {
+      useShortcutsStore.getState().resetAll();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(errors.mock.calls.map(([, key]) => key).sort()).toEqual([
+        PREF_KEYS.SHORTCUT_BINDINGS, PREF_KEYS.PROMPT_HISTORY_NAV_MODE, PREF_KEYS.ACTIVE_TURN_SEND_BEHAVIOR,
+      ].sort());
+    } finally { unsubscribe(); }
+  });
+
   it('rejects a failed JSON configuration write without retaining a phantom preference', async () => {
     const calls: string[] = [];
     installTauriRuntimeMock(mock(async (command) => {

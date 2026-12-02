@@ -32,9 +32,8 @@ const buildNormalizedDefaults = (): ShortcutBindings => {
   return normalized as ShortcutBindings;
 };
 
-const persistBindings = async (bindings: ShortcutBindings) => {
-  await savePreference(PREF_KEYS.SHORTCUT_BINDINGS, bindings);
-};
+const persistBindings = (bindings: ShortcutBindings) =>
+  savePreference(PREF_KEYS.SHORTCUT_BINDINGS, bindings);
 
 const hasBindingConflict = (bindings: ShortcutBindings, id: ShortcutId, binding: string | null): boolean =>
   Boolean(binding) && commandRegistry.all().some((other) =>
@@ -147,11 +146,9 @@ export const useShortcutsStore = create<ShortcutsStore>((set) => {
       mutations.navigation += 1;
       mutations.send += 1;
       const nextBindings = { ...useShortcutsStore.getState().bindings, ...buildNormalizedDefaults() };
-      void Promise.all([
-        persistBindings(nextBindings),
-        savePreference(PREF_KEYS.PROMPT_HISTORY_NAV_MODE, 'contextual_arrows'),
-        savePreference(PREF_KEYS.ACTIVE_TURN_SEND_BEHAVIOR, 'steer'),
-      ]);
+      void persistBindings(nextBindings);
+      void savePreference(PREF_KEYS.PROMPT_HISTORY_NAV_MODE, 'contextual_arrows');
+      void savePreference(PREF_KEYS.ACTIVE_TURN_SEND_BEHAVIOR, 'steer');
       set({ bindings: nextBindings, promptHistoryNavigationMode: 'contextual_arrows', activeTurnSendBehavior: 'steer' });
     },
   };
