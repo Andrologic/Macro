@@ -16,8 +16,9 @@ use cap_std::fs::Dir as CapabilityDir;
 use cap_std::fs::OpenOptions as CapabilityOpenOptions;
 use chrono::{DateTime, Utc};
 use git2::{
-    BranchType, CheckoutNotificationType, Commit, DiffFormat, DiffStatsFormat, Oid, Repository,
-    RepositoryState, ResetType, StashFlags, Status, StatusEntry, TreeWalkMode, TreeWalkResult,
+    BranchType, CheckoutNotificationType, Commit, DiffDelta, DiffFormat, DiffStatsFormat, Oid,
+    Repository, RepositoryState, ResetType, StashFlags, Status, StatusEntry, TreeWalkMode,
+    TreeWalkResult,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -4831,7 +4832,11 @@ fn status_to_label(status: Status) -> Option<String> {
         Some("deleted".to_string())
     } else if status.is_wt_renamed() || status.is_index_renamed() {
         Some("renamed".to_string())
-    } else if status.is_wt_modified() || status.is_index_modified() {
+    } else if status.is_wt_modified()
+        || status.is_index_modified()
+        || status.is_wt_typechange()
+        || status.is_index_typechange()
+    {
         Some("modified".to_string())
     } else {
         None
@@ -4839,21 +4844,17 @@ fn status_to_label(status: Status) -> Option<String> {
 }
 
 pub(crate) fn status_entry_paths(entry: &StatusEntry<'_>) -> (Option<String>, Option<String>) {
-    if let Some(delta) = entry.head_to_index() {
-        let old_path = delta
-            .old_file()
-            .path()
-            .and_then(|p| p.to_str())
-            .map(|s| s.to_string());
-        let new_path = delta
-            .new_file()
-            .path()
-            .and_then(|p| p.to_str())
-            .map(|s| s.to_string());
-        return (old_path, new_path);
-    }
+    status_delta_paths(
+        entry,
+        entry.head_to_index().or_else(|| entry.index_to_workdir()),
+    )
+}
 
-    if let Some(delta) = entry.index_to_workdir() {
+fn status_delta_paths(
+    entry: &StatusEntry<'_>,
+    delta: Option<DiffDelta<'_>>,
+) -> (Option<String>, Option<String>) {
+    if let Some(delta) = delta {
         let old_path = delta
             .old_file()
             .path()
@@ -5123,34 +5124,42 @@ pub(crate) fn build_git_status(repo: &Repository) -> Result<GitStatusDto> {
 
     for entry in statuses.iter() {
         let status = entry.status();
-        let (old_path, path) = status_entry_paths(&entry);
 
         if status.is_conflicted() {
-            if let Some(path) = path.clone() {
+            if let Some(path) = status_entry_paths(&entry).1 {
                 conflicted_files.push(path);
             }
             continue;
         }
 
-        if status.is_index_new()
-            || status.is_index_modified()
-            || status.is_index_deleted()
-            || status.is_index_renamed()
-        {
-            if let Some(path) = path.clone() {
+        let index_status = status
+            & (Status::INDEX_NEW
+                | Status::INDEX_MODIFIED
+                | Status::INDEX_DELETED
+                | Status::INDEX_RENAMED
+                | Status::INDEX_TYPECHANGE);
+        if let Some(label) = status_to_label(index_status) {
+            let (old_path, path) = status_delta_paths(&entry, entry.head_to_index());
+            if let Some(path) = path {
                 staged.push(GitFileStatus {
                     path,
-                    status: status_to_label(status).unwrap_or_else(|| "modified".to_string()),
-                    old_path: old_path.clone(),
+                    status: label,
+                    old_path,
                 });
             }
         }
 
-        if status.is_wt_modified() || status.is_wt_deleted() || status.is_wt_renamed() {
+        let worktree_status = status
+            & (Status::WT_MODIFIED
+                | Status::WT_DELETED
+                | Status::WT_RENAMED
+                | Status::WT_TYPECHANGE);
+        let (old_path, path) = status_delta_paths(&entry, entry.index_to_workdir());
+        if let Some(label) = status_to_label(worktree_status) {
             if let Some(path) = path.clone() {
                 unstaged.push(GitFileStatus {
                     path,
-                    status: status_to_label(status).unwrap_or_else(|| "modified".to_string()),
+                    status: label,
                     old_path,
                 });
             }
