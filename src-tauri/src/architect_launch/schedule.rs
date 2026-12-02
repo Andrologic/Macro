@@ -407,18 +407,21 @@ async fn claim(
         "SELECT s.*,
             (SELECT MAX(number) FROM architect_versions WHERE blueprint_id=s.blueprint_id AND storage_state='archive') AS latest_number
          FROM architect_launch_schedules s
-         WHERE id=? AND suspended=0 AND inflight_at_ms IS NULL AND next_at_ms<=?"
+         WHERE id=? AND suspended=0 AND inflight_at_ms IS NULL AND next_at_ms IS NOT NULL"
     )
     .bind(id)
-    .bind(now)
     .fetch_optional(&mut *db)
     .await?;
     let Some(row) = row else {
         return Ok(None);
     };
     let settings: Settings = serde_json::from_str(row.try_get("settings_json")?)?;
-    let timing: Timing = serde_json::from_str(row.try_get("timing_json")?)?;
-    let mut next = Some(row.try_get::<i64, _>("next_at_ms")?);
+    let mut timing: Timing = serde_json::from_str(row.try_get("timing_json")?)?;
+    let stored_next = row.try_get::<i64, _>("next_at_ms")?;
+    let mut next = timing.rebase(stored_next, &Local);
+    if next == Some(stored_next) && stored_next > now {
+        return Ok(None);
+    }
     if !settings.policy.catch_up {
         let available_since = row
             .try_get::<Option<i64>, _>("resumed_at_ms")?
@@ -443,12 +446,14 @@ async fn claim(
             });
         }
     }
+    timing.remember_calendar(next, occurrence.as_ref().map(|value| value.due_at), &Local);
     sqlx::query(
-        "UPDATE architect_launch_schedules SET next_at_ms=?,inflight_at_ms=?,
+        "UPDATE architect_launch_schedules SET next_at_ms=?,inflight_at_ms=?,timing_json=?,
          issue_code=COALESCE(?,issue_code),issue_at_ms=COALESCE(?,issue_at_ms) WHERE id=?",
     )
     .bind(next)
     .bind(occurrence.as_ref().map(|value| value.due_at))
+    .bind(serde_json::to_string(&timing)?)
     .bind(issue.map(|(code, _)| code))
     .bind(issue.map(|(_, at)| at))
     .bind(id)
@@ -515,14 +520,26 @@ where
     F: FnMut(Occurrence, LaunchRequest) -> Fut,
     Fut: Future<Output = Result<()>>,
 {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM architect_launch_schedules
-         WHERE suspended=0 AND inflight_at_ms IS NULL AND next_at_ms<=? ORDER BY next_at_ms,id",
+    let candidates: Vec<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT id,next_at_ms,CASE WHEN next_at_ms>? THEN timing_json END FROM architect_launch_schedules
+         WHERE suspended=0 AND inflight_at_ms IS NULL AND (next_at_ms<=? OR
+            (next_at_ms<=? AND json_extract(timing_json,'$.repeat.kind') IN ('daily','weekly','monthly')))
+         ORDER BY next_at_ms,id",
     )
     .bind(now)
+    .bind(now)
+    // Calendar deadlines can move when the local zone changes. Inspect the
+    // next 27 hours to cover the full range of civil UTC offsets.
+    .bind(now.saturating_add(27 * 3_600_000))
     .fetch_all(pool)
     .await?;
-    for id in ids {
+    for (id, next, not_yet_due) in candidates {
+        if let Some(timing_json) = not_yet_due {
+            let timing: Timing = serde_json::from_str(&timing_json)?;
+            if timing.rebase(next, &Local) == Some(next) {
+                continue;
+            }
+        }
         let Some((occurrence, request)) = claim(pool, &id, now, available_since).await? else {
             continue;
         };
