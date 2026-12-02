@@ -122,6 +122,17 @@ function main() {
   }
 
   cleanWorktreeRequired();
+  const checkout = resolveCommit('HEAD');
+  const branchPushes = pushes.filter((entry) => entry.remoteRef.startsWith('refs/heads/')).map((entry) => ({
+    ...entry,
+    branch: entry.remoteRef.slice('refs/heads/'.length),
+    headSha: resolveCommit(entry.localSha),
+  }));
+  for (const { branch, headSha } of branchPushes) {
+    if (headSha !== checkout) {
+      throw new Error(`The push to ${branch} uses ${headSha.slice(0, 12)}, but this worktree is at ${checkout.slice(0, 12)}. Push that revision from a clean worktree checked out at it.`);
+    }
+  }
 
   const releaseTags = pushes
     .filter((entry) => entry.localRef?.startsWith('refs/tags/v'))
@@ -132,7 +143,6 @@ function main() {
     }
   }
 
-  const branchPushes = pushes.filter((entry) => entry.localRef?.startsWith('refs/heads/'));
   if (branchPushes.length === 0) {
     return;
   }
@@ -141,10 +151,9 @@ function main() {
   const comparisons = [];
   const allChangedPaths = new Set();
   for (const entry of branchPushes) {
-    const branch = entry.localRef.slice('refs/heads/'.length);
+    const { branch, headSha } = entry;
     const target = targetBaseForBranch(branch, entry.remoteSha);
     const baseSha = resolveCommit(target.ref);
-    const headSha = resolveCommit(entry.localSha);
     const paths = changedPaths(baseSha, headSha, target.mode, { env: REPOSITORY_ENVIRONMENT });
     const classification = classifyPaths(paths);
     const profile = profileForClassification(classification);
@@ -163,7 +172,7 @@ function main() {
     testFiles: trackedTestFiles(),
   });
   const key = {
-    schema: 2,
+    schema: 3,
     platform: process.platform,
     bun: process.versions.bun,
     comparisons: comparisons.sort((left, right) => left.branch.localeCompare(right.branch)),
@@ -197,6 +206,8 @@ function main() {
     console.log(`\n==> ${step.name}`);
     run(step.command, step.args, { quiet: step.quiet });
   }
+  cleanWorktreeRequired();
+  if (resolveCommit('HEAD') !== checkout) throw new Error('The checkout changed during validation. Run the pre-push checks again from the revision being pushed.');
   try {
     writeMarker(marker, key);
   } catch (error) {
