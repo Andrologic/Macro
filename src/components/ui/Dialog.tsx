@@ -9,13 +9,15 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isCompositionKeyEvent } from '../../utils/isCompositionKeyEvent';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
-  'input:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  'details > summary:first-of-type:not([tabindex="-1"])',
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
@@ -76,7 +78,9 @@ const readDialogZIndex = (className: string): number => {
 
 const getFocusableElements = (container: HTMLElement): FocusTarget[] =>
   Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-    (element): element is FocusTarget => isFocusTarget(element) && !element.hasAttribute('hidden')
+    (element): element is FocusTarget =>
+      isFocusTarget(element) &&
+      !element.closest('[inert], [hidden], details:not([open]) > :not(summary:first-of-type)')
   );
 
 const getDialogFocusableElements = (entry: OpenDialogEntry, panel: HTMLElement): FocusTarget[] => [
@@ -235,7 +239,7 @@ export const Dialog: React.FC<DialogProps> = ({
     queueMicrotask(focusInitialElement);
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (getTopmostDialog() !== root) return;
+      if (getTopmostDialog() !== root || isCompositionKeyEvent(event)) return;
 
       if (event.key === 'Escape') {
         const entry = openDialogs.get(root);

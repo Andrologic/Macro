@@ -170,6 +170,45 @@ describe('Dialog', () => {
     expect(document.body.querySelector('[inert]')).toBeNull();
   });
 
+  it('lets the input method handle Enter and Escape during composition', async () => {
+    const confirm = mock(() => {});
+    const cancel = mock(() => {});
+    container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+    await act(async () => root?.render(<ConfirmPromptModal
+      isOpen title="Rename" initialValue="Draft" requireInput onConfirm={confirm} onCancel={cancel}
+    />));
+    const input = document.body.querySelector('input')!;
+    const press = (key: string, isComposing = false) => input.dispatchEvent(
+      new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true }),
+    );
+    expect(press('Enter', true)).toBe(true);
+    expect(press('Escape', true)).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    press('Enter');
+    press('Escape');
+    expect(confirm).toHaveBeenCalledWith('Draft');
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('wraps backwards to the summary of a closed details element', async () => {
+    container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+    await act(async () => root?.render(<Dialog title="Details" onClose={() => {}}>
+      <button type="button" id="first-control">First</button>
+      <details>
+        <summary>Show options</summary>
+        <button type="button">Hidden option</button>
+      </details>
+    </Dialog>));
+    const first = document.querySelector<HTMLButtonElement>('#first-control')!;
+    first.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    expect(first.dispatchEvent(tab)).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('summary')!);
+  });
+
   it('closes only a nested confirmation when Escape is pressed', async () => {
     container = document.createElement('div');
     document.body.appendChild(container);
