@@ -16,6 +16,9 @@ it('assigns shared startup helpers and deferred modules to their designated chun
   expect(output.manualChunks('\0macro-pilot-schema-validators', graph)).toBe('pilot-schema-validators');
   expect(output.manualChunks('/fixture/src/services/macroPilot/contentValidators.generated.js', graph)).toBe('nativeClient-content-validation');
   expect(output.manualChunks('/fixture/src/services/markdownRenderProjection.ts', graph)).toBe('markdown-render-projection');
+  for (const service of ['architectGitFlowService', 'architectPlanArtifactService', 'architectPlanService']) {
+    expect(output.manualChunks(`/fixture/src/services/${service}.ts`, graph)).toBe('architect-plan');
+  }
 });
 
 it('publishes only explicit public Vite values and excludes bridge tokens from builds', async () => {

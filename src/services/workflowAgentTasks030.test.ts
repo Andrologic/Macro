@@ -1,19 +1,53 @@
 import { afterEach,expect,it,mock } from 'bun:test';
 import { installTauriRuntimeMock,removeTauriRuntimeMock } from '../test-utils/tauriRuntime';
+import { createDeferred } from '../test-utils/deferred';
 import { createRunInspectionAccess030 } from './agsdl/runAccess030';
 import { nativeAgentRunFixture030,nativeIntentFor030,nativeTransportFor030 } from './agsdl/runAccess030.testSupport';
 import type { ArchitectPlanRecord } from './architectPlanService';
+import { ARCHIVE_RUN_PROJECT, type ArchiveRunRecord } from './ipc/architectLaunch';
 import {
 configureProductionWorkflowRunAccess030,
 configureWorkflowRunAccess030,
 getWorkflowRunAccess030,
-loadWorkflowAgentTasks,projectWorkflowAgentTasks030,readWorkflowRun030,
+loadWorkflowAgentTasks,projectWorkflowAgentTasks030,readWorkflowRun030,refreshArchiveRunAccess,
 workflowRunAccessSnapshot030
 } from './workflowAgentTasks';
 import { workflowTaskFixture } from './workflowAgentTasks.fixtures';
 
 const plan = { id:'sample-plan',title:'Native task',targetBranch:'develop',projectIds:['sample-project'],conversationId:'design-conversation' } as ArchitectPlanRecord;
 afterEach(() => { configureWorkflowRunAccess030(undefined); removeTauriRuntimeMock(); });
+
+it('coalesces slow archive polls and publishes a fresh inventory after an explicit refresh', async () => {
+  const first = createDeferred<ArchiveRunRecord[]>();
+  const catalogStarted = createDeferred<void>();
+  const catalog = createDeferred<void>();
+  const owner = { projectId: ARCHIVE_RUN_PROJECT, planId: 'archive', branch: 'main' };
+  const old: ArchiveRunRecord = { owner, systemLabel: 'Archive', systemStartId: 'first', version: { blueprintId: 'archive', number: 1 }, runName: null };
+  const newer = { ...old, systemStartId: 'newer' };
+  const transport = mock(async (command: string) => {
+    expect(command).toBe('architect_launch_run_systems');
+    return [old, newer];
+  });
+  transport.mockImplementationOnce(() => first.promise);
+  installTauriRuntimeMock(transport);
+  const refreshCatalog = mock(async () => {});
+  refreshCatalog.mockImplementationOnce(async () => { catalogStarted.resolve(); await catalog.promise; });
+  configureWorkflowRunAccess030(scope => ({ access: { ...createRunInspectionAccess030({ ...scope, conversationId: scope.conversationId! }), refreshCatalog } }));
+
+  const reading = refreshArchiveRunAccess({ poll: true });
+  const forced = refreshArchiveRunAccess();
+  expect(refreshArchiveRunAccess()).toBe(forced);
+  expect(refreshArchiveRunAccess({ poll: true })).toBe(reading);
+  expect(transport).toHaveBeenCalledTimes(1);
+  first.resolve([old]);
+  await catalogStarted.promise;
+  expect(refreshArchiveRunAccess({ poll: true })).toBe(reading);
+  expect(transport).toHaveBeenCalledTimes(1);
+  catalog.resolve();
+  await forced;
+  expect(transport).toHaveBeenCalledTimes(2);
+  expect([...workflowRunAccessSnapshot030()[0].archiveRuns!.keys()]).toEqual(['first', 'newer']);
+});
 
 it('discovers actual 030 requests separately from legacy engine_systems and initializes production idempotently', async () => {
   const f = await nativeAgentRunFixture030(); const old = await workflowTaskFixture();

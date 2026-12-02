@@ -6,6 +6,7 @@ import type { VersionKey } from "../../services/ipc/architectLibrary";
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from "../../test-utils/tauriRuntime";
 import { fillField } from "../architect/architectLibrary.testSupport";
 import ArchitectLaunchDialog from "./ArchitectLaunchDialog";
+import { initialScheduleFields, toScheduleTiming } from "./launch/LaunchScheduleFields";
 
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
@@ -32,6 +33,12 @@ async function show(version: VersionKey) {
 
 const dialog = () => document.querySelector("[role=dialog]")!;
 const submit = () => dialog().querySelector<HTMLButtonElement>("button.is-primary")!;
+
+it("rejects hourly intervals whose second occurrence the native scheduler cannot represent", () => {
+  const fields = { ...initialScheduleFields, firstAt: "2098-01-02T09:30", repeat: "hourly" as const };
+  expect(toScheduleTiming(fields, 0)?.repeat).toEqual({ kind: "hourly", hours: 1 });
+  expect(toScheduleTiming({ ...fields, hours: "4294967295" }, 0)).toBeNull();
+});
 
 function install(invoke: (command: string, input: Record<string, unknown>) => unknown) {
   installTauriRuntimeMock(async (command, input) => {

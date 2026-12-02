@@ -149,6 +149,7 @@ import {
   persistConversationAttachments,
   AttachmentPersistenceError,
   IMAGE_ATTACHMENT_ACCEPT,
+  imageDataUrlByteLength,
   validateImageAttachments,
   acquireAttachmentImport,
 } from '../../services/conversationFileAttachments';
@@ -1419,6 +1420,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     useState<GoalComposerEditSession | null>(null);
   const goalComposerEditSessionRef = useRef<GoalComposerEditSession | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copyFeedbackTimeoutRef.current !== null) clearTimeout(copyFeedbackTimeoutRef.current);
+  }, []);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [composerImages, setComposerImages] = useState<MessageImageAttachment[]>([]);
   const [isAttachingFiles, setIsAttachingFiles] = useState(false);
@@ -1461,7 +1466,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     ? `conversation:${draftConversationId}`
     : activeContextKey
       ? `context:${activeContextKey}`
-      : `mode:${mode}`;
+      : `context:mode:${mode}`;
   useEffect(() => {
     pendingSpeechInsertionRef.current = null;
   }, [composerDraftContextKey]);
@@ -2682,16 +2687,36 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     });
   }, [transcriptItems.length, scrollContainerRef, scrollToMessageIndex, selectedConversationId]);
 
-  const ensureConversation = useCallback(async (): Promise<string | null> => {
+  const attachmentContextChanged = useCallback(() => new Error(t(
+    'chat.contextToolbox.importContextChanged', 'Conversation changed. No files were added; select them again.',
+  )), [t]);
+
+  const ensureConversation = useCallback(async (requireCurrentSelection = false): Promise<string | null> => {
     if (mode === 'Architect' && isWorkspaceMissing) return null;
     if (isArchitectPlanSelectionMissing) return null;
     if (selectedConversationId) return selectedConversationId;
-    const ensured = await ensureConversationForCurrentMode();
+    let superseded = false;
+    const ensured = await ensureConversationForCurrentMode(undefined, undefined,
+      requireCurrentSelection ? () => { superseded = true; } : undefined);
+    if (superseded) throw attachmentContextChanged();
     if (ensured) return ensured;
     if (mode === 'Architect' || mode === 'Implement') return null;
+    if (requireCurrentSelection) {
+      const before = useChatStore.getState();
+      if (before.selectedConversationId || useAppStore.getState().mode !== mode) throw attachmentContextChanged();
+      const conversation = await createConversation(t('chat.newConversation', 'New Conversation'), null, null,
+        undefined, { selectConversation: false });
+      const current = useChatStore.getState();
+      if (current.selectionRequestId !== before.selectionRequestId || current.selectedConversationId ||
+          useAppStore.getState().mode !== mode || !await current.selectConversation(conversation.id)) {
+        throw attachmentContextChanged();
+      }
+      return conversation.id;
+    }
     const conversation = await createConversation(t('chat.newConversation', 'New Conversation'), null, null);
     return conversation.id;
   }, [
+    attachmentContextChanged,
     createConversation,
     ensureConversationForCurrentMode,
     mode,
@@ -2892,7 +2917,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     try {
       releaseImport = acquireAttachmentImport();
       await validateImageAttachments(files, composerImages.length, composerImages.reduce(
-        (sum, image) => sum + Math.ceil((image.dataUrl.length - image.dataUrl.indexOf(',') - 1) * 3 / 4), 0,
+        (sum, image) => sum + imageDataUrlByteLength(image.dataUrl), 0,
       ));
       for (const file of files) {
         const parsed = await readClipboardImage(file);
@@ -2953,17 +2978,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         existingCount: composerFileCitations.length,
       });
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current) {
-        throw new Error(t('chat.contextToolbox.importContextChanged', 'Conversation changed. No files were added; select them again.'));
+        throw attachmentContextChanged();
       }
       const draftBeforeCreation = latestComposerDraftRef.current;
       if (!selectedConversationId) {
         saveComposerDraftForContext(originalContextKey, draftBeforeCreation);
       }
-      const conversationId = await ensureConversation();
+      const conversationId = await ensureConversation(true);
       if (!conversationId) {
         throw new Error(t('chat.contextToolbox.conversationRequired', 'Select a task or plan before attaching files.'));
       }
       const targetContextKey = `conversation:${conversationId}`;
+      if (useAppStore.getState().mode !== mode || useChatStore.getState().selectedConversationId !== conversationId) {
+        throw attachmentContextChanged();
+      }
       if (!selectedConversationId) {
         migrateComposerDraftContext(originalContextKey, targetContextKey);
         // Selection can render before ensureConversation resolves. Restore the
@@ -3030,8 +3058,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   }, [
     addCitationAndPersist,
+    attachmentContextChanged,
     composerFileCitations,
     ensureConversation,
+    mode,
     selectedConversationId,
     saveComposerDraftForContext,
     migrateComposerDraftContext,
@@ -3775,8 +3805,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const handleCopy = useMessageAction(async (content: string, messageId: string) => {
     await navigator.clipboard.writeText(content);
+    if (copyFeedbackTimeoutRef.current !== null) clearTimeout(copyFeedbackTimeoutRef.current);
     setCopiedMessageId(messageId);
-    setTimeout(() => setCopiedMessageId(null), 2000);
+    copyFeedbackTimeoutRef.current = setTimeout(() => {
+      copyFeedbackTimeoutRef.current = null;
+      setCopiedMessageId(null);
+    }, 2000);
   });
 
   const handleRetryAssistantPersistence = useCallback(async (messageId: string) => {
@@ -4773,6 +4807,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                       transcribingLabel={t('speech.button.transcribing', 'Audio sent · Transcribing')}
                       stopLabel={t('speech.recording.stopAndInsert', 'Stop and insert transcription')}
                       sendLabel={t('speech.recording.stopAndSend', 'Stop, transcribe and send')}
+                      cancelLabel={t('common.cancel', 'Cancel')}
+                      onCancel={() => {
+                        speechDictation.cancel();
+                        window.requestAnimationFrame(() => composerEditorRef.current?.focus());
+                      }}
                       onStop={() => {
                         void speechDictation.finish('insert');
                       }}

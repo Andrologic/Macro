@@ -9,6 +9,8 @@ import {
 import { getPlanExecutionModesByProjectId } from './planExecutionModes';
 import {
   createArchitectPlanMutationId,
+  decodeWorkspaceRoots,
+  encodeWorkspaceRoots,
   loadArchitectPlanMutationJournal,
   quarantineArchitectPlanMutationJournal,
   removeArchitectPlanMutationJournal,
@@ -115,10 +117,10 @@ export const isReplicaMutationPayload = (
   entry: ArchitectPlanMutationJournalEntry,
 ): entry is ArchitectPlanMutationJournalEntry<ArchitectPlanReplicaMutationPayload> => {
   const payload = entry.payload;
-  const candidate = payload as Partial<ArchitectPlanReplicaMutationPayload>;
+  const candidate = payload as Partial<ArchitectPlanReplicaMutationPayload> | null;
   const scopeKeys = new Set<string>();
   return entry.branchName === normalizeBranchName(entry.branchName) && entry.planId === sanitizeId(entry.planId) &&
-    typeof candidate.commitMessage === 'string' && candidate.commitMessage.trim().length > 0 &&
+    typeof candidate?.commitMessage === 'string' && candidate.commitMessage.trim().length > 0 &&
     Array.isArray(candidate?.targets) && candidate.targets.length > 0 && candidate.targets.every((target) => {
     const scope = target?.scope;
     const validScope = !!scope && typeof scope.scopeKey === 'string' && scope.scopeKey.length > 0 &&
@@ -201,22 +203,21 @@ export const getPlanExecutionModes = (
 };
 
 export const getReplicaMutationWorkspaceKey = (targets: ArchitectPlanReplicaMutationTarget[]): string => {
-  const roots = Array.from(new Set(targets.map((target) =>
+  const roots = targets.map((target) =>
     normalizeProjectRegistryPath(target.scope.workspacePath || target.scope.repoPath) || `local:${target.scope.scopeKey}`
-  ))).sort();
-  return roots.join('|');
+  );
+  return encodeWorkspaceRoots(roots);
 };
 
 export const getRegistryWorkspaceKey = (
   registrySnapshot: ValidProjectRegistrySnapshot | null | undefined,
   targets: ArchitectPlanReplicaMutationTarget[],
 ): string => {
-  const roots = Array.from(new Set([
+  const roots = [
     ...Array.from(registrySnapshot?.workspacePathByProjectId.values() || []),
     ...Array.from(registrySnapshot?.repoPathByProjectId.values() || []),
-  ]))
-    .map(normalizeProjectRegistryPath).filter((value): value is string => !!value).sort();
-  return roots.length > 0 ? roots.join('|') : getReplicaMutationWorkspaceKey(targets);
+  ].map(normalizeProjectRegistryPath).filter((value): value is string => !!value);
+  return roots.length > 0 ? encodeWorkspaceRoots(roots) : getReplicaMutationWorkspaceKey(targets);
 };
 
 export const applyArchitectPlanReplicaMutation = async (
@@ -268,16 +269,14 @@ export const applyArchitectPlanReplicaMutation = async (
   }
 };
 
-export const replicaTransactionQueues = new Map<string, Promise<void>>();
+let replicaTransactions = Promise.resolve();
 
-export const withReplicaTransactionLock = async <T>(workspaceKey: string, operation: () => Promise<T>): Promise<T> => {
-  const previous = replicaTransactionQueues.get(workspaceKey) ?? Promise.resolve();
-  const run = previous.catch(() => undefined).then(operation);
-  const stored = run.then(() => undefined, () => undefined);
-  replicaTransactionQueues.set(workspaceKey, stored);
-  try { return await run; } finally {
-    if (replicaTransactionQueues.get(workspaceKey) === stored) replicaTransactionQueues.delete(workspaceKey);
-  }
+export const withReplicaTransactionLock = <T>(operation: () => Promise<T>): Promise<T> => {
+  // The journal belongs to the profile. Registry edits must not mint another lock
+  // while a mutation still owns before-images for one of the same replicas.
+  const run = replicaTransactions.then(operation);
+  replicaTransactions = run.then(() => undefined, () => undefined);
+  return run;
 };
 
 export const resolveReplicaWorkspaceKey = async (
@@ -287,7 +286,8 @@ export const resolveReplicaWorkspaceKey = async (
 ): Promise<string> => {
   let workspaceKey = getRegistryWorkspaceKey(registrySnapshot, targets);
   if (!workspaceKey && typeof deps.tauri.workspaceGetActiveRoot === 'function') {
-    workspaceKey = normalizeProjectRegistryPath(await deps.tauri.workspaceGetActiveRoot()) || '';
+    const root = normalizeProjectRegistryPath(await deps.tauri.workspaceGetActiveRoot());
+    if (root) workspaceKey = encodeWorkspaceRoots([root]);
   }
   return workspaceKey;
 };
@@ -299,16 +299,13 @@ export const recoverArchitectPlanReplicaMutationsUnlocked = async (
 ): Promise<void> => {
   const entries = await loadArchitectPlanMutationJournal(deps.tauri);
   if (entries.length === 0) return;
-  const allowedWorkspaceRoots = new Set(currentWorkspaceKey.split('|').filter(Boolean));
-  const overlappingArtifactIntent = entries.find((entry) => entry.operation === 'artifacts' &&
-    entry.workspaceKey !== currentWorkspaceKey &&
-    entry.workspaceKey.split('|').some((root) => allowedWorkspaceRoots.has(root)));
-  if (overlappingArtifactIntent) {
-    // The registry changed. Do not silently read partial artifacts, or replay
-    // under a different lock while the original workspace could still be active.
-    throw new Error(`Artifact recovery workspace changed: ${overlappingArtifactIntent.id}`);
-  }
-  for (const entry of entries.filter((candidate) => candidate.workspaceKey === currentWorkspaceKey)) {
+  const allowedWorkspaceRoots = new Set(decodeWorkspaceRoots(currentWorkspaceKey));
+  if (!allowedWorkspaceRoots.size) return;
+  for (const entry of entries) {
+      const ownerRoots = new Set(decodeWorkspaceRoots(entry.workspaceKey));
+      const sameRegistry = ownerRoots.size === allowedWorkspaceRoots.size &&
+        [...ownerRoots].every(root => allowedWorkspaceRoots.has(root));
+      if (!sameRegistry && ![...ownerRoots].some(root => allowedWorkspaceRoots.has(root))) continue;
       if (entry.operation === 'artifacts') {
         const { isArtifactMutation, recoverArtifactMutation } = await import('./architectPlanArtifactPersistence');
         if (!isArtifactMutation(entry)) {
@@ -316,10 +313,16 @@ export const recoverArchitectPlanReplicaMutationsUnlocked = async (
           // artifacts into an apparently healthy plan on the next read.
           throw new Error(`Invalid artifact recovery intent: ${entry.id}`);
         }
+        const roots = entry.payload.files.map(file => normalizeProjectRegistryPath(file.workspacePath)!);
+        if (!sameRegistry && !roots.some(root => allowedWorkspaceRoots.has(root))) continue;
+        if (!roots.every(root => allowedWorkspaceRoots.has(root))) {
+          throw new Error(`Artifact recovery workspace changed: ${entry.id}`);
+        }
         await recoverArtifactMutation(entry, deps.tauri);
         continue;
       }
       if (!isReplicaMutationPayload(entry)) {
+        if (!sameRegistry) continue;
         await quarantineArchitectPlanMutationJournal(
           entry,
           'Payload ou scopes invalides ; aucune écriture de reprise n’a été exécutée.',
@@ -327,13 +330,12 @@ export const recoverArchitectPlanReplicaMutationsUnlocked = async (
         );
         continue;
       }
-      if (entry.payload.requiresPilotAuthorization) throw new Error('Pilot metadata mutation requires desktop inspection before recovery.');
-      const scopesBelongToWorkspace = entry.payload.targets.every((target) => {
-        if (target.scope.source === 'local') return true;
-        const root = normalizeProjectRegistryPath(target.scope.workspacePath || target.scope.repoPath);
-        return !!root && allowedWorkspaceRoots.has(root);
-      });
+      const roots = entry.payload.targets.filter(target => target.scope.source !== 'local').map(target =>
+        normalizeProjectRegistryPath(target.scope.workspacePath || target.scope.repoPath));
+      if (!sameRegistry && !roots.some(root => root && allowedWorkspaceRoots.has(root))) continue;
+      const scopesBelongToWorkspace = roots.every(root => root && ownerRoots.has(root) && allowedWorkspaceRoots.has(root));
       if (!scopesBelongToWorkspace) {
+        if (!sameRegistry) throw new Error(`Plan recovery workspace changed: ${entry.id}`);
         await quarantineArchitectPlanMutationJournal(
           entry,
           'Un scope ne correspond pas au workspace propriétaire ; aucune écriture de reprise n’a été exécutée.',
@@ -341,6 +343,7 @@ export const recoverArchitectPlanReplicaMutationsUnlocked = async (
         );
         continue;
       }
+      if (entry.payload.requiresPilotAuthorization) throw new Error('Pilot metadata mutation requires desktop inspection before recovery.');
       let currentEntry = entry;
       try {
         if (currentEntry.phase === 'prepared' || currentEntry.phase === 'applying') {
@@ -376,7 +379,7 @@ export const recoverArchitectPlanReplicaMutations = async (
   if (!deps.tauri.isTauriAvailable()) return;
   const registrySnapshot = await loadArchitectPlanRegistrySnapshot(deps);
   const workspaceKey = await resolveReplicaWorkspaceKey(deps, registrySnapshot);
-  await withReplicaTransactionLock(workspaceKey, () =>
+  await withReplicaTransactionLock(() =>
     recoverArchitectPlanReplicaMutationsUnlocked(deps, registrySnapshot, workspaceKey)
   );
 };
@@ -392,7 +395,7 @@ export const runArchitectPlanReplicaMutation = async (params: {
   beforeEffect?: () => Promise<void>;
 }): Promise<void> => {
   const workspaceKey = await resolveReplicaWorkspaceKey(params.deps, params.registrySnapshot, params.targets);
-  await withReplicaTransactionLock(workspaceKey, async () => {
+  await withReplicaTransactionLock(async () => {
     await params.beforeEffect?.();
     if (params.beforeEffect) {
       const pending = await loadArchitectPlanMutationJournal(params.deps.tauri, { pilotOnly: true });

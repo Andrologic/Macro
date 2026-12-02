@@ -459,6 +459,40 @@ export const registerImplementPolicyScenarios = (
       ).toBeUndefined();
     });
 
+    it('never exposes a failed durable checkpoint and starts the next successful checkpoint at sequence one', async () => {
+      context.tauriAvailable = true;
+      const { useChatStore, onToolCall } = await startImplementToolConversation();
+      const key = 'agentCodeCheckpoints:implement-conv';
+      const writeSetting = context.dbSetAppSettingMock.getMockImplementation()!;
+      const checkpoint = async (...args: unknown[]) => {
+        const options = args[3] as { onCodeCheckpoint: (input: unknown) => Promise<void> };
+        await options.onCodeCheckpoint({ toolName: 'write', files: [{
+          path: 'src/fixture.ts', realPath: 'C:/repo/src/fixture.ts', status: 'created',
+          before: { exists: false, content: null }, after: { exists: true, content: 'fixture' },
+        }] });
+        return undefined;
+      };
+      executeWorkspaceToolMock.mockImplementationOnce(checkpoint).mockImplementationOnce(checkpoint);
+      let failed = false;
+      context.dbSetAppSettingMock.mockImplementation(async input => {
+        if (input.key === key && !failed) { failed = true; throw new Error('Checkpoint storage unavailable'); }
+        await writeSetting(input);
+      });
+      try {
+        const args = { path: 'src/fixture.ts', content: 'fixture' };
+        await onToolCall('write', args, 'failed-checkpoint');
+        expect(failed).toBe(true);
+        expect(useChatStore.getState().agentCodeCheckpointsByConversationId['implement-conv']).toEqual([]);
+        expect(context.appSettingValues.has(key)).toBe(false);
+
+        await onToolCall('write', args, 'durable-checkpoint');
+        const saved = useChatStore.getState().agentCodeCheckpointsByConversationId['implement-conv'];
+        expect(saved).toHaveLength(1);
+        expect(saved[0]).toMatchObject({ sequence: 1, toolCallId: 'durable-checkpoint' });
+        expect(context.appSettingValues.has(key)).toBe(true);
+      } finally { context.dbSetAppSettingMock.mockImplementation(writeSetting); }
+    });
+
     it('limits implement plan agent turns to read-only inspection tools', async () => {
       await startImplementToolConversation(
         'Analyse la correction avant de toucher au code.',

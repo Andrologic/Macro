@@ -35,6 +35,7 @@ import {
 } from './conversationArchiveState';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import {
+  buildConversationJsonExport,
   buildConversationMarkdownExport,
   getConversationExportBaseName,
 } from '../../services/conversationExport';
@@ -257,25 +258,16 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     try {
       await ensureMessagesLoaded(conversation.id);
       await hydrateConversationCitations(conversation.id, { throwOnError: true });
-      const citations = await ensureConversationCitationContentsLoaded(conversation.id);
-      const conversationMessages = getConversationMessages(conversation.id).map(
-        (message) => ({
-          ...message,
-          images: getMessageImages(message.id),
-        }),
-      );
-      const exportData = {
-        conversation,
-        messages: conversationMessages,
-        citations,
-        exportedAt: new Date().toISOString(),
-      };
-      const content = format === 'json'
-        ? JSON.stringify(exportData, null, 2)
-        : buildConversationMarkdownExport(exportData);
+      const citations = await ensureConversationCitationContentsLoaded(conversation.id, undefined, { throwOnError: true });
+      const messages = getConversationMessages(conversation.id);
+      const exportData = { conversation, citations, exportedAt: new Date().toISOString() };
+      const blob = format === 'json'
+        ? await buildConversationJsonExport({ ...exportData, messages }, getMessageImages)
+        : new Blob([buildConversationMarkdownExport({
+            ...exportData,
+            messages: messages.map(message => ({ ...message, images: getMessageImages(message.id) })),
+          })], { type: 'text/markdown;charset=utf-8' });
       const extension = format === 'json' ? 'json' : 'md';
-      const mimeType = format === 'json' ? 'application/json' : 'text/markdown';
-      const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -625,9 +617,9 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     () => chatConversations.map((conversation) => conversation.id),
     [chatConversations]
   );
-  const chatConversationIdSet = useMemo(
-    () => new Set(chatConversationIds),
-    [chatConversationIds],
+  const chatConversationTitles = useMemo(
+    () => new Map(chatConversations.map(({ id, title }) => [id, title])),
+    [chatConversations],
   );
 
   const runMessageSearch = useCallback(async (
@@ -654,11 +646,16 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     }
   }, []);
 
-  const searchableConversationIds = useMemo(
-    () => chatConversations
+  const messageSearchScope = useMemo(
+    () => JSON.stringify(chatConversations
       .filter((conversation) => archivedIds.has(conversation.id) === showArchived)
-      .map((conversation) => conversation.id),
+      .map((conversation) => conversation.id)
+      .sort()),
     [archivedIds, chatConversations, showArchived],
+  );
+  const searchableConversationIds = useMemo(
+    () => JSON.parse(messageSearchScope) as string[],
+    [messageSearchScope],
   );
 
   useEffect(() => {
@@ -683,10 +680,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
 
   const visibleMessageSearchResults = useMemo(
     () => messageSearchResults.filter((result) =>
-      chatConversationIdSet.has(result.conversationId) &&
+      chatConversationTitles.has(result.conversationId) &&
       archivedIds.has(result.conversationId) === showArchived
     ),
-    [archivedIds, chatConversationIdSet, messageSearchResults, showArchived],
+    [archivedIds, chatConversationTitles, messageSearchResults, showArchived],
   );
 
   const messageSearchGroups = useMemo(() => {
@@ -694,13 +691,17 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     for (const result of visibleMessageSearchResults) {
       let group = groups.get(result.conversationId);
       if (!group) {
-        group = { id: result.conversationId, title: result.conversationTitle, results: [] };
+        group = {
+          id: result.conversationId,
+          title: chatConversationTitles.get(result.conversationId) ?? result.conversationTitle,
+          results: [],
+        };
         groups.set(group.id, group);
       }
       if (!group.results.some((item) => item.messageId === result.messageId)) group.results.push(result);
     }
     return groups;
-  }, [visibleMessageSearchResults]);
+  }, [chatConversationTitles, visibleMessageSearchResults]);
 
   const activateMessageSearchResult = useCallback(async (result: MessageSearchResult) => {
     if (!(await selectConversation(result.conversationId))) return;

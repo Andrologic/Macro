@@ -16,8 +16,10 @@ interface SpeechRecordingBarProps {
   transcribingLabel: string;
   stopLabel: string;
   sendLabel: string;
+  cancelLabel: string;
   onStop: () => void;
   onSend: () => void;
+  onCancel: () => void;
 }
 
 const formatElapsed = (seconds: number): string =>
@@ -86,8 +88,10 @@ export const SpeechRecordingBar: React.FC<SpeechRecordingBarProps> = ({
   transcribingLabel,
   stopLabel,
   sendLabel,
+  cancelLabel,
   onStop,
   onSend,
+  onCancel,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const getAudioLevelRef = useRef(getAudioLevel);
@@ -147,18 +151,14 @@ export const SpeechRecordingBar: React.FC<SpeechRecordingBarProps> = ({
       </span>
       <button
         type="button"
-        aria-label={stopLabel}
-        title={stopLabel}
-        disabled={isProcessing}
+        aria-label={isProcessing ? cancelLabel : stopLabel}
+        title={isProcessing ? cancelLabel : stopLabel}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={onStop}
-        className={cn(
-          'flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg bg-muted px-2 text-foreground transition-colors',
-          isProcessing ? 'cursor-wait opacity-70' : 'hover:bg-accent',
-        )}
+        onClick={isProcessing ? onCancel : onStop}
+        className="flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg bg-muted px-2 text-foreground transition-colors hover:bg-accent"
       >
-        {isProcessing && completion === 'insert' ? (
-          <SpinnerIcon size={14} />
+        {isProcessing ? (
+          <Icon name="x" size={14} />
         ) : (
           <Icon name="square" size={12} className="fill-current" />
         )}

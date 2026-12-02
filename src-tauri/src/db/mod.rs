@@ -171,6 +171,7 @@ pub(crate) const SUPPORTED_MIGRATION_VERSIONS: &[i64] = &[
     47,
     48,
     operate_inbox::DELETE_SCHEMA_VERSION,
+    chat_admission::restored_copy::IMAGE_SCHEMA_VERSION,
 ];
 const MIGRATION_005_VERSION: i64 = 5;
 const MIGRATION_005_NAME: &str = "005_runtime_schema";
@@ -749,6 +750,11 @@ async fn run_migrations_on_connection(connection: &mut SqliteConnection) -> DbRe
             operate_inbox::DELETE_SCHEMA_VERSION,
             operate_inbox::DELETE_SCHEMA_NAME,
             include_str!("migrations/052_operate_delete.sql"),
+        ),
+        (
+            chat_admission::restored_copy::IMAGE_SCHEMA_VERSION,
+            chat_admission::restored_copy::IMAGE_SCHEMA_NAME,
+            include_str!("migrations/054_restored_copy_images.sql"),
         ),
     ] {
         if !list_applied_migrations(connection)

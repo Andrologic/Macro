@@ -22,7 +22,8 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
   if (sourceOptions.signal?.aborted) abort();
   else sourceOptions.signal?.addEventListener('abort', abort, { once: true });
   const options = { ...sourceOptions, signal: controller.signal };
-  const { providerId, providerType, baseUrl, apiKey, modelId, reasoningEffort, reasoningTransportMode } = options;
+  const { providerId, providerType, apiKey, modelId, reasoningEffort, reasoningTransportMode } = options;
+  const baseUrl = options.baseUrl.replace(/\/+$/, '');
   const sessionId = getStreamSessionId(options.sessionId);
   const activeResources = resources ?? createActiveStreamResources(sessionId);
   if (!resources) activeResources.cancel = abort;
@@ -211,9 +212,10 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
             continue;
           }
 
-          if (runtimeError.retryable && requestAttempt < GENERIC_RETRY_MAX_ATTEMPTS) {
+          const retryDelay = getRetryDelayMs(requestAttempt + 1, runtimeError.retryAfterMs);
+          if (runtimeError.retryable && retryDelay !== null && requestAttempt < GENERIC_RETRY_MAX_ATTEMPTS) {
             requestAttempt += 1;
-            await sleep(getRetryDelayMs(requestAttempt, runtimeError.retryAfterMs), options.signal);
+            await sleep(retryDelay, options.signal);
             await onRetry?.();
             continue;
           }
@@ -292,9 +294,10 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
         try {
           parsed = JSON.parse(data);
         } catch {
-          // Skip malformed JSON - some providers send non-JSON lines.
-          devLogger.debug('Failed to parse SSE data:', data);
-          return false;
+          // A lost delta may contain text or tool arguments. Stop at the valid prefix.
+          receivedProviderTerminal = false;
+          turnCompletion.reason = 'incomplete';
+          return true;
         }
 
         const providerError = extractSseProviderError(parsed, data);
@@ -399,14 +402,14 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           );
 
           if (done) {
-            let receivedDone = false;
+            let stopReading = false;
             for (const event of sseParser.push(decoder.decode())) {
               if (processSseEvent(event)) {
-                receivedDone = true;
+                stopReading = true;
                 break;
               }
             }
-            if (!receivedDone) {
+            if (!stopReading) {
               for (const event of sseParser.flush()) {
                 if (processSseEvent(event)) {
                   break;
@@ -416,14 +419,14 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
             break;
           }
 
-          let receivedDone = false;
+          let stopReading = false;
           for (const event of sseParser.push(decoder.decode(value, { stream: true }))) {
             if (processSseEvent(event)) {
-              receivedDone = true;
+              stopReading = true;
               break;
             }
           }
-          if (receivedDone) {
+          if (stopReading) {
             await cancelStreamReader(reader);
             break;
           }
@@ -452,18 +455,17 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
               cause: error,
             });
 
+        const retryDelay = getRetryDelayMs(consecutiveStreamRetryCount + 1, runtimeError.retryAfterMs);
         if (
           options.providerAdmission.kind !== 'globalChat' &&
           runtimeError.retryable &&
+          retryDelay !== null &&
           turnContent.length === 0 &&
           getValidToolCalls(toolCalls).length === 0 &&
           consecutiveStreamRetryCount < GENERIC_RETRY_MAX_ATTEMPTS
         ) {
           consecutiveStreamRetryCount += 1;
-          await sleep(
-            getRetryDelayMs(consecutiveStreamRetryCount, runtimeError.retryAfterMs),
-            options.signal
-          );
+          await sleep(retryDelay, options.signal);
           await onRetry?.();
           continue;
         }

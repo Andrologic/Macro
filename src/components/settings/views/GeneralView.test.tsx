@@ -242,6 +242,7 @@ describe('GeneralView', () => {
     });
 
     expect(container?.textContent).toContain('Security & approvals');
+    expect(container?.querySelector<HTMLSelectElement>('#settings-language')?.labels?.[0]?.textContent).toBe('Language');
     expect(container?.textContent).toContain('Strict');
     expect(container?.textContent).toContain('Limit agent turns');
     expect(container?.textContent).toContain('Max agent turns');
@@ -464,7 +465,7 @@ describe('GeneralView', () => {
     expect(notifyErrorMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps only the file explorer setting and restores it when saving fails', async () => {
+  it('keeps only the file explorer setting and restores the last saved value after consecutive failures', async () => {
     loadProjectOpenSettingsMock.mockImplementationOnce(async () => ({
       appsByAction: {
         editor: [
@@ -475,11 +476,15 @@ describe('GeneralView', () => {
         files: [
           { id: 'none', label: 'Do nothing', kind: 'none' as const },
           { id: 'finder', label: 'Finder', kind: 'detected' as const },
+          { id: 'explorer', label: 'Explorer', kind: 'detected' as const },
         ],
       },
       selectedAppIdsByAction: { editor: 'none', terminal: 'none', files: 'none' },
     }));
-    saveProjectOpenAppPreferenceMock.mockImplementationOnce(async () => {
+    let rejectFirst!: (error: Error) => void;
+    saveProjectOpenAppPreferenceMock.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => {
+      rejectFirst = reject;
+    })).mockImplementationOnce(async () => {
       throw new Error('write rejected');
     });
     const { GeneralView } = await loadGeneralView();
@@ -499,10 +504,16 @@ describe('GeneralView', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-
-    expect(saveProjectOpenAppPreferenceMock).toHaveBeenCalledWith('files', 'finder');
+    await act(async () => {
+      fileExplorerSelect.value = 'explorer';
+      fileExplorerSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    expect(fileExplorerSelect.value).toBe('explorer');
+    expect(saveProjectOpenAppPreferenceMock.mock.calls).toEqual([['files', 'finder']]);
+    await act(async () => rejectFirst(new Error('first write rejected')));
+    expect(saveProjectOpenAppPreferenceMock.mock.calls).toEqual([['files', 'finder'], ['files', 'explorer']]);
     expect(fileExplorerSelect.value).toBe('none');
-    expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+    expect(notifyErrorMock).toHaveBeenCalledTimes(2);
   });
 
   it('clamps max agent turns on blur and restores empty drafts without saving', async () => {

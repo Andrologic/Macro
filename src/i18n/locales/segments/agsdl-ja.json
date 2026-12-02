@@ -35,6 +35,7 @@
     "resume": "再開",
     "dismiss": "通知を閉じる",
     "remove": "予約を削除",
+    "invalidData": "スケジュールを読み取れません",
     "overlapSkipped": "スキップ: 前回の実行が継続中",
     "interrupted": "起動が中断されました",
     "failed": "予約した起動に失敗しました",

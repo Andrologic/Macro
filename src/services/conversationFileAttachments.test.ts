@@ -7,9 +7,16 @@ import {
   prepareConversationAttachments,
   persistConversationAttachments,
   validateImageAttachments,
+  imageDataUrlByteLength,
 } from './conversationFileAttachments';
 
 describe('conversationFileAttachments', () => {
+  it('uses the original byte count for images already in the composer', () => {
+    const prefix = 'data:image/png;base64,';
+    expect(imageDataUrlByteLength(prefix + 'YQ==')).toBe(1);
+    expect(imageDataUrlByteLength(prefix + 'YWI=')).toBe(2);
+    expect(imageDataUrlByteLength(prefix + 'YWJj')).toBe(3);
+  });
   it('keeps the picker formats aligned with supported code and text files', () => {
     expect(CONVERSATION_ATTACHMENT_ACCEPT).toContain('.tsx');
     expect(CONVERSATION_ATTACHMENT_ACCEPT).toContain('.toml');

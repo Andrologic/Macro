@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { cn } from '../../utils/cn';
+import { isCompositionKeyEvent } from '../../utils/isCompositionKeyEvent';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Input } from './Input';
@@ -88,7 +89,7 @@ export const ConfirmPromptModal: React.FC<ConfirmPromptModalProps> = ({
                 placeholder={inputPlaceholder}
                 autoFocus
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !confirmDisabled) {
+                  if (event.key === 'Enter' && !confirmDisabled && !isCompositionKeyEvent(event)) {
                     onConfirm(value.trim());
                   }
                 }}

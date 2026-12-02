@@ -35,6 +35,7 @@
     "resume": "Reprendre",
     "dismiss": "Marquer comme lu",
     "remove": "Supprimer la programmation",
+    "invalidData": "Programmation illisible",
     "overlapSkipped": "Échéance passée : exécution précédente encore active",
     "interrupted": "Lancement interrompu",
     "failed": "Échec du lancement programmé",

@@ -33,12 +33,16 @@ const APP_PREF_KEY_BY_ACTION: Record<ProjectOpenAction, typeof PREF_KEYS[keyof t
   files: PREF_KEYS.PROJECT_OPEN_FILES_APP,
 };
 
-let appCatalogCache: Promise<ProjectOpenAppCatalog> | null = null;
+interface ProjectOpenCatalogRead {
+  apps: ProjectOpenAppCatalog;
+  detected: boolean;
+}
+let appCatalogCache: Promise<ProjectOpenCatalogRead> | null = null;
 
 const LEGACY_APP_ID_PATTERNS: Record<ProjectOpenAction, Array<{ id: string; pattern: RegExp }>> = {
   editor: [
+    { id: 'vscode-insiders', pattern: /\bcode(?:\s*-\s*|\s+)insiders\b/i },
     { id: 'vscode', pattern: /\bcode\b|visual studio code/i },
-    { id: 'vscode-insiders', pattern: /code-insiders|visual studio code - insiders|vs code - insiders/i },
     { id: 'vscodium', pattern: /\bcodium\b|vscodium/i },
     { id: 'cursor', pattern: /cursor/i },
     { id: 'windsurf', pattern: /windsurf/i },
@@ -140,35 +144,38 @@ export const mapLegacyCommandToAppId = (
   return getAppsForAction(catalog, action).some((app) => app.id === match.id) ? match.id : null;
 };
 
-export const listProjectOpenApps = async (
+const readProjectOpenApps = (
   options?: { forceRefresh?: boolean }
-): Promise<ProjectOpenAppCatalog> => {
+): Promise<ProjectOpenCatalogRead> => {
   if (options?.forceRefresh) {
     appCatalogCache = null;
   }
 
   if (!appCatalogCache) {
-    appCatalogCache = (async () => {
-      if (!ipcIsTauriAvailable()) {
-        return sanitizeProjectOpenAppCatalog(getFallbackProjectOpenApps());
+    const pending = (async () => {
+      if (ipcIsTauriAvailable()) {
+        try { return { apps: sanitizeProjectOpenAppCatalog(await ipcListExternalApps()), detected: true }; }
+        catch { /* Retry detection on the next read. */ }
       }
-
-      try {
-        return sanitizeProjectOpenAppCatalog(await ipcListExternalApps());
-      } catch {
-        return sanitizeProjectOpenAppCatalog(getFallbackProjectOpenApps());
-      }
+      return { apps: sanitizeProjectOpenAppCatalog(getFallbackProjectOpenApps()), detected: false };
     })();
+    appCatalogCache = pending;
+    void pending.then(({ detected }) => {
+      if (!detected && appCatalogCache === pending) appCatalogCache = null;
+    });
   }
 
   return appCatalogCache;
 };
 
+export const listProjectOpenApps = async (options?: { forceRefresh?: boolean }): Promise<ProjectOpenAppCatalog> =>
+  (await readProjectOpenApps(options)).apps;
+
 export const loadProjectOpenSettings = async (): Promise<{
   appsByAction: ProjectOpenAppCatalog;
   selectedAppIdsByAction: ProjectOpenAppSelection;
 }> => {
-  const appsByAction = await listProjectOpenApps();
+  const { apps: appsByAction, detected } = await readProjectOpenApps();
   const storedValues = await Promise.all([
     loadPreference<string | null>(PREF_KEYS.PROJECT_OPEN_EDITOR_APP),
     loadPreference<string | null>(PREF_KEYS.PROJECT_OPEN_TERMINAL_APP),
@@ -203,7 +210,7 @@ export const loadProjectOpenSettings = async (): Promise<{
 
       nextSelection[action] = resolvedAppId;
 
-      if (storedAppId !== resolvedAppId) {
+      if (detected && storedAppId !== resolvedAppId) {
         await savePreference(APP_PREF_KEY_BY_ACTION[action], resolvedAppId);
       }
     })

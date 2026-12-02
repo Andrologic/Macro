@@ -73,7 +73,7 @@ const withArtifactRecovery = async <T>(operation: (workspaceKey: string) => Prom
   const deps = resolveArchitectPlanServiceDependencies();
   const registry = buildValidProjectRegistrySnapshot(await deps.getAppState());
   const workspaceKey = await resolveReplicaWorkspaceKey(deps, registry);
-  return withReplicaTransactionLock(workspaceKey, async () => {
+  return withReplicaTransactionLock(async () => {
     await recoverArchitectPlanReplicaMutationsUnlocked(deps, registry, workspaceKey);
     return operation(workspaceKey);
   });
@@ -850,8 +850,7 @@ export const readPilotTaskArtifactPlanSnapshot = async (
     if (registry.validProjectIds.length === 0 || registry.validProjectIds.length > PILOT_TASK_ARTIFACT_EXPORT_LIMITS.replicas) {
       throw new Error('Pilot artifact plan requires a bounded registered workspace.');
     }
-    const workspaceKey = await resolveReplicaWorkspaceKey(deps, registry);
-    const result = await withReplicaTransactionLock(workspaceKey, async () => {
+    const result = await withReplicaTransactionLock(async () => {
       const readMetadata = async (scope: ArchitectMetadataScope, path: string): Promise<unknown | null> => {
         const target = { workspacePath: scope.workspacePath, workspaceScope: getScopeWorkspaceScope(scope) };
         await params.beforeRead?.();
@@ -1133,10 +1132,7 @@ const exportPilotTaskArtifacts = async (
     if (registeredTargets.length === 0 || registeredTargets.length > PILOT_TASK_ARTIFACT_EXPORT_LIMITS.replicas) {
       throw new Error('Pilot artifact export requires a bounded registered workspace.');
     }
-    const deps = resolveArchitectPlanServiceDependencies();
-    const registry = buildValidProjectRegistrySnapshot(await deps.getAppState());
-    const workspaceKey = await resolveReplicaWorkspaceKey(deps, registry);
-    const result = await withReplicaTransactionLock(workspaceKey, async () => {
+    const result = await withReplicaTransactionLock(async () => {
       // Use the workflow lock without replaying or modifying its recovery journal.
       const targets = await resolveWorkspacePaths({ ...getPlanWorkspaceHints(params.plan),
         allowFallbackPaths: false, existingMetadataOnly: true });

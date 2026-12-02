@@ -1,7 +1,7 @@
 import type { ScheduledLaunch } from "./ipc/architectSchedule";
 import type { RunHumanRequest030, RunScope030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type { OperateRunFacts, OperateThreadFacts } from '../types/generated/ipc';
-import { sameHumanScope030, humanRemainingMs030 } from './agsdl/humanRequests030';
+import { sameHumanScope030 } from './agsdl/humanRequests030';
 import { runCaptureKey030 } from './agsdl/runGraphProjection030';
 import type { ObservedOperatorAction030 } from './agsdl/operator030';
 import type { RunInspection030 } from './agsdl/runtimeProjection030';
@@ -33,7 +33,6 @@ export interface OperateRunInput extends OperateRunTarget {
     operatorAction?: ObservedOperatorAction030;
   }[];
   unlinkedRequests: readonly RunHumanRequest030[];
-  observedAtMs: number;
 }
 
 export interface OperateRunRow extends OperateRunTarget {
@@ -146,11 +145,14 @@ const elapsed = (at: number | null, now: number) => at === null ? null : Math.ma
 const newestFirst = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
 const searchKey = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-function responseDeadline(requests: readonly RunHumanRequest030[], observedAtMs: number): number | null {
+function responseDeadline(requests: readonly RunHumanRequest030[]): number | null {
   const times = requests.flatMap(request => {
     if (!['flowChoice', 'actionApproval'].includes(request.content.kind) || request.clock.kind !== 'available') return [];
-    const remaining = humanRemainingMs030(request.clock.value);
-    return remaining === null ? [] : [observedAtMs + Number(remaining)];
+    const { openedAtMs, timeoutMs } = request.clock.value;
+    if (timeoutMs === null) return [];
+    // Both values use the native epoch. Read and publication delays cannot extend the deadline.
+    const deadline = Number(BigInt(openedAtMs) + BigInt(timeoutMs));
+    return Number.isSafeInteger(deadline) ? [deadline] : [];
   });
   return times.length ? Math.min(...times) : null;
 }
@@ -204,7 +206,7 @@ export function selectOperateInbox(
         scope, conversationId, location, systemLabel, runLabel, instanceId: thread.instanceId,
         agentId: thread.agentId, agentLabel: thread.agentLabel, hidden: hidden.has(thread.agentId), stale,
         reason, requestId: request?.id, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
-        facts: meta, responseDeadlineMs: responseDeadline(thread.requests, input.observedAtMs) };
+        facts: meta, responseDeadlineMs: responseDeadline(thread.requests) };
       const visible = !item.hidden || filter.showHidden;
       if (visible && snooze !== 'snoozed') threads.push(item);
       if (snooze === 'snoozed') {

@@ -414,8 +414,10 @@ export function createHumanRequestClient030({ submit, read, storage }: {
       const input: RunHumanSubmission030 = { scope: request.scope, requestId: request.id,
         expectedRevision: request.revision, answer: runHumanAnswer030(request, answer) };
       // Persist before calling transport. Failure to persist must prevent sending.
+      const current = currentRequest(request, captureKey);
+      // Reusing a newer clock observation preserves the retained state and answer contract.
       const blocked = storage.getItem(key(request, 'attempt')) !== null || stale(request) ||
-        currentRequest(request, captureKey) !== request;
+        current.revision !== request.revision || current.state !== request.state || current.content !== request.content;
       if (!blocked) storage.setItem(key(request, 'attempt'), 'pending');
       const operation = (async (): Promise<HumanSendOutcome030> => {
         let result: HumanSendOutcome030['result'] = null;

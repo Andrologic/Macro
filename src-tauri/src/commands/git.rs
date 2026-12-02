@@ -14830,6 +14830,63 @@ mod tests {
     }
 
     #[test]
+    fn test_git_status_separates_staged_modification_from_worktree_deletion() {
+        let (_temp, project, repo) = init_direct_checkpoint();
+        let path = project.join("dual.txt");
+        fs::write(&path, "original\n").unwrap();
+        ensure_direct_checkpoint_head(&repo).unwrap();
+        fs::write(&path, "staged\n").unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("dual.txt")).unwrap();
+        index.write().unwrap();
+        fs::remove_file(&path).unwrap();
+        let status = build_git_status(&repo).unwrap();
+        assert_eq!(
+            status
+                .staged_files
+                .iter()
+                .find(|f| f.path == "dual.txt")
+                .unwrap()
+                .status,
+            "modified"
+        );
+        assert_eq!(
+            status
+                .unstaged_files
+                .iter()
+                .find(|f| f.path == "dual.txt")
+                .unwrap()
+                .status,
+            "deleted"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_git_status_lists_typechanges_in_worktree_and_index() {
+        let (_temp, project, repo) = init_direct_checkpoint();
+        let path = project.join("changed.txt");
+        fs::write(&path, "original\n").unwrap();
+        ensure_direct_checkpoint_head(&repo).unwrap();
+        fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("target.txt", &path).unwrap();
+        let status = build_git_status(&repo).unwrap();
+        assert!(status
+            .unstaged_files
+            .iter()
+            .any(|f| f.path == "changed.txt" && f.status == "modified"));
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("changed.txt")).unwrap();
+        index.write().unwrap();
+        let status = build_git_status(&repo).unwrap();
+        assert!(status
+            .staged_files
+            .iter()
+            .any(|f| f.path == "changed.txt" && f.status == "modified"));
+        assert!(status.unstaged_files.is_empty());
+    }
+
+    #[test]
     fn test_git_status_detects_conflicted_files_and_merge_in_progress() {
         let (temp, repo) = init_repo();
         let base_branch = get_branch_name(&repo).unwrap().expect("base branch");

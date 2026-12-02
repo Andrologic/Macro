@@ -37,14 +37,14 @@ function run(id: string, over: Partial<OperateRunInput> = {}, planId = 'sample-p
   return {
     scope: { ...base, source: { ...base.source, owner: { ...base.source.owner, planId } } },
     location: { kind: 'local' }, systemLabel: planId === 'sample-plan' ? 'Articles' : 'Veille', runName: `Run ${id}`,
-    status: 'active', facts: facts(), threads: [], unlinkedRequests: [], stale: false, observedAtMs: now, ...over,
+    status: 'active', facts: facts(), threads: [], unlinkedRequests: [], stale: false, ...over,
   };
 }
 const question = humanFixture030({ content: { kind: 'question', question: 'Which tone?', expectedResponse: '',
   answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
 /** An approval that expires 30 minutes after the run was observed. */
-const approval = humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
-  clock: { kind: 'available', value: { openedAtMs: '0', observedAtMs: '0', timeoutMs: String(30 * MINUTE), works: [] } } });
+const approval = () => humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
+  clock: { kind: 'available', value: { openedAtMs: String(now), observedAtMs: String(now), timeoutMs: String(30 * MINUTE), works: [] } } });
 const thread = (instanceId: string, agentLabel: string, over: Partial<OperateRunInput['threads'][number]> = {}) =>
   ({ instanceId, agentId: agentLabel.toLowerCase(), agentLabel, requests: [], ...over });
 
@@ -199,7 +199,7 @@ it('offers quick snooze choices, flags the ones past an approval deadline and ke
     calls.push(input as never);
   });
   const toast = spyOn(notify, 'error');
-  await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval] })] })] });
+  await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
   expect(host.querySelector('[data-operate-row]')!.textContent).toContain(text('reason.approval'));
   await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
   const menu = document.querySelector('[role="menu"]')!;
@@ -223,7 +223,7 @@ it('validates the custom snooze date and warns without blocking when an approval
     if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
     calls.push(input as never);
   });
-  await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval] })] })] });
+  await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
   await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
   await click(menuItem(text('snoozeMenu.custom')));
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
@@ -411,4 +411,22 @@ it('shows schedule failures without runs and offers version updates and suspensi
   await click(menuItem(label('suspend')));
   expect(invoke).toHaveBeenCalledWith('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } }, undefined);
   expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an unreadable schedule visible and removable without offering to start it', async () => {
+  const schedule = { id: 'invalid-schedule', version: { blueprintId: 'archive', number: 1 }, systemLabel: 'Synthèse',
+    latestNumber: 2, nextAtMs: null, suspended: true, starting: false, issueCode: 'INVALID_SCHEDULE_DATA', issueAtMs: null,
+    configuration: { workingFolder: null }, startMessage: null, modelOverrides: {},
+    policy: { catchUp: false, allowOverlap: false, alwaysLatest: false } };
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
+    setFilter={() => {}} schedules={[schedule]} onEditSchedule={() => {}} onRefreshSchedules={() => {}} />));
+  const row = section('attention')!.querySelector('[data-operate-row]')!;
+  const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
+  expect(row.textContent).toContain(label('invalidData'));
+  expect(row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.disabled).toBe(true);
+  await rightClick(row);
+  expect(menuItem(label('remove'))).toBeTruthy();
+  expect(menuItem(label('resume'))).toBeUndefined();
+  expect(menuItem(label('update'))).toBeUndefined();
 });

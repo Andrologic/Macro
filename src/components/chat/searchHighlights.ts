@@ -6,7 +6,7 @@ export const splitSearchHighlights = (text: string, query: string): Array<{ text
     .filter(Boolean).slice(0, 8);
   if (!terms.length) return [{ text, matched: false }];
   // Map normalized offsets back to the original text, preserving accents and emoji.
-  let normalized = '';
+  const normalized = normalizeLocalSearchText(text);
   let offset = 0;
   const positions: Array<{ start: number; end: number }> = [];
   for (const character of text) {
@@ -14,7 +14,6 @@ export const splitSearchHighlights = (text: string, query: string): Array<{ text
     const end = offset + character.length;
     for (let i = 0; i < folded.length; i++) positions.push({ start: offset, end });
     if (!folded && positions.length) positions[positions.length - 1].end = end;
-    normalized += folded;
     offset = end;
   }
   const pattern = new RegExp(terms.sort((a, b) => b.length - a.length)

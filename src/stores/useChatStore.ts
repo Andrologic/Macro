@@ -18,7 +18,7 @@ import { hasMultipleAgsdlContexts, persistableContextRefs, rebindAgsdlContextRef
 import { agsdlContextForModel } from "../services/agsdl/chatContextPayload";
 import { prepareChatMessages, isStandaloneImplementTask, sanitizeAssistantContentForModel, isFileContextRef, getFileRefPath, getImageContextMetadata, type ChatMessagePreparationPorts } from "../services/chatMessagePreparation";
 import { activateArchiveReaders, retireArchiveReaders, withArchiveReadersPaused } from '../services/conversationPortableArchive';
-import { copyRestoredImages } from '../services/restoredConversationCopy';
+import { copyRestoredImages, formatRestoredCopyTitle } from '../services/restoredConversationCopy';
 import { isBrowserRuntimeBridgeEnabled } from '../services/tauriRuntimeBridge';
 import { loadArchiveMessageImages, releaseArchiveImages, archiveImageConversation, isArchiveImage, prepareArchiveImages, ownArchiveRequestResources } from '../services/archiveImages';
 import { prepareArchiveContext } from '../services/archiveContext';
@@ -852,7 +852,11 @@ interface ChatStore {
   resolveComposerDraftConversationId: (conversationId: string) => string;
   /** An archived or deleted plan no longer offers the draft written before its first conversation. */
   discardArchitectPlanPendingDraft: (params: { targetBranch: string; planId: string }) => void;
-  ensureConversationForCurrentMode: (lifecycle?: LifecycleContext, isOwnerCurrent?: () => boolean) => Promise<string | null>;
+  ensureConversationForCurrentMode: (
+    lifecycle?: LifecycleContext,
+    isOwnerCurrent?: () => boolean,
+    onSuperseded?: () => void,
+  ) => Promise<string | null>;
   reapplySelectionForCurrentContext: (lifecycle?: LifecycleContext) => Promise<void>;
   renameConversation: (conversationId: string, title: string) => Promise<void>;
   togglePinConversation: (conversationId: string) => Promise<boolean>;
@@ -1302,6 +1306,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
   // base64 expansion, per-image headers/padding and UTF-16 before invoking it.
   const nativeImageReadBytes = 2 * (4 * Math.ceil(8 * 1024 * 1024 / 3) + 10 * 512);
   const nativeImageReadCount = 10;
+  const restoredImageReadBytes = 2 * 22 * 1024 * 1024;
+  const restoredImageReadCount = 128;
   let nativeImageReservedBytes = 0;
   let nativeImageReservedCount = 0;
   let nativeImageLoadGeneration = 0;
@@ -1347,7 +1353,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     victims.forEach(evictNativeImages);
     return true;
   };
-  const cacheNativeImages = (id: string, images: MessageImageAttachment[], archive = false) => {
+  const cacheNativeImages = (id: string, images: MessageImageAttachment[], allowLargerRead = false) => {
     const bytes = images.reduce((total, image) => total + 2 * image.dataUrl.length, 0);
     let previous = nativeImageCacheEntries.get(id);
     if (previous && get().messageImagesByMessageId[id] !== previous.images) {
@@ -1358,7 +1364,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       previous = undefined;
     }
     // Check the complete result before replacing any existing entry.
-    if ((!archive && (images.length > nativeImageReadCount || bytes > nativeImageReadBytes)) ||
+    if ((!allowLargerRead && (images.length > nativeImageReadCount || bytes > nativeImageReadBytes)) ||
         (get().messageImagesByMessageId[id]?.length && !nativeImageMessageIds.has(id))) return false;
     if (!makeNativeImageRoom(Math.max(0, bytes - (previous?.bytes ?? 0)),
       Math.max(0, images.length - (previous?.count ?? 0)), new Set([id]))) return false;
@@ -2814,7 +2820,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     for (const message of [...messages].reverse()) {
       lifecycle?.assertActive();
       if (generation !== nativeImageLoadGeneration || deletedConversationIds.has(message.conversation_id)) return;
-      if (message.role !== 'user' && !message.portable_history) continue;
+      if (message.role !== 'user' && !message.portable_history && !message.has_restored_images) continue;
       if (hydratedImageMessageIds.has(message.id)) {
         const entry = nativeImageCacheEntries.get(message.id);
         if (entry) {
@@ -2842,29 +2848,33 @@ export const useChatStore = create<ChatStore>((set, get) => {
           })());
           nativeImageLoadPromises.set(message.id, pending);
         } else {
-        if (!makeNativeImageRoom(nativeImageReadBytes, nativeImageReadCount, visibleIds)) continue;
-        nativeImageReservedBytes += nativeImageReadBytes;
-        nativeImageReservedCount += nativeImageReadCount;
+        const readBytes = message.has_restored_images ? restoredImageReadBytes : nativeImageReadBytes;
+        const readCount = message.has_restored_images ? restoredImageReadCount : nativeImageReadCount;
+        if (!makeNativeImageRoom(readBytes, readCount, visibleIds)) continue;
+        nativeImageReservedBytes += readBytes;
+        nativeImageReservedCount += readCount;
         pending = nativeImageScope.track((async () => {
           let reserved = true;
           try {
-            const images = await tauriIpc.dbPilotMessageImages(message.id);
+            const images = message.has_restored_images
+              ? await tauriIpc.chatAdmissionRestoredMessageImages(message.id)
+              : (await tauriIpc.dbPilotMessageImages(message.id)).map(image => ({ id: image.attachmentId,
+                mimeType: image.mimeType, dataUrl: image.readyDataURL, createdAt: message.timestamp }));
             lifecycle?.assertActive();
             if (generation !== nativeImageLoadGeneration || deletedConversationIds.has(message.conversation_id) ||
                 !get().messages.some(current => current.id === message.id && current.conversation_id === message.conversation_id)) return;
             // Release this read's reservation when exchanging it for actual cache usage.
-            nativeImageReservedBytes -= nativeImageReadBytes;
-            nativeImageReservedCount -= nativeImageReadCount;
+            nativeImageReservedBytes -= readBytes;
+            nativeImageReservedCount -= readCount;
             reserved = false;
-            if (images.length > nativeImageReadCount || images.reduce((total, image) =>
-              total + 2 * image.readyDataURL.length, 0) > nativeImageReadBytes) return;
+            if (images.length > readCount || images.reduce((total, image) =>
+              total + 2 * image.dataUrl.length, 0) > readBytes) return;
             if (!images.length) hydratedImageMessageIds.add(message.id);
-            else cacheNativeImages(message.id, images.map(image => ({ id: image.attachmentId, mimeType: image.mimeType,
-              dataUrl: image.readyDataURL, createdAt: message.timestamp })));
+            else cacheNativeImages(message.id, images, message.has_restored_images);
           } finally {
             if (reserved) {
-              nativeImageReservedBytes -= nativeImageReadBytes;
-              nativeImageReservedCount -= nativeImageReadCount;
+              nativeImageReservedBytes -= readBytes;
+              nativeImageReservedCount -= readCount;
             }
           }
         })());
@@ -2873,7 +2883,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
       try { await pending; } catch (error) {
         // A failed native read preserves legacy images and can be retried.
-        if (message.portable_history && !isLifecycleStopped(error) &&
+        if ((message.portable_history || message.has_restored_images) && !isLifecycleStopped(error) &&
             generation === nativeImageLoadGeneration && !deletedConversationIds.has(message.conversation_id)) {
           set({ lastError: `${i18n.t('chat.archive.resources')}: ${toServiceError(error).message}` });
         }
@@ -5581,28 +5591,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
     if (deletedConversationIds.has(conversationId)) {
       return;
     }
+    await saveAgentCodeCheckpoints(conversationId, checkpoints);
+    if (deletedConversationIds.has(conversationId)) return;
     set((state) => ({
       agentCodeCheckpointsByConversationId: {
         ...state.agentCodeCheckpointsByConversationId,
         [conversationId]: checkpoints,
       },
     }));
-    if (deletedConversationIds.has(conversationId)) {
-      set((state) => {
-        const next = { ...state.agentCodeCheckpointsByConversationId };
-        delete next[conversationId];
-        return { agentCodeCheckpointsByConversationId: next };
-      });
-      return;
-    }
-    await saveAgentCodeCheckpoints(conversationId, checkpoints);
-    if (deletedConversationIds.has(conversationId)) {
-      set((state) => {
-        const next = { ...state.agentCodeCheckpointsByConversationId };
-        delete next[conversationId];
-        return { agentCodeCheckpointsByConversationId: next };
-      });
-    }
   };
 
   const recordAgentCodeCheckpoint = async (params: {
@@ -6106,7 +6102,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const persistComposerDrafts = (
     draftsByContextKey: Record<string, ComposerDraft>,
   ): void => {
-    void saveComposerDraftsToStorage(serializeComposerDrafts(draftsByContextKey));
+    const removedKeys = Object.keys(get().composerDraftsByContextKey)
+      .filter(key => !Object.hasOwn(draftsByContextKey, key));
+    void saveComposerDraftsToStorage(serializeComposerDrafts(draftsByContextKey), removedKeys);
   };
 
   const restorePersistedComposerDrafts = (
@@ -12428,32 +12426,24 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (!source) throw new Error('Conversation not found');
       const conversationById = new Map(get().conversations.map(conversation => [conversation.id, conversation]));
       const messages = (await tauriIpc.listMessages(conversationId))
+        .filter(message => message.role === 'user' || message.role === 'assistant')
         .map(message => mapDbMessageToChatMessage(message, conversationById));
-      const copy = await tauriIpc.chatAdmissionCopyRestored(conversationId,
-        i18n.t('chat.restoredCopy.title', '{{title}} (copy)', { title: source.title }));
-      try {
-        const images = await copyRestoredImages(messages, copy.messages, {
-          cached: id => get().messageImagesByMessageId[id],
-          pilot: async id => {
-            // The browser runtime reads no native Pilot images, here as in hydration.
-            if (isBrowserRuntimeBridgeEnabled()) return [];
-            const message = messages.find(item => item.id === id)!;
-            return (await tauriIpc.dbPilotMessageImages(id)).map(image => ({ id: image.attachmentId,
-              mimeType: image.mimeType, dataUrl: image.readyDataURL, createdAt: message.timestamp }));
-          },
-          archive: message => loadArchiveMessageImages(message),
-          release: releaseArchiveImages,
-        });
-        if (Object.keys(images).length) {
-          const next = { ...get().messageImagesByMessageId, ...images };
-          if (!persistMessageImageCache(next)) throw new Error('restored_copy_images_not_saved');
-          set({ messageImagesByMessageId: next });
-        }
-      } catch (error) {
-        // Never leave a copy without the images its history showed.
-        await tauriIpc.deleteConversation(copy.conversation.id).catch(() => undefined);
-        throw error;
-      }
+      const byId = new Map(messages.map(message => [message.id, message]));
+      const ordinaryImages = get().messageImagesByMessageId;
+      const images = await copyRestoredImages(messages, {
+        cached: id => ordinaryImages[id],
+        pilot: async id => {
+          if (isBrowserRuntimeBridgeEnabled()) return [];
+          return (await tauriIpc.dbPilotMessageImages(id)).map(image => ({ id: image.attachmentId,
+            mimeType: image.mimeType, dataUrl: image.readyDataURL, createdAt: byId.get(id)!.timestamp }));
+        },
+        restored: tauriIpc.chatAdmissionRestoredMessageImages,
+        archive: loadArchiveMessageImages,
+        release: releaseArchiveImages,
+      });
+      const title = formatRestoredCopyTitle(source.title, title =>
+        i18n.t('chat.restoredCopy.title', '{{title}} (copy)', { title }));
+      const copy = await tauriIpc.chatAdmissionCopyRestored(conversationId, title, images);
       const conversation = mapDbConversationToConversation(copy.conversation);
       set(state => ({ conversations: [conversation, ...state.conversations] }));
       conversationResolutionGeneration += 1;
@@ -12569,15 +12559,19 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return ensuredConversation;
     },
 
-    ensureConversationForCurrentMode: async (lifecycle, isOwnerCurrent = () => true) => {
+    ensureConversationForCurrentMode: async (lifecycle, isOwnerCurrent = () => true, onSuperseded) => {
       lifecycle?.assertActive();
+      const currentSelectionInstead = () => {
+        onSuperseded?.();
+        return get().selectedConversationId;
+      };
       const resolutionGeneration = conversationResolutionGeneration;
       const selectionRequestAtStart = get().selectionRequestId;
       await waitForHydration();
       lifecycle?.assertActive();
       if (!isOwnerCurrent() || resolutionGeneration !== conversationResolutionGeneration ||
           selectionRequestAtStart !== get().selectionRequestId) {
-        return get().selectedConversationId;
+        return currentSelectionInstead();
       }
 
       const appState = useAppStore.getState();
@@ -12627,12 +12621,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
         );
         lifecycle?.assertActive();
         if (!isCurrentRequest()) {
-          return get().selectedConversationId;
+          return currentSelectionInstead();
         }
         const conversationId = resolution.conversationId;
         if (resolution.deferredUntilTurnCompletion) {
           set({ restoreStatus: "ready", lastError: null });
-          return get().selectedConversationId;
+          return currentSelectionInstead();
         }
 
         const latestState = get();
@@ -12662,7 +12656,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
               });
             lifecycle?.assertActive();
             if (!isCurrentRequest()) {
-              return get().selectedConversationId;
+              return currentSelectionInstead();
             }
             const latestAppState = useAppStore.getState();
             if (
@@ -12686,7 +12680,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 lastError: "Failed to select the resolved conversation.",
               });
             }
-            return get().selectedConversationId;
+            return currentSelectionInstead();
           }
 
           set({ selectedConversationContextKey: contextKey });
@@ -12701,12 +12695,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
           await hydrateConversationCitationsIfAvailable(conversationId);
           lifecycle?.assertActive();
           if (!isCurrentRequest()) {
-            return get().selectedConversationId;
+            return currentSelectionInstead();
           }
           await hydrateConversationToolboxStateIfAvailable(conversationId, lifecycle);
           lifecycle?.assertActive();
           if (!isCurrentRequest()) {
-            return get().selectedConversationId;
+            return currentSelectionInstead();
           }
           await getConversationCompactionState(conversationId, lifecycle);
           lifecycle?.assertActive();
@@ -12721,6 +12715,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             isOwnerCurrent,
           });
           lifecycle?.assertActive();
+          if (!isCurrentRequest()) onSuperseded?.();
           return conversationId;
         }
 
@@ -12743,6 +12738,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           isOwnerCurrent,
         });
         lifecycle?.assertActive();
+        if (!isCurrentRequest()) onSuperseded?.();
         return null;
       } catch (error) {
         lifecycle?.assertActive();
@@ -12756,7 +12752,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             pendingArchitectPlanSwitchRequestId: null,
             lastError: normalized.message,
           });
-        }
+        } else onSuperseded?.();
         return null;
       }
     },

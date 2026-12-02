@@ -14,7 +14,7 @@ const facts: OperateRunFacts = {
 const thread = { instanceId: 'writer-1', agentId: 'writer', agentLabel: 'Rédacteur', requests: [] };
 const run: OperateRunInput = {
   scope, location: { kind: 'local' }, systemLabel: 'Articles', runName: 'October review', status: 'active',
-  facts, threads: [thread], unlinkedRequests: [], stale: false, observedAtMs: 110,
+  facts, threads: [thread], unlinkedRequests: [], stale: false,
 };
 const now = 150;
 const question = humanFixture030({ content: { kind: 'question', question: '?', expectedResponse: '',
@@ -53,13 +53,15 @@ it('suppresses attention during a snooze and restores it on activity or expiry',
     snoozedAtActivity: 10, snoozeUntilMs: 190, snoozedForRequest: true,
   };
   const approval = humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
-    clock: { kind: 'available', value: { openedAtMs: '0', observedAtMs: '10', timeoutMs: '75', works: [] } } });
+    clock: { kind: 'available', value: { openedAtMs: '100', observedAtMs: '105', timeoutMs: '75', works: [] } } });
   const input = { ...run, facts: { ...facts, threads: [saved] }, threads: [{ ...thread, requests: [approval] }] };
   const reported = selectOperateInbox([input], {}, now);
   expect(reported.attention).toEqual([]);
   expect(reported.snoozed).toHaveLength(1);
   expect(operateSnoozeDeadlineWarning(reported.snoozed[0], 190)).toBe(175);
   expect(operateSnoozeDeadlineWarning(reported.snoozed[0], 170)).toBeNull();
+  const delayed = selectOperateInbox([input], {}, 165);
+  expect(operateSnoozeDeadlineWarning(delayed.snoozed[0], 176)).toBe(175);
   expect(selectOperateInbox([input], {}, 190).attention.map(item => item.reason)).toEqual(['approval']);
   const woke = { ...input, facts: { ...facts, threads: [{ ...saved, activity: 11 }] } };
   expect(selectOperateInbox([woke], {}, now).attention.map(item => item.reason)).toEqual(['approval']);

@@ -35,6 +35,7 @@
     "resume": "Resume",
     "dismiss": "Dismiss",
     "remove": "Delete schedule",
+    "invalidData": "Unreadable schedule",
     "overlapSkipped": "Skipped: previous run still active",
     "interrupted": "Launch interrupted",
     "failed": "Scheduled launch failed",

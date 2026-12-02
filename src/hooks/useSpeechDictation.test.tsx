@@ -2,8 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock 
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SpeechProviderConfig } from '../types';
+import { createDeferred } from '../test-utils/deferred';
 
-const startRecording = mock(async () => undefined);
+const startRecording = mock(async (_seconds: number, _onAutoStop?: () => void, _onError?: (error: Error) => void) => undefined);
 const cancelRecording = mock(() => undefined);
 const stopRecording = mock(async () => ({
   blob: new Blob(['audio']),
@@ -211,6 +212,40 @@ describe('useSpeechDictation', () => {
     expect(onTranscript).toHaveBeenCalledWith('Message vocal', 'send');
     expect(currentHook?.phase).toBe('idle');
     expect(currentHook?.completion).toBeNull();
+  });
+
+  it('restores the composer and drops a late response when the user cancels transcription', async () => {
+    const transcribing = createDeferred<void>();
+    const response = createDeferred<{ text: string }>();
+    useSpeechToTextStore.setState({
+      providers: [provider], selectedProviderId: provider.id, isInitialized: true,
+      initialize: async () => {},
+      transcribe: async () => { transcribing.resolve(); return response.promise; },
+    });
+    await act(async () => root.render(<Harness contextKey="conversation:a" />));
+    await act(async () => { await currentHook?.toggle(); });
+    let finishing: Promise<void> | undefined;
+    await act(async () => { finishing = currentHook?.finish('send'); await transcribing.promise; });
+    expect(currentHook?.phase).toBe('transcribing');
+    await act(async () => currentHook?.cancel());
+    expect(currentHook?.phase).toBe('idle');
+    await act(async () => { response.resolve({ text: 'Late transcript' }); await finishing; });
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('leaves recording immediately when the microphone reports an error', async () => {
+    useSpeechToTextStore.setState({
+      providers: [provider], selectedProviderId: provider.id, isInitialized: true,
+      initialize: async () => {}, transcribe: async () => ({ text: 'Unexpected transcription' }),
+    });
+    await act(async () => root.render(<Harness contextKey="conversation:a" />));
+    await act(async () => { await currentHook?.toggle(); });
+    expect(currentHook?.phase).toBe('recording');
+    await act(async () => startRecording.mock.calls[0][2]?.(new Error('Recording failed')));
+    expect(currentHook?.phase).toBe('idle');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith({ code: 'microphone-unavailable', detail: 'Recording failed' });
   });
 
   it('preserves structured backend errors when transcription fails', async () => {

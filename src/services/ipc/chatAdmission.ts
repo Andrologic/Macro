@@ -151,8 +151,16 @@ export function chatAdmissionMode(conversationId: string): Promise<ChatAdmission
 }
 
 /** Explicit user action: copies a restored conversation into a new Chat. */
-export function chatAdmissionCopyRestored(conversationId: string, title: string): Promise<
+export function chatAdmissionCopyRestored(conversationId: string, title: string,
+  images: Record<string, import('../../stores/chat/chatLocalSessionState').MessageImageAttachment[]>,
+): Promise<
   Omit<import('../../types/generated/ipc').RestoredCopy, 'conversation'> &
   { conversation: import('./conversations.types').DbConversation }> {
-  return invoke('chat_admission_copy_restored', { conversationId, title });
+  return invoke('chat_admission_copy_restored', { conversationId, title, images });
+}
+
+export function chatAdmissionRestoredMessageImages(messageId: string): Promise<
+  import('../../stores/chat/chatLocalSessionState').MessageImageAttachment[]
+> {
+  return invoke('chat_admission_restored_message_images', { messageId });
 }

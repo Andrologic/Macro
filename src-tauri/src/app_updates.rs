@@ -59,15 +59,19 @@ fn lock_update_state() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn lock_update_directory(directory: &Path) -> Result<fs::File, String> {
+fn open_update_directory_lock(directory: &Path) -> Result<fs::File, String> {
     fs::create_dir_all(directory)
         .map_err(|error| format!("Failed to prepare update lock: {error}"))?;
-    let file = fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .open(directory.join(UPDATE_LOCK_FILE))
-        .map_err(|error| format!("Failed to open update lock: {error}"))?;
+        .map_err(|error| format!("Failed to open update lock: {error}"))
+}
+
+fn lock_update_directory(directory: &Path) -> Result<fs::File, String> {
+    let file = open_update_directory_lock(directory)?;
     file.lock_exclusive()
         .map_err(|error| format!("Failed to lock updates: {error}"))?;
     Ok(file)
@@ -918,11 +922,28 @@ pub fn app_update_exit_after_clean_shutdown(app: AppHandle) -> Result<(), String
 
 #[tauri::command(async)]
 pub fn app_exit_cleanly(app: AppHandle) -> Result<(), String> {
-    let _state_guard = lock_update_state();
-    let _file_guard = lock_update_directory(&update_dir(&app)?)?;
-    remove_file_if_present(&clean_shutdown_path(&app)?)?;
-    app.exit(0);
+    finish_installer_close(
+        || clear_installer_shutdown_marker(&update_dir(&app)?),
+        || app.exit(0),
+    );
     Ok(())
+}
+
+fn clear_installer_shutdown_marker(directory: &Path) -> Result<(), String> {
+    let _state_guard = UPDATE_STATE_LOCK
+        .try_lock()
+        .map_err(|error| error.to_string())?;
+    let file = open_update_directory_lock(directory)?;
+    file.try_lock_exclusive()
+        .map_err(|error| error.to_string())?;
+    remove_file_if_present(&directory.join(CLEAN_SHUTDOWN_FILE))
+}
+
+fn finish_installer_close(cleanup: impl FnOnce() -> Result<(), String>, exit: impl FnOnce()) {
+    if let Err(error) = cleanup() {
+        tracing::warn!("Approved installer close could not clear the update cache marker: {error}");
+    }
+    exit();
 }
 
 fn consume_matching_clean_shutdown(
@@ -1892,6 +1913,33 @@ mod tests {
         };
         assert!(clean_shutdown_matches(&matching, &staged, "1.2.0"));
         assert!(!clean_shutdown_matches(&stale, &staged, "1.2.0"));
+    }
+
+    #[test]
+    fn installer_close_exits_when_cache_lock_or_marker_is_unavailable() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = directory.path();
+        let locked = super::lock_update_directory(cache).unwrap();
+        let exited = std::cell::Cell::new(0);
+        super::finish_installer_close(
+            || {
+                let result = super::clear_installer_shutdown_marker(cache);
+                assert!(result.is_err());
+                result
+            },
+            || exited.set(exited.get() + 1),
+        );
+        drop(locked);
+        std::fs::create_dir(cache.join(super::CLEAN_SHUTDOWN_FILE)).unwrap();
+        super::finish_installer_close(
+            || {
+                let result = super::clear_installer_shutdown_marker(cache);
+                assert!(result.is_err());
+                result
+            },
+            || exited.set(exited.get() + 1),
+        );
+        assert_eq!(exited.get(), 2);
     }
 
     #[test]

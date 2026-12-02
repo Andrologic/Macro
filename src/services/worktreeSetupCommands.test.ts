@@ -335,7 +335,7 @@ describe('runWorktreeSetupCommand', () => {
       tabId: 'setup-tab-1',
     });
   });
-  it('settles a pending setup wait when the Pilot lifecycle is cancelled', async () => {
+  it('cancels the first caller and joins the same terminal when setup is retried', async () => {
     const controller = new AbortController();
     const started = waitForNextStart();
     const pending = runWorktreeSetupCommand({ ...commandParams('sleep forever'), signal: controller.signal });
@@ -343,6 +343,10 @@ describe('runWorktreeSetupCommand', () => {
     await started; controller.abort();
     expect((await settled).message).toContain('cancelled');
     expect(closeTab).not.toHaveBeenCalled();
+    const retry = runWorktreeSetupCommand(commandParams('sleep forever'));
+    expect(startWorktreeSetupCommandTab).toHaveBeenCalledTimes(1);
+    publishTab('setup-tab-1', { status: 'completed', hasLiveSession: false, lastExitCode: 0 });
+    await expect(retry).resolves.toMatchObject({ failed: false, tabId: 'setup-tab-1' });
   });
 
   it('returns a failed setup result when the terminal disappears', async () => {

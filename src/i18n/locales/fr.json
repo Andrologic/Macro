@@ -3330,6 +3330,7 @@
   },
   "composer": {
     "searchingFiles": "Recherche de fichiers...",
+    "fileSearchFailed": "La recherche de fichiers n’a pas pu aboutir.",
     "noMatchingSlashContext": "Aucun contexte correspondant.",
     "noSlashContext": "Aucun contexte disponible.",
     "slashMenuLabel": "Insérer un contexte ou une commande"

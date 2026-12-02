@@ -38,6 +38,8 @@ export const GeneralView: React.FC = () => {
     const chatMaxTurnsTouchedRef = useRef(false);
     const chatMaxTurnsSaveRevisionRef = useRef(0);
     const fileExplorerSaveRevisionRef = useRef(0);
+    const savedFileExplorerAppRef = useRef(fileExplorerApp);
+    const fileExplorerSaveQueueRef = useRef(Promise.resolve());
     const [isChatMaxTurnsEnabled, setIsChatMaxTurnsEnabled] = useState(true);
 
     const reportSaveFailure = (error: unknown) => {
@@ -63,18 +65,20 @@ export const GeneralView: React.FC = () => {
         }
     };
 
-    const changeFileExplorerApp = async (nextValue: string) => {
-        const previousValue = fileExplorerApp;
+    const changeFileExplorerApp = (nextValue: string) => {
         const revision = ++fileExplorerSaveRevisionRef.current;
         setFileExplorerApp(nextValue);
-        try {
-            await saveProjectOpenAppPreference('files', nextValue);
-        } catch (error) {
-            if (fileExplorerSaveRevisionRef.current === revision) {
-                setFileExplorerApp(previousValue);
+        fileExplorerSaveQueueRef.current = fileExplorerSaveQueueRef.current.then(async () => {
+            try {
+                await saveProjectOpenAppPreference('files', nextValue);
+                savedFileExplorerAppRef.current = nextValue;
+            } catch (error) {
+                if (fileExplorerSaveRevisionRef.current === revision) {
+                    setFileExplorerApp(savedFileExplorerAppRef.current);
+                }
+                reportSaveFailure(error);
             }
-            reportSaveFailure(error);
-        }
+        });
     };
 
     useEffect(() => {
@@ -88,6 +92,7 @@ export const GeneralView: React.FC = () => {
                 }
 
                 setFileExplorerApps(settings.appsByAction.files);
+                savedFileExplorerAppRef.current = settings.selectedAppIdsByAction.files;
                 setFileExplorerApp(settings.selectedAppIdsByAction.files);
             } finally {
                 if (!cancelled) {
@@ -245,13 +250,14 @@ export const GeneralView: React.FC = () => {
                 <div className="grid grid-cols-1 gap-6 bg-card/40 p-4 rounded-xl border border-border/50">
                     <div className="flex items-center justify-between">
                         <div className="space-y-1">
-                            <label className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
+                            <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
                             <p className="text-xs text-muted-foreground">
                                 {t('settings.language_desc', 'Select your preferred language interface')}
                             </p>
                         </div>
                         <div className="w-[220px]">
                             <Select
+                                id="settings-language"
                                 value={selectedLanguage}
                                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
                                     void changeLanguage(resolveSupportedLanguage(e.target.value))

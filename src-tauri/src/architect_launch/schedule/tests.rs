@@ -45,6 +45,69 @@ fn wire_request(
 }
 
 #[tokio::test]
+async fn invalid_schedules_stay_visible_without_blocking_a_valid_launch() {
+    let (data, pool, key, manager) = fixture().await;
+    let preview = prepare(
+        &manager,
+        &pool,
+        data.path(),
+        key.clone(),
+        None,
+        BTreeMap::new(),
+    )
+    .await
+    .unwrap();
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        let input = wire_request(&key, preview.consent_token.clone(), true, false, false);
+        ids.push(
+            save(
+                &manager,
+                &pool,
+                data.path(),
+                serde_json::from_value(input).unwrap(),
+                || NOW,
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    sqlx::query("UPDATE architect_launch_schedules SET settings_json='{}',next_at_ms=? WHERE id=?")
+        .bind(NOW + HOUR - 2)
+        .bind(&ids[0])
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE architect_launch_schedules SET timing_json=json_set(timing_json,'$.repeat.hours',0),next_at_ms=? WHERE id=?")
+        .bind(NOW + HOUR - 1).bind(&ids[1]).execute(&pool).await.unwrap();
+    let listed = list(&pool).await.unwrap();
+    assert_eq!(listed.len(), 3);
+    for id in &ids[..2] {
+        let invalid = listed.iter().find(|row| row.id == *id).unwrap();
+        assert!(invalid.suspended);
+        assert!(invalid.next_at_ms.is_none());
+        assert_eq!(invalid.issue_code.as_deref(), Some(INVALID_SCHEDULE_DATA));
+    }
+    let called = Cell::new(0);
+    tick(&pool, NOW + HOUR, NOW, |occurrence, _| {
+        assert_eq!(occurrence.id, ids[2]);
+        called.set(called.get() + 1);
+        std::future::ready(Ok(()))
+    })
+    .await
+    .unwrap();
+    assert_eq!(called.get(), 1);
+    let suspended: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM architect_launch_schedules WHERE suspended=1 AND issue_code=?",
+    )
+    .bind(INVALID_SCHEDULE_DATA)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(suspended, 2);
+}
+
+#[tokio::test]
 async fn wire_validation_persists_schedule_pin_and_coalesces_missed_deadlines() {
     let (data, pool, key, manager) = fixture().await;
     let preview = prepare(

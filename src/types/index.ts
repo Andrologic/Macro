@@ -1322,6 +1322,7 @@ export interface RecordConversationGoalAuditInput {
 
 export interface ChatMessage {
   /** Internal inactive-archive provenance. Lowers authority; never F admission. */
+  has_restored_images?: boolean;
   portable_history?: {
     version: 1; importKey: string; manifest: string;
     ordinal?: string; sourceOrdinal?: string | null;

@@ -190,6 +190,8 @@ struct ReplayRecoverySnapshot {
     phase: String,
     original_message: Message,
     tail_messages: Vec<Message>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    tail_restored_images: HashMap<String, String>,
     citations: Vec<ConversationCitation>,
     checkpoints_json: Option<String>,
     compaction_state: Option<ConversationCompactionStateRecord>,
@@ -1019,7 +1021,8 @@ async fn list_messages_with_connection(
 ) -> DbResult<Vec<Message>> {
     let rows = sqlx::query(
         r#"
-        SELECT id, conversation_id, turn_id, role, content, created_at, token_count, tool_traces_json, hidden_context, provider_input_items_json, provider_turn_state_json, context_refs_json, completion_reason, generation_attempts_json, o.*
+        SELECT id, conversation_id, turn_id, role, content, created_at, token_count, tool_traces_json, hidden_context, provider_input_items_json, provider_turn_state_json, context_refs_json, completion_reason, generation_attempts_json, o.*,
+            EXISTS(SELECT 1 FROM restored_copy_images images WHERE images.message_id=messages.id) AS has_restored_images
         FROM messages LEFT JOIN connect_message_origins o ON o.message_id=messages.id
         WHERE conversation_id = ?
         ORDER BY created_at ASC, id ASC
@@ -1042,6 +1045,10 @@ async fn list_messages_with_connection(
 pub(crate) fn map_list_message_row(row: &sqlx::sqlite::SqliteRow) -> Message {
     Message {
         portable_history: portable_origin(row),
+        has_restored_images: row
+            .try_get::<bool, _>("has_restored_images")
+            .ok()
+            .filter(|value| *value),
         id: row.get(0),
         conversation_id: row.get(1),
         turn_id: row.get(2),
@@ -1072,7 +1079,7 @@ pub async fn list_messages_bounded(
         return Err(DbError::Validation("resource_limit".into()));
     }
     let rows = sqlx::query(
-        "SELECT messages.*, o.* FROM messages LEFT JOIN connect_message_origins o ON o.message_id=messages.id WHERE conversation_id = ? ORDER BY created_at ASC, id ASC",
+        "SELECT messages.*, o.*, EXISTS(SELECT 1 FROM restored_copy_images images WHERE images.message_id=messages.id) AS has_restored_images FROM messages LEFT JOIN connect_message_origins o ON o.message_id=messages.id WHERE conversation_id = ? ORDER BY created_at ASC, id ASC",
     )
     .bind(conversation_id)
     .fetch_all(&mut *tx)
@@ -1122,6 +1129,7 @@ pub async fn list_all_messages(pool: &SqlitePool) -> DbResult<Vec<Message>> {
         .into_iter()
         .map(|row| Message {
             portable_history: portable_origin(&row),
+            has_restored_images: None,
             id: row.get("id"),
             conversation_id: row.get("conversation_id"),
             turn_id: row.get("turn_id"),
@@ -1225,6 +1233,7 @@ pub async fn get_chat_bootstrap_snapshot(
         for row in rows {
             let message = Message {
                 portable_history: portable_origin(&row),
+                has_restored_images: None,
                 id: row.get("id"),
                 conversation_id: row.get("conversation_id"),
                 turn_id: row.get("turn_id"),
@@ -1313,6 +1322,7 @@ pub async fn create_message(pool: &SqlitePool, input: CreateMessageInput) -> DbR
 
     Ok(Message {
         portable_history: None,
+        has_restored_images: None,
         id,
         conversation_id: input.conversation_id,
         turn_id: input.turn_id,
@@ -1378,6 +1388,7 @@ pub async fn import_messages(
         last_created_at = Some(message.created_at.clone());
         inserted.push(Message {
             portable_history: None,
+            has_restored_images: None,
             id: message.id,
             conversation_id: conversation_id.to_string(),
             turn_id: message.turn_id,
@@ -1697,6 +1708,10 @@ pub async fn trim_conversation_replay(
 fn map_message_row(row: &sqlx::sqlite::SqliteRow) -> Message {
     Message {
         portable_history: portable_origin(row),
+        has_restored_images: row
+            .try_get::<bool, _>("has_restored_images")
+            .ok()
+            .filter(|value| *value),
         id: row.get("id"),
         conversation_id: row.get("conversation_id"),
         turn_id: row.get("turn_id"),
@@ -1828,8 +1843,17 @@ pub async fn prepare_conversation_replay(
     ).bind(input.message_id).bind(input.conversation_id).fetch_one(&mut *transaction).await?;
     let original_message = map_message_row(&row);
     let tail_rows = sqlx::query(
-        "SELECT id, conversation_id, turn_id, role, content, created_at, token_count, tool_traces_json, hidden_context, provider_input_items_json, provider_turn_state_json, context_refs_json, completion_reason, generation_attempts_json FROM messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id > ?)) ORDER BY created_at ASC, id ASC",
-    ).bind(input.conversation_id).bind(&original_message.created_at).bind(&original_message.created_at).bind(input.message_id).fetch_all(&mut *transaction).await?;
+        "SELECT messages.*, images.images_json FROM messages
+         LEFT JOIN restored_copy_images images ON images.message_id = messages.id
+         WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id > ?))
+         ORDER BY created_at ASC, id ASC",
+    )
+    .bind(input.conversation_id)
+    .bind(&original_message.created_at)
+    .bind(&original_message.created_at)
+    .bind(input.message_id)
+    .fetch_all(&mut *transaction)
+    .await?;
     let citations = sqlx::query(
         "SELECT id, conversation_id, message_id, type, scope, source, title, snippet, content, url, favicon, path, language, size_bytes, kind, reason, created_at, updated_at FROM conversation_citations WHERE conversation_id = ?",
     ).bind(input.conversation_id).fetch_all(&mut *transaction).await?
@@ -1845,7 +1869,15 @@ pub async fn prepare_conversation_replay(
         id: row.get("id"), conversation_id: row.get("conversation_id"), trigger: row.get("trigger"), provider_id: row.get("provider_id"), model_id: row.get("model_id"), model_context_window_tokens: row.get("model_context_window_tokens"), tokens_before: row.get("tokens_before"), tokens_after: row.get("tokens_after"), status: row.get("status"), error_code: row.get("error_code"), reason: row.get("reason"), metadata_json: row.get("metadata_json"), created_at: row.get("created_at"),
     }).collect();
     let compaction_state = sqlx::query("SELECT conversation_id, up_to_message_id, summary_text, tool_digest_json, used_source_passage_ids_json, interesting_source_passage_ids_json, estimated_tokens_before, estimated_tokens_after, fingerprint, version, pruned_tool_context_message_ids_json, reserved_tokens, footprint_before_json, footprint_after_json, degraded_reason, compaction_kind, compaction_pass, summary_format_version, summary_source, policy_version, fingerprint_inputs_json, source_hashes_json, model_context_window_tokens, provider_id, model_id, checkpoint_health, last_trigger, created_at, updated_at FROM conversation_compactions WHERE conversation_id = ?").bind(input.conversation_id).fetch_optional(&mut *transaction).await?.as_ref().map(map_compaction_state_row);
-    let tail_messages = tail_rows.iter().map(map_message_row).collect::<Vec<_>>();
+    let mut tail_messages = Vec::with_capacity(tail_rows.len());
+    let mut tail_restored_images = HashMap::new();
+    for row in tail_rows {
+        let message = map_message_row(&row);
+        if let Some(images) = row.try_get::<Option<String>, _>("images_json")? {
+            tail_restored_images.insert(message.id.clone(), images);
+        }
+        tail_messages.push(message);
+    }
     let snapshot = ReplayRecoverySnapshot {
         replay_id: input.replay_id.to_string(),
         conversation_id: input.conversation_id.to_string(),
@@ -1857,6 +1889,7 @@ pub async fn prepare_conversation_replay(
         phase: "prepared".to_string(),
         original_message,
         tail_messages,
+        tail_restored_images,
         citations,
         checkpoints_json,
         compaction_state,
@@ -1986,6 +2019,13 @@ pub async fn restore_conversation_replay(
     restore_message_with_connection(&mut *transaction, &snapshot.original_message).await?;
     for message in &snapshot.tail_messages {
         restore_message_with_connection(&mut *transaction, message).await?;
+        if let Some(images) = snapshot.tail_restored_images.get(&message.id) {
+            sqlx::query("INSERT INTO restored_copy_images (message_id, images_json) VALUES (?, ?)")
+                .bind(&message.id)
+                .bind(images)
+                .execute(&mut *transaction)
+                .await?;
+        }
     }
     for citation in &snapshot.citations {
         restore_citation_with_connection(&mut *transaction, citation).await?;
@@ -5395,6 +5435,13 @@ mod tests {
         )
         .await
         .expect("seed messages");
+        let images = r#"[{"id":"synthetic-image","mimeType":"image/png","dataUrl":"data:image/png;base64,AA==","createdAt":"2026-03-19T00:00:01.000Z"}]"#;
+        sqlx::query("INSERT INTO restored_copy_images (message_id, images_json) VALUES (?, ?)")
+            .bind("replay-tail")
+            .bind(images)
+            .execute(&pool)
+            .await
+            .expect("seed restored image");
         let checkpoint_key = format!("agentCodeCheckpoints:{}", conversation.id);
         set_app_setting(&pool, &checkpoint_key, "[\"before\"]")
             .await
@@ -5469,6 +5516,22 @@ mod tests {
             Some("[]")
         );
 
+        sqlx::query("CREATE TRIGGER reject_replay_image BEFORE INSERT ON restored_copy_images BEGIN SELECT RAISE(ABORT, 'synthetic image write failure'); END")
+            .execute(&pool).await.expect("inject image write failure");
+        assert!(
+            restore_conversation_replay(&pool, &conversation.id, "replay-1", None, None)
+                .await
+                .is_err()
+        );
+        let trimmed = list_messages(&pool, &conversation.id)
+            .await
+            .expect("read trimmed transcript");
+        assert_eq!(trimmed.len(), 1);
+        assert_eq!(trimmed[0].content, "Edited");
+        sqlx::query("DROP TRIGGER reject_replay_image")
+            .execute(&pool)
+            .await
+            .expect("remove image write failure");
         assert!(
             restore_conversation_replay(&pool, &conversation.id, "replay-1", None, None)
                 .await
@@ -5490,6 +5553,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["Original", "Tail"]
         );
+        assert_eq!(messages[1].has_restored_images, Some(true));
+        let restored: String =
+            sqlx::query_scalar("SELECT images_json FROM restored_copy_images WHERE message_id = ?")
+                .bind(&messages[1].id)
+                .fetch_one(&pool)
+                .await
+                .expect("read restored image");
+        assert_eq!(restored, images);
         assert_eq!(
             get_app_setting(&pool, &checkpoint_key)
                 .await

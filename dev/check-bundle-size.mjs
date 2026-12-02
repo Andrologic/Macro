@@ -6,9 +6,8 @@ import { join, resolve } from 'node:path';
 const ASSETS_DIR = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../dist/assets/', import.meta.url));
 
 const BUDGETS = [
-  // Application code follows Rollup's dependency graph; vendor libraries keep stable manual chunks.
-  // The combined AgSDL/Connect build measures 1,497,142 B; tighten develop's 1,542,000 B ceiling.
-  { name: 'entry', pattern: /^(?:index|main)-.*\.js$/, limitBytes: 1_505_000 },
+  // Match Vite's 1,200 kB warning threshold for the app entry bundles.
+  { name: 'entry', pattern: /^(?:index|main)-.*\.js$/, limitBytes: 1_200_000 },
   { name: 'native-client', pattern: /^nativeClient-.*\.js$/, limitBytes: 830_000 },
   { name: 'pilot-desktop', pattern: /^macroPilotDesktop-.*\.js$/, limitBytes: 651_000 },
   { name: 'max-chunk', pattern: /\.js$/, limitBytes: 600_000, exclude: /^(?:index|main|nativeClient|macroPilotDesktop)-.*\.js$/ },

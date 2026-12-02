@@ -19,6 +19,9 @@ export const initialScheduleFields: ScheduleFields = {
 };
 
 const mondayIndex = (date: Date) => (date.getDay() + 6) % 7;
+// Match chrono's last representable UTC date in the native scheduler.
+const LAST_SCHEDULE_INSTANT = Date.UTC(262_142, 11, 31, 23, 59, 59, 999);
+const maximumHours = (firstAtMs: number) => Math.floor((LAST_SCHEDULE_INSTANT - firstAtMs) / 3_600_000);
 
 function parseFirstAt(raw: string): Date {
   const iso = raw.trim().replace(/^(\d{2})\/(\d{2})\/(\d{4})(?= )/, '$3-$2-$1').replace(' ', 'T');
@@ -34,7 +37,7 @@ export function toScheduleTiming(fields: ScheduleFields, now: number): ScheduleT
   if (!Number.isFinite(firstAtMs) || firstAtMs <= now || first.getFullYear() > 9999) return null;
   if (fields.repeat === "hourly") {
     const hours = Number(fields.hours);
-    if (!Number.isInteger(hours) || hours < 1 || hours > 4_294_967_295) return null;
+    if (!Number.isInteger(hours) || hours < 1 || hours > maximumHours(firstAtMs)) return null;
     return { firstAtMs, repeat: { kind: "hourly", hours } };
   }
   if (fields.repeat === "weekly") {
@@ -82,7 +85,7 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
         </label>
         {value.repeat === "hourly" && <label className="space-y-1">
           <span className="block text-muted-foreground">{t("agsdl.schedule.hours")}</span>
-          <Input type="number" min={1} max={4_294_967_295} step={1} value={value.hours} className="!h-7 w-28 text-xs"
+          <Input type="number" min={1} max={firstLabel ? maximumHours(first.getTime()) : undefined} step={1} value={value.hours} className="!h-7 w-28 text-xs"
             onChange={event => onChange({ ...value, hours: event.target.value })} />
         </label>}
       </div>

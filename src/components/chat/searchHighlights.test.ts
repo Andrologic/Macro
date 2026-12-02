@@ -2,6 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { splitSearchHighlights } from './searchHighlights';
 
 describe('search highlights', () => {
+  it('uses the same contextual Greek lowercase as the title search', () => {
+    expect(splitSearchHighlights('ΟΔΥΣΣΕΥΣ', 'οδυσσευς')).toEqual([
+      { text: 'ΟΔΥΣΣΕΥΣ', matched: true },
+    ]);
+  });
   it('preserves accented text, combining marks and emoji while matching without accents', () => {
     const text = '🙂 Café et cafe\u0301, BÊTA.';
     const parts = splitSearchHighlights(text, 'cafe beta');

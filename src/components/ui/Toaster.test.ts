@@ -365,7 +365,7 @@ describe('toast wrapper', () => {
     );
   });
 
-  it('collapses immediately when hover leaves even if the toaster kept focus', async () => {
+  it('reveals all notifications on keyboard focus and stays open until focus leaves', async () => {
     await act(async () => {
       root?.render(createElement(Toaster, { titleBarHeight: 56 }));
       await Promise.resolve();
@@ -383,7 +383,6 @@ describe('toast wrapper', () => {
     expect(toasterNode).not.toBeNull();
 
     await act(async () => {
-      toasterNode?.dispatchEvent(new Event('mouseenter', { bubbles: true }));
       toasterNode?.dispatchEvent(new Event('focusin', { bubbles: true }));
       await Promise.resolve();
     });
@@ -397,6 +396,14 @@ describe('toast wrapper', () => {
 
     await act(async () => {
       toasterNode?.dispatchEvent(new Event('mouseleave', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(SonnerToasterMock.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ visibleToasts: 99 }));
+    expect(getToastBatchSnapshot().isPaused).toBe(true);
+
+    await act(async () => {
+      toasterNode?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
       await Promise.resolve();
     });
 

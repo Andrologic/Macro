@@ -35,6 +35,7 @@
     "resume": "다시 시작",
     "dismiss": "알림 닫기",
     "remove": "예약 삭제",
+    "invalidData": "일정을 읽을 수 없음",
     "overlapSkipped": "건너뜀: 이전 실행이 아직 진행 중",
     "interrupted": "실행 시작이 중단됨",
     "failed": "예약된 실행에 실패함",

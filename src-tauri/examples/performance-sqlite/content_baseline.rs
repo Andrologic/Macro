@@ -128,6 +128,7 @@ fn expected_rows(conversation_id: &str, inputs: Vec<ImportMessageInput>) -> Vec<
             context_refs_json: None,
             generation_attempts_json: None,
             portable_history: None,
+            has_restored_images: None,
         })
         .collect()
 }

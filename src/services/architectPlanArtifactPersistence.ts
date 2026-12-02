@@ -1,6 +1,7 @@
 import * as tauriIpc from './tauriIpc';
 import {
   createArchitectPlanMutationId,
+  decodeWorkspaceRoots,
   removeArchitectPlanMutationJournal,
   upsertArchitectPlanMutationJournal,
   type ArchitectPlanMutationJournalEntry,
@@ -38,7 +39,7 @@ export const isArtifactMutation = (
   const root = goalScope
     ? `branches/${entry.branchName}/goals/${goalScope.conversationId}/${goalScope.goalId}/artifacts/`
     : `branches/${entry.branchName}/plans/${entry.planId}/`;
-  const owners = new Set(entry.workspaceKey.split('|'));
+  const owners = new Set(decodeWorkspaceRoots(entry.workspaceKey));
   const keys = new Set<string>();
   return Array.isArray(files) && files.length > 0 && files.every((file) => {
     if (!file || typeof file.path !== 'string' || typeof file.workspacePath !== 'string') return false;

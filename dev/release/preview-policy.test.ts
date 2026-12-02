@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import {
   comparePreviewVersions,
   decidePreviewPublication,
+  decidePreviewState,
   expectedPreviewAssetNames,
   assertCandidateAssetsUnused,
   readPublishedPreviewState,
   sourceShaFromReleaseBody,
 } from './preview-policy.mjs';
-import { isMissingPreviewReleaseError, readPreviewState } from './read-preview-state.mjs';
+import { checkStablePrerequisite, isMissingPreviewReleaseError, readPreviewState } from './read-preview-state.mjs';
 
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
@@ -32,6 +33,9 @@ function validManifest(version: string) {
     }])),
   };
 }
+
+const notes = (version: string, sha = SHA_A) =>
+  `Macro ${version} is a validated rc build from main.\n<!-- source-sha:${sha} -->`;
 
 describe('preview publication policy', () => {
   test('orders nightly builds before RCs and compares their sequence numbers', () => {
@@ -99,13 +103,65 @@ describe('preview publication policy', () => {
     ])).toThrow('already exist and are protected');
   });
 
-  test('keeps Preview state reads shared and protects versioned uploads in the workflow', () => {
+  test('resumes first or interrupted Preview publication and permits later versions', () => {
+    const candidateVersion = '0.2.0-rc.2';
+    const files = expectedPreviewAssetNames(candidateVersion);
+    const mac = files[1];
+    const linux = files.find(name => name.endsWith('.AppImage'))!;
+    const assets = [mac, `${mac}.sig`, linux].map(name => ({ name, state: 'uploaded' }));
+    const release = { body: notes(candidateVersion), assets };
+    for (const manifest of [null, validManifest('0.2.0-rc.1')]) {
+      const state = { release, manifest };
+      expect(decidePreviewState({ candidateVersion, sourceSha: SHA_A, state })).toMatchObject({
+        publish: true, resume: true, assetRecovery: { reuse: [mac, `${mac}.sig`], replace: [linux] },
+      });
+      expect(() => decidePreviewState({ candidateVersion, sourceSha: SHA_B, state })).toThrow('another commit');
+      expect(decidePreviewState({ candidateVersion: '0.2.0-rc.3', sourceSha: SHA_B, state })).toMatchObject({ publish: true });
+    }
+    expect(decidePreviewState({ candidateVersion, sourceSha: SHA_A, state: { release, manifest: validManifest(candidateVersion) } }))
+      .toMatchObject({ assetRecovery: { reuse: [mac, `${mac}.sig`, linux], replace: [] } });
+  });
+
+  test('advances the channel for a complete exact release without publishing its assets again', () => {
+    const candidateVersion = '0.2.0-rc.2';
+    const state = {
+      release: { body: notes(candidateVersion), assets: expectedPreviewAssetNames(candidateVersion).map(name => ({ name, state: 'uploaded' })) },
+      manifest: validManifest(candidateVersion),
+    };
+    expect(decidePreviewState({ candidateVersion, sourceSha: SHA_A, state })).toMatchObject({ publish: false, advance: true });
+    expect(() => decidePreviewState({ candidateVersion: '0.2.0-rc.1', sourceSha: SHA_A, state })).toThrow('must be greater');
+  });
+
+  test('pins the source and date across reruns and keeps the channel repair reachable', () => {
     const workflow = readFileSync(join(import.meta.dir, '../../.github/workflows/preview.yml'), 'utf8');
-    expect(workflow.match(/read-preview-state\.mjs/g)).toHaveLength(2);
-    expect(workflow).toContain('mapfile -t VERSIONED_ASSETS');
+    expect(workflow).toContain('ref: ${{ github.sha }}');
+    expect(workflow).toContain('test "$SOURCE_SHA" = "$GITHUB_SHA"');
+    expect(workflow).toContain('actions/runs/${GITHUB_RUN_ID}" --jq \'.created_at\'');
+    expect(workflow).toContain('needs.validate.outputs.advance == \'true\' && needs.build.result == \'skipped\'');
     expect(workflow).toContain('gh release upload preview "${VERSIONED_ASSETS[@]}"');
-    expect(workflow).toContain('gh release upload preview release-assets/latest.json release-assets/SHA256SUMS.txt --clobber');
+    expect(workflow.indexOf('gh release upload preview release-assets/SHA256SUMS.txt --clobber'))
+      .toBeLessThan(workflow.indexOf('gh release upload preview release-assets/latest.json --clobber'));
+    expect(workflow).toContain("grep -q '^advance=true$' /tmp/preview-channel-policy");
     expect(workflow).not.toContain('gh release upload preview release-assets/* --clobber');
+  });
+
+  test('exposes an interrupted first release only when the caller can resume it', () => {
+    const release = { body: notes('0.2.0-rc.1'), assets: [{ name: 'latest.json', id: 1, state: 'starter' }] };
+    const executeGh = () => ({ status: 0, stdout: Buffer.from(JSON.stringify(release)), stderr: '' });
+    expect(readPreviewState({ repository: 'Andrologic/Macro', allowIncomplete: true, executeGh })).toEqual({ release, manifest: null });
+    expect(() => readPreviewState({ repository: 'Andrologic/Macro', executeGh })).toThrow('latest.json is missing');
+  });
+
+  test('skips Preview only when the Stable prerequisite has a confirmed 404', () => {
+    const read = (status: number, stderr = '', release: object = {}) => checkStablePrerequisite({
+      repository: 'Andrologic/Macro',
+      executeGh: () => ({ status, stderr, stdout: Buffer.from(JSON.stringify(release)) }),
+    });
+    expect(read(0, '', { draft: false, prerelease: false })).toBe(true);
+    expect(read(1, 'HTTP 404')).toBe(false);
+    expect(() => read(0, '', { draft: false, prerelease: true })).toThrow('published stable release');
+    expect(() => read(1, 'HTTP 503')).toThrow('Unable to read');
+    expect(() => read(1, 'network unreachable')).toThrow('Unable to read');
   });
 
   test('only treats an explicit remote 404 as an absent first release', () => {

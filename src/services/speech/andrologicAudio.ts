@@ -103,6 +103,7 @@ export const prepareAudioForSpeechProvider = async (
   providerId: string,
 ): Promise<RecordedAudio> => {
   if (!isMacroAiSpeechProvider(providerId)) return recorded;
+  if (recorded.pcm16MonoSampleRate === ANDROLOGIC_SPEECH_SAMPLE_RATE) return recorded;
   if (typeof AudioContext === 'undefined') {
     throw new Error('Audio conversion is unavailable in this environment.');
   }

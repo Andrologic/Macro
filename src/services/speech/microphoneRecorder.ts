@@ -2,6 +2,8 @@ export interface RecordedAudio {
   blob: Blob;
   mimeType: string;
   fileName: string;
+  /** Present when the recorder encoded a mono PCM16 WAV. */
+  pcm16MonoSampleRate?: number;
 }
 
 const MIME_CANDIDATES = [
@@ -103,7 +105,7 @@ export class MicrophoneRecorder {
   private analyser: AnalyserNode | null = null;
   private analyserData: Uint8Array<ArrayBuffer> | null = null;
 
-  async start(maxDurationSeconds: number, onAutoStop?: () => void): Promise<void> {
+  async start(maxDurationSeconds: number, onAutoStop?: () => void, onRecordingError?: (error: Error) => void): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       throw new Error('Microphone recording is not supported in this environment.');
     }
@@ -135,28 +137,36 @@ export class MicrophoneRecorder {
       this.cleanup();
       throw error;
     }
-    this.recorder.addEventListener('dataavailable', (event) => {
-      if (event.data.size > 0) this.chunks.push(event.data);
+    const recorder = this.recorder;
+    recorder.addEventListener('dataavailable', (event) => {
+      if (this.recorder === recorder && event.data.size > 0) this.chunks.push(event.data);
     });
-    this.recorder.addEventListener('error', () => {
-      this.rejectStop?.(new Error('The microphone recording failed.'));
+    recorder.addEventListener('error', () => {
+      if (this.recorder !== recorder) return;
+      const error = new Error('The microphone recording failed.');
+      const stopping = this.stopRequested;
+      this.rejectStop?.(error);
       this.cleanup();
+      if (!stopping) onRecordingError?.(error);
     });
-    this.recorder.addEventListener('stop', () => {
-      if (this.cancelled) return;
-      const mimeType = this.recorder?.mimeType || format.mimeType || 'audio/webm';
+    recorder.addEventListener('stop', () => {
+      if (this.cancelled || this.recorder !== recorder) return;
+      const mimeType = recorder.mimeType || format.mimeType || 'audio/webm';
       const blob = new Blob(this.chunks, { type: mimeType });
       void convertRecordingToWav(blob)
         .then((wav) => {
+          if (this.recorder !== recorder) return;
           const resolve = this.resolveStop;
           this.cleanup();
           resolve?.({
             blob: wav,
             mimeType: 'audio/wav',
             fileName: `macro-dictation-${Date.now()}.wav`,
+            pcm16MonoSampleRate: WAV_SAMPLE_RATE,
           });
         })
         .catch((error: unknown) => {
+          if (this.recorder !== recorder) return;
           const reject = this.rejectStop;
           this.cleanup();
           reject?.(
@@ -168,6 +178,8 @@ export class MicrophoneRecorder {
       this.resolveStop = resolve;
       this.rejectStop = reject;
     });
+    // Recorder failures may arrive before the consumer calls stop().
+    void this.stopPromise.catch(() => undefined);
     try {
       this.recorder.start(250);
     } catch (error) {

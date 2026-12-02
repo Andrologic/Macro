@@ -1602,7 +1602,8 @@ pub async fn open_external_target(
     };
     let visibility = external_launch_visibility(action, app_id.as_str());
 
-    tokio::task::spawn_blocking(move || {
+    let explorer_handoff = cfg!(windows) && launch.program.eq_ignore_ascii_case("explorer.exe");
+    let child = tokio::task::spawn_blocking(move || {
         let mut command = match visibility {
             ProcessLaunchVisibility::HiddenBackgroundLauncher => {
                 background_command(&launch.program)
@@ -1618,20 +1619,39 @@ pub async fn open_external_target(
             command.current_dir(current_dir);
         }
 
-        let mut child = tokio::process::Command::from(command)
+        tokio::process::Command::from(command)
             .spawn()
-            .map_err(|error| command_error(format!("Failed to launch external app: {}", error)))?;
-        // Launchers may stay alive for the app's lifetime. Reap them separately
-        // so opening an app returns immediately and never leaves a zombie.
-        tokio::spawn(async move {
-            if let Err(error) = child.wait().await {
-                tracing::warn!(%error, "Failed to reap external app launcher");
-            }
-        });
-        Ok(())
+            .map_err(|error| command_error(format!("Failed to launch external app: {}", error)))
     })
     .await
-    .map_err(|error| command_error(format!("External launch task failed: {}", error)))?
+    .map_err(|error| command_error(format!("External launch task failed: {}", error)))??;
+    observe_external_launch(child, explorer_handoff).await
+}
+
+async fn observe_external_launch(
+    mut child: tokio::process::Child,
+    explorer_handoff: bool,
+) -> CommandResult<()> {
+    match tokio::time::timeout(std::time::Duration::from_millis(250), child.wait()).await {
+        // Explorer can hand off to the existing shell and return code 1.
+        Ok(Ok(status)) if status.success() || (explorer_handoff && status.code() == Some(1)) => {
+            Ok(())
+        }
+        Ok(Ok(status)) => Err(command_error(format!(
+            "External app launcher failed: {status}"
+        ))),
+        Ok(Err(error)) => Err(command_error(format!(
+            "Failed to wait for external app: {error}"
+        ))),
+        Err(_) => {
+            tokio::spawn(async move {
+                if let Err(error) = child.wait().await {
+                    tracing::warn!(%error, "Failed to reap external app launcher");
+                }
+            });
+            Ok(())
+        }
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -1647,6 +1667,25 @@ mod tests {
 
     #[cfg(target_os = "windows")]
     static PATH_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn reports_immediate_exit_errors_and_returns_for_long_lived_launchers() {
+        let run = |script| {
+            crate::core::process::background_tokio_command("sh")
+                .args(["-c", script])
+                .spawn()
+                .unwrap()
+        };
+        assert!(observe_external_launch(run("exit 0"), false).await.is_ok());
+        assert!(observe_external_launch(run("exit 15"), false)
+            .await
+            .is_err());
+        assert!(observe_external_launch(run("exit 1"), true).await.is_ok());
+        assert!(observe_external_launch(run("sleep 1; exit 15"), false)
+            .await
+            .is_ok());
+    }
     #[test]
     fn binary_candidates_expands_windows_script_extensions() {
         #[cfg(target_os = "windows")]
