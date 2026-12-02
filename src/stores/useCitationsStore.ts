@@ -23,10 +23,11 @@ interface CitationsState {
 
   // Actions
   hydrateConversationCitations: (conversationId: string, options?: { throwOnError?: boolean }) => Promise<void>;
-  ensureCitationContentLoaded: (id: string) => Promise<Citation | null>;
+  ensureCitationContentLoaded: (id: string, options?: { throwOnError?: boolean }) => Promise<Citation | null>;
   ensureConversationCitationContentsLoaded: (
     conversationId: string,
     filter?: (citation: Citation) => boolean,
+    options?: { throwOnError?: boolean },
   ) => Promise<Citation[]>;
   addCitation: (citation: Omit<Citation, 'id' | 'timestamp'>) => string;
   addCitationAndPersist: (
@@ -276,16 +277,13 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
     }
   },
 
-  ensureCitationContentLoaded: async (id) => {
+  ensureCitationContentLoaded: async (id, options) => {
     const existing = get().citations.find((citation) => citation.id === id) ?? null;
     if (!existing) return null;
     if (typeof existing.content === 'string') return existing;
     if (!tauriIpc.isTauriAvailable()) return existing;
 
-    const pending = contentLoadPromisesByCitationId.get(id);
-    if (pending) return pending;
-
-    const loadPromise = tauriIpc
+    const pending = contentLoadPromisesByCitationId.get(id) ?? tauriIpc
       .getConversationCitationContent(id)
       .then((content) => {
         const current = get().citations.find((citation) => citation.id === id) ?? null;
@@ -305,27 +303,32 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
         }));
         return updatedCitation ?? get().citations.find((citation) => citation.id === id) ?? null;
       })
-      .catch((error) => {
-        console.warn('[citations] Failed to load citation content:', error);
-        return get().citations.find((citation) => citation.id === id) ?? null;
-      })
       .finally(() => {
         contentLoadPromisesByCitationId.delete(id);
       });
 
-    contentLoadPromisesByCitationId.set(id, loadPromise);
-    return loadPromise;
+    contentLoadPromisesByCitationId.set(id, pending);
+    try {
+      return await pending;
+    } catch (error) {
+      if (options?.throwOnError) throw error;
+      console.warn('[citations] Failed to load citation content:', error);
+      return get().citations.find((citation) => citation.id === id) ?? null;
+    }
   },
 
-  ensureConversationCitationContentsLoaded: async (conversationId, filter) => {
+  ensureConversationCitationContentsLoaded: async (conversationId, filter, options) => {
     const citations = get().citations.filter(
       (citation) =>
         citation.conversationId === conversationId &&
         (!filter || filter(citation)),
     );
     const loaded = await Promise.all(
-      citations.map((citation) => get().ensureCitationContentLoaded(citation.id)),
+      citations.map((citation) => get().ensureCitationContentLoaded(citation.id, options)),
     );
+    if (options?.throwOnError && loaded.includes(null)) {
+      throw new Error('A citation was removed while its content was loading.');
+    }
     return loaded.filter((citation): citation is Citation => Boolean(citation));
   },
 

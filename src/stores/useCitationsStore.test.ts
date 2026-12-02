@@ -358,6 +358,27 @@ describe('useCitationsStore', () => {
     });
   });
 
+  it('fails strict conversation reads even when an ordinary read shares the same request', async () => {
+    const existing = {
+      id: 'cite-shared',
+      type: 'web' as const,
+      scope: 'context' as const,
+      source: 'https://example.invalid',
+      title: 'Source',
+      messageId: 'message',
+      conversationId: 'chat-conv',
+      timestamp: '2026-07-04T12:01:00Z',
+    };
+    useCitationsStore.setState({ citations: [existing] });
+    getConversationCitationContentMock.mockImplementationOnce(async () => { throw new Error('Read failed'); });
+    const ordinary = useCitationsStore.getState().ensureCitationContentLoaded(existing.id);
+    const strict = useCitationsStore.getState().ensureConversationCitationContentsLoaded(
+      existing.conversationId, undefined, { throwOnError: true },
+    );
+    await expect(strict).rejects.toThrow('Read failed');
+    expect(await ordinary).toEqual(existing);
+  });
+
   it('keeps a source edit when deferred citation content finishes loading', async () => {
     const existing = {
       id: 'cite-edit-during-content-load',

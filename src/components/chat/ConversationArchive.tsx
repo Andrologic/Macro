@@ -257,7 +257,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     try {
       await ensureMessagesLoaded(conversation.id);
       await hydrateConversationCitations(conversation.id, { throwOnError: true });
-      const citations = await ensureConversationCitationContentsLoaded(conversation.id);
+      const citations = await ensureConversationCitationContentsLoaded(conversation.id, undefined, { throwOnError: true });
       const conversationMessages = getConversationMessages(conversation.id).map(
         (message) => ({
           ...message,
