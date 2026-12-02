@@ -37,7 +37,13 @@ impl TimingInput {
             .ok_or_else(|| invalid("INVALID_SCHEDULE_DATE", "firstAtMs"))?
             .with_timezone(&Local);
         match &self.repeat {
-            Repeat::Hourly { hours } if *hours == 0 => {
+            Repeat::Hourly { hours }
+                if *hours == 0
+                    || DateTime::from_timestamp_millis(
+                        self.first_at_ms + i64::from(*hours) * 3_600_000,
+                    )
+                    .is_none() =>
+            {
                 return Err(invalid("INVALID_SCHEDULE_INTERVAL", "hours"))
             }
             Repeat::Weekly { weekdays }
@@ -209,6 +215,18 @@ mod tests {
             next_calendar: None,
             claimed_calendar: None,
         }
+    }
+
+    #[test]
+    fn hourly_schedule_requires_a_representable_second_occurrence() {
+        let first = at(2032, 1, 5);
+        let max_hours = ((DateTime::<Utc>::MAX_UTC.timestamp_millis() - first) / 3_600_000) as u32;
+        let input = |hours| TimingInput {
+            first_at_ms: first,
+            repeat: Repeat::Hourly { hours },
+        };
+        assert!(input(max_hours).validate(first - 1).is_ok());
+        assert!(input(max_hours + 1).validate(first - 1).is_err());
     }
 
     #[test]
