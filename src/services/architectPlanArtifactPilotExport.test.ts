@@ -5,9 +5,8 @@ import type { ArchitectPlanRecord } from './architectPlanService';
 import type { CatalogedImplementTask } from './implementTaskCatalog';
 import { useAppStore } from '../stores/useAppStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../test-utils/tauriRuntime';
-import { withReplicaTransactionLock, resolveReplicaWorkspaceKey } from './architectPlanMutationPersistence';
-import { installArchitectPlanPorts, resolveArchitectPlanServiceDependencies } from './architectPlanReadContext';
-import { buildValidProjectRegistrySnapshot } from './validProjectRegistry';
+import { withReplicaTransactionLock } from './architectPlanMutationPersistence';
+import { installArchitectPlanPorts } from './architectPlanReadContext';
 import {
   createPilotTaskArtifactExportBudget, getPlanArtifactContentPath, getPlanArtifactIndexPath,
   listPilotTaskArtifactExports, readPilotTaskArtifactExport, readPilotTaskArtifactPlanSnapshot, taskArtifactContentHash,
@@ -221,10 +220,8 @@ describe('Pilot read-only artifact export', () => {
 
   it('waits on the workflow transaction lock without running recovery', async () => {
     seed();
-    const deps = resolveArchitectPlanServiceDependencies({ getAppState: () => useAppStore.getState() });
-    const key = await resolveReplicaWorkspaceKey(deps, buildValidProjectRegistrySnapshot(useAppStore.getState()));
     let unblock!: () => void;
-    const blocked = withReplicaTransactionLock(key, () => new Promise<void>((resolve) => { unblock = resolve; }));
+    const blocked = withReplicaTransactionLock(() => new Promise<void>((resolve) => { unblock = resolve; }));
     await Promise.resolve();
     const exportPromise = listPilotTaskArtifactExports(params);
     await new Promise((resolve) => setTimeout(resolve, 10));

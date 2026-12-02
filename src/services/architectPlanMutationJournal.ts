@@ -4,6 +4,17 @@ import { toPlanLocatorKey } from './durableIdentity';
 const JOURNAL_KEY = 'pendingArchitectPlanReplicaMutations:v1';
 const QUARANTINE_KEY = 'pendingArchitectPlanReplicaMutationsQuarantine:v1';
 
+export const encodeWorkspaceRoots = (roots: string[]): string =>
+  roots.length ? JSON.stringify([...new Set(roots)].sort()) : '';
+
+export const decodeWorkspaceRoots = (key: string): string[] => {
+  if (!key.startsWith('[')) return key.split('|').filter(Boolean);
+  try {
+    const roots: unknown = JSON.parse(key);
+    return Array.isArray(roots) && roots.every(root => typeof root === 'string' && root.length > 0) ? roots : [];
+  } catch { return []; }
+};
+
 export interface ArchitectPlanMutationJournalEntry<TPayload = unknown> {
   id: string;
   workspaceKey: string;

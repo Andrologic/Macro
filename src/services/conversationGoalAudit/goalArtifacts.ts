@@ -64,7 +64,7 @@ const withArtifactRecovery = async <T>(environment: GoalArtifactEnvironment, ope
   const deps = resolveArchitectPlanServiceDependencies({ getAppState: () => app });
   const registry = buildValidProjectRegistrySnapshot(app);
   const workspaceKey = await resolveReplicaWorkspaceKey(deps, registry);
-  return withReplicaTransactionLock(workspaceKey, async () => {
+  return withReplicaTransactionLock(async () => {
     await recoverArchitectPlanReplicaMutationsUnlocked(deps, registry, workspaceKey);
     return operation(workspaceKey);
   });

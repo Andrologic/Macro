@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   createArchitectPlanMutationId,
+  decodeWorkspaceRoots,
+  encodeWorkspaceRoots,
   loadArchitectPlanMutationJournal,
   quarantineArchitectPlanMutationJournal,
   removeArchitectPlanMutationJournal,
@@ -10,6 +12,12 @@ import {
 
 const JOURNAL_KEY = 'pendingArchitectPlanReplicaMutations:v1';
 const QUARANTINE_KEY = 'pendingArchitectPlanReplicaMutationsQuarantine:v1';
+
+it('preserves separators inside paths and still reads historical workspace keys', () => {
+  expect(decodeWorkspaceRoots(encodeWorkspaceRoots(['/repos/a|b', '/repos/c', '/repos/a|b'])))
+    .toEqual(['/repos/a|b', '/repos/c']);
+  expect(decodeWorkspaceRoots('/repos/a|/repos/c')).toEqual(['/repos/a', '/repos/c']);
+});
 
 const createTransport = (settings: Map<string, string>, onFirstCas?: (key: string) => void) => {
   let firstCas = true;
