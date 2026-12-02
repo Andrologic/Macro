@@ -6106,7 +6106,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const persistComposerDrafts = (
     draftsByContextKey: Record<string, ComposerDraft>,
   ): void => {
-    void saveComposerDraftsToStorage(serializeComposerDrafts(draftsByContextKey));
+    const removedKeys = Object.keys(get().composerDraftsByContextKey)
+      .filter(key => !Object.hasOwn(draftsByContextKey, key));
+    void saveComposerDraftsToStorage(serializeComposerDrafts(draftsByContextKey), removedKeys);
   };
 
   const restorePersistedComposerDrafts = (
