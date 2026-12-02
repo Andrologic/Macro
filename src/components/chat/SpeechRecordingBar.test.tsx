@@ -32,6 +32,8 @@ describe('SpeechRecordingBar', () => {
           transcribingLabel="Transcribing"
           stopLabel="Stop and insert transcription"
           sendLabel="Stop, transcribe and send"
+          cancelLabel="Cancel dictation"
+          onCancel={() => undefined}
           onStop={onStop}
           onSend={onSend}
         />,
@@ -61,7 +63,8 @@ describe('SpeechRecordingBar', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it('locks both actions while transcription is processing', async () => {
+  it('allows cancellation while blocking a second send during transcription', async () => {
+    const onCancel = mock(() => undefined);
     await act(async () => {
       root.render(
         <SpeechRecordingBar
@@ -73,13 +76,17 @@ describe('SpeechRecordingBar', () => {
           transcribingLabel="Audio sent · Transcribing"
           stopLabel="Stop and insert transcription"
           sendLabel="Stop, transcribe and send"
+          cancelLabel="Cancel dictation"
+          onCancel={onCancel}
           onStop={() => undefined}
           onSend={() => undefined}
         />,
       );
     });
 
-    expect(container.querySelectorAll('button:disabled')).toHaveLength(2);
+    expect(container.querySelectorAll('button:disabled')).toHaveLength(1);
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Cancel dictation"]')?.click());
+    expect(onCancel).toHaveBeenCalledTimes(1);
     const processingWaveform = container.querySelector('canvas[data-processing="true"]');
     expect(processingWaveform).not.toBeNull();
     expect(processingWaveform?.className).toContain('text-foreground');

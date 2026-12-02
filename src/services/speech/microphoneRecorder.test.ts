@@ -111,6 +111,23 @@ describe('MicrophoneRecorder', () => {
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 
+  it('reports a recorder failure before stop and releases the active microphone', async () => {
+    const recorders: FakeMediaRecorder[] = [];
+    class ObservedRecorder extends FakeMediaRecorder {
+      override start() { super.start(); recorders.push(this); }
+    }
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: ObservedRecorder });
+    const error = mock((_error: Error) => {});
+    const recorder = new MicrophoneRecorder();
+    await recorder.start(30, undefined, error);
+    const active = recorders[0]!;
+    active.dispatchEvent(new Event('error'));
+    active.dispatchEvent(new Event('stop'));
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    await expect(recorder.stop()).rejects.toThrow('No microphone recording is active');
+  });
+
   it('releases a microphone permission result that arrives after cancellation', async () => {
     let resolvePermission: ((stream: MediaStream) => void) | undefined;
     const delayedGetUserMedia = mock(() => new Promise<MediaStream>((resolve) => {

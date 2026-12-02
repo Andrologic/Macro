@@ -4798,6 +4798,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                       transcribingLabel={t('speech.button.transcribing', 'Audio sent · Transcribing')}
                       stopLabel={t('speech.recording.stopAndInsert', 'Stop and insert transcription')}
                       sendLabel={t('speech.recording.stopAndSend', 'Stop, transcribe and send')}
+                      cancelLabel={t('common.cancel', 'Cancel')}
+                      onCancel={() => {
+                        speechDictation.cancel();
+                        window.requestAnimationFrame(() => composerEditorRef.current?.focus());
+                      }}
                       onStop={() => {
                         void speechDictation.finish('insert');
                       }}
