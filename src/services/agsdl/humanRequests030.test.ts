@@ -184,6 +184,25 @@ it('retains request readback by run, capture and revision', async () => {
   expect(client.currentRequest(request, 'capture-one')).toBe(latest);
 });
 
+it('submits the retained request with a newer observation of the same revision', async () => {
+  const request = humanFixture030();
+  const transport = humanTransportDouble030(request);
+  const client = createHumanRequestClient030({ ...transport, storage: memoryDraftStorage030() });
+  await client.refresh(request, 'capture');
+  if (request.clock.kind !== 'available') throw new Error('Expected a native clock');
+  const displayed = client.currentRequest({
+    ...request,
+    clock: { ...request.clock, value: {
+      ...request.clock.value,
+      observedAtMs: (BigInt(request.clock.value.observedAtMs) + 1n).toString(),
+    } },
+  }, 'capture');
+
+  const result = await client.send(displayed, { kind: 'approval', choice: 'refuser', comment: '' }, 'capture');
+  expect(result.result?.kind).toBe('received');
+  expect(transport.submissions).toHaveLength(1);
+});
+
 it('does not submit if the local attempt cannot be retained', () => {
   const transport = humanTransportDouble030();
   const storage = memoryDraftStorage030();
