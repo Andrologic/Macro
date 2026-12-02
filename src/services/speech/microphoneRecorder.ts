@@ -2,6 +2,8 @@ export interface RecordedAudio {
   blob: Blob;
   mimeType: string;
   fileName: string;
+  /** Present when the recorder encoded a mono PCM16 WAV. */
+  pcm16MonoSampleRate?: number;
 }
 
 const MIME_CANDIDATES = [
@@ -160,6 +162,7 @@ export class MicrophoneRecorder {
             blob: wav,
             mimeType: 'audio/wav',
             fileName: `macro-dictation-${Date.now()}.wav`,
+            pcm16MonoSampleRate: WAV_SAMPLE_RATE,
           });
         })
         .catch((error: unknown) => {

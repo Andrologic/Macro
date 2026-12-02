@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { MACRO_AI_SPEECH_PROVIDER_ID } from '../../config/macroAi';
 import {
   ANDROLOGIC_SPEECH_SAMPLE_RATE,
   downmixAndResampleToMono,
@@ -46,5 +47,15 @@ describe('Andrologic speech audio preparation', () => {
     };
 
     await expect(prepareAudioForSpeechProvider(recorded, 'openai-speech')).resolves.toBe(recorded);
+  });
+
+  it('sends canonical microphone audio without decoding it again', async () => {
+    const recorded = {
+      blob: new Blob([encodePcm16Wav(new Float32Array([0.25, -0.25]))], { type: 'audio/wav' }),
+      mimeType: 'audio/wav',
+      fileName: 'dictation.wav',
+      pcm16MonoSampleRate: ANDROLOGIC_SPEECH_SAMPLE_RATE,
+    };
+    await expect(prepareAudioForSpeechProvider(recorded, MACRO_AI_SPEECH_PROVIDER_ID)).resolves.toBe(recorded);
   });
 });

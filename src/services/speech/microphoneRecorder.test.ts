@@ -92,6 +92,7 @@ describe('MicrophoneRecorder', () => {
 
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(audio.mimeType).toBe('audio/wav');
+    expect(audio.pcm16MonoSampleRate).toBe(16_000);
     expect(audio.fileName).toEndWith('.wav');
     expect(audio.blob.size).toBeGreaterThan(0);
     const bytes = new Uint8Array(await audio.blob.arrayBuffer());
