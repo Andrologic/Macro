@@ -35,6 +35,7 @@
     "resume": "Fortsetzen",
     "dismiss": "Ausblenden",
     "remove": "Zeitplan löschen",
+    "invalidData": "Zeitplan konnte nicht gelesen werden",
     "overlapSkipped": "Übersprungen: Vorherige Ausführung läuft noch",
     "interrupted": "Start unterbrochen",
     "failed": "Geplanter Start fehlgeschlagen",

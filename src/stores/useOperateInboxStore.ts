@@ -53,7 +53,7 @@ function readRunInputs(
     const latest = inspection && (!history || (inspection.observation?.order ?? 0) >= (history.observation?.order ?? 0))
       ? { ...inspection.state, inbox: inspection.inbox, observation: inspection.observation } : history;
     if (!latest) return [];
-    const { scope, verdict, physicalPending, stopping, paused, inbox: facts, observation } = latest;
+    const { scope, verdict, physicalPending, stopping, paused, inbox: facts } = latest;
     if (state && runCaptureKey030(scope) !== runCaptureKey030(state.scope)) return [];
     const requestsByInstance = new Map<string, RunHumanRequest030[]>();
     const unlinkedRequests: RunHumanRequest030[] = [];
@@ -77,7 +77,7 @@ function readRunInputs(
       status: operateRunStatus(verdict, physicalPending, stopping ?? false, facts?.stoppedByUser ?? false, paused),
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
-      observedAtMs: observation?.atMs ?? Date.now(), unlinkedRequests,
+      unlinkedRequests,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
         agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,

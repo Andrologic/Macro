@@ -12,6 +12,12 @@ enum Repeat {
     Monthly,
 }
 
+fn valid_weekdays(weekdays: &[u32], first: NaiveDate) -> bool {
+    weekdays.len() <= 7
+        && weekdays.iter().all(|day| *day <= 6)
+        && weekdays.contains(&first.weekday().num_days_from_monday())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct TimingInput {
@@ -46,11 +52,7 @@ impl TimingInput {
             {
                 return Err(invalid("INVALID_SCHEDULE_INTERVAL", "hours"))
             }
-            Repeat::Weekly { weekdays }
-                if weekdays.len() > 7
-                    || weekdays.iter().any(|day| *day > 6)
-                    || !weekdays.contains(&first.weekday().num_days_from_monday()) =>
-            {
+            Repeat::Weekly { weekdays } if !valid_weekdays(weekdays, first.date_naive()) => {
                 return Err(invalid("INVALID_SCHEDULE_WEEKDAYS", "weekdays"))
             }
             _ => {}
@@ -66,6 +68,15 @@ impl TimingInput {
 }
 
 impl Timing {
+    pub(super) fn is_usable(&self) -> bool {
+        DateTime::from_timestamp_millis(self.first_at_ms).is_some()
+            && match &self.repeat {
+                Repeat::Hourly { hours } => *hours > 0,
+                Repeat::Weekly { weekdays } => valid_weekdays(weekdays, self.calendar.date()),
+                _ => true,
+            }
+    }
+
     pub(super) fn rebase(&self, next: i64, tz: &impl TimeZone) -> Option<i64> {
         if next == self.first_at_ms || !self.is_calendar() {
             return Some(next);
