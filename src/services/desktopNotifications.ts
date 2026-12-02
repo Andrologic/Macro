@@ -34,6 +34,7 @@ let hasRequestedPermission = false;
 let windowFocused = true;
 let documentVisible = true;
 let emittedKeysWhileBackgrounded = new Set<string>();
+const inFlightNotificationKeys = new Set<string>();
 const listeners = new Set<DesktopNotificationListener>();
 let cleanupCallbacks: Array<() => void> = [];
 
@@ -185,34 +186,27 @@ const dispatchDesktopNotification = async (
     return false;
   }
 
-  const notificationKey = normalizeDesktopNotificationKey(input.notificationKey);
-  if (
-    !options.ignoreDeduplication &&
-    notificationKey &&
-    emittedKeysWhileBackgrounded.has(notificationKey)
-  ) {
-    return false;
-  }
-
-  const granted = await ensurePermissionGranted();
-  if (!granted) {
-    return false;
+  const notificationKey = options.ignoreDeduplication ? null : normalizeDesktopNotificationKey(input.notificationKey);
+  if (notificationKey) {
+    if (emittedKeysWhileBackgrounded.has(notificationKey) || inFlightNotificationKeys.has(notificationKey)) return false;
+    inFlightNotificationKeys.add(notificationKey);
   }
 
   try {
+    if (!await ensurePermissionGranted()) return false;
     const payload =
       input.body && input.body.trim().length > 0
         ? { title: input.title, body: input.body.trim() }
         : { title: input.title };
     await Promise.resolve(sendNotification(payload));
 
-    if (notificationKey && !options.ignoreDeduplication) {
-      emittedKeysWhileBackgrounded.add(notificationKey);
-    }
+    if (notificationKey) emittedKeysWhileBackgrounded.add(notificationKey);
     return true;
   } catch (error) {
     console.warn('Failed to send desktop notification:', error);
     return false;
+  } finally {
+    if (notificationKey) inFlightNotificationKeys.delete(notificationKey);
   }
 };
 
@@ -308,6 +302,7 @@ export const __testables = {
   isSupportedDesktopNotificationPlatform,
   isAppForeground,
   reset: () => {
+    inFlightNotificationKeys.clear();
     cleanupInitialization();
     listeners.clear();
     status = 'unknown';

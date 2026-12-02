@@ -248,6 +248,19 @@ describe('desktopNotifications service', () => {
     expect(sendNotificationMock).toHaveBeenCalledTimes(2);
   });
 
+  it('deduplicates notifications submitted before the first permission check resolves', async () => {
+    documentFocused = false;
+    documentHidden = true;
+    await desktopNotifications.initializeDesktopNotifications();
+    const request = { title: 'Ready', notificationKey: 'simultaneous' };
+    const results = await Promise.all([
+      desktopNotifications.maybeSendDesktopNotification(request),
+      desktopNotifications.maybeSendDesktopNotification(request),
+    ]);
+    expect(results).toEqual([true, false]);
+    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the Tauri focus subscription when it reports a background transition', async () => {
     await desktopNotifications.initializeDesktopNotifications();
     focusChangedListener?.({ payload: false });
