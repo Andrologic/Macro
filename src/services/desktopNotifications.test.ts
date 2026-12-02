@@ -198,6 +198,23 @@ describe('desktopNotifications service', () => {
     expect(desktopNotifications.getDesktopNotificationStatus()).toBe('denied');
   });
 
+  it('re-reads a denied permission on focus and sends after it is allowed in system settings', async () => {
+    isPermissionGrantedMock.mockImplementation(async () => false);
+    requestPermissionMock.mockImplementation(async () => 'denied');
+    await expect(desktopNotifications.sendDesktopNotificationPreview({ title: 'Denied preview' })).resolves.toBe(false);
+    windowTarget.emit('blur');
+    isPermissionGrantedMock.mockImplementation(async () => true);
+    const refreshed = new Promise<void>(resolve => {
+      const stop = desktopNotifications.subscribeDesktopNotificationStatus(() => { stop(); resolve(); });
+    });
+    windowTarget.emit('focus');
+    await refreshed;
+    expect(desktopNotifications.getDesktopNotificationStatus()).toBe('granted');
+    await expect(desktopNotifications.sendDesktopNotificationPreview({ title: 'Granted preview' })).resolves.toBe(true);
+    expect(requestPermissionMock).toHaveBeenCalledTimes(1);
+    expect(sendNotificationMock).toHaveBeenCalledWith({ title: 'Granted preview' });
+  });
+
   it('deduplicates repeated notification keys while the app stays in the background', async () => {
     await desktopNotifications.initializeDesktopNotifications();
     documentFocused = false;
