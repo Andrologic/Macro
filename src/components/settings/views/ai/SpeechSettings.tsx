@@ -73,6 +73,7 @@ export const SpeechSettings: React.FC = () => {
     transcribe,
   } = useSpeechToTextStore();
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
+  const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [providerToDelete, setProviderToDelete] = useState<SpeechProviderConfig | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -275,8 +276,18 @@ export const SpeechSettings: React.FC = () => {
                 type="number"
                 min={10}
                 max={selectedProviderId === MACRO_AI_SPEECH_PROVIDER_ID ? 120 : 600}
-                value={maxDurationSeconds}
-                onChange={(event) => void setMaxDurationSeconds(Number(event.target.value))}
+                value={durationDraft ?? maxDurationSeconds}
+                onChange={(event) => setDurationDraft(event.target.value)}
+                onBlur={(event) => {
+                  const seconds = event.currentTarget.valueAsNumber;
+                  if (durationDraft !== null && Number.isFinite(seconds)) {
+                    void setMaxDurationSeconds(seconds).catch(() => undefined);
+                  }
+                  setDurationDraft(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                }}
                 className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2 pl-3 pr-1 text-foreground outline-none ring-0 [appearance:textfield] focus:border-0 focus:outline-none focus:ring-0 focus-visible:[box-shadow:none] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
               <span className="pointer-events-none shrink-0 pr-3 text-muted-foreground/80">

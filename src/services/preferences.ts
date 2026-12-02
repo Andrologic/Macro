@@ -526,13 +526,14 @@ const CONFIG_PREFERENCE_TARGETS: Partial<Record<PrefKey, ConfigPreferenceTarget>
   },
 };
 
-const debouncedSaveTimers = new Map<PrefKey, ReturnType<typeof setTimeout>>();
+const debouncedSaves = new Map<PrefKey, { timer: ReturnType<typeof setTimeout>; save: () => void }>();
+const activeDebouncedSaves = new Map<PrefKey, Promise<void>>();
 
 const cancelDebouncedSave = (key: PrefKey): void => {
-  const timer = debouncedSaveTimers.get(key);
-  if (!timer) return;
-  clearTimeout(timer);
-  debouncedSaveTimers.delete(key);
+  const pending = debouncedSaves.get(key);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  debouncedSaves.delete(key);
 };
 
 const isValidPreferenceValue = (key: PrefKey, value: unknown): boolean =>
@@ -773,15 +774,25 @@ export function savePreferenceDebounced<T>(
 
   cancelDebouncedSave(key);
 
-  const timer = setTimeout(() => {
-    debouncedSaveTimers.delete(key);
-    void persistPreference(key, value).catch((error: unknown) => {
-      console.error(`Failed to save preference ${key}:`, error);
-      emitPreferencePersistenceError(key, error);
+  const save = () => {
+    cancelDebouncedSave(key);
+    const operation = Promise.resolve(activeDebouncedSaves.get(key))
+      .then(() => persistPreference(key, value))
+      .catch((error: unknown) => {
+        console.error(`Failed to save preference ${key}:`, error);
+        emitPreferencePersistenceError(key, error);
+      });
+    activeDebouncedSaves.set(key, operation);
+    void operation.then(() => {
+      if (activeDebouncedSaves.get(key) === operation) activeDebouncedSaves.delete(key);
     });
-  }, delayMs);
+  };
+  debouncedSaves.set(key, { timer: setTimeout(save, delayMs), save });
+}
 
-  debouncedSaveTimers.set(key, timer);
+export async function flushDebouncedPreferenceSaves(): Promise<void> {
+  for (const { save } of debouncedSaves.values()) save();
+  await Promise.all(activeDebouncedSaves.values());
 }
 
 /**
@@ -916,8 +927,9 @@ export async function saveConfigPreferencesAtomically(
  * Clear all preferences (reset to defaults)
  */
 export async function clearPreferences(): Promise<void> {
-  debouncedSaveTimers.forEach((timer) => clearTimeout(timer));
-  debouncedSaveTimers.clear();
+  debouncedSaves.forEach(({ timer }) => clearTimeout(timer));
+  debouncedSaves.clear();
+  await Promise.all(activeDebouncedSaves.values());
 
   if (isStateManagerAvailable()) {
     const nextSnapshot = await tauriIpc.stateClear();

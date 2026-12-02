@@ -43,11 +43,11 @@ export function BackupSettingsSection() {
     finally { setBusy(false); }
   };
   const schedule = async () => {
-    if (!action || busy || !path.trim()) return;
+    if (!action || busy || !path) return;
     setBusy(true);
     setStatus(null);
     try {
-      await localBackupSchedule(action, path.trim(), captureBackupBrowserState(), true);
+      await localBackupSchedule(action, path, captureBackupBrowserState(), true);
       setScheduled(true);
       setAction(null);
       notify.success(t('backup.scheduledTitle'), { description: t('backup.scheduled') });
@@ -87,7 +87,7 @@ export function BackupSettingsSection() {
         {status && <BackupRecoveryStatus status={status} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button ref={cancelRef} size="sm" variant="secondary" disabled={busy} onClick={() => setAction(null)}>{t('common.cancel')}</Button>
-          <Button size="sm" variant={action === 'restore' ? 'error' : 'primary'} isLoading={busy} disabled={!path.trim()} onClick={() => void schedule()}>{t(action === 'restore' ? 'backup.confirmReplace' : 'backup.confirm')}</Button>
+          <Button size="sm" variant={action === 'restore' ? 'error' : 'primary'} isLoading={busy} disabled={!path} onClick={() => void schedule()}>{t(action === 'restore' ? 'backup.confirmReplace' : 'backup.confirm')}</Button>
         </div>
       </div>
     </Dialog>}

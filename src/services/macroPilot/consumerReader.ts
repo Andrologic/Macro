@@ -272,7 +272,11 @@ export class ConsumerReader {
     const row = p[kind];
     const anchor = anchored && kind === 'detail' && p.history ? (row.page?.response.result.items[0] as { message_id?: string } | undefined)?.message_id : undefined;
     if (anchored && !anchor) return;
-    this.clear(row); row.anchor = anchor; if (kind === 'detail') p.freshAnchor = Boolean(anchor); void this.load(p, kind);
+    const previousCatalog = kind === 'catalog' && row.page && p.selected
+      ? { page: row.page, selected: p.selected }
+      : undefined;
+    this.clear(row); row.anchor = anchor; if (kind === 'detail') p.freshAnchor = Boolean(anchor);
+    void this.load(p, kind, false, previousCatalog);
   }
   async retry(key: string): Promise<void> {
     const p = this.panels.get(key), owner = this.owner, generation = this.generation;
@@ -284,7 +288,12 @@ export class ConsumerReader {
       if (this.current(owner, generation) && this.panels.get(key) === p) this.sync(p);
     } catch (error) { if (this.current(owner, generation) && this.panels.get(key) === p) { p.error = code(error); p.phase = 'error'; this.publish(); } }
   }
-  private async load(p: Panel, kind: 'catalog' | 'detail', next = false): Promise<void> {
+  private async load(
+    p: Panel,
+    kind: 'catalog' | 'detail',
+    next = false,
+    previousCatalog?: { page: Page; selected: NonNullable<Panel['selected']> },
+  ): Promise<void> {
     const row = p[kind], owner = this.owner, generation = this.generation;
     if (!owner || !this.canAct(p) || !row.lease || row.busy || this.closed) return;
     const previous = next ? row.page ?? undefined : undefined;
@@ -308,6 +317,13 @@ export class ConsumerReader {
       // D1 expects canonical raw IDs; the set itself belongs to this fully qualified channel.
       const rawIds = items.map(item => 'ref' in item ? item.ref.conversation_id : item.message_id);
       if (row.ids.size + new Set(rawIds).size > READER_ID_LIMIT) throw new PilotClientError('resource_limit');
+      if (kind === 'catalog' && p.selected) {
+        const selectedRef = stableJson(p.selected.ref);
+        const selected = (items as ContentConversationCard[]).find(item => stableJson(item.ref) === selectedRef);
+        if (selected) p.selected = { ...p.selected, title: selected.title };
+        else if (previousCatalog && stableJson(previousCatalog.selected.ref) === selectedRef
+          && this.valid(row, previousCatalog.page)) p.selected = previousCatalog.selected;
+      }
       for (const id of rawIds) row.ids.add(id);
       row.pages++; row.page = page;
       this.arm(row);

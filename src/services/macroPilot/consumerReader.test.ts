@@ -70,6 +70,20 @@ describe('dialog-owned Connect reader', () => {
       expect(row().error).toBeNull();
     } finally { reader.dispose(); }
   });
+  it('keeps the selected title when restarting the catalogue from a later page', async () => {
+    const { reader } = await setup();
+    try {
+      const panel = () => reader.getSnapshot().panels[0];
+      reader.next(panel().key, 'catalog');
+      await until(() => panel().catalog.page?.response.result.page.offset === 50);
+      const selected = card(reader);
+      reader.select(panel().key, selected.ref);
+      await until(() => Boolean(panel().detail.page));
+      reader.restart(panel().key, 'catalog');
+      await until(() => panel().catalog.page?.response.result.page.offset === 0);
+      expect(panel().selected).toEqual({ ref: selected.ref, title: selected.title });
+    } finally { reader.dispose(); }
+  });
   it('keeps a healthy panel usable while a read is slow and ignores a late result after close', async () => {
     const { h, reader } = await setup(true); const gate = deferred<unknown>();
     try {

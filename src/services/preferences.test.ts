@@ -492,6 +492,20 @@ describe('preferences JSON configuration adapter', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
+  it('flushes the last pending panel width before its timer expires', async () => {
+    const { calls } = installConfigRuntime();
+    const { PREF_KEYS, savePreferenceDebounced, flushDebouncedPreferenceSaves } = await loadPreferencesModule();
+    savePreferenceDebounced(PREF_KEYS.LEFT_PANEL_WIDTH, 280, 60_000);
+    savePreferenceDebounced(PREF_KEYS.LEFT_PANEL_WIDTH, 320, 60_000);
+    savePreferenceDebounced(PREF_KEYS.RIGHT_PANEL_WIDTH, 350, 60_000);
+    expect(calls).toHaveLength(0);
+    await flushDebouncedPreferenceSaves();
+    expect(calls.filter(({ command }) => command === 'state_set_value').map(({ payload }) => payload)).toEqual([
+      { key: PREF_KEYS.LEFT_PANEL_WIDTH, value: 320 },
+      { key: PREF_KEYS.RIGHT_PANEL_WIDTH, value: 350 },
+    ]);
+  });
+
   it('rejects a failed JSON configuration write without retaining a phantom preference', async () => {
     const calls: string[] = [];
     installTauriRuntimeMock(mock(async (command) => {

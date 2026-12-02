@@ -9,6 +9,7 @@ let root: Root | null;
 let importCounter = 0;
 let transcribeMock: ReturnType<typeof mock>;
 let cancelRecorderMock: ReturnType<typeof mock>;
+let saveDuration: ReturnType<typeof mock>;
 
 const provider: SpeechProviderConfig = {
   id: 'fake-local',
@@ -27,6 +28,7 @@ const loadSpeechSettings = async ({ autoStopOnStart = false } = {}) => {
   mock.restore();
   transcribeMock = mock(async () => ({ text: 'Fake transcription result' }));
   cancelRecorderMock = mock(() => undefined);
+  saveDuration = mock(async (_seconds: number) => undefined);
 
   mock.module('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
@@ -43,7 +45,7 @@ const loadSpeechSettings = async ({ autoStopOnStart = false } = {}) => {
       initialize: mock(async () => undefined),
       selectProvider: mock(async () => undefined),
       setLanguage: mock(async () => undefined),
-      setMaxDurationSeconds: mock(async () => undefined),
+      setMaxDurationSeconds: saveDuration,
       setEnhancementEnabled: mock(async () => undefined),
       createProvider: mock(async () => undefined),
       updateProvider: mock(async () => undefined),
@@ -115,6 +117,27 @@ describe('SpeechSettings microphone test', () => {
     act(() => root?.unmount());
     container.remove();
     mock.restore();
+  });
+
+  it('lets the user replace a duration incrementally before saving', async () => {
+    const { SpeechSettings } = await loadSpeechSettings();
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<SpeechSettings />);
+    });
+    const input = container.querySelector<HTMLInputElement>('input[type=number]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    input.focus();
+    for (const value of ['', '6', '60']) {
+      await act(async () => {
+        setValue.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(input.value).toBe(value);
+      expect(saveDuration).not.toHaveBeenCalled();
+    }
+    await act(async () => input.blur());
+    expect(saveDuration).toHaveBeenCalledWith(60);
   });
 
   it('calls the fake provider only after the user stops the explicit test', async () => {
