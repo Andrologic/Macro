@@ -7,12 +7,17 @@ const MAX_INLINE_TOOLS = 12;
 const MAX_INLINE_SCHEMA_CHARS = 16_000;
 const MAX_RESULTS = 5;
 const MAX_RESULT_BYTES = 24_000;
+// Even if every character needs a six-byte JSON escape, one page fits.
+const MAX_SCHEMA_PAGE_CHARS = 3_900;
 
 export const MCP_DISCOVERY_DEFINITIONS: MacroToolRegistryEntry[] = [
   {
     id: MCP_SEARCH_TOOL_ID,
-    description: 'Search the MCP tools available in this turn by name, server, or description. Returns at most five matching tools and their argument schemas. Search before using mcp_call.',
-    parameters: { type: 'object', properties: { query: { type: 'string', description: 'Words describing the needed capability.' } }, required: ['query'] },
+    description: 'Search the MCP tools available in this turn by name, server, or description. Returns at most five matching tools and their argument schemas. For a paged schema, search its exact tool id with schema_offset set to 0 and follow nextSchemaOffset. Search before using mcp_call.',
+    parameters: { type: 'object', properties: {
+      query: { type: 'string', description: 'Words describing the needed capability, or the exact tool id when requesting a schema page.' },
+      schema_offset: { type: 'number', description: 'Non-negative integer. Start at zero, then use the returned nextSchemaOffset.' },
+    }, required: ['query'] },
   },
   {
     id: MCP_CALL_TOOL_ID,
@@ -47,7 +52,20 @@ export const modelAllowedToolIds = (ids: readonly string[], tools: readonly MCPT
   return [...ids.filter(id => !hiddenIds.has(id)), MCP_SEARCH_TOOL_ID, MCP_CALL_TOOL_ID];
 };
 
-export const searchMcpTools = (query: unknown, tools: readonly MCPTool[]): { text: string; ids: string[] } => {
+const inputSchema = (tool: MCPTool) => tool.inputSchema ?? { type: 'object', properties: {} };
+
+export const searchMcpTools = (query: unknown, tools: readonly MCPTool[], schemaOffset?: unknown): { text: string; ids: string[] } => {
+  if (schemaOffset !== undefined) {
+    const tool = tools.find(candidate => candidate.id === query);
+    if (!tool || typeof schemaOffset !== 'number' || !Number.isSafeInteger(schemaOffset) || schemaOffset < 0) {
+      return { text: 'Provide the exact id of an available MCP tool and a valid schema_offset.', ids: [] };
+    }
+    const schema = JSON.stringify(inputSchema(tool));
+    if (schemaOffset >= schema.length) return { text: 'The schema offset is past the end of the schema.', ids: [] };
+    const end = Math.min(schema.length, schemaOffset + MAX_SCHEMA_PAGE_CHARS);
+    return { text: JSON.stringify({ schemaOffset, inputSchemaPart: schema.slice(schemaOffset, end),
+      nextSchemaOffset: end < schema.length ? end : null }), ids: [tool.id] };
+  }
   if (typeof query !== 'string' || !query.trim() || query.length > 120) {
     return { text: 'Provide a non-empty query of at most 120 characters.', ids: [] };
   }
@@ -69,9 +87,9 @@ export const searchMcpTools = (query: unknown, tools: readonly MCPTool[]): { tex
     const separatorBytes = lines.length ? 1 : 0;
     const summary = { id: tool.id, server: tool.serverId, name: tool.name,
       description: (tool.description ?? '').slice(0, 2_000) };
-    let line = JSON.stringify({ ...summary, inputSchema: tool.inputSchema ?? { type: 'object', properties: {} } });
+    let line = JSON.stringify({ ...summary, inputSchema: inputSchema(tool) });
     if (bytes + separatorBytes + byteLength(line) > MAX_RESULT_BYTES) {
-      line = JSON.stringify({ ...summary, schemaOmitted: 'Schema exceeds the bounded search output.' });
+      line = JSON.stringify({ ...summary, schemaPage: { query: tool.id, schema_offset: 0 } });
     }
     if (bytes + separatorBytes + byteLength(line) > MAX_RESULT_BYTES) break;
     selected.push(tool);

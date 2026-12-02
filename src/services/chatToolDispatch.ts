@@ -164,7 +164,7 @@ export function createChatToolDispatch(
     };
     try {
       if (discoveryEnabled && toolName === MCP_SEARCH_TOOL_ID) {
-        const result = searchMcpTools(args.query, searchableTools);
+        const result = searchMcpTools(args.query, searchableTools, args.schema_offset);
         if (!isCurrent()) return ABORTED;
         result.ids.forEach(id => discoveredIds.add(id));
         resolution = result.text;
