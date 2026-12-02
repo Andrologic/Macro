@@ -886,28 +886,33 @@ pub(crate) fn parse_wsl_porcelain_v1_z(stdout: &[u8]) -> ParsedWslPorcelainStatu
     parsed
 }
 
-fn parse_wsl_commit_line(line: &str) -> Option<GitCommitDto> {
-    let parts = line.split('\x1f').collect::<Vec<_>>();
-    if parts.len() < 6 {
-        return None;
-    }
-    let id = parts[0].to_string();
-    let message = parts[2].to_string();
-    Some(GitCommitDto {
-        id: id.clone(),
-        hash: parts[1].to_string(),
-        message: message.clone(),
-        author: parts[3].to_string(),
-        date: parts[4].to_string(),
-        status: "committed".to_string(),
-        parent_ids: parts[5]
+const WSL_COMMIT_FORMAT: &str = "--format=%H%x00%h%x00%s%x00%an%x00%aI%x00%P";
+
+fn parse_wsl_commits(stdout: &str) -> impl Iterator<Item = GitCommitDto> + '_ {
+    let mut fields = stdout.split_terminator('\0');
+    std::iter::from_fn(move || {
+        let id = fields.next()?.to_owned();
+        let hash = fields.next()?.to_owned();
+        let message = fields.next()?.to_owned();
+        let author = fields.next()?.to_owned();
+        let date = fields.next()?.to_owned();
+        let parent_ids = fields
+            .next()?
             .split_whitespace()
-            .filter(|value| !value.is_empty())
-            .map(str::to_string)
-            .collect(),
-        graph_depth: 0,
-        is_branch_point: false,
-        task_id: parse_task_id(&message),
+            .map(str::to_owned)
+            .collect();
+        Some(GitCommitDto {
+            id,
+            hash,
+            task_id: parse_task_id(&message),
+            message,
+            author,
+            date,
+            status: "committed".to_string(),
+            parent_ids,
+            graph_depth: 0,
+            is_branch_point: false,
+        })
     })
 }
 
@@ -949,7 +954,8 @@ async fn wsl_head_commit(repo_path: &WslProjectPath) -> Result<Option<GitCommitD
         &[
             "log".to_string(),
             "-1".to_string(),
-            "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%P".to_string(),
+            "-z".to_string(),
+            WSL_COMMIT_FORMAT.to_string(),
         ],
         WSL_GIT_TIMEOUT,
     )
@@ -957,11 +963,9 @@ async fn wsl_head_commit(repo_path: &WslProjectPath) -> Result<Option<GitCommitD
     if !output.status.success() {
         return Ok(None);
     }
-    Ok(output
-        .stdout_text()
-        .lines()
-        .next()
-        .and_then(parse_wsl_commit_line))
+    let stdout = output.stdout_text();
+    let commit = parse_wsl_commits(&stdout).next();
+    Ok(commit)
 }
 
 pub(crate) async fn build_wsl_git_status(repo_path: &WslProjectPath) -> Result<GitStatusDto> {
@@ -1090,7 +1094,8 @@ pub(crate) async fn build_wsl_git_log(
     let mut args = vec![
         "log".to_string(),
         format!("--max-count={}", limit),
-        "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%P".to_string(),
+        "-z".to_string(),
+        WSL_COMMIT_FORMAT.to_string(),
     ];
     if let Some(branch) = branch {
         args.push("--end-of-options".to_string());
@@ -1098,12 +1103,7 @@ pub(crate) async fn build_wsl_git_log(
     }
     let output = run_wsl_git_allow_failure(repo_path, &args, WSL_GIT_TIMEOUT).await?;
     if output.status.success() {
-        commits.extend(
-            output
-                .stdout_text()
-                .lines()
-                .filter_map(parse_wsl_commit_line),
-        );
+        commits.extend(parse_wsl_commits(&output.stdout_text()));
     }
     annotate_commit_graph(&mut commits);
     Ok(commits)
@@ -1135,17 +1135,13 @@ pub(crate) async fn build_wsl_git_log_page(
             "log".to_string(),
             format!("--skip={real_offset}"),
             format!("--max-count={real_limit}"),
-            "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1f%P".to_string(),
+            "-z".to_string(),
+            WSL_COMMIT_FORMAT.to_string(),
         ];
         args.push(snapshot.tip.clone().expect("checked snapshot tip"));
         let output =
             run_wsl_git_checked(repo_path, &args, WSL_GIT_TIMEOUT, "git log WSL failed").await?;
-        commits.extend(
-            output
-                .stdout_text()
-                .lines()
-                .filter_map(parse_wsl_commit_line),
-        );
+        commits.extend(parse_wsl_commits(&output.stdout_text()));
     }
     annotate_commit_graph(&mut commits);
     Ok(commits)
@@ -2249,11 +2245,8 @@ pub(crate) async fn build_wsl_git_tree_tool_page(
             .await?
             .unwrap_or_else(|| "DETACHED".to_string())
     };
-    let tree_ref = if branch_name == "DETACHED" {
-        wsl_resolve_commit_oid(repo_path, "HEAD", "tree reference").await?
-    } else {
-        wsl_resolve_commit_oid(repo_path, &branch_name, "tree reference").await?
-    };
+    let tree_ref =
+        wsl_resolve_commit_oid(repo_path, branch.unwrap_or("HEAD"), "tree reference").await?;
     let script = wsl_git_tree_page_script();
     let output = run_wsl_command_allow_failure(
         repo_path,
@@ -5093,15 +5086,15 @@ pub(crate) struct DiffRequestOptions {
 }
 
 pub(crate) fn build_git_status(repo: &Repository) -> Result<GitStatusDto> {
-    let branch = get_branch_name(repo)?.unwrap_or_else(|| "DETACHED".to_string());
+    let branch = get_branch_name(repo)?;
     let head_commit = get_head_commit(repo)?.map(|c| commit_to_dto(&c));
     let has_origin = repo.find_remote(DEFAULT_REMOTE_NAME).is_ok();
     let mut has_upstream = false;
     let mut ahead = 0u32;
     let mut behind = 0u32;
 
-    if branch != "DETACHED" {
-        if let Ok(local_branch) = repo.find_branch(&branch, BranchType::Local) {
+    if let Some(branch) = branch.as_deref() {
+        if let Ok(local_branch) = repo.find_branch(branch, BranchType::Local) {
             if let Ok(upstream) = local_branch.upstream() {
                 has_upstream = true;
                 if let (Some(local_oid), Some(upstream_oid)) =
@@ -5189,7 +5182,7 @@ pub(crate) fn build_git_status(repo: &Repository) -> Result<GitStatusDto> {
     let merge_in_progress = is_merge_in_progress(repo);
 
     Ok(GitStatusDto {
-        branch,
+        branch: branch.unwrap_or_else(|| "DETACHED".to_owned()),
         head_commit,
         staged_files: staged,
         unstaged_files: unstaged,
@@ -6447,6 +6440,25 @@ pub(crate) fn complete_merge_repo(repo: &Repository) -> Result<String> {
     }
 }
 
+fn resolve_git_tree_ref<'repo>(
+    repo: &'repo Repository,
+    branch: Option<&str>,
+) -> Result<(String, git2::Commit<'repo>)> {
+    let branch_name = if let Some(branch) = branch {
+        validate_refspec(branch)?;
+        if let Ok(commit) = resolve_commit(repo, branch) {
+            return Ok((branch.to_owned(), commit));
+        }
+        branch.to_owned()
+    } else {
+        get_branch_name(repo)?.unwrap_or_else(|| "DETACHED".to_owned())
+    };
+    let commit = get_head_commit(repo)?.ok_or_else(|| BackendError::GitInvalidCommit {
+        message: "No commits found".to_owned(),
+    })?;
+    Ok((branch_name, commit))
+}
+
 pub fn build_git_tree(repo: &Repository, branch: Option<&str>) -> Result<PredictedGitTreeDto> {
     let branch_name = if let Some(branch) = branch {
         validate_refspec(branch)?;
@@ -6489,17 +6501,7 @@ pub(crate) fn build_git_tree_tool_page(
     offset: usize,
     limit: usize,
 ) -> Result<GitTreeToolPage> {
-    let branch_name = if let Some(branch) = branch {
-        validate_refspec(branch)?;
-        branch.to_string()
-    } else {
-        get_branch_name(repo)?.unwrap_or_else(|| "DETACHED".to_string())
-    };
-    let commit = resolve_commit(repo, &branch_name).or_else(|_| {
-        get_head_commit(repo)?.ok_or_else(|| BackendError::GitInvalidCommit {
-            message: "No commits found".to_string(),
-        })
-    })?;
+    let (branch_name, commit) = resolve_git_tree_ref(repo, branch)?;
     let tree = commit.tree()?;
     let mut position = 0usize;
     let mut structure = Vec::with_capacity(limit.saturating_add(1));
@@ -6645,17 +6647,7 @@ fn git_tree_revision_from_statuses(
 }
 
 pub(crate) fn git_tree_revision(repo: &Repository, branch: Option<&str>) -> Result<String> {
-    let branch_name = if let Some(branch) = branch {
-        validate_refspec(branch)?;
-        branch.to_string()
-    } else {
-        get_branch_name(repo)?.unwrap_or_else(|| "DETACHED".to_string())
-    };
-    let commit = resolve_commit(repo, &branch_name).or_else(|_| {
-        get_head_commit(repo)?.ok_or_else(|| BackendError::GitInvalidCommit {
-            message: "No commits found".to_string(),
-        })
-    })?;
+    let (_, commit) = resolve_git_tree_ref(repo, branch)?;
     let mut status_options = get_status_options();
     status_options.sort_case_sensitively(true);
     let statuses = repo.statuses(Some(&mut status_options))?;
@@ -6665,6 +6657,82 @@ pub(crate) fn git_tree_revision(repo: &Repository, branch: Option<&str>) -> Resu
         &statuses,
         &submodule_statuses,
     ))
+}
+
+#[cfg(test)]
+mod read_reference_tests {
+    use super::*;
+
+    #[test]
+    fn detached_head_and_a_branch_named_detached_resolve_independently() {
+        let directory = tempfile::tempdir().unwrap();
+        let repo = Repository::init(directory.path()).unwrap();
+        let author = git2::Signature::now("Fixture Author", "fixture@example.com").unwrap();
+        let mut builder = repo.treebuilder(None).unwrap();
+        builder
+            .insert("at-head", repo.blob(b"head").unwrap(), 0o100644)
+            .unwrap();
+        let head = repo
+            .commit(
+                Some("HEAD"),
+                &author,
+                &author,
+                "before\x1fafter",
+                &repo.find_tree(builder.write().unwrap()).unwrap(),
+                &[],
+            )
+            .unwrap();
+        builder.clear().unwrap();
+        builder
+            .insert("on-branch", repo.blob(b"branch").unwrap(), 0o100644)
+            .unwrap();
+        let branch = repo
+            .commit(
+                Some("refs/heads/DETACHED"),
+                &author,
+                &author,
+                "other commit",
+                &repo.find_tree(builder.write().unwrap()).unwrap(),
+                &[&repo.find_commit(head).unwrap()],
+            )
+            .unwrap();
+        repo.set_head_detached(head).unwrap();
+        assert_eq!(
+            build_git_tree_tool_page(&repo, None, 0, 5)
+                .unwrap()
+                .structure[0]
+                .path,
+            "at-head"
+        );
+        assert!(git_tree_revision(&repo, None)
+            .unwrap()
+            .starts_with(&head.to_string()));
+        assert_eq!(
+            build_git_tree_tool_page(&repo, Some("DETACHED"), 0, 5)
+                .unwrap()
+                .structure[0]
+                .path,
+            "on-branch"
+        );
+        assert!(git_tree_revision(&repo, Some("DETACHED"))
+            .unwrap()
+            .starts_with(&branch.to_string()));
+
+        let log = std::process::Command::new("git")
+            .current_dir(directory.path())
+            .args(["log", "-z", WSL_COMMIT_FORMAT, "DETACHED"])
+            .output()
+            .unwrap();
+        assert!(log.status.success());
+        let stdout = String::from_utf8_lossy(&log.stdout);
+        let commits = parse_wsl_commits(&stdout).collect::<Vec<_>>();
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].parent_ids, vec![head.to_string()]);
+        assert_eq!(commits[1].message, "before\x1fafter");
+        assert_eq!(commits[1].author, "Fixture Author");
+        assert!(DateTime::parse_from_rfc3339(&commits[1].date).is_ok());
+        assert!(commits[1].parent_ids.is_empty());
+    }
 }
 
 #[path = "operations/workflow.rs"]
