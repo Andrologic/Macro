@@ -35,6 +35,7 @@ import {
 } from './conversationArchiveState';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import {
+  buildConversationJsonExport,
   buildConversationMarkdownExport,
   getConversationExportBaseName,
 } from '../../services/conversationExport';
@@ -258,24 +259,15 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       await ensureMessagesLoaded(conversation.id);
       await hydrateConversationCitations(conversation.id, { throwOnError: true });
       const citations = await ensureConversationCitationContentsLoaded(conversation.id, undefined, { throwOnError: true });
-      const conversationMessages = getConversationMessages(conversation.id).map(
-        (message) => ({
-          ...message,
-          images: getMessageImages(message.id),
-        }),
-      );
-      const exportData = {
-        conversation,
-        messages: conversationMessages,
-        citations,
-        exportedAt: new Date().toISOString(),
-      };
-      const content = format === 'json'
-        ? JSON.stringify(exportData, null, 2)
-        : buildConversationMarkdownExport(exportData);
+      const messages = getConversationMessages(conversation.id);
+      const exportData = { conversation, citations, exportedAt: new Date().toISOString() };
+      const blob = format === 'json'
+        ? await buildConversationJsonExport({ ...exportData, messages }, getMessageImages)
+        : new Blob([buildConversationMarkdownExport({
+            ...exportData,
+            messages: messages.map(message => ({ ...message, images: getMessageImages(message.id) })),
+          })], { type: 'text/markdown;charset=utf-8' });
       const extension = format === 'json' ? 'json' : 'md';
-      const mimeType = format === 'json' ? 'application/json' : 'text/markdown';
-      const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
