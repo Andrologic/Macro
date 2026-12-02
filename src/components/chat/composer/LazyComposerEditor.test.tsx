@@ -27,6 +27,7 @@ let loadedEditorContextRefs: readonly ContextReference[] = [];
 
 const MockComposerEditor = React.forwardRef<TestComposerEditorHandle, MockComposerEditorProps>(
   (props, ref) => {
+    const element = React.useRef<HTMLDivElement>(null);
     React.useImperativeHandle(ref, () => ({
       clear: () => {
         loadedEditorText = '';
@@ -43,11 +44,13 @@ const MockComposerEditor = React.forwardRef<TestComposerEditorHandle, MockCompos
         return loadedEditorText;
       },
       getTextContent: () => loadedEditorText,
-      focus: () => undefined,
+      focus: () => element.current?.focus(),
     }), [props]);
 
     return (
       <div
+        ref={element}
+        tabIndex={0}
         data-shortcut-chat-input="true"
         data-testid="loaded-composer-editor"
         aria-disabled={props.editable ? 'false' : 'true'}
@@ -420,6 +423,20 @@ describe('LazyComposerEditor', () => {
     expect(
       container.querySelector('[data-testid="loaded-composer-editor"]')?.getAttribute('aria-label'),
     ).toBe('Message composer');
+  });
+
+  it('transfers focus from the temporary textarea to the loaded composer', async () => {
+    await act(async () => {
+      flushSync(() => root.render(
+        <LazyComposerEditor editable placeholder="Write" onTextChange={() => {}} onSend={() => {}} />,
+      ));
+      const textarea = container.querySelector('textarea')!;
+      textarea.focus();
+      expect(document.activeElement).toBe(textarea);
+    });
+    await waitForLoadedEditor();
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="loaded-composer-editor"]'));
   });
 
 });

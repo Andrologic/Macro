@@ -149,6 +149,7 @@ import {
   persistConversationAttachments,
   AttachmentPersistenceError,
   IMAGE_ATTACHMENT_ACCEPT,
+  imageDataUrlByteLength,
   validateImageAttachments,
   acquireAttachmentImport,
 } from '../../services/conversationFileAttachments';
@@ -1419,6 +1420,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     useState<GoalComposerEditSession | null>(null);
   const goalComposerEditSessionRef = useRef<GoalComposerEditSession | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copyFeedbackTimeoutRef.current !== null) clearTimeout(copyFeedbackTimeoutRef.current);
+  }, []);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [composerImages, setComposerImages] = useState<MessageImageAttachment[]>([]);
   const [isAttachingFiles, setIsAttachingFiles] = useState(false);
@@ -2912,7 +2917,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     try {
       releaseImport = acquireAttachmentImport();
       await validateImageAttachments(files, composerImages.length, composerImages.reduce(
-        (sum, image) => sum + Math.ceil((image.dataUrl.length - image.dataUrl.indexOf(',') - 1) * 3 / 4), 0,
+        (sum, image) => sum + imageDataUrlByteLength(image.dataUrl), 0,
       ));
       for (const file of files) {
         const parsed = await readClipboardImage(file);
@@ -3800,8 +3805,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const handleCopy = useMessageAction(async (content: string, messageId: string) => {
     await navigator.clipboard.writeText(content);
+    if (copyFeedbackTimeoutRef.current !== null) clearTimeout(copyFeedbackTimeoutRef.current);
     setCopiedMessageId(messageId);
-    setTimeout(() => setCopiedMessageId(null), 2000);
+    copyFeedbackTimeoutRef.current = setTimeout(() => {
+      copyFeedbackTimeoutRef.current = null;
+      setCopiedMessageId(null);
+    }, 2000);
   });
 
   const handleRetryAssistantPersistence = useCallback(async (messageId: string) => {

@@ -1,6 +1,12 @@
 import type { MessageImageAttachment } from '../stores/chat/chatLocalSessionState';
 import type { ChatMessage } from '../types';
 
+export function formatRestoredCopyTitle(source: string, format: (title: string) => string): string {
+  // The native copy command limits titles to 200 Unicode characters.
+  const available = Math.max(0, 200 - [...format('')].length);
+  return format([...source].slice(0, available).join('').trimEnd()).trim();
+}
+
 /** Where a source message's images are read, as the chat store hydrates them. */
 export interface RestoredCopyImagePorts {
   cached: (messageId: string) => MessageImageAttachment[] | undefined;

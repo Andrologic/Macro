@@ -38,6 +38,12 @@ const ATTACHMENT_SAMPLE_BYTES = 8 * 1024;
 
 export const IMAGE_ATTACHMENT_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp';
 
+export const imageDataUrlByteLength = (dataUrl: string): number => {
+  const padding = dataUrl.endsWith('==') ? 2 : dataUrl.endsWith('=') ? 1 : 0;
+  const encodedLength = dataUrl.length - dataUrl.indexOf(',') - 1;
+  return Math.max(0, Math.floor(encodedLength * 3 / 4) - padding);
+};
+
 // Both composer and toolbox share the import slot, including quota checks.
 let importingAttachments = false;
 export const acquireAttachmentImport = (): (() => void) => {

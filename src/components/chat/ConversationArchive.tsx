@@ -617,9 +617,9 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     () => chatConversations.map((conversation) => conversation.id),
     [chatConversations]
   );
-  const chatConversationIdSet = useMemo(
-    () => new Set(chatConversationIds),
-    [chatConversationIds],
+  const chatConversationTitles = useMemo(
+    () => new Map(chatConversations.map(({ id, title }) => [id, title])),
+    [chatConversations],
   );
 
   const runMessageSearch = useCallback(async (
@@ -646,11 +646,16 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     }
   }, []);
 
-  const searchableConversationIds = useMemo(
-    () => chatConversations
+  const messageSearchScope = useMemo(
+    () => JSON.stringify(chatConversations
       .filter((conversation) => archivedIds.has(conversation.id) === showArchived)
-      .map((conversation) => conversation.id),
+      .map((conversation) => conversation.id)
+      .sort()),
     [archivedIds, chatConversations, showArchived],
+  );
+  const searchableConversationIds = useMemo(
+    () => JSON.parse(messageSearchScope) as string[],
+    [messageSearchScope],
   );
 
   useEffect(() => {
@@ -675,10 +680,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
 
   const visibleMessageSearchResults = useMemo(
     () => messageSearchResults.filter((result) =>
-      chatConversationIdSet.has(result.conversationId) &&
+      chatConversationTitles.has(result.conversationId) &&
       archivedIds.has(result.conversationId) === showArchived
     ),
-    [archivedIds, chatConversationIdSet, messageSearchResults, showArchived],
+    [archivedIds, chatConversationTitles, messageSearchResults, showArchived],
   );
 
   const messageSearchGroups = useMemo(() => {
@@ -686,13 +691,17 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     for (const result of visibleMessageSearchResults) {
       let group = groups.get(result.conversationId);
       if (!group) {
-        group = { id: result.conversationId, title: result.conversationTitle, results: [] };
+        group = {
+          id: result.conversationId,
+          title: chatConversationTitles.get(result.conversationId) ?? result.conversationTitle,
+          results: [],
+        };
         groups.set(group.id, group);
       }
       if (!group.results.some((item) => item.messageId === result.messageId)) group.results.push(result);
     }
     return groups;
-  }, [visibleMessageSearchResults]);
+  }, [chatConversationTitles, visibleMessageSearchResults]);
 
   const activateMessageSearchResult = useCallback(async (result: MessageSearchResult) => {
     if (!(await selectConversation(result.conversationId))) return;

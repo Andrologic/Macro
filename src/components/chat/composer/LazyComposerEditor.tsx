@@ -1,5 +1,6 @@
 import React, {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -72,6 +73,13 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     const shouldSyncOnLoadRef = useRef(initialText.length > 0);
     const lastInitialTextRef = useRef(initialText);
     const compositionActiveRef = useRef(false);
+    const restoreFocusOnLoadRef = useRef(false);
+    const attachFallbackTextarea = useCallback((node: HTMLTextAreaElement | null) => {
+      if (!node && document.activeElement === fallbackTextareaRef.current) {
+        restoreFocusOnLoadRef.current = true;
+      }
+      fallbackTextareaRef.current = node;
+    }, []);
 
     useEffect(() => {
       let isMounted = true;
@@ -98,17 +106,19 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     }, []);
 
     useEffect(() => {
-      if (!LoadedEditor || !shouldSyncOnLoadRef.current) {
+      if (!LoadedEditor) {
         return;
       }
 
       const syncOnNextFrame = () => {
-        shouldSyncOnLoadRef.current = false;
-        syncComposerText(
-          loadedEditorRef,
-          fallbackTextRef.current,
-          fallbackContextRefsRef.current,
-        );
+        if (shouldSyncOnLoadRef.current) {
+          shouldSyncOnLoadRef.current = false;
+          syncComposerText(loadedEditorRef, fallbackTextRef.current, fallbackContextRefsRef.current);
+        }
+        if (restoreFocusOnLoadRef.current && document.activeElement === document.body) {
+          loadedEditorRef.current?.focus();
+        }
+        restoreFocusOnLoadRef.current = false;
       };
 
       const frameId = window.requestAnimationFrame(syncOnNextFrame);
@@ -230,7 +240,7 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     return (
       <div className="relative flex-1">
         <textarea
-          ref={fallbackTextareaRef}
+          ref={attachFallbackTextarea}
           data-shortcut-chat-input="true"
           defaultValue={fallbackTextRef.current}
           disabled={!editable}

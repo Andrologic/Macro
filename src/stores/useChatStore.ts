@@ -18,7 +18,7 @@ import { hasMultipleAgsdlContexts, persistableContextRefs, rebindAgsdlContextRef
 import { agsdlContextForModel } from "../services/agsdl/chatContextPayload";
 import { prepareChatMessages, isStandaloneImplementTask, sanitizeAssistantContentForModel, isFileContextRef, getFileRefPath, getImageContextMetadata, type ChatMessagePreparationPorts } from "../services/chatMessagePreparation";
 import { activateArchiveReaders, retireArchiveReaders, withArchiveReadersPaused } from '../services/conversationPortableArchive';
-import { copyRestoredImages } from '../services/restoredConversationCopy';
+import { copyRestoredImages, formatRestoredCopyTitle } from '../services/restoredConversationCopy';
 import { isBrowserRuntimeBridgeEnabled } from '../services/tauriRuntimeBridge';
 import { loadArchiveMessageImages, releaseArchiveImages, archiveImageConversation, isArchiveImage, prepareArchiveImages, ownArchiveRequestResources } from '../services/archiveImages';
 import { prepareArchiveContext } from '../services/archiveContext';
@@ -12441,8 +12441,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
         archive: loadArchiveMessageImages,
         release: releaseArchiveImages,
       });
-      const copy = await tauriIpc.chatAdmissionCopyRestored(conversationId,
-        i18n.t('chat.restoredCopy.title', '{{title}} (copy)', { title: source.title }), images);
+      const title = formatRestoredCopyTitle(source.title, title =>
+        i18n.t('chat.restoredCopy.title', '{{title}} (copy)', { title }));
+      const copy = await tauriIpc.chatAdmissionCopyRestored(conversationId, title, images);
       const conversation = mapDbConversationToConversation(copy.conversation);
       set(state => ({ conversations: [conversation, ...state.conversations] }));
       conversationResolutionGeneration += 1;
