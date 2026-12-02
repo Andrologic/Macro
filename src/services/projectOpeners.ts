@@ -41,8 +41,8 @@ let appCatalogCache: Promise<ProjectOpenCatalogRead> | null = null;
 
 const LEGACY_APP_ID_PATTERNS: Record<ProjectOpenAction, Array<{ id: string; pattern: RegExp }>> = {
   editor: [
+    { id: 'vscode-insiders', pattern: /\bcode(?:\s*-\s*|\s+)insiders\b/i },
     { id: 'vscode', pattern: /\bcode\b|visual studio code/i },
-    { id: 'vscode-insiders', pattern: /code-insiders|visual studio code - insiders|vs code - insiders/i },
     { id: 'vscodium', pattern: /\bcodium\b|vscodium/i },
     { id: 'cursor', pattern: /cursor/i },
     { id: 'windsurf', pattern: /windsurf/i },
