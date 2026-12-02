@@ -289,9 +289,11 @@ export class ConsumerReader {
     if (!owner || !this.canAct(p) || !row.lease || row.busy || this.closed) return;
     const previous = next ? row.page ?? undefined : undefined;
     if (next && (!previous || !this.valid(row, previous))) return;
-    row.abort?.abort(); row.timer?.();
-    const abort = new AbortController(), seq = ++row.seq; row.abort = abort; row.busy = true; row.error = null; row.page = null;
-    if (!next) { row.ids.clear(); row.pages = 0; }
+    row.abort?.abort();
+    const abort = new AbortController(), seq = ++row.seq; row.abort = abort; row.busy = true; row.error = null;
+    if (!next) {
+      row.timer?.(); row.page = null; row.ids.clear(); row.pages = 0;
+    }
     const continuation = previous ? { snapshot_id: previous.response.result.page.snapshot_id, cursor: previous.response.result.page.next_cursor! } : undefined;
     this.publish();
     try {

@@ -46,6 +46,30 @@ describe('dialog-owned Connect reader', () => {
       p = reader.getSnapshot().panels[0]; expect(p.freshAnchor).toBe(true); expect(p.selected!.ref).toEqual(ref); expect(p.detail.page!.response.result.page.snapshot_id).not.toBe(oldSnapshot); expect(p.detail.page!.request.body).toMatchObject({ ref, direction: 'backward', message_id: expect.any(String) });
     } finally { reader.dispose(); }
   });
+  it('keeps the current catalogue page and retries its cursor after a failed continuation', async () => {
+    const { h, reader } = await setup();
+    try {
+      const row = () => reader.getSnapshot().panels[0].catalog;
+      const key = reader.getSnapshot().panels[0].key;
+      reader.next(key, 'catalog');
+      await until(() => row().page?.response.result.page.offset === 50);
+      const previous = row().page;
+      h.read(async (id, dispatch) => {
+        const response = h.terminal(id, dispatch);
+        response.result.items[0] = { ...response.result.items[0], mode: 'Architect' } as typeof response.result.items[number];
+        return response;
+      });
+      reader.next(key, 'catalog');
+      expect(row().page).toBe(previous);
+      await until(() => !row().busy && row().error === 'invalid_response');
+      expect(row().page?.response.result.page.offset).toBe(50);
+
+      h.read(async (id, dispatch) => h.terminal(id, dispatch));
+      reader.next(key, 'catalog');
+      await until(() => row().page?.response.result.page.offset === 100);
+      expect(row().error).toBeNull();
+    } finally { reader.dispose(); }
+  });
   it('keeps a healthy panel usable while a read is slow and ignores a late result after close', async () => {
     const { h, reader } = await setup(true); const gate = deferred<unknown>();
     try {

@@ -19,7 +19,7 @@ function Navigation({ row, panel, kind, reader }: { row: ReaderRow; panel: Reade
     {page && <span className="text-muted-foreground">{page.offset + (row.page!.response.result.items.length ? 1 : 0)}–{page.offset + row.page!.response.result.items.length} / {page.total}</span>}
     {row.busy && <span role="status">{t('common.loading')}</span>}
     <ErrorMessage code={row.error} />
-    {page?.next_cursor && !row.limited && <Button size="sm" variant="secondary" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.next(panel.key, kind)}>{t(kind === 'catalog' || !panel.history ? 'settings.connectReader.next' : 'settings.connectReader.older')}</Button>}
+    {page?.next_cursor && !row.limited && <Button size="sm" variant="secondary" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.next(panel.key, kind)}>{t(row.error ? 'common.retry' : kind === 'catalog' || !panel.history ? 'settings.connectReader.next' : 'settings.connectReader.older')}</Button>}
     <Button size="sm" variant="ghost" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind)}>{t(kind === 'catalog' || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}</Button>
     {(kind === 'catalog' || row.limited) && <p role="status" className="w-full text-muted-foreground">{t('settings.connectReader.limit')}</p>}
     {row.limited && kind === 'detail' && panel.history && <Button size="sm" variant="secondary" disabled={panel.passive || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind, true)}>{t('settings.connectReader.anchor')}</Button>}
