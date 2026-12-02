@@ -44,7 +44,7 @@ const hasBindingConflict = (bindings: ShortcutBindings, id: ShortcutId, binding:
   );
 
 export const useShortcutsStore = create<ShortcutsStore>((set) => {
-  let mutationVersion = 0;
+  const mutations = { bindings: 0, navigation: 0, send: 0 };
 
   return {
     bindings: buildNormalizedDefaults(),
@@ -55,7 +55,7 @@ export const useShortcutsStore = create<ShortcutsStore>((set) => {
     initialize: async (lifecycle) => {
       lifecycle?.assertActive();
       const defaults = buildNormalizedDefaults();
-      const hydrationVersion = mutationVersion;
+      const versionAtStart = { ...mutations };
       try {
         const [rawStored, rawNavigationMode, rawActiveTurnSendBehavior] = await Promise.all([
           loadPreference<Record<string, unknown>>(PREF_KEYS.SHORTCUT_BINDINGS),
@@ -63,10 +63,6 @@ export const useShortcutsStore = create<ShortcutsStore>((set) => {
           loadPreference<string>(PREF_KEYS.ACTIVE_TURN_SEND_BEHAVIOR),
         ]);
         lifecycle?.assertActive();
-        if (hydrationVersion !== mutationVersion) {
-          set({ isLoaded: true });
-          return;
-        }
         const stored = rawStored && typeof rawStored === 'object' ? rawStored : {};
         const promptHistoryNavigationMode: PromptHistoryNavigationMode =
           rawNavigationMode === 'shortcut_only' ? 'shortcut_only' : 'contextual_arrows';
@@ -83,25 +79,30 @@ export const useShortcutsStore = create<ShortcutsStore>((set) => {
           }
         });
 
-        set({ bindings: merged, promptHistoryNavigationMode, activeTurnSendBehavior, isLoaded: true });
+        set({
+          ...(mutations.bindings === versionAtStart.bindings ? { bindings: merged } : {}),
+          ...(mutations.navigation === versionAtStart.navigation ? { promptHistoryNavigationMode } : {}),
+          ...(mutations.send === versionAtStart.send ? { activeTurnSendBehavior } : {}),
+          isLoaded: true,
+        });
       } catch {
         lifecycle?.assertActive();
-        if (hydrationVersion === mutationVersion) {
-          set({ bindings: defaults, promptHistoryNavigationMode: 'contextual_arrows', isLoaded: true });
-        } else {
-          set({ isLoaded: true });
-        }
+        set({
+          ...(mutations.bindings === versionAtStart.bindings ? { bindings: defaults } : {}),
+          ...(mutations.navigation === versionAtStart.navigation ? { promptHistoryNavigationMode: 'contextual_arrows' as const } : {}),
+          isLoaded: true,
+        });
       }
     },
 
     setBinding: (id, binding) => {
       if (!commandRegistry.all().some((entry) => entry.id === id)) return;
-      mutationVersion += 1;
       set((state) => {
         const normalized = binding ? normalizeBinding(binding) : null;
         if (hasBindingConflict(state.bindings, id, normalized)) {
           return state;
         }
+        mutations.bindings += 1;
         const nextBindings = {
           ...state.bindings,
           [id]: normalized,
@@ -112,26 +113,26 @@ export const useShortcutsStore = create<ShortcutsStore>((set) => {
     },
 
     setPromptHistoryNavigationMode: (mode) => {
-      mutationVersion += 1;
+      mutations.navigation += 1;
       void savePreference(PREF_KEYS.PROMPT_HISTORY_NAV_MODE, mode);
       set({ promptHistoryNavigationMode: mode });
     },
 
     setActiveTurnSendBehavior: (behavior) => {
-      mutationVersion += 1;
+      mutations.send += 1;
       void savePreference(PREF_KEYS.ACTIVE_TURN_SEND_BEHAVIOR, behavior);
       set({ activeTurnSendBehavior: behavior });
     },
 
     resetBinding: (id) => {
       if (!commandRegistry.all().some((entry) => entry.id === id)) return;
-      mutationVersion += 1;
       set((state) => {
         const defaultBinding = commandRegistry.all().find((entry) => entry.id === id)?.definition.defaultBinding;
         const nextBinding = defaultBinding ? normalizeBinding(defaultBinding) : null;
         if (hasBindingConflict(state.bindings, id, nextBinding)) {
           return state;
         }
+        mutations.bindings += 1;
         const nextBindings = {
           ...state.bindings,
           [id]: nextBinding,
@@ -142,7 +143,9 @@ export const useShortcutsStore = create<ShortcutsStore>((set) => {
     },
 
     resetAll: () => {
-      mutationVersion += 1;
+      mutations.bindings += 1;
+      mutations.navigation += 1;
+      mutations.send += 1;
       const nextBindings = { ...useShortcutsStore.getState().bindings, ...buildNormalizedDefaults() };
       void Promise.all([
         persistBindings(nextBindings),

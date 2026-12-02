@@ -3,14 +3,16 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
 import { installReactI18nextMock } from '../test-utils/reactI18nextMock';
+import { createDeferred } from '../test-utils/deferred';
 import { commandRegistry, executeShortcut, getShortcutAvailability, shortcutHandlers, shortcutRuntimeDefinitions, type CommandContribution, type ShortcutAvailabilityContext, type ShortcutHandlerContext } from './runtime';
 
 installReactI18nextMock();
 const savePreference = mock(async () => {});
 let stored: Record<string, unknown> = {};
+const loadPreference = mock(async (key: string): Promise<unknown> => key === 'bindings' ? stored : null);
 mock.module('../services/preferences', () => ({
   PREF_KEYS: { SHORTCUT_BINDINGS: 'bindings', PROMPT_HISTORY_NAV_MODE: 'history', ACTIVE_TURN_SEND_BEHAVIOR: 'send' },
-  loadPreference: async (key: string) => key === 'bindings' ? stored : null,
+  loadPreference,
   savePreference,
 }));
 const useAppStore = create(() => ({ mode: 'Chat', settingsOpen: true }));
@@ -81,6 +83,19 @@ describe('command contributions', () => {
     expect(useShortcutsStore.getState().bindings['test.saved']).toBe('Alt+K');
     useShortcutsStore.getState().resetBinding('test.saved');
     expect(useShortcutsStore.getState().bindings['test.saved']).toBe('Alt+J');
+  });
+
+  it('hydrates unrelated shortcut preferences when navigation mode is changed during startup', async () => {
+    const bindingRead = createDeferred<Record<string, string>>();
+    loadPreference.mockImplementationOnce(() => bindingRead.promise).mockResolvedValueOnce('contextual_arrows').mockResolvedValueOnce('queue');
+    const starting = useShortcutsStore.getState().initialize();
+    useShortcutsStore.getState().setPromptHistoryNavigationMode('shortcut_only');
+    bindingRead.resolve({ 'app.openSettings': 'Alt+J' });
+    await starting;
+    expect(useShortcutsStore.getState()).toMatchObject({
+      isLoaded: true, promptHistoryNavigationMode: 'shortcut_only', activeTurnSendBehavior: 'queue',
+      bindings: { 'app.openSettings': 'Alt+J' },
+    });
   });
 
   it('updates the settings UI on registration, availability change, activation and removal', async () => {
