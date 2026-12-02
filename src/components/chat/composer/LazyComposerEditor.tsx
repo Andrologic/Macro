@@ -66,6 +66,8 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
   }, ref) => {
     const [LoadedEditor, setLoadedEditor] = useState<ComposerEditorComponent | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
+    const [deferRichEditor, setDeferRichEditor] = useState(false);
+    const editorReady = LoadedEditor !== null && !loadFailed && !deferRichEditor;
     const loadedEditorRef = useRef<ComposerEditorHandle>(null);
     const fallbackTextareaRef = useRef<HTMLTextAreaElement>(null);
     const fallbackTextRef = useRef(initialText);
@@ -73,6 +75,7 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     const shouldSyncOnLoadRef = useRef(initialText.length > 0);
     const lastInitialTextRef = useRef(initialText);
     const compositionActiveRef = useRef(false);
+    const compositionFrameRef = useRef<number | null>(null);
     const restoreFocusOnLoadRef = useRef(false);
     const attachFallbackTextarea = useCallback((node: HTMLTextAreaElement | null) => {
       if (!node && document.activeElement === fallbackTextareaRef.current) {
@@ -106,7 +109,7 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     }, []);
 
     useEffect(() => {
-      if (!LoadedEditor) {
+      if (!editorReady) {
         return;
       }
 
@@ -125,7 +128,21 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
       return () => {
         window.cancelAnimationFrame(frameId);
       };
-    }, [LoadedEditor]);
+    }, [editorReady]);
+
+    useEffect(() => () => {
+      if (compositionFrameRef.current !== null) window.cancelAnimationFrame(compositionFrameRef.current);
+    }, []);
+
+    const finishFallbackComposition = () => {
+      if (!compositionActiveRef.current) return;
+      compositionActiveRef.current = false;
+      // Some platforms deliver the committed text in an input event after compositionend.
+      compositionFrameRef.current = window.requestAnimationFrame(() => {
+        compositionFrameRef.current = null;
+        if (!compositionActiveRef.current) setDeferRichEditor(false);
+      });
+    };
 
     useEffect(() => {
       if (initialText === lastInitialTextRef.current) {
@@ -218,7 +235,7 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
       },
     }), [onTextChange]);
 
-    if (LoadedEditor && !loadFailed) {
+    if (editorReady && LoadedEditor) {
       return (
         <LoadedEditor
           ref={loadedEditorRef}
@@ -254,11 +271,15 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
             onTextChange(event.target.value);
           }}
           onCompositionStart={() => {
+            if (compositionFrameRef.current !== null) {
+              window.cancelAnimationFrame(compositionFrameRef.current);
+              compositionFrameRef.current = null;
+            }
             compositionActiveRef.current = true;
+            setDeferRichEditor(true);
           }}
-          onCompositionEnd={() => {
-            compositionActiveRef.current = false;
-          }}
+          onCompositionEnd={finishFallbackComposition}
+          onBlur={finishFallbackComposition}
           onKeyDown={(event) => {
             if (
               event.key === 'Enter' &&

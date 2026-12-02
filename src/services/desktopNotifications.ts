@@ -33,8 +33,9 @@ let permissionRefreshPromise: Promise<boolean> | null = null;
 let hasRequestedPermission = false;
 let windowFocused = true;
 let documentVisible = true;
-let emittedKeysWhileBackgrounded = new Set<string>();
-const inFlightNotificationKeys = new Set<string>();
+const emittedKeysWhileBackgrounded = new Set<string>();
+const inFlightNotificationKeys = new Map<string, number>();
+let backgroundGeneration = 0;
 const listeners = new Set<DesktopNotificationListener>();
 let cleanupCallbacks: Array<() => void> = [];
 
@@ -90,6 +91,7 @@ export const isAppForeground = (): boolean =>
 
 const syncBackgroundDeduplication = (): void => {
   if (isAppForeground()) {
+    backgroundGeneration++;
     emittedKeysWhileBackgrounded.clear();
   }
 };
@@ -186,27 +188,31 @@ const dispatchDesktopNotification = async (
     return false;
   }
 
+  const generation = backgroundGeneration;
   const notificationKey = options.ignoreDeduplication ? null : normalizeDesktopNotificationKey(input.notificationKey);
   if (notificationKey) {
-    if (emittedKeysWhileBackgrounded.has(notificationKey) || inFlightNotificationKeys.has(notificationKey)) return false;
-    inFlightNotificationKeys.add(notificationKey);
+    if (emittedKeysWhileBackgrounded.has(notificationKey) || inFlightNotificationKeys.get(notificationKey) === generation) return false;
+    inFlightNotificationKeys.set(notificationKey, generation);
   }
 
   try {
     if (!await ensurePermissionGranted()) return false;
+    if (!options.ignoreForeground && (generation !== backgroundGeneration || isAppForeground())) return false;
     const payload =
       input.body && input.body.trim().length > 0
         ? { title: input.title, body: input.body.trim() }
         : { title: input.title };
     await Promise.resolve(sendNotification(payload));
 
-    if (notificationKey) emittedKeysWhileBackgrounded.add(notificationKey);
+    if (notificationKey && generation === backgroundGeneration) emittedKeysWhileBackgrounded.add(notificationKey);
     return true;
   } catch (error) {
     console.warn('Failed to send desktop notification:', error);
     return false;
   } finally {
-    if (notificationKey) inFlightNotificationKeys.delete(notificationKey);
+    if (notificationKey && inFlightNotificationKeys.get(notificationKey) === generation) {
+      inFlightNotificationKeys.delete(notificationKey);
+    }
   }
 };
 
@@ -302,6 +308,7 @@ export const __testables = {
   isSupportedDesktopNotificationPlatform,
   isAppForeground,
   reset: () => {
+    backgroundGeneration++;
     inFlightNotificationKeys.clear();
     cleanupInitialization();
     listeners.clear();

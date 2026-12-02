@@ -261,6 +261,25 @@ describe('desktopNotifications service', () => {
     expect(sendNotificationMock).toHaveBeenCalledTimes(1);
   });
 
+  it('drops a pending alert if the app came to the foreground while checking permission', async () => {
+    await desktopNotifications.initializeDesktopNotifications();
+    documentFocused = false;
+    windowTarget.emit('blur');
+    let grant!: (value: boolean) => void;
+    isPermissionGrantedMock.mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }));
+    const notification = { title: 'Ready', notificationKey: 'foreground-race' };
+    const pending = desktopNotifications.maybeSendDesktopNotification(notification);
+    await Promise.resolve();
+    documentFocused = true;
+    windowTarget.emit('focus');
+    documentFocused = false;
+    windowTarget.emit('blur');
+    grant(true);
+    await expect(pending).resolves.toBe(false);
+    expect(sendNotificationMock).not.toHaveBeenCalled();
+    await expect(desktopNotifications.maybeSendDesktopNotification(notification)).resolves.toBe(true);
+  });
+
   it('uses the Tauri focus subscription when it reports a background transition', async () => {
     await desktopNotifications.initializeDesktopNotifications();
     focusChangedListener?.({ payload: false });
