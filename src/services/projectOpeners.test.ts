@@ -103,6 +103,19 @@ describe('projectOpeners', () => {
     expect(shouldRenderProjectOpenAction(result.selectedAppIdsByAction, 'terminal')).toBe(false);
   });
 
+  it('uses temporary defaults after a detection failure and keeps the selected application on disk', async () => {
+    loadPreferenceMock.mockImplementation(async key => key === 'projectOpenEditorApp' ? 'cursor' : null);
+    listExternalAppsMock.mockRejectedValueOnce(new Error('Detection unavailable'));
+    const { loadProjectOpenSettings } = await loadProjectOpeners();
+    const degraded = await loadProjectOpenSettings();
+    expect(degraded.selectedAppIdsByAction.editor).not.toBe('cursor');
+    expect(savePreferenceMock).not.toHaveBeenCalled();
+    const recovered = await loadProjectOpenSettings();
+    expect(recovered.selectedAppIdsByAction.editor).toBe('cursor');
+    expect(savePreferenceMock).not.toHaveBeenCalledWith('projectOpenEditorApp', expect.anything());
+    expect(listExternalAppsMock).toHaveBeenCalledTimes(2);
+  });
+
   it('opens with the selected app id', async () => {
     const { openProjectInExternalApp } = await loadProjectOpeners();
 
