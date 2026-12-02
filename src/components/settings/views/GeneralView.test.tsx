@@ -242,6 +242,7 @@ describe('GeneralView', () => {
     });
 
     expect(container?.textContent).toContain('Security & approvals');
+    expect(container?.querySelector<HTMLSelectElement>('#settings-language')?.labels?.[0]?.textContent).toBe('Language');
     expect(container?.textContent).toContain('Strict');
     expect(container?.textContent).toContain('Limit agent turns');
     expect(container?.textContent).toContain('Max agent turns');
