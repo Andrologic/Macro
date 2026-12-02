@@ -40,6 +40,7 @@ export function sqliteBaseline(count: number) {
       statement(archive, `CREATE TABLE ${table} (`)),
     statement(archive, 'CREATE VIEW connect_message_origins '),
     statement(archive, 'CREATE INDEX connect_message_reader '),
+    migrationSql('054_restored_copy_images'),
   ].join('\n');
   const readSql = productSql('list_messages');
   const writeSql = productSql('create_message');
