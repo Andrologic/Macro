@@ -89,8 +89,9 @@
     "version:check": "bun dev/version/check.mjs",
     "version:bump": "bun dev/version/bump.mjs",
     "ci": "bun ./dev/ci/run-checks.mjs --profile full",
-    "dev:demo": "VITE_MACRO_DEMO=1 bun node_modules/vite/bin/vite.js --configLoader runner --host 127.0.0.1 --port 1438 --strictPort",
-    "dev:demo:architect": "VITE_MACRO_DEMO=architect bun node_modules/vite/bin/vite.js --configLoader runner --host 127.0.0.1 --port 1439 --strictPort"
+    "dev:demo": "VITE_MACRO_DEMO=architect bun node_modules/vite/bin/vite.js --configLoader runner --host 127.0.0.1 --port 1438 --strictPort",
+    "dev:demo:architect": "bun run dev:demo",
+    "dev:demo:legacy": "VITE_MACRO_DEMO=1 bun node_modules/vite/bin/vite.js --configLoader runner --host 127.0.0.1 --port 1439 --strictPort"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.2",

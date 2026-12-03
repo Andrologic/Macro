@@ -18,7 +18,7 @@ test('Operate loads each demo run through the production read adapter and its sa
     readExecutionRunCorrelation030: (scope, systemStartId) => invoke('execution_read_run_correlation030', { scope, systemStartId }) as ReturnType<RunReadTransport030['readExecutionRunCorrelation030']>,
   };
   const records = await invoke('architect_launch_run_systems') as ArchiveRunRecord[];
-  expect(records).toHaveLength(7);
+  expect(records).toHaveLength(8);
   const statuses = new Set<string>();
   const humanRequests = new Set<string>();
   let snoozedThreads = 0;

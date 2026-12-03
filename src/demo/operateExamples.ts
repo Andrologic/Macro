@@ -54,6 +54,11 @@ const scenes: Scene[] = [
     ] },
   { id: 'catalogue-failed', version: catalogue, name: 'Catalogue accessoires · Fichier illisible', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', note: 'Le fichier est vide. Fournir un CSV avec ses en-têtes.' }] },
+  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, name: 'Revue produit · Noms à confirmer',
+    steps: [
+      { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
+      { step: 'clarify', agent: 'writer', phase: 'waiting' },
+    ], request: { kind: 'question', question: 'Peux-tu confirmer l’orthographe d’Ana et de Maël dans cette transcription ?', expectedResponse: 'L’orthographe des deux prénoms.' } },
 ];
 
 async function createRun(scene: Scene, version: BlueprintVersion, now: number, index: number) {

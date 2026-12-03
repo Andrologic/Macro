@@ -19,7 +19,7 @@ test('Architect demo validates every draft and saved version and opens the catal
     await invoke('architect_get_version', { key: { blueprintId, number } }) as BlueprintVersion));
   const projects = await invoke('architect_list_projects') as ArchitectProject[];
   const systems = (await Promise.all(projects.map(project => invoke('architect_list_blueprints', { projectId: project.id }) as Promise<BlueprintDraft[]>))).flat();
-  expect(systems.map(system => system.id)).toEqual(['catalogue', 'brief', 'portal-review', 'support-desk']);
+  expect(systems.map(system => system.id)).toEqual(['catalogue', 'brief', 'portal-review', 'voice-notes', 'support-desk']);
   const versions = (await Promise.all(systems.map(system => invoke('architect_list_versions', { blueprintId: system.id }) as Promise<BlueprintVersion[]>))).flat();
   for (const { document } of [...systems, ...versions]) {
     const reports = await validateDocument(document.source, document.annexes);

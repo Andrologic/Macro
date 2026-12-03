@@ -19,13 +19,9 @@ Le lancement actuel utilise le frontend réel dans le navigateur. Ce mode refuse
 de démarrer dans une fenêtre native qui possède déjà un backend Tauri. Un
 lancement natif devra isoler le profil avant le démarrage du backend.
 
-## Démo du nouvel Architect
+## Exemples dans Architect et Operate
 
-```sh
-bun run dev:demo:architect
-```
-
-Ouvrir `http://127.0.0.1:1439/`. **Contrôle du catalogue** est sélectionné au
+**Contrôle du catalogue** est sélectionné au
 démarrage. Le Flow du brouillon montre un contrôle, un rapport et une validation
 humaine. Le menu du panneau droit permet de comparer les deux versions
 sauvegardées tout en gardant la même conversation. Ce système montre aussi les
@@ -33,6 +29,8 @@ agents, une compétence, un outil MCP fictif, deux ressources et un formulaire
 de lancement. Le projet **Studio** contient **Brief de livraison**, qui attend
 une consigne libre et prévoit un dossier par lancement, et **Revue du portail
 client**, qui réunit deux contrôles parallèles avant une validation humaine.
+**Compte rendu vocal** reprend un cas de la démo historique : une transcription
+avec deux prénoms à confirmer avant la rédaction.
 Dans **Service client**, **Accueil des demandes** présente deux agents
 indépendants, disponibles sans ordre imposé. **Projet vierge** illustre
 l’état d’un projet sans système.
@@ -42,7 +40,7 @@ système. Les versions sauvegardées gardent leurs propres ressources. Les
 conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
 exécution.
 
-Dans la même session, passer à **Operate** pour examiner sept exécutions liées
+Dans la même session, passer à **Operate** pour examiner huit exécutions liées
 aux versions enregistrées. Les exemples montrent une relecture en parallèle,
 un accord attendu, une question sur le public d’un brief, un rappel reporté,
 une exécution en pause, un rapport terminé et un fichier d’import illisible.
@@ -50,7 +48,12 @@ La section **Planifiées** contient un contrôle du catalogue prévu le lendemai
 Les exécutions et la planification sont des exemples préchargés pour la
 consultation. Recharger la page réinitialise la démo.
 
-## Scénario et interactions
+## Démo historique
+
+`bun run dev:demo:legacy` lance les anciens écrans sur `http://127.0.0.1:1439/`.
+Les sections suivantes décrivent cette variante.
+
+### Scénario et interactions
 
 - Quatre projets métier fictifs : Luma Mobile, Atlas Studio, Helio Data et Meridian Commerce.
   Un cinquième, Nouveau projet, ne possède aucun blueprint local.
@@ -126,7 +129,7 @@ dans `src/demo/agsdl/`, sans ajouter de contournement dans les composants.
 
 ## Isolation et vérification
 
-Le mode nécessite `DEV` et `VITE_MACRO_DEMO=1`. La compilation de production élimine
+Le mode nécessite `DEV` et une valeur de `VITE_MACRO_DEMO` fournie par le script. La compilation de production élimine
 son import. Les préférences et les stockages web sont en mémoire. Les requêtes
 HTTP natives sont interceptées et les requêtes web externes sont refusées. Le
 catalogue externe de modèles reçoit une réponse locale vide ; les modèles de

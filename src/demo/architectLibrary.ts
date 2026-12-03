@@ -159,6 +159,27 @@ export function createDemoArchitectLibrary() {
       settings: { workingFolderMode: 'perExecution', agentNames: { orders: 'Commandes', returns: 'Retours' } },
     }],
   });
+  const meeting = {
+    agents: {
+      transcriber: readOnlyAgent('Relis la transcription fournie. Choisis clair quand les noms sont confirmés ou incertain si une orthographe reste à vérifier.'),
+      writer: readOnlyAgent('Demande confirmation des noms incertains, puis relève les décisions et les actions attribuées.'),
+    },
+    flow: { entry: 'check', steps: {
+      check: { type: 'agent', title: 'Vérifier la transcription', agent: 'transcriber', next: { clair: 'write', incertain: 'clarify' } },
+      clarify: { type: 'agent', title: 'Confirmer les noms entendus', agent: 'writer', next: 'write' },
+      write: { type: 'agent', title: 'Rédiger le compte rendu', agent: 'writer' },
+    } },
+    files: { 'resources/transcription.txt': '04:12 — Je donne la parole à Ana pour la présentation du prototype audio.\n11:38 — Maël relira le compte rendu.\n' },
+    settings: { workingFolderMode: 'perExecution', agentNames: { transcriber: 'Transcription', writer: 'Compte rendu' } },
+  } as const;
+  addSystem({
+    id: 'voice-notes', projectId: 'demo-studio', title: 'Compte rendu vocal',
+    transcript: ['Prépare le compte rendu de la revue produit à partir de la transcription.',
+      'Le système vérifie d’abord les noms des participants. Si leur orthographe reste incertaine, il te demande de la confirmer avant de rédiger.'],
+    snapshots: [{ ...meeting, note: 'Clarification avant rédaction lorsque des noms sont ambigus.' }, { ...meeting, settings: {
+      ...meeting.settings, entryMessageHint: 'Indique le nom de la réunion et joins sa transcription.', startMessageRequired: true,
+    } }],
+  });
 
   function draft(id: string) {
     const record = drafts.get(id);
