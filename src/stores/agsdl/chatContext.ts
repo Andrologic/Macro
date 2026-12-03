@@ -8,7 +8,7 @@ import { AgsdlUserError } from "../../services/agsdl/userErrors";
 import { getArchitectPlan } from "../../services/architectPlanService";
 import type { AgsdlDocumentReference,AgsdlRuntimeReference,AgsdlSelectionReference,ContextReference } from "../../types";
 import { agsdlSessionKey,useAgsdlStore,type AgsdlDocumentTarget } from "../useAgsdlStore";
-import { selectedBlueprintForConversation } from "../useArchitectLibraryStore";
+import { selectedBlueprintForConversation, useArchitectLibraryStore } from "../useArchitectLibraryStore";
 import { useChatStore } from "../useChatStore";
 export { agsdlContextForModel } from '../../services/agsdl/chatContextPayload';
 export { serializeAgsdlChatContext } from "../../services/agsdl/selectionContext";
@@ -30,16 +30,19 @@ export async function prepareAgsdlChatContext(
   const relatedPaths = selection.relatedPaths?.map(path => resolveAgsdlSelectionPath(session.source, path));
   const chat = useChatStore.getState();
   const conversationId = chat.selectedConversationId;
+  const ownsBlueprintDraft = (blueprintId: string) => conversationId &&
+    useArchitectLibraryStore.getState().versionNumber === null &&
+    selectedBlueprintForConversation(conversationId)?.id === blueprintId;
   const ownsTarget = async () => {
     if ("blueprintId" in target) return target.number === undefined && conversationId &&
-      selectedBlueprintForConversation(conversationId)?.id === target.blueprintId;
+      ownsBlueprintDraft(target.blueprintId);
     const plan = await getArchitectPlan(target.branchName, target.planId);
     const pending = conversationId ? chat.getPendingArchitectConversationTarget(conversationId) : null;
     return plan && plan.status !== "deleted" && (plan.conversationId === conversationId ||
       (!plan.conversationId && pending?.planId === target.planId && pending.branchName === target.branchName));
   };
   if (!conversationId || !(await ownsTarget()) || useChatStore.getState().selectedConversationId !== conversationId || ("blueprintId" in target &&
-      selectedBlueprintForConversation(conversationId)?.id !== target.blueprintId)) {
+      !ownsBlueprintDraft(target.blueprintId))) {
     throw new AgsdlUserError("agsdl.chatConversationMissing", i18n.t("agsdl.chatConversationMissing", { ns: "agsdl", defaultValue: "Open this plan’s conversation before attaching AgSDL context." }));
   }
   const context: AgsdlChatContext = {

@@ -1,5 +1,5 @@
 import { demoWorkflowJourney } from "../../services/operateWorkspace";
-import { confirmedBlueprintDraft, useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
+import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { captureAgsdlChatContext, getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
 import { createComposerTransaction } from "../../services/chat/composerTransaction";
 import { COMPOSER_REFERENCE_PATTERN, resolveReference, referenceText } from "../../services/chat/composerReferenceText";
@@ -37,7 +37,7 @@ import { useConversationGoalStore } from '../../stores/useConversationGoalStore'
 import { useConversationArchiveStore } from '../../stores/useConversationArchiveStore';
 import { useCitationsStore } from '../../stores/useCitationsStore';
 import { ActionableErrorCallout } from '../shared/ActionableErrorCallout';
-import { presentServiceError } from '../../services/degradedErrorPresentation';
+import { presentServiceError, resolveDegradedErrorPresentation } from '../../services/degradedErrorPresentation';
 import type {
   ComposerDraft,
   ManualCompactionResult,
@@ -110,6 +110,7 @@ import {
   type ArchitectPlanSelectorStateDetail,
 } from '../architect/planSelectorEvents';
 import { ProjectWorkspaceEmptyState } from '../shared/ProjectWorkspaceEmptyState';
+import { PanelEmptyState } from '../shared/PanelEmptyState';
 import { getPlanNodeTodoState } from '../../services/planNodeTodos';
 import {
   getDependencyBlockedMessage,
@@ -281,28 +282,16 @@ const buildArchitectButtonActions = (t: ChatTranslation): Record<
     id: 'generate-strategy',
     icon: 'sparkles',
     label: t('architect.generateStrategy', 'Generate Strategy'),
-    title: t(
-      'architect.generateStrategyHint',
-      'Generate strategy from the plan conversation and project context'
-    ),
-    displayDescription: t(
-      'architect.generateStrategyHint',
-      'Generate strategy from the plan conversation and project context'
-    ),
+    title: t('architect.generateStrategyHint'),
+    displayDescription: t('architect.generateStrategyHint'),
     fullPrompt: `User explicitly requested to generate the strategy now. Use the plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete initial strategy (full nodes and dependencies). ${ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX}`,
   },
   'regenerate-strategy': {
     id: 'regenerate-strategy',
     icon: 'refresh-cw',
     label: t('architect.regenerateStrategy', 'Regenerate Strategy'),
-    title: t(
-      'architect.regenerateStrategyHint',
-      'Regenerate strategy from the plan conversation and project context'
-    ),
-    displayDescription: t(
-      'architect.regenerateStrategyHint',
-      'Regenerate strategy from the plan conversation and project context'
-    ),
+    title: t('architect.regenerateStrategyHint'),
+    displayDescription: t('architect.regenerateStrategyHint'),
     fullPrompt: `User explicitly requested to regenerate the strategy. Reassess the full plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete replacement strategy (full nodes and dependencies). ${ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX}`,
   },
 });
@@ -1383,8 +1372,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const nextDemoTask = demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && !selectedTask.id.startsWith('demo-')
     ? tasks.find(task => task.plan_id === selectedTask.plan_id && task.dependencies.includes(selectedTask.id))
     : undefined;
-  const libraryDraft = useArchitectLibraryStore(confirmedBlueprintDraft);
-  const libraryDraftLoading = useArchitectLibraryStore(state => state.draftStatus === "loading");
+  const libraryDraft = useArchitectLibraryStore(state => state.draft);
+  const libraryDraftStatus = useArchitectLibraryStore(state => state.draftStatus);
+  const isArchitectLibraryEmpty = useArchitectLibraryStore(({ projects }) => projects.status === "ready" && projects.value.length === 0);
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
   const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
@@ -1392,6 +1382,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
   const activePlanContext = libraryMode ? null : legacyPlanContext;
   const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
+  const isArchitectLibrarySelectionMissing = libraryMode && isArchitectPlanSelectionMissing;
   const shouldShowContextControlsForActiveContext = shouldShowContextControls({
     mode,
     selectedConversationId,
@@ -1815,7 +1806,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   );
 
   const isConversationPending =
-    (libraryMode && libraryDraftLoading) ||
+    (libraryMode && !libraryDraft && libraryDraftStatus === "loading") ||
     hydrationStatus === 'idle' ||
     hydrationStatus === 'hydrating' ||
     restoreStatus === 'idle' ||
@@ -1829,6 +1820,46 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const composerError = composerRuntimeError ?? lastError ??
     composerSubmissionErrors[composerDraftContextKey];
   const composerErrorMessage = composerError ? toServiceError(composerError).message : null;
+  const missingComposerModel = composerErrorMessage === 'No available provider or model could be restored for this conversation.';
+  const reportedComposerError = missingComposerModel && selectedProviderId && selectedModelId ? null : composerError;
+
+  useEffect(() => {
+    if (!reportedComposerError) return;
+    const notificationKey = `chat-composer-error:${composerDraftContextKey}`;
+    if (missingComposerModel) {
+      notify.actionRequired(t('chat.selectModel'), {
+        tone: 'error',
+        notificationKey,
+        description: t('chat.providerRestoreUnavailable'),
+        actions: [{
+          label: t('chat.modelSelector'),
+          onClick: () => setOpenModelSelector('model'),
+        }],
+      });
+    } else {
+      const presentation = resolveDegradedErrorPresentation(presentServiceError(reportedComposerError, {
+        fallbackBody: composerErrorMessage === 'The selected conversation has no completed text to cite.'
+          ? t('chat.conversationSourceEmpty')
+          : t('chat.runtimeErrorFallback'),
+      }), (key, options) => String(t(key, options)));
+      const options = { description: presentation.body, notificationKey };
+      const details = presentation.technicalDetails?.trim();
+      if (details) {
+        notify.actionRequired(presentation.title, {
+          ...options,
+          tone: 'error',
+          actions: [{
+            label: t('backup.copyDiagnostics'),
+            onClick: () => navigator.clipboard.writeText(details),
+            dismissOnSuccess: false,
+          }],
+        });
+      } else {
+        notify.error(presentation.title, options);
+      }
+    }
+    return () => { notify.dismiss(notificationKey); };
+  }, [composerDraftContextKey, composerErrorMessage, missingComposerModel, reportedComposerError, t]);
 
   const promptHistory = useMemo(() => {
     return currentMessages
@@ -2318,7 +2349,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   }, [copyRestoredConversation, isCopyingRestored, selectedConversationId, t]);
   const isComposerDisabled =
-    (libraryMode && (!libraryDraft || libraryDraft.archived || libraryDraft.conversationId !== selectedConversationId)) ||
+    (libraryMode && (libraryDraftStatus !== "idle" || !libraryDraft || libraryDraft.archived ||
+      libraryDraft.storageState === "recovery" || libraryDraft.conversationId !== selectedConversationId)) ||
     isConversationPending ||
     isModeProjectWorkspaceMissing ||
     isArchitectPlanSelectionMissing ||
@@ -2471,32 +2503,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     : missingArchitectPlanActionKind === 'create'
       ? t('architect.createPlanAction', 'Create a plan')
       : missingArchitectPlanActionKind === 'configure'
-        ? t('architect.projectNavigator.manageProjects', 'Manage projects')
-      : t('architect.selectPlanAction', 'Select a plan');
-  const librarySelectionMessage = libraryVersionNumber === null
-    ? agsdlT("agsdl.library.chooseBlueprint")
-    : agsdlT("agsdl.library.versionReadOnly", { number: libraryVersionNumber });
+        ? t('architect.projectNavigator.manageProjects')
+      : t('architect.selectPlanAction');
+  const librarySelectionMessage = isArchitectLibraryEmpty
+    ? t("project.emptyWorkspaceTitle", "Add a project to start using Macro.")
+    : agsdlT("agsdl.library.chooseBlueprint");
   const missingArchitectPlanMessage = libraryMode ? librarySelectionMessage : isMissingArchitectPlanActionUnavailable
-    ? t('architect.projectNavigator.loadError', 'Unable to load plans.')
+    ? t('architect.projectNavigator.loadError')
     : missingArchitectPlanActionKind === 'create'
-    ? t(
-        'architect.createFirstPlanToStart',
-        'Create your first plan to start architecting.',
-      )
+    ? t('architect.createFirstPlanToStart')
     : missingArchitectPlanActionKind === 'configure'
-      ? t(
-          'architect.configureProjectToCreatePlan',
-          'Make a project editable before creating a plan.',
-        )
+      ? t('architect.configureProjectToCreatePlan')
     : architectPlanSelectorState?.status === 'ready' && architectPlanSelectorState.canSelect
-      ? t(
-          'architect.selectExistingPlanToStart',
-          'Select a plan to start architecting.',
-        )
-      : t(
-          'architect.selectPlanToStart',
-          'Select or create a plan to start architecting.',
-        );
+      ? t('architect.selectExistingPlanToStart')
+      : t('architect.selectPlanToStart');
   const handleMissingArchitectPlanAction = useCallback(() => {
     setLeftPanelOpen(true);
     window.requestAnimationFrame(() => {
@@ -3289,16 +3309,22 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
     if (composerEditSession) {
       if (!text || isBusySending) return;
-      await requestReplay({
-        kind: 'edit',
-        messageId: composerEditSession.messageId,
-        content: text,
-        images: snapshot.images,
-        contextRefs: capturedRefs ?? [],
-        hiddenContext: replaceAgsdlChatContext(currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context, agsdlContext, runtimeCapture),
-        providerInputItems: currentMessages.find(message => message.id === composerEditSession.messageId)?.provider_input_items,
-        replaceStructuredFields: true,
-      });
+      clearComposerSubmissionError(composerDraftContextKey);
+      try {
+        await requestReplay({
+          kind: 'edit',
+          messageId: composerEditSession.messageId,
+          content: text,
+          images: snapshot.images,
+          contextRefs: capturedRefs ?? [],
+          hiddenContext: replaceAgsdlChatContext(currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context, agsdlContext, runtimeCapture),
+          providerInputItems: currentMessages.find(message => message.id === composerEditSession.messageId)?.provider_input_items,
+          replaceStructuredFields: true,
+        });
+      } catch (error) {
+        const submissionError = toServiceError(error);
+        setComposerSubmissionErrors(current => ({ ...current, [composerDraftContextKey]: submissionError }));
+      }
       return;
     }
     const goalCommand = parseConversationGoalCommand(text);
@@ -3759,6 +3785,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const handleEditCancel = useMessageAction(() => {
     if (!composerEditSession) return;
+    clearComposerSubmissionError(composerDraftContextKey);
     restoreComposerDraft(composerEditSession);
   });
 
@@ -3831,11 +3858,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const handleRegenerate = useMessageAction(async (messageId: string, content: string) => {
     if (useChatStore.getState().messages.find(message => message.id === messageId)?.portable_history) return;
-    await requestReplay({
-      kind: 'regenerate',
-      messageId,
-      content,
-    });
+    try {
+      await requestReplay({ kind: 'regenerate', messageId, content });
+    } catch (error) {
+      notify.error(toServiceError(error).message);
+    }
   });
 
   const canSend =
@@ -3852,6 +3879,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
+  const sendLabel = composerEditSession ? t('common.save') : t('chat.send');
   const isGoalComposerDraft = useMemo(
     () => !composerEditSession && parseConversationGoalCommand(inputValue) !== null,
     [composerEditSession, inputValue],
@@ -4004,7 +4032,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       >
         {/* Header */}
         <header
-          className="h-14 border-b border-border/50 flex items-center justify-between px-4 bg-card/30"
+          className={cn(
+            "flex items-center justify-between px-4 bg-card/30",
+            libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50",
+          )}
           data-tour-id="mode-context-header"
           data-chat-conversation-header
         >
@@ -4123,7 +4154,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         <div
           ref={scrollContainerRef}
           className={cn(
-            "min-h-0 overflow-y-auto px-12 pt-8 pb-4",
+            "min-h-0 overflow-y-auto",
+            (isConversationPending || !isArchitectLibrarySelectionMissing) && "px-12 pt-8 pb-4",
             (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
             ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
           )}
@@ -4150,6 +4182,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               stateKind={workspaceState.kind}
               onPrimaryAction={() => openProjectModal(null)}
             />
+          ) : isArchitectLibrarySelectionMissing ? (
+            <PanelEmptyState compact icon="compass" description={missingArchitectPlanMessage} />
           ) : isArchitectPlanSelectionMissing ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
@@ -4159,7 +4193,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 <p className="text-muted-foreground text-sm">
                   {missingArchitectPlanMessage}
                 </p>
-                {!libraryMode && <button
+                <button
                   ref={missingArchitectPlanActionRef}
                   type="button"
                   onClick={handleMissingArchitectPlanAction}
@@ -4188,7 +4222,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     className={cn(isMissingArchitectPlanActionPending && 'animate-spin')}
                   />
                   {missingArchitectPlanActionLabel}
-                </button>}
+                </button>
               </div>
             </div>
           ) : isSelectedTaskDependencyBlocked && selectedTask ? (
@@ -4362,24 +4396,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             activeTurnId={selectedConversationRuntime.turnId ?? null}
           />
 
-          {composerError && (
-            <ActionableErrorCallout
-              className="shrink-0"
-              announce
-              compact
-              presentation={presentServiceError(composerError, {
-                fallbackBody: composerErrorMessage === 'No available provider or model could be restored for this conversation.'
-                  ? t(
-                      'chat.providerRestoreUnavailable',
-                      'The provider or model previously used by this conversation is no longer available. Select another one to continue.'
-                    )
-                  : composerErrorMessage === 'The selected conversation has no completed text to cite.'
-                    ? t('chat.conversationSourceEmpty', 'The selected conversation has no completed text to cite. Remove this source or choose another conversation, then send again.')
-                  : t('chat.runtimeErrorFallback', 'Macro could not complete this action. Review the details, then try again.'),
-              })}
-            />
-          )}
-
           {toolApprovalRecoveryError && (
             <ActionableErrorCallout
               className="shrink-0"
@@ -4479,7 +4495,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
         <footer className={cn("bg-card/30 py-3", activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
-          <div className={cn("mx-auto w-full space-y-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
+          <div className={cn("mx-auto flex w-full flex-col gap-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4768,7 +4784,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             ? t('implement.executionNotesPlaceholder', 'Optional guidance for this task kickoff')
                             : !selectedProviderId || !selectedModelId
                               ? t('chat.selectProvider')
-                              : t('chat.typeMessage')
+                              : libraryMode && libraryVersionNumber !== null && !isComposerDisabled
+                                ? agsdlT("agsdl.library.messageDraft")
+                                : t('chat.typeMessage')
                         }
                         onTextChange={(text, origin) => {
                           if (origin !== 'programmatic' && composerError) {
@@ -4866,12 +4884,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                         data-tour-id="chat-send-button"
                         aria-label={isStreaming
                           ? t('chat.sendDuringActiveTurn', 'Send during active turn')
-                          : t('chat.send', 'Send')}
+                          : sendLabel}
                         title={isStreaming
                           ? `${activeTurnSendBehavior === 'steer'
                             ? t('chat.steerActiveTurn', 'Steer active turn')
                             : t('chat.queueNextTurn', 'Queue for next turn')}. ${t('chat.secondaryAction', 'Alternate action')}: ${formatBindingForDisplay(secondarySendBinding)}`
-                          : t('chat.send', 'Send')}
+                          : sendLabel}
                         disabled={speechDictation.isBusy || !canSend || !selectedProviderId || !selectedModelId || isComposerDisabled}
                         className={cn(
                           'rounded-lg px-3 h-9 flex items-center transition-colors',
@@ -4880,7 +4898,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                         )}
                       >
-                        <Icon name="arrow-up" size={14} />
+                        <Icon name={composerEditSession ? 'check' : 'arrow-up'} size={14} />
                       </button>
                     </>
                   ) : null}

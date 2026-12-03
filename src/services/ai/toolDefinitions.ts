@@ -1,6 +1,7 @@
 import { isNativeToolAlias } from '../../shared/nativeToolAlias';
 import type { WebSearchOptions } from '../webSearch';
 import { isMacroToolCopilotBuiltInOverride, type JsonSchema, type MacroToolRegistryEntry, requireMacroToolRegistryEntry, toFunctionToolShape } from '../../shared/macroToolRegistry';
+import { demoWorkflowJourney } from '../operateWorkspace';
 import { toMCPFunctionToolShape } from '../mcp';
 import { allowedMcpTools, mcpDiscoveryToolShapes, shouldDiscoverMcpTools } from '../mcp/toolDiscovery';
 import type { MCPTool } from '../../types';
@@ -48,8 +49,33 @@ export const TERMINAL_CREATE_SESSION_TOOL = toFunctionToolShape(
 export const TERMINAL_RUN_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('terminal_run'));
 export const TERMINAL_READ_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('terminal_read'));
 export const TERMINAL_KILL_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('terminal_kill'));
-const agsdlToolShape = (id: 'agsdl_get' | 'agsdl_update') =>
-  toFunctionToolShape(requireMacroToolRegistryEntry(id));
+const agsdlToolShape = (id: 'agsdl_get' | 'agsdl_update', project = false) => {
+  const entry = requireMacroToolRegistryEntry(id);
+  const schema = entry.parameters;
+  if (demoWorkflowJourney || !('type' in schema) || schema.type !== 'object') return toFunctionToolShape(entry);
+
+  const { plan_id: _plan, target_branch: _branch, blueprint_id: blueprintId, ...properties } = schema.properties ?? {};
+  const read = id === 'agsdl_get';
+  const required = read ? [] : ['blueprint_id', 'expected_revision'];
+  if (project) {
+    const { path, file_path, offset, cursor, expected_revision, file_operations, macro_settings } = properties;
+    return toFunctionToolShape({ ...entry,
+      description: read
+        ? 'Read the project attached to this conversation. Start with files or guide. To continue a page, pass the returned revision and pagination value.'
+        : 'Save an ordered file_operations batch, macro_settings, or both in the calling project. Pass the blueprint_id and revision from agsdl_get as blueprint_id and expected_revision.',
+      parameters: { type: 'object', required, properties: read ? {
+        section: { type: 'string', enum: ['files', 'file', 'guide', 'project_settings', 'project_diagnostics', 'models', 'source'], description: 'Defaults to files. File reads require file_path. Source is a read-only projection; use path for an optional JSON pointer.' },
+        path, file_path, offset, cursor, expected_revision,
+        limit: { type: 'number', description: 'Omit or pass zero for the default. A positive integer caps file entries for files, or UTF-8 bytes for text sections.' },
+      } : { blueprint_id: blueprintId, expected_revision, file_operations, macro_settings } },
+    });
+  }
+  return toFunctionToolShape({ ...entry, parameters: {
+    ...schema,
+    properties: read ? properties : { blueprint_id: blueprintId, ...properties },
+    required,
+  } });
+};
 export const AGSDL_GET_TOOL = agsdlToolShape('agsdl_get');
 export const AGSDL_UPDATE_TOOL = agsdlToolShape('agsdl_update');
 export const GET_TASK_TODOS_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_todo_get'));
@@ -101,6 +127,7 @@ export const collectAllowedTools = (params: {
   mcpTools?: MCPTool[];
   skillToolIds?: string[];
   runnableSkillToolIds?: string[];
+  architectProject?: boolean;
 }): unknown[] => {
   const {
     allowedTools,
@@ -165,8 +192,8 @@ export const collectAllowedTools = (params: {
     tools.push(WEB_SEARCH_TOOL);
   }
   if (allowedTools.has('web_fetch') && enableWebFetch) tools.push(WEB_FETCH_TOOL);
-  if (allowedTools.has('agsdl_get')) tools.push(AGSDL_GET_TOOL);
-  if (allowedTools.has('agsdl_update')) tools.push(AGSDL_UPDATE_TOOL);
+  if (allowedTools.has('agsdl_get')) tools.push(params.architectProject ? agsdlToolShape('agsdl_get', true) : AGSDL_GET_TOOL);
+  if (allowedTools.has('agsdl_update')) tools.push(params.architectProject ? agsdlToolShape('agsdl_update', true) : AGSDL_UPDATE_TOOL);
   for (const id of ['agsdl_save_version', 'agsdl_download'] as const) {
     if (allowedTools.has(id)) tools.push(toFunctionToolShape(requireMacroToolRegistryEntry(id)));
   }

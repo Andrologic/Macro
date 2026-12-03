@@ -136,8 +136,6 @@
 .agsdl-block-reference:hover strong { text-decoration: underline; text-underline-offset: 2px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body > section { font-size: 14px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body > .agsdl-details { margin-top: 4px; padding-top: 0; border-top: 0; }
-.agsdl-block-detail-modal .agsdl-block-source > summary { padding-inline: 8px; background: rgb(var(--muted) / 0.4); }
-.agsdl-block-detail-modal .agsdl-block-source > summary:hover { background: rgb(var(--muted)); }
 .agsdl-block-detail-modal > footer { flex-shrink: 0; align-items: center; padding: 10px 18px; }
 .agsdl-block-detail-modal > footer button { min-height: 32px; padding-block: 4px; }
 .agsdl-block-detail-modal > footer .agsdl-block-edit { margin-right: auto; padding-inline: 9px; border: 1px solid rgb(var(--muted-foreground) / .4); border-radius: 6px; color: rgb(var(--foreground)); }

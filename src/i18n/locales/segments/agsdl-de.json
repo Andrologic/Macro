@@ -308,12 +308,14 @@
     "noBlueprints": "Dieses Projekt enthält keine Systeme.",
     "loading": "Bibliothek wird geladen…",
     "chooseBlueprint": "Wähle ein System aus, um den AgSDL-Editor zu öffnen.",
+    "viewerEmpty": "Wähle ein System aus, um seinen Ablauf anzuzeigen.",
     "versions": "Versionen",
     "noVersions": "Keine gespeicherten Versionen.",
     "version": "Version {{number}}",
     "saveVersion": "Version speichern",
     "versionNote": "Notiz (optional)",
     "adaptVersion": "Diese Version anpassen",
+    "messageDraft": "Nachricht zum Entwurf schreiben…",
     "versionReadOnly": "Version {{number}} · Schreibgeschützt",
     "archivedReadOnly": "Archiviert · Schreibgeschützt",
     "draft": "Entwurf",
@@ -635,7 +637,7 @@
     "fromTemplate": "Blueprint verwenden",
     "fromSystem": "Vorhandenes System anpassen",
     "notEmpty": "Dieses System enthält bereits ein Dokument. Erstelle einen neuen Plan, um einen anderen Ausgangspunkt zu wählen.",
-    "emptySystem": "Beschreibe Verantwortlichkeiten und Regeln im Chat, um die ersten Blöcke zu erstellen. Hier kannst du auch den gemeinsamen Kontext vorbereiten.",
+    "emptySystem": "Beschreibe Verantwortlichkeiten und Regeln im Chat, um die ersten Blöcke zu erstellen.",
     "pending": "{{count}} Angaben zu ergänzen",
     "pending_one": "{{count}} Element zu vervollständigen",
     "changes": "Letzte Änderungen prüfen",
@@ -1754,6 +1756,7 @@
         "archive": "Archiv (.agsdl)…",
         "project": "Projektordner…"
       },
+      "backToActions": "Zurück zu den Systemaktionen",
       "more": "Weitere Aktionen",
       "showFiles": "Projektdateien anzeigen",
       "saveHint": "Version speichern (Strg/Cmd+S). Der Entwurf wird bereits automatisch gespeichert.",
@@ -1867,7 +1870,7 @@
       "captionDraft": "{{name}} · Entwurf",
       "title": "Diese Version konnte nicht wiederhergestellt werden",
       "titleDraft": "Dieser Entwurf konnte nicht wiederhergestellt werden",
-      "body": "Der Inhalt bleibt erhalten, aber Macro konnte ihn nicht umwandeln: Er kann so weder gestartet noch exportiert werden. Sie können ihn zum Reparieren anpassen oder das Original herunterladen.",
+      "body": "Der Inhalt bleibt erhalten. Öffnen Sie links das Systemmenü, um eine Kopie zur Reparatur zu erstellen oder das Original herunterzuladen.",
       "why": "Betroffenes Element: {{item}}",
       "downloaded": "Original heruntergeladen",
       "downloadFailed": "Der Download ist fehlgeschlagen"
@@ -1930,13 +1933,22 @@
       "notSaved": "Die Einstellung wurde nicht gespeichert.",
       "entryHintHelp": "Hilft beim Verfassen der Startnachricht. Der Hinweis wird ins Versionsarchiv aufgenommen."
     },
+    "resources": {
+      "add": "Textressourcen hinzufügen…",
+      "added": "Ressourcen hinzugefügt",
+      "empty": "Dieses System enthält keine Ressourcen.",
+      "emptyDraft": "Fügen Sie Textdateien über das Systemmenü links hinzu.",
+      "duplicate": "Eine Ressource mit dem Namen „{{details}}“ ist bereits vorhanden.",
+      "textOnly": "„{{details}}“ ist keine UTF-8-Textdatei.",
+      "invalidName": "„{{details}}“ ist kein gültiger Ressourcenname."
+    },
     "views": {
       "label": "Systemansicht",
       "flow": "Ablauf",
       "agents": "Agenten",
       "skills": "Skills",
       "tools": "Werkzeuge",
-      "files": "Dateien",
+      "resources": "Ressourcen",
       "empty": {
         "agents": "Dieses System enthält keinen Agenten.",
         "skills": "Dieses System verwendet keine Skill.",
@@ -1970,7 +1982,7 @@
         "tools": "Ein Werkzeugserver gibt Agenten Zugriff auf einen Dienst, etwa eine Code-Plattform oder eine Wissensdatenbank. Fügen Sie einen hinzu und geben Sie ihn dann einem Agenten."
       },
       "emptyReadOnly": "Diese Version ist schreibgeschützt. Passen Sie sie an, um Elemente hinzuzufügen oder zu ändern.",
-      "launch": "Start"
+      "launch": "Startvorschau"
     },
     "add": {
       "agent": {
@@ -2053,7 +2065,9 @@
       "agentFileName": "Seine Dateien heißen „{{id}}“."
     },
     "launch": {
-      "intro": "Was die Person, die dieses System startet, einstellen muss oder kann. Das sind Macro-Einstellungen: Sie begleiten jede gespeicherte Version und werden nicht exportiert.",
+      "prepare": "In Operate vorzubereiten",
+      "prepareMessage": "Bereiten Sie eine Startnachricht vor.",
+      "optionalField": "Nicht erforderlich",
       "unavailable": "Diese Einstellungen sind für diesen Entwurf nicht verfügbar.",
       "folderHelp": {
         "perExecution": "Jede Ausführung erhält einen eigenen Ordner, den Macro anlegt und der in Operate einsehbar ist.",

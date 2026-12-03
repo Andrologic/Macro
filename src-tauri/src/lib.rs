@@ -238,19 +238,25 @@ fn install_browser_runtime_event_relays(app: &tauri::AppHandle) {
         "terminal:closed",
     ];
 
-    for event_name in EVENTS {
-        let app_handle = app.clone();
-        let relay_name = (*event_name).to_owned();
-        app.listen_any(*event_name, move |event| {
+    let remote_ui = app.state::<Arc<RwLock<RemoteUi>>>().inner().clone();
+    let (send, mut receive) =
+        tokio::sync::mpsc::unbounded_channel::<(&'static str, serde_json::Value)>();
+    // One writer preserves the order of stream chunks and their terminal event.
+    tauri::async_runtime::spawn(async move {
+        while let Some((event_name, payload)) = receive.recv().await {
+            if let Err(error) = remote_ui.read().await.emit(event_name, payload).await {
+                tracing::warn!(%error, %event_name, "Failed to relay debug browser event");
+            }
+        }
+    });
+    for &event_name in EVENTS {
+        let send = send.clone();
+        app.listen_any(event_name, move |event| {
             let payload = serde_json::from_str::<serde_json::Value>(event.payload())
                 .unwrap_or_else(|_| serde_json::Value::String(event.payload().to_owned()));
-            let remote_ui = app_handle.state::<Arc<RwLock<RemoteUi>>>().inner().clone();
-            let event_name = relay_name.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(error) = remote_ui.read().await.emit(&event_name, payload).await {
-                    tracing::warn!(%error, %event_name, "Failed to relay debug browser event");
-                }
-            });
+            if send.send((event_name, payload)).is_err() {
+                tracing::debug!(%event_name, "Debug browser event relay has stopped");
+            }
         });
     }
 }

@@ -1,26 +1,5 @@
-import type { ArchitectProject, BlueprintSummary, BlueprintVersionSummary } from "../../services/ipc/architectLibrary";
+import type { ArchitectProject, BlueprintSummary } from "../../services/ipc/architectLibrary";
 import type { IconName } from "../ui/Icon";
-
-/** Older versions stay one click away: recovery entries are always visible. */
-export const VISIBLE_VERSIONS = 5;
-
-export const sortVersions = (versions: readonly BlueprintVersionSummary[]) =>
-  versions.slice().sort((a, b) => b.number - a.number);
-
-export function visibleVersions(versions: readonly BlueprintVersionSummary[], showAll: boolean) {
-  const sorted = sortVersions(versions);
-  if (showAll) return { rows: sorted, hidden: 0 };
-  const recent = new Set(sorted.slice(0, VISIBLE_VERSIONS).map(version => version.number));
-  const rows = sorted.filter(version => recent.has(version.number) || version.storageState === "recovery");
-  return { rows, hidden: sorted.length - rows.length };
-}
-
-/** The draft moved on from the latest saved version. Without a version there is nothing to compare. */
-export function isDraftModified(draftRevision: number | undefined, versions: readonly BlueprintVersionSummary[]) {
-  if (draftRevision === undefined) return false;
-  const latest = sortVersions(versions).find(version => version.storageState !== "recovery");
-  return !!latest && draftRevision > latest.revision;
-}
 
 export interface LibraryEntry {
   project: ArchitectProject;
@@ -59,7 +38,7 @@ export function archivedEntries(
     .map(blueprint => ({ project, blueprint })));
 }
 
-export interface MenuAction { id: string; icon: IconName; danger?: boolean }
+export interface MenuAction { id: string; icon: IconName; labelKey?: string; danger?: boolean }
 
 export const projectMenu = (): MenuAction[] => [
   { id: "newBlueprint", icon: "plus" },
@@ -80,18 +59,4 @@ export const importMenu = (): MenuAction[] => [
 /** A blueprint's draft is where work happens. Archived and recovery drafts offer nothing to do from the tree. */
 export function blueprintMenu(blueprint: Pick<BlueprintSummary, "archived">): MenuAction[] {
   return blueprint.archived ? [] : [{ id: "rename", icon: "edit" }];
-}
-
-/** A version that could not become an archive can be repaired or downloaded, never exported or run. */
-export function versionMenu(version: Pick<BlueprintVersionSummary, "storageState">): MenuAction[] {
-  if (version.storageState === "recovery") return [
-    { id: "adaptRepair", icon: "copy" },
-    { id: "downloadOriginal", icon: "download" },
-    { id: "delete", icon: "trash", danger: true },
-  ];
-  return [
-    { id: "open", icon: "eye" },
-    { id: "adapt", icon: "copy" },
-    { id: "delete", icon: "trash", danger: true },
-  ];
 }

@@ -200,6 +200,7 @@ export interface StreamingChatOptions {
     content?: string;
   }>;
   allowedToolIds?: string[];
+  architectProject?: boolean;
   skillToolIds?: string[];
   runnableSkillToolIds?: string[];
   copilotSendTimeoutMs?: number | null;

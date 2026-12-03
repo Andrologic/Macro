@@ -342,6 +342,33 @@ const bootstrapDependencies = (overrides: Partial<AppBootstrapDependencies> = {}
 });
 
 describe('appBootstrap ownership', () => {
+  it('restores the conversation model after providers load while tools are still loading', async () => {
+    const providers = deferred();
+    const tools = deferred();
+    const restoreChatSelectionAfterProviderInit = mock(async () => undefined);
+    const controller = createAppBootstrapController(() => bootstrapDependencies({
+      initializeProviders: () => providers.promise,
+      initializeTools: () => tools.promise,
+      restoreChatSelectionAfterProviderInit,
+    }));
+
+    const started = controller.ensureStarted();
+    try {
+      await tick();
+      expect(restoreChatSelectionAfterProviderInit).not.toHaveBeenCalled();
+
+      providers.resolve();
+      await tick();
+      expect(restoreChatSelectionAfterProviderInit).toHaveBeenCalledTimes(1);
+      expect(controller.getSnapshot().ready).toBe(false);
+    } finally {
+      providers.resolve();
+      tools.resolve();
+      await started;
+      await controller.stop();
+    }
+  });
+
   it('imports after database initialization and retries an unavailable source on restart', async () => {
     const events: string[] = [];
     let available = false;
@@ -548,7 +575,7 @@ describe('appBootstrap ownership', () => {
 });
 
 describe('production app initialization lifetime',()=>{
-  it('sends a fresh legacy storage snapshot via native IPC and skips browser-only runtimes', async () => {
+  it('initializes Architect through native IPC and the browser bridge, but not a standalone browser', async () => {
     const { getAppBootstrapDependencies } = await import('./appBootstrap');
     const bridge = await import('./tauriRuntimeBridge');
     const available = spyOn(tauriIpc, 'isTauriAvailable').mockReturnValue(false);
@@ -563,17 +590,15 @@ describe('production app initialization lifetime',()=>{
     try {
       const migrate = getAppBootstrapDependencies().migrateArchitectLibrary!;
       await migrate();
+      expect(invoke).not.toHaveBeenCalled();
       available.mockReturnValue(true);
       browser.mockReturnValue(true);
-      await migrate();
-      expect(invoke).not.toHaveBeenCalled();
-
-      browser.mockReturnValue(false);
       localStorage.setItem(key, '{ "id": "startup-test" }');
       await expect(migrate()).rejects.toThrow('workspace.json: Unreadable registry');
       expect(invoke).toHaveBeenCalledWith('architect_migrate_legacy', {
         localStorage: { state: 'snapshot', value: expect.objectContaining({ [key]: '{ "id": "startup-test" }' }) },
       });
+      browser.mockReturnValue(false);
       localStorage.setItem(key, '{}');
       invoke.mockResolvedValue({ status: 'complete' });
       await migrate();

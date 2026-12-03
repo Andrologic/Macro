@@ -733,6 +733,60 @@ export const registerConversationSelectionScenarios = (
       expect(useChatStore.getState().composerContextRefs).toEqual([]);
     });
 
+    it.each([true, false])(
+      'waits for providers before resolving an Architect model (available: %s)',
+      async (available) => {
+        context.tauriAvailable = true;
+        const providerConfigs = providerState.providerConfigs;
+        const modelsByProvider = providerState.modelsByProvider;
+        useProviderStoreMock.setState({
+          initialProviderConfigStatus: 'pending',
+          providerConfigs: [],
+          modelsByProvider: {},
+          selectedProviderId: null,
+          selectedModelId: null,
+        });
+        const savedSelection = {
+          providerId: 'provider-1',
+          modelId: 'model-1',
+          reasoningEffort: 'low',
+          updatedAt: '2026-03-19T00:00:00.000Z',
+        };
+        await saveAiSelectionsPreference({
+          version: 2,
+          modeSelections: {},
+          conversationSelections: { 'conv-a': savedSelection },
+          providerSelectionsByConversationId: {},
+          providerSelectionsByMode: {},
+        });
+        context.chatSnapshotConversations = [createChatSnapshotConversation('conv-a')];
+        activateArchitectPlanForTest({ conversationId: 'conv-a' });
+
+        const { useChatStore } = await loadChatStore();
+        await useChatStore.getState().initialize();
+
+        expect(useChatStore.getState().selectedConversationId).toBe('conv-a');
+        expect(useChatStore.getState().restoreStatus).toBe('ready');
+        expect(useChatStore.getState().lastError).toBeNull();
+        expect(providerState.commitRestoredSelection).not.toHaveBeenCalled();
+        expect(await loadAiSelectionsPreference()).toMatchObject({
+          conversationSelections: { 'conv-a': savedSelection },
+        });
+
+        useProviderStoreMock.setState({
+          initialProviderConfigStatus: 'ready',
+          providerConfigs: available ? providerConfigs : [],
+          modelsByProvider: available ? modelsByProvider : {},
+        });
+        await useChatStore.getState().reapplySelectionForCurrentContext();
+
+        expect(providerState.selectedModelId).toBe(available ? 'model-1' : null);
+        expect(useChatStore.getState().lastError).toBe(
+          available ? null : 'No available provider or model could be restored for this conversation.',
+        );
+      },
+    );
+
     it('restores the conversation model from the database when preferences are empty', async () => {
       context.tauriAvailable = true;
       providerState.modelsByProvider = {

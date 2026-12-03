@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createExampleDocument } from "../../services/agsdl/examples";
 import type {
-  ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, VersionKey,
+  ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, ProjectBatch, VersionKey,
 } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
@@ -86,6 +86,22 @@ function libraryPort() {
         writes.push({ blueprintId, expectedRevision });
         const draft = readDraft(blueprintId);
         if (draft.revision !== expectedRevision) throw { message: "Validation error: stale_revision" };
+        if (draft.project && args.batch) {
+          const batch = args.batch as ProjectBatch;
+          const files = new Map(draft.project.files.map(file => [file.path, file]));
+          for (const change of batch.files) {
+            if (change.kind === "remove") {
+              files.delete(change.path);
+              projectFileContents.delete(change.path);
+            } else {
+              files.set(change.path, { path: change.path, size: new TextEncoder().encode(change.text).length, executable: change.executable ?? false });
+              projectFileContents.set(change.path, change.text);
+            }
+          }
+          const project = { ...draft.project, revision: draft.revision + 1, files: [...files.values()] };
+          drafts.set(blueprintId, { ...draft, revision: project.revision, project });
+          return project;
+        }
         const saved = { ...draft, revision: draft.revision + 1, document: structuredClone(args.document as BlueprintDocument) };
         drafts.set(blueprintId, saved);
         return saved;
@@ -125,7 +141,7 @@ afterEach(() => {
   useArchitectLibraryStore.setState(initialLibrary);
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
-  useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useArchitectViewStore.setState({ views: {} });
   useCitationsStore.setState({ citations: [] });
 });
 
@@ -168,10 +184,11 @@ const openSave = () => act(async () => {
   const draft = useArchitectLibraryStore.getState().draft!;
   useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id });
 });
-const openRename = async (name = "Original") => {
+const systemAction = async (label: string, name = "Original") => {
   await click(`nav button[aria-label="Actions for “${name}”"]`);
-  await buttonByText('[role="menu"] button', "Rename…");
+  await buttonByText('[role="menu"] button', label);
 };
+const openRename = (name = "Original") => systemAction("Rename…", name);
 const editTitle = (blueprintId: string, title: string) => useAgsdlStore.getState().edit(
   { blueprintId }, [{ op: "set", path: "/title", valueJson: JSON.stringify(title) }],
 );
@@ -227,14 +244,14 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   await submit();
   expect(port.versions.get(blueprint.id)?.[0]).toMatchObject({ number: 2, revision: 2, note: null });
 
-  await buttonByText('nav [aria-label="Versions"] button', "v1Initial baseline");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
-  expect(document.querySelector('nav [aria-label="Versions"]')?.textContent).toContain("Initial baseline");
+  expect(panel().textContent).toContain("Initial baseline");
   expect(panel().textContent).not.toContain("Edited draft document");
   expect(panel().textContent).not.toContain("Save version");
   expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
 
-  await buttonByText("aside header button", "Adapt");
+  await systemAction("Adapt…", "Renamed system");
   await pick('[role="dialog"] select', destination.id);
   await fill('[role="dialog"] input', "Copy of v1");
   await submit();
@@ -310,9 +327,9 @@ it("opens historical archives and their versions as read-only diagrams", async (
   expect(panel().querySelectorAll(".agsdl-graph-node").length).toBeGreaterThan(0);
   expect(panel().textContent).not.toContain("Save version");
   expect(useArchitectLibraryStore.getState().draft?.conversationId).toBe("historical-conversation");
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
-  expect([...panel().querySelectorAll("header button")].some(button => button.textContent === "Adapt")).toBe(true);
+  expect([...panel().querySelectorAll("header button")].some(button => button.textContent === "Adapt")).toBe(false);
   await buttonByText("aside button", "Back to archive");
   expect(panel().textContent).toContain("Archived · Read-only");
 });
@@ -445,11 +462,11 @@ it("requires a fresh decision after each CAS conflict and preserves edits made d
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1]);
 
   port.drafts.set(blueprint.id, external(3, "Newer saved draft"));
-  await buttonByText('aside [role="alert"] button', "Apply local edits and replace saved draft");
+  await systemAction("Apply local edits and replace saved draft");
   expect(panel().textContent).toContain("revision read: 3");
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1, 2]);
   expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Newer saved draft");
-  await buttonByText('aside [role="alert"] button', "Apply local edits and replace saved draft");
+  await systemAction("Apply local edits and replace saved draft");
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1, 2, 3]);
   expect(local()).toMatchObject({ persistedRevision: 4, dirty: false, error: null });
   expect(JSON.parse(port.drafts.get(blueprint.id)!.document.source).title).toBe("Intervening edit");
@@ -479,8 +496,8 @@ it("retries a failed conflict read and can adopt the saved draft without writing
   expect(JSON.parse(local().source).title).toBe("Local title");
   expect(local().draftConflict?.saved).toBeNull();
   failRead = false;
-  await buttonByText('aside [role="alert"] button', "Read saved draft");
-  await buttonByText('aside [role="alert"] button', "Use saved draft and discard local edits");
+  await systemAction("Read saved draft");
+  await systemAction("Use saved draft and discard local edits");
   expect(local()).toMatchObject({ persistedRevision: 2, dirty: false, source: blueprint.document.source });
   expect(port.writes.map(write => write.expectedRevision)).toEqual([1]);
   expect(panel().querySelector('[role="alert"]')).toBeNull();
@@ -496,11 +513,11 @@ it("reloads a clean draft on return from a version and keeps a dirty draft", asy
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   port.drafts.set(blueprint.id, { ...blueprint, revision: 2 });
   await buttonByText("aside button", "Back to draft");
   expect(local().persistedRevision).toBe(2);
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   act(() => useAgsdlStore.getState().edit(target, [{ op: "set", path: "/title", valueJson: '"Dirty draft"' }]));
   port.drafts.set(blueprint.id, { ...blueprint, revision: 3 });
   await buttonByText("aside button", "Back to draft");
@@ -517,14 +534,36 @@ it("ignores a delayed return-to-draft read after a newer version selection", asy
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   const release = Promise.withResolvers<BlueprintDraft>();
   port.delayedReads.set(blueprint.id, release.promise);
   await buttonByText("aside button", "Back to draft");
-  await buttonByText('nav [aria-label="Versions"] button', "v2");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
   await act(async () => release.resolve({ ...blueprint, revision: 2 }));
   expect(useArchitectLibraryStore.getState()).toMatchObject({ versionNumber: 2, draftStatus: "idle" });
   expect(panel().textContent).toContain("Version 2");
+});
+
+it("keeps updated system metadata while an older return-to-draft read is pending", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Project");
+  const blueprint = port.createDraft(project.id, "Original", createExampleDocument("feature"));
+  port.freeze(blueprint, null);
+  const library = useArchitectLibraryStore;
+  await mount(port);
+  await openProject(project.name);
+  await click('nav button[title="Original"]');
+  await act(async () => library.getState().selectVersion(1));
+  const read = Promise.withResolvers<BlueprintDraft>();
+  port.delayedReads.set(blueprint.id, read.promise);
+  await buttonByText("aside button", "Back to draft");
+
+  // The chat store can link the system while its document is reloading.
+  act(() => library.setState(({ draft }) => ({ draft: { ...draft!, conversationId: "design-chat" } })));
+  await act(async () => library.getState().renameBlueprint(blueprint, "Renamed"));
+  await act(async () => read.resolve({ ...blueprint, revision: 2 }));
+
+  expect(library.getState().draft).toMatchObject({ conversationId: "design-chat", name: "Renamed", revision: 2 });
 });
 
 it("keeps a local edit made after a return-to-draft read has started", async () => {
@@ -536,7 +575,7 @@ it("keeps a local edit made after a return-to-draft read has started", async () 
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   const release = Promise.withResolvers<BlueprintDraft>();
   port.delayedReads.set(blueprint.id, release.promise);
   await buttonByText("aside button", "Back to draft");
@@ -560,7 +599,7 @@ it("requires adopting the saved revision before retrying a conflicting version s
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("The draft changed elsewhere");
   expect(port.versions.get(blueprint.id)).toBeUndefined();
   await buttonByText('[role="dialog"] button', "Cancel");
-  await buttonByText('aside [role="alert"] button', "Use saved draft and discard local edits");
+  await systemAction("Use saved draft and discard local edits");
   await openSave();
   await submit();
   expect(port.versions.get(blueprint.id)?.[0].revision).toBe(2);
@@ -632,7 +671,7 @@ it("renames the selected system while keeping its open version", async () => {
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Original"]');
-  await buttonByText('nav [aria-label="Versions"] button', "v1Review notes");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   await openRename("Other");
   await fill('[role="dialog"] input', "Sibling system");
   await submit();
@@ -665,7 +704,7 @@ it("restores the exact blueprint and selected version into a fresh store", async
     draft: { conversationId: "feature-chat" }, versionNumber: 1, version: { status: "ready" } });
 });
 
-it("switches files in an archived project without exposing draft editor controls", async () => {
+it("shows only resources in a saved version without exposing AgSDL files", async () => {
   const port = libraryPort();
   const project = port.createProject("Project");
   const source = createExampleDocument("feature");
@@ -676,28 +715,61 @@ it("switches files in an archived project without exposing draft editor controls
       files: [
         { path: "agsdl.json", size: 24, executable: false },
         { path: "agents/build.json", size: 31, executable: false },
+        { path: "resources/agent.json", size: 40, executable: false },
+        { path: "resources/guide.txt", size: 16, executable: false },
       ],
       settings: { schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: "perExecution" },
-      projection: { source: source.source, origins: {} },
+      projection: { source: source.source, origins: { "/agents/reviewer": { file: "resources/agent.json", pointer: "" } } },
       diagnostics: [],
     },
   });
   port.projectFileContents.set("agsdl.json", '{"projectFormat":"agsdl-project-1"}');
   port.projectFileContents.set("agents/build.json", '{"instructions":"Frozen instructions"}');
+  port.projectFileContents.set("resources/guide.txt", "Frozen checklist");
   port.freeze(draft, "Native archive");
   await mount(port);
   await openProject(project.name);
   await click('nav button[title="Native project"]');
-  await buttonByText("nav li button span", "v1");
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(1));
   expect(panel().textContent).toContain("Version 1 · read-only");
   expect(panel().textContent).not.toContain("Save version");
-  // Files stay hidden until asked for, then open read only.
-  expect(panel().querySelector('[role="tab"][id$="files"]')).toBeNull();
+  expect(panel().querySelector('[role="tab"]')).toBeNull();
   await click('aside button[aria-label="More actions"]');
-  await click('[role="menuitemcheckbox"]');
-  await buttonByText('aside [role="tab"]', "Files");
-  await buttonByText("aside nav button", "agents/build.json");
-  expect(panel().querySelector("pre")?.textContent).toContain("Frozen instructions");
-  expect(panel().querySelector("textarea")).toBeNull();
+  await buttonByText('[role="menuitem"]', "Resources");
+  const files = document.querySelector('[role="dialog"]')!;
+  expect(files.querySelector("pre")?.textContent).toContain("Frozen checklist");
+  expect([...files.querySelectorAll("nav button")].map(button => button.textContent?.trim())).toEqual(["guide.txt"]);
+  expect(files.querySelector("textarea")).toBeNull();
   expect(port.writes).toEqual([]);
+});
+
+it("imports text resources from the system menu without overwriting existing files", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Project");
+  const source = createExampleDocument("feature");
+  const draft = port.createDraft(project.id, "System", source, {
+    storageState: "draft",
+    project: {
+      revision: 1, files: [],
+      settings: { schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: "perExecution" },
+      projection: { source: source.source, origins: {} }, diagnostics: [],
+    },
+  });
+  await mount(port);
+  await openProject(project.name);
+  await click('nav button[title="System"]');
+  const importFile = async (file: File) => {
+    await systemAction("Add text resources…", "System");
+    const input = document.querySelector<HTMLInputElement>('[data-testid="architect-resource-input"]')!;
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  };
+  await importFile(new File(["Project context"], "Brief.md"));
+  expect(port.projectFileContents.get("resources/Brief.md")).toBe("Project context");
+  expect(port.drafts.get(draft.id)?.project?.files).toEqual([{ path: "resources/Brief.md", size: 15, executable: false }]);
+  await importFile(new File(["Different text"], "brief.md"));
+  expect(host.querySelector('nav [role="alert"]')?.textContent).toContain("already exists");
+  await importFile(new File([new Uint8Array([0xff])], "invalid.txt"));
+  expect(host.querySelector('nav [role="alert"]')?.textContent).toContain("is not a UTF-8 text file");
+  expect(port.writes).toEqual([{ blueprintId: draft.id, expectedRevision: 1 }]);
 });

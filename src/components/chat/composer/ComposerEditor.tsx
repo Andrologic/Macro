@@ -507,9 +507,8 @@ const InnerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
                 compositionActiveRef.current = false;
               }}
               className={cn(
-                'flex-1 min-w-[100px] bg-transparent border-0 outline-none text-sm text-foreground',
-                'col-start-1 row-start-1 min-h-[32px] max-h-[120px] overflow-y-auto px-1 py-[6.5px] leading-[1.35]',
-                '[&_.composer-editor-paragraph]:m-0 [&_.composer-editor-paragraph]:min-h-[1.35em]',
+                'composer-input-text col-start-1 row-start-1 min-h-8 min-w-0 max-h-[120px] overflow-y-auto',
+                'bg-transparent border-0 outline-none text-foreground [&_.composer-editor-paragraph]:m-0',
                 !editable && 'opacity-50 cursor-not-allowed',
                 readOnly && '!max-h-none !overflow-visible',
                 className
@@ -517,7 +516,7 @@ const InnerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
             />
           }
           placeholder={
-            <div className="pointer-events-none col-start-1 row-start-1 min-w-0 self-start break-words px-1 py-[6.5px] text-sm leading-[1.35] text-muted-foreground select-none">
+            <div className="composer-input-text pointer-events-none col-start-1 row-start-1 min-w-0 self-start break-words text-muted-foreground select-none">
               {placeholder}
             </div>
           }

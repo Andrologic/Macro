@@ -20,6 +20,7 @@ type AgsdlDocumentTarget,
 } from "../../stores/useAgsdlStore";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { PanelEmptyState } from "../shared/PanelEmptyState";
 import { AgentDetails } from "./AgentDetails";
 import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
 import { DesignChangesDialog } from "./DesignChangesDialog";
@@ -33,7 +34,7 @@ import { agsdlErrorText, agsdlProjectIssueText } from "./errorText";
 import { ProjectMacroSettings } from "./ProjectMacroSettings";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import { ArchitectComponentList, type ComponentAdding, type ComponentListKind } from "../architect/ArchitectComponentList";
-import { ArchitectLaunchSettings } from "../architect/ArchitectLaunchSettings";
+import { ArchitectLaunchPreview } from "../architect/ArchitectLaunchPreview";
 import { projectInventory } from "../../services/agsdl/projectInventory";
 import { projectSettings } from "../../stores/agsdl/projectEdits";
 
@@ -49,10 +50,12 @@ export const AgsdlEditor: React.FC<{
   onExpand?: () => void;
   canvasActions?: React.ReactNode;
   view?: AgsdlEditorView;
-}> = ({ target, planStatus, expanded, onExpand, canvasActions, onAttachContext, view = "flow" }) => {
+  readOnly?: boolean;
+}> = ({ target, planStatus, expanded, onExpand, canvasActions, onAttachContext, view = "flow", readOnly = false }) => {
   const { t } = useAgsdlTranslation();
   const legacyTarget = "planId" in target ? target : undefined;
-  const canAttach = !!legacyTarget || !!onAttachContext;
+  const canAttach = !readOnly && (!!legacyTarget || !!onAttachContext);
+  const showDocumentDiagnostics = !readOnly || view === "flow";
   const key = agsdlSessionKey(target);
   const session = useAgsdlStore((state) => state.sessions[key]);
   const [issuesOpen, setIssuesOpen] = useState(false);
@@ -275,7 +278,7 @@ export const AgsdlEditor: React.FC<{
       {!item.edition030 && ["Agent", "invoke", "agent"].includes(item.kind)
         ? <AgentDetails card={item} cards={[...(document?.graphs.flatMap(graph => graph.cards) ?? []), ...(document?.declarations ?? []), ...(document?.legacyCards ?? [])]} source={source!} onSelect={select} />
         : !item.edition030 && item.mission && <p className="agsdl-mission">{item.mission}</p>}
-      {projectTarget && typeof item.details?.agentName === "string" && <ProjectMacroSettings target={projectTarget} agentId={item.details.agentName} />}
+      {projectTarget && typeof item.details?.agentName === "string" && <ProjectMacroSettings target={projectTarget} agentId={item.details.agentName} readOnly={readOnly} />}
       {item.composition && <p>{reference(item.composition)}</p>}
       {!item.edition030 && diagnosticAction(diagnostics.filter(issue => issue.targets.includes(item.path)), item.path, nodeTitle(item))}
       {item.unresolved && <p className="agsdl-unresolved">{t("agsdl.viewer.unresolvedAgent")}</p>}
@@ -333,7 +336,7 @@ export const AgsdlEditor: React.FC<{
     }
   };
   // Adding by hand is offered on the draft only. A document that cannot be saved right now says why instead of hiding the action.
-  const adding: ComponentAdding | undefined = blueprintTarget && blueprintTarget.number === undefined && session?.status === "draft" && !planStatus ? {
+  const adding: ComponentAdding | undefined = !readOnly && blueprintTarget && blueprintTarget.number === undefined && session?.status === "draft" && !planStatus ? {
     target: blueprintTarget, projectFiles: !!project,
     blockedReason: session.saving ? t("agsdl.architect.add.blocked.saving") : conflict ? t("agsdl.library.revisionConflict")
       : project && !project.saved.projection ? t("agsdl.architect.add.blocked.invalid")
@@ -345,15 +348,15 @@ export const AgsdlEditor: React.FC<{
     <p>{t("agsdl.library.conflictViewing", { revision: session.persistedRevision })}</p>
     {savedDraft ? <>
       <p>{t("agsdl.library.conflictSaved", { revision: savedDraft.revision })}</p>
-      <div className="flex flex-wrap gap-2">
+      {!readOnly && <div className="flex flex-wrap gap-2">
         <button type="button" className="agsdl-link" disabled={session.saving} onClick={() => void resolveConflict("saved")}>
           {t("agsdl.library.useSavedDraft")}
         </button>
         {session.dirty && !savedDraft.archived && <button type="button" className="agsdl-link" disabled={session.saving} onClick={() => void resolveConflict("local")}>
           {t("agsdl.library.replaceSavedDraft")}
         </button>}
-      </div>
-    </> : <button type="button" className="agsdl-link" disabled={session.saving} onClick={() => {
+      </div>}
+    </> : !readOnly && <button type="button" className="agsdl-link" disabled={session.saving} onClick={() => {
       void useAgsdlStore.getState().refreshDraftConflict(conflictTarget).catch(failure =>
         setError(agsdlErrorText(failure, t)));
     }}>{t("agsdl.library.readSavedDraft")}</button>}
@@ -371,26 +374,26 @@ export const AgsdlEditor: React.FC<{
             {expanded ? <X size={14} /> : <Maximize2 size={14} />}
           </button>}
         </div>
-        {diagnostics.length > 0 && <button className="agsdl-icon-button agsdl-unresolved" aria-label={t("agsdl.authoring030.diagnostics.count", { count: diagnostics.length })} title={t("agsdl.authoring030.diagnostics.count", { count: diagnostics.length })} onClick={() => setIssuesOpen(true)}><AlertTriangle size={14} /></button>}
-        {canvasActions}
+        {showDocumentDiagnostics && diagnostics.length > 0 && <button className="agsdl-icon-button agsdl-unresolved" aria-label={t("agsdl.authoring030.diagnostics.count", { count: diagnostics.length })} title={t("agsdl.authoring030.diagnostics.count", { count: diagnostics.length })} onClick={() => setIssuesOpen(true)}><AlertTriangle size={14} /></button>}
+        {!readOnly && canvasActions}
       </header>
       {issuesOpen && <Dialog title={t("agsdl.authoring030.diagnostics.title")} onClose={() => setIssuesOpen(false)} closeOnBackdropClick panelClassName="agsdl-detail-modal">
         <header><strong>{t("agsdl.authoring030.diagnostics.title")}</strong><button className="agsdl-icon-button" aria-label={t("agsdl.close")} onClick={() => setIssuesOpen(false)}><X size={14} /></button></header>
         <Diagnostics030 issues={diagnostics} onSelect={issue => { setIssuesOpen(false); openDiagnostic(issue); }} onAttach={canAttach ? attachDiagnostic : undefined} busy={attaching} error={diagnosticError} />
       </Dialog>}
-      {conflictNotice}
-      {project && project.graphRevision !== null && !project.view.projection && <p className="agsdl-canvas-notice" role="status">
+      {showDocumentDiagnostics && conflictNotice}
+      {showDocumentDiagnostics && project && project.graphRevision !== null && !project.view.projection && <p className="agsdl-canvas-notice" role="status">
         {t("agsdl.library.graphRevision", { revision: project.graphRevision })}
       </p>}
-      {!!project?.view.diagnostics.length && <details className="agsdl-details px-2" open={!project.view.projection}>
+      {showDocumentDiagnostics && !!project?.view.diagnostics.length && <details className="agsdl-details px-2" open={!project.view.projection}>
         <DisclosureSummary>{t("agsdl.authoring030.diagnostics.count", { count: project.view.diagnostics.length })}</DisclosureSummary>
         {project.view.diagnostics.map((issue, index) => <p key={index} className="break-words">
           {issue.file && <code>{issue.file}{issue.pointer && `#${issue.pointer}`} · </code>}{agsdlProjectIssueText(issue, t)}
-          {issue.code === "MIGRATION_RESOURCE" && issue.file && session?.status === "draft" && projectTarget &&
+          {!readOnly && issue.code === "MIGRATION_RESOURCE" && issue.file && session?.status === "draft" && projectTarget &&
             <button className="agsdl-link ml-2" disabled={session.saving || !!conflict} onClick={() => setDiscardMigrationFile(issue.file!)}>{t("agsdl.library.discardMigrationFile")}</button>}
         </p>)}
       </details>}
-      {discardMigrationFile && projectTarget && <Dialog title={t("agsdl.library.discardMigrationFile")} onClose={() => setDiscardMigrationFile(undefined)} panelClassName="agsdl-detail-modal">
+      {!readOnly && discardMigrationFile && projectTarget && <Dialog title={t("agsdl.library.discardMigrationFile")} onClose={() => setDiscardMigrationFile(undefined)} panelClassName="agsdl-detail-modal">
         <p>{t("agsdl.library.discardMigrationFileConfirm", { path: discardMigrationFile })}</p>
         <footer>
           <button onClick={() => setDiscardMigrationFile(undefined)}>{t("agsdl.cancel")}</button>
@@ -412,15 +415,15 @@ export const AgsdlEditor: React.FC<{
               </details>
             </>
           )}
-          {canvasError && (
+          {canvasError && (!readOnly || !session?.dirty) && (
             <button
               className="agsdl-link"
               disabled={session?.saving}
               onClick={() => {
                 const store = useAgsdlStore.getState();
                 // Preserve the agent's unsaved work when retrying a failed save.
-                void (session?.dirty ? store.save(target) : store.load(target, true))
-                  .then(() => store.validate(target))
+                void (!readOnly && session?.dirty ? store.save(target) : store.load(target, true))
+                  .then(() => readOnly ? undefined : store.validate(target))
                   .then(() => setError(""))
                   .catch((error: unknown) => setError(agsdlErrorText(error, t)));
               }}
@@ -431,9 +434,9 @@ export const AgsdlEditor: React.FC<{
         </div>
       )}
       {!session ? <div className="agsdl-empty">{t("agsdl.loading")}</div>
-        : !source ? legacyTarget && session.status === "draft" && (!planStatus || planStatus === "draft") ? <DesignStart onChoose={setLibrary} /> : <div className="agsdl-empty">{t("agsdl.emptyTitle")}</div>
+        : !source ? !readOnly && legacyTarget && session.status === "draft" && (!planStatus || planStatus === "draft") ? <DesignStart onChoose={setLibrary} /> : <div className="agsdl-empty">{t("agsdl.emptyTitle")}</div>
         : document && <>
-          {view === "launch" && blueprintTarget ? <ArchitectLaunchSettings target={blueprintTarget} />
+          {view === "launch" && blueprintTarget ? <ArchitectLaunchPreview target={blueprintTarget} />
           : listView ? <ArchitectComponentList kind={listView} cards={document.declarations} inventory={inventory}
             hiddenAgents={hiddenAgents} adding={adding} onSelect={select} />
           : legacyGraphOverview && !graph ? <div role="group" aria-label={t("agsdl.graph")} className="flex flex-col items-start gap-2 overflow-auto p-3 pt-12">
@@ -455,7 +458,9 @@ export const AgsdlEditor: React.FC<{
               }).finally(() => setAttaching(false));
             } : undefined}
             changedPaths={showChanges ? review?.changes.flatMap(change => change.path ? [change.path] : []) : []}
-          /> : <div className="agsdl-start"><h3>{document.title}</h3><p>{t("agsdl.design.emptySystem")}</p></div>}
+          /> : <div className="min-h-0 flex-1 overflow-y-auto">
+            <PanelEmptyState compact icon="workflow" description={t("agsdl.design.emptySystem")} />
+          </div>}
           {(selectedCard || selectedEdge) && <ComponentDetailsDialog
             key={selectedCard?.path ?? selectedEdge!.id}
             title={selectedCard ? nodeTitle(selectedCard) : selectedEdge ? t(selectedEdge.dependency ? "agsdl.viewer.dependencies" : "agsdl.viewer.connection") : document.title}
@@ -466,7 +471,7 @@ export const AgsdlEditor: React.FC<{
               const title = nodeTitle(item);
               return { title, performer: graphBlockPerformer(item, title, document.declarations), open: () => select(path) };
             }}
-            card={selectedCard ?? routeCard} canEdit={(!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route") && (!planStatus || planStatus === "draft")} target={target}
+            card={selectedCard ?? routeCard} canEdit={!readOnly && (!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route") && (!planStatus || planStatus === "draft")} target={target}
             onBack={previousSelection ? goBack : undefined}
             onAttach={canAttach && !attaching && ((selectedCard && selectedCard === currentCard) || selectedEdge) ? () => attachContext(selectedEdge
               ? { path: selectedEdge.route030?.path ?? selectedEdge.source, relatedPaths: [selectedEdge.source, selectedEdge.target], title: `${selectedEdge.label}: ${nodeTitle(cards.find(card => card.path === selectedEdge.source)!)} → ${nodeTitle(cards.find(card => card.path === selectedEdge.target)!)}` }
@@ -485,7 +490,7 @@ export const AgsdlEditor: React.FC<{
       {!document && selectedCard && <ComponentDetailsDialog title={t("agsdl.authoring030.document")} target={target} card={selectedCard} canEdit={false} onClose={() => setSelection(undefined)}>
         <Diagnostics030 issues={diagnostics} onSelect={openDiagnostic} onAttach={canAttach ? attachDiagnostic : undefined} busy={attaching} error={diagnosticError} />
       </ComponentDetailsDialog>}
-      {library && session && legacyTarget && <DesignLibraryDialog key={`${key}:${library}`} target={legacyTarget} mode={library} onClose={() => setLibrary(undefined)} />}
+      {!readOnly && library && session && legacyTarget && <DesignLibraryDialog key={`${key}:${library}`} target={legacyTarget} mode={library} onClose={() => setLibrary(undefined)} />}
       {changesOpen && review && <DesignChangesDialog review={review} onClose={() => setChangesOpen(false)} onSelect={path => {
         setFocusedGraph(graphForStep(path)?.path);
         select(path);
@@ -493,7 +498,7 @@ export const AgsdlEditor: React.FC<{
       {showChanges && <div className="agsdl-change-notice"><button onClick={() => setChangesOpen(true)}>{t("agsdl.design.changes")}</button><button className="agsdl-icon-button" onClick={() => setDismissedVersion(session!.version)} aria-label={t("agsdl.design.dismissChanges")}><X size={12} /></button></div>}
       {(session?.saving || session?.dirty) && <footer className="agsdl-canvas-notice" role="status">
         {t(session.saving ? "agsdl.saving" : "agsdl.unsaved")}
-        {session.dirty && !conflict && <button className="agsdl-link ml-2" disabled={session.saving} onClick={() => { void useAgsdlStore.getState().save(target).catch(error => setError(agsdlErrorText(error, t))); }}>{t("agsdl.authoring030.saveDraft")}</button>}
+        {!readOnly && session.dirty && !conflict && <button className="agsdl-link ml-2" disabled={session.saving} onClick={() => { void useAgsdlStore.getState().save(target).catch(error => setError(agsdlErrorText(error, t))); }}>{t("agsdl.authoring030.saveDraft")}</button>}
       </footer>}
     </div>
   );

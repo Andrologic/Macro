@@ -48,7 +48,10 @@ mock.module('../services/architectPlanRuntimeService', () => ({
   installArchitectPlanRuntimePorts, readArchitectPlanRuntime: async () => null,
 }));
 mock.module('./useProviderStore', () => ({ ...providerExports, useProviderStore: {
-  getState: () => ({ ...providerDefaults, commitRestoredSelection: restoreProvider, selectedProviderId: 'qa-provider', selectedModelId: 'qa-model' }),
+  getState: () => ({
+    ...providerDefaults, initialProviderConfigStatus: 'ready' as const,
+    commitRestoredSelection: restoreProvider, selectedProviderId: 'qa-provider', selectedModelId: 'qa-model',
+  }),
   subscribe: () => () => undefined,
 } }));
 const { useAppStore } = await import('./useAppStore');

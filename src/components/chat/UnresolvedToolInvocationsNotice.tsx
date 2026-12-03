@@ -21,8 +21,8 @@ const isVisible = (
   item: ToolInvocation,
   phase: ConversationExecutionPhase,
   activeTurnId: string | null,
-): boolean => item.status === 'unknown' ||
-  (item.status === 'pending' && (!isActiveTurn(phase) || item.turn_id !== activeTurnId));
+): boolean => item.effect_class !== 'read_only' && (item.status === 'unknown' ||
+  (item.status === 'pending' && (!isActiveTurn(phase) || item.turn_id !== activeTurnId)));
 
 const invocationReference = (item: ToolInvocation): string => {
   let hash = 0xcbf29ce484222325n;
