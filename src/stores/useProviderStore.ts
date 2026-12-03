@@ -983,7 +983,8 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
 
   refreshModelPickerCatalog: async () => {
     const { providerConfigs, refreshModelsForProviderIfNeeded } = get();
-    await Promise.all(providerConfigs
+    // A scan shared with bootstrap can be cancelled by its owner.
+    await Promise.allSettled(providerConfigs
       .filter(provider => provider.isEnabled && providerHasCredentials(provider) && (
         isLinkedProviderType(provider.providerType) || provider.isLocal || (provider.apiKeyLoaded && provider.apiKey)
       ))

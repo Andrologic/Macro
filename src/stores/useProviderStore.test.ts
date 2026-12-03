@@ -3313,6 +3313,31 @@ describe('useProviderStore secret resolution', () => {
     ]);
   });
 
+  it('keeps the picker usable when a shared boot refresh is cancelled', async () => {
+    const { useProviderStore } = await loadProviderStore();
+    const lifecycle = createLifecycleScope();
+    const scan = Promise.withResolvers<never[]>();
+    const cached = { id: 'cached', name: 'Cached model', provider_id: 'local-demo', isEnabled: true };
+    useProviderStore.setState({
+      providerConfigs: [{
+        id: 'local-demo', name: 'Local provider', providerType: 'openai', baseUrl: 'http://localhost:9000/v1',
+        isEnabled: true, isLocal: true,
+      }],
+      modelsByProvider: { 'local-demo': [cached] },
+      scanModelsForProvider: () => scan.promise,
+    });
+    const boot = useProviderStore.getState()
+      .refreshModelsForProviderIfNeeded('local-demo', 'boot', lifecycle).catch((error: unknown) => error);
+    const picker = useProviderStore.getState().refreshModelPickerCatalog();
+
+    lifecycle.stop();
+    scan.reject(new Error('Scan cancelled'));
+
+    expect(await boot).toMatchObject({ name: 'LifecycleStoppedError' });
+    await expect(picker).resolves.toBeUndefined();
+    expect(useProviderStore.getState().modelsByProvider['local-demo']).toEqual([cached]);
+  });
+
   it('lets manual refresh bypass the provider selection cooldown', async () => {
     const providerStore = await loadProviderStore();
     providerStore.useProviderStore.setState({
