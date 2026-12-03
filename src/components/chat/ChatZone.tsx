@@ -282,28 +282,16 @@ const buildArchitectButtonActions = (t: ChatTranslation): Record<
     id: 'generate-strategy',
     icon: 'sparkles',
     label: t('architect.generateStrategy', 'Generate Strategy'),
-    title: t(
-      'architect.generateStrategyHint',
-      'Generate strategy from the plan conversation and project context'
-    ),
-    displayDescription: t(
-      'architect.generateStrategyHint',
-      'Generate strategy from the plan conversation and project context'
-    ),
+    title: t('architect.generateStrategyHint'),
+    displayDescription: t('architect.generateStrategyHint'),
     fullPrompt: `User explicitly requested to generate the strategy now. Use the plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete initial strategy (full nodes and dependencies). ${ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX}`,
   },
   'regenerate-strategy': {
     id: 'regenerate-strategy',
     icon: 'refresh-cw',
     label: t('architect.regenerateStrategy', 'Regenerate Strategy'),
-    title: t(
-      'architect.regenerateStrategyHint',
-      'Regenerate strategy from the plan conversation and project context'
-    ),
-    displayDescription: t(
-      'architect.regenerateStrategyHint',
-      'Regenerate strategy from the plan conversation and project context'
-    ),
+    title: t('architect.regenerateStrategyHint'),
+    displayDescription: t('architect.regenerateStrategyHint'),
     fullPrompt: `User explicitly requested to regenerate the strategy. Reassess the full plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete replacement strategy (full nodes and dependencies). ${ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX}`,
   },
 });
@@ -1839,20 +1827,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     if (!reportedComposerError) return;
     const notificationKey = `chat-composer-error:${composerDraftContextKey}`;
     if (missingComposerModel) {
-      notify.actionRequired(t('chat.selectModel', 'Select a model'), {
+      notify.actionRequired(t('chat.selectModel'), {
         tone: 'error',
         notificationKey,
-        description: t('chat.providerRestoreUnavailable', 'The provider or model previously used by this conversation is no longer available. Select another one to continue.'),
+        description: t('chat.providerRestoreUnavailable'),
         actions: [{
-          label: t('chat.modelSelector', 'Choose AI model'),
+          label: t('chat.modelSelector'),
           onClick: () => setOpenModelSelector('model'),
         }],
       });
     } else {
       const presentation = resolveDegradedErrorPresentation(presentServiceError(reportedComposerError, {
         fallbackBody: composerErrorMessage === 'The selected conversation has no completed text to cite.'
-          ? t('chat.conversationSourceEmpty', 'The selected conversation has no completed text to cite. Remove this source or choose another conversation, then send again.')
-          : t('chat.runtimeErrorFallback', 'Macro could not complete this action. Review the details, then try again.'),
+          ? t('chat.conversationSourceEmpty')
+          : t('chat.runtimeErrorFallback'),
       }), (key, options) => String(t(key, options)));
       const options = { description: presentation.body, notificationKey };
       const details = presentation.technicalDetails?.trim();
@@ -1861,7 +1849,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           ...options,
           tone: 'error',
           actions: [{
-            label: t('backup.copyDiagnostics', 'Copy diagnostics'),
+            label: t('backup.copyDiagnostics'),
             onClick: () => navigator.clipboard.writeText(details),
             dismissOnSuccess: false,
           }],
@@ -2515,32 +2503,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     : missingArchitectPlanActionKind === 'create'
       ? t('architect.createPlanAction', 'Create a plan')
       : missingArchitectPlanActionKind === 'configure'
-        ? t('architect.projectNavigator.manageProjects', 'Manage projects')
-      : t('architect.selectPlanAction', 'Select a plan');
+        ? t('architect.projectNavigator.manageProjects')
+      : t('architect.selectPlanAction');
   const librarySelectionMessage = isArchitectLibraryEmpty
     ? t("project.emptyWorkspaceTitle", "Add a project to start using Macro.")
     : agsdlT("agsdl.library.chooseBlueprint");
   const missingArchitectPlanMessage = libraryMode ? librarySelectionMessage : isMissingArchitectPlanActionUnavailable
-    ? t('architect.projectNavigator.loadError', 'Unable to load plans.')
+    ? t('architect.projectNavigator.loadError')
     : missingArchitectPlanActionKind === 'create'
-    ? t(
-        'architect.createFirstPlanToStart',
-        'Create your first plan to start architecting.',
-      )
+    ? t('architect.createFirstPlanToStart')
     : missingArchitectPlanActionKind === 'configure'
-      ? t(
-          'architect.configureProjectToCreatePlan',
-          'Make a project editable before creating a plan.',
-        )
+      ? t('architect.configureProjectToCreatePlan')
     : architectPlanSelectorState?.status === 'ready' && architectPlanSelectorState.canSelect
-      ? t(
-          'architect.selectExistingPlanToStart',
-          'Select a plan to start architecting.',
-        )
-      : t(
-          'architect.selectPlanToStart',
-          'Select or create a plan to start architecting.',
-        );
+      ? t('architect.selectExistingPlanToStart')
+      : t('architect.selectPlanToStart');
   const handleMissingArchitectPlanAction = useCallback(() => {
     setLeftPanelOpen(true);
     window.requestAnimationFrame(() => {
@@ -3903,7 +3879,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
-  const sendLabel = composerEditSession ? t('common.save', 'Save') : t('chat.send', 'Send');
+  const sendLabel = composerEditSession ? t('common.save') : t('chat.send');
   const isGoalComposerDraft = useMemo(
     () => !composerEditSession && parseConversationGoalCommand(inputValue) !== null,
     [composerEditSession, inputValue],

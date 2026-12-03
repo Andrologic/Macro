@@ -12,6 +12,7 @@ import { createDeferred } from '../../test-utils/deferred';
 import { resolveConversationContextSources } from '../../services/conversationContextSource';
 import type { DbConversation } from '../../services/ipc/conversations.types';
 import type { PersistedContextReference } from '../../types';
+import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import {
   installTauriRuntimeMock,
@@ -372,6 +373,11 @@ const useTaskStore = createStoreHookMock(() => taskState, (nextState) => {
 const translationMock = createTranslationMock({
   'errors.degraded.fallback.dynamic': '{{message}}',
   'chat.typeMessage': 'Type your message',
+  'chat.selectModel': en.chat.selectModel,
+  'chat.modelSelector': en.chat.modelSelector,
+  'chat.providerRestoreUnavailable': en.chat.providerRestoreUnavailable,
+  'chat.send': en.chat.send,
+  'common.save': en.common.save,
   'chat.conversationSourceEmpty': fr.chat.conversationSourceEmpty,
   'errors.degraded.service.resourcePressure.title': fr.errors.degraded.service.resourcePressure.title,
   'errors.degraded.service.resourcePressure.body': fr.errors.degraded.service.resourcePressure.body,

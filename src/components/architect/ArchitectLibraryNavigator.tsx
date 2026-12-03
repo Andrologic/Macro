@@ -140,7 +140,7 @@ export default function ArchitectLibraryNavigator() {
     if (recovery || versionNumber !== null)
       actions.push({ id: recovery ? "adaptRepair" : "adapt", icon: "copy" });
     if (recovery || missingMigrationFiles) actions.push({ id: "downloadOriginal", icon: "download" });
-    if (recovery && versionNumber !== null) actions.push({ id: "delete", icon: "trash", danger: true });
+    if (versionNumber !== null) actions.push({ id: "delete", icon: "trash", danger: true });
     const conflict = versionNumber === null && !session?.saving ? session?.draftConflict : null;
     if (conflict) {
       if (!conflict.saved) actions.push({ id: "readSavedDraft", icon: "refresh-cw", labelKey: "agsdl.library.readSavedDraft" });

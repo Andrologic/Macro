@@ -216,6 +216,15 @@ it("shows a saved version and its note without management actions in the panel",
   expect(panel().querySelector('header [role="status"]')?.textContent).toContain("Draft");
 });
 
+it("opens the deletion dialog for an ordinary saved version from the system menu", async () => {
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" }];
+  await mount();
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
+  await click(document.querySelector('nav button[aria-label="Actions for “Revue de code”"]'));
+  await click(byText('[role="menuitem"]', "Delete…"));
+  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "deleteVersion", key: { blueprintId: "bp", number: 2 } });
+});
+
 it("replaces the editor with a recovery card for a draft that could not be recovered", async () => {
   draftState = { storageState: "recovery", project: undefined };
   await mount();
