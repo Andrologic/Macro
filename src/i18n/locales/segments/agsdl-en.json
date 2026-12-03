@@ -307,12 +307,14 @@
     "noBlueprints": "No systems in this project.",
     "loading": "Loading library…",
     "chooseBlueprint": "Choose a system to open the AgSDL editor.",
+    "viewerEmpty": "Select a system to see its flow.",
     "versions": "Versions",
     "noVersions": "No saved versions.",
     "version": "Version {{number}}",
     "saveVersion": "Save version",
     "versionNote": "Note (optional)",
     "adaptVersion": "Adapt this version",
+    "messageDraft": "Message the draft…",
     "versionReadOnly": "Version {{number}} · Read-only",
     "archivedReadOnly": "Archived · Read-only",
     "draft": "Draft",
@@ -634,7 +636,7 @@
     "fromTemplate": "Use a blueprint",
     "fromSystem": "Adapt an existing system",
     "notEmpty": "This system already contains a document. Create a new plan to use another starting point.",
-    "emptySystem": "Describe the responsibilities and rules in the chat to build the first blocks. You can also prepare the shared context here.",
+    "emptySystem": "Describe the responsibilities and rules in the chat to build the first blocks.",
     "pending": "{{count}} items to complete",
     "pending_one": "{{count}} item to complete",
     "changes": "Review latest changes",
@@ -1753,6 +1755,7 @@
         "archive": "Archive (.agsdl)…",
         "project": "Project folder…"
       },
+      "backToActions": "Back to system actions",
       "more": "More actions",
       "showFiles": "Show the project files",
       "saveHint": "Save a version (Ctrl/Cmd+S). The draft already saves itself.",
@@ -1866,7 +1869,7 @@
       "captionDraft": "{{name}} · draft",
       "title": "This version could not be recovered",
       "titleDraft": "This draft could not be recovered",
-      "body": "Its content is kept, but Macro could not convert it: it can be neither launched nor exported as is. You can adapt it to repair it, or download the original.",
+      "body": "Its content is kept. Open the system’s menu on the left to adapt it for repair or download the original.",
       "why": "Item concerned: {{item}}",
       "downloaded": "Original downloaded",
       "downloadFailed": "The download failed"
@@ -1929,13 +1932,22 @@
       "notSaved": "The setting was not saved.",
       "entryHintHelp": "Helps the operator write the starting message. The hint is included in version archives."
     },
+    "resources": {
+      "add": "Add text resources…",
+      "added": "Resources added",
+      "empty": "No resources in this system.",
+      "emptyDraft": "Add text files from the system menu on the left.",
+      "duplicate": "A resource named “{{details}}” already exists.",
+      "textOnly": "“{{details}}” is not a UTF-8 text file.",
+      "invalidName": "“{{details}}” is not a valid resource name."
+    },
     "views": {
       "label": "System view",
       "flow": "Flow",
       "agents": "Agents",
       "skills": "Skills",
       "tools": "Tools",
-      "files": "Files",
+      "resources": "Resources",
       "empty": {
         "agents": "This system contains no agent.",
         "skills": "This system uses no skill.",
@@ -1969,7 +1981,7 @@
         "tools": "A tool server gives agents access to a service, such as a code host or a knowledge base. Add one, then give it to an agent."
       },
       "emptyReadOnly": "This version is read-only. Adapt it to add or change items.",
-      "launch": "Launch"
+      "launch": "Launch preview"
     },
     "add": {
       "agent": {
@@ -2052,7 +2064,9 @@
       "agentFileName": "Its files are named “{{id}}”."
     },
     "launch": {
-      "intro": "What the person who launches this system is asked or allowed to set. These are Macro settings: they follow each saved version and are not included in exports.",
+      "prepare": "What to prepare in Operate",
+      "prepareMessage": "Prepare a start message.",
+      "optionalField": "Optional",
       "unavailable": "These settings are not available for this draft.",
       "folderHelp": {
         "perExecution": "Each run gets its own folder, created by Macro and available from Operate.",

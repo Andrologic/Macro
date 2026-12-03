@@ -310,8 +310,8 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
             }
           }}
           className={cn(
-            'flex-1 min-w-[100px] w-full resize-none bg-transparent border-0 outline-none text-sm text-foreground',
-            'min-h-[32px] max-h-[120px] overflow-y-auto px-1 py-[6.5px] leading-[1.35]',
+            'composer-input-text block min-h-8 w-full max-h-[120px] resize-none overflow-y-auto',
+            'bg-transparent border-0 outline-none text-foreground',
             !editable && 'opacity-50 cursor-not-allowed',
             className
           )}

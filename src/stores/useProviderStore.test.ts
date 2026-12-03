@@ -1450,7 +1450,7 @@ describe('useProviderStore secret resolution', () => {
     expect(providerStore.useProviderStore.getState().selectedModelId).toBeNull();
   });
 
-  it('selects the compatible Fast model by default when both managed models are available', async () => {
+  it.each([true, false])('selects the managed Fast model only when asked to select a default (%s)', async (selectDefault) => {
     listProviderConfigsMock.mockImplementationOnce(async () => [
       {
         id: 'macro-ai',
@@ -1491,10 +1491,11 @@ describe('useProviderStore secret resolution', () => {
     );
     const providerStore = await loadProviderStore();
 
-    await providerStore.useProviderStore.getState().initialize();
+    await providerStore.useProviderStore.getState().initialize(undefined, { selectDefault });
 
-    expect(providerStore.useProviderStore.getState().selectedProviderId).toBe('macro-ai');
-    expect(providerStore.useProviderStore.getState().selectedModelId).toBe('macro-ai');
+    expect(providerStore.useProviderStore.getState().initialProviderConfigStatus).toBe('ready');
+    expect(providerStore.useProviderStore.getState().selectedProviderId).toBe(selectDefault ? 'macro-ai' : null);
+    expect(providerStore.useProviderStore.getState().selectedModelId).toBe(selectDefault ? 'macro-ai' : null);
   });
 
   it('clears cached secret metadata when the key is removed', async () => {
@@ -3317,6 +3318,55 @@ describe('useProviderStore secret resolution', () => {
     }
     expect(refresh).not.toHaveBeenCalled();
     expect(context).not.toHaveBeenCalled();
+  });
+
+  it('refreshes linked and local providers from the picker without opening the vault for other providers', async () => {
+    const { useProviderStore } = await loadProviderStore();
+    const refresh = mock(async (_id: string, _reason: string) => []);
+    const remote = { id: 'key', name: 'API provider', providerType: 'openai' as const, baseUrl: 'https://example.test/v1',
+      isEnabled: true, isLocal: false, hasStoredApiKey: true };
+    useProviderStore.setState({
+      providerConfigs: [
+        remote,
+        { ...remote, id: 'key-loaded', apiKeyLoaded: true, apiKey: 'test-key' },
+        { ...remote, id: 'local', isLocal: true },
+        { ...remote, id: 'chatgpt', providerType: 'chatgpt', authStatus: 'authenticated' },
+        { ...remote, id: 'disconnected', providerType: 'chatgpt', authStatus: 'unauthenticated' },
+        { ...remote, id: 'disabled', isEnabled: false, isLocal: true },
+      ],
+      refreshModelsForProviderIfNeeded: refresh,
+    });
+
+    await useProviderStore.getState().refreshModelPickerCatalog();
+
+    expect(refresh.mock.calls).toEqual([
+      ['key-loaded', 'model_picker'], ['local', 'model_picker'], ['chatgpt', 'model_picker'],
+    ]);
+  });
+
+  it('keeps the picker usable when a shared boot refresh is cancelled', async () => {
+    const { useProviderStore } = await loadProviderStore();
+    const lifecycle = createLifecycleScope();
+    const scan = Promise.withResolvers<never[]>();
+    const cached = { id: 'cached', name: 'Cached model', provider_id: 'local-demo', isEnabled: true };
+    useProviderStore.setState({
+      providerConfigs: [{
+        id: 'local-demo', name: 'Local provider', providerType: 'openai', baseUrl: 'http://localhost:9000/v1',
+        isEnabled: true, isLocal: true,
+      }],
+      modelsByProvider: { 'local-demo': [cached] },
+      scanModelsForProvider: () => scan.promise,
+    });
+    const boot = useProviderStore.getState()
+      .refreshModelsForProviderIfNeeded('local-demo', 'boot', lifecycle).catch((error: unknown) => error);
+    const picker = useProviderStore.getState().refreshModelPickerCatalog();
+
+    lifecycle.stop();
+    scan.reject(new Error('Scan cancelled'));
+
+    expect(await boot).toMatchObject({ name: 'LifecycleStoppedError' });
+    await expect(picker).resolves.toBeUndefined();
+    expect(useProviderStore.getState().modelsByProvider['local-demo']).toEqual([cached]);
   });
 
   it('lets manual refresh bypass the provider selection cooldown', async () => {

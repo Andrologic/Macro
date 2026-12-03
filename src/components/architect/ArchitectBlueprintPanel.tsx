@@ -1,62 +1,88 @@
-import { useEffect, useMemo, useState } from "react";
-import { prepareAgsdlChatContext } from "../../stores/agsdl/chatContext";
-import { projectInventory } from "../../services/agsdl/projectInventory";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { architectLibrary, type BlueprintDraft, type VersionKey } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
-import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useArchitectViewStore, type ArchitectView } from "../../stores/useArchitectViewStore";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { PanelEmptyState } from "../shared/PanelEmptyState";
+import { Dialog } from "../ui/Dialog";
+import { Icon, type IconName } from "../ui/Icon";
+import { PanelHeaderIconButton } from "../ui/PanelHeaderIconButton";
 import { SidebarMenu, type SidebarMenuPosition } from "../ui/SidebarMenu";
-import { Tabs, TabsList, TabsTrigger } from "../ui/Tabs";
 import { cn } from "../../utils/cn";
-import { downloadOriginal } from "./architectLibraryActions";
-import { ArchitectFilesInspector } from "./ArchitectFilesInspector";
+import { ArchitectResourcesInspector } from "./ArchitectResourcesInspector";
 import { ArchitectRecoveryCard } from "./ArchitectRecoveryCard";
 import { ArchitectViewer } from "./ArchitectViewer";
 import { LibraryReadFailure } from "./BlueprintVersionDialogs";
 import { useDraftMatchesVersion } from "./useDraftMatchesVersion";
 
-const VIEW_PANEL_ID = "architect-view-panel";
+const detailViews = [
+  { view: "agents", icon: "cpu" },
+  { view: "skills", icon: "sparkles" },
+  { view: "tools", icon: "tool" },
+  { view: "resources", icon: "file-text" },
+  { view: "launch", icon: "settings" },
+] as const satisfies readonly { view: ArchitectView; icon: IconName }[];
 
 export function ArchitectBlueprintPanel() {
   const { t } = useAgsdlTranslation();
   const { projectId, blueprintId, draft, draftStatus, version, versionNumber } = useArchitectLibraryStore();
   const selectBlueprint = useArchitectLibraryStore(state => state.selectBlueprint);
   const selectVersion = useArchitectLibraryStore(state => state.selectVersion);
-  const draftTarget = useMemo(() => ({ blueprintId: draft?.id ?? "" }), [draft?.id]);
-  const target = versionNumber === null || !draft ? draftTarget : { blueprintId: draft.id, number: versionNumber };
+  const target = useMemo(() => ({ blueprintId: draft?.id ?? "",
+    ...(versionNumber !== null && { number: versionNumber }) }), [draft?.id, versionNumber]);
   const key = agsdlSessionKey(target);
   const session = useAgsdlStore(state => state.sessions[key]);
   const view = useArchitectViewStore(state => state.views[key]) ?? "flow";
-  const filesVisible = useArchitectViewStore(state => state.filesVisible);
   const recovery = versionNumber === null ? draft?.storageState === "recovery"
     : version.status === "ready" && version.value.storageState === "recovery";
+  const canShowDetails = !!draft && !recovery &&
+    (versionNumber === null ? draftStatus === "idle" : version.status === "ready");
 
   let body: React.ReactNode;
-  if (draftStatus === "error" && projectId && blueprintId) body = <LibraryReadFailure retry={() => selectBlueprint(projectId, blueprintId)} />;
-  else if (draftStatus === "loading") body = <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
-  else if (!draft) body = <div className="agsdl-empty">{t("agsdl.library.chooseBlueprint")}</div>;
+  if (versionNumber === null && draftStatus === "error" && projectId && blueprintId) body = <LibraryReadFailure retry={() => selectBlueprint(projectId, blueprintId)} />;
+  else if (versionNumber === null && draftStatus === "loading") body = <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
+  else if (!draft) body = <>
+    <header className="architect-panel-heading flex items-center gap-2 px-3">
+      <Icon name="workflow" size={15} className="text-primary" />
+      <h2 className="text-sm font-semibold">{t("agsdl.architect.views.flow")}</h2>
+    </header>
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <PanelEmptyState compact icon="workflow" description={t("agsdl.library.viewerEmpty")} />
+    </div>
+  </>;
   else if (versionNumber !== null && version.status === "error") body = <LibraryReadFailure retry={() => selectVersion(versionNumber)} />;
   else if (versionNumber !== null && version.status !== "ready") body = <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
   else if (recovery) {
     const record = versionNumber === null ? draft : version.status === "ready" ? version.value : undefined;
-    body = <ArchitectRecoveryCard blueprintId={draft.id} name={draft.name} projectId={draft.projectId} number={versionNumber}
-      revision={record?.revision ?? draft.revision} diagnostics={session?.project?.view.diagnostics ?? record?.project?.diagnostics ?? []}
+    body = <ArchitectRecoveryCard name={draft.name} number={versionNumber}
+      diagnostics={session?.project?.view.diagnostics ?? record?.project?.diagnostics ?? []}
       technical={record?.diagnostics} />;
-  } else body = <>
-    <ArchitectPanelHeader draft={draft} versionNumber={versionNumber} view={filesVisible || view !== "files" ? view : "flow"} />
-    <div id={VIEW_PANEL_ID} role="tabpanel" className="flex min-h-0 flex-1 flex-col">
-      {view === "files" && filesVisible
-        ? <ArchitectFilesInspector target={target} />
-        : <ArchitectViewer key={key} target={target} view={view === "files" ? "flow" : view}
-          onAttachContext={versionNumber === null && !draft.archived ? selection => prepareAgsdlChatContext(target, selection) : undefined} />}
-    </div>
-  </>;
+  } else {
+    const closeDetails = () => useArchitectViewStore.getState().setView(key, "flow");
+    body = <>
+      <ArchitectViewer key={key} target={target} />
+      {view !== "flow" && <Dialog title={t(`agsdl.architect.views.${view}`)} onClose={closeDetails} closeOnBackdropClick
+        panelClassName={cn("flex max-h-[min(76vh,640px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl",
+          view === "resources" ? "h-[min(76vh,640px)] w-[min(92vw,760px)]" : "w-[min(92vw,560px)]")}>
+        <header className="architect-panel-heading flex items-center justify-between gap-2 px-3">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <strong className="text-sm">{t(`agsdl.architect.views.${view}`)}</strong>
+            {view === "launch" && <span className="text-[11px] text-muted-foreground">{versionNumber === null
+              ? t(draft.archived ? "agsdl.library.archivedReadOnly" : "agsdl.library.draft")
+              : t("agsdl.library.version", { number: versionNumber })}</span>}
+          </div>
+          <PanelHeaderIconButton icon="x" label={t("agsdl.close")} onClick={closeDetails} />
+        </header>
+        {view === "resources" ? <ArchitectResourcesInspector target={target} /> : <ArchitectViewer target={target} view={view} />}
+      </Dialog>}
+    </>;
+  }
 
-  return <aside className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card" data-tour-id="architect-agsdl-panel">{body}</aside>;
+  return <aside className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card" data-tour-id="architect-agsdl-panel">
+    {draft && <ArchitectPanelHeader key={draft.id} draft={draft} versionNumber={versionNumber} canShowDetails={canShowDetails} />}
+    {body}
+  </aside>;
 }
 
 function useOriginIsRepair(origin: VersionKey | null) {
@@ -73,27 +99,29 @@ function useOriginIsRepair(origin: VersionKey | null) {
   return repair;
 }
 
-function ArchitectPanelHeader({ draft, versionNumber, view }: { draft: BlueprintDraft; versionNumber: number | null; view: ArchitectView }) {
+function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
+  draft: BlueprintDraft; versionNumber: number | null; canShowDetails: boolean;
+}) {
   const { t, i18n } = useAgsdlTranslation();
   const key = agsdlSessionKey(versionNumber === null ? { blueprintId: draft.id } : { blueprintId: draft.id, number: versionNumber });
   const session = useAgsdlStore(state => state.sessions[key]);
   const version = useArchitectLibraryStore(state => state.version);
+  const versions = useArchitectLibraryStore(state => state.versions);
+  const refreshVersions = useArchitectLibraryStore(state => state.refreshVersions);
   const projectBlueprints = useArchitectLibraryStore(state => state.projectBlueprints);
   const selectVersion = useArchitectLibraryStore(state => state.selectVersion);
-  const open = useArchitectDialogStore(state => state.open);
-  const filesVisible = useArchitectViewStore(state => state.filesVisible);
   const unchangedSince = useDraftMatchesVersion(versionNumber === null ? draft.id : "");
-  const [menu, setMenu] = useState<SidebarMenuPosition>();
-  const [noteOpen, setNoteOpen] = useState(false);
+  const [menu, setMenu] = useState<{ position: SidebarMenuPosition; kind: "actions" | "versions" }>();
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [expandedNote, setExpandedNote] = useState<number>();
+  const noteOpen = versionNumber !== null && expandedNote === versionNumber;
   const repairOrigin = useOriginIsRepair(draft.origin);
-  const source = session?.source;
-  const inventory = useMemo(() => source ? projectInventory(source) : null, [source]);
   const record = version.status === "ready" ? version.value : undefined;
   const note = versionNumber !== null ? record?.note : undefined;
-  const selected = versionNumber === null ? draft : record;
-  const missingMigrationFiles = (session?.project?.saved ?? selected?.project)?.diagnostics.some(issue => issue.code === "MIGRATION_RESOURCE");
-  const createdAt = versionNumber !== null && record?.createdAt && !Number.isNaN(Date.parse(record.createdAt))
-    ? new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(new Date(record.createdAt)) : undefined;
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }), [i18n.language]);
+  const formatDate = (date?: string | null) =>
+    date && !Number.isNaN(Date.parse(date)) ? dateFormat.format(new Date(date)) : undefined;
+  const createdAt = formatDate(record?.createdAt);
   const originName = draft.origin ? Object.values(projectBlueprints).flatMap(read => read.status === "ready" ? read.value : [])
     .find(blueprint => blueprint.id === draft.origin!.blueprintId)?.name : undefined;
   const state = versionNumber !== null ? undefined
@@ -101,66 +129,98 @@ function ArchitectPanelHeader({ draft, versionNumber, view }: { draft: Blueprint
       : session?.saving ? t("agsdl.architect.header.saving")
         : session?.dirty ? t("agsdl.architect.header.unsaved")
           : unchangedSince !== undefined ? t("agsdl.architect.header.sameAsVersion", { number: unchangedSince }) : t("agsdl.architect.header.saved");
-  const setView = (next: string) => useArchitectViewStore.getState().setView(key, next as ArchitectView);
-  const tabs: Array<{ id: ArchitectView; count?: number }> = [
-    { id: "flow" },
-    { id: "agents", count: inventory?.counts.agents },
-    { id: "skills", count: inventory?.counts.skills },
-    { id: "tools", count: inventory?.counts.tools },
-    { id: "launch" },
-    ...(filesVisible ? [{ id: "files" as const }] : []),
-  ];
-  const menuButton = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent";
-
-  return <header className="shrink-0 space-y-1.5 border-b border-border px-3 py-2 text-xs">
-    {/* The name keeps the full width it needs: when the buttons do not fit beside it, they go to the next line. */}
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-      <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <strong className="line-clamp-2 min-w-0 max-w-full break-words text-sm" title={draft.name}>{draft.name}</strong>
-        <span className="flex shrink-0 items-center gap-1 text-muted-foreground" role="status">
-          {versionNumber !== null && <Icon name="lock" size={11} />}
-          {versionNumber !== null
-            ? [t("agsdl.library.version", { number: versionNumber }), createdAt, t("agsdl.architect.header.readOnly")].filter(Boolean).join(" · ")
-            : state}
-        </span>
+  return <header className="shrink-0 text-xs">
+    <div className="architect-panel-heading flex items-center justify-between gap-2 px-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon name="workflow" size={15} className="shrink-0 text-primary" />
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold" title={draft.name}>{draft.name}</h2>
+          <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground" role="status">
+            {versionNumber !== null && <Icon name="lock" size={11} className="shrink-0" />}
+            <span className="truncate">{versionNumber !== null
+              ? [t("agsdl.library.version", { number: versionNumber }), createdAt, t("agsdl.architect.header.readOnly")].filter(Boolean).join(" · ")
+              : state}</span>
+          </span>
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {missingMigrationFiles && selected && <Button size="sm" variant="secondary" className="!h-7 !px-2.5 !py-0 text-xs"
-          onClick={() => void downloadOriginal({ blueprintId: draft.id, revision: session?.persistedRevision ?? selected.revision, number: versionNumber, name: draft.name })}>
-          {t("agsdl.library.downloadOriginal")}</Button>}
-        {versionNumber !== null && <>
-          <Button size="sm" variant="secondary" className="!h-7 !px-2.5 !py-0 text-xs" leftIcon={<Icon name="copy" size={12} />}
-            onClick={() => open({ kind: "adapt", source: { kind: "version", key: { blueprintId: draft.id, number: versionNumber } }, name: draft.name, projectId: draft.projectId, repair: false })}>
-            {t("agsdl.architect.header.adapt")}</Button>
-        </>}
-        <button type="button" className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-          aria-haspopup="menu" aria-label={t("agsdl.architect.header.more")} title={t("agsdl.architect.header.more")}
-          onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ left: rect.right - 224, top: rect.bottom + 4 }); }}>
-          <Icon name="more-horizontal" size={13} /></button>
-      </div>
+      <PanelHeaderIconButton ref={menuTrigger} icon="more-horizontal" label={t("agsdl.architect.header.more")} aria-haspopup="menu" aria-expanded={!!menu}
+        onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenu(menu ? undefined : { kind: "actions", position: { left: rect.right, top: rect.bottom + 4, alignRight: true } });
+        }} />
     </div>
-    {menu && <SidebarMenu position={menu} onClose={() => setMenu(undefined)} aria-label={t("agsdl.architect.header.more")} className="w-56">
-      <button role="menuitemcheckbox" aria-checked={filesVisible} type="button" className={menuButton}
-        onClick={() => { setMenu(undefined); useArchitectViewStore.getState().setFilesVisible(!filesVisible); }}>
-        <Icon name={filesVisible ? "check-square" : "square"} size={11} />{t("agsdl.architect.header.showFiles")}</button>
-    </SidebarMenu>}
-    {versionNumber !== null && <div className="space-y-1">
-      {note && <p className={cn("m-0 whitespace-pre-wrap break-words text-muted-foreground", !noteOpen && "line-clamp-2")}>{note}</p>}
-      {note && (note.length > 140 || note.includes("\n")) && <button type="button" className="agsdl-link text-[11px]" aria-expanded={noteOpen} onClick={() => setNoteOpen(open => !open)}>
-        {t(noteOpen ? "agsdl.architect.header.less" : "agsdl.architect.header.showMore")}</button>}
-      <button type="button" className="agsdl-link flex items-center gap-1 text-[11px]" onClick={() => void selectVersion(null)}>
-        <Icon name="chevron-left" size={11} />{t(draft.archived ? "agsdl.library.backToArchive" : "agsdl.library.backToDraft")}</button>
+    {(versionNumber !== null || draft.origin) && <div className="space-y-1.5 border-b border-border px-3 py-2">
+      {versionNumber !== null && <button type="button" className="agsdl-link flex items-center gap-1 text-[11px]" onClick={() => void selectVersion(null)}>
+        <Icon name="chevron-left" size={11} />{t(draft.archived ? "agsdl.library.backToArchive" : "agsdl.library.backToDraft")}</button>}
+      {versionNumber !== null && note && <div className="space-y-1">
+        <p className={cn("m-0 whitespace-pre-wrap break-words text-muted-foreground", !noteOpen && "line-clamp-2")}>{note}</p>
+        {versionNumber !== null && (note.length > 140 || note.includes("\n")) && <button type="button" className="agsdl-link text-[11px]" aria-expanded={noteOpen} onClick={() => setExpandedNote(noteOpen ? undefined : versionNumber)}>
+          {t(noteOpen ? "agsdl.architect.header.less" : "agsdl.architect.header.showMore")}</button>}
+      </div>}
+      {draft.origin && <p className="m-0 break-words text-muted-foreground">{repairOrigin ? t("agsdl.architect.header.repairOrigin")
+        : originName ? t("agsdl.architect.header.origin", { number: draft.origin.number, blueprint: originName })
+          : t("agsdl.architect.header.originUnknown", { number: draft.origin.number })}</p>}
     </div>}
-    {draft.origin && <p className="m-0 break-words text-muted-foreground">{repairOrigin ? t("agsdl.architect.header.repairOrigin")
-      : originName ? t("agsdl.architect.header.origin", { number: draft.origin.number, blueprint: originName })
-        : t("agsdl.architect.header.originUnknown", { number: draft.origin.number })}</p>}
-    <Tabs value={view} defaultValue="flow" onValueChange={setView}>
-      <TabsList className="!rounded-md !p-0.5 text-xs" aria-label={t("agsdl.architect.views.label")}>
-        {tabs.map(({ id, count }) => <TabsTrigger key={id} value={id} aria-controls={VIEW_PANEL_ID} data-empty={count === 0 ? "true" : undefined}
-          className={cn("!rounded !px-2.5 !py-1 !text-xs", count === 0 && "opacity-60")}>
-          {t(`agsdl.architect.views.${id}`)}{!!count && count > 1 && <span className="ml-1 text-[10px] text-muted-foreground">{count}</span>}
-        </TabsTrigger>)}
-      </TabsList>
-    </Tabs>
+    {menu && <SidebarMenu key={menu.kind} position={menu.position} triggerRef={menuTrigger} onClose={() => setMenu(undefined)}
+      aria-label={t(menu.kind === "versions" ? "agsdl.library.versions" : "agsdl.architect.header.more")} className="w-56">
+      {menu.kind === "versions" ? <>
+        <button type="button" role="menuitem" className={cn(panelMenuItem, "font-medium")}
+          aria-label={t("agsdl.architect.header.backToActions")} onClick={() => setMenu({ ...menu, kind: "actions" })}>
+          <Icon name="chevron-left" size={14} className={panelMenuIcon} />
+          {t("agsdl.library.versions")}
+        </button>
+        <hr role="separator" className={panelMenuSeparator} />
+        <VersionOption label={t(draft.archived ? "agsdl.library.archivedReadOnly" : "agsdl.library.draft")}
+          icon={draft.archived ? "archive" : "edit"} selected={versionNumber === null}
+          onClick={() => { setMenu(undefined); void selectVersion(null); }} />
+        {versions.status === "error" && <button type="button" role="menuitem" className={panelMenuItem} onClick={() => void refreshVersions()}>
+          {t("agsdl.retry")}
+        </button>}
+        {versions.status === "loading" && <p role="status" className="px-2 py-1.5 text-muted-foreground">{t("agsdl.loading")}</p>}
+        {versions.status === "ready" && (versions.value.length === 0
+          ? <p className="px-2 py-1.5 text-muted-foreground">{t("agsdl.library.noVersions")}</p>
+          : [...versions.value].sort((a, b) => b.number - a.number).map(item =>
+            <VersionOption key={item.number} label={t("agsdl.library.version", { number: item.number })}
+              icon={item.storageState === "recovery" ? "triangle-alert" : "lock"} date={formatDate(item.createdAt)}
+              note={item.storageState === "recovery" ? t("agsdl.library.needsRepair") : item.note}
+              selected={versionNumber === item.number}
+              onClick={() => { setMenu(undefined); void selectVersion(item.number); }} />))}
+      </> : <>
+        <button type="button" role="menuitem" className={cn(panelMenuItem, "font-medium")}
+          onClick={() => setMenu({ ...menu, kind: "versions" })}>
+          <Icon name="history" size={14} className={panelMenuIcon} />
+          <span className="min-w-0 flex-1 truncate">{t("agsdl.library.versions")}</span>
+          <Icon name="chevron-right" size={12} className={panelMenuIcon} />
+        </button>
+        {canShowDetails && <>
+          <hr role="separator" className={panelMenuSeparator} />
+          {detailViews.map(({ view, icon }) => <button key={view} role="menuitem" type="button" className={panelMenuItem}
+            onClick={() => { setMenu(undefined); useArchitectViewStore.getState().setView(key, view); }}>
+            <Icon name={icon} size={14} className={panelMenuIcon} />
+            <span className="min-w-0 truncate">{t(`agsdl.architect.views.${view}`)}</span>
+          </button>)}
+        </>}
+      </>}
+    </SidebarMenu>}
   </header>;
+}
+
+const panelMenuItem = "flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-accent";
+const panelMenuIcon = "shrink-0 text-muted-foreground";
+const panelMenuSeparator = "mx-1 my-1 border-0 border-t border-border";
+
+function VersionOption({ label, icon, date, note, selected, onClick }: {
+  label: string; icon: IconName; date?: string; note?: string | null; selected: boolean; onClick: () => void;
+}) {
+  return <button type="button" role="menuitemradio" aria-checked={selected} className={panelMenuItem} onClick={onClick} title={note ?? undefined}>
+    <Icon name={icon} size={14} className={panelMenuIcon} />
+    <span className="min-w-0 flex-1">
+      <span className="flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {date && <span className="shrink-0 text-[11px] text-muted-foreground">{date}</span>}
+      </span>
+      {note && <span className="block truncate text-[11px] text-muted-foreground">{note}</span>}
+    </span>
+    <span className="w-3 shrink-0">{selected && <Icon name="check" size={12} className="text-primary" />}</span>
+  </button>;
 }

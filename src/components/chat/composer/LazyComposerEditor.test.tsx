@@ -252,6 +252,7 @@ describe('LazyComposerEditor', () => {
       });
       const textarea = container.querySelector('textarea');
       expect(textarea).not.toBeNull();
+      expect(textarea?.classList.contains('composer-input-text')).toBe(true);
       textarea?.setSelectionRange(8, 13);
       const insertedText = editorRef.current?.insertTextAtSelection('Macro');
       expect(insertedText).toBe('Bonjour Macro');

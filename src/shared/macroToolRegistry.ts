@@ -1273,9 +1273,9 @@ export const MACRO_TOOL_REGISTRY = [
   ),
   objectTool(
     "agsdl_get",
-    "Read the calling blueprint and its revision. For projects, page files using expected_revision and read file with file_path for bounded UTF-8 text. Read guide for the project and language rules. Legacy documents use outline and source with JSON pointers.",
+    "Read the blueprint attached to this conversation. For projects, start with section files or guide. To read a project file, use section file and file_path. Legacy documents use outline and source with JSON pointers. Omit expected_revision and cursor on the first read. For later pages, pass the returned revision as expected_revision and use the returned offset or cursor.",
     { type: "object", properties: {
-      blueprint_id: { type: "string", description: "Blueprint identity returned by agsdl_get." }, plan_id: { type: "string" }, target_branch: { type: "string" }, path: { type: "string", allowEmpty: true },
+      blueprint_id: { type: "string", description: "Optional identity check for the calling blueprint." }, plan_id: { type: "string", description: "Plan identity for the legacy plan workflow only." }, target_branch: { type: "string", description: "Storage branch for the legacy plan workflow only." }, path: { type: "string", allowEmpty: true },
       file_path: { type: "string", description: "Project-relative path from section files." },
       section: { type: "string", enum: ["files", "file", "project_settings", "project_diagnostics", "outline", "outline_entry", "source", "guide", "report", "design", "display", "models", "annex_ids", "error"], description: "Projects default to files. Read file_path with file, and use project_settings and project_diagnostics for Macro settings and file-local diagnostics. Legacy documents default to overview. outline lists pointers; source reads path; guide provides the language authoring rules without searching project files; report reads the original report JSON; models returns a qualified native harness catalogue for 0.3 and 0.4, or not-assessed until runtime is connected; 0.1/0.2 retain macro_models. Other sections read their full JSON text." },
       expected_revision: { type: "string", description: "Use the returned revision for every subsequent page; stale reads fail explicitly." },
@@ -1288,9 +1288,9 @@ export const MACRO_TOOL_REGISTRY = [
   ),
   objectTool(
     "agsdl_update",
-    "Edit and save the calling blueprint using the revision from agsdl_get. Apply one ordered file_operations batch and optional macro_settings to an AgSDL project. For a legacy document, use one of changes, source, example, design_json, or display_json. Returns revision and diagnostics.",
+    "Edit the blueprint attached to this conversation. Read it with agsdl_get and pass its blueprint_id and revision as blueprint_id and expected_revision. For a project, send an ordered file_operations batch, macro_settings, or both. For a legacy document, send exactly one of changes, source, example, design_json, or display_json. Omit unused fields. Returns revision and diagnostics.",
     { type: "object", properties: {
-      blueprint_id: { type: "string", description: "Blueprint identity returned by agsdl_get." }, plan_id: { type: "string" }, target_branch: { type: "string" }, expected_revision: { type: "string" },
+      blueprint_id: { type: "string", description: "Blueprint identity returned by agsdl_get." }, plan_id: { type: "string", description: "Plan identity for the legacy plan workflow only." }, target_branch: { type: "string", description: "Storage branch for the legacy plan workflow only." }, expected_revision: { type: "string", description: "Revision returned by agsdl_get." },
       file_operations: { type: "array", items: { type: "object", properties: {
         op: { type: "string", enum: ["set", "remove", "write", "remove_file"] },
         file: { type: "string", description: "Portable path relative to the project root." },
@@ -1301,6 +1301,14 @@ export const MACRO_TOOL_REGISTRY = [
       macro_settings: { type: "object", properties: {
         hidden_agent_ids: { type: "array", items: { type: "string" } },
         entry_message_hint: { type: "string", allowEmpty: true, description: "Author's hint for the initial message. Empty clears it." },
+        working_folder_mode: { type: "string", enum: ["perExecution", "atLaunch"] },
+        start_message_required: { type: "boolean" },
+        launch_fields: { type: "array", description: "Replace launch fields. An empty array clears them.", items: {
+          type: "object", properties: {
+            key: { type: "string" }, label: { type: "string" },
+            type: { type: "string", enum: ["text", "number", "boolean"] }, required: { type: "boolean" },
+          }, required: ["key", "label", "type", "required"],
+        } },
       }, required: [] },
       changes: { type: "array", items: { type: "object", properties: { op: { type: "string", enum: ["set", "remove"] }, path: { type: "string", allowEmpty: true }, value_json: { type: "string", description: "Exact JSON value as text, required for set." } }, required: ["op", "path"] } },
       source: { type: "string", description: "Complete replacement document; prefer changes for focused edits." },

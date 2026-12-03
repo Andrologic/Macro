@@ -1,4 +1,5 @@
 use super::types::{CodexVersionFile, ModelsCacheFile, DEFAULT_CODEX_CLIENT_VERSION};
+use semver::Version;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -18,26 +19,26 @@ fn read_codex_version_file() -> Result<CodexVersionFile, String> {
         .map_err(|error| format!("Failed to parse {}: {}", path.display(), error))
 }
 
-pub(super) fn resolve_codex_client_version() -> Result<String, String> {
-    if let Ok(cache) = read_models_cache_file() {
-        if let Some(client_version) = cache
-            .client_version
-            .filter(|value| !value.trim().is_empty())
-        {
-            return Ok(client_version);
-        }
-    }
+pub(super) fn resolve_codex_client_version() -> String {
+    let cached = read_models_cache_file()
+        .ok()
+        .and_then(|file| file.client_version);
+    let latest = read_codex_version_file()
+        .ok()
+        .and_then(|file| file.latest_version);
+    newest_client_version(cached.as_deref(), latest.as_deref())
+}
 
-    if let Ok(version) = read_codex_version_file() {
-        if let Some(client_version) = version
-            .latest_version
-            .filter(|value| !value.trim().is_empty())
-        {
-            return Ok(client_version);
-        }
-    }
-
-    Ok(DEFAULT_CODEX_CLIENT_VERSION.to_string())
+fn newest_client_version(cached: Option<&str>, latest: Option<&str>) -> String {
+    [cached, latest, Some(DEFAULT_CODEX_CLIENT_VERSION)]
+        .into_iter()
+        .flatten()
+        .filter_map(|value| Version::parse(value.trim()).ok())
+        .max()
+        .map_or_else(
+            || DEFAULT_CODEX_CLIENT_VERSION.to_owned(),
+            |version| version.to_string(),
+        )
 }
 
 fn codex_models_cache_path() -> Result<PathBuf, String> {
@@ -60,4 +61,29 @@ fn codex_home_dir() -> Result<PathBuf, String> {
 
 fn default_home_dir() -> Option<OsString> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chooses_the_newest_valid_codex_client_version() {
+        assert_eq!(
+            newest_client_version(Some("0.0.0"), Some("0.167.0")),
+            "0.167.0"
+        );
+        assert_eq!(
+            newest_client_version(Some("0.170.0"), Some("0.166.0")),
+            "0.170.0"
+        );
+        assert_eq!(
+            newest_client_version(Some("invalid"), Some("0.1.0")),
+            DEFAULT_CODEX_CLIENT_VERSION
+        );
+        assert_eq!(
+            newest_client_version(None, None),
+            DEFAULT_CODEX_CLIENT_VERSION
+        );
+    }
 }

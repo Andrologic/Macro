@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createEmptyBlueprintDocument } from "../services/agsdl/design";
 import { AgsdlUserError } from "../services/agsdl/userErrors";
 import {
-  architectLibrary, type ArchitectProject, type BlueprintDraft, type BlueprintSummary,
+  ARCHITECT_LIBRARY_SELECTION_KEY, architectLibrary, type ArchitectProject, type BlueprintDraft, type BlueprintSummary,
   type BlueprintVersion, type BlueprintVersionSummary, type VersionKey,
 } from "../services/ipc/architectLibrary";
 import { useAgsdlStore } from "./useAgsdlStore";
@@ -43,9 +43,8 @@ interface ArchitectLibraryState {
   saveVersion: (blueprintId: string, note: string | null, isCurrent?: () => boolean) => Promise<VersionKey>;
 }
 
-const selectionKey = "macro_architect_library_selection_v1";
 function rememberSelection(projectId: string | null, blueprintId: string | null, versionNumber: number | null) {
-  localStorage.setItem(selectionKey, JSON.stringify({ projectId, blueprintId, versionNumber }));
+  localStorage.setItem(ARCHITECT_LIBRARY_SELECTION_KEY, JSON.stringify({ projectId, blueprintId, versionNumber }));
 }
 
 export function confirmedBlueprintDraft({ draft, draftStatus, versionNumber }: ArchitectLibraryState) {
@@ -53,8 +52,9 @@ export function confirmedBlueprintDraft({ draft, draftStatus, versionNumber }: A
 }
 
 export function selectedBlueprintForConversation(conversationId: string) {
-  const draft = confirmedBlueprintDraft(useArchitectLibraryStore.getState());
-  return draft?.conversationId === conversationId && !draft.archived && draft.storageState !== "recovery" ? draft : null;
+  const { draft, draftStatus } = useArchitectLibraryStore.getState();
+  return draftStatus === "idle" && draft?.conversationId === conversationId &&
+    !draft.archived && draft.storageState !== "recovery" ? draft : null;
 }
 
 export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get) => {
@@ -132,7 +132,7 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
     async restoreSelection() {
       if (get().projectId || draftRequest) return;
       let saved;
-      try { saved = JSON.parse(localStorage.getItem(selectionKey) || "null"); } catch { return; }
+      try { saved = JSON.parse(localStorage.getItem(ARCHITECT_LIBRARY_SELECTION_KEY) || "null"); } catch { return; }
       if (typeof saved?.projectId !== "string") return;
       if (typeof saved.blueprintId !== "string") { await get().selectProject(saved.projectId); return; }
       await get().selectBlueprint(saved.projectId, saved.blueprintId, Number.isSafeInteger(saved.versionNumber) ? saved.versionNumber : null);
@@ -217,13 +217,21 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
           if (request !== versionRequest) return;
           if (fresh.id !== draft.id || fresh.projectId !== draft.projectId) throw new Error("Unexpected blueprint identity");
           useAgsdlStore.getState().openBlueprintDocument(fresh);
-          set({ draft: fresh, draftStatus: "idle" });
+          set(({ draft: current }) => ({
+            draft: {
+              ...fresh,
+              // These fields can be updated while the document read is pending.
+              conversationId: current && current.conversationId !== draft.conversationId ? current.conversationId : fresh.conversationId,
+              name: current && current.name !== draft.name ? current.name : fresh.name,
+            },
+            draftStatus: "idle",
+          }));
         } catch {
           if (request === versionRequest) set({ draftStatus: "error" });
         }
         return;
       }
-      set({ draftStatus: "idle", versionNumber: number, version: { status: "loading" } });
+      set({ draftStatus: draftStatus === "error" ? "error" : "idle", versionNumber: number, version: { status: "loading" } });
       try {
         const version = await architectLibrary.getVersion({ blueprintId: draft.id, number });
         if (request !== versionRequest) return;

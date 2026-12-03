@@ -9,9 +9,12 @@ import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
 import { Toaster } from "./components/ui/Toaster";
+import { Button } from "./components/ui/Button";
+import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
 import { useAppStore } from "./stores/useAppStore";
+import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
 import { useConversationArchiveStore } from "./stores/useConversationArchiveStore";
 import { Skeleton } from "./components/shared/Skeleton";
 import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
@@ -178,6 +181,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     details?: string;
   } | null>(null);
   const [bootstrapRetryKey, setBootstrapRetryKey] = useState(0);
+  const [showArchitectImportDetails, setShowArchitectImportDetails] = useState(false);
   const [browserRuntimeSessionReplaced, setBrowserRuntimeSessionReplaced] = useState(false);
   const appBootstrapRef = useRef<AppBootstrapController | null>(null);
   const viewOwnerRef = useRef<LifecycleScope | null>(null);
@@ -228,6 +232,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const { view: workspaceView } = useWorkspaceShell();
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const hasRightPanel = Boolean(workspaceView?.panels.right);
+  const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
+  const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
   const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
   const resizeActiveLeftPanel = workspaceView?.leftWidthPreference === "architect" ? setArchitectLeftPanelWidth : setLeftPanelWidth;
 
@@ -468,18 +474,30 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   };
 
   const architectImportWarning = initStatus.warnings[ARCHITECT_LIBRARY_IMPORT_STEP];
+  const architectImportTitle = t("startup.architectImportIncomplete", "Architect library import is incomplete.");
   useEffect(() => {
     if (!initStatus.critical || !architectImportWarning) return;
-    notify.actionRequired(t("startup.architectImportIncomplete", "Architect library import is incomplete."), {
-      description: t("startup.architectImportRetryHint", "Check the reported problem, then choose Retry.") + " " + architectImportWarning,
+    notify.actionRequired(architectImportTitle, {
+      description: t("startup.architectImportCanContinue", "You can keep using Macro while the import is pending."),
       tone: "warning",
       notificationKey: "architect-library-import",
       actions: [{
+        label: t("errors.showDetails", "Show details"),
+        variant: "secondary",
+        dismissOnSuccess: false,
+        onClick: () => setShowArchitectImportDetails(true),
+      }, {
         label: t("common.retry", "Retry"),
         onClick: async () => {
           const controller = appBootstrapRef.current;
           if (!controller?.getSnapshot().warnings[ARCHITECT_LIBRARY_IMPORT_STEP]) return;
-          await controller.retryArchitectLibrary();
+          try {
+            await controller.retryArchitectLibrary();
+          } catch {
+            setShowArchitectImportDetails(true);
+            throw new Error(architectImportTitle);
+          }
+          setShowArchitectImportDetails(false);
           if (controller.getSnapshot().warnings[ARCHITECT_LIBRARY_IMPORT_STEP]) return;
           const { useArchitectLibraryStore } = await import("./stores/useArchitectLibraryStore");
           const library = useArchitectLibraryStore.getState();
@@ -489,7 +507,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         },
       }],
     });
-  }, [initStatus.critical, architectImportWarning, t]);
+  }, [initStatus.critical, architectImportWarning, architectImportTitle, t]);
 
   const lastRecoveryToastKeyRef = useRef<string | null>(null);
   useEffect(() => {
@@ -639,20 +657,24 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         )}
 
         {/* Center - Chat Zone (all modes use chat in center) */}
-        <div className="flex-1 h-full min-h-0 min-w-0 overflow-hidden" data-tour-id="center-panel">
+        <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
           <ModeRouter panel="center" />
         </div>
 
         {/* Right Panel - Mode-specific content */}
-        {hasRightPanel && isRightOpen && (
+        {hasRightPanel && (isRightOpen || showCompactVersion) && (
           <>
-            <PanelResizer
+            {isRightOpen && <PanelResizer
               onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
               className="hidden sm:flex"
               ariaLabel="Resize right panel"
-            />
+            />}
             <div
-              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
+              className={`h-full min-h-0 shrink-0 overflow-hidden ${
+                showCompactVersion
+                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
+                  : "hidden min-w-0 sm:flex sm:flex-col"
+              }`}
               data-tour-id="right-panel"
               style={{ width: rightPanelWidth }}
             >
@@ -674,6 +696,23 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />
       </Suspense>
+
+      {showArchitectImportDetails && architectImportWarning && (
+        <Dialog title={architectImportTitle} onClose={() => setShowArchitectImportDetails(false)}
+          ariaDescribedBy="architect-import-retry-hint"
+          panelClassName="flex max-h-[min(80vh,32rem)] w-full max-w-xl flex-col gap-3 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xl">
+          <h2 className="text-base font-semibold">{architectImportTitle}</h2>
+          <p id="architect-import-retry-hint" className="text-sm text-muted-foreground">
+            {t("startup.architectImportRetryHint", "Check the sources below. Make any missing folders available at the listed paths, then retry.")}
+          </p>
+          <pre tabIndex={0} className="min-h-0 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 text-xs leading-relaxed">
+            {architectImportWarning}
+          </pre>
+          <Button type="button" variant="secondary" size="sm" className="self-end" onClick={() => setShowArchitectImportDetails(false)}>
+            {t("common.close", "Close")}
+          </Button>
+        </Dialog>
+      )}
 
       <Toaster titleBarHeight={titleBarLayout.titleBarHeightPx} />
       {isTauriAvailable() && <McpFormHostView />}

@@ -12,6 +12,7 @@ import { createDeferred } from '../../test-utils/deferred';
 import { resolveConversationContextSources } from '../../services/conversationContextSource';
 import type { DbConversation } from '../../services/ipc/conversations.types';
 import type { PersistedContextReference } from '../../types';
+import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import {
   installTauriRuntimeMock,
@@ -372,6 +373,11 @@ const useTaskStore = createStoreHookMock(() => taskState, (nextState) => {
 const translationMock = createTranslationMock({
   'errors.degraded.fallback.dynamic': '{{message}}',
   'chat.typeMessage': 'Type your message',
+  'chat.selectModel': en.chat.selectModel,
+  'chat.modelSelector': en.chat.modelSelector,
+  'chat.providerRestoreUnavailable': en.chat.providerRestoreUnavailable,
+  'chat.send': en.chat.send,
+  'common.save': en.common.save,
   'chat.conversationSourceEmpty': fr.chat.conversationSourceEmpty,
   'errors.degraded.service.resourcePressure.title': fr.errors.degraded.service.resourcePressure.title,
   'errors.degraded.service.resourcePressure.body': fr.errors.degraded.service.resourcePressure.body,
@@ -436,7 +442,11 @@ const notifyInfoMock = mock(() => undefined);
 const notifySuccessMock = mock(() => undefined);
 const notifyWarningMock = mock(() => undefined);
 const notifyErrorMock = mock(() => undefined);
-const notifyActionRequiredMock = mock(() => undefined);
+const notifyActionRequiredMock = mock((..._args: Parameters<typeof import('../ui/toastService').notify.actionRequired>) => undefined);
+const notifyDismissMock = mock((_key: string) => undefined);
+const composerNotificationKey = (id: string) => `chat-composer-error:conversation:${id}`;
+const composerNotifications = (id = 'conv-1') =>
+  notifyActionRequiredMock.mock.calls.filter(([, options]) => options.notificationKey === composerNotificationKey(id));
 
 let ChatZone!: typeof import('./ChatZone').default;
 let importCounter = 0;
@@ -459,6 +469,7 @@ const resetNotifyMocks = () => {
   notifyWarningMock.mockClear();
   notifyErrorMock.mockClear();
   notifyActionRequiredMock.mockClear();
+  notifyDismissMock.mockClear();
 };
 
 const loadChatZoneModule = async (
@@ -578,11 +589,12 @@ const loadChatZoneModule = async (
       warning: notifyWarningMock,
       error: notifyErrorMock,
       actionRequired: notifyActionRequiredMock,
+      dismiss: notifyDismissMock,
     },
   }));
 
   mock.module('../ai/ModelDropdown', () => ({
-    ModelDropdown: () => <div data-testid="model-dropdown" />,
+    ModelDropdown: ({ isOpen }: { isOpen: boolean }) => <div data-testid="model-dropdown" data-open={isOpen} />,
   }));
 
   mock.module('../ai/ReasoningDropdown', () => ({
@@ -2383,14 +2395,14 @@ describe('ChatZone', () => {
     });
     await setComposerText('B draft');
     await clickSendButton();
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(composerNotifications('conv-2').at(-1)?.[1].description).toBe(fr.chat.conversationSourceEmpty);
     await act(async () => { releaseA.resolve(); await new Promise((resolve) => setTimeout(resolve, 10)); });
     expect(getComposerEditor().value).toBe('B draft');
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(composerNotifications('conv-2').at(-1)?.[1].description).toBe(fr.chat.conversationSourceEmpty);
     await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
     expect(getComposerEditor().value).toBe('A draft');
-    await clickButtonWithText('Show details');
-    expect(requireContainer().querySelector('pre')?.textContent).toContain('A late failure');
+    expect(composerNotifications()).toHaveLength(1);
+    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-2'));
   });
 
   it.each(['remove_image', 'send', 'type'])('preserves A refusal after a user action in B: %s', async (action) => {
@@ -2401,11 +2413,11 @@ describe('ChatZone', () => {
     await act(async () => { requireRoot().render(<ChatZone />); });
     await setComposerText('A draft');
     await clickSendButton();
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')).not.toBeNull();
+    expect(composerNotifications().at(-1)?.[1].description).toBe(fr.chat.conversationSourceEmpty);
     await act(async () => {
       useChatStore.setState({ selectedConversationId: 'conv-2', conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }] });
     });
-    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
+    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).not.toBeNull();
     if (action === 'remove_image') {
       const remove = requireContainer().querySelector('button[title="Remove image"]');
@@ -2414,20 +2426,21 @@ describe('ChatZone', () => {
       expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
     } else if (action === 'send') {
       await clickSendButton();
-      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(composerNotifications('conv-2').at(-1)?.[1].description).toBe(fr.chat.conversationSourceEmpty);
     } else {
       await setComposerText('B edited draft');
     }
     await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
     expect(getComposerEditor().value).toBe('A draft');
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(composerNotifications()).toHaveLength(2);
     // Editing A dismisses A's refusal; it must not remove B's refusal either.
+    notifyDismissMock.mockClear();
     await setComposerText('A edited draft');
-    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
+    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     if (action === 'send') {
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
       expect(getComposerEditor().value).toBe('B draft');
-      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(composerNotifications('conv-2')).toHaveLength(2);
     }
   });
 
@@ -2438,11 +2451,17 @@ describe('ChatZone', () => {
     await act(async () => { requireRoot().render(<ChatZone />); });
     await setComposerText('A draft');
     await clickSendButton();
-    const notice = requireContainer().querySelector('[data-chat-composer-notices]');
-    expect(notice?.textContent).toContain(fr.errors.degraded.service.resourcePressure.title);
-    await clickButtonWithText('Show details');
-    expect(requireContainer().querySelector('pre')?.textContent).toContain('Too many open files');
-    expect(requireContainer().querySelector('pre')?.textContent).toContain('"errno": 24');
+    const notification = composerNotifications().at(-1)!;
+    expect(notification[0]).toBe(fr.errors.degraded.service.resourcePressure.title);
+    expect(notification[1]).toMatchObject({ tone: 'error', description: fr.errors.degraded.service.resourcePressure.body });
+    const write = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    try {
+      await notification[1].actions[0]!.onClick();
+      expect(write).toHaveBeenCalledWith(expect.stringContaining('Too many open files'));
+      expect(write).toHaveBeenCalledWith(expect.stringContaining('"errno": 24'));
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it.each([
@@ -2512,19 +2531,17 @@ describe('ChatZone', () => {
     expect(providerRequest).not.toHaveBeenCalled();
     expect(chatState.messages).toEqual([]);
     expect(clear).not.toHaveBeenCalled();
-    const details = Array.from(requireContainer().querySelectorAll('button')).find((button) => button.textContent === 'Show details');
-    expect(details).toBeDefined();
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
-    await act(async () => { details?.click(); });
-    expect(requireContainer().querySelector('pre')?.textContent).toContain(failureMessage);
-    // Passive rerenders and programmatic restoration keep the notice durable.
+    expect(composerNotifications().at(-1)?.[1].description).toBe(fr.chat.conversationSourceEmpty);
+    expect(requireContainer().textContent).not.toContain(fr.chat.conversationSourceEmpty);
+    const notificationCount = composerNotifications().length;
+    // Passive rerenders and programmatic restoration do not produce another notification.
     await act(async () => { requireRoot().render(<ChatZone />); await new Promise((resolve) => setTimeout(resolve, 10)); });
-    expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+    expect(composerNotifications()).toHaveLength(notificationCount);
     if (retry === 'navigate') {
       await act(async () => { useChatStore.setState({ selectedConversationId: source.id }); });
-      expect(requireContainer().textContent).not.toContain(fr.chat.conversationSourceEmpty);
+      expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
-      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(composerNotifications()).toHaveLength(notificationCount + 1);
       editable = requireContainer().querySelector('[contenteditable="true"]') as typeof editable;
     }
     const { $getRoot, KEY_ENTER_COMMAND } = await import('lexical');
@@ -2534,12 +2551,12 @@ describe('ChatZone', () => {
         await Promise.resolve();
       });
       expect(clear).toHaveBeenCalledTimes(1);
-      expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
+      expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     }
     await act(async () => { useChatStore.setState({ composerContextRefs: [] }); });
     if (retry === 'send') {
       expect(clear).not.toHaveBeenCalled();
-      expect(requireContainer().querySelector('[data-chat-composer-notices]')?.textContent).toContain(fr.chat.conversationSourceEmpty);
+      expect(composerNotifications().at(-1)?.[1].description).toBe(fr.chat.conversationSourceEmpty);
     }
     // Enter follows the real Lexical submit command, with no reload or stop.
     await act(async () => {
@@ -2549,7 +2566,7 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).toHaveBeenCalledTimes(2);
     expect(chatState.sendMessage.mock.calls[1]?.[0]).toMatchObject({ conversationId: 'conv-1', images: [image] });
     expect(providerRequest).toHaveBeenCalledTimes(1);
-    expect(requireContainer().querySelector('[data-chat-composer-notices]:not(:empty)')).toBeNull();
+    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     expect(editable.textContent).toBe('');
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });
@@ -2751,6 +2768,28 @@ describe('ChatZone', () => {
     )).toBeNull();
   });
 
+  it('points to project creation only once the Architect library is confirmed empty', async () => {
+    await loadChatZoneModule(false, useChatStore, false);
+    const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');
+    const previous = library.getState();
+    appState = { ...appState, mode: 'Architect' };
+    try {
+      library.setState({ projects: { status: 'loading' }, draft: null, versionNumber: null, draftStatus: 'idle' });
+      await act(async () => requireRoot().render(<ChatZone />));
+      const transcript = requireContainer().querySelector('[data-tour-id="chat-transcript"]');
+      expect(requireContainer().querySelector('[data-chat-conversation-header]')?.classList.contains('architect-panel-heading')).toBe(true);
+      expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
+
+      await act(async () => library.setState({ projects: { status: 'ready', value: [] } }));
+      expect(transcript?.querySelector('[data-empty-state="panel"]')?.textContent).toContain('Add a project to start using Macro.');
+
+      await act(async () => library.setState({ projects: { status: 'ready', value: [{ id: 'p', name: 'Project' }] } }));
+      expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
+    } finally {
+      await act(async () => library.setState(previous));
+    }
+  });
+
   it('hides the blueprint transcript and locks the composer until the draft is confirmed', async () => {
     await loadChatZoneModule(false, useChatStore, false);
     const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');
@@ -2763,15 +2802,21 @@ describe('ChatZone', () => {
     chatState.conversations = [{ ...buildConversation(), scope_mode: 'Architect' }];
     chatState.messages = [buildMessage({ content: 'Existing blueprint transcript', role: 'user' })];
     try {
-      library.setState({ draft, versionNumber: null, draftStatus: 'loading' });
+      library.setState({ draft: null, versionNumber: null, draftStatus: 'loading' });
       await act(async () => requireRoot().render(<ChatZone />));
       expect(getComposerEditor().disabled).toBe(true);
       expect(requireContainer().textContent).not.toContain('Existing blueprint transcript');
       await act(async () => library.setState({ draftStatus: 'error' }));
       expect(getComposerEditor().disabled).toBe(true);
       expect(requireContainer().textContent).not.toContain('Existing blueprint transcript');
-      await act(async () => library.setState({ draftStatus: 'idle' }));
+      await act(async () => library.setState({ draft, draftStatus: 'idle' }));
       expect(getComposerEditor().disabled).toBe(false);
+      expect(requireContainer().textContent).toContain('Existing blueprint transcript');
+      await act(async () => library.setState({ versionNumber: 1 }));
+      expect(getComposerEditor().disabled).toBe(false);
+      expect(requireContainer().textContent).toContain('Existing blueprint transcript');
+      await act(async () => library.setState({ versionNumber: null, draftStatus: 'loading' }));
+      expect(getComposerEditor().disabled).toBe(true);
       expect(requireContainer().textContent).toContain('Existing blueprint transcript');
     } finally {
       await act(async () => library.setState(previous));
@@ -3733,6 +3778,30 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).not.toHaveBeenCalled();
   });
 
+  it('shows a rejected message edit and keeps the text available for retry', async () => {
+    chatState = {
+      ...chatState,
+      messages: [buildMessage({ id: 'msg-user-1', role: 'user', content: 'Original prompt' })],
+      editMessage: mock(async () => { throw new Error('Replay recovery is pending.'); }),
+    };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const edit = requireContainer().querySelector<HTMLButtonElement>('button[title="common.edit"]');
+    expect(edit).not.toBeNull();
+    await act(async () => { edit?.click(); });
+
+    await setComposerText('Keep this edit');
+    await clickSendButton();
+
+    expect(chatState.editMessage).toHaveBeenCalledTimes(1);
+    expect(chatState.sendMessage).not.toHaveBeenCalled();
+    expect(getComposerEditor().value).toBe('Keep this edit');
+    expect(composerNotifications().at(-1)?.[1].tone).toBe('error');
+
+    const cancel = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-edit-cancel-button"]');
+    await act(async () => { cancel?.click(); });
+    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+  });
+
   it('restores an existing composer draft and context refs after canceling message editing', async () => {
     chatState = {
       ...chatState,
@@ -4111,40 +4180,26 @@ describe('ChatZone', () => {
     );
   });
 
-  it('renders Macro runtime errors between the transcript and composer', async () => {
+  it('reports an unavailable restored model via a Macro error notification', async () => {
+    const previousProvider = providerState;
+    providerState = { ...providerState, selectedProviderId: null, selectedModelId: null };
     chatState = {
       ...chatState,
       sendState: 'error',
-      lastError: null,
-      getConversationRuntime: () => ({
-        phase: 'error',
-        sessionId: 'session-conv-1',
-        assistantMessageId: null,
-        lastError: 'Task worktree is not ready yet.',
-        lastErrorOrigin: 'macro',
-        lastErrorDisplayTarget: 'composer',
-      }),
+      lastError: 'No available provider or model could be restored for this conversation.',
     };
+    await act(async () => { requireRoot().render(<ChatZone />); });
 
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
+    const notification = composerNotifications().at(-1);
+    expect(notification?.[0]).toBe('Select a model');
+    expect(notification?.[1]).toMatchObject({
+      tone: 'error', description: expect.stringContaining('Select another one to continue.'), actions: [{ label: 'Choose AI model' }],
     });
-
-    expect(requireContainer().textContent).not.toContain('Task worktree is not ready yet.');
-    expect(requireContainer().textContent).toContain('Show details');
-    const errorCallout = Array.from(requireContainer().querySelectorAll('button')).find(
-      (button) => button.textContent === 'Show details'
-    )?.closest('[data-chat-composer-notices="true"]');
-    expect(errorCallout?.querySelector('[role="alert"]')).not.toBeNull();
-    expect(errorCallout?.previousElementSibling).toBe(
-      requireContainer().querySelector('[data-tour-id="chat-transcript"]'),
-    );
-    await act(async () => {
-      Array.from(requireContainer().querySelectorAll('button')).find(
-        (button) => button.textContent === 'Show details'
-      )?.click();
-    });
-    expect(requireContainer().textContent).toContain('Task worktree is not ready yet.');
+    expect(requireContainer().querySelectorAll('[data-chat-composer-notices] [role="alert"]')).toHaveLength(0);
+    await act(async () => { await notification?.[1].actions[0]?.onClick(); });
+    expect(requireContainer().querySelector('[data-testid="model-dropdown"]')?.getAttribute('data-open')).toBe('true');
+    await act(async () => { useProviderStore.setState(previousProvider); });
+    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
   });
 
   it('shows the context indicator in Chat mode when a conversation is selected', async () => {

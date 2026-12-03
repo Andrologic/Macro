@@ -71,6 +71,7 @@ const sortModelsByName = (models: AIModel[]): AIModel[] =>
 
 type ProviderModelRefreshReason =
   | 'boot'
+  | 'model_picker'
   | 'provider_selection'
   | 'model_selection'
   | 'pre_send'
@@ -782,6 +783,7 @@ const applyCopilotStatusPatch = (
 interface ProviderStore {
   // State
   providerConfigs: ProviderConfig[];
+  initialProviderConfigStatus: 'pending' | 'ready' | 'error';
   providers: AIProvider[];
   modelsByProvider: Record<string, AIModel[]>;
   providerSettingsById: Record<string, ProviderSettings>;
@@ -801,11 +803,12 @@ interface ProviderStore {
   copilotAuthStateByProvider: Record<string, CopilotAuthState | undefined>;
 
   // Actions
-  initialize: (lifecycle?: LifecycleContext) => Promise<void>;
+  initialize: (lifecycle?: LifecycleContext, options?: { selectDefault?: boolean }) => Promise<void>;
   loadProviderConfigs: (options?: { throwOnError?: boolean; lifecycle?: LifecycleContext }) => Promise<void>;
   fetchModelsForProvider: (providerId: string) => Promise<AIModel[]>;
   loadProviderModels: (providerId: string, lifecycle?: LifecycleContext) => Promise<AIModel[]>;
   scanModelsForProvider: (providerId: string, lifecycle?: LifecycleContext) => Promise<AIModel[]>;
+  refreshModelPickerCatalog: () => Promise<void>;
   refreshModelsForProviderIfNeeded: (
     providerId: string,
     reason: ProviderModelRefreshReason,
@@ -907,6 +910,7 @@ const providerListenerWaiters = new Map<string, () => void>();
 
 export const useProviderStore = create<ProviderStore>((set, get) => ({
   providerConfigs: [],
+  initialProviderConfigStatus: 'pending',
   providers: [],
   modelsByProvider: {},
   providerSettingsById: {},
@@ -975,6 +979,16 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
   selectedSupportsReasoningEffort: () => {
     const state = get();
     return state.getAvailableReasoningEfforts(state.selectedProviderId, state.selectedModelId).length > 0;
+  },
+
+  refreshModelPickerCatalog: async () => {
+    const { providerConfigs, refreshModelsForProviderIfNeeded } = get();
+    // A scan shared with bootstrap can be cancelled by its owner.
+    await Promise.allSettled(providerConfigs
+      .filter(provider => provider.isEnabled && providerHasCredentials(provider) && (
+        isLinkedProviderType(provider.providerType) || provider.isLocal || (provider.apiKeyLoaded && provider.apiKey)
+      ))
+      .map(provider => refreshModelsForProviderIfNeeded(provider.id, 'model_picker')));
   },
 
   refreshModelsForProviderIfNeeded: async (providerId, reason, lifecycle) => {
@@ -1124,7 +1138,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
     if (failure?.status === 'rejected') throw failure.reason;
   },
 
-  initialize: async (lifecycle) => {
+  initialize: async (lifecycle, options) => {
     lifecycle?.assertActive();
     const { loadProviderConfigs, loadProviderModels, testConnection } = get();
     if (ipcIsTauriAvailable()) {
@@ -1181,7 +1195,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       lifecycle?.assertActive();
     }
 
-    if (!get().selectedProviderId) {
+    if (options?.selectDefault !== false && !get().selectedProviderId) {
       await get().commitRestoredSelection({
         providerId: MACRO_AI_PROVIDER_ID,
         modelId: MACRO_AI_DEFAULT_MODEL_ID,
@@ -1316,6 +1330,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
 
         set({
           providerConfigs,
+          initialProviderConfigStatus: 'ready',
           providers,
           isLoading: false,
           selectedProviderId: nextSelectedProviderId,
@@ -1342,7 +1357,11 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       lifecycle?.assertActive();
       if (!isCurrent()) return;
       const message = error instanceof Error ? error.message : 'Failed to load providers';
-      set({ isLoading: false, lastError: message });
+      set((state) => ({
+        isLoading: false,
+        lastError: message,
+        initialProviderConfigStatus: state.initialProviderConfigStatus === 'ready' ? 'ready' : 'error',
+      }));
       if (options?.throwOnError) throw error;
     }
   },

@@ -19,6 +19,25 @@ Le lancement actuel utilise le frontend réel dans le navigateur. Ce mode refuse
 de démarrer dans une fenêtre native qui possède déjà un backend Tauri. Un
 lancement natif devra isoler le profil avant le démarrage du backend.
 
+## Démo du nouvel Architect
+
+```sh
+bun run dev:demo:architect
+```
+
+Ouvrir `http://127.0.0.1:1439/`. **Contrôle du catalogue** est sélectionné au
+démarrage. Le Flow du brouillon montre un contrôle, un rapport et une validation
+humaine. Le menu du panneau droit permet de comparer les deux versions
+sauvegardées tout en gardant la même conversation. Ce système montre aussi les
+agents, une compétence, un outil MCP fictif, deux ressources et un formulaire
+de lancement. **Brief de livraison**, dans le projet **Studio**, montre un
+système qui attend une consigne libre et crée un dossier par lancement.
+
+Les ressources texte s’ajoutent au brouillon depuis le menu contextuel du
+système. Les versions sauvegardées gardent leurs propres ressources. Les
+conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
+exécution. Recharger la page réinitialise ces exemples.
+
 ## Scénario et interactions
 
 - Quatre projets métier fictifs : Luma Mobile, Atlas Studio, Helio Data et Meridian Commerce.

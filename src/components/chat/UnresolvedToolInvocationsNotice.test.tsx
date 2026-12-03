@@ -47,6 +47,12 @@ const render = async (conversationId: string | null, phase: ConversationExecutio
 };
 
 describe('UnresolvedToolInvocationsNotice', () => {
+  it('does not request effects inspection for interrupted read-only calls', async () => {
+    list.mockImplementation(async () => [{ ...invocation('unknown', 'agsdl_get'), effect_class: 'read_only' }]);
+    await render('first', 'idle');
+    expect(container.textContent).toBe('');
+  });
+
   it('shows unknown outcomes without sensitive fields or replay controls', async () => {
     list.mockImplementation(async () => [invocation('unknown')]);
     await render('first', 'idle');

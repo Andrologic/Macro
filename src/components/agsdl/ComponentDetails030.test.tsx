@@ -20,7 +20,7 @@ const mount = async (documentSource = source, path = "/agents/a", edit = true, o
  if (edit) act(() => document.body.querySelector<HTMLButtonElement>('[aria-label="Edit component"]')!.click());
 };
 
-it("summarizes a block with readable agent and destination titles before advanced details", async () => {
+it("summarizes a block with readable agent and destination titles", async () => {
  const documentSource = JSON.stringify({
   contract: "agsdl-0.3.0", id: "summary",
   agents: { a: { harness: "codex", permissions: "read-only", instructions: "Report blockers." } },
@@ -48,7 +48,16 @@ it("summarizes a block with readable agent and destination titles before advance
  expect(panel.querySelector(".agsdl-inspector-body")?.textContent).not.toContain("Work title");
  expect(panel.querySelector("section")?.textContent).toContain("Check the installers.");
  expect([...panel.querySelectorAll("section")].some(section => section.textContent.includes("Report blockers."))).toBe(true);
- expect(panel.querySelector("details")?.open).toBe(false);
+ expect(panel.textContent).not.toContain("Advanced properties");
+ expect(panel.querySelector("pre")).toBeNull();
+});
+
+it("shows agent details without a raw JSON preview", async () => {
+ await mount(source, "/agents/a", false);
+ const panel = document.body.querySelector('[role="dialog"]')!;
+ expect(panel.querySelector(".agsdl-inspector-body")?.textContent).toContain("Details");
+ expect(panel.textContent).not.toContain("Advanced properties");
+ expect(panel.querySelector("pre")).toBeNull();
 });
 const model = (name: string) => act(() => {
  const input = document.body.querySelector("fieldset input")!;
@@ -76,13 +85,17 @@ it("keeps model and effort independently optional and asks before discarding", a
 });
 it("preserves unknown exact model properties while editing a model name", async () => {
  const exact = source.replace('"permissions":"read-only"', '"permissions":"read-only","model":{"future":9007199254740993}');
- useAgsdlStore.setState({ sessions: { [key]: { source: exact, annexes: {}, version: "initial", persistedRevision: 1, dirty: false, saving: false, status: "draft", history: [], future: [], reports: [], error: null } } });
- host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
- const card = projectViewer030(exact).declarations.find(item => item.path === "/agents/a")!;
- await act(async () => root!.render(<ComponentDetailsDialog title="Agent" target={target} card={card} onClose={() => {}}><p>Details</p></ComponentDetailsDialog>));
- act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(button => button.textContent === "Edit component")!.click());
+ await mount(exact);
+ const save = spyOn(useAgsdlStore.getState(), "save").mockResolvedValue(undefined);
+ const form = document.body.querySelector("form")!;
+ expect(form.textContent).not.toContain("Advanced properties");
+ expect(form.textContent).not.toContain("Exact JSON source");
  model("private/model");
- expect(Array.from(document.body.querySelectorAll("textarea")).some(input => input.value.includes('"future":9007199254740993') && input.value.includes('"name":"private/model"'))).toBe(true);
+ await act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+ expect(save).toHaveBeenCalledTimes(1);
+ const result = useAgsdlStore.getState().sessions[key].source;
+ expect(result).toContain('"future":9007199254740993');
+ expect(result).toContain('"name":"private/model"');
 });
 
 function inputFor(label: string) {
@@ -109,12 +122,10 @@ it("saves a shared standing instruction separately from a mission and exact back
  expect(result).toContain('"future":9007199254740993');
  expect(result).toContain('"two":{"type":"agent","agent":"a"}');
 });
-it("saves a statically invalid document as a draft and keeps JSON and business fields in sync", async () => {
+it("saves a statically invalid document as a draft", async () => {
  await mount(source.replace('"harness":"codex",', ''));
  const save = spyOn(useAgsdlStore.getState(), "save").mockResolvedValue(undefined);
  fill("Standing instructions", "Draft instructions");
- const exact = Array.from(document.body.querySelectorAll("textarea")).find(input => input.value === '"Draft instructions"');
- expect(exact).toBeDefined();
  expect(document.body.textContent).toContain("Static checks do not authorize execution");
  expect(document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!.textContent).toBe("Save draft");
  await act(async () => document.body.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
@@ -133,8 +144,6 @@ it("locks the captured agent definition during reassignment and edits B only aft
  fill("Responsible agent", "b");
  expect(inputFor("Standing instructions").disabled).toBe(true);
  expect(document.body.querySelector('[role="status"]')?.textContent).toContain("Save, then reopen");
- const agentJson = Array.from(document.body.querySelectorAll("label")).find(label => label.querySelector("small")?.textContent === "/agents/a/instructions")!.querySelector("textarea")!;
- expect(agentJson.disabled).toBe(true);
  expect(document.body.querySelector<HTMLFieldSetElement>("fieldset")!.disabled).toBe(true);
  // Even an artificial event on the disabled control must not produce a patch for A.
  fill("Standing instructions", "Must not reach A");

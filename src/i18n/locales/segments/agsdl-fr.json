@@ -307,12 +307,14 @@
     "noBlueprints": "Ce projet ne contient aucun système.",
     "loading": "Chargement de la bibliothèque…",
     "chooseBlueprint": "Choisissez un système pour ouvrir l’éditeur AgSDL.",
+    "viewerEmpty": "Sélectionnez un système pour voir son flux de travail.",
     "versions": "Versions",
     "noVersions": "Aucune version enregistrée.",
     "version": "Version {{number}}",
     "saveVersion": "Enregistrer une version",
     "versionNote": "Note (facultative)",
     "adaptVersion": "Adapter cette version",
+    "messageDraft": "Écrire un message pour le brouillon…",
     "versionReadOnly": "Version {{number}} · Lecture seule",
     "archivedReadOnly": "Archive · Lecture seule",
     "draft": "Brouillon",
@@ -634,7 +636,7 @@
     "fromTemplate": "Utiliser un blueprint",
     "fromSystem": "Adapter un système existant",
     "notEmpty": "Ce système contient déjà un document. Créez un nouveau plan pour choisir un autre point de départ.",
-    "emptySystem": "Décrivez les responsabilités et les règles dans le chat pour construire les premiers blocs. Vous pouvez aussi préparer le contexte partagé ici.",
+    "emptySystem": "Décrivez les responsabilités et les règles dans le chat pour créer les premiers blocs.",
     "pending": "{{count}} éléments à compléter",
     "pending_one": "{{count}} élément à compléter",
     "changes": "Examiner les dernières modifications",
@@ -1753,6 +1755,7 @@
         "archive": "Archive (.agsdl)…",
         "project": "Dossier de projet…"
       },
+      "backToActions": "Retour aux actions du système",
       "more": "Autres actions",
       "showFiles": "Afficher les fichiers du projet",
       "saveHint": "Enregistrer une version (Ctrl/Cmd+S). Le brouillon s’enregistre déjà seul.",
@@ -1866,7 +1869,7 @@
       "captionDraft": "{{name}} · brouillon",
       "title": "Cette version n’a pas pu être récupérée",
       "titleDraft": "Ce brouillon n’a pas pu être récupéré",
-      "body": "Son contenu est conservé, mais Macro n’a pas réussi à le transformer : il ne peut être ni lancé ni exporté en l’état. Vous pouvez l’adapter pour le réparer, ou télécharger l’original.",
+      "body": "Son contenu est conservé. Ouvrez le menu du système à gauche pour l’adapter en vue de le réparer ou télécharger l’original.",
       "why": "Élément en cause : {{item}}",
       "downloaded": "Original téléchargé",
       "downloadFailed": "Le téléchargement a échoué"
@@ -1929,13 +1932,22 @@
       "notSaved": "Réglage non enregistré.",
       "entryHintHelp": "Aide la personne qui lance le système à rédiger son message de départ. L’indication est incluse dans les archives de version."
     },
+    "resources": {
+      "add": "Ajouter des ressources texte…",
+      "added": "Ressources ajoutées",
+      "empty": "Ce système ne contient aucune ressource.",
+      "emptyDraft": "Ajoutez des fichiers texte depuis le menu du système à gauche.",
+      "duplicate": "Une ressource nommée « {{details}} » existe déjà.",
+      "textOnly": "« {{details}} » n’est pas un fichier texte UTF-8.",
+      "invalidName": "« {{details}} » n’est pas un nom de ressource valide."
+    },
     "views": {
       "label": "Vue du système",
       "flow": "Flow",
       "agents": "Agents",
       "skills": "Skills",
       "tools": "Outils",
-      "files": "Fichiers",
+      "resources": "Ressources",
       "empty": {
         "agents": "Ce système ne contient aucun agent.",
         "skills": "Ce système n’utilise aucune skill.",
@@ -1969,7 +1981,7 @@
         "tools": "Un serveur d’outils donne aux agents accès à un service, comme une forge de code ou une base de connaissances. Ajoutez-en un, puis donnez-le à un agent."
       },
       "emptyReadOnly": "Cette version est en lecture seule. Adaptez-la pour ajouter ou modifier des éléments.",
-      "launch": "Lancement"
+      "launch": "Aperçu du lancement"
     },
     "add": {
       "agent": {
@@ -2052,7 +2064,9 @@
       "agentFileName": "Ses fichiers s’appelleront « {{id}} »."
     },
     "launch": {
-      "intro": "Ce que la personne qui lance ce système doit ou peut régler. Ce sont des réglages propres à Macro : ils suivent chaque version enregistrée et ne sont pas transmis à l’export.",
+      "prepare": "À préparer dans Operate",
+      "prepareMessage": "Préparez un message de départ.",
+      "optionalField": "Facultatif",
       "unavailable": "Ces réglages ne sont pas disponibles pour ce brouillon.",
       "folderHelp": {
         "perExecution": "Chaque exécution reçoit son propre dossier, créé par Macro et consultable depuis Operate.",

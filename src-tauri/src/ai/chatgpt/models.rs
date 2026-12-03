@@ -356,7 +356,7 @@ where
         .await
         .map_err(db_error_to_string)?
         .ok_or_else(|| format!("Provider {provider_id} not found."))?;
-    let client_version = resolve_codex_client_version()?;
+    let client_version = resolve_codex_client_version();
     let remote_models = fetch(provider.clone(), secret.clone(), client_version).await;
     let collected_at = chrono::Utc::now();
     match remote_models {

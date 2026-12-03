@@ -307,12 +307,14 @@
     "noBlueprints": "Este proyecto no contiene sistemas.",
     "loading": "Cargando la biblioteca…",
     "chooseBlueprint": "Selecciona un sistema para abrir el editor de AgSDL.",
+    "viewerEmpty": "Selecciona un sistema para ver su flujo.",
     "versions": "Versiones",
     "noVersions": "No hay versiones guardadas.",
     "version": "Versión {{number}}",
     "saveVersion": "Guardar versión",
     "versionNote": "Nota (opcional)",
     "adaptVersion": "Adaptar esta versión",
+    "messageDraft": "Escribe un mensaje sobre el borrador…",
     "versionReadOnly": "Versión {{number}} · Solo lectura",
     "archivedReadOnly": "Archivado · Solo lectura",
     "draft": "Borrador",
@@ -634,7 +636,7 @@
     "fromTemplate": "Usar un blueprint",
     "fromSystem": "Adaptar un sistema existente",
     "notEmpty": "Este sistema ya contiene un documento. Crea un nuevo plan para elegir otro punto de partida.",
-    "emptySystem": "Describe las responsabilidades y reglas en el chat para construir los primeros bloques. También puedes preparar aquí el contexto compartido.",
+    "emptySystem": "Describe las responsabilidades y reglas en el chat para construir los primeros bloques.",
     "pending": "{{count}} elementos por completar",
     "pending_one": "{{count}} elemento por completar",
     "changes": "Revisar los últimos cambios",
@@ -1753,6 +1755,7 @@
         "archive": "Archivo (.agsdl)…",
         "project": "Carpeta de proyecto…"
       },
+      "backToActions": "Volver a las acciones del sistema",
       "more": "Más acciones",
       "showFiles": "Mostrar los archivos del proyecto",
       "saveHint": "Guardar una versión (Ctrl/Cmd+S). El borrador ya se guarda solo.",
@@ -1866,7 +1869,7 @@
       "captionDraft": "{{name}} · borrador",
       "title": "Esta versión no se pudo recuperar",
       "titleDraft": "Este borrador no se pudo recuperar",
-      "body": "Su contenido se conserva, pero Macro no logró convertirlo: no se puede lanzar ni exportar tal cual. Puede adaptarlo para repararlo o descargar el original.",
+      "body": "Se conserva su contenido. Abre el menú del sistema a la izquierda para adaptarlo y repararlo o descargar el original.",
       "why": "Elemento afectado: {{item}}",
       "downloaded": "Original descargado",
       "downloadFailed": "La descarga falló"
@@ -1929,13 +1932,22 @@
       "notSaved": "El ajuste no se guardó.",
       "entryHintHelp": "Ayuda a redactar el mensaje inicial. La indicación se incluye en los archivos de versión."
     },
+    "resources": {
+      "add": "Añadir recursos de texto…",
+      "added": "Recursos añadidos",
+      "empty": "Este sistema no contiene recursos.",
+      "emptyDraft": "Añade archivos de texto desde el menú del sistema a la izquierda.",
+      "duplicate": "Ya existe un recurso llamado «{{details}}».",
+      "textOnly": "«{{details}}» no es un archivo de texto UTF-8.",
+      "invalidName": "«{{details}}» no es un nombre de recurso válido."
+    },
     "views": {
       "label": "Vista del sistema",
       "flow": "Flujo",
       "agents": "Agentes",
       "skills": "Skills",
       "tools": "Herramientas",
-      "files": "Archivos",
+      "resources": "Recursos",
       "empty": {
         "agents": "Este sistema no contiene ningún agente.",
         "skills": "Este sistema no usa ninguna skill.",
@@ -1969,7 +1981,7 @@
         "tools": "Un servidor de herramientas da a los agentes acceso a un servicio, como un alojamiento de código o una base de conocimiento. Añada uno y asígnelo después a un agente."
       },
       "emptyReadOnly": "Esta versión es de solo lectura. Adáptela para añadir o cambiar elementos.",
-      "launch": "Lanzamiento"
+      "launch": "Vista previa del lanzamiento"
     },
     "add": {
       "agent": {
@@ -2052,7 +2064,9 @@
       "agentFileName": "Sus archivos se llamarán «{{id}}»."
     },
     "launch": {
-      "intro": "Lo que la persona que lanza este sistema debe o puede ajustar. Son ajustes propios de Macro: acompañan a cada versión guardada y no se incluyen en la exportación.",
+      "prepare": "Qué preparar en Operate",
+      "prepareMessage": "Prepara un mensaje inicial.",
+      "optionalField": "Opcional",
       "unavailable": "Estos ajustes no están disponibles para este borrador.",
       "folderHelp": {
         "perExecution": "Cada ejecución recibe su propia carpeta, creada por Macro y consultable desde Operate.",

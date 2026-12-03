@@ -16,9 +16,30 @@ describe("tool availability at the model boundary", () => {
     const ids = ["agsdl_get", "agsdl_update", "agsdl_save_version", "agsdl_download"] as const;
     const tools = collect([...ids]);
     expect(names(tools)).toEqual([...ids]);
-    expect(tools).toEqual(ids.map(id => toFunctionToolShape(requireMacroToolRegistryEntry(id))));
+    expect(tools.slice(2)).toEqual(ids.slice(2).map(id => toFunctionToolShape(requireMacroToolRegistryEntry(id))));
+    const [read, update] = tools as ReturnType<typeof toFunctionToolShape>[];
+    expect(read.function.parameters).toMatchObject({ required: [] });
+    expect(read.function.parameters).not.toHaveProperty('properties.blueprint_id');
+    expect(read.function.parameters).not.toHaveProperty('properties.plan_id');
+    expect(read.function.parameters).not.toHaveProperty('properties.target_branch');
+    expect(update.function.parameters).toMatchObject({ required: ['blueprint_id', 'expected_revision'] });
+    expect(update.function.parameters).not.toHaveProperty('properties.plan_id');
+    expect(update.function.parameters).not.toHaveProperty('properties.target_branch');
     expect(names(collect(["agsdl_get"]))).toEqual(["agsdl_get"]);
     expect(names(collect([]))).toEqual([]);
+  });
+
+  it('advertises only file-backed operations when Architect opens a project', () => {
+    const [read, update] = collect(['agsdl_get', 'agsdl_update'], { architectProject: true }) as ReturnType<typeof toFunctionToolShape>[];
+    expect(read.function.parameters).not.toHaveProperty('properties.report_index');
+    expect(read.function.parameters).toMatchObject({ properties: { section: { enum: expect.arrayContaining(['files', 'file']) } } });
+    expect(update.function.parameters).toMatchObject({
+      required: ['blueprint_id', 'expected_revision'],
+      properties: { blueprint_id: {}, expected_revision: {}, file_operations: {}, macro_settings: {} },
+    });
+    for (const field of ['changes', 'source', 'example', 'design_json', 'display_json']) {
+      expect(update.function.parameters).not.toHaveProperty(`properties.${field}`);
+    }
   });
 
   it('refuses a provider batch with a missing call ID before any tool runs', async () => {

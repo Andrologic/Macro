@@ -72,7 +72,7 @@ afterEach(() => {
   useArchitectLibraryStore.setState(initialLibrary);
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
-  useArchitectViewStore.setState({ views: {}, filesVisible: false });
+  useArchitectViewStore.setState({ views: {} });
   try { localStorage.clear(); } catch { /* not available */ }
 });
 
@@ -108,9 +108,11 @@ it("shows a loading state, then the projects collapsed", async () => {
 it("invites to create the first project when the library is empty", async () => {
   projects = [];
   await mount();
-  expect(nav().textContent).toContain("No project yet.");
-  expect(nav().querySelector<HTMLButtonElement>('button[aria-label="Import…"]')!.disabled).toBe(true);
-  await click(byText("button", "New project", nav()));
+  const emptyState = nav().querySelector('[data-empty-state="panel"]');
+  expect(emptyState?.textContent).toContain("No project yet.");
+  expect(nav().querySelector('button[aria-label="Import…"]')).toBeNull();
+  expect(nav().querySelector('button[aria-label="Search projects and systems…"]')).toBeNull();
+  await click(byText("button", "New project", emptyState!));
   expect(dialogText()).toContain("New project");
 });
 
@@ -120,34 +122,30 @@ it("opens a project to show its blueprints, and says when a project has none", a
   expect(rows()).toEqual(["Revue de code", "Veille"]);
   await open("Essais");
   expect(nav().textContent).toContain("No systems in this project.");
-  expect(byText("button", "New system", nav())).toBeDefined();
+  await click(byText("button", "New system", nav()));
+  expect(dialogText()).toContain("New system");
+  await click(byText("button", "Cancel", document.querySelector('[role="dialog"]')!));
   await click(projectButton("Mes systèmes"));
   expect(rows()).toEqual([]);
 });
 
-it("opens a blueprint on its draft, then its versions from the newest, with the draft marked modified only when it moved on", async () => {
-  versions = [version(1), version(2, { note: "Added the reviewer" })];
+it("selects the system and keeps it a leaf even when it has saved versions", async () => {
   await mount();
   await open("Mes systèmes", "Revue de code");
-  expect(rows()).toEqual(["Revue de code", "Draft", "v2Added the reviewer", "v1", "Veille"]);
-  expect(nav().querySelector('li button[aria-current="page"]')?.textContent).toContain("Draft");
-  expect(nav().textContent).not.toContain("modified");
-  // The draft moves past the revision frozen in the latest version.
-  const key = Object.keys(useAgsdlStore.getState().sessions)[0];
-  act(() => useAgsdlStore.setState(state => ({ sessions: { ...state.sessions, [key]: { ...state.sessions[key], persistedRevision: 3 } } })));
-  expect(nav().textContent).toContain("modified");
-});
+  const system = nav().querySelector<HTMLButtonElement>('button[title="Revue de code"]')!;
+  expect(rows()).toEqual(["Revue de code", "Veille"]);
+  expect(system.getAttribute("aria-current")).toBe("page");
+  expect(system.hasAttribute("aria-expanded")).toBe(false);
+  expect(useArchitectLibraryStore.getState()).toMatchObject({
+    blueprintId: "bp1", versionNumber: null, versions: { status: "ready", value: versions },
+  });
 
-it("keeps older versions one click away and always shows entries to repair, marked in words and with a dot", async () => {
-  versions = Array.from({ length: 8 }, (_, index) => version(index + 1));
-  versions[0] = version(1, { storageState: "recovery" });
-  await mount();
-  await open("Mes systèmes", "Revue de code");
-  expect(rows().filter(label => /^v\d/.test(label ?? ""))).toEqual(["v8", "v7", "v6", "v5", "v4", "v1needs repair"]);
-  expect(nav().querySelector('[aria-label="A version needs repair"]')).not.toBeNull();
-  await click(byText("button", "Older versions (2)", nav()));
-  expect(rows().filter(label => /^v\d/.test(label ?? ""))).toHaveLength(8);
-  expect(byText("button", "Older versions (2)", nav())).toBeUndefined();
+  await click(system);
+  expect(rows()).toEqual(["Revue de code", "Veille"]);
+  expect(system.getAttribute("aria-current")).toBe("page");
+  await click(nav().querySelector('button[title="Veille"]'));
+  expect(system.hasAttribute("aria-current")).toBe(false);
+  expect(nav().querySelector('button[aria-current="page"]')?.textContent).toBe("Veille");
 });
 
 it("tells apart blueprints that share a name by a short identifier only", async () => {
@@ -155,22 +153,6 @@ it("tells apart blueprints that share a name by a short identifier only", async 
   await mount();
   await open("Mes systèmes");
   expect(rows()).toEqual(["Same · aaaaaaaa", "Same · bbbbbbbb"]);
-});
-
-it("offers version actions in a menu: open, adapt and delete", async () => {
-  await mount();
-  await open("Mes systèmes", "Revue de code");
-  await click(nav().querySelector('button[aria-label="Actions for version 2"]'));
-  expect(menuItems()).toEqual(["Open", "Adapt…", "Delete…"]);
-  expect(document.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Version 2");
-});
-
-it("offers only repair, download and delete for a version to repair — nothing to export or launch", async () => {
-  versions = [version(1, { storageState: "recovery" })];
-  await mount();
-  await open("Mes systèmes", "Revue de code");
-  await click(nav().querySelector('button[aria-label="Actions for version 1"]'));
-  expect(menuItems()).toEqual(["Adapt to repair…", "Download the original", "Delete…"]);
 });
 
 it("opens the same menu with a right click on a row, and has none for an archived blueprint", async () => {
@@ -183,7 +165,7 @@ it("opens the same menu with a right click on a row, and has none for an archive
 it("filters by project and blueprint names, opens the matching projects and says when nothing matches", async () => {
   await mount();
   await click(nav().querySelector('button[aria-label="Search projects and systems…"]'));
-  const input = nav().querySelector("input")!;
+  const input = nav().querySelector('input[placeholder="Search projects and systems…"]')!;
   await fillField(input, "veille");
   expect(nav().querySelector('section[aria-label="Mes systèmes"]')).not.toBeNull();
   expect(nav().querySelector('section[aria-label="Essais"]')).toBeNull();
@@ -206,8 +188,7 @@ it("keeps archived blueprints in their own collapsed group", async () => {
 it("deletes a free version after a confirmation, and refuses a version a run or a schedule uses", async () => {
   await mount();
   await open("Mes systèmes", "Revue de code");
-  await click(nav().querySelector('button[aria-label="Actions for version 1"]'));
-  await click(byText('[role="menuitem"]', "Delete…", document as unknown as ParentNode));
+  act(() => useArchitectDialogStore.getState().open({ kind: "deleteVersion", key: { blueprintId: "bp1", number: 1 } }));
   await flush();
   expect(dialogText()).toContain("Delete version 1?");
   expect(dialogText()).toContain("The other versions do not change.");
@@ -217,8 +198,7 @@ it("deletes a free version after a confirmation, and refuses a version a run or 
   expect(success).toHaveBeenCalledWith("Version 1 deleted");
 
   uses = [{ kind: "execution", ownerId: "run-1" }];
-  await click(nav().querySelector('button[aria-label="Actions for version 2"]'));
-  await click(byText('[role="menuitem"]', "Delete…", document as unknown as ParentNode));
+  act(() => useArchitectDialogStore.getState().open({ kind: "deleteVersion", key: { blueprintId: "bp1", number: 2 } }));
   await flush();
   expect(dialogText()).toContain("used by an execution or a schedule");
   expect(byText('[role="dialog"] button', "Delete")).toBeUndefined();
@@ -228,8 +208,10 @@ it("deletes a free version after a confirmation, and refuses a version a run or 
 it("adapts a version into a new blueprint named after it, in the chosen project", async () => {
   await mount();
   await open("Mes systèmes", "Revue de code");
-  await click(nav().querySelector('button[aria-label="Actions for version 2"]'));
-  await click(byText('[role="menuitem"]', "Adapt…", document as unknown as ParentNode));
+  act(() => useArchitectDialogStore.getState().open({
+    kind: "adapt", source: { kind: "version", key: { blueprintId: "bp1", number: 2 } },
+    name: "Revue de code", projectId: "p1", repair: false,
+  }));
   expect(dialogText()).toContain("Adapt version 2");
   expect(dialogText()).toContain("The original does not change");
   expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')!.value).toBe("Revue de code (adapted)");

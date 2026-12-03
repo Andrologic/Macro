@@ -453,7 +453,7 @@ describe('ComposerEditor context references', () => {
     expect(editor?.parentElement?.className).toContain('overflow-y-auto');
   });
 
-  it('gives the editable composer an explicit accessible name', async () => {
+  it('gives the editable composer an accessible name and matches the placeholder typography', async () => {
     await act(async () => {
       root.render(
         <ComposerEditor
@@ -466,9 +466,11 @@ describe('ComposerEditor context references', () => {
       );
     });
 
-    expect(
-      container.querySelector('[data-shortcut-chat-input="true"]')?.getAttribute('aria-label'),
-    ).toBe('Message composer');
+    const input = container.querySelector('[data-shortcut-chat-input="true"]');
+    const placeholder = [...container.querySelectorAll('.composer-input-text')].find(element => element !== input);
+    expect(input?.getAttribute('aria-label')).toBe('Message composer');
+    expect(input?.classList.contains('composer-input-text')).toBe(true);
+    expect(placeholder?.textContent).toBe('Message');
   });
 
   it('keeps arrow-key navigation as a text range around context chips', async () => {

@@ -4,6 +4,12 @@
 
 La [spécification des systèmes agentiques](agentic-systems.md) décrit la direction actuelle de Macro et le calendrier de livraison. À l’étape 1, un projet d’Architect regroupe des blueprints dans la bibliothèque locale de Macro. Chaque blueprint possède un brouillon modifiable et des versions numérotées, consultables en lecture seule. Adapter une version crée un nouveau blueprint et conserve sa provenance. Operate supervise les exécutions et Chat garde ses conversations indépendantes. Le lanceur de versions dans Operate relève de l’étape 3.
 
+Dans le panneau gauche d’Architect, chaque système est une ligne sélectionnable sous son projet. Sélectionner cette ligne ouvre le système et sa conversation. Le menu « Versions » dans l’en-tête du panneau droit permet de consulter le Flow du brouillon ou d’une version enregistrée. La conversation reste ouverte et les nouveaux messages s’adressent au brouillon modifiable. Une version enregistrée reste en lecture seule.
+
+Le panneau droit permet de consulter le Flow, les composants, les ressources et l’aperçu du lancement. Cet aperçu indique ce qu’il faut préparer dans Operate et comment le dossier de travail sera choisi. Les modifications du système se demandent dans la conversation Architect. Les actions de gestion d’une version et de résolution d’un conflit de brouillon se trouvent dans le menu du système à gauche.
+
+Le menu du système permet d’ajouter des fichiers texte UTF-8 dans le dossier `resources/` du brouillon. La vue « Ressources » affiche les documents de ce dossier et masque les fichiers qui déclarent des composants AgSDL. Une version sauvegardée contient seulement les ressources incluses dans son archive, selon les références du système.
+
 Les descriptions de développement logiciel, de tâches de code et de revue Git ci-dessous documentent la version antérieure de Macro. Elles servent de référence pour lire les anciens profils et maintenir les clients historiques de Macro Pilot.
 
 Le document décrit :

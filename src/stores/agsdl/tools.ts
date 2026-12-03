@@ -10,6 +10,7 @@ import { getArchitectPlan } from "../../services/architectPlanService";
 import { paginateTextBytes,TOOL_OUTPUT_LIMITS } from "../../shared/toolOutputLimits";
 import type { AgsdlChange } from "../../types/agsdl";
 import type { MacroSettingsChange } from "../../services/ipc/architectLibrary";
+import { launchFieldTypes, validLaunchFields, type LaunchField } from "../../services/agsdl/launchFields";
 import { localProjectEdit, projectFileEntries, projectSettings, type ProjectOperation } from "./projectEdits";
 import { agsdlSessionKey,useAgsdlStore, type BlueprintDocumentTarget } from "../useAgsdlStore";
 import { useProviderStore } from "../useProviderStore";
@@ -222,19 +223,37 @@ function projectSettingsPatch(value: unknown): MacroSettingsChange | undefined {
   const settings = object(value);
   const ids = settings.hidden_agent_ids;
   const hint = settings.entry_message_hint;
+  const folder = settings.working_folder_mode;
+  const required = settings.start_message_required;
+  const fields = settings.launch_fields;
   if ((ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== "string"))) ||
       (hint !== undefined && typeof hint !== "string") ||
-      Object.keys(settings).some(key => !["hidden_agent_ids", "entry_message_hint"].includes(key))) {
-    throw new AgsdlAuthoringRefusal("Use hidden_agent_ids (logical agent IDs) or entry_message_hint (text, empty to clear).");
+      (folder !== undefined && folder !== "perExecution" && folder !== "atLaunch") ||
+      (required !== undefined && typeof required !== "boolean") ||
+      Object.keys(settings).some(key => !["hidden_agent_ids", "entry_message_hint", "working_folder_mode", "start_message_required", "launch_fields"].includes(key))) {
+    throw new AgsdlAuthoringRefusal("Use the documented Macro settings returned by the project settings guide.");
   }
+  const isLaunchField = (field: unknown): field is LaunchField => {
+    const { key, label, type, required } = object(field);
+    return typeof key === "string" && typeof label === "string" &&
+      launchFieldTypes.some(value => value === type) && typeof required === "boolean";
+  };
+  if (fields !== undefined && (!Array.isArray(fields) || !fields.every(isLaunchField) || !validLaunchFields(fields)))
+    throw new AgsdlAuthoringRefusal("Launch fields must have unique valid keys, a label, a type, and a required flag.");
   return {
     ...(ids === undefined ? {} : { hiddenAgentIds: ids as string[] }),
     ...(hint === undefined ? {} : { entryMessageHint: hint || null }),
+    ...(folder === undefined ? {} : { workingFolderMode: folder }),
+    ...(required === undefined ? {} : { startMessageRequired: required }),
+    ...(fields === undefined ? {} : { launchFields: fields.length
+      ? { version: "macro-launch-fields/1", fields: fields.map(({ key, label, type, required }) => ({ key, label, type, required })) }
+      : null }),
   };
 }
 
 async function handleProjectToolRequest(params: AgsdlToolCall, target: BlueprintDocumentTarget): Promise<string> {
-  const { args } = params;
+  const args = params.toolName === "agsdl_get" && params.args.limit === 0
+    ? { ...params.args, limit: undefined } : params.args;
   const store = useAgsdlStore.getState;
   const current = () => store().sessions[agsdlSessionKey(target)];
   const check = (revision: string) => {
@@ -269,7 +288,7 @@ async function handleProjectToolRequest(params: AgsdlToolCall, target: Blueprint
   const section = args.section ?? "files";
   if (section === "guide") return textPage(JSON.stringify({
     project: "Read section files and page its inventory using expected_revision. Read section file with file_path for exact text. Concatenate pages until next_offset is null. Use agsdl_update file_operations in order. Each operation names a project-relative file; set/remove use JSON pointers within that file. Write new text files before referencing them in agsdl.json. The manifest declares projectFormat agsdl-project-1 and contract agsdl-0.4.0. Named components may be inline or {file}. Resolve relative resources from the file that declares them. Preserve imported file layout. Validate and inspect file-local diagnostics after each batch.",
-    macro_settings: "Read section project_settings. Update hidden_agent_ids using logical agent IDs and entry_message_hint as text (empty clears it). Keep these values outside the AgSDL files.",
+    macro_settings: "Read section project_settings. Use hidden_agent_ids (logical IDs), entry_message_hint (empty clears it), working_folder_mode (perExecution or atLaunch), start_message_required (boolean), or launch_fields (an empty array clears fields). Keep these values outside the AgSDL files.",
     language: flowAuthoringGuide(),
   }), args, "guide", base);
   if (section === "project_settings") return textPage(JSON.stringify(projectSettings(project)), args, section, base);
@@ -316,20 +335,33 @@ async function handleProjectToolRequest(params: AgsdlToolCall, target: Blueprint
 
 async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
   if (!params.isCurrent()) throw new Error("The authoring turn has ended.");
-  const { args } = params;
-  const { target, editable } = params.blueprintId ? {
-    target: { blueprintId: params.blueprintId }, editable: true,
+  const { blueprintId, toolName } = params;
+  let { args } = params;
+  if (blueprintId) {
+    // Some providers fill unused optional strings. Keep explicit targets and write preconditions exact.
+    args = { ...args };
+    const optional = toolName === "agsdl_get"
+      ? ["plan_id", "target_branch", "blueprint_id", "expected_revision", "cursor"]
+      : ["plan_id", "target_branch"];
+    for (const key of optional) {
+      if (args[key] === "") delete args[key];
+    }
+  }
+  const { target, editable } = blueprintId ? {
+    target: { blueprintId }, editable: true,
   } : await resolveLegacyDocument(params, args);
-  if (params.blueprintId && (args.plan_id !== undefined || args.target_branch !== undefined ||
-      (args.blueprint_id !== undefined && args.blueprint_id !== params.blueprintId) ||
-      (params.toolName === "agsdl_update" && args.blueprint_id !== params.blueprintId)))
-    throw new AgsdlAuthoringRefusal("Read the selected blueprint with agsdl_get before editing.");
+  if (blueprintId && (args.plan_id !== undefined || args.target_branch !== undefined))
+    throw new AgsdlAuthoringRefusal("Omit plan_id and target_branch. The target is the blueprint attached to this conversation.");
+  if (blueprintId && toolName === "agsdl_get" && args.blueprint_id !== undefined && args.blueprint_id !== blueprintId)
+    throw new AgsdlAuthoringRefusal("Omit blueprint_id to read the blueprint attached to this conversation.");
+  if (blueprintId && toolName === "agsdl_update" && args.blueprint_id !== blueprintId)
+    throw new AgsdlAuthoringRefusal("Call agsdl_get without a target, then pass its blueprint_id and revision as blueprint_id and expected_revision.");
   const store = useAgsdlStore.getState;
   await store().load(target);
   if ("blueprintId" in target && store().sessions[agsdlSessionKey(target)]?.project) {
     // Pagination and agent writes must see revisions published by other windows.
     await store().load(target, true);
-    return handleProjectToolRequest(params, target);
+    return handleProjectToolRequest({ ...params, args }, target);
   }
   if (!params.isCurrent()) throw new Error("The authoring turn has ended.");
   const current = () => store().sessions[agsdlSessionKey(target)];

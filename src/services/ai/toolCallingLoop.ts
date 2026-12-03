@@ -53,6 +53,7 @@ export async function runToolCallingLoop(
   let allowedTools = new Set(modelAllowedToolIds(options.allowedToolIds ?? [], options.mcpTools ?? []));
   let tools = collectAllowedTools({
     allowedTools: originalAllowedTools,
+    architectProject: options.architectProject,
     enableWebSearch: options.enableWebSearch ?? true,
     enableWebFetch: options.enableWebFetch ?? true,
     webSearchOptions: options.webSearchOptions,
