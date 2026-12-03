@@ -217,7 +217,15 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
           if (request !== versionRequest) return;
           if (fresh.id !== draft.id || fresh.projectId !== draft.projectId) throw new Error("Unexpected blueprint identity");
           useAgsdlStore.getState().openBlueprintDocument(fresh);
-          set({ draft: fresh, draftStatus: "idle" });
+          set(({ draft: current }) => ({
+            draft: {
+              ...fresh,
+              // These fields can be updated while the document read is pending.
+              conversationId: current && current.conversationId !== draft.conversationId ? current.conversationId : fresh.conversationId,
+              name: current && current.name !== draft.name ? current.name : fresh.name,
+            },
+            draftStatus: "idle",
+          }));
         } catch {
           if (request === versionRequest) set({ draftStatus: "error" });
         }

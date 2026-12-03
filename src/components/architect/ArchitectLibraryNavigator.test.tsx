@@ -544,6 +544,28 @@ it("ignores a delayed return-to-draft read after a newer version selection", asy
   expect(panel().textContent).toContain("Version 2");
 });
 
+it("keeps updated system metadata while an older return-to-draft read is pending", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Project");
+  const blueprint = port.createDraft(project.id, "Original", createExampleDocument("feature"));
+  port.freeze(blueprint, null);
+  const library = useArchitectLibraryStore;
+  await mount(port);
+  await openProject(project.name);
+  await click('nav button[title="Original"]');
+  await act(async () => library.getState().selectVersion(1));
+  const read = Promise.withResolvers<BlueprintDraft>();
+  port.delayedReads.set(blueprint.id, read.promise);
+  await buttonByText("aside button", "Back to draft");
+
+  // The chat store can link the system while its document is reloading.
+  act(() => library.setState(({ draft }) => ({ draft: { ...draft!, conversationId: "design-chat" } })));
+  await act(async () => library.getState().renameBlueprint(blueprint, "Renamed"));
+  await act(async () => read.resolve({ ...blueprint, revision: 2 }));
+
+  expect(library.getState().draft).toMatchObject({ conversationId: "design-chat", name: "Renamed", revision: 2 });
+});
+
 it("keeps a local edit made after a return-to-draft read has started", async () => {
   const port = libraryPort();
   const project = port.createProject("Project");
