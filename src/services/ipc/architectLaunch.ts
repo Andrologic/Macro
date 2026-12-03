@@ -46,6 +46,7 @@ export interface LaunchPreview {
   startMessageRequired: boolean;
   startMessageHint: string | null;
   launchFields?: LaunchFields;
+  runInputSchema?: unknown;
   workingFolderMode: "perExecution" | "atLaunch";
   configuration: LaunchConfiguration;
   folderReuseToken: string | null;

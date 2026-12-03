@@ -181,13 +181,21 @@ pub(crate) async fn save(
     if let Some(blocker) = preview.blockers.first() {
         return Err(invalid(blocker.code, &blocker.subject));
     }
-    entry::encode_message(
-        preview.permissions.entry_point.is_some(),
-        preview.start_message_required,
-        preview.launch_fields.as_ref(),
-        launch.start_message.as_deref(),
-        launch.launch_values.as_ref(),
-    )?;
+    if let Some(schema) = &preview.run_input_schema {
+        entry::encode_run_input(
+            schema,
+            launch.start_message.as_deref(),
+            launch.launch_values.as_ref(),
+        )?;
+    } else {
+        entry::encode_message(
+            preview.permissions.entry_point.is_some(),
+            preview.start_message_required,
+            preview.launch_fields.as_ref(),
+            launch.start_message.as_deref(),
+            launch.launch_values.as_ref(),
+        )?;
+    }
     if let Some(secret) = preview.secrets.iter().find(|secret| !secret.stored) {
         return Err(invalid("MCP_SECRETS_UNAVAILABLE", &secret.server));
     }

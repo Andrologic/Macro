@@ -359,11 +359,11 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       {fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
         onChange={(key, value) => setFieldInputs(previous => new Map(previous).set(key, value))} />}
       {!fields && current?.startMessageRequired && <div className="space-y-1">
-        <label htmlFor="launch-start-message" className="block font-medium">{t("agsdl.launch.message")}</label>
+        <label htmlFor="launch-start-message" className="block font-medium">{t(current.runInputSchema ? "agsdl.launch.jsonInput" : "agsdl.launch.message")}</label>
         {current.startMessageHint && <p className="!m-0 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
           {t("agsdl.launch.authorHint", { hint: current.startMessageHint })}</p>}
         <Textarea id="launch-start-message" rows={3} className="text-xs" value={message} disabled={busy}
-          placeholder={current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")} onChange={event => setMessage(event.target.value)}
+          placeholder={current.runInputSchema ? undefined : current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")} onChange={event => setMessage(event.target.value)}
           onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); proceed(); } }} />
       </div>}
       {version && selected && <LaunchSummary scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}

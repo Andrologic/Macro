@@ -149,7 +149,7 @@ pub(crate) async fn update(
                       AND r.invocation_id=inbox.invocation_id AND r.snapshot_id=?
                       AND ((r.state_json ->> '$.verdict' IS NOT NULL
                         AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json, '$.activations') WHERE value ->> '$.physical'=1))
-                        OR (r.plan_json ->> '$.versions.contract'='agsdl-0.4.0' AND EXISTS(
+                        OR (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-prototype-run-input') AND EXISTS(
                           SELECT 1 FROM engine_flow030_interruptions i WHERE i.system_id=r.system_id)))
                 )")
                 .bind(system_id).bind(snapshot_id).execute(pool).await?;

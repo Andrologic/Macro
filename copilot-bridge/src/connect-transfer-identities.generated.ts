@@ -78,7 +78,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/agsdl/contract.ts",
-    "sha256": "3eb196a48da1e3967e21e09d8edf9dd1431d70a823cfa4acbbb34490c0eea92b"
+    "sha256": "337e55a144d4d8d21f282b471c3e2edde6e15fe74b91a9827e382cd890272572"
   },
   {
     "path": "src/services/agsdl/document.ts",
@@ -446,7 +446,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/vendor/agsdl/v0.4/validator.mjs",
-    "sha256": "de939e298f381c38250d791e2f6458b8da5d1aa7e91d66b8235ec83c27787974"
+    "sha256": "a706ae5412ee8684e363e054923be744ac5f5ac22460a5f764f476db16b87230"
   },
   {
     "path": "src/vendor/agsdl/v0.4/values.mjs",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "0e5105e01158c2c338fe64856b08ba22d925c5362735d0f74676235926b986f0"
+  "preparation_set_sha256": "94aeb3ee04494c086e0910e636f8ae3534c457e2ae39d32d517afab290b1124a"
 } as const;

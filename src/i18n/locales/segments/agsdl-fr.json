@@ -42,6 +42,7 @@
     "actionFailed": "Impossible de modifier la programmation."
   },
   "launch": {
+    "jsonInput": "Entrée de lancement (JSON)",
     "fields": {
       "title": "Champs de lancement",
       "authorHelp": "Ajoutez les champs que l’opérateur doit remplir. Macro envoie leurs valeurs en JSON dans le message de départ.",

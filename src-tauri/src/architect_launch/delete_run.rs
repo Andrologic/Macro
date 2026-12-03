@@ -39,7 +39,7 @@ async fn delete_records(
     let row = sqlx::query(
         "SELECT r.invocation_id,r.snapshot_id,r.source_json,
                 (r.state_json ->> '$.verdict' IS NOT NULL OR
-                 (r.plan_json ->> '$.versions.contract'='agsdl-0.4.0' AND i.system_id IS NOT NULL))
+                 (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-prototype-run-input') AND i.system_id IS NOT NULL))
                  AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations')
                                 WHERE value ->> '$.physical'=1) AS finished
          FROM engine_flow030_runs r LEFT JOIN engine_flow030_interruptions i USING(system_id)

@@ -1025,6 +1025,120 @@ async fn archive_launch_dispatches_valid_direct_call_with_an_excluded_invalid_en
     remove_test_snapshot(&pool, &manager, id).await;
 }
 
+#[tokio::test]
+async fn declared_run_input_dispatches_original_and_previous_values() {
+    let _guard = crate::secrets::lock_test_store();
+    let data = tempfile::tempdir().unwrap();
+    crate::secrets::init(data.path()).unwrap();
+    let peer = Peer::start().await;
+    let endpoint = peer.endpoint();
+    let document = json!({
+        "projectFormat": argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT,
+        "contract": argentic_core::RUN_INPUT_PROTOTYPE,
+        "id": "venue-input",
+        "agents": {"reviewer":{"harness":"codex","permissions":"read-only",
+            "results":{"city":{"required":true,"schema":{"type":"string"}}}}},
+        "mcpServers": {"issues":{"url":endpoint}},
+        "secrets": {"issues":["ISSUES_TOKEN","CLIENT_KEY"]},
+        "flow": {
+            "input":{"type":"object","properties":{"city":{"type":"string"}},
+                "required":["city"],"additionalProperties":false},
+            "entry":"lookup",
+            "steps":{
+                "lookup":{"type":"call","mcp":{"server":"issues","tool":"lookup"},
+                    "arguments":{"city":{"input":["city"]}},
+                    "next":{"step":"compare","message":{"resources":{"requested":{"input":["city"]}}}}},
+                "compare":{"type":"agent","agent":"reviewer","next":"record"},
+                "record":{"type":"call","mcp":{"server":"issues","tool":"read"},
+                    "arguments":{"requestedCity":{"input":["city"]},"chosenCity":{"path":["results","city"]}}}
+            }
+        }
+    });
+    let (pool, version) = archive_fixture(data.path(), document).await;
+    let manager = manager_for_test(data.path()).await;
+    set_host_ceiling(&manager, json!("workspace")).await;
+    observe_fixture(&manager);
+    let configuration = remote_configuration(&endpoint);
+    store_credentials(&manager, &pool, data.path(), &version, &configuration).await;
+    let prepared = preview(
+        &manager,
+        &pool,
+        data.path(),
+        version.clone(),
+        Some(configuration.clone()),
+    )
+    .await;
+    assert!(
+        prepared.blockers.is_empty(),
+        "{:?}",
+        serde_json::to_value(&prepared.blockers).unwrap()
+    );
+    assert!(prepared.run_input_schema.is_some());
+    assert_eq!(
+        prepared.permissions.package_format,
+        argentic_runtime::source::RUN_INPUT_ARCHIVE_FORMAT
+    );
+
+    let host = HostState::new();
+    let agent = Arc::new(ScriptedAgent {
+        submission: Some(r#"{"results":{"city":"Lyon"}}"#.into()),
+        ..Default::default()
+    });
+    agent.install(&host);
+    let launch = |input: &str| {
+        let request = start::LaunchRequest {
+            start_message: Some(input.into()),
+            ..remote_request(
+                version.clone(),
+                prepared.consent_token.clone(),
+                configuration.clone(),
+            )
+        };
+        start::launch(runtime(&host, &manager, &pool, data.path()), request)
+    };
+    let error = launch(r#"{"city":42}"#).await.unwrap_err();
+    assert_eq!(
+        (error.code.as_str(), error.pointer.as_str()),
+        ("INPUT_INVALID", "/city")
+    );
+    assert!(peer.calls.lock().unwrap().is_empty());
+    assert_eq!(agent.starts.load(Ordering::SeqCst), 0);
+    let starts: i64 = sqlx::query_scalar("SELECT count(*) FROM engine_start030_requests")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(starts, 0);
+
+    let receipt = launch(r#"{"city":"Paris"}"#).await.unwrap();
+    let id = &receipt.capture.identity.system_start_id;
+    tokio::time::timeout(Duration::from_secs(10), agent.wait(&host, id))
+        .await
+        .unwrap()
+        .unwrap();
+    let run = host
+        .runtime_projection(
+            &pool,
+            api::RuntimeProjectionQuery030 {
+                system_start_id: id.clone(),
+                source: receipt.capture.source.clone(),
+                snapshot_id: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(run.verdict.as_deref(), Some("succeeded"));
+    assert_eq!(agent.starts.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *peer.calls.lock().unwrap(),
+        [
+            json!({"name":"lookup","arguments":{"city":"Paris"}}),
+            json!({"name":"read","arguments":{"requestedCity":"Paris","chosenCity":"Lyon"}}),
+        ]
+    );
+    remove_test_snapshot(&pool, &manager, id).await;
+}
+
 #[cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))]
 #[tokio::test]
 #[ignore = "requires a disposable Macro data directory with a qualified, logged-in Codex profile"]

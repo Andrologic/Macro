@@ -105,12 +105,13 @@ export function isFolderFailure(code: string): boolean {
 
 /** A plain sentence for a failure, and the raw code kept for the details. */
 export function failureText(failure: unknown, t: TFunction): { message: string; technical: string } {
-  const diagnostic = failure as { code?: string; source?: { path: string; pointer: string } } | null;
+  const diagnostic = failure as { code?: string; pointer?: string; source?: { path: string; pointer: string } } | null;
   const code = failureCode(failure);
   if (code === "MCP_SECRET_RESERVED") {
     return { message: reservedMcpSecretText(t, diagnostic?.source?.path, diagnostic?.source?.pointer), technical: code };
   }
   if (code === "INVALID_LAUNCH_VALUES") return { message: t("agsdl.launch.fields.invalidValues", { ns: "agsdl" }), technical: code };
+  if (code === "INPUT_INVALID") return { message: t("agsdl.launch.fields.invalidValues", { ns: "agsdl" }), technical: [code, diagnostic?.pointer].filter(Boolean).join(" ") };
   if (code === "INVALID_LAUNCH_FIELDS") return { message: t("agsdl.launch.fields.invalidDefinition", { ns: "agsdl" }), technical: code };
   const invalid = ["GRAPH_LIMIT", "INPUT_LIMIT", "ARCHIVE_LAYOUT", "ARCHIVE_LIMIT", "ARCHIVE_INTEGRITY"].includes(code);
   return { message: t(invalid ? "agsdl.launch.invalidArchive" : "agsdl.launch.failed"), technical: code };
