@@ -1,18 +1,21 @@
 import { sourceDigest } from '../services/agsdlExecution/sourceDigest';
 import { AGSDL_CONTRACT } from '../services/agsdl/contract';
-import { ARCHIVE_RUN_PROJECT, type ArchiveRunRecord } from '../services/ipc/architectLaunch';
+import { ARCHIVE_RUN_PROJECT, type ArchiveRunRecord, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from '../services/ipc/architectLaunch';
 import type { BlueprintUse, BlueprintVersion, VersionKey } from '../services/ipc/architectLibrary';
-import type { ScheduledLaunch } from '../services/ipc/architectSchedule';
+import { readLaunchFields, parseLaunchValues } from '../services/agsdl/launchFields';
+import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
+import type { submitExecutionHuman030, controlExecution030 } from '../services/ipc/agsdlExecution030';
+import type { architectSchedule, ScheduleAction, ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { RunHumanRequest030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type {
   EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
-  OperateInboxAction, PublicRunSummary030, PublicSnapshot, RuntimeProjectionItem030, RuntimeProjectionPage030,
+  HumanScope030, OperateInboxAction, PublicRunSummary030, PublicSnapshot, RuntimeProjectionItem030, RuntimeProjectionPage030, RuntimeProjectionQuery030,
 } from '../types/generated/ipc';
 
 interface Scene {
   id: string;
   version: VersionKey;
-  name: string;
+  name: string | null;
   steps: Array<{ step: string; agent?: string; phase: 'done' | 'running' | 'waiting' | 'failed'; note?: string }>;
   verdict?: RunVerdict030;
   paused?: boolean;
@@ -75,7 +78,7 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
   const flowInvocationId = `${systemStartId}-flow`;
   const startedAtMs = now - (index + 1) * 600_000;
   const revision = '1';
-  const recordedAtMs = startedAtMs + 60_000;
+  const recordedAtMs = Math.min(now, startedAtMs + 60_000);
   const instances: RuntimeProjectionItem030[] = [];
   const activations: RuntimeProjectionItem030[] = [];
   const threads: PublicRunSummary030['inbox']['threads'] = [];
@@ -107,7 +110,7 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
           ? { kind: 'flowChoice', title: scene.request.title, description: scene.request.description,
             choices: scene.request.choices, messageJson: JSON.stringify({ text: scene.request.message }) }
           : scene.request.kind === 'question'
-            ? { ...scene.request, answerContract: { kind: 'unavailable', gap: 'human-purpose' } }
+            ? { ...scene.request, answerContract: { kind: 'available', value: { schemaJson: '{"type":"string"}', protocol: 'Texte libre' } } }
             : scene.request,
         state: { kind: 'open' }, clock: { kind: 'unavailable', gap: 'human-clock-observation' },
       };
@@ -132,8 +135,120 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
   return { record, capture, summary, projection, humans };
 }
 
-export function createDemoOperateExamples(version: (key: VersionKey) => BlueprintVersion, now = Date.now()) {
-  let records: Promise<Awaited<ReturnType<typeof createRun>>[]> | undefined;
+type DemoRun = Awaited<ReturnType<typeof createRun>>;
+const sameVersion = (a: VersionKey, b: VersionKey) => a.blueprintId === b.blueprintId && a.number === b.number;
+const fail = (code: string, message: string): never => { throw { code, message }; };
+
+function updateRun(run: DemoRun) {
+  const { summary, projection, humans } = run;
+  const revision = String(Number(summary.revision) + 1);
+  summary.revision = projection.revision = humans.cursor = revision;
+  projection.paused = summary.paused;
+  projection.verdict = summary.verdict;
+  const phases = new Map<string, number>();
+  let physical = 0;
+  for (const item of projection.items) {
+    if (item.kind !== 'activation') continue;
+    const { phase, physical: active } = item.value;
+    phases.set(phase, (phases.get(phase) ?? 0) + 1);
+    if (active) physical++;
+  }
+  summary.phaseCounts = [...phases].map(([phase, count]) => ({ phase, count: String(count) }));
+  summary.physicalPending = String(physical);
+}
+
+function finishRun(run: DemoRun, verdict: 'succeeded' | 'cancelled') {
+  run.summary.verdict = verdict;
+  run.summary.paused = false;
+  run.summary.inbox.finishedAtMs = Date.now();
+  run.summary.inbox.opened = false;
+  run.summary.inbox.stoppedByUser = verdict === 'cancelled';
+  for (const item of run.projection.items) {
+    if (item.kind === 'activation') {
+      item.value.physical = false;
+      if (item.value.phase !== 'done') item.value.phase = verdict === 'cancelled' ? 'cancelled' : 'done';
+    } else if (item.kind === 'instance') item.value.currentActivationId = null;
+  }
+  for (const request of run.humans.requests) {
+    if (request.status !== 'open') continue;
+    const human = JSON.parse(request.flowJson!) as RunHumanRequest030;
+    request.revision = String(Number(request.revision) + 1);
+    request.status = 'cancelled';
+    request.flowJson = JSON.stringify({ ...human, revision: request.revision, state: { kind: 'cancelled' } });
+  }
+  updateRun(run);
+}
+
+function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHuman030>[0]) {
+  const request = run.humans.requests.find(item => item.id === input.requestId);
+  if (!request || request.status !== 'open' || request.revision !== input.expectedRevision || run.summary.verdict || run.summary.paused)
+    return fail('REVISION_CONFLICT', 'La demande a changé.');
+  const { answer } = input;
+  const { content } = request;
+  if (!(content.kind === 'approval' && answer.kind === 'approval' && content.choices.includes(answer.choice)) &&
+      !(content.kind === 'question' && answer.kind === 'question' && answer.answerJson.trim()))
+    return fail('INPUT_CONSTRAINT', 'La réponse ne correspond pas à la demande.');
+  const human = JSON.parse(request.flowJson!) as RunHumanRequest030;
+  const receiptId = crypto.randomUUID();
+  const atMs = String(Date.now());
+  const state = {
+    kind: 'resolved', receiptId,
+    resolution: { receiptId, resolvedAtMs: atMs, accepted: true, reason: 'person',
+      answer: { answer, origin: 'syntheticPerson', receivedAtMs: atMs } },
+  } satisfies RunHumanRequest030['state'];
+  request.revision = String(Number(request.revision) + 1);
+  request.status = state.kind;
+  request.flowJson = JSON.stringify({ ...human, revision: request.revision, state });
+  if (run.record.version.blueprintId === 'voice-notes' && answer.kind === 'question') {
+    const item = run.projection.items.find(item => item.kind === 'activation' && item.value.step?.[0] === 'clarify');
+    if (item?.kind === 'activation') {
+      run.projection.items.push({ kind: 'activation', value: { ...item.value, id: 'activation-write', step: ['write'],
+        phase: 'done', workText: `Orthographe confirmée : ${answer.answerJson}\n\nMaël relira le compte rendu de la présentation du prototype audio.`,
+      } });
+      run.projection.total = String(run.projection.items.length);
+    }
+  }
+  finishRun(run, 'succeeded');
+  return receiptId;
+}
+
+function launchPreview(key: VersionKey, version: BlueprintVersion, configuration: LaunchConfiguration | null): LaunchPreview {
+  const { settings, files } = version.project!;
+  const source = JSON.parse(version.document.source) as {
+    id: string; title: string; flow?: { entry: string };
+    agents: Record<string, { harness: string; permissions: string; mcpServers?: string[] }>;
+    mcpServers?: Record<string, { url: string }>;
+  };
+  return {
+    version: key, note: version.note, startMessageRequired: !!settings.startMessageRequired,
+    startMessageHint: settings.entryMessageHint ?? null, launchFields: readLaunchFields(settings.launchFields),
+    workingFolderMode: settings.workingFolderMode, configuration: configuration ?? { workingFolder: null },
+    folderReuseToken: null, blockers: settings.workingFolderMode === 'atLaunch' && !configuration?.workingFolder
+      ? [{ code: 'workingFolderRequired', subject: source.title }] : [],
+    availableModels: [], consentToken: null,
+    secrets: [], agentMcp: {}, remoteMcp: {}, remoteMcpSetup: {}, mcpDirectTools: {}, mcpNotes: [],
+    permissions: {
+      title: source.title, authoredId: source.id, contract: AGSDL_CONTRACT, packageFormat: 'agsdl-archive-2',
+      projectFormat: 'agsdl-project-2', stagedSha256: '', historyWillBeRemoved: false,
+      entryPoint: source.flow?.entry ?? null, files, directCalls: [], externalReferences: [], warnings: [],
+      agents: Object.fromEntries(Object.entries(source.agents).map(([id, agent]) => [id, {
+        usage: source.flow ? 'reachable' : 'declaredOnly', harness: agent.harness, harnessVersion: null, model: null,
+        permissions: { preset: agent.permissions, directories: {}, outside: null, reviewer: null, rules: [] },
+        mcpServers: agent.mcpServers ?? [], completionCheck: null,
+      }])),
+      mcpServers: Object.fromEntries(Object.entries(source.mcpServers ?? {}).map(([id, server]) => [id, {
+        usage: 'reachable', transport: { type: 'remote', url: server.url }, packagedFiles: [], requiredSecrets: [],
+      }])),
+    },
+  };
+}
+
+export function createDemoOperateExamples(
+  version: (key: VersionKey) => BlueprintVersion,
+  latestVersion: (blueprintId: string) => number | undefined,
+  now = Date.now(),
+) {
+  let records: Promise<DemoRun[]> | undefined;
   const runs = () => records ??= Promise.all(scenes.map((scene, index) => createRun(scene, version(scene.version), now, index)));
   const schedules: ScheduledLaunch[] = [
     { id: 'demo-schedule-catalogue', version: catalogue, latestNumber: 2, systemLabel: 'Contrôle du catalogue',
@@ -141,49 +256,176 @@ export function createDemoOperateExamples(version: (key: VersionKey) => Blueprin
       configuration: { workingFolder: '/demo/helio' }, startMessage: null, launchValues: { catalogue: 'Catalogue maison' },
       modelOverrides: {}, policy: { catchUp: false, allowOverlap: false, alwaysLatest: true } },
   ];
+  const prepare = (key: VersionKey, configuration: LaunchConfiguration | null) => launchPreview(key, version(key), configuration);
+  function checkedLaunch(launch: LaunchRequest) {
+    const preview = prepare(launch.version, launch.configuration);
+    if (preview.blockers.length) return fail('WORKING_FOLDER_UNAVAILABLE', 'Choisis un dossier de travail.');
+    const fields = preview.launchFields;
+    if (fields && !parseLaunchValues(fields, new Map(Object.entries(launch.launchValues ?? {}).map(([key, value]) => [key, String(value)]))))
+      return fail('INPUT_CONSTRAINT', 'Les champs de lancement sont incomplets.');
+    if (!fields && preview.startMessageRequired && !launch.startMessage?.trim())
+      return fail('INPUT_CONSTRAINT', 'La consigne de départ est obligatoire.');
+    return preview;
+  }
   const sameOwner = (a: EngineSourceOwner, b: EngineSourceOwner) =>
     a.projectId === b.projectId && a.planId === b.planId && a.branch === b.branch;
   return async (command: string, args: Record<string, unknown>) => {
     switch (command) {
-      case 'architect_schedule_list': return schedules;
+      case 'architect_launch_prepare':
+        return prepare(args.version as VersionKey, args.configuration as LaunchConfiguration | null);
+      case 'architect_launch_start': {
+        const launch = args.request as LaunchRequest;
+        const preview = checkedLaunch(launch);
+        const snapshot = version(launch.version);
+        const source = JSON.parse(snapshot.document.source);
+        const entry = preview.permissions.entryPoint;
+        const steps: Scene['steps'] = entry ? [{ step: entry, agent: source.flow.steps[entry].agent, phase: 'running' }] : [];
+        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, name: launch.name, steps },
+          snapshot, Date.now(), -1);
+        (await runs()).unshift(run);
+        const { systemStartId, snapshotId } = run.summary;
+        return { identity: { systemStartId, snapshotId }, source: run.capture.source };
+      }
+      case 'architect_schedule_list':
+        return schedules.map(schedule => ({ ...schedule, latestNumber: latestVersion(schedule.version.blueprintId) ?? schedule.version.number }));
+      case 'architect_schedule_save': {
+        const { id, launch, timing, policy } = args.request as Parameters<typeof architectSchedule.save>[0];
+        const preview = checkedLaunch(launch);
+        const index = schedules.findIndex(schedule => schedule.id === id);
+        if (id !== null && index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
+        const previous = schedules[index];
+        const scheduledId = id ?? crypto.randomUUID();
+        const schedule: ScheduledLaunch = {
+          id: scheduledId, version: launch.version, systemLabel: preview.permissions.title ?? launch.version.blueprintId,
+          latestNumber: latestVersion(launch.version.blueprintId) ?? launch.version.number,
+          nextAtMs: timing?.firstAtMs ?? previous?.nextAtMs ?? null,
+          suspended: previous?.suspended ?? false, starting: false, issueCode: null, issueAtMs: null,
+          configuration: launch.configuration, startMessage: launch.startMessage, launchValues: launch.launchValues,
+          modelOverrides: launch.modelOverrides, policy,
+        };
+        schedules.splice(index < 0 ? schedules.length : index, index < 0 ? 0 : 1, schedule);
+        return scheduledId;
+      }
+      case 'architect_schedule_action': {
+        const index = schedules.findIndex(schedule => schedule.id === args.id);
+        if (index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
+        const schedule = schedules[index];
+        const action = args.action as ScheduleAction;
+        switch (action.kind) {
+          case 'delete': schedules.splice(index, 1); break;
+          case 'resume': schedule.suspended = false; break;
+          case 'suspend': schedule.suspended = true; break;
+          case 'dismiss':
+            if (action.atMs !== schedule.issueAtMs) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
+            schedule.issueAtMs = null; schedule.issueCode = null;
+        }
+        return;
+      }
       case 'architect_launch_run_systems': return (await runs()).map(run => run.record);
-      case 'architect_execution_hidden_agents': return [];
+      case 'architect_execution_hidden_agents': {
+        const run = (await runs()).find(item => item.record.systemStartId === args.executionId);
+        return run ? version(run.record.version).project?.settings.hiddenAgentIds ?? [] : [];
+      }
       case 'architect_list_uses': {
         const key = args.key as VersionKey;
-        const matches = (version: VersionKey) => version.blueprintId === key.blueprintId && version.number === key.number;
         return [
-          ...scenes.filter(scene => matches(scene.version)).map<BlueprintUse>(scene => ({ kind: 'execution', ownerId: `demo-run-${scene.id}` })),
-          ...schedules.filter(schedule => matches(schedule.version)).map<BlueprintUse>(schedule => ({ kind: 'schedule', ownerId: schedule.id })),
+          ...(await runs()).filter(run => sameVersion(run.record.version, key)).map<BlueprintUse>(run => ({ kind: 'execution', ownerId: run.record.systemStartId })),
+          ...schedules.filter(schedule => sameVersion(schedule.version, key)).map<BlueprintUse>(schedule => ({ kind: 'schedule', ownerId: schedule.id })),
         ];
       }
       case 'execution_list_runs030': {
-        const { owner } = args.request as { owner: EngineSourceOwner };
-        return { runs: (await runs()).filter(run => sameOwner(owner, run.record.owner)).map(run => run.summary), nextCursor: null };
+        const { owner, after, limit } = args.request as { owner: EngineSourceOwner; after?: string | null; limit?: number };
+        const matching = (await runs()).filter(run => sameOwner(owner, run.record.owner));
+        const start = after ? matching.findIndex(run => run.record.systemStartId === after) + 1 : 0;
+        if (after && start === 0) return fail('CONFLICT', 'La liste des exécutions a changé.');
+        const page = matching.slice(start, start + (limit ?? 100));
+        return {
+          runs: page.map(run => run.summary),
+          nextCursor: start + page.length < matching.length ? page.at(-1)?.record.systemStartId ?? null : null,
+        };
       }
     }
-    const query = args.scope as { systemStartId?: string; snapshotId?: string } | undefined;
-    const run = (await runs()).find(item => item.record.systemStartId === (args.systemStartId ?? query?.systemStartId));
-    if (!run) throw { code: 'NOT_FOUND', message: 'Exécution de démo introuvable.' };
+    const query = args.scope as RuntimeProjectionQuery030 | undefined;
+    const input = args.input as Parameters<typeof submitExecutionHuman030>[0] | undefined;
+    const request = args.request as Parameters<typeof controlExecution030>[0] & { systemStartId?: string } | undefined;
+    const list = await runs();
+    const run = list.find(item => item.record.systemStartId ===
+      (args.systemStartId ?? query?.systemStartId ?? input?.scope.systemStartId ?? request?.scope?.systemStartId ?? request?.systemStartId));
+    if (!run) return fail('NOT_FOUND', 'Exécution de démo introuvable.');
+    const checkScope = (scope: HumanScope030 & { snapshotId?: string | null }) => {
+      if (!sameHumanScope030(scope, run.summary) || (scope.snapshotId != null && scope.snapshotId !== run.summary.snapshotId))
+        fail('SCOPE_INVALID', 'Cette exécution appartient à un autre système.');
+    };
     switch (command) {
       case 'execution_read_snapshot': return run.capture;
-      case 'execution_read_runtime_projection030': return run.projection;
-      case 'execution_read_humans030': return run.humans;
+      case 'execution_read_runtime_projection030':
+        checkScope(query!);
+        return run.projection;
+      case 'execution_read_humans030':
+        checkScope(query!);
+        return run.humans;
       case 'execution_read_run_correlation030': {
         const scope = args.scope as ExecutionIntentScope;
         const { systemStartId, source, flowInvocationId, versions } = run.summary;
         if (!sameOwner(scope.owner, source.owner) || scope.conversationId !== source.owner.planId)
-          throw { code: 'SCOPE_INVALID', message: 'Cette exécution appartient à un autre système.' };
+          return fail('SCOPE_INVALID', 'Cette exécution appartient à un autre système.');
         return { key: { scope, intentId: systemStartId },
           receipt: { systemStartId, source, flowInvocationId, versions, entryDeliveryId: null } } satisfies ExecutionRunCorrelation030;
       }
+      case 'execution_submit_human030':
+        checkScope(input!.scope);
+        return answerRequest(run, input!);
       case 'execution_update_operate_inbox': {
+        if (args.snapshotId !== run.summary.snapshotId) return fail('CONFLICT', 'L’exécution a changé.');
         const action = args.action as OperateInboxAction;
-        if (args.snapshotId === run.summary.snapshotId && action.kind === 'markOpened') {
+        if (action.kind === 'markOpened') {
           run.summary.inbox.opened = true;
-          return;
+        } else {
+          const thread = run.summary.inbox.threads.find(item => item.instanceId === action.instanceId);
+          if (!thread || run.summary.verdict) return fail('CONFLICT', 'Le fil a changé.');
+          if (action.kind === 'snooze') {
+            if (thread.activity !== action.activity || action.untilMs <= Date.now()) return fail('CONFLICT', 'Le fil a changé.');
+            thread.snoozeUntilMs = action.untilMs;
+            thread.snoozedAtActivity = action.activity;
+            thread.snoozedForRequest = action.forRequest;
+          } else {
+            if (thread.snoozeUntilMs !== action.untilMs || thread.snoozedAtActivity !== action.snoozedAtActivity)
+              return fail('CONFLICT', 'Le rappel a changé.');
+            thread.snoozeUntilMs = thread.snoozedAtActivity = null;
+            thread.snoozedForRequest = false;
+          }
         }
-        throw new Error('Action indisponible sur cette exécution de démo.');
+        return;
       }
+      case 'execution_control030': {
+        checkScope(request!.scope);
+        const { action, requestId } = request!;
+        if (run.summary.verdict) return fail('OPERATOR_TRANSITION', 'Cette exécution est terminée.');
+        if (!('activationId' in action)) {
+          run.summary.paused = action.kind === 'pauseRun';
+        } else {
+          const current = run.projection.items.find(item => item.kind === 'activation' && item.value.id === action.activationId);
+          if (!current || current.kind !== 'activation' || run.summary.paused)
+            return fail('OPERATOR_TRANSITION', 'L’étape ne peut pas être modifiée.');
+          const holding = action.kind === 'interruptWork';
+          const works = run.projection.operatorWorks ??= {};
+          if (holding ? !current.value.physical : works[action.activationId]?.kind !== 'held')
+            return fail('OPERATOR_TRANSITION', 'L’étape a changé.');
+          if (holding) works[action.activationId] = { kind: 'held' };
+          else delete works[action.activationId];
+          current.value.physical = !holding;
+        }
+        updateRun(run);
+        return { eventId: requestId, revision: run.summary.revision, effectIds: [] };
+      }
+      case 'execution_stop':
+        if (!run.summary.verdict) finishRun(run, 'cancelled');
+        return { kind: 'confirmed', requestId: request!.requestId };
+      case 'execution_delete030':
+        checkScope(query!);
+        if (!run.summary.verdict) return fail('CONFLICT', 'Cette exécution est encore active.');
+        list.splice(list.indexOf(run), 1);
+        return;
       default: throw new Error(`Action indisponible dans cette démo (${command}).`);
     }
   };

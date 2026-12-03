@@ -5,6 +5,7 @@ import { operateRunStatus, snoozeState, workflowHumanInstances030 } from '../ser
 import type { ArchiveRunRecord } from '../services/ipc/architectLaunch';
 import type { BlueprintVersion } from '../services/ipc/architectLibrary';
 import type { ScheduledLaunch } from '../services/ipc/architectSchedule';
+import type { EngineSourceRevision, HumanPage030, PublicSnapshot, RunPage030 } from '../types/generated/ipc';
 import { createDemoRuntime } from './runtime';
 
 test('Operate loads each demo run through the production read adapter and its saved blueprint', async () => {
@@ -51,4 +52,69 @@ test('Operate loads each demo run through the production read adapter and its sa
   const schedules = await invoke('architect_schedule_list') as ScheduledLaunch[];
   expect(schedules).toHaveLength(1);
   expect(await invoke('architect_get_version', { key: schedules[0].version })).toMatchObject(schedules[0].version);
+});
+
+test('prepares, launches, controls and deletes a simulated run', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const version = { blueprintId: 'brief', number: 1 };
+  const configuration = { workingFolder: null };
+  const launch = { version, configuration, startMessage: 'Livraison 2.4 à annoncer aux clients.', name: 'Essai', modelOverrides: {} };
+  expect(await invoke('architect_launch_prepare', { version, configuration })).toMatchObject({
+    version, startMessageRequired: true, blockers: [], workingFolderMode: 'perExecution',
+  });
+  await expect(invoke('architect_launch_start', { request: { ...launch, startMessage: '' } })).rejects.toMatchObject({ code: 'INPUT_CONSTRAINT' });
+  const { identity, source } = await invoke('architect_launch_start', { request: launch }) as {
+    identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision;
+  };
+  const scope = { ...identity, source };
+  const read = () => invoke('execution_read_runtime_projection030', { scope });
+  await expect(invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: 'other' } })).rejects.toMatchObject({ code: 'SCOPE_INVALID' });
+  expect(await read()).toMatchObject({ revision: '1', paused: false, verdict: null });
+  await invoke('execution_control030', { request: { scope, requestId: 'pause', action: { kind: 'pauseRun' } } });
+  expect(await read()).toMatchObject({ revision: '2', paused: true });
+  await invoke('execution_control030', { request: { scope, requestId: 'resume', action: { kind: 'resumeRun' } } });
+  expect(await read()).toMatchObject({ revision: '3', paused: false });
+  await expect(invoke('execution_delete030', { scope })).rejects.toMatchObject({ code: 'CONFLICT' });
+  await invoke('execution_stop', { request: { systemStartId: scope.systemStartId, requestId: 'stop' } });
+  expect(await read()).toMatchObject({ verdict: 'cancelled', revision: '4' });
+  await invoke('execution_delete030', { scope });
+  await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+});
+
+test('snoozes a question, validates the reply and preserves the resolution for inspection', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const systemStartId = 'demo-run-brief-question';
+  const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
+  const scope = { systemStartId, source: capture.source };
+  const page = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  const [request] = page.requests;
+  const { runs: [run] } = await invoke('execution_list_runs030', { request: { owner: capture.source.owner } }) as RunPage030;
+  expect(run.systemStartId).toBe(systemStartId);
+  const [thread] = run.inbox.threads;
+  const untilMs = Date.now() + 60_000;
+  await invoke('execution_update_operate_inbox', { ...scope, snapshotId: run.snapshotId, action: {
+    kind: 'snooze', instanceId: thread.instanceId, activity: thread.activity, untilMs, forRequest: true,
+  } });
+  expect(await invoke('execution_list_runs030', { request: { owner: capture.source.owner } })).toMatchObject({
+    runs: [{ inbox: { threads: [{ snoozeUntilMs: untilMs }] } }, expect.anything()],
+  });
+  const input = { scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'question', answerJson: 'Aux clients.' } };
+  await expect(invoke('execution_submit_human030', { input: { ...input, expectedRevision: '0' } })).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  const receiptId = await invoke('execution_submit_human030', { input });
+  const resolved = await invoke('execution_read_humans030', { scope }) as typeof page;
+  expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
+    state: { kind: 'resolved', receiptId, resolution: { answer: { answer: input.answer } } },
+  });
+});
+
+test('opens the seeded schedule for editing and retains schedule actions in memory', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const [schedule] = await invoke('architect_schedule_list') as ScheduledLaunch[];
+  expect(await invoke('architect_launch_prepare', { version: schedule.version, configuration: schedule.configuration })).toMatchObject({ version: schedule.version, blockers: [] });
+  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } });
+  expect(await invoke('architect_schedule_list')).toMatchObject([{ id: schedule.id, suspended: true }]);
+  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'resume' } });
+  expect(await invoke('architect_schedule_list')).toMatchObject([{ id: schedule.id, suspended: false }]);
+  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'delete' } });
+  expect(await invoke('architect_schedule_list')).toEqual([]);
 });

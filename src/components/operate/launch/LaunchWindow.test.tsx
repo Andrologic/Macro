@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { act } from "react";
 import { ARCHIVE_RUN_PROJECT, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from "../../../services/ipc/architectLaunch";
 import { workflowRunTargetSnapshot030 } from "../../../services/workflowAgentTasks";
+import { createDemoRuntime } from "../../../demo/runtime";
 import { useAppStore } from "../../../stores/useAppStore";
 import { useArchitectLaunchStore } from "../../../stores/useArchitectLaunchStore";
 import { byText, click, createHost, fillField, flush, installNative, removeNative } from "../../architect/architectLibrary.testSupport";
@@ -875,3 +876,24 @@ if (previewPath) {
     expect(dialog().textContent).toContain("Précisez le changement à relire.");
   });
 }
+
+it("launches the demo brief through the real launcher after the required message", async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const version = { blueprintId: "brief", number: 1 };
+  let launch: Promise<unknown> | undefined;
+  installNative((command, args) => {
+    const operation = invoke(command, args);
+    if (command === "architect_launch_start") launch = operation;
+    return operation;
+  });
+  await show(version);
+  expect(primary().disabled).toBe(true);
+  await fillField(dialog().querySelector<HTMLTextAreaElement>("textarea")!, "Annonce la livraison 2.4 aux clients.");
+  expect(primary().disabled).toBe(false);
+  await click(primary());
+  expect(launch).toBeDefined();
+  await act(async () => { await launch; });
+  const runs = await invoke("architect_launch_run_systems") as Array<{ version: { blueprintId: string; number: number } }>;
+  expect(runs.filter(run => run.version.blueprintId === "brief")).toHaveLength(3);
+  expect(actionRequired).toHaveBeenCalledTimes(1);
+});

@@ -53,3 +53,35 @@ test('adding a demo resource changes only the draft snapshot', async () => {
   await expect(invoke('architect_read_project_file', { target: { kind: 'version', key: { blueprintId, number: 2 } }, path }))
     .rejects.toThrow('Ressource de démo introuvable');
 });
+
+test('creates a project and opens an adapted system with a new conversation', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const project = await invoke('architect_create_project', { name: 'Atelier' }) as ArchitectProject;
+  const key = { blueprintId: 'catalogue', number: 2 };
+  const draft = await invoke('architect_adapt_version', { key, projectId: project.id, name: 'Catalogue du studio' }) as BlueprintDraft;
+  expect(draft).toMatchObject({ projectId: project.id, origin: key, conversationId: null });
+  const linked = await invoke('architect_ensure_conversation', { blueprintId: draft.id }) as BlueprintDraft;
+  expect(linked.conversationId).toBeTruthy();
+  expect(await invoke('db_get_conversation', { id: linked.conversationId })).toMatchObject({ title: draft.name, message_count: 0 });
+  expect(await invoke('architect_ensure_conversation', { blueprintId: draft.id })).toMatchObject({ conversationId: linked.conversationId });
+});
+
+test('validates changes without saving, then freezes settings and resources in a new version', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const blueprintId = 'catalogue';
+  const draft = await invoke('architect_get_draft', { blueprintId }) as BlueprintDraft;
+  const path = 'resources/criteres.md';
+  const input = {
+    blueprintId, expectedRevision: draft.revision,
+    batch: { files: [{ kind: 'write', path, text: 'Nouveaux critères.' }], settings: { workingFolderMode: 'perExecution' } },
+  };
+  expect(await invoke('architect_validate_draft', input)).toMatchObject({ settings: input.batch.settings });
+  expect(await invoke('architect_get_draft', { blueprintId })).toMatchObject({ revision: draft.revision });
+  await expect(invoke('architect_save_draft', { ...input, batch: { files: [{ kind: 'write', path: 'resources/../agsdl.json', text: '' }] } })).rejects.toThrow();
+  const saved = await invoke('architect_save_draft', input) as ProjectView;
+  const version = await invoke('architect_save_version', { blueprintId, expectedRevision: saved.revision }) as BlueprintVersion;
+  expect(version).toMatchObject({ number: 3, document: { annexes: { [path]: 'Nouveaux critères.' } }, project: { settings: input.batch.settings } });
+  expect(await invoke('architect_schedule_list')).toMatchObject([{ latestNumber: 3 }]);
+  await invoke('architect_save_draft', { ...input, expectedRevision: saved.revision, batch: { files: [{ kind: 'remove', path }] } });
+  expect(await invoke('architect_get_version', { key: { blueprintId, number: 3 } })).toMatchObject({ document: version.document });
+});

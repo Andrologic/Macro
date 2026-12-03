@@ -1,4 +1,4 @@
-import type { ArchitectProject, BlueprintDraft, BlueprintVersion, MacroProjectSettings, ProjectBatch, ProjectTarget, ProjectView, VersionKey } from '../services/ipc/architectLibrary';
+import type { ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, MacroProjectSettings, ProjectBatch, ProjectTarget, ProjectView, VersionKey } from '../services/ipc/architectLibrary';
 import type { DbConversation } from '../services/tauriIpc';
 import { demoConversations, demoMessage } from './fixtures';
 
@@ -34,10 +34,7 @@ export function createDemoArchitectLibrary() {
     const { id, title, transcript, snapshots, projectId } = input;
     const conversationId = `demo-architect-${id}`;
     messages.push(demoMessage(conversationId, 'user', transcript[0]), demoMessage(conversationId, 'assistant', transcript[1]));
-    conversations.push({
-      ...demoConversations[0], id: conversationId, title, scope_mode: 'Architect', project_id: null, task_id: null,
-      message_count: transcript.length, last_message: transcript[1],
-    });
+    addConversation(conversationId, title, transcript);
     const records = snapshots.map(({ files = {}, settings, note, ...system }, index) => {
       const revision = index + 1;
       const source = JSON.stringify({ contract: 'agsdl-0.4.0', id, title, ...system });
@@ -181,6 +178,13 @@ export function createDemoArchitectLibrary() {
     } }],
   });
 
+  function addConversation(id: string, title: string, transcript?: [string, string]) {
+    conversations.push({
+      ...demoConversations[0], id, title, scope_mode: 'Architect', project_id: null, task_id: null,
+      message_count: transcript?.length ?? 0, last_message: transcript?.[1] ?? null,
+    });
+  }
+
   function draft(id: string) {
     const record = drafts.get(id);
     if (!record) throw new Error('Système de démo introuvable.');
@@ -194,29 +198,84 @@ export function createDemoArchitectLibrary() {
   function fileEntry(path: string, body: string) {
     return { path, size: new TextEncoder().encode(body).length, executable: false };
   }
-  function saveResources(id: string, expectedRevision: number, batch: ProjectBatch) {
+  function applyResourceBatch(id: string, expectedRevision: number, batch: ProjectBatch) {
     const record = draft(id);
     if (expectedRevision !== record.revision) throw new Error('Le brouillon a changé.');
     const annexes = { ...record.document.annexes };
     for (const change of batch.files) {
-      if (!change.path.startsWith('resources/') || change.kind !== 'write') throw new Error('Import de ressources texte uniquement dans cette démo.');
-      annexes[change.path] = change.text;
+      const parts = change.path.split('/');
+      if (parts[0] !== 'resources' || parts.length < 2 || parts.some(part => !part || part === '.' || part === '..' || part.includes('\\')))
+        throw new Error('Seules les ressources texte peuvent être modifiées dans cette démo.');
+      if (change.kind === 'write') annexes[change.path] = change.text;
+      else delete annexes[change.path];
     }
-    const project = { ...record.project, revision: record.revision + 1, files: Object.entries(annexes).map(([path, body]) => fileEntry(path, body)) };
-    drafts.set(id, { ...record, project, revision: project.revision, document: { ...record.document, annexes } });
-    return project;
+    const project = { ...record.project, revision: record.revision + 1,
+      settings: { ...record.project.settings, ...batch.settings },
+      files: Object.entries(annexes).map(([path, body]) => fileEntry(path, body)),
+    };
+    return { ...record, project, revision: project.revision, document: { ...record.document, annexes } };
   }
+  function newDraft(projectId: string, name: string, document: BlueprintDocument, origin: VersionKey | null = null, settings?: MacroProjectSettings) {
+    if (!projects.some(project => project.id === projectId)) throw new Error('Projet de démo introuvable.');
+    const id = crypto.randomUUID();
+    const project: ProjectView = {
+      revision: 1, files: Object.entries(document.annexes).map(([path, body]) => fileEntry(path, body)),
+      projection: { source: document.source, origins: {} }, diagnostics: [],
+      settings: settings ?? { schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: 'perExecution' },
+    };
+    const record = { id, projectId, name, conversationId: null, document, revision: 1, project, origin, archived: false, history: null };
+    drafts.set(id, record);
+    return record;
+  }
+  const listVersions = (id: string) => versions.get(id) ?? [];
 
-  return { conversations, messages, version, invoke(command: string, args: Record<string, unknown>) {
+  return { conversations, messages, version, listVersions, invoke(command: string, args: Record<string, unknown>) {
     const id = args.blueprintId as string;
     const key = args.key as VersionKey;
     switch (command) {
       case 'architect_migrate_legacy': return { status: 'complete', discovered: 0, inserted: 0, alreadyImported: 0, divergentPlans: 0, issues: [] };
       case 'architect_list_projects': return projects;
+      case 'architect_create_project': {
+        const project = { id: crypto.randomUUID(), name: args.name as string };
+        projects.push(project);
+        return project;
+      }
+      case 'architect_create_blueprint':
+        return newDraft(args.projectId as string, args.name as string, args.document as BlueprintDocument);
+      case 'architect_adapt_version': {
+        const snapshot = version(key);
+        return newDraft(args.projectId as string, args.name as string, snapshot.document, key, snapshot.project.settings);
+      }
+      case 'architect_rename_blueprint': {
+        const record = draft(id);
+        if (record.name !== args.expectedName) throw new Error('Le nom du système a changé.');
+        record.name = args.name as string;
+        return record;
+      }
       case 'architect_list_blueprints': return [...drafts.values()].filter(item => item.projectId === args.projectId);
-      case 'architect_get_draft':
-      case 'architect_ensure_conversation': return draft(id);
-      case 'architect_list_versions': return versions.get(id) ?? [];
+      case 'architect_get_draft': return draft(id);
+      case 'architect_ensure_conversation': {
+        const record = draft(id);
+        if (!record.conversationId) {
+          record.conversationId = crypto.randomUUID();
+          addConversation(record.conversationId, record.name);
+        }
+        return record;
+      }
+      case 'architect_list_versions': return listVersions(id);
+      case 'architect_save_version': {
+        const record = draft(id);
+        if (args.expectedRevision !== record.revision) throw new Error('Le brouillon a changé.');
+        if (args.editedDraft) throw new Error('La conversion d’un ancien système requiert le backend natif.');
+        const archives = listVersions(id);
+        const snapshot: BlueprintVersion & { project: ProjectView } = {
+          blueprintId: id, number: (archives[0]?.number ?? 0) + 1, revision: record.revision, storageState: 'archive',
+          createdAt: new Date().toISOString(), note: (args.note as string | null) ?? null,
+          document: structuredClone(record.document), project: structuredClone(record.project),
+        };
+        versions.set(id, [snapshot, ...archives]);
+        return snapshot;
+      }
       case 'architect_get_version': return version(key);
       case 'architect_read_project_file': {
         const target = args.target as ProjectTarget;
@@ -227,7 +286,12 @@ export function createDemoArchitectLibrary() {
         if (typeof body !== 'string') throw new Error('Ressource de démo introuvable.');
         return { revision: record.revision, content: { kind: 'text', file: fileEntry(path, body), text: body } };
       }
-      case 'architect_save_draft': return saveResources(id, args.expectedRevision as number, args.batch as ProjectBatch);
+      case 'architect_validate_draft':
+      case 'architect_save_draft': {
+        const record = applyResourceBatch(id, args.expectedRevision as number, args.batch as ProjectBatch);
+        if (command === 'architect_save_draft') drafts.set(id, record);
+        return record.project;
+      }
       default: throw new Error(`Action indisponible dans cette démo (${command}).`);
     }
   } };

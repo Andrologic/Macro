@@ -21,13 +21,15 @@ export class DemoUnsupportedCommand extends Error {
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false } = {}) {
   const library = architect ? createDemoArchitectLibrary() : undefined;
-  const operate = library && createDemoOperateExamples(library.version);
+  const operate = library && createDemoOperateExamples(library.version, id => library.listVersions(id)[0]?.number);
   const projects = structuredClone(demoProjects);
   const tasks = structuredClone(demoTasks);
   const plans = structuredClone(demoPlans);
   const taskGraphs = initialDemoTaskGraphs(demoExecutionGraphs);
-  const conversations = structuredClone([...demoConversations, ...library?.conversations ?? []]);
-  const messages = structuredClone([...demoMessages, ...library?.messages ?? []]);
+  const conversations = library?.conversations ?? [];
+  conversations.unshift(...structuredClone(demoConversations));
+  const messages = library?.messages ?? [];
+  messages.unshift(...structuredClone(demoMessages));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string }>();
@@ -99,6 +101,10 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     const request = object(args.request);
     if (operate) {
       switch (command) {
+        case 'architect_launch_prepare':
+        case 'architect_launch_start':
+        case 'architect_schedule_save':
+        case 'architect_schedule_action':
         case 'architect_schedule_list':
         case 'architect_launch_run_systems':
         case 'architect_execution_hidden_agents':
@@ -108,6 +114,10 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'execution_read_runtime_projection030':
         case 'execution_read_humans030':
         case 'execution_read_run_correlation030':
+        case 'execution_submit_human030':
+        case 'execution_control030':
+        case 'execution_stop':
+        case 'execution_delete030':
         case 'execution_update_operate_inbox':
           return structuredClone(await operate(command, args));
       }

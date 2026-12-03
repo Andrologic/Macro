@@ -45,8 +45,17 @@ aux versions enregistrées. Les exemples montrent une relecture en parallèle,
 un accord attendu, une question sur le public d’un brief, un rappel reporté,
 une exécution en pause, un rapport terminé et un fichier d’import illisible.
 La section **Planifiées** contient un contrôle du catalogue prévu le lendemain.
-Les exécutions et la planification sont des exemples préchargés pour la
-consultation. Recharger la page réinitialise la démo.
+Dans Operate, tu peux répondre aux demandes préchargées, reporter un rappel,
+mettre une exécution en pause, la reprendre, la terminer ou supprimer un
+résultat terminé. Le lanceur permet de préparer une version et de créer une
+exécution simulée qui s’affiche à sa première étape. Les planifications
+s’enregistrent et se modifient dans la démo. Leur échéance reste illustrative.
+Les réponses ne sollicitent aucun fournisseur et aucune commande ni intégration
+externe n’est exécutée.
+
+Dans Architect, tu peux créer un projet ou un brouillon, adapter une version,
+modifier les ressources texte et enregistrer une nouvelle version. Recharger
+la page restaure les données de départ.
 
 ## Démo historique
 
