@@ -1734,7 +1734,7 @@
         "folder": "working folder mode",
         "fields": "launch fields"
       },
-      "why": "The AgSDL format has no place yet for an application’s settings (AgSDL#32). An imported blueprint takes the default values.",
+      "why": "The version archive includes the starting message hint. Other Macro settings stay local (AgSDL#32).",
       "whyTitle": "Why?",
       "choose": "Choose location…",
       "exporting": "Exporting…",
@@ -1927,7 +1927,7 @@
       "hideHint": "This agent’s conversations (all its instances) do not appear in Operate’s column. They come back up when the agent needs you. A Macro setting: it is not carried by the export.",
       "saved": "Saved",
       "notSaved": "The setting was not saved.",
-      "entryHintHelp": "Helps whoever launches the system write their starting message. A Macro setting, not carried by the export."
+      "entryHintHelp": "Helps the operator write the starting message. The hint is included in version archives."
     },
     "views": {
       "label": "System view",

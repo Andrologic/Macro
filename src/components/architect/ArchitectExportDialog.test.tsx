@@ -73,7 +73,7 @@ it("offers the archive and the folder for a version, and warns that Macro settin
 it("names what would be left behind when settings differ from their defaults", async () => {
   settings = { ...defaultSettings, hiddenAgentIds: ["a", "b"], entryMessageHint: "Describe the pull request" };
   await mountVersion();
-  expect(dialogText()).toContain("not in the export: agents hidden in Operate, a hint for the starting message.");
+  expect(dialogText()).toContain("not in the export: agents hidden in Operate.");
   expect(dialogText()).not.toContain("Macro’s own settings (hidden threads, etc.)");
 });
 

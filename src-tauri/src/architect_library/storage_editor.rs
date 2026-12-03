@@ -3,8 +3,108 @@ use crate::architect_library::project_editor::{
     self as editor, EditBatch, FileRead, ProjectTarget, ProjectView,
 };
 use crate::db::architect_library::{Summary, VersionSummary};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use sqlx::sqlite::SqliteRow;
+
+const PRESENTATION_PATH: &str = "hosts/com.macro.desktop/presentation.json";
+const PRESENTATION_FORMAT: &str = "agsdl-project-prototype-host-settings";
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Presentation {
+    entry_message_hint: String,
+}
+
+const PRESENTATION_HOST: &str = "com.macro.desktop";
+// JSON escapes can use six bytes per byte of an authored hint.
+const PRESENTATION_LIMIT: usize = 6 * editor::TEXT_LIMIT + 64;
+
+fn presentation_hint(source: &OpenedSource) -> Result<Option<String>> {
+    if source.project_format() != Some(PRESENTATION_FORMAT) {
+        return Ok(None);
+    }
+    let Some(member) = project::members(source)?.find(|member| member.path == PRESENTATION_PATH)
+    else {
+        return Ok(None);
+    };
+    if member.bytes.len() > PRESENTATION_LIMIT {
+        return Err(Error::ArchiveLimit);
+    }
+    let presentation: Presentation = serde_json::from_slice(member.bytes)?;
+    if presentation.entry_message_hint.len() > editor::TEXT_LIMIT {
+        return Err(Error::ArchiveLimit);
+    }
+    Ok(Some(presentation.entry_message_hint))
+}
+
+fn export_presentation(
+    original: &archive::VersionArchive,
+    hint: Option<String>,
+    staging: &Path,
+    destination: &Path,
+) -> Result<()> {
+    if presentation_hint(original.source())? == hint {
+        return original.export_archive(destination);
+    }
+    let project = project::materialize(original.source(), staging)?;
+    write_presentation(project.path(), original.source(), hint)?;
+    let source = OpenedSource::open_path(project.path())?;
+    let executables = original
+        .members()
+        .filter(|file| file.executable)
+        .map(|file| file.path.to_owned())
+        .collect();
+    archive::stage_with_executables(source, staging, &executables)?.export_archive(destination)
+}
+
+fn write_presentation(root: &Path, source: &OpenedSource, hint: Option<String>) -> Result<()> {
+    if root.join("hosts").exists() && source.project_format() != Some(PRESENTATION_FORMAT) {
+        return Err(Error::Storage(
+            "Project already uses the reserved hosts directory".into(),
+        ));
+    }
+    let manifest_path = root.join(project::MANIFEST);
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
+    let fields = manifest.as_object_mut().ok_or(Error::UnsupportedSource)?;
+    let mut hosts = fields
+        .remove("presentationHosts")
+        .and_then(|value| match value {
+            Value::Array(hosts) => Some(hosts),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let file = root.join(PRESENTATION_PATH);
+    hosts.retain(|host| host != PRESENTATION_HOST);
+    if let Some(entry_message_hint) = hint {
+        if entry_message_hint.len() > editor::TEXT_LIMIT {
+            return Err(Error::ArchiveLimit);
+        }
+        let bytes = serde_json::to_vec(&Presentation { entry_message_hint })?;
+        let parent = file.parent().expect("presentation file has a parent");
+        fs::create_dir_all(parent)?;
+        fs::write(file, bytes)?;
+        hosts.push(Value::from(PRESENTATION_HOST));
+    } else {
+        fs::remove_file(&file)?;
+        sync_directory(file.parent().expect("presentation file has a parent"))?;
+    }
+    let format = if hosts.is_empty() {
+        project::PROJECT_FORMAT
+    } else {
+        fields.insert("presentationHosts".into(), Value::Array(hosts));
+        PRESENTATION_FORMAT
+    };
+    fields.insert("projectFormat".into(), Value::from(format));
+    use std::io::Write;
+    let mut target = fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(manifest_path)?;
+    target.write_all(&serde_json::to_vec(&manifest)?)?;
+    target.sync_all()?;
+    Ok(())
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,6 +324,7 @@ impl Storage {
             &root,
             Authoring::default(),
             None,
+            MacroSettings::default(),
         )
         .await
         .map(|result| result.draft)
@@ -238,10 +339,10 @@ impl Storage {
         root: &Path,
         authoring: Authoring,
         version: Option<archive::StagedVersion>,
+        settings: MacroSettings,
     ) -> DbResult<ImportedProject> {
         Self::validate_project_name(name)?;
         let id = Uuid::new_v4().to_string();
-        let settings = MacroSettings::default();
         sidecars(stage.path(), &settings, &authoring)?;
         let view = ProjectView::folder(root, 0, settings.clone(), &authoring)?;
         if view.projection.is_none() {
@@ -286,6 +387,10 @@ impl Storage {
         let _lease = self.lease(true).await?;
         let staging = self.staging()?;
         let source = project::materialize(candidate.source(), &staging)?;
+        let entry_message_hint = presentation_hint(candidate.source())?;
+        if entry_message_hint.is_some() {
+            write_presentation(source.path(), candidate.source(), None)?;
+        }
         let mut authoring = Authoring::default();
         authoring.executable_paths = project::members(candidate.source())?
             .filter(|file| file.executable)
@@ -296,8 +401,12 @@ impl Storage {
             .is_archive()
             .then(|| candidate.stage_version(&staging))
             .transpose()?;
-        self.insert_project(pool, project_id, name, stage, &root, authoring, version)
-            .await
+        let mut settings = MacroSettings::default();
+        settings.entry_message_hint = entry_message_hint;
+        self.insert_project(
+            pool, project_id, name, stage, &root, authoring, version, settings,
+        )
+        .await
     }
 
     pub(crate) async fn export_project(
@@ -323,7 +432,14 @@ impl Storage {
             ProjectTarget::Version { key } => {
                 let row = index::version_row(pool, &key).await?;
                 let version = self.open_archive(&Artifact::from_row(&row, "blueprint_id")?)?;
-                project::export_project(version.source(), destination)?
+                if presentation_hint(version.source())?.is_some() {
+                    let staged = project::materialize(version.source(), &self.staging()?)?;
+                    write_presentation(staged.path(), version.source(), None)?;
+                    let source = OpenedSource::open_path(staged.path()).map_err(Error::from)?;
+                    project::export_project(&source, destination)?
+                } else {
+                    project::export_project(version.source(), destination)?
+                }
             }
         };
         Ok(count)
@@ -338,8 +454,15 @@ impl Storage {
         let _lease = self.lease(false).await?;
         editor::ensure_export_destination(&self.root, destination)?;
         let row = index::version_row(pool, key).await?;
-        self.open_archive(&Artifact::from_row(&row, "blueprint_id")?)?
-            .export_archive(destination)?;
+        let artifact = Artifact::from_row(&row, "blueprint_id")?;
+        let original = self.open_archive(&artifact)?;
+        let (settings, _) = read_sidecars(&self.checked_artifact_path(&artifact)?)?;
+        export_presentation(
+            &original,
+            settings.entry_message_hint,
+            &self.staging()?,
+            destination,
+        )?;
         Ok(())
     }
 }

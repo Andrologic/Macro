@@ -1734,7 +1734,7 @@
         "folder": "modo de carpeta de trabajo",
         "fields": "campos de lanzamiento"
       },
-      "why": "El formato AgSDL aún no tiene lugar para los ajustes de una aplicación (AgSDL#32). Un blueprint importado usa los valores predeterminados.",
+      "why": "El archivo de la versión incluye la indicación del mensaje inicial. Los demás ajustes de Macro se conservan localmente (AgSDL#32).",
       "whyTitle": "¿Por qué?",
       "choose": "Elegir ubicación…",
       "exporting": "Exportando…",
@@ -1927,7 +1927,7 @@
       "hideHint": "Las conversaciones de este agente (todas sus instancias) no aparecen en la columna de Operate. Vuelven a aparecer cuando el agente le necesita. Ajuste propio de Macro: no se incluye en la exportación.",
       "saved": "Guardado",
       "notSaved": "El ajuste no se guardó.",
-      "entryHintHelp": "Ayuda a quien lanza el sistema a redactar su mensaje inicial. Ajuste propio de Macro, no incluido en la exportación."
+      "entryHintHelp": "Ayuda a redactar el mensaje inicial. La indicación se incluye en los archivos de versión."
     },
     "views": {
       "label": "Vista del sistema",
