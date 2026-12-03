@@ -36,7 +36,9 @@ fn failure(error: Error) -> Value {
 }
 fn eval(op: &str, i: &Value) -> c::Result<Value> {
     Ok(match op {
-        "prepareCall" => c::prepare_call(i.get("stepJson"), i.get("source"))?,
+        "prepareCall" => {
+            c::prepare_call(i.get("stepJson"), i.get("source"), i.get("runInputJson"))?
+        }
         "command" => c::command_output(i.get("prepared"), i.get("receipt"))?,
         "mcp" => c::mcp_output(i.get("receipt"))?,
         "callData" => c::evaluate_call_data(i)?,
