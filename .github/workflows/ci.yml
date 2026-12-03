@@ -83,7 +83,8 @@ jobs:
     needs: classify
     if: needs.classify.outputs.linux == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A cold native build and recovery tests can run past an hour.
+    timeout-minutes: 90
     env:
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
@@ -148,7 +149,7 @@ jobs:
 
       - name: Run conservative validation profile
         if: needs.classify.outputs.configuration == 'true'
-        timeout-minutes: 54
+        timeout-minutes: 84
         run: bun dev/ci/run-checks.mjs --profile native-macro --skip-install
 
   linux-frontend-argentic:
@@ -264,7 +265,8 @@ jobs:
     needs: classify
     if: needs.classify.outputs.macos == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: macos-15
-    timeout-minutes: 40
+    # Leave room for both the recovery smoke test and the standalone Argentic suite.
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
