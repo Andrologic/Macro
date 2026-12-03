@@ -17,7 +17,8 @@ struct Presentation {
 }
 
 const PRESENTATION_HOST: &str = "com.macro.desktop";
-const PRESENTATION_LIMIT: usize = 64 * 1024;
+// JSON escapes can use six bytes per byte of an authored hint.
+const PRESENTATION_LIMIT: usize = 6 * editor::TEXT_LIMIT + 64;
 
 fn presentation_hint(source: &OpenedSource) -> Result<Option<String>> {
     if source.project_format() != Some(PRESENTATION_FORMAT) {
@@ -31,6 +32,9 @@ fn presentation_hint(source: &OpenedSource) -> Result<Option<String>> {
         return Err(Error::ArchiveLimit);
     }
     let presentation: Presentation = serde_json::from_slice(member.bytes)?;
+    if presentation.entry_message_hint.len() > editor::TEXT_LIMIT {
+        return Err(Error::ArchiveLimit);
+    }
     Ok(Some(presentation.entry_message_hint))
 }
 
@@ -44,10 +48,18 @@ fn export_presentation(
         return original.export_archive(destination);
     }
     let project = project::materialize(original.source(), staging)?;
-    let root = project.path();
-    if root.join("hosts").exists()
-        && original.source().project_format() != Some(PRESENTATION_FORMAT)
-    {
+    write_presentation(project.path(), original.source(), hint)?;
+    let source = OpenedSource::open_path(project.path())?;
+    let executables = original
+        .members()
+        .filter(|file| file.executable)
+        .map(|file| file.path.to_owned())
+        .collect();
+    archive::stage_with_executables(source, staging, &executables)?.export_archive(destination)
+}
+
+fn write_presentation(root: &Path, source: &OpenedSource, hint: Option<String>) -> Result<()> {
+    if root.join("hosts").exists() && source.project_format() != Some(PRESENTATION_FORMAT) {
         return Err(Error::Storage(
             "Project already uses the reserved hosts directory".into(),
         ));
@@ -65,16 +77,17 @@ fn export_presentation(
     let file = root.join(PRESENTATION_PATH);
     hosts.retain(|host| host != PRESENTATION_HOST);
     if let Some(entry_message_hint) = hint {
-        let bytes = serde_json::to_vec(&Presentation { entry_message_hint })?;
-        if bytes.len() > PRESENTATION_LIMIT {
+        if entry_message_hint.len() > editor::TEXT_LIMIT {
             return Err(Error::ArchiveLimit);
         }
+        let bytes = serde_json::to_vec(&Presentation { entry_message_hint })?;
         let parent = file.parent().expect("presentation file has a parent");
         fs::create_dir_all(parent)?;
         fs::write(file, bytes)?;
         hosts.push(Value::from(PRESENTATION_HOST));
     } else {
-        fs::remove_file(file)?;
+        fs::remove_file(&file)?;
+        sync_directory(file.parent().expect("presentation file has a parent"))?;
     }
     let format = if hosts.is_empty() {
         project::PROJECT_FORMAT
@@ -83,9 +96,14 @@ fn export_presentation(
         PRESENTATION_FORMAT
     };
     fields.insert("projectFormat".into(), Value::from(format));
-    fs::write(manifest_path, serde_json::to_vec(&manifest)?)?;
-    let source = OpenedSource::open_path(root)?;
-    archive::stage_borrowed_version(&source, staging)?.export_archive(destination)
+    use std::io::Write;
+    let mut target = fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(manifest_path)?;
+    target.write_all(&serde_json::to_vec(&manifest)?)?;
+    target.sync_all()?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -369,6 +387,10 @@ impl Storage {
         let _lease = self.lease(true).await?;
         let staging = self.staging()?;
         let source = project::materialize(candidate.source(), &staging)?;
+        let entry_message_hint = presentation_hint(candidate.source())?;
+        if entry_message_hint.is_some() {
+            write_presentation(source.path(), candidate.source(), None)?;
+        }
         let mut authoring = Authoring::default();
         authoring.executable_paths = project::members(candidate.source())?
             .filter(|file| file.executable)
@@ -380,7 +402,7 @@ impl Storage {
             .then(|| candidate.stage_version(&staging))
             .transpose()?;
         let mut settings = MacroSettings::default();
-        settings.entry_message_hint = presentation_hint(candidate.source())?;
+        settings.entry_message_hint = entry_message_hint;
         self.insert_project(
             pool, project_id, name, stage, &root, authoring, version, settings,
         )
@@ -410,7 +432,14 @@ impl Storage {
             ProjectTarget::Version { key } => {
                 let row = index::version_row(pool, &key).await?;
                 let version = self.open_archive(&Artifact::from_row(&row, "blueprint_id")?)?;
-                project::export_project(version.source(), destination)?
+                if presentation_hint(version.source())?.is_some() {
+                    let staged = project::materialize(version.source(), &self.staging()?)?;
+                    write_presentation(staged.path(), version.source(), None)?;
+                    let source = OpenedSource::open_path(staged.path()).map_err(Error::from)?;
+                    project::export_project(&source, destination)?
+                } else {
+                    project::export_project(version.source(), destination)?
+                }
             }
         };
         Ok(count)

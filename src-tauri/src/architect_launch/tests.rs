@@ -1942,13 +1942,31 @@ async fn archive_operator_replays_the_exact_receipt_after_retirement() {
 #[tokio::test]
 async fn prototype_host_settings_round_trip() {
     let data = tempfile::tempdir().unwrap();
-    let (pool, first) = archive_fixture(data.path(), manifest()).await;
+    let project = tempfile::tempdir_in(data.path()).unwrap();
+    let mut source = manifest();
+    source["mcpServers"] = json!({"fixture": {"command": ["sh", "fixture.sh"]}});
+    source["mcpFiles"] = json!({"fixture": ["fixture.sh"]});
+    fs::write(project.path().join("agsdl.json"), source.to_string()).unwrap();
+    let script = project.path().join("fixture.sh");
+    fs::write(&script, "#!/bin/sh\nexit 0\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    #[cfg(windows)]
+    fs::write(
+        project.path().join(".agsdl-executables"),
+        "AgSDL executable paths v1\nfixture.sh",
+    )
+    .unwrap();
+    let (pool, first) = import_archive_fixture(data.path(), project.path()).await;
     let storage = Storage::new(data.path());
     let draft = storage
         .open_draft_project(&pool, &first.blueprint_id)
         .await
         .unwrap();
-    let hint = "Précisez le changement à relire.";
+    let hint = format!("Précisez le changement à relire.{}", "\n".repeat(34 * 1024));
     let edited = storage.edit_project(&pool, &first.blueprint_id, draft.project.revision,
         serde_json::from_value(json!({
             "files": [], "settings": { "entryMessageHint": hint, "workingFolderMode": "atLaunch" }
@@ -1996,6 +2014,11 @@ async fn prototype_host_settings_round_trip() {
     } else {
         exported
     };
+    assert!(OpenedSource::open_path(&input)
+        .unwrap()
+        .selected_files()
+        .unwrap()
+        .any(|file| file.path == "fixture.sh" && file.executable));
     let staging = tempfile::tempdir_in(data.path()).unwrap();
     let candidate = ImportCandidate::open(&input, staging.path()).unwrap();
     let imported = storage
@@ -2009,7 +2032,7 @@ async fn prototype_host_settings_round_trip() {
             .settings
             .entry_message_hint
             .as_deref(),
-        Some(hint)
+        Some(hint.as_str())
     );
     let imported_revision = imported.draft.project.revision;
     let imported_key = VersionKey {
@@ -2038,7 +2061,7 @@ async fn prototype_host_settings_round_trip() {
     .await
     .unwrap();
     assert!(launch.start_message_required);
-    assert_eq!(launch.start_message_hint.as_deref(), Some(hint));
+    assert_eq!(launch.start_message_hint.as_deref(), Some(hint.as_str()));
     assert!(matches!(
         launch.working_folder_mode,
         WorkingFolderMode::PerExecution
@@ -2058,6 +2081,34 @@ async fn prototype_host_settings_round_trip() {
         imported.source().authored_json()
     );
     drop((original_lease, original, imported_lease, imported));
+    for (name, target) in [
+        (
+            "exported-draft",
+            crate::architect_library::project_editor::ProjectTarget::Draft {
+                blueprint_id: imported_key.blueprint_id.clone(),
+                revision: imported_revision,
+            },
+        ),
+        (
+            "exported-version",
+            crate::architect_library::project_editor::ProjectTarget::Version {
+                key: imported_key.clone(),
+            },
+        ),
+    ] {
+        let folder = data.path().join(name);
+        storage
+            .export_project(&pool, target, &folder)
+            .await
+            .unwrap();
+        assert_eq!(
+            OpenedSource::open_path(&folder).unwrap().project_format(),
+            Some("agsdl-project-1")
+        );
+        assert!(!folder
+            .join("hosts/com.macro.desktop/presentation.json")
+            .exists());
+    }
     let copied = data.path().join("copy.agsdl");
     storage
         .export_version_archive(&pool, &imported_key, &copied)
