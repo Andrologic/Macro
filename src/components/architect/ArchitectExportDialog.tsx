@@ -43,7 +43,7 @@ export function ArchitectExportDialog({ dialog, onClose }: { dialog: ExportDialo
   // The settings that would be left behind live with the opened version or draft.
   useEffect(() => { void useAgsdlStore.getState().load(sessionTarget).catch(() => {}); }, [sessionTarget]);
   const settings = session?.project ? projectSettings(session.project) : undefined;
-  const left = nonDefaultSettings(settings);
+  const left = nonDefaultSettings(settings).filter(item => format !== "archive" || item !== "hint");
 
   const exportedName = exportFileName(name, version?.number);
   const choose = async () => {

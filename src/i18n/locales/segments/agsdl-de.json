@@ -1734,7 +1734,7 @@
         "folder": "Arbeitsordner-Modus",
         "fields": "Startfelder"
       },
-      "why": "Das AgSDL-Format bietet noch keinen Platz für Anwendungseinstellungen (AgSDL#32). Ein importiertes Blueprint übernimmt die Standardwerte.",
+      "why": "Das Versionsarchiv enthält den Hinweis zur Startnachricht. Andere Macro-Einstellungen bleiben lokal (AgSDL#32).",
       "whyTitle": "Warum?",
       "choose": "Speicherort wählen…",
       "exporting": "Exportiere…",
@@ -1927,7 +1927,7 @@
       "hideHint": "Die Konversationen dieses Agenten (alle Instanzen) erscheinen nicht in der Operate-Spalte. Sie tauchen wieder auf, wenn der Agent Sie braucht. Eine Macro-Einstellung: Sie ist nicht im Export enthalten.",
       "saved": "Gespeichert",
       "notSaved": "Die Einstellung wurde nicht gespeichert.",
-      "entryHintHelp": "Hilft beim Verfassen der Startnachricht, wenn das System gestartet wird. Eine Macro-Einstellung, nicht im Export enthalten."
+      "entryHintHelp": "Hilft beim Verfassen der Startnachricht. Der Hinweis wird ins Versionsarchiv aufgenommen."
     },
     "views": {
       "label": "Systemansicht",

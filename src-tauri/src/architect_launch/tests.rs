@@ -1938,3 +1938,166 @@ async fn archive_operator_replays_the_exact_receipt_after_retirement() {
         "CONFLICT"
     );
 }
+
+#[tokio::test]
+async fn prototype_host_settings_round_trip() {
+    let data = tempfile::tempdir().unwrap();
+    let (pool, first) = archive_fixture(data.path(), manifest()).await;
+    let storage = Storage::new(data.path());
+    let draft = storage
+        .open_draft_project(&pool, &first.blueprint_id)
+        .await
+        .unwrap();
+    let hint = "Précisez le changement à relire.";
+    let edited = storage.edit_project(&pool, &first.blueprint_id, draft.project.revision,
+        serde_json::from_value(json!({
+            "files": [], "settings": { "entryMessageHint": hint, "workingFolderMode": "atLaunch" }
+        })).unwrap(), true).await.unwrap();
+    storage
+        .freeze(
+            &pool,
+            first.blueprint_id.clone(),
+            edited.revision,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let version = VersionKey {
+        blueprint_id: first.blueprint_id,
+        number: 2,
+    };
+
+    let exported = data.path().join("macro.agsdl");
+    storage
+        .export_version_archive(&pool, &version, &exported)
+        .await
+        .unwrap();
+    let input = if let Some(agsdl) = std::env::var_os("AGSDL_REFERENCE_ROOT") {
+        let relay = data.path().join("relay");
+        let repacked = data.path().join("relay.agsdl");
+        let reference = |action: &str, first: &Path, second: &Path| {
+            let output = std::process::Command::new("python3")
+                .current_dir(Path::new(&agsdl).join("tooling"))
+                .args(["-m", "agsdl.archive", action])
+                .arg(first)
+                .arg(second)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        reference("unpack", &exported, &relay);
+        reference("pack", &relay, &repacked);
+        repacked
+    } else {
+        exported
+    };
+    let staging = tempfile::tempdir_in(data.path()).unwrap();
+    let candidate = ImportCandidate::open(&input, staging.path()).unwrap();
+    let imported = storage
+        .import_project(&pool, "demo", "Relayed review", &candidate)
+        .await
+        .unwrap();
+    assert_eq!(
+        imported
+            .draft
+            .project
+            .settings
+            .entry_message_hint
+            .as_deref(),
+        Some(hint)
+    );
+    let imported_revision = imported.draft.project.revision;
+    let imported_key = VersionKey {
+        blueprint_id: imported.draft.summary.id,
+        number: 1,
+    };
+
+    let manager = ConfigManager::initialize(data.path().join("config"))
+        .await
+        .unwrap();
+    crate::agsdl_host_capture::test_codex_observations030()
+        .lock()
+        .unwrap()
+        .insert(
+            manager.root().to_owned(),
+            api::synthetic_codex_observation(),
+        );
+    let launch = prepare(
+        &manager,
+        &pool,
+        data.path(),
+        imported_key.clone(),
+        None,
+        BTreeMap::new(),
+    )
+    .await
+    .unwrap();
+    assert!(launch.start_message_required);
+    assert_eq!(launch.start_message_hint.as_deref(), Some(hint));
+    assert!(matches!(
+        launch.working_folder_mode,
+        WorkingFolderMode::PerExecution
+    ));
+
+    if let Some(output) = std::env::var_os("AGSDL_TRIAL_PREVIEW") {
+        fs::write(output, serde_json::to_vec(&launch).unwrap()).unwrap();
+    }
+    let (original_lease, original, _, _, _) =
+        storage.open_launch_version(&pool, &version).await.unwrap();
+    let (imported_lease, imported, _, _, _) = storage
+        .open_launch_version(&pool, &imported_key)
+        .await
+        .unwrap();
+    assert_eq!(
+        original.source().authored_json(),
+        imported.source().authored_json()
+    );
+    drop((original_lease, original, imported_lease, imported));
+    let copied = data.path().join("copy.agsdl");
+    storage
+        .export_version_archive(&pool, &imported_key, &copied)
+        .await
+        .unwrap();
+    assert_eq!(fs::read(copied).unwrap(), fs::read(input).unwrap());
+
+    let cleared = storage
+        .edit_project(
+            &pool,
+            &imported_key.blueprint_id,
+            imported_revision,
+            serde_json::from_value(json!({"files": [], "settings": {"entryMessageHint": null}}))
+                .unwrap(),
+            true,
+        )
+        .await
+        .unwrap();
+    storage
+        .freeze(
+            &pool,
+            imported_key.blueprint_id.clone(),
+            cleared.revision,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let cleared_key = VersionKey {
+        blueprint_id: imported_key.blueprint_id,
+        number: 2,
+    };
+    let cleared_archive = data.path().join("cleared.agsdl");
+    storage
+        .export_version_archive(&pool, &cleared_key, &cleared_archive)
+        .await
+        .unwrap();
+    let cleared_source = OpenedSource::open_path(&cleared_archive).unwrap();
+    assert_eq!(cleared_source.project_format(), Some("agsdl-project-1"));
+    println!(
+        "Macro launch preview restored the original hint and kept the working-folder mode local."
+    );
+}

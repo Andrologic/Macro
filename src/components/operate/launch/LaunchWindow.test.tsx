@@ -864,3 +864,14 @@ it("retries preparation when the listed latest archive becomes readable again", 
   expect(primary().disabled).toBe(false);
   expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("Version 2");
 });
+
+const previewPath = process.env.AGSDL_TRIAL_PREVIEW;
+if (previewPath) {
+  it("displays the hint from the native archive round trip", async () => {
+    const nativePreview: LaunchPreview = await Bun.file(previewPath).json();
+    expect(nativePreview.startMessageRequired).toBe(true);
+    install(() => ({ ...nativePreview, version: archive }));
+    await show();
+    expect(dialog().textContent).toContain("Précisez le changement à relire.");
+  });
+}

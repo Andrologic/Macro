@@ -107,9 +107,10 @@ traités dans ce cadre.
 
 ### 3.3 L'archive
 
-Une version prend la forme d'une archive `.agsdl`, le format standard
-d'AgSDL 0.5.0. C'est le même fichier qu'on lance, qu'on exporte et qu'on envoie
-à une autre machine. Macro ne définit pas de format de paquet propre.
+Une version prend la forme d'une archive `.agsdl`. Macro utilise le format
+d’archive d’AgSDL 0.5.0 pour stocker les versions ordinaires. À l’export,
+une version avec une indication de lancement utilise le format expérimental
+AgSDL qui transporte ce réglage.
 
 | Statut | Contenu |
 | --- | --- |
@@ -124,10 +125,11 @@ d'AgSDL 0.5.0. C'est le même fichier qu'on lance, qu'on exporte et qu'on envoie
 - Les skills sont toujours copiées et figées. Modifier une skill impose une
   nouvelle version.
 - Les programmes externes sont vérifiés au lancement, jamais installés.
-- Le format 1 n'a pas de place pour les réglages d'une application. Un
-  blueprint exporté voyage donc sans ses réglages Macro, et un blueprint
-  importé reprend les valeurs par défaut. La question est posée dans
-  [AgSDL#32](https://github.com/Andrologic/AgSDL/issues/32).
+- L’export en archive transporte l’indication du message de départ. À
+  l’import, Macro la restitue dans la fenêtre de lancement. Les autres
+  réglages de Macro reprennent leurs valeurs par défaut. Les lecteurs qui
+  connaissent uniquement le format d’archive 1 refusent le marqueur
+  expérimental. [AgSDL#32](https://github.com/Andrologic/AgSDL/issues/32)
 - Avant la première exécution d'une archive importée, Macro montre ce qu'elle va
   lancer et avec quelles permissions.
 
