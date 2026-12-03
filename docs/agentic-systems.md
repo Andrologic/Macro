@@ -108,9 +108,9 @@ traités dans ce cadre.
 ### 3.3 L'archive
 
 Une version prend la forme d'une archive `.agsdl`. Macro utilise le format
-d’archive d’AgSDL 0.5.0 pour stocker les versions ordinaires. À l’export,
-une version avec une indication de lancement utilise le format expérimental
-AgSDL qui transporte ce réglage.
+d’archive 1 pour stocker les versions ordinaires. À l’export, une version
+avec une indication de lancement utilise le format d’archive 2, qui
+transporte ce réglage.
 
 | Statut | Contenu |
 | --- | --- |
@@ -128,8 +128,8 @@ AgSDL qui transporte ce réglage.
 - L’export en archive transporte l’indication du message de départ. À
   l’import, Macro la restitue dans la fenêtre de lancement. Les autres
   réglages de Macro reprennent leurs valeurs par défaut. Les lecteurs qui
-  connaissent uniquement le format d’archive 1 refusent le marqueur
-  expérimental. [AgSDL#32](https://github.com/Andrologic/AgSDL/issues/32)
+  connaissent uniquement le format d’archive 1 refusent les archives 2.
+  Macro continue de lire les archives produites avec le format expérimental. [AgSDL#32](https://github.com/Andrologic/AgSDL/issues/32)
 - Avant la première exécution d'une archive importée, Macro montre ce qu'elle va
   lancer et avec quelles permissions.
 

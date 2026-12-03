@@ -82,7 +82,7 @@ impl ImportCandidate {
         let (format, digest, history) = if let Some(archive) = &self.archive {
             (
                 self.source
-                    .snapshot_format()
+                    .archive_format()
                     .unwrap_or(archive::ARCHIVE_FORMAT),
                 archive.sha256.clone(),
                 archive.has_history,

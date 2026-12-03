@@ -8,7 +8,8 @@ use serde_json::{Map, Value};
 use sqlx::sqlite::SqliteRow;
 
 const PRESENTATION_PATH: &str = "hosts/com.macro.desktop/presentation.json";
-const PRESENTATION_FORMAT: &str = "agsdl-project-prototype-host-settings";
+const PRESENTATION_FORMAT: &str = "agsdl-project-2";
+const PROTOTYPE_ARCHIVE_FORMAT: &str = "agsdl-archive-prototype-host-settings";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -21,7 +22,7 @@ const PRESENTATION_HOST: &str = "com.macro.desktop";
 const PRESENTATION_LIMIT: usize = 6 * editor::TEXT_LIMIT + 64;
 
 fn presentation_hint(source: &OpenedSource) -> Result<Option<String>> {
-    if source.project_format() != Some(PRESENTATION_FORMAT) {
+    if !source.has_presentation() {
         return Ok(None);
     }
     let Some(member) = project::members(source)?.find(|member| member.path == PRESENTATION_PATH)
@@ -45,6 +46,10 @@ fn export_presentation(
     destination: &Path,
 ) -> Result<()> {
     if presentation_hint(original.source())? == hint {
+        if original.source().archive_format() == Some(PROTOTYPE_ARCHIVE_FORMAT) {
+            return archive::stage_borrowed_version(original.source(), staging)?
+                .export_archive(destination);
+        }
         return original.export_archive(destination);
     }
     let project = project::materialize(original.source(), staging)?;
@@ -59,7 +64,15 @@ fn export_presentation(
 }
 
 fn write_presentation(root: &Path, source: &OpenedSource, hint: Option<String>) -> Result<()> {
-    if root.join("hosts").exists() && source.project_format() != Some(PRESENTATION_FORMAT) {
+    if !source.has_presentation()
+        && project::members(source)?.any(|member| {
+            member
+                .path
+                .split('/')
+                .next()
+                .is_some_and(|root| root.eq_ignore_ascii_case("hosts"))
+        })
+    {
         return Err(Error::Storage(
             "Project already uses the reserved hosts directory".into(),
         ));

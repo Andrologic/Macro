@@ -1940,7 +1940,7 @@ async fn archive_operator_replays_the_exact_receipt_after_retirement() {
 }
 
 #[tokio::test]
-async fn prototype_host_settings_round_trip() {
+async fn versioned_host_settings_round_trip() {
     let data = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir_in(data.path()).unwrap();
     let mut source = manifest();
@@ -2014,8 +2014,10 @@ async fn prototype_host_settings_round_trip() {
     } else {
         exported
     };
-    assert!(OpenedSource::open_path(&input)
-        .unwrap()
+    let relayed = OpenedSource::open_path(&input).unwrap();
+    assert_eq!(relayed.archive_format(), Some("agsdl-archive-2"));
+    assert_eq!(relayed.project_format(), Some("agsdl-project-2"));
+    assert!(relayed
         .selected_files()
         .unwrap()
         .any(|file| file.path == "fixture.sh" && file.executable));

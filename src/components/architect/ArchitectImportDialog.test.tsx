@@ -216,8 +216,8 @@ it("states what the import creates: a version 1 for an archive, a draft for a fo
 
 it("treats a presentation archive as a version", async () => {
   native(() => ({ handle: "h1", preview: previewFixture({
-    packageFormat: "agsdl-archive-prototype-host-settings",
-    projectFormat: "agsdl-project-prototype-host-settings",
+    packageFormat: "agsdl-archive-2",
+    projectFormat: "agsdl-project-2",
   }) }));
   await mount();
   expect(dialogText()).toContain("The archive becomes version 1 and an editable draft.");
