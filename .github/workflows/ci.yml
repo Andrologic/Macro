@@ -83,7 +83,6 @@ jobs:
     needs: classify
     if: needs.classify.outputs.linux == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
-    # A cold native build and recovery tests can run past an hour.
     timeout-minutes: 90
     env:
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
@@ -265,7 +264,6 @@ jobs:
     needs: classify
     if: needs.classify.outputs.macos == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: macos-15
-    # Leave room for both the recovery smoke test and the standalone Argentic suite.
     timeout-minutes: 60
     steps:
       - name: Check out repository

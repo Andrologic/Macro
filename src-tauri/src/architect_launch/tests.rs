@@ -1995,7 +1995,7 @@ async fn prototype_host_settings_round_trip() {
         let relay = data.path().join("relay");
         let repacked = data.path().join("relay.agsdl");
         let reference = |action: &str, first: &Path, second: &Path| {
-            let output = std::process::Command::new("python3")
+            let output = crate::core::process::background_command("python3")
                 .current_dir(Path::new(&agsdl).join("tooling"))
                 .args(["-m", "agsdl.archive", action])
                 .arg(first)
