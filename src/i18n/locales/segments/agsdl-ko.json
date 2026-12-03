@@ -980,6 +980,7 @@
     "source": "원본 블록 보기",
     "target": "대상 블록 보기",
     "payload": {
+      "jsonInput": "실행 입력(JSON)",
       "message": "메시지",
       "response": "에이전트 응답",
       "result": "도구 결과",

@@ -415,10 +415,17 @@ pub(super) fn split(mut document: Document) -> std::result::Result<Split, String
     let manifest = normalized
         .as_object_mut()
         .ok_or("Expected an AgSDL object")?;
-    if manifest.get("contract").and_then(Value::as_str) != Some(argentic_core::AGSDL_040)
-        || ["projectFormat", "settingsFiles", "secrets", "mcpFiles"]
-            .iter()
-            .any(|key| manifest.contains_key(*key))
+    let contract = manifest.get("contract").and_then(Value::as_str);
+    let project_format = match contract {
+        Some(argentic_core::AGSDL_040) => project::PROJECT_FORMAT,
+        Some(argentic_core::RUN_INPUT_PROTOTYPE) => {
+            argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT
+        }
+        _ => return Err("Expected an AgSDL 0.4 document or run-input prototype".into()),
+    };
+    if ["projectFormat", "settingsFiles", "secrets", "mcpFiles"]
+        .iter()
+        .any(|key| manifest.contains_key(*key))
     {
         return Err("Expected an AgSDL 0.4 document".into());
     }
@@ -496,7 +503,7 @@ pub(super) fn split(mut document: Document) -> std::result::Result<Split, String
     }
 
     let mut manifest = manifest.clone();
-    manifest.insert("projectFormat".into(), json!(project::PROJECT_FORMAT));
+    manifest.insert("projectFormat".into(), json!(project_format));
     let mut settings_files = Map::new();
     for &(key, folder) in SECTIONS {
         if let Some(components) = manifest.get_mut(key).and_then(Value::as_object_mut) {

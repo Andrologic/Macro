@@ -980,6 +980,7 @@
     "source": "View source block",
     "target": "View destination block",
     "payload": {
+      "jsonInput": "Launch input (JSON)",
       "message": "Message",
       "response": "Agent response",
       "result": "Tool result",

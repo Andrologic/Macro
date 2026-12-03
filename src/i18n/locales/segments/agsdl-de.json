@@ -980,6 +980,7 @@
     "source": "Quellblock anzeigen",
     "target": "Zielblock anzeigen",
     "payload": {
+      "jsonInput": "Starteingabe (JSON)",
       "message": "Nachricht",
       "response": "Agentenantwort",
       "result": "Werkzeugergebnis",

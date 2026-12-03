@@ -167,6 +167,8 @@ pub(crate) struct LaunchPreview {
     start_message_hint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) launch_fields: Option<LaunchFields>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) run_input_schema: Option<Value>,
     working_folder_mode: WorkingFolderMode,
     configuration: LaunchConfiguration,
     folder_reuse_token: Option<String>,
@@ -314,11 +316,22 @@ impl VersionInput {
     fn preview(&self) -> Result<ImportPreview> {
         preview::inspect(
             self.archive.source(),
-            ARCHIVE_FORMAT,
+            self.archive
+                .source()
+                .archive_format()
+                .unwrap_or(ARCHIVE_FORMAT),
             self.digest.clone(),
             false,
         )
         .map_err(library_error)
+    }
+
+    fn run_input_schema(&self, preview: &ImportPreview) -> Result<Option<Value>> {
+        if preview.contract != argentic_core::RUN_INPUT_PROTOTYPE {
+            return Ok(None);
+        }
+        let document: Value = serde_json::from_str(self.archive.source().authored_json())?;
+        Ok(document.pointer("/flow/input").cloned())
     }
 
     fn requires_start_message(&self, preview: &ImportPreview) -> bool {
@@ -1092,16 +1105,18 @@ async fn prepare_with_consent(
     let mut db = pool.acquire().await?;
     let machine = machine_id(manager.root())?;
     let consent_token = consent_token(&mut db, &input, &summary, &machine).await?;
-    let launch_fields = if permissions_preview.entry_point.is_some() {
+    let run_input_schema = input.run_input_schema(&permissions_preview)?;
+    let launch_fields = if permissions_preview.entry_point.is_some() && run_input_schema.is_none() {
         input.settings.launch_fields().map_err(library_error)?
     } else {
         None
     };
     Ok((
         LaunchPreview {
-            start_message_required: launch_fields.is_none()
-                && input.requires_start_message(&permissions_preview),
+            start_message_required: run_input_schema.is_some()
+                || launch_fields.is_none() && input.requires_start_message(&permissions_preview),
             launch_fields,
+            run_input_schema,
             note: input.note,
             version: input.key,
             start_message_hint: input.settings.entry_message_hint,

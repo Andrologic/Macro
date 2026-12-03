@@ -1,10 +1,13 @@
 import { MAX_AGSDL_PROJECTION_BYTES } from "./document";
 import { isFlowDocumentContract } from "./contract";
 import { Graph } from "../../vendor/agsdl/v0.4/graph.mjs";
-import type { Report030 } from "../../vendor/agsdl/v0.4/reader.mjs";
+import type { Report030 as PublishedReport030 } from "../../vendor/agsdl/v0.4/reader.mjs";
+import type { FlowDocumentContract } from "./contract";
 import type { AgsdlReport } from "../../types/agsdl";
 import { list, object, pointerPart, scanSource, text } from "./document";
 import { locationsForSource } from "./reader030WorkerProtocol";
+
+type Report030 = Omit<PublishedReport030, "contract"> & { contract: FlowDocumentContract };
 
 /** Native report paired with the exact source captured at validation time. */
 export interface SourceBoundReport030 {

@@ -980,6 +980,7 @@
     "source": "送信元のブロックを表示",
     "target": "送信先のブロックを表示",
     "payload": {
+      "jsonInput": "起動時の入力（JSON）",
       "message": "メッセージ",
       "response": "エージェントの応答",
       "result": "ツールの結果",

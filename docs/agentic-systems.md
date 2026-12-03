@@ -300,10 +300,21 @@ choisie. Le message de départ contient l’objet JSON dans son champ `prompt`.
 Les champs facultatifs laissés vides sont omis. En l’absence de schéma, les
 réglages de message libre s’appliquent.
 
-Macro fige la définition avec la version et la copie lorsqu’on adapte la
-version. Les exports AgSDL suivent les règles de la section 3.3. Le schéma
-passera dans le document si [AgSDL#23](https://github.com/Andrologic/AgSDL/issues/23)
-aboutit.
+Macro fige la définition locale avec la version et la copie lorsqu’on
+adapte celle-ci. Les exports AgSDL suivent les règles de la section 3.3.
+
+Pour l’expérience [AgSDL #23](https://github.com/Andrologic/AgSDL/issues/23),
+le document déclare la valeur avec `flow.input`. Pour importer ce document
+dans Architect, enregistrez-le dans `agsdl.json` avec le marqueur de projet
+`agsdl-project-prototype-run-input` et le contrat
+`agsdl-prototype-run-input`. Les versions portent le marqueur d’archive
+`agsdl-archive-prototype-run-input`.
+
+Operate affiche un champ de saisie JSON pour ces versions. La même validation
+s’applique au lancement direct et à la planification. La valeur validée est
+transmise comme ressource `input` au moteur, qui la conserve dans le plan du
+run. Le formulaire de champs propre à Macro reste disponible pour les
+versions ordinaires.
 
 ## 4. Plan de réalisation
 

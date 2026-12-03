@@ -980,6 +980,7 @@
     "source": "Voir le bloc source",
     "target": "Voir le bloc destinataire",
     "payload": {
+      "jsonInput": "Entrée de lancement (JSON)",
       "message": "Message",
       "response": "Réponse de l’agent",
       "result": "Résultat de l’outil",

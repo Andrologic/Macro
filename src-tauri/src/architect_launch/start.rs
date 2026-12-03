@@ -85,14 +85,22 @@ pub(crate) async fn launch_occurrence(
     };
 
     let source = input.source_revision();
-    let fields = input.settings.launch_fields().map_err(library_error)?;
-    let entry = entry::encode_message(
-        preview.entry_point.is_some(),
-        input.requires_start_message(&preview),
-        fields.as_ref(),
-        request.start_message.as_deref(),
-        request.launch_values.as_ref(),
-    )?
+    let entry = if let Some(schema) = input.run_input_schema(&preview)? {
+        entry::encode_run_input(
+            &schema,
+            request.start_message.as_deref(),
+            request.launch_values.as_ref(),
+        )
+    } else {
+        let fields = input.settings.launch_fields().map_err(library_error)?;
+        entry::encode_message(
+            preview.entry_point.is_some(),
+            input.requires_start_message(&preview),
+            fields.as_ref(),
+            request.start_message.as_deref(),
+            request.launch_values.as_ref(),
+        )
+    }?
     .map(|message_json| EngineEntry {
         delivery_id: Uuid::new_v4().to_string(),
         message_json,
