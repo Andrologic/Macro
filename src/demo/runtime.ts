@@ -9,6 +9,7 @@ import { demoBlueprintSteps } from './executionScenarios';
 import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessages,demoModel,demoPlans,demoProjects,demoProvider,demoSkill,demoTasks } from './fixtures';
 import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { demoNavigationPreferences } from './navigationExamples';
+import { createDemoOperateExamples } from './operateExamples';
 import { sharedDemoBlueprints } from './sharedBlueprints';
 import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGraph';
 type Args = Record<string, unknown>;
@@ -20,6 +21,7 @@ export class DemoUnsupportedCommand extends Error {
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false } = {}) {
   const library = architect ? createDemoArchitectLibrary() : undefined;
+  const operate = library && createDemoOperateExamples(library.version);
   const projects = structuredClone(demoProjects);
   const tasks = structuredClone(demoTasks);
   const plans = structuredClone(demoPlans);
@@ -95,6 +97,21 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const invoke = async (command: string, args: Args = {}): Promise<unknown> => {
     seen.set(command, (seen.get(command) ?? 0) + 1);
     const request = object(args.request);
+    if (operate) {
+      switch (command) {
+        case 'architect_schedule_list':
+        case 'architect_launch_run_systems':
+        case 'architect_execution_hidden_agents':
+        case 'architect_list_uses':
+        case 'execution_list_runs030':
+        case 'execution_read_snapshot':
+        case 'execution_read_runtime_projection030':
+        case 'execution_read_humans030':
+        case 'execution_read_run_correlation030':
+        case 'execution_update_operate_inbox':
+          return structuredClone(await operate(command, args));
+      }
+    }
     if (library && command.startsWith('architect_')) return structuredClone(library.invoke(command, args));
     switch (command) {
       case 'demo_blueprint_catalog': return catalog();

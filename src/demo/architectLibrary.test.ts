@@ -3,11 +3,11 @@ import { validateDocument } from '../services/agsdl/document';
 import { readLaunchFields } from '../services/agsdl/launchFields';
 import { projectInventory } from '../services/agsdl/projectInventory';
 import { projectViewer } from '../services/agsdl/viewer';
-import type { BlueprintDraft, BlueprintVersion, BlueprintVersionSummary, ProjectView } from '../services/ipc/architectLibrary';
+import type { ArchitectProject, BlueprintDraft, BlueprintVersion, BlueprintVersionSummary, ProjectView } from '../services/ipc/architectLibrary';
 import { demoArchitectSelection } from './architectLibrary';
 import { createDemoRuntime } from './runtime';
 
-test('Architect demo opens real Flow, inspector and launch data for both systems', async () => {
+test('Architect demo validates every draft and saved version and opens the catalogue inspectors', async () => {
   const { invoke } = createDemoRuntime(undefined, { architect: true });
   const { projectId, blueprintId } = demoArchitectSelection;
   expect(await invoke('architect_list_blueprints', { projectId })).toMatchObject([{ id: blueprintId }]);
@@ -17,7 +17,11 @@ test('Architect demo opens real Flow, inspector and launch data for both systems
   expect(summaries.map(item => item.number)).toEqual([2, 1]);
   const history = await Promise.all(summaries.map(async ({ blueprintId, number }) =>
     await invoke('architect_get_version', { key: { blueprintId, number } }) as BlueprintVersion));
-  for (const { document } of [draft, brief, ...history]) {
+  const projects = await invoke('architect_list_projects') as ArchitectProject[];
+  const systems = (await Promise.all(projects.map(project => invoke('architect_list_blueprints', { projectId: project.id }) as Promise<BlueprintDraft[]>))).flat();
+  expect(systems.map(system => system.id)).toEqual(['catalogue', 'brief', 'portal-review', 'support-desk']);
+  const versions = (await Promise.all(systems.map(system => invoke('architect_list_versions', { blueprintId: system.id }) as Promise<BlueprintVersion[]>))).flat();
+  for (const { document } of [...systems, ...versions]) {
     const reports = await validateDocument(document.source, document.annexes);
     expect(reports).toHaveLength(1);
     const report = reports[0].documentReportJson;

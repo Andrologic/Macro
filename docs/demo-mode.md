@@ -30,13 +30,25 @@ démarrage. Le Flow du brouillon montre un contrôle, un rapport et une validati
 humaine. Le menu du panneau droit permet de comparer les deux versions
 sauvegardées tout en gardant la même conversation. Ce système montre aussi les
 agents, une compétence, un outil MCP fictif, deux ressources et un formulaire
-de lancement. **Brief de livraison**, dans le projet **Studio**, montre un
-système qui attend une consigne libre et crée un dossier par lancement.
+de lancement. Le projet **Studio** contient **Brief de livraison**, qui attend
+une consigne libre et prévoit un dossier par lancement, et **Revue du portail
+client**, qui réunit deux contrôles parallèles avant une validation humaine.
+Dans **Service client**, **Accueil des demandes** présente deux agents
+indépendants, disponibles sans ordre imposé. **Projet vierge** illustre
+l’état d’un projet sans système.
 
 Les ressources texte s’ajoutent au brouillon depuis le menu contextuel du
 système. Les versions sauvegardées gardent leurs propres ressources. Les
 conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
-exécution. Recharger la page réinitialise ces exemples.
+exécution.
+
+Dans la même session, passer à **Operate** pour examiner sept exécutions liées
+aux versions enregistrées. Les exemples montrent une relecture en parallèle,
+un accord attendu, une question sur le public d’un brief, un rappel reporté,
+une exécution en pause, un rapport terminé et un fichier d’import illisible.
+La section **Planifiées** contient un contrôle du catalogue prévu le lendemain.
+Les exécutions et la planification sont des exemples préchargés pour la
+consultation. Recharger la page réinitialise la démo.
 
 ## Scénario et interactions
 
