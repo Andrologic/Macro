@@ -120,8 +120,8 @@ export interface ImportPreview {
   title: string | null;
   authoredId: string;
   contract: string;
-  packageFormat: "agsdl-project-1" | "agsdl-archive-1";
-  projectFormat: "agsdl-project-1";
+  packageFormat: ImportPreview["projectFormat"] | "agsdl-archive-1" | "agsdl-archive-2" | "agsdl-archive-prototype-host-settings";
+  projectFormat: "agsdl-project-1" | "agsdl-project-2" | "agsdl-project-prototype-host-settings";
   stagedSha256: string;
   historyWillBeRemoved: boolean;
   entryPoint: string | null;

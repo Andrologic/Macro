@@ -229,6 +229,28 @@ it('uses read-only reconciliation after ambiguous delivery and failed read witho
   expect(transport.submissions).toHaveLength(1);
 });
 
+it('allows reducing an oversized draft before submitting the answer', async () => {
+  const storage = memoryDraftStorage030();
+  const write = storage.setItem.bind(storage);
+  storage.setItem = (key, value) => {
+    if (value.includes('oversized')) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    write(key, value);
+  };
+  props.client = createHumanRequestClient030({ ...transport, storage });
+  await render();
+  await choose('1');
+  await text('oversized');
+  expect(host.querySelector('textarea')!.readOnly).toBe(false);
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+  await submit();
+  expect(transport.submissions).toHaveLength(0);
+
+  await text('Court');
+  expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  await submit();
+  expect(transport.submissions).toHaveLength(1);
+});
+
 it('keeps a refused request stale and disabled after remount until its announced revision is read', async () => {
   const storage = memoryDraftStorage030();
   const send = async (input: Parameters<typeof transport.submit>[0]) => {

@@ -343,9 +343,10 @@ export async function sendChatNonStreaming(options: Omit<StreamingChatOptions, '
         continue;
       }
 
-      if (runtimeError.retryable && requestAttempt < GENERIC_RETRY_MAX_ATTEMPTS) {
+      const retryDelay = getRetryDelayMs(requestAttempt + 1, runtimeError.retryAfterMs);
+      if (runtimeError.retryable && retryDelay !== null && requestAttempt < GENERIC_RETRY_MAX_ATTEMPTS) {
         requestAttempt += 1;
-        await sleep(getRetryDelayMs(requestAttempt, runtimeError.retryAfterMs), options.signal);
+        await sleep(retryDelay, options.signal);
         continue;
       }
 

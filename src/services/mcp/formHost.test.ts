@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 import type { McpInteractionRequest, McpInteractionResponse } from '../../types/generated/ipc';
 import { McpFormHost, type FormHostPort } from './formHost';
+import { createDeferred } from '../../test-utils/deferred';
 
 const request = (serverId: string, requestId: string, expiresAtMs = Date.now() + 20_000): McpInteractionRequest => ({
   requestId, operationId: `call-${serverId}`,
@@ -237,6 +238,37 @@ describe('global MCP form host', () => {
     expect(host.snapshot().issue).toBeNull();
     releaseSecond();
     await tick();
+  });
+
+  it('keeps the newer answer locked when an expired answer fails on the same lease', async () => {
+    const first = createDeferred<void>();
+    const second = createDeferred<void>();
+    const { host, send, respond } = setup();
+    const release = host.mount();
+    try {
+      await tick();
+      respond.mockImplementationOnce(async () => { await first.promise; throw new Error('Delayed failure'); })
+        .mockImplementationOnce(() => second.promise);
+      send(request('alpha', 'expires-first', Date.now() + 30));
+      send(request('beta', 'still-submitting'));
+      const answer = [{ id: 'p', action: 'decline' as const, content: null }];
+      const old = host.answer('expires-first', answer);
+      await new Promise<void>(resolve => {
+        const unsubscribe = host.subscribe(() => {
+          if (host.snapshot().issue === 'expired') { unsubscribe(); resolve(); }
+        });
+      });
+      const current = host.answer('still-submitting', answer);
+      first.resolve();
+      expect(await old).toBe(false);
+      expect(host.snapshot().submittingId).toBe('still-submitting');
+      expect(await host.answer('still-submitting', answer)).toBe(false);
+      expect(respond).toHaveBeenCalledTimes(2);
+      second.resolve();
+      expect(await current).toBe(true);
+    } finally {
+      first.resolve(); second.resolve(); release();
+    }
   });
 
   it('removes a stale operation without sending or retaining another answer', async () => {

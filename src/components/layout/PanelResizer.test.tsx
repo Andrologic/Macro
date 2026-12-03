@@ -51,6 +51,23 @@ describe('PanelResizer', () => {
     expect((container.querySelector('[role="separator"]') as HTMLDivElement | null)?.tabIndex).toBe(-1);
   });
 
+  it('restores text selection and stops dragging when a touch gesture is cancelled', () => {
+    const onResize = mock((_delta: number) => undefined);
+    document.body.style.userSelect = 'text';
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root?.render(<PanelResizer onResize={onResize} />));
+    const start = new Event('touchstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(start, 'touches', { value: [{ clientX: 100 }] });
+    act(() => { container?.querySelector('[role="separator"]')?.dispatchEvent(start); });
+    expect(document.body.style.userSelect).toBe('none');
+    act(() => { document.dispatchEvent(new Event('touchcancel')); });
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 140 }));
+    expect(document.body.style.userSelect).toBe('text');
+    expect(onResize).not.toHaveBeenCalled();
+  });
+
   it('restores body styles and removes drag listeners when unmounted during a resize', () => {
     const onResize = mock((_delta: number) => undefined);
     document.body.style.userSelect = 'text';

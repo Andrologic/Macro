@@ -123,6 +123,15 @@ impl StagedVersion {
         self.directory.path()
     }
 
+    pub(super) fn export_archive(&self, destination: &Path) -> Result<()> {
+        open_version(
+            &self.directory().join(VERSION_FILENAME),
+            &self.sha256,
+            self.directory(),
+        )?
+        .export_archive(destination)
+    }
+
     /// Publish under a fresh ID on the same filesystem. The caller owns the
     /// index transaction and must sync any sidecar files it adds.
     #[cfg(test)]
@@ -233,7 +242,7 @@ fn write_archive_with_executables(
     serde_json::to_writer(
         &mut zip,
         &serde_json::json!({
-            "archiveFormat": ARCHIVE_FORMAT, "files": files,
+            "archiveFormat": source.snapshot_format().unwrap_or(ARCHIVE_FORMAT), "files": files,
         }),
     )?;
     zip.write_all(b"\n")?;

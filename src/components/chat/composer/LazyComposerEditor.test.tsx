@@ -27,6 +27,7 @@ let loadedEditorContextRefs: readonly ContextReference[] = [];
 
 const MockComposerEditor = React.forwardRef<TestComposerEditorHandle, MockComposerEditorProps>(
   (props, ref) => {
+    const element = React.useRef<HTMLDivElement>(null);
     React.useImperativeHandle(ref, () => ({
       clear: () => {
         loadedEditorText = '';
@@ -43,11 +44,13 @@ const MockComposerEditor = React.forwardRef<TestComposerEditorHandle, MockCompos
         return loadedEditorText;
       },
       getTextContent: () => loadedEditorText,
-      focus: () => undefined,
+      focus: () => element.current?.focus(),
     }), [props]);
 
     return (
       <div
+        ref={element}
+        tabIndex={0}
         data-shortcut-chat-input="true"
         data-testid="loaded-composer-editor"
         aria-disabled={props.editable ? 'false' : 'true'}
@@ -421,6 +424,45 @@ describe('LazyComposerEditor', () => {
     expect(
       container.querySelector('[data-testid="loaded-composer-editor"]')?.getAttribute('aria-label'),
     ).toBe('Message composer');
+  });
+
+  it('transfers focus from the temporary textarea to the loaded composer', async () => {
+    await act(async () => {
+      flushSync(() => root.render(
+        <LazyComposerEditor editable placeholder="Write" onTextChange={() => {}} onSend={() => {}} />,
+      ));
+      const textarea = container.querySelector('textarea')!;
+      textarea.focus();
+      expect(document.activeElement).toBe(textarea);
+    });
+    await waitForLoadedEditor();
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="loaded-composer-editor"]'));
+  });
+
+  it('lets an IME commit its text before replacing the temporary textarea', async () => {
+    const onTextChange = mock((_text: string) => undefined);
+    let textarea!: HTMLTextAreaElement;
+    await act(async () => {
+      flushSync(() => root.render(
+        <LazyComposerEditor editable placeholder="Write" onTextChange={onTextChange} onSend={() => {}} />,
+      ));
+      textarea = container.querySelector('textarea')!;
+      textarea.focus();
+      textarea.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('textarea')).toBe(textarea);
+    await act(async () => {
+      textarea.dispatchEvent(new Event('compositionend', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, '日本語');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    await waitForLoadedEditor();
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    expect(loadedEditorText).toBe('日本語');
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="loaded-composer-editor"]'));
   });
 
 });

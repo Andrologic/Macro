@@ -4038,9 +4038,11 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     taskStoreState.tasks = [createImplementTask()];
     chat.setState({ selectedConversationId: null });
     try {
-      const restoring = chat.getState().ensureConversationForCurrentMode();
+      const onSuperseded = mock(() => {});
+      const restoring = chat.getState().ensureConversationForCurrentMode(undefined, undefined, onSuperseded);
       expect(await chat.getState().selectConversation('conflict-store')).toBe(true);
       expect(await restoring).toBe('conflict-store');
+      expect(onSuperseded).toHaveBeenCalledTimes(1);
       expect(await chat.getState().ensureConversationForCurrentMode()).toBe('conflict-store');
       expect(appState.selectedTaskId).toBeNull();
       expect(streamChatMock).not.toHaveBeenCalled();

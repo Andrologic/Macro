@@ -1,5 +1,6 @@
 import { devLogger } from '../utils/devLogger';
 import { isPageShuttingDown, markPageShuttingDown } from '../utils/pageLifecycle';
+import { flushDebouncedPreferenceSaves } from './preferences';
 import {
   flushMacroMetadata,
   flushPendingMacroMetadata,
@@ -37,8 +38,11 @@ export const flushWindowStateBeforeShutdown = async (
   timeoutMs = 5_000,
 ): Promise<void> => {
   const handler = windowStateFlushHandler;
-  if (!handler) return;
-  await withShutdownTimeout(handler(), timeoutMs, 'window state');
+  await withShutdownTimeout(
+    Promise.all([flushDebouncedPreferenceSaves(), handler?.()]),
+    timeoutMs,
+    'window state',
+  );
 };
 
 const withShutdownTimeout = async <T>(

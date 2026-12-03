@@ -2380,7 +2380,11 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
 
   deleteManualModel: async (providerId: string, modelId: string) => {
     if (tauriIpc.isTauriAvailable()) {
-      const updated = await tauriIpc.deleteManualModel({ providerId, modelId });
+      const updated = await enqueueProviderModelPersistence(providerId, async () => {
+        const models = await tauriIpc.deleteManualModel({ providerId, modelId });
+        invalidateProviderModelPreferenceReads(providerId);
+        return models;
+      });
       const providerType = get().providerConfigs.find((provider) => provider.id === providerId)?.providerType;
       const normalized = updated.map((model) => normalizeDbModel(model, providerType));
       set((state) => ({
@@ -3718,16 +3722,17 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
 
     const authGeneration = beginProviderAuthTransition(providerId);
     providerListenerWaiters.get(requestId)?.();
-    await tauriIpc.aiCancelCopilotAuth(requestId);
-    if ((providerModelScanGenerationById.get(providerId) ?? 0) !== authGeneration) return;
-    beginProviderAuthTransition(providerId);
-    set((state) => ({
-      copilotAuthStateByProvider: {
-        ...state.copilotAuthStateByProvider,
-        [providerId]: undefined,
-      },
-    }));
-    await get().testConnection(providerId);
+    try {
+      await tauriIpc.aiCancelCopilotAuth(requestId);
+    } finally {
+      if ((providerModelScanGenerationById.get(providerId) ?? 0) === authGeneration) {
+        beginProviderAuthTransition(providerId);
+        set((state) => ({
+          copilotAuthStateByProvider: { ...state.copilotAuthStateByProvider, [providerId]: undefined },
+        }));
+        await get().testConnection(providerId);
+      }
+    }
   },
 
   disconnectProviderAuth: async (providerId: string) => {

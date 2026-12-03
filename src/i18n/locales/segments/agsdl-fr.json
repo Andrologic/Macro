@@ -35,6 +35,7 @@
     "resume": "Reprendre",
     "dismiss": "Marquer comme lu",
     "remove": "Supprimer la programmation",
+    "invalidData": "Programmation illisible",
     "overlapSkipped": "Échéance passée : exécution précédente encore active",
     "interrupted": "Lancement interrompu",
     "failed": "Échec du lancement programmé",
@@ -1735,7 +1736,7 @@
         "folder": "mode de dossier de travail",
         "fields": "champs de lancement"
       },
-      "why": "Le format AgSDL n’a pas encore de place pour les réglages d’une application (AgSDL#32). Un blueprint importé reprend les valeurs par défaut.",
+      "why": "L’archive de la version inclut l’indication du message de départ. Les autres réglages de Macro restent locaux (AgSDL#32).",
       "whyTitle": "Pourquoi ?",
       "choose": "Choisir l’emplacement…",
       "exporting": "Exportation…",
@@ -1929,7 +1930,7 @@
       "hideHint": "Les conversations de cet agent (toutes ses instances) n’apparaissent pas dans la colonne d’Operate. Elles remontent quand l’agent a besoin de vous. Réglage propre à Macro : il n’est pas transmis à l’export.",
       "saved": "Enregistré",
       "notSaved": "Réglage non enregistré.",
-      "entryHintHelp": "Aide la personne qui lance le système à rédiger son message de départ. Réglage propre à Macro, non transmis à l’export."
+      "entryHintHelp": "Aide la personne qui lance le système à rédiger son message de départ. L’indication est incluse dans les archives de version."
     },
     "resources": {
       "add": "Ajouter des ressources texte…",

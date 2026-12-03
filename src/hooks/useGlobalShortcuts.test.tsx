@@ -461,6 +461,23 @@ describe('useGlobalShortcuts', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('keeps the secondary composer shortcut inactive during text composition', async () => {
+    chatState.getConversationRuntime.mockReturnValue({ phase: 'streaming' });
+    await renderHook();
+    const input = focusChatInput();
+    const secondary = mock(() => {});
+    window.addEventListener('macro:composer-secondary-send', secondary);
+    try {
+      expect((await dispatchBinding('Mod+Enter', input, { isComposing: true })).defaultPrevented).toBe(false);
+      expect(secondary).not.toHaveBeenCalled();
+      await dispatchBinding('Mod+Enter', input);
+      expect(secondary).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('macro:composer-secondary-send', secondary);
+      input.remove();
+    }
+  });
+
   it('dispatches dedicated prompt history shortcuts in shortcut-only mode when composer is focused', async () => {
     shortcutsState = {
       ...shortcutsState,

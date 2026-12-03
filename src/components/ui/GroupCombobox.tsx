@@ -148,10 +148,7 @@ export const GroupCombobox: React.FC<GroupComboboxProps> = ({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setQuery(value);
-
-    if (!isCreating && value) {
-      setIsCreating(true);
-    }
+    setIsCreating(true);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

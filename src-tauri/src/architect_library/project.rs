@@ -81,12 +81,18 @@ impl ImportCandidate {
     pub fn preview(&self) -> Result<ImportPreview> {
         let (format, digest, history) = if let Some(archive) = &self.archive {
             (
-                archive::ARCHIVE_FORMAT,
+                self.source
+                    .archive_format()
+                    .unwrap_or(archive::ARCHIVE_FORMAT),
                 archive.sha256.clone(),
                 archive.has_history,
             )
         } else {
-            (PROJECT_FORMAT, project_digest(&self.source)?, false)
+            (
+                self.source.project_format().unwrap_or(PROJECT_FORMAT),
+                project_digest(&self.source)?,
+                false,
+            )
         };
         super::preview::inspect(&self.source, format, digest, history)
     }

@@ -20,12 +20,13 @@ const EXPANDED_VISIBLE_TOASTS = 99;
 export function Toaster({ titleBarHeight }: { titleBarHeight: number }) {
   const toasterRef = useRef<HTMLElement | null>(null);
   const [isHovered, setIsHovered] = useState(false);
+  const [hasFocusWithin, setHasFocusWithin] = useState(false);
   const toastBatch = useSyncExternalStore(
     subscribeToToastBatch,
     getToastBatchSnapshot,
     getToastBatchSnapshot
   );
-  const isExpanded = isHovered;
+  const isExpanded = isHovered || hasFocusWithin;
   const visibleToasts = isExpanded
     ? EXPANDED_VISIBLE_TOASTS
     : COMPACT_VISIBLE_TOASTS;
@@ -46,13 +47,23 @@ export function Toaster({ titleBarHeight }: { titleBarHeight: number }) {
     const handleMouseLeave = () => {
       setIsHovered(false);
     };
+    const handleFocusIn = () => setHasFocusWithin(true);
+    const handleFocusOut = (event: FocusEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !toasterNode.contains(event.relatedTarget)) {
+        setHasFocusWithin(false);
+      }
+    };
 
     toasterNode.addEventListener('mouseenter', handleMouseEnter);
     toasterNode.addEventListener('mouseleave', handleMouseLeave);
+    toasterNode.addEventListener('focusin', handleFocusIn);
+    toasterNode.addEventListener('focusout', handleFocusOut);
 
     return () => {
       toasterNode.removeEventListener('mouseenter', handleMouseEnter);
       toasterNode.removeEventListener('mouseleave', handleMouseLeave);
+      toasterNode.removeEventListener('focusin', handleFocusIn);
+      toasterNode.removeEventListener('focusout', handleFocusOut);
     };
   }, []);
 

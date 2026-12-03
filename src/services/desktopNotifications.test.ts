@@ -198,6 +198,23 @@ describe('desktopNotifications service', () => {
     expect(desktopNotifications.getDesktopNotificationStatus()).toBe('denied');
   });
 
+  it('re-reads a denied permission on focus and sends after it is allowed in system settings', async () => {
+    isPermissionGrantedMock.mockImplementation(async () => false);
+    requestPermissionMock.mockImplementation(async () => 'denied');
+    await expect(desktopNotifications.sendDesktopNotificationPreview({ title: 'Denied preview' })).resolves.toBe(false);
+    windowTarget.emit('blur');
+    isPermissionGrantedMock.mockImplementation(async () => true);
+    const refreshed = new Promise<void>(resolve => {
+      const stop = desktopNotifications.subscribeDesktopNotificationStatus(() => { stop(); resolve(); });
+    });
+    windowTarget.emit('focus');
+    await refreshed;
+    expect(desktopNotifications.getDesktopNotificationStatus()).toBe('granted');
+    await expect(desktopNotifications.sendDesktopNotificationPreview({ title: 'Granted preview' })).resolves.toBe(true);
+    expect(requestPermissionMock).toHaveBeenCalledTimes(1);
+    expect(sendNotificationMock).toHaveBeenCalledWith({ title: 'Granted preview' });
+  });
+
   it('deduplicates repeated notification keys while the app stays in the background', async () => {
     await desktopNotifications.initializeDesktopNotifications();
     documentFocused = false;
@@ -229,6 +246,38 @@ describe('desktopNotifications service', () => {
     ).resolves.toBe(true);
 
     expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('deduplicates notifications submitted before the first permission check resolves', async () => {
+    documentFocused = false;
+    documentHidden = true;
+    await desktopNotifications.initializeDesktopNotifications();
+    const request = { title: 'Ready', notificationKey: 'simultaneous' };
+    const results = await Promise.all([
+      desktopNotifications.maybeSendDesktopNotification(request),
+      desktopNotifications.maybeSendDesktopNotification(request),
+    ]);
+    expect(results).toEqual([true, false]);
+    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending alert if the app came to the foreground while checking permission', async () => {
+    await desktopNotifications.initializeDesktopNotifications();
+    documentFocused = false;
+    windowTarget.emit('blur');
+    let grant!: (value: boolean) => void;
+    isPermissionGrantedMock.mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }));
+    const notification = { title: 'Ready', notificationKey: 'foreground-race' };
+    const pending = desktopNotifications.maybeSendDesktopNotification(notification);
+    await Promise.resolve();
+    documentFocused = true;
+    windowTarget.emit('focus');
+    documentFocused = false;
+    windowTarget.emit('blur');
+    grant(true);
+    await expect(pending).resolves.toBe(false);
+    expect(sendNotificationMock).not.toHaveBeenCalled();
+    await expect(desktopNotifications.maybeSendDesktopNotification(notification)).resolves.toBe(true);
   });
 
   it('uses the Tauri focus subscription when it reports a background transition', async () => {

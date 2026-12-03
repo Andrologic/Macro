@@ -28,7 +28,13 @@ mod tests {
     fn unborn_head_is_the_only_missing_head_treated_as_empty() {
         let temp = TempDir::new().expect("temporary repository");
         let repo = Repository::init(temp.path()).expect("initialize repository");
+        repo.set_head("refs/heads/first-branch")
+            .expect("set unborn HEAD");
         assert!(get_head_commit(&repo).expect("unborn repository").is_none());
+        assert_eq!(
+            get_branch_name(&repo).unwrap().as_deref(),
+            Some("first-branch")
+        );
 
         fs::remove_file(repo.path().join("HEAD")).expect("remove HEAD reference");
         assert!(
@@ -41,6 +47,13 @@ mod tests {
 pub fn get_branch_name(repo: &Repository) -> Result<Option<String>> {
     let head = match repo.head() {
         Ok(head) => head,
+        Err(error) if error.code() == git2::ErrorCode::UnbornBranch => {
+            let symbolic_head = repo.find_reference("HEAD")?;
+            return Ok(symbolic_head
+                .symbolic_target()?
+                .and_then(|target| target.strip_prefix("refs/heads/"))
+                .map(str::to_owned));
+        }
         Err(_) => return Ok(None),
     };
 

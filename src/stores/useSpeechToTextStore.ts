@@ -30,6 +30,7 @@ interface CreateSpeechProviderInput {
 interface SpeechToTextState {
   providers: SpeechProviderConfig[];
   selectedProviderId: string | null;
+  providerSelectionDisabled: boolean;
   language: string;
   maxDurationSeconds: number;
   enhancementEnabled: boolean;
@@ -58,9 +59,13 @@ let initializePromise: Promise<void> | null = null;
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback;
 
+const maxDurationForProvider = (providerId: string | null): number =>
+  providerId === MACRO_AI_SPEECH_PROVIDER_ID ? 120 : 600;
+
 export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   providers: [],
   selectedProviderId: null,
+  providerSelectionDisabled: false,
   language: 'auto',
   maxDurationSeconds: 120,
   enhancementEnabled: false,
@@ -82,12 +87,11 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
         ]);
         const providers = isTauriAvailable() ? await listSpeechProviderConfigs() : [];
         const selectedProviderId = resolveSpeechProviderSelection(providers, persistedProviderId);
-        const normalizedDuration = selectedProviderId === MACRO_AI_SPEECH_PROVIDER_ID
-          ? Math.min(120, maxDurationSeconds)
-          : maxDurationSeconds;
+        const normalizedDuration = Math.min(maxDurationForProvider(selectedProviderId), maxDurationSeconds);
         set({
           providers,
           selectedProviderId,
+          providerSelectionDisabled: persistedProviderId === '',
           language,
           maxDurationSeconds: normalizedDuration,
           enhancementEnabled,
@@ -106,19 +110,21 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   reloadProviders: async () => {
     if (!isTauriAvailable()) return;
     const providers = await listSpeechProviderConfigs();
-    const selectedProviderId = get().selectedProviderId;
-    const nextProviderId = resolveSpeechProviderSelection(providers, selectedProviderId);
-    set({ providers, selectedProviderId: nextProviderId });
-    if (nextProviderId !== selectedProviderId) {
-      await savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, nextProviderId ?? '');
-    }
+    const { selectedProviderId, providerSelectionDisabled, maxDurationSeconds } = get();
+    const nextProviderId = resolveSpeechProviderSelection(providers, providerSelectionDisabled ? '' : selectedProviderId);
+    const nextDuration = Math.min(maxDurationForProvider(nextProviderId), maxDurationSeconds);
+    set({ providers, selectedProviderId: nextProviderId, maxDurationSeconds: nextDuration });
+    await Promise.all([
+      nextProviderId !== null && nextProviderId !== selectedProviderId
+        ? savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, nextProviderId) : undefined,
+      nextDuration < maxDurationSeconds
+        ? savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, nextDuration) : undefined,
+    ]);
   },
 
   selectProvider: async (id) => {
-    const duration = id === MACRO_AI_SPEECH_PROVIDER_ID
-      ? Math.min(120, get().maxDurationSeconds)
-      : get().maxDurationSeconds;
-    set({ selectedProviderId: id, maxDurationSeconds: duration });
+    const duration = Math.min(maxDurationForProvider(id), get().maxDurationSeconds);
+    set({ selectedProviderId: id, providerSelectionDisabled: id === null, maxDurationSeconds: duration });
     await Promise.all([
       savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, id ?? ''),
       savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, duration),
@@ -131,7 +137,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   },
 
   setMaxDurationSeconds: async (seconds) => {
-    const maximum = get().selectedProviderId === MACRO_AI_SPEECH_PROVIDER_ID ? 120 : 600;
+    const maximum = maxDurationForProvider(get().selectedProviderId);
     const normalized = Math.min(maximum, Math.max(10, Math.round(seconds)));
     set({ maxDurationSeconds: normalized });
     await savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, normalized);

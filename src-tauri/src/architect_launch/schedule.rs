@@ -11,6 +11,7 @@ mod timing;
 
 pub(crate) const SCHEMA_VERSION: i64 = 53;
 pub(crate) const SCHEMA_NAME: &str = "053_architect_launch_schedules";
+const INVALID_SCHEDULE_DATA: &str = "INVALID_SCHEDULE_DATA";
 
 pub(self) fn invalid(code: &str, pointer: &str) -> crate::db::agsdl_execution::dto::EngineFailure {
     failure(
@@ -20,7 +21,7 @@ pub(self) fn invalid(code: &str, pointer: &str) -> crate::db::agsdl_execution::d
     )
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SchedulePolicy {
     catch_up: bool,
@@ -37,7 +38,7 @@ pub(crate) struct SaveSchedule {
     policy: SchedulePolicy,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Settings {
     configuration: LaunchConfiguration,
@@ -55,6 +56,16 @@ struct Settings {
     #[serde(default)]
     confirmed_folder_reuse: bool,
     policy: SchedulePolicy,
+}
+
+fn read_schedule_data(row: &sqlx::sqlite::SqliteRow) -> Result<Option<(Settings, Timing)>> {
+    let settings = serde_json::from_str(row.try_get("settings_json")?);
+    let timing = serde_json::from_str::<Timing>(row.try_get("timing_json")?);
+    let next: Option<i64> = row.try_get("next_at_ms")?;
+    if next.is_some_and(|next| chrono::DateTime::from_timestamp_millis(next).is_none()) {
+        return Ok(None);
+    }
+    Ok(settings.ok().zip(timing.ok().filter(Timing::is_usable)))
 }
 
 #[derive(Serialize)]
@@ -106,7 +117,9 @@ pub(crate) async fn list(pool: &SqlitePool) -> Result<Vec<Schedule>> {
     .await?;
     rows.into_iter()
         .map(|row| {
-            let settings: Settings = serde_json::from_str(row.try_get("settings_json")?)?;
+            let data = read_schedule_data(&row)?;
+            let invalid = data.is_none();
+            let settings = data.map(|(settings, _)| settings).unwrap_or_default();
             let version = version_for(&row, "number")?;
             Ok(Schedule {
                 id: row.try_get("id")?,
@@ -115,10 +128,18 @@ pub(crate) async fn list(pool: &SqlitePool) -> Result<Vec<Schedule>> {
                     .try_get::<Option<i64>, _>("latest_number")?
                     .unwrap_or(version.number),
                 version,
-                next_at_ms: row.try_get("next_at_ms")?,
-                suspended: row.try_get("suspended")?,
+                next_at_ms: if invalid {
+                    None
+                } else {
+                    row.try_get("next_at_ms")?
+                },
+                suspended: invalid || row.try_get("suspended")?,
                 starting: row.try_get::<Option<i64>, _>("inflight_at_ms")?.is_some(),
-                issue_code: row.try_get("issue_code")?,
+                issue_code: if invalid {
+                    Some(INVALID_SCHEDULE_DATA.to_owned())
+                } else {
+                    row.try_get("issue_code")?
+                },
                 issue_at_ms: row.try_get("issue_at_ms")?,
                 configuration: settings.configuration,
                 start_message: settings.start_message,
@@ -407,18 +428,25 @@ async fn claim(
         "SELECT s.*,
             (SELECT MAX(number) FROM architect_versions WHERE blueprint_id=s.blueprint_id AND storage_state='archive') AS latest_number
          FROM architect_launch_schedules s
-         WHERE id=? AND suspended=0 AND inflight_at_ms IS NULL AND next_at_ms<=?"
+         WHERE id=? AND suspended=0 AND inflight_at_ms IS NULL AND next_at_ms IS NOT NULL"
     )
     .bind(id)
-    .bind(now)
     .fetch_optional(&mut *db)
     .await?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let settings: Settings = serde_json::from_str(row.try_get("settings_json")?)?;
-    let timing: Timing = serde_json::from_str(row.try_get("timing_json")?)?;
-    let mut next = Some(row.try_get::<i64, _>("next_at_ms")?);
+    let Some((settings, mut timing)) = read_schedule_data(&row)? else {
+        sqlx::query("UPDATE architect_launch_schedules SET suspended=1,issue_code=?,issue_at_ms=? WHERE id=?")
+            .bind(INVALID_SCHEDULE_DATA).bind(now).bind(id).execute(&mut *db).await?;
+        db.commit().await?;
+        return Ok(None);
+    };
+    let stored_next = row.try_get::<i64, _>("next_at_ms")?;
+    let mut next = timing.rebase(stored_next, &Local);
+    if next == Some(stored_next) && stored_next > now {
+        return Ok(None);
+    }
     if !settings.policy.catch_up {
         let available_since = row
             .try_get::<Option<i64>, _>("resumed_at_ms")?
@@ -443,12 +471,14 @@ async fn claim(
             });
         }
     }
+    timing.remember_calendar(next, occurrence.as_ref().map(|value| value.due_at), &Local);
     sqlx::query(
-        "UPDATE architect_launch_schedules SET next_at_ms=?,inflight_at_ms=?,
+        "UPDATE architect_launch_schedules SET next_at_ms=?,inflight_at_ms=?,timing_json=?,
          issue_code=COALESCE(?,issue_code),issue_at_ms=COALESCE(?,issue_at_ms) WHERE id=?",
     )
     .bind(next)
     .bind(occurrence.as_ref().map(|value| value.due_at))
+    .bind(serde_json::to_string(&timing)?)
     .bind(issue.map(|(code, _)| code))
     .bind(issue.map(|(_, at)| at))
     .bind(id)
@@ -515,14 +545,28 @@ where
     F: FnMut(Occurrence, LaunchRequest) -> Fut,
     Fut: Future<Output = Result<()>>,
 {
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM architect_launch_schedules
-         WHERE suspended=0 AND inflight_at_ms IS NULL AND next_at_ms<=? ORDER BY next_at_ms,id",
+    let candidates: Vec<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT id,next_at_ms,CASE WHEN next_at_ms>? THEN timing_json END FROM architect_launch_schedules
+         WHERE suspended=0 AND inflight_at_ms IS NULL AND (next_at_ms<=? OR
+            (next_at_ms<=? AND CASE WHEN json_valid(timing_json) THEN
+                json_extract(timing_json,'$.repeat.kind') IN ('daily','weekly','monthly') ELSE 1 END))
+         ORDER BY next_at_ms,id",
     )
     .bind(now)
+    .bind(now)
+    // Calendar deadlines can move when the local zone changes. Inspect the
+    // next 27 hours to cover the full range of civil UTC offsets.
+    .bind(now.saturating_add(27 * 3_600_000))
     .fetch_all(pool)
     .await?;
-    for id in ids {
+    for (id, next, not_yet_due) in candidates {
+        if let Some(timing_json) = not_yet_due {
+            if serde_json::from_str::<Timing>(&timing_json)
+                .is_ok_and(|timing| timing.is_usable() && timing.rebase(next, &Local) == Some(next))
+            {
+                continue;
+            }
+        }
         let Some((occurrence, request)) = claim(pool, &id, now, available_since).await? else {
             continue;
         };

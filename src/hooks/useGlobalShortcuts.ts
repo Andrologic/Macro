@@ -8,6 +8,7 @@ import { useProviderStore } from '../stores/useProviderStore';
 import { useConversationGoalStore } from '../stores/useConversationGoalStore';
 import { hasOpenDialog } from '../components/ui/dialogPresence';
 import { isTopmostDialog } from '../components/ui/Dialog';
+import { isCompositionKeyEvent } from '../utils/isCompositionKeyEvent';
 
 export const useGlobalShortcuts = (): void => {
   const bindings = useShortcutsStore((state) => state.bindings);
@@ -25,7 +26,7 @@ export const useGlobalShortcuts = (): void => {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.defaultPrevented) return;
+      if (event.repeat || event.defaultPrevented || isCompositionKeyEvent(event)) return;
       const dialogOpen = hasOpenDialog();
       if (dialogOpen && !isTopmostDialog('settings')) return;
 

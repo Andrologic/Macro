@@ -1,7 +1,12 @@
 import type { Citation } from '../stores/useCitationsStore';
 import type { MessageImageAttachment } from '../stores/useChatStore';
 import type { ChatMessage, Conversation, PersistedContextReference, ToolTrace } from '../types';
+import { loadArchiveMessageImages, releaseArchiveImages } from './archiveImages';
 import { messageDisplayDate } from './chatHistoryDisplay';
+import { chatAdmissionRestoredMessageImages } from './ipc/chatAdmission';
+import { dbPilotMessageImages } from './ipc/pilotFiles';
+import { isTauriAvailable } from './ipc/runtime';
+import { isBrowserRuntimeBridgeEnabled } from './tauriRuntimeBridge';
 
 export interface ConversationExportMessage extends ChatMessage {
   images: MessageImageAttachment[];
@@ -13,6 +18,41 @@ interface ConversationMarkdownExportInput {
   citations: Citation[];
   exportedAt: string;
 }
+
+export const buildConversationJsonExport = async ({
+  conversation,
+  messages,
+  citations,
+  exportedAt,
+}: Omit<ConversationMarkdownExportInput, 'messages'> & { messages: ChatMessage[] },
+getCachedImages: (id: string) => MessageImageAttachment[],
+): Promise<Blob> => {
+  const chunks = [`{\n  "conversation": ${JSON.stringify(conversation, null, 2).replaceAll('\n', '\n  ')},\n  "messages": [`];
+  for (const [index, message] of messages.entries()) {
+    const archived = message.portable_history ? await loadArchiveMessageImages(message) : undefined;
+    try {
+      let images = archived ?? (message.has_restored_images
+        ? await chatAdmissionRestoredMessageImages(message.id)
+        : getCachedImages(message.id));
+      if (!archived && !message.has_restored_images && message.role === 'user' && !message.persistence_state &&
+          isTauriAvailable() && !isBrowserRuntimeBridgeEnabled()) {
+        const native = await dbPilotMessageImages(message.id);
+        if (native.length) {
+          const byId = new Map(images.map(image => [image.id, image]));
+          for (const image of native) byId.set(image.attachmentId, { id: image.attachmentId,
+            mimeType: image.mimeType, dataUrl: image.readyDataURL, createdAt: message.timestamp });
+          images = [...byId.values()];
+        }
+      }
+      // Serialize one message before releasing its native image reservations.
+      chunks.push(`${index === 0 ? '\n' : ',\n'}    ${JSON.stringify({ ...message, images }, null, 2).replaceAll('\n', '\n    ')}`);
+    } finally {
+      if (archived) releaseArchiveImages(archived);
+    }
+  }
+  chunks.push(`${messages.length ? '\n  ' : ''}],\n  "citations": ${JSON.stringify(citations, null, 2).replaceAll('\n', '\n  ')},\n  "exportedAt": ${JSON.stringify(exportedAt)}\n}`);
+  return new Blob(chunks, { type: 'application/json;charset=utf-8' });
+};
 
 const escapeMarkdownText = (value: string): string =>
   value

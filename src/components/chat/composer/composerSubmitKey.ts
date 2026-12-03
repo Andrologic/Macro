@@ -1,3 +1,5 @@
+import { isCompositionKeyEvent } from '../../../utils/isCompositionKeyEvent';
+
 export interface ComposerSubmitKeyModifiers {
   shiftKey: boolean;
   metaKey: boolean;
@@ -13,20 +15,7 @@ export interface ComposerSubmitKeyModifiers {
   };
 }
 
-export const isComposerCompositionEvent = (
-  event: ComposerSubmitKeyModifiers | null,
-  compositionActive = false,
-): boolean => {
-  return Boolean(
-    compositionActive ||
-    event?.isComposing ||
-    event?.nativeEvent?.isComposing ||
-    event?.keyCode === 229 ||
-    event?.which === 229 ||
-    event?.nativeEvent?.keyCode === 229 ||
-    event?.nativeEvent?.which === 229,
-  );
-};
+export const isComposerCompositionEvent = isCompositionKeyEvent;
 
 export const isPrimaryComposerSubmitKey = (
   event: ComposerSubmitKeyModifiers | null,

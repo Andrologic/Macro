@@ -674,12 +674,27 @@ pub(crate) async fn chat_admission_copy_restored(
     pool: State<'_, DbPool>,
     conversation_id: String,
     title: String,
+    images: std::collections::HashMap<
+        String,
+        Vec<crate::db::chat_admission::restored_copy::RestoredCopyImage>,
+    >,
 ) -> CommandResult<crate::db::chat_admission::restored_copy::RestoredCopy> {
     crate::db::chat_admission::restored_copy::copy_restored(
         &get_pool(&pool).await?,
         &conversation_id,
         &title,
+        images,
     )
     .await
     .map_err(Into::into)
+}
+
+#[tauri::command]
+pub(crate) async fn chat_admission_restored_message_images(
+    pool: State<'_, DbPool>,
+    message_id: String,
+) -> CommandResult<Vec<crate::db::chat_admission::restored_copy::RestoredCopyImage>> {
+    crate::db::chat_admission::restored_copy::message_images(&get_pool(&pool).await?, &message_id)
+        .await
+        .map_err(Into::into)
 }

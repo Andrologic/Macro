@@ -184,6 +184,7 @@ export const mapDbMessageToChatMessage = (
     return {
       id: message.id,
       turn_id: message.turn_id ?? null,
+      ...(message.has_restored_images ? { has_restored_images: true } : {}),
       task_id: taskId,
       conversation_id: message.conversation_id,
       role: message.role as "user" | "assistant",
@@ -213,6 +214,7 @@ export const mapDbMessageToChatMessage = (
   return {
     id: message.id,
     turn_id: message.turn_id ?? null,
+    ...(message.has_restored_images ? { has_restored_images: true } : {}),
     task_id: taskId,
     conversation_id: message.conversation_id,
     role: message.role as "user" | "assistant",

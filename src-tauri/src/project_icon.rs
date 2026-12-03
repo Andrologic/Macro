@@ -118,6 +118,9 @@ impl IconProjectRoot {
                 let mut files = Vec::new();
                 for relative_path in relative_paths {
                     if let Some(bytes) = read_windows_file(root, relative_path, max_bytes).await? {
+                        if stop_after_first && bytes.is_empty() {
+                            continue;
+                        }
                         files.push((relative_path.clone(), bytes));
                         if stop_after_first {
                             break;
@@ -322,6 +325,7 @@ for relative in "$@"; do
   exec 3<&-
   size=$(wc -c < "$tmp") || exit 1
   [ "$size" -le "$max" ] || continue
+  [ "$stop_after_first" = "0" ] || [ "$size" -gt 0 ] || continue
   printf '%s\0%s\0' "$relative" "$size"
   cat -- "$tmp" || exit 1
   [ "$stop_after_first" = "1" ] && exit 0
@@ -483,6 +487,22 @@ fn icon_mime_type(path: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn skips_empty_icon_candidates() {
+        let root = tempdir().unwrap();
+        tokio::fs::write(root.path().join("favicon.svg"), b"")
+            .await
+            .unwrap();
+        tokio::fs::write(root.path().join("favicon.ico"), b"fixture")
+            .await
+            .unwrap();
+        let icon = resolve_project_icon(ProjectPathKind::Windows(root.path().to_owned()))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(icon.source_path, "favicon.ico");
+    }
 
     #[tokio::test]
     async fn prefers_root_favicon_over_public_candidate() {

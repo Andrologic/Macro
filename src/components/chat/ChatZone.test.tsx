@@ -1385,6 +1385,35 @@ describe('ChatZone', () => {
     expect(message?.querySelector('button')).toBeNull();
   });
 
+  it('keeps new clipboard feedback visible for its own full duration', async () => {
+    chatState.messages = [
+      buildMessage({ id: 'copy-first', role: 'user', content: 'First note' }),
+      buildMessage({ id: 'copy-second', role: 'user', content: 'Second note' }),
+    ];
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = mock(async (_text: string) => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    jest.useFakeTimers();
+    try {
+      await act(async () => requireRoot().render(<ChatZone />));
+      const [first, second] = requireContainer().querySelectorAll<HTMLElement>('[data-icon="copy"]');
+      await act(async () => first.closest('button')?.click());
+      expect(first.classList.contains('text-green-500')).toBe(true);
+      await act(async () => { jest.advanceTimersByTime(1500); });
+      await act(async () => second.closest('button')?.click());
+      expect(writeText.mock.calls).toEqual([['First note'], ['Second note']]);
+      await act(async () => { jest.advanceTimersByTime(500); });
+      expect(second.classList.contains('text-green-500')).toBe(true);
+      await act(async () => { jest.advanceTimersByTime(1500); });
+      expect(second.classList.contains('text-green-500')).toBe(false);
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('renders imported user and assistant text as inert history despite stale action flags', async () => {
     const historical = { version: 1 as const, importKey: 'historical-import', manifest: 'a'.repeat(64), ordinal: '0', displayDate: null };
     chatState = { ...chatState, messages: [
@@ -1760,6 +1789,57 @@ describe('ChatZone', () => {
     } finally {
       useCitationsStore.setState({ addCitationAndPersist: originalPersist });
     }
+  });
+
+  it('keeps an attachment and its draft out of a conversation selected while resolving the import', async () => {
+    const originalPersist = useCitationsStore.getState().addCitationAndPersist;
+    const persist = mock(async () => 'citation-id');
+    const resolving = createDeferred<void>();
+    const released = createDeferred<void>();
+    useCitationsStore.setState({ addCitationAndPersist: persist });
+    chatState = {
+      ...chatState,
+      selectedConversationId: null,
+      conversations: [buildConversation()],
+      ensureConversationForCurrentMode: mock(async (_lifecycle, _owner, onSuperseded) => {
+        resolving.resolve();
+        await released.promise;
+        onSuperseded?.();
+        return 'conv-1';
+      }),
+    };
+    try {
+      await act(async () => { requireRoot().render(<ChatZone />); });
+      await setComposerText('Le brouillon reste dans le compositeur global.');
+      const input = requireContainer().querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', { value: [new File(['notes'], 'notes.txt', { type: 'text/plain' })] });
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await resolving.promise;
+      });
+      await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
+      await act(async () => { released.resolve(); await new Promise(resolve => window.setTimeout(resolve, 0)); });
+      expect(persist).not.toHaveBeenCalled();
+      expect(composerDraftsByContextKey['conversation:conv-1']?.text).toBeUndefined();
+      expect(composerDraftsByContextKey['context:Chat::scope-a']?.text).toBe('Le brouillon reste dans le compositeur global.');
+    } finally {
+      released.resolve();
+      useCitationsStore.setState({ addCitationAndPersist: originalPersist });
+    }
+  });
+
+  it('persists a global draft when no conversation or context is selected', async () => {
+    chatState = { ...chatState, selectedConversationId: null, activeContextKey: null, conversations: [] };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    await setComposerText('Mon premier brouillon.');
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+
+    const key = 'context:mode:Chat';
+    const draft = composerDraftsByContextKey[key];
+    expect(draft?.text).toBe('Mon premier brouillon.');
+    expect(await saveComposerDraftsToStorage({ [key]: { text: draft.text, images: [], contextRefs: [] } })).toBe(true);
+    expect(loadComposerDraftsFromStorage()[key]?.text).toBe('Mon premier brouillon.');
+    window.localStorage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY);
   });
 
   it('clears the composer as soon as an accepted send starts preparing', async () => {

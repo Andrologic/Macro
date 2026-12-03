@@ -10,10 +10,11 @@ export interface ExecutionHumanRequestLabels {
 
 /** Key by scope/request, never by revision. A controlled draft also survives
  * unmounting; its owner persists it independently of native answer history. */
-export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, onDraftChange, titleInHeader = false }: {
+export function ExecutionHumanRequest({ request, labels, open, editable = open, onAnswer, draft, onDraftChange, titleInHeader = false }: {
   request: ExecutionHumanRequestView;
   labels: ExecutionHumanRequestLabels;
   open: boolean;
+  editable?: boolean;
   onAnswer: (answer: ExecutionHumanAnswer) => Promise<void>;
   draft?: HumanFormDraft030;
   onDraftChange?: (draft: HumanFormDraft030) => void;
@@ -51,14 +52,14 @@ export function ExecutionHumanRequest({ request, labels, open, onAnswer, draft, 
     {request.kind === 'approval' && <>
       <label htmlFor={`${id}-choice`}>{labels.choice}</label>
       <select id={`${id}-choice`} className="min-w-0 max-w-full rounded border border-border bg-card px-2 py-1" value={validChoice ? String(request.choices.findIndex(item => item.value === value.choice)) : ''}
-        onChange={event => update({ ...value, choice: request.choices[Number(event.target.value)].value })} disabled={!open || busy}>
+        onChange={event => update({ ...value, choice: request.choices[Number(event.target.value)].value })} disabled={!editable || busy}>
         <option value="" disabled>{labels.choice}</option>
         {request.choices.map((item, index) => <option key={item.value} value={String(index)}>{item.label}</option>)}
       </select>
     </>}
     <label htmlFor={`${id}-text`}>{request.kind === 'question' ? labels.answer : labels.comment}</label>
     <textarea id={`${id}-text`} rows={2} className="min-h-12 w-full min-w-0 max-w-xl rounded-md border border-border bg-background px-2 py-1.5" value={value.text}
-      onChange={event => update({ ...value, text: event.target.value })} readOnly={!open || busy} />
+      onChange={event => update({ ...value, text: event.target.value })} readOnly={!editable || busy} />
     {failed && <p role="alert">{labels.failed}</p>}
     {request.kind === 'plan' || request.kind === 'actionApproval' ? <div className="flex flex-wrap gap-2">
       <button className="min-h-8 rounded-md bg-primary px-3 font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" type="button" disabled={!open || busy}

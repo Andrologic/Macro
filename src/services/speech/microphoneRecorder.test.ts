@@ -92,6 +92,7 @@ describe('MicrophoneRecorder', () => {
 
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(audio.mimeType).toBe('audio/wav');
+    expect(audio.pcm16MonoSampleRate).toBe(16_000);
     expect(audio.fileName).toEndWith('.wav');
     expect(audio.blob.size).toBeGreaterThan(0);
     const bytes = new Uint8Array(await audio.blob.arrayBuffer());
@@ -109,6 +110,23 @@ describe('MicrophoneRecorder', () => {
 
     await expect(recorder.start(30)).rejects.toThrow('not supported');
     expect(getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it('reports a recorder failure before stop and releases the active microphone', async () => {
+    const recorders: FakeMediaRecorder[] = [];
+    class ObservedRecorder extends FakeMediaRecorder {
+      override start() { super.start(); recorders.push(this); }
+    }
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: ObservedRecorder });
+    const error = mock((_error: Error) => {});
+    const recorder = new MicrophoneRecorder();
+    await recorder.start(30, undefined, error);
+    const active = recorders[0]!;
+    active.dispatchEvent(new Event('error'));
+    active.dispatchEvent(new Event('stop'));
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    await expect(recorder.stop()).rejects.toThrow('No microphone recording is active');
   });
 
   it('releases a microphone permission result that arrives after cancellation', async () => {

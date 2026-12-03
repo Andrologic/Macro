@@ -2231,7 +2231,7 @@ describe('architectPlanService', () => {
       appSettings.get('pendingArchitectPlanReplicaMutations:v1') ?? '[]',
     ) as Array<{ workspaceKey: string }>;
     expect(pendingBeforeRecovery).toHaveLength(1);
-    expect(pendingBeforeRecovery[0]?.workspaceKey).toBe('/repos/api|/repos/docs');
+    expect(JSON.parse(pendingBeforeRecovery[0]!.workspaceKey)).toEqual(['/repos/api', '/repos/docs']);
 
     service = await loadArchitectPlanService({
       tauriAvailable: true,

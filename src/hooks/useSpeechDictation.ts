@@ -92,6 +92,21 @@ export const useSpeechDictation = ({
   const contextKeyRef = useRef(contextKey);
   const enhancementContextRef = useRef(enhancementContext);
 
+  const cancel = useCallback(() => {
+    operationIdRef.current += 1;
+    operationContextRef.current = null;
+    operationProviderIdRef.current = null;
+    operationEnhancementRef.current = null;
+    enhancementAbortControllerRef.current?.abort();
+    enhancementAbortControllerRef.current = null;
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    finishingRef.current = false;
+    setElapsedSeconds(0);
+    setCompletion(null);
+    setPhase('idle');
+  }, []);
+
   useEffect(() => {
     void initialize();
   }, [initialize]);
@@ -118,20 +133,9 @@ export const useSpeechDictation = ({
   useEffect(() => {
     if (!operationContextRef.current || operationContextRef.current === contextKey) return;
 
-    operationIdRef.current += 1;
-    operationContextRef.current = null;
-    operationProviderIdRef.current = null;
-    operationEnhancementRef.current = null;
-    enhancementAbortControllerRef.current?.abort();
-    enhancementAbortControllerRef.current = null;
-    recorderRef.current?.cancel();
-    recorderRef.current = null;
-    setElapsedSeconds(0);
-    finishingRef.current = false;
-    setCompletion(null);
-    setPhase('idle');
+    cancel();
     onError({ code: 'context-changed' });
-  }, [contextKey, onError, phase]);
+  }, [cancel, contextKey, onError]);
 
   useEffect(() => {
     if (phase !== 'recording') return;
@@ -291,9 +295,13 @@ export const useSpeechDictation = ({
     try {
       await recorder.start(speechState.maxDurationSeconds, () => {
         void finishRecording();
+      }, error => {
+        if (!mountedRef.current || operationId !== operationIdRef.current) return;
+        cancel();
+        onError(classifyMicrophoneError(error));
       });
-      if (mountedRef.current && operationId === operationIdRef.current) setPhase('recording');
-      else recorder.cancel();
+      if (!mountedRef.current || operationId !== operationIdRef.current) recorder.cancel();
+      else if (!finishingRef.current) setPhase('recording');
     } catch (error) {
       if (recorderRef.current === recorder) recorderRef.current = null;
       if (mountedRef.current && operationId === operationIdRef.current) {
@@ -303,13 +311,14 @@ export const useSpeechDictation = ({
         onError(classifyMicrophoneError(error));
       }
     }
-  }, [finishRecording, initialize, onError, phase]);
+  }, [cancel, finishRecording, initialize, onError, phase]);
 
   return {
     phase,
     completion,
     elapsedSeconds,
     toggle,
+    cancel,
     finish: finishRecording,
     getAudioLevel: () => recorderRef.current?.getAudioLevel() ?? 0,
     isBusy: phase !== 'idle',

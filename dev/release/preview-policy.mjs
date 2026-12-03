@@ -92,20 +92,25 @@ export function readPublishedPreviewState({ release, manifest }) {
   if (notesVersion !== manifestVersion) {
     throw new Error(`Published Preview notes version ${notesVersion} does not match latest.json ${manifestVersion}.`);
   }
+  assertPreviewManifest(manifest);
+  const assetNames = uploadedAssetNames(release);
+  const missingAssets = expectedPreviewAssetNames(manifestVersion).filter((name) => !assetNames.includes(name));
+  if (missingAssets.length > 0) {
+    throw new Error(`Published Preview release is incomplete; missing assets: ${missingAssets.join(', ')}.`);
+  }
+  return { version: manifestVersion, sourceSha: sourceShaFromReleaseBody(release.body), assetNames };
+}
+
+function assertPreviewManifest(manifest) {
   const manifestErrors = validateUpdaterManifest(manifest, { channel: 'preview' });
   if (manifestErrors.length > 0) {
     throw new Error(`Published Preview latest.json is incomplete: ${manifestErrors.join(' ')}`);
   }
-  const assetNames = new Set((release.assets ?? []).map((asset) => asset?.name));
-  const missingAssets = expectedPreviewAssetNames(manifestVersion).filter((name) => !assetNames.has(name));
-  if (missingAssets.length > 0) {
-    throw new Error(`Published Preview release is incomplete; missing assets: ${missingAssets.join(', ')}.`);
-  }
-  return {
-    version: manifestVersion,
-    sourceSha: sourceShaFromReleaseBody(release.body),
-    assetNames: [...assetNames],
-  };
+}
+
+function uploadedAssetNames(release) {
+  return (release.assets ?? []).filter(asset => asset && (asset.state === 'uploaded' || asset.state === undefined))
+    .map(asset => asset.name);
 }
 
 export function decidePreviewPublication({ candidateVersion, sourceSha, published }) {
@@ -142,45 +147,81 @@ export function assertCandidateAssetsUnused(candidateVersion, existingAssetNames
   }
 }
 
+export function planPreviewAssetRecovery(version, release, manifest) {
+  const uploaded = new Set(uploadedAssetNames(release));
+  const versioned = expectedPreviewAssetNames(version).filter(name => name !== 'latest.json' && name !== 'SHA256SUMS.txt');
+  const reuse = [];
+  const replace = [];
+  for (const name of versioned) {
+    if (!uploaded.has(name)) continue;
+    const companion = name.endsWith('.sig') ? name.slice(0, -4) : `${name}.sig`;
+    if (manifest?.version === version || !versioned.includes(companion) || uploaded.has(companion)) reuse.push(name);
+    else replace.push(name);
+  }
+  return { reuse, replace };
+}
+
+export function decidePreviewState({ candidateVersion, sourceSha, state }) {
+  if (state === null) return decidePreviewPublication({ candidateVersion, sourceSha, published: null });
+  const { release, manifest } = state;
+  const version = previewVersionFromReleaseBody(release.body);
+  const remoteSha = sourceShaFromReleaseBody(release.body);
+  const candidate = decidePreviewPublication({ candidateVersion, sourceSha, published: { version, sourceSha: remoteSha } });
+  const assetNames = uploadedAssetNames(release);
+  if (manifest) {
+    assertPreviewManifest(manifest);
+    if (comparePreviewVersions(manifest.version, version) > 0) {
+      throw new Error('Published Preview latest.json is ahead of the release notes.');
+    }
+  }
+  const complete = manifest?.version === version && expectedPreviewAssetNames(version).every(name => assetNames.includes(name));
+  if (candidate.publish) {
+    assertCandidateAssetsUnused(candidate.candidate, (release.assets ?? []).map(asset => asset?.name));
+    return { ...candidate, previousSourceSha: complete ? remoteSha : undefined };
+  }
+  if (complete) return { ...candidate, advance: true };
+  // The notes reserve this exact version and SHA before any versioned upload.
+  return { publish: true, resume: true, candidate: candidate.candidate, sourceSha: candidate.sourceSha,
+    assetRecovery: planPreviewAssetRecovery(version, release, manifest) };
+}
+
 function argumentValue(args, name) {
   const index = args.indexOf(name);
   return index === -1 ? undefined : args[index + 1];
 }
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
   const statePath = argumentValue(args, '--state-file');
   const githubOutput = argumentValue(args, '--github-output');
+  const assetRecoveryPath = argumentValue(args, '--asset-recovery-output');
   if (!statePath || !githubOutput) {
     throw new Error('Usage: preview-policy.mjs --candidate-version <version> --source-sha <sha> --state-file <path> --github-output <path>');
   }
   const state = JSON.parse(readFileSync(statePath, 'utf8'));
-  const published = state === null ? null : readPublishedPreviewState({
-    release: state.release,
-    manifest: state.manifest,
-  });
-  const result = decidePreviewPublication({
+  const result = decidePreviewState({
     candidateVersion: argumentValue(args, '--candidate-version'),
     sourceSha: argumentValue(args, '--source-sha'),
-    published,
+    state,
   });
-  if (result.publish && published) {
-    assertCandidateAssetsUnused(result.candidate, published.assetNames);
-  }
-  const lines = [`publish=${result.publish}`];
+  const lines = [`publish=${result.publish}`, `advance=${!!result.advance}`, `resume=${!!result.resume}`];
   if (result.reason) lines.push(`reason=${result.reason}`);
-  if (result.publish) {
+  if (result.previousSourceSha) lines.push(`previous_source_sha=${result.previousSourceSha}`);
+  if (result.publish || result.advance) {
     lines.push(`version=${result.candidate}`);
     lines.push(`source_sha=${result.sourceSha}`);
   }
   lines.push('');
-  Bun.write(githubOutput, `${lines.join('\n')}`);
+  await Bun.write(githubOutput, `${lines.join('\n')}`);
+  if (assetRecoveryPath) {
+    await Bun.write(assetRecoveryPath, JSON.stringify(result.assetRecovery ?? { reuse: [], replace: [] }));
+  }
   if (result.reason) console.log(result.reason);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);

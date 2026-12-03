@@ -61,7 +61,7 @@ export function ArchitectImportDialog({ path, projectId: initialProjectId, onClo
   const taken = projectBlueprints[projectId]?.status === "ready"
     && projectBlueprints[projectId].value.some(blueprint => blueprint.name.trim().toLowerCase() === effectiveName.toLowerCase());
   // A .agsdl file is an archive and anything else is a project folder, even before the preview says so.
-  const archive = preview ? preview.packageFormat === "agsdl-archive-1" : /\.agsdl$/i.test(path);
+  const archive = preview ? preview.packageFormat.startsWith("agsdl-archive-") : /\.agsdl$/i.test(path);
   const summary = preview ? summarizePermissions(preview) : undefined;
   const otherWarnings = preview ? preview.warnings.filter(warning => !warning.launchBlocker).length : 0;
   const points = otherWarnings + (summary?.externalContent ? 1 : 0) + (summary?.launchBlockers ? 1 : 0);

@@ -88,6 +88,7 @@ const updateProviderSettingsMock = mock(async (_params: {
   copilotSendTimeoutMs?: number | null;
 }): Promise<void> => undefined);
 const listProviderModelsMock = mock(async (): Promise<DbAiModel[]> => []);
+const deleteManualModelMock = mock(async (_params: { providerId: string; modelId: string }): Promise<DbAiModel[]> => []);
 const upsertProviderModelsMock = mock(async (_params: {
   providerId: string; models: DbProviderModelInput[]; replaceDiscovered?: boolean;
 }): Promise<DbAiModel[]> => []);
@@ -103,6 +104,7 @@ const aiDownloadCopilotRuntimeMock = mock(
   async (_params: { requestId: string; providerId?: string }) => undefined
 );
 const aiCancelCopilotRuntimeDownloadMock = mock(async () => undefined);
+const aiCancelCopilotAuthMock = mock(async (_requestId: string) => undefined);
 const aiGetCopilotStatusMock = mock(async (): Promise<CopilotStatusDto> => ({
   ok: false,
   runtime_source: 'none',
@@ -272,6 +274,7 @@ const loadProviderStore = async () => {
     getProviderSettings: getProviderSettingsMock,
     updateProviderSettings: updateProviderSettingsMock,
     listProviderModels: listProviderModelsMock,
+    deleteManualModel: deleteManualModelMock,
     upsertProviderModels: upsertProviderModelsMock,
     setProviderModelEnabled: setProviderModelEnabledMock,
     setAllProviderModelsEnabled: setAllProviderModelsEnabledMock,
@@ -282,7 +285,7 @@ const loadProviderStore = async () => {
     aiStartChatGptAuth: aiStartChatGptAuthMock,
     aiCancelChatGptAuth: mock(async () => undefined),
     aiStartCopilotAuth: mock(async () => undefined),
-    aiCancelCopilotAuth: mock(async () => undefined),
+    aiCancelCopilotAuth: aiCancelCopilotAuthMock,
     aiDisconnectProviderAuth: aiDisconnectProviderAuthMock,
     aiProvisionMacroAi: aiProvisionMacroAiMock,
     getChatSnapshot: mock(async () => ({ conversations: [], messages: [] })),
@@ -628,6 +631,20 @@ describe('useProviderStore secret resolution', () => {
     });
     return store;
   };
+
+  it('discards a catalogue snapshot that predates a manual model deletion', async () => {
+    const store = await setupModelPreferences();
+    const read = deferred<DbAiModel[]>();
+    const surviving = dbModel('provider-openai', 'model-b');
+    listProviderModelsMock.mockImplementationOnce(() => read.promise);
+    const loading = store.getState().loadProviderModels('provider-openai');
+    deleteManualModelMock.mockResolvedValueOnce([surviving]);
+    await store.getState().deleteManualModel('provider-openai', 'model-a');
+    read.resolve([dbModel('provider-openai', 'model-a'), surviving]);
+    await loading;
+    expect(store.getState().modelsByProvider['provider-openai'].map((model: { id: string }) => model.id)).toEqual(['model-b']);
+    expect(store.getState().selectedModelId).toBe('model-b');
+  });
 
   for (const all of [false, true]) {
     for (const during of [false, true]) {
@@ -1307,6 +1324,20 @@ describe('useProviderStore secret resolution', () => {
     await auth;
     expect(useProviderStore.getState().providerConfigs[0].authStatus).toBe('unauthenticated');
     expect(listProviderConfigsMock).not.toHaveBeenCalled();
+  });
+
+  it('refreshes Copilot connection status even when native cancellation fails', async () => {
+    const { useProviderStore } = await loadProviderStore();
+    useProviderStore.setState({ providerConfigs: [copilotProviderConfig], providers: [copilotProvider] });
+    const auth = useProviderStore.getState().startCopilotAuth('copilot');
+    await flushAsyncWork();
+    expect(useProviderStore.getState().connectionStatus.copilot).toBe('checking');
+    aiCancelCopilotAuthMock.mockRejectedValueOnce(new Error('Cancellation unavailable'));
+    await expect(useProviderStore.getState().cancelCopilotAuth('copilot')).rejects.toThrow('Cancellation unavailable');
+    await auth;
+    expect(useProviderStore.getState().copilotAuthStateByProvider.copilot).toBeUndefined();
+    expect(useProviderStore.getState().connectionStatus.copilot).not.toBe('checking');
+    expect(aiGetCopilotStatusMock).toHaveBeenCalled();
   });
 
   it('ignores a runtime download status captured before Copilot authentication', async () => {

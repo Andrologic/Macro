@@ -3331,6 +3331,7 @@
   },
   "composer": {
     "searchingFiles": "파일 검색 중...",
+    "fileSearchFailed": "파일 검색을 완료하지 못했습니다.",
     "noMatchingSlashContext": "일치하는 컨텍스트가 없습니다.",
     "noSlashContext": "사용 가능한 컨텍스트가 없습니다.",
     "slashMenuLabel": "컨텍스트 또는 명령 삽입"

@@ -192,6 +192,7 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [fileResults, setFileResults] = useState<WorkspaceFileReference[]>([]);
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
+  const [fileSearchFailed, setFileSearchFailed] = useState(false);
   const [slashUsage, setSlashUsage] = useState<Record<string, SlashContextUsageRecord>>(
     () => loadSlashContextUsage(),
   );
@@ -344,6 +345,7 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
 
     const requestId = ++fileSearchRequestRef.current;
     setFileResults((previous) => (previous.length === 0 ? previous : []));
+    setFileSearchFailed(false);
 
     if (!shouldSearchFiles) {
       setIsSearchingFiles(false);
@@ -367,7 +369,7 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
         .catch((error) => {
           console.warn('Failed to search workspace files for slash menu:', error);
           if (fileSearchRequestRef.current === requestId) {
-            setFileResults([]);
+            setFileSearchFailed(true);
           }
         })
         .finally(() => {
@@ -726,6 +728,11 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
       onMouseDown={(event) => event.preventDefault()}
     >
       <div className="max-h-72 overflow-y-auto">
+        {fileSearchFailed && (
+          <div role="status" className="rounded-lg px-2.5 py-2 text-sm text-muted-foreground">
+            {t('composer.fileSearchFailed', 'File search could not be completed.')}
+          </div>
+        )}
         {(isLoadingSkills || isSearchingFiles) && menuItems.length === 0 ? (
           <div className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-muted-foreground">
             <Icon name="loader" size={13} className="animate-spin" />
@@ -735,11 +742,11 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
           </div>
         ) : menuItems.length === 0 ? (
           <div className="space-y-2 rounded-lg px-2.5 py-2 text-muted-foreground">
-            <div className="text-sm">
+            {!fileSearchFailed && <div className="text-sm">
               {trigger.query
                 ? t('composer.noMatchingSlashContext', 'No matching context.')
                 : t('composer.noSlashContext', 'No context available.')}
-            </div>
+            </div>}
             <button
               type="button"
               onClick={openSkillsSettings}

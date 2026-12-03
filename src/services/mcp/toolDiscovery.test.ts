@@ -40,13 +40,26 @@ describe('MCP discovery selection', () => {
     expect(shouldDiscoverMcpTools(new Set(tools.map(tool => tool.id)), tools)).toBe(true);
   });
 
-  test('keeps an oversized schema discoverable while bounding output', () => {
+  test('returns a complete oversized schema in bounded pages without exposing unavailable tools', () => {
     const tools = catalog(1);
-    tools[0].inputSchema = { type: 'object', description: 'x'.repeat(30_000) };
+    tools[0].inputSchema = { type: 'object', description: '🧪"'.repeat(10_000),
+      properties: { requiredValue: { type: 'string' } }, required: ['requiredValue'] };
     tools[0].description = 'é'.repeat(2_000);
     const result = searchMcpTools('tool_0', tools);
     expect(result.ids).toEqual([tools[0].id]);
-    expect(result.text).toContain('schemaOmitted');
+    expect(JSON.parse(result.text)).toMatchObject({ schemaPage: { query: tools[0].id, schema_offset: 0 } });
     expect(new TextEncoder().encode(result.text).byteLength).toBeLessThanOrEqual(24_000);
+    let offset: number | null = 0;
+    let schema = '';
+    for (let page = 0; page < 30 && offset !== null; page++) {
+      const { text } = searchMcpTools(tools[0].id, tools, offset);
+      expect(new TextEncoder().encode(text).byteLength).toBeLessThanOrEqual(24_000);
+      const part = JSON.parse(text);
+      schema += part.inputSchemaPart;
+      offset = part.nextSchemaOffset;
+    }
+    expect(offset).toBeNull();
+    expect(JSON.parse(schema)).toEqual(tools[0].inputSchema);
+    expect(searchMcpTools('mcp__outside__hidden', tools, 0).ids).toEqual([]);
   });
 });

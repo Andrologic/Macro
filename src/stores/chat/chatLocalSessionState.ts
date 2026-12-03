@@ -25,7 +25,6 @@ export const COMPOSER_DRAFTS_STORAGE_KEY = "macro_chat_composer_drafts_v1";
 export const UNSAVED_ASSISTANT_RESPONSES_STORAGE_KEY =
   "macro_chat_unsaved_assistant_responses_v1";
 
-const MAX_COMPOSER_DRAFTS = 50;
 const MAX_COMPOSER_DRAFT_TEXT_LENGTH = 200_000;
 const MAX_COMPOSER_DRAFT_IMAGES = 10;
 const MAX_COMPOSER_DRAFT_IMAGE_DATA_URL_LENGTH = 10_000_000;
@@ -298,6 +297,30 @@ export const parseComposerDraft = (value: unknown, resolvedConversationSources =
 
 class ComposerDraftValidationError extends Error {}
 
+function validateComposerDraft(contextKey: string, draft: unknown): void {
+  if (contextKey.length > MAX_SHORT_FIELD_LENGTH ||
+      !['conversation:', 'context:'].some(prefix => contextKey.startsWith(prefix) && contextKey.slice(prefix.length).trim())) {
+    throw new ComposerDraftValidationError(
+      `Invalid composer draft context key. Original data preserved.`,
+    );
+  }
+  const knownKeys = (value: unknown, keys: string[]): boolean =>
+    isRecord(value) && Object.keys(value).every(key => keys.includes(key));
+  const parsed = parseComposerDraft(draft);
+  if (!parsed || !knownKeys(draft, ['text', 'images', 'contextRefs']) ||
+      !parsed.images.every(image => knownKeys(image, ['id', 'mimeType', 'dataUrl', 'width', 'height', 'createdAt'])) ||
+      !parsed.contextRefs.every(ref => knownKeys(ref, [
+        'id', 'kind', 'title', 'subtitle', 'skillFilePath', 'contentHash', 'path', 'relativePath',
+        'projectId', 'projectName', 'snippet', 'sourceLabel', 'url', 'conversationId', 'sourceUpdatedAt', 'location', 'source',
+        ...(ref.kind === 'agsdl' ? ['agsdl'] : []),
+      ]) && (ref.location === undefined || knownKeys(ref.location, ['kind', 'uri'])) &&
+        (ref.source === undefined || knownKeys(ref.source, ['kind', 'rootPath', 'namespace', 'rootId', 'priority', 'projectId', 'projectName', 'skillRootPath'])))) {
+    throw new ComposerDraftValidationError(
+      `Composer draft "${contextKey}" exceeds a storage limit or has invalid content. Original data preserved.`,
+    );
+  }
+}
+
 function validateComposerDrafts(
   value: unknown,
 ): asserts value is Record<string, PersistedComposerDraft> {
@@ -306,37 +329,7 @@ function validateComposerDrafts(
       "Invalid composer draft storage. Original data preserved.",
     );
   }
-
-  const entries = Object.entries(value);
-  if (entries.length > MAX_COMPOSER_DRAFTS) {
-    throw new ComposerDraftValidationError(
-      `Too many composer drafts. The limit is ${MAX_COMPOSER_DRAFTS}. Original data preserved.`,
-    );
-  }
-  for (const [contextKey, draft] of entries) {
-    if (contextKey.length > MAX_SHORT_FIELD_LENGTH ||
-        !['conversation:', 'context:'].some(prefix => contextKey.startsWith(prefix) && contextKey.slice(prefix.length).trim())) {
-      throw new ComposerDraftValidationError(
-        `Invalid composer draft context key. Original data preserved.`,
-      );
-    }
-    const knownKeys = (value: unknown, keys: string[]): boolean =>
-      isRecord(value) && Object.keys(value).every(key => keys.includes(key));
-    const parsed = parseComposerDraft(draft);
-    if (!parsed || !knownKeys(draft, ['text', 'images', 'contextRefs']) ||
-        !parsed.images.every(image => knownKeys(image, ['id', 'mimeType', 'dataUrl', 'width', 'height', 'createdAt'])) ||
-        !parsed.contextRefs.every(ref => knownKeys(ref, [
-          'id', 'kind', 'title', 'subtitle', 'skillFilePath', 'contentHash', 'path', 'relativePath',
-          'projectId', 'projectName', 'snippet', 'sourceLabel', 'url', 'conversationId', 'sourceUpdatedAt', 'location', 'source',
-          ...(ref.kind === 'agsdl' ? ['agsdl'] : []),
-        ]) && (ref.location === undefined || knownKeys(ref.location, ['kind', 'uri'])) &&
-          (ref.source === undefined || knownKeys(ref.source, ['kind', 'rootPath', 'namespace', 'rootId', 'priority', 'projectId', 'projectName', 'skillRootPath']))) ||
-        (contextKey.startsWith('conversation:') && !contextKey.slice('conversation:'.length).trim())) {
-      throw new ComposerDraftValidationError(
-        `Composer draft "${contextKey}" exceeds a storage limit or has invalid content. Original data preserved.`,
-      );
-    }
-  }
+  for (const [contextKey, draft] of Object.entries(value)) validateComposerDraft(contextKey, draft);
 }
 
 const parseComposerDraftsJson = (
@@ -350,9 +343,8 @@ const parseComposerDraftsJson = (
   }
 
   const entries = Object.entries(parsed);
-  const damaged = entries.length > MAX_COMPOSER_DRAFTS;
   const drafts: Array<[string, PersistedComposerDraft]> = [];
-  for (const [contextKey, value] of entries.slice(-MAX_COMPOSER_DRAFTS)) {
+  for (const [contextKey, value] of entries) {
     const draft = contextKey && contextKey.length <= MAX_SHORT_FIELD_LENGTH
       ? parseComposerDraft(value)
       : null;
@@ -362,8 +354,7 @@ const parseComposerDraftsJson = (
 
   return {
     drafts: Object.fromEntries(drafts),
-    damaged:
-      damaged || drafts.length !== Math.min(entries.length, MAX_COMPOSER_DRAFTS),
+    damaged: drafts.length !== entries.length,
   };
 };
 
@@ -479,6 +470,7 @@ export const retireComposerDraftWriter = async (): Promise<void> => {
 
 export const saveComposerDraftsToStorage = (
   draftsByContextKey: Record<string, PersistedComposerDraft>,
+  removedKeys: readonly string[] = [],
 ): Promise<boolean> => {
   // Snapshot synchronous setters before another edit can mutate their values.
   const next = structuredClone(draftsByContextKey);
@@ -491,9 +483,27 @@ export const saveComposerDraftsToStorage = (
   };
   const write = composerWrites.then(async () => {
     assertOwner();
-    validateComposerDrafts(next);
     const previous = readComposerDraftsFromStorage();
     Object.keys(previous).forEach(key => affected.add(key));
+    const rejected = new Map<string, ComposerDraftValidationError>();
+    for (const [key, draft] of Object.entries(next)) {
+      try {
+        validateComposerDraft(key, draft);
+      } catch (error) {
+        if (!(error instanceof ComposerDraftValidationError)) throw error;
+        rejected.set(key, error);
+        // Keep the last saved value for this draft. Other contexts can still be saved.
+        if (Object.hasOwn(previous, key)) next[key] = previous[key];
+        else delete next[key];
+      }
+    }
+    if (rejected.size > 0) {
+      // Only explicit removals are safe when the incoming snapshot was incomplete.
+      const removals = new Set(removedKeys);
+      for (const [key, draft] of Object.entries(previous)) {
+        if (!Object.hasOwn(next, key) && !removals.has(key)) next[key] = draft;
+      }
+    }
     const changed = [...new Set([...Object.keys(previous), ...Object.keys(next)])]
       .filter(key => JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
     const admissions = [];
@@ -512,6 +522,12 @@ export const saveComposerDraftsToStorage = (
       if (!Object.hasOwn(next, key)) await finishChatIntent(admission);
     }
     composerFailedContexts.clear();
+    for (const key of rejected.keys()) composerFailedContexts.add(key);
+    const firstError = rejected.values().next().value;
+    if (firstError) {
+      reportPersistenceIssue(COMPOSER_DRAFTS_STORAGE_KEY, firstError.message);
+      return false;
+    }
     clearPersistenceIssue(COMPOSER_DRAFTS_STORAGE_KEY);
     return true;
   }).catch(error => {

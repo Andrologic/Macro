@@ -29,10 +29,13 @@ let status: DesktopNotificationPermissionStatus = 'unknown';
 let initialized = false;
 let initPromise: Promise<void> | null = null;
 let permissionRequestPromise: Promise<boolean> | null = null;
+let permissionRefreshPromise: Promise<boolean> | null = null;
 let hasRequestedPermission = false;
 let windowFocused = true;
 let documentVisible = true;
-let emittedKeysWhileBackgrounded = new Set<string>();
+const emittedKeysWhileBackgrounded = new Set<string>();
+const inFlightNotificationKeys = new Map<string, number>();
+let backgroundGeneration = 0;
 const listeners = new Set<DesktopNotificationListener>();
 let cleanupCallbacks: Array<() => void> = [];
 
@@ -88,13 +91,16 @@ export const isAppForeground = (): boolean =>
 
 const syncBackgroundDeduplication = (): void => {
   if (isAppForeground()) {
+    backgroundGeneration++;
     emittedKeysWhileBackgrounded.clear();
   }
 };
 
 const setWindowFocused = (focused: boolean): void => {
+  const regainedFocus = focused && !windowFocused;
   windowFocused = focused;
   syncBackgroundDeduplication();
+  if (regainedFocus && initialized && isSupportedRuntime()) void refreshPermissionStatus();
 };
 
 const setDocumentVisible = (visible: boolean): void => {
@@ -113,19 +119,25 @@ const cleanupInitialization = (): void => {
   cleanupCallbacks = [];
 };
 
-const refreshPermissionStatus = async (): Promise<void> => {
+const refreshPermissionStatus = async (): Promise<boolean> => {
   if (!isSupportedRuntime()) {
     setStatus('unsupported');
-    return;
+    return false;
   }
-
-  try {
-    const granted = await isPermissionGranted();
-    setStatus(granted ? 'granted' : 'unknown');
-  } catch (error) {
-    console.warn('Failed to read desktop notification permission state:', error);
-    setStatus('unknown');
-  }
+  if (permissionRequestPromise) return permissionRequestPromise;
+  if (permissionRefreshPromise) return permissionRefreshPromise;
+  permissionRefreshPromise = (async () => {
+    try {
+      const granted = await isPermissionGranted();
+      const denied = hasRequestedPermission || status === 'granted' || status === 'denied';
+      setStatus(granted ? 'granted' : denied ? 'denied' : 'unknown');
+      return granted;
+    } catch (error) {
+      console.warn('Failed to read desktop notification permission state:', error);
+      return status === 'granted';
+    }
+  })().finally(() => { permissionRefreshPromise = null; });
+  return permissionRefreshPromise;
 };
 
 const ensurePermissionGranted = async (): Promise<boolean> => {
@@ -134,31 +146,19 @@ const ensurePermissionGranted = async (): Promise<boolean> => {
     return false;
   }
 
-  if (status === 'granted') {
-    return true;
-  }
-
-  if (status === 'denied' || status === 'unsupported') {
-    return false;
-  }
+  if (await refreshPermissionStatus()) return true;
 
   if (permissionRequestPromise) {
     return permissionRequestPromise;
   }
 
-  if (hasRequestedPermission) {
+  if (hasRequestedPermission || getDesktopNotificationStatus() === 'denied') {
     return false;
   }
 
   hasRequestedPermission = true;
   permissionRequestPromise = (async () => {
     try {
-      const alreadyGranted = await isPermissionGranted();
-      if (alreadyGranted) {
-        setStatus('granted');
-        return true;
-      }
-
       const permission = await requestPermission();
       const granted = permission === 'granted';
       setStatus(granted ? 'granted' : 'denied');
@@ -188,34 +188,31 @@ const dispatchDesktopNotification = async (
     return false;
   }
 
-  const notificationKey = normalizeDesktopNotificationKey(input.notificationKey);
-  if (
-    !options.ignoreDeduplication &&
-    notificationKey &&
-    emittedKeysWhileBackgrounded.has(notificationKey)
-  ) {
-    return false;
-  }
-
-  const granted = await ensurePermissionGranted();
-  if (!granted) {
-    return false;
+  const generation = backgroundGeneration;
+  const notificationKey = options.ignoreDeduplication ? null : normalizeDesktopNotificationKey(input.notificationKey);
+  if (notificationKey) {
+    if (emittedKeysWhileBackgrounded.has(notificationKey) || inFlightNotificationKeys.get(notificationKey) === generation) return false;
+    inFlightNotificationKeys.set(notificationKey, generation);
   }
 
   try {
+    if (!await ensurePermissionGranted()) return false;
+    if (!options.ignoreForeground && (generation !== backgroundGeneration || isAppForeground())) return false;
     const payload =
       input.body && input.body.trim().length > 0
         ? { title: input.title, body: input.body.trim() }
         : { title: input.title };
     await Promise.resolve(sendNotification(payload));
 
-    if (notificationKey && !options.ignoreDeduplication) {
-      emittedKeysWhileBackgrounded.add(notificationKey);
-    }
+    if (notificationKey && generation === backgroundGeneration) emittedKeysWhileBackgrounded.add(notificationKey);
     return true;
   } catch (error) {
     console.warn('Failed to send desktop notification:', error);
     return false;
+  } finally {
+    if (notificationKey && inFlightNotificationKeys.get(notificationKey) === generation) {
+      inFlightNotificationKeys.delete(notificationKey);
+    }
   }
 };
 
@@ -311,12 +308,15 @@ export const __testables = {
   isSupportedDesktopNotificationPlatform,
   isAppForeground,
   reset: () => {
+    backgroundGeneration++;
+    inFlightNotificationKeys.clear();
     cleanupInitialization();
     listeners.clear();
     status = 'unknown';
     initialized = false;
     initPromise = null;
     permissionRequestPromise = null;
+    permissionRefreshPromise = null;
     hasRequestedPermission = false;
     windowFocused = true;
     documentVisible = true;

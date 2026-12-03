@@ -365,7 +365,7 @@ pub(crate) fn inspect(
         authored_id: text(&doc["id"]),
         contract: text(&doc["contract"]),
         package_format,
-        project_format: PROJECT_FORMAT,
+        project_format: source.project_format().unwrap_or(PROJECT_FORMAT),
         staged_sha256,
         history_will_be_removed,
         entry_point: optional_text(&doc["flow"]["entry"]),

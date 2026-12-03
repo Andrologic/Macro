@@ -587,21 +587,27 @@ describe("chatLocalSessionState", () => {
     }
   });
 
-  it("recovers valid drafts beyond the old reader limit and reports recoverable loss", () => {
-    const drafts = Object.fromEntries(Array.from({ length: 51 }, (_, index) => [
-      `conversation:${index}`,
-      { text: `draft-${index}`, images: [], contextRefs: [] },
-    ]));
-    const raw = JSON.stringify(drafts);
-    window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, raw);
-
-    const restored = loadComposerDraftsFromStorage();
-
-    expect(Object.keys(restored)).toHaveLength(50);
-    expect(restored["conversation:50"]?.text).toBe("draft-50");
-    expect(restored["conversation:0"]).toBeUndefined();
-    expect(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)).toBe(raw);
-    expect(usePersistenceHealth.getState().issues[COMPOSER_DRAFTS_STORAGE_KEY]).toContain("recovered");
+  it('saves valid updates and explicit removals beside an oversized draft', async () => {
+    const saved = { text: 'saved', images: [], contextRefs: [] };
+    const previous = {
+      'conversation:oversized': saved,
+      'conversation:edited': saved,
+      'conversation:removed': saved,
+      'conversation:omitted': saved,
+    };
+    expect(await saveComposerDraftsToStorage(previous)).toBe(true);
+    const edited = { ...saved, text: 'updated' };
+    expect(await saveComposerDraftsToStorage({
+      'conversation:oversized': { ...saved, text: 'x'.repeat(200_001) },
+      'conversation:edited': edited,
+    }, ['conversation:removed'])).toBe(false);
+    expect(readComposerDraftsFromStorage()).toEqual({
+      'conversation:oversized': saved,
+      'conversation:edited': edited,
+      'conversation:omitted': saved,
+    });
+    await drainComposerDraftWrites('edited');
+    await expect(drainComposerDraftWrites('oversized')).rejects.toThrow('not been saved');
   });
 
   it("recovers valid drafts beside invalid content and preserves the original storage", () => {
@@ -629,29 +635,26 @@ describe("chatLocalSessionState", () => {
   }
 
   for (const scope of ['context', 'conversation']) {
-    it(`preserves all ${scope} drafts when a partial restoration is automatically saved`, async () => {
+    it(`restores and updates all ${scope} drafts produced by older versions`, async () => {
       const drafts = Object.fromEntries(Array.from({ length: 51 }, (_, index) => [
         `${scope}:${index}`, { text: `draft-${index}`, images: [], contextRefs: [] },
       ]));
-      expect(await saveComposerDraftsToStorage(drafts)).toBe(false);
-      expect(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)).toBeNull();
-      // An older or external writer may have left more entries than the UI restores.
       const original = JSON.stringify(drafts);
       window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, original);
       let admissions = 0;
       admitDraft = async () => { admissions++; };
       const restored = loadComposerDraftsFromStorage();
-      expect(Object.keys(restored)).toHaveLength(50);
-      expect(restored[`${scope}:0`]).toBeUndefined();
+      expect(restored).toEqual(drafts);
       // This is the restorePersistedComposerDrafts store cycle, with no user edit.
-      expect(await saveComposerDraftsToStorage(restored)).toBe(false);
-      expect(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)).toBe(original);
-      restored[`${scope}:50`].text = 'edited';
-      expect(await saveComposerDraftsToStorage(restored)).toBe(false);
+      expect(await saveComposerDraftsToStorage(restored)).toBe(true);
       expect(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)).toBe(original);
       expect(admissions).toBe(0);
+      restored[`${scope}:50`].text = 'edited';
+      expect(await saveComposerDraftsToStorage(restored)).toBe(true);
+      expect(readComposerDraftsFromStorage()).toEqual(restored);
+      expect(admissions).toBe(scope === 'conversation' ? 1 : 0);
       expect(finishDraft).not.toHaveBeenCalled();
-      expect(usePersistenceHealth.getState().issues[COMPOSER_DRAFTS_STORAGE_KEY]).toContain('Original data preserved');
+      expect(usePersistenceHealth.getState().issues[COMPOSER_DRAFTS_STORAGE_KEY]).toBeUndefined();
     });
   }
 

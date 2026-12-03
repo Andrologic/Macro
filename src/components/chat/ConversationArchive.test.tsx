@@ -866,6 +866,19 @@ describe('ConversationArchive', () => {
     expect(selectConversation).toHaveBeenCalledWith('conversation-1');
     expect(focusedMessages).toEqual(['message-not-loaded']);
     expect(result?.getAttribute('aria-current')).toBe('true');
+    const searchCalls = () => invokeMock.mock.calls.filter(([command]) => command === 'db_search_messages').length;
+    const callsBeforeRename = searchCalls();
+    await act(async () => {
+      useChatStore.setState(state => ({
+        conversations: state.conversations.map(conversation =>
+          ({ ...conversation, title: `${conversation.title} renamed` })),
+      }));
+      await new Promise(resolve => setTimeout(resolve, 220));
+    });
+    expect(searchCalls()).toBe(callsBeforeRename);
+    expect(result?.isConnected).toBe(true);
+    expect(result?.getAttribute('aria-current')).toBe('true');
+    expect(groups[0]?.textContent).toContain('Conversation active renamed');
     window.removeEventListener('macro:focus-message', focusListener);
   });
 });

@@ -217,24 +217,34 @@ describe('artifact durable recovery', () => {
   });
 
   for (const change of ['add', 'remove']) {
-    it(`blocks a pending validation after ${change} of an unrelated registered project`, async () => {
+    it(`recovers a pending validation after ${change} of an unrelated registered project`, async () => {
       const projects = useAppStore.getState().standaloneProjects;
       const unrelated = { ...projects[0]!, id: 'c', path: '/synthetic/c' };
       if (change === 'remove') useAppStore.setState({ standaloneProjects: [...projects, unrelated] });
       await captureInterruptedValidation();
-      const pending = settings.get(journalKey);
-      const partial = new Map(files);
+      if (change === 'remove') {
+        const pending = JSON.parse(settings.get(journalKey)!);
+        pending[0].workspaceKey = JSON.parse(pending[0].workspaceKey).join('|');
+        settings.set(journalKey, JSON.stringify(pending));
+      }
       useAppStore.setState({ standaloneProjects: change === 'add' ? [...projects, unrelated] : projects });
       await restart();
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        await expect(service.loadUnvalidatedCurrentTaskArtifactsForCompletion(task, async () => plan)).rejects.toThrow('workspace changed');
-      }
-      expect(files).toEqual(partial);
-      expect(settings.get(journalKey)).toBe(pending);
-      useAppStore.setState({ standaloneProjects: change === 'add' ? projects : [...projects, unrelated] });
       expect((await read()).reviews).toEqual([]);
+      expect(JSON.parse(settings.get(journalKey)!)).toEqual([]);
     });
   }
+
+  it('keeps recovery pending when a workspace that actually contains changed files is removed', async () => {
+    await captureInterruptedValidation();
+    const original = useAppStore.getState().standaloneProjects;
+    useAppStore.setState({ standaloneProjects: original.filter(project => project.path !== roots[0]) });
+    const pending = settings.get(journalKey);
+    const partial = new Map(files);
+    await restart();
+    await expect(read()).rejects.toThrow('workspace changed');
+    expect(files).toEqual(partial);
+    expect(settings.get(journalKey)).toBe(pending);
+  });
 
   for (const corruption of ['phase', 'updatedAt', 'operation-missing', 'operation-invalid', 'operation-wrong-kind']) {
     it(`keeps an invalid ${corruption} journal envelope blocking on repeated reads`, async () => {

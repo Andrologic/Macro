@@ -11,6 +11,8 @@ const SPECIAL_KEY_ALIASES: Record<string, string> = {
   comma: ',',
   period: '.',
   slash: '/',
+  plus: 'Plus',
+  '+': 'Plus',
 };
 
 const PUNCTUATION_CODE_KEYS: Record<string, string> = {
@@ -38,7 +40,11 @@ const normalizeKeyToken = (token: string): string => {
 };
 
 export const normalizeBinding = (binding: string): string => {
-  const rawParts = binding
+  const trimmed = binding.trim();
+  const withPlusKey = trimmed === '+' || /\+\s*\+$/.test(trimmed)
+    ? `${trimmed.slice(0, -1)}Plus`
+    : trimmed;
+  const rawParts = withPlusKey
     .split('+')
     .map((part) => part.trim())
     .filter(Boolean);
@@ -95,6 +101,7 @@ export const formatBindingForDisplay = (binding: string | null): string => {
       if (token === 'Mod') return isMac ? 'Cmd' : 'Ctrl';
       if (token === 'Meta') return isMac ? 'Ctrl' : 'Win';
       if (token === 'Space') return 'Space';
+      if (token === 'Plus') return '+';
       return token;
     })
     .join(' + ');

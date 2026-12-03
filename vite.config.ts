@@ -193,9 +193,7 @@ const hasNodePackage = (moduleId: string, packageName: string): boolean =>
 const sanitizeChunkName = (name: string): string =>
   name.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-const manualVendorChunk = (id: string): string | undefined => {
-  const moduleId = id.replace(/\\/g, "/");
-
+const manualVendorChunk = (moduleId: string): string | undefined => {
   // Vite shares this helper across dynamic imports. Keeping it with Mermaid
   // makes every dynamic caller statically load the diagram runtime.
   if (moduleId === "\0vite/preload-helper.js") return "utils-vendor";
@@ -412,15 +410,20 @@ const manualVendorChunk = (id: string): string | undefined => {
 
 const manualChunk = (id: string): string | undefined => {
   if (id === MACRO_PILOT_VALIDATORS_VIRTUAL_ID) return "pilot-schema-validators";
+  const moduleId = id.replace(/\\/g, "/");
   // Keep content validation within the existing native-client transport budget,
   // independently of the account and vault orchestration that imports it.
-  if (id.replace(/\\/g, "/").endsWith("/src/services/macroPilot/contentValidators.generated.js")) {
+  if (moduleId.endsWith("/src/services/macroPilot/contentValidators.generated.js")) {
     return "nativeClient-content-validation";
   }
-  if (id.replace(/\\/g, "/").endsWith("/src/services/markdownRenderProjection.ts")) {
+  if (moduleId.endsWith("/src/services/markdownRenderProjection.ts")) {
     return "markdown-render-projection";
   }
-  return manualVendorChunk(id);
+  // The desktop shell and task workflows share these plan services.
+  if (/\/src\/services\/(?:architectGitFlowService|architectPlanArtifactService|architectPlanService)\.ts$/.test(moduleId)) {
+    return "architect-plan";
+  }
+  return manualVendorChunk(moduleId);
 };
 
 const collectProhibitedPublicSecretFiles = (dir: string, root: string): string[] => {
@@ -588,7 +591,7 @@ export default defineConfig(({ command, mode }): UserConfig => {
       // Modern CSS minification
       cssMinify: 'esbuild',
 
-      // Macro's desktop shell intentionally keeps the primary app surface bundled.
+      // The bundle size check enforces this limit for the app entry bundles.
       chunkSizeWarningLimit: 1200,
 
       // Disable source maps in production for smaller builds

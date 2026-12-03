@@ -34,9 +34,9 @@ const awaitAbortable = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T
   return new Promise<T>((resolve, reject) => {
     const abort = () => { signal.removeEventListener('abort', abort); reject(new Error('Setup command wait cancelled.')); };
     signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) { abort(); return; }
     promise.then(value => { signal.removeEventListener('abort', abort); resolve(value); },
       error => { signal.removeEventListener('abort', abort); reject(error); });
+    if (signal.aborted) abort();
   });
 };
 
@@ -52,6 +52,7 @@ export const runWorktreeSetupCommand = async (
       tabId: '',
     };
   }
+  if (params.signal?.aborted) throw new Error('Setup command wait cancelled.');
 
   let inFlightSetupCommands = inFlightByRunner.get(runner);
   if (!inFlightSetupCommands) {
@@ -60,10 +61,7 @@ export const runWorktreeSetupCommand = async (
   }
   const key = setupCommandKey({ ...params, command: trimmedCommand });
   const existing = inFlightSetupCommands.get(key);
-  if (existing) {
-    if (!params.signal) return existing;
-    return awaitAbortable(existing, params.signal);
-  }
+  if (existing) return awaitAbortable(existing, params.signal);
 
   const runPromise = (async () => {
     const tab = await runner.start({
@@ -79,7 +77,7 @@ export const runWorktreeSetupCommand = async (
       expectedBranch: params.beforeEffect ? params.expectedBranch : undefined,
     });
 
-    const finalTab = await runner.waitForCompletion(tab.id, params.signal);
+    const finalTab = await runner.waitForCompletion(tab.id);
     if (!finalTab) {
       return {
         exitCode: null,
@@ -103,12 +101,8 @@ export const runWorktreeSetupCommand = async (
       failed,
       tabId: finalTab.id,
     };
-  })();
+  })().finally(() => { inFlightSetupCommands.delete(key); });
 
   inFlightSetupCommands.set(key, runPromise);
-  try {
-    return await runPromise;
-  } finally {
-    inFlightSetupCommands.delete(key);
-  }
+  return awaitAbortable(runPromise, params.signal);
 };

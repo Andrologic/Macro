@@ -38,6 +38,16 @@ describe('shortcut utils', () => {
     expect(eventToBinding(new KeyboardEvent('keydown', { key: 'm', metaKey: true }))).toBe('Meta+M');
   });
 
+  it('round-trips the plus key without treating it as a missing delimiter', () => {
+    setPlatform('Win32');
+    const event = new KeyboardEvent('keydown', { key: '+', code: 'NumpadAdd', ctrlKey: true });
+    expect(normalizeBinding('+')).toBe('Plus');
+    expect(normalizeBinding('Mod++')).toBe('Mod+Plus');
+    expect(eventToBinding(event)).toBe('Mod+Plus');
+    expect(bindingMatchesEvent('Mod+Plus', event)).toBe(true);
+    expect(formatBindingForDisplay('Mod+Plus')).toBe('Ctrl + +');
+  });
+
   it('formats Mod bindings for the current platform', () => {
     setPlatform('MacIntel');
     expect(formatBindingForDisplay('Mod+/')).toBe('Cmd + /');

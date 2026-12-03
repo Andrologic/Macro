@@ -52,9 +52,10 @@ bun run ci:pre-push
 See [docs/test-strategy.md](docs/test-strategy.md) for test scope, coverage
 interpretation, maintenance rules, and the current refactoring sequence.
 
-The gate compares the complete pull request range against `origin/main` for each
-topic branch. It
-always checks pushed whitespace, versions, and tracked binaries. It then runs
+Push each revision from a clean worktree at that revision. The gate uses the
+remote destination to select its comparison, including for pushes from `HEAD`.
+It compares the complete pull request range against `origin/main` for topic
+branches and always checks pushed whitespace, versions, and tracked binaries. It then runs
 ESLint for changed scripts and related tests for changed TypeScript,
 `cargo fmt --check` for changed Rust, and the relevant dependency-lock,
 workflow, updater, or translation policy checks. Changes affecting domain

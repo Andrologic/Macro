@@ -15,6 +15,22 @@ describe('GroupCombobox', () => {
 
   const initialLanguage = i18n.language;
 
+  it('lets the user clear the selected group name to start searching', async () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root?.render(
+      <GroupCombobox projectGroups={[{ id: 'alpha', name: 'Alpha' }]} selectedGroupId="alpha" onSelect={() => undefined} />,
+    ));
+    const input = container.querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('');
+  });
+
   afterEach(async () => {
     await i18n.changeLanguage(initialLanguage);
     await act(async () => {

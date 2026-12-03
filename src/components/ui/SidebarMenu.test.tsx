@@ -55,6 +55,11 @@ describe('SidebarMenu', () => {
       await key('Escape'); expect(document.querySelector('[role="menu"]')).toBeNull();
       expect(document.activeElement).toBe(button('First'));
       await act(async () => button('First').click());
+      expect(document.activeElement?.textContent).toBe('Rename');
+      await act(async () => window.dispatchEvent(new Event('resize')));
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+      expect(document.activeElement).toBe(button('First'));
+      await act(async () => button('First').click());
       await key('Tab');
       expect(document.querySelector('[role="menu"]')).toBeNull();
       expect(document.activeElement).toBe(button('First'));

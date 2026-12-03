@@ -63,6 +63,12 @@ it('keeps the selected archive and shows failure inside the confirmation for ret
   expect(success).not.toHaveBeenCalled();
   expect(button(en.backup.confirmReplace).disabled).toBe(false);
 });
+it('preserves a trailing space in the path returned by the native chooser', async () => {
+  open.mockImplementationOnce(async () => '/synthetic/profile.zip ');
+  await act(async () => button(en.backup.restore).click());
+  await act(async () => button(en.backup.confirmReplace).click());
+  expect(schedule).toHaveBeenCalledWith('restore', '/synthetic/profile.zip ', { macro_chat_queued_submissions_v1: '[]' }, true);
+});
 it('keeps confirmation locked until native preparation settles', async () => {
   let finish!: () => void;
   schedule.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));

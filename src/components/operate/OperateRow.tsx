@@ -30,7 +30,7 @@ export function OperateRow({ icon, tone, spin, title, unread, markers, trailing,
   openLabel: string;
   openTitle?: string;
   openRef?: RefObject<HTMLButtonElement | null>;
-  onOpen: () => void;
+  onOpen?: () => void;
   quickAction?: OperateRowQuickAction;
   menuLabel: string;
   /** Content of the row menu; `close` dismisses it and `position` anchors follow-up menus. */
@@ -45,7 +45,7 @@ export function OperateRow({ icon, tone, spin, title, unread, markers, trailing,
       selected ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground', dimmed && 'opacity-70')}
     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}>
     <button ref={openRef} type="button" data-operate-open-thread aria-current={selected ? 'page' : undefined}
-      aria-label={openLabel} title={openTitle ?? openLabel} onClick={onOpen}
+      aria-label={openLabel} title={openTitle ?? openLabel} onClick={onOpen} disabled={!onOpen}
       className={cn('absolute inset-0 rounded-md', operateRowFocusClass)}>
       <span className="sr-only">{title}</span>
     </button>

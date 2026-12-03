@@ -85,6 +85,7 @@ mock.module('../../services/appShutdownGate', () => ({
 mock.module('../../services/preferences', () => ({
   PREF_KEYS: { RELEASE_NOTES_PENDING_UPDATE: 'releaseNotesPendingUpdate' },
   savePreference: savePreferenceMock,
+  flushDebouncedPreferenceSaves: async () => undefined,
 }));
 
 mock.module('../chat/MarkdownRenderer', () => ({

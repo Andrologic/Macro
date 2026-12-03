@@ -88,7 +88,11 @@ export function SidebarMenu({ position, onClose, triggerRef, menuRef, children, 
       if (event.target instanceof Node && menu.contains(event.target)) return;
       close.current();
     };
-    const dismiss = () => close.current();
+    const dismiss = () => {
+      const restoreFocus = menu.contains(document.activeElement);
+      close.current();
+      if (restoreFocus && returnTarget instanceof HTMLElement && returnTarget.isConnected) returnTarget.focus();
+    };
     const closeForDialog = () => {
       if (!hasOpenDialog()) return;
       restoreAfterDialog(returnTarget);

@@ -265,6 +265,7 @@ pub(super) async fn measure(pool: &SqlitePool, id: &str, size: usize) -> Result<
             completion_reason: None,
             generation_attempts_json: None,
             portable_history: None,
+            has_restored_images: None,
         };
         keep(&mut series[8], i, start);
         if count as usize != size + i + 1 {
