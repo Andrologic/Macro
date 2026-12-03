@@ -42,6 +42,7 @@
     "actionFailed": "No se pudo cambiar la programación."
   },
   "launch": {
+    "jsonInput": "Entrada de inicio (JSON)",
     "fields": {
       "title": "Campos de inicio",
       "authorHelp": "Añade los campos que debe rellenar el operador. Macro envía sus valores como JSON en el mensaje de inicio.",
@@ -980,7 +981,6 @@
     "source": "Ver bloque de origen",
     "target": "Ver bloque de destino",
     "payload": {
-      "jsonInput": "Entrada de inicio (JSON)",
       "message": "Mensaje",
       "response": "Respuesta del agente",
       "result": "Resultado de la herramienta",

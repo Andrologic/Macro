@@ -42,6 +42,7 @@
     "actionFailed": "예약을 변경할 수 없습니다."
   },
   "launch": {
+    "jsonInput": "실행 입력(JSON)",
     "fields": {
       "title": "실행 입력 필드",
       "authorHelp": "운영자가 작성할 필드를 추가하세요. Macro는 입력값을 JSON으로 시작 메시지에 담아 보냅니다.",
@@ -980,7 +981,6 @@
     "source": "원본 블록 보기",
     "target": "대상 블록 보기",
     "payload": {
-      "jsonInput": "실행 입력(JSON)",
       "message": "메시지",
       "response": "에이전트 응답",
       "result": "도구 결과",

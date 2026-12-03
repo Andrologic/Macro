@@ -42,6 +42,7 @@
     "actionFailed": "予約を変更できませんでした。"
   },
   "launch": {
+    "jsonInput": "起動時の入力（JSON）",
     "fields": {
       "title": "起動時の入力項目",
       "authorHelp": "実行する人が入力する項目を追加します。Macro は入力値を JSON として開始メッセージに含めます。",
@@ -980,7 +981,6 @@
     "source": "送信元のブロックを表示",
     "target": "送信先のブロックを表示",
     "payload": {
-      "jsonInput": "起動時の入力（JSON）",
       "message": "メッセージ",
       "response": "エージェントの応答",
       "result": "ツールの結果",

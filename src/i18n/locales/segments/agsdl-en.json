@@ -42,6 +42,7 @@
     "actionFailed": "Could not change the schedule."
   },
   "launch": {
+    "jsonInput": "Launch input (JSON)",
     "fields": {
       "title": "Launch fields",
       "authorHelp": "Add the fields the operator will fill in. Macro sends their values as JSON in the start message.",
@@ -980,7 +981,6 @@
     "source": "View source block",
     "target": "View destination block",
     "payload": {
-      "jsonInput": "Launch input (JSON)",
       "message": "Message",
       "response": "Agent response",
       "result": "Tool result",

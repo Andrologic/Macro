@@ -11,6 +11,8 @@ import documentSchema from './schema/agsdl.schema.json' with { type: 'json' };
 import moduleSchema from './schema/harness-module.schema.json' with { type: 'json' };
 
 const CURRENT_CONTRACT = 'agsdl-0.4.0';
+const RUN_INPUT_CONTRACT = 'agsdl-prototype-run-input';
+const usesCurrentFlow = contract => contract === CURRENT_CONTRACT || contract === RUN_INPUT_CONTRACT;
 export const CONTRACT = 'agsdl-0.3.0';
 // The editions have the same fields. Reuse the bundled schema shape for
 // historical documents and modules, changing only the marker constraint.
@@ -28,6 +30,17 @@ const APPROVAL_COMMENTS = {
   },
 };
 const DOCUMENT_SCHEMA = new SchemaChecker(documentSchema);
+// Local extension for AgSDL #23. Keep the published schemas immutable.
+const runInputShape = JSON.parse(JSON.stringify(documentSchema));
+runInputShape.properties.contract.const = RUN_INPUT_CONTRACT;
+runInputShape.properties.flow.properties.input = { $ref: '#/$defs/valueSchema' };
+const inputSelector = { type: 'object', required: ['input'], additionalProperties: false,
+  properties: { input: { $ref: '#/$defs/path' } } };
+runInputShape.$defs.operand.oneOf.push(inputSelector);
+runInputShape.$defs.message.properties.resources.additionalProperties.oneOf.push({
+  ...inputSelector, properties: { ...inputSelector.properties, mediaType: { $ref: '#/$defs/mediaType' } },
+});
+const RUN_INPUT_SCHEMA = new SchemaChecker(runInputShape);
 const MODULE_SCHEMA = new SchemaChecker(moduleSchema);
 const has = (value, key) => Object.hasOwn(value, key);
 const get = (value, key, fallback = null) => value != null && typeof key === 'string' && has(value, key) ? value[key] : fallback;
@@ -101,15 +114,64 @@ export function validate_bytes(bytes, modules) {
 }
 
 export function validate_document(document, modules, report = new Report()) {
-  const current = document?.contract === CURRENT_CONTRACT;
-  if (current) report.contract = CURRENT_CONTRACT;
-  const problems = (current ? DOCUMENT_SCHEMA : LEGACY_DOCUMENT_SCHEMA).check(document);
+  const prototype = document?.contract === RUN_INPUT_CONTRACT;
+  const current = usesCurrentFlow(document?.contract);
+  if (current) report.contract = document.contract;
+  const problems = (prototype ? RUN_INPUT_SCHEMA : current ? DOCUMENT_SCHEMA : LEGACY_DOCUMENT_SCHEMA).check(document);
   if (problems.length) {
     for (const [where, message] of problems) report.error('SHAPE', where, message);
     return report;
   }
+  if (prototype) checkRunInput(document, report);
   new Checker(document, modules, report).run();
   return report;
+}
+
+function checkRunInput(document, report) {
+  const { flow, compositions = {} } = document;
+  const schema = flow?.input;
+  if (schema) for (const [at, message] of valueschema.consistency(schema, ['flow', 'input'])) report.error('SCHEMA', at, message);
+  const scopes = Object.entries(compositions).map(([name, body]) => [body, ['compositions', name]]);
+  if (flow) scopes.unshift([flow, ['flow']]);
+  for (const [scope, where] of scopes) {
+    const check = (path, at) => {
+      const reason = where[0] === 'compositions' ? 'run input cannot be read inside a composition'
+        : !schema ? 'flow has no declared input' : valueschema.descend(schema, path)[1];
+      if (reason) report.error('MESSAGE_PATH', at, reason);
+    };
+    const checkRoute = (route, at) => {
+      for (const [, , message, target] of route_items(route, at)) {
+        for (const [name, resource] of Object.entries(message?.resources ?? {})) {
+          if (has(resource, 'input')) check(resource.input, [...target, 'message', 'resources', name, 'input']);
+        }
+      }
+    };
+    for (const [name, step] of Object.entries(scope.steps)) {
+      const at = [...where, 'steps', name];
+      for (const [arg, operand] of Object.entries(step.arguments ?? {})) {
+        if (has(operand, 'input')) check(operand.input, [...at, 'arguments', arg, 'input']);
+      }
+      for (const [, , route, routeAt] of step_routes(step, at)) checkRoute(route, routeAt);
+    }
+    if (has(scope, 'onError')) checkRoute(scope.onError, [...where, 'onError']);
+  }
+  if (!schema) return;
+  const seen = new Set();
+  let scope = flow;
+  let where = ['flow'];
+  while (scope && has(scope.steps, scope.entry)) {
+    const step = scope.steps[scope.entry];
+    if (step.type === 'call') {
+      for (const [arg, operand] of Object.entries(step.arguments ?? {})) {
+        if (has(operand, 'path')) report.error('MESSAGE_PATH', [...where, 'steps', scope.entry, 'arguments', arg, 'path'],
+          'the first activation has no previous output');
+      }
+    }
+    if (step.type !== 'compose' || seen.has(step.composition)) break;
+    seen.add(step.composition);
+    scope = get(compositions, step.composition);
+    where = ['compositions', step.composition];
+  }
 }
 
 class Checker {
@@ -520,7 +582,7 @@ class Checker {
       if (head !== 'message') return path.length > 1 ? `'${head}' is a string` : null;
       if (path.length === 1) return null;
       if (!['prompt', 'resources', 'item', 'comments'].includes(path[1])) return `a message has prompt, resources, item and comments, not ${repr(path[1])}`;
-      if (this.report.contract === CURRENT_CONTRACT && path[1] === 'comments') {
+      if (usesCurrentFlow(this.report.contract) && path[1] === 'comments') {
         return valueschema.descend(APPROVAL_COMMENTS, path.slice(2))[1];
       }
       if (path[1] === 'resources' && path.length > 2) {
@@ -656,7 +718,7 @@ class Checker {
       if (head !== 'message') return 'string';
       if (path.length === 1 || equal(path.slice(1), ['resources'])) return 'object';
       if (path[1] === 'comments') {
-        if (this.report.contract === CURRENT_CONTRACT) return valueschema.kind_at(APPROVAL_COMMENTS, path.slice(2));
+        if (usesCurrentFlow(this.report.contract)) return valueschema.kind_at(APPROVAL_COMMENTS, path.slice(2));
         if (path.length === 2) return 'array';
       }
       return null;
@@ -668,7 +730,7 @@ class Checker {
       if (info == null || !info.branches.has(path[1])) return null;
       const fanout = info.fanout.has(path[1]);
       if (path.length === 2) return fanout ? 'array' : 'object';
-      if (this.report.contract !== CURRENT_CONTRACT) return null;
+      if (!usesCurrentFlow(this.report.contract)) return null;
       let rest = path.slice(2);
       if (fanout) {
         if (!valueschema.is_index(rest[0])) return null;
