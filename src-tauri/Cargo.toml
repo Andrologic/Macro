@@ -48,8 +48,8 @@ tauri-build = { version = "=2.7.4", features = [] }
 serde_json = "1"
 
 [dependencies]
-argentic-core = { git = "https://github.com/Andrologic/argentic.git", rev = "80ae6fc7d50d969e838711975c24b2fa1544854d" }
-argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "80ae6fc7d50d969e838711975c24b2fa1544854d" }
+argentic-core = { git = "https://github.com/Andrologic/argentic.git", rev = "843c7a9dfd2f0895170be5eb59e70370c02fc610" }
+argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "843c7a9dfd2f0895170be5eb59e70370c02fc610" }
 # Same locked SQLite library as SQLx, for bounded native BLOB reads.
 libsqlite3-sys = "=0.40.0"
 keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }
@@ -141,7 +141,7 @@ tauri-remote-ui = { path = "vendor/tauri-remote-ui", optional = true }
 
 # Utils
 [dev-dependencies]
-argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "80ae6fc7d50d969e838711975c24b2fa1544854d", features = ["dev-support"] }
+argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "843c7a9dfd2f0895170be5eb59e70370c02fc610", features = ["dev-support"] }
 rmcp = { version = "=3.1.3", default-features = false, features = ["client", "server", "transport-async-rw"] }
 
 tauri = { version = "=2.12.5", features = ["test"] }
