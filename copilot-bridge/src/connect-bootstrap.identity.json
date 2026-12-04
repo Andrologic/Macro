@@ -2,7 +2,7 @@
   "hello": {
     "version": "macro-connect-codec-1",
     "profile": "bootstrap",
-    "source_set_sha256": "e45a22824a23c368366df9082c1d650a473b5b4d52b87763f13a7e9ff77ad54f",
+    "source_set_sha256": "2a8eb5363cfc49088ca19a551d7aa6d6fa3e2464bb453cb52f740b7a5192cb41",
     "content_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
     "decision_resource_set_sha256": "6133c2d9ee204a175ae6c176b9c266d4378879c1637936ebd81e85daf4d0b97a",
     "transit_resource_set_sha256": "af166fc797c2ea4decf4dc7137eff70363783ff9b3069277b00480e71e1e219e",
@@ -84,7 +84,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "d5b05e848ef8756f0c740f3f0230d3fa3cac4eab1cdf159c11118d94a3d73563"
+      "sha256": "150c12a56dcca0629e8453227228f9eb419aa60574390d849bf40cde34908bb6"
     },
     {
       "path": "src/services/macroPilot/protocol.ts",
