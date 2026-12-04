@@ -1,3 +1,4 @@
+import { AGSDL_CONTRACT } from '../services/agsdl/contract';
 import type { ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, MacroProjectSettings, ProjectBatch, ProjectTarget, ProjectView, VersionKey } from '../services/ipc/architectLibrary';
 import type { DbConversation } from '../services/tauriIpc';
 import { demoConversations, demoMessage } from './fixtures';
@@ -37,7 +38,7 @@ export function createDemoArchitectLibrary() {
     addConversation(conversationId, title, transcript);
     const records = snapshots.map(({ files = {}, settings, note, ...system }, index) => {
       const revision = index + 1;
-      const source = JSON.stringify({ contract: 'agsdl-0.4.0', id, title, ...system });
+      const source = JSON.stringify({ contract: AGSDL_CONTRACT, id, title, ...system });
       const project: ProjectView = {
         revision, files: Object.entries(files).map(([path, body]) => fileEntry(path, body)),
         projection: { source, origins: {} }, diagnostics: [],
