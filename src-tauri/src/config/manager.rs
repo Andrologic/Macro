@@ -3702,6 +3702,13 @@ fn backup_corrupt_runtime_file(path: &Path) {
 }
 
 fn lock_document_file(path: &Path) -> Result<DocumentFileLock, ConfigApiError> {
+    lock_document_file_with(path, || {})
+}
+
+fn lock_document_file_with(
+    path: &Path,
+    on_open: impl FnOnce(),
+) -> Result<DocumentFileLock, ConfigApiError> {
     let parent = path.parent().ok_or_else(|| {
         ConfigApiError::new(
             "config.document.invalid_path",
@@ -3731,6 +3738,7 @@ fn lock_document_file(path: &Path) -> Result<DocumentFileLock, ConfigApiError> {
                 format!("Failed to open lock {}: {error}", lock_path.display()),
             )
         })?;
+    on_open();
     file.lock_exclusive().map_err(|error| {
         ConfigApiError::new(
             "config.document.lock_failed",
@@ -3777,15 +3785,32 @@ async fn lock_project_runtime_files(
     Ok(guards)
 }
 
+#[cfg(test)]
+tokio::task_local! {
+    static DOCUMENT_LOCK_OPENED: (PathBuf, tokio::sync::mpsc::UnboundedSender<()>);
+}
+
 async fn lock_document_file_async(path: PathBuf) -> Result<DocumentFileLock, ConfigApiError> {
-    tokio::task::spawn_blocking(move || lock_document_file(&path))
-        .await
-        .map_err(|error| {
-            ConfigApiError::new(
-                "config.document.lock_failed",
-                format!("The locking task failed: {error}"),
-            )
-        })?
+    #[cfg(test)]
+    let opened = DOCUMENT_LOCK_OPENED
+        .try_with(|(watched, sender)| (watched == &path).then(|| sender.clone()))
+        .ok()
+        .flatten();
+    tokio::task::spawn_blocking(move || {
+        lock_document_file_with(&path, || {
+            #[cfg(test)]
+            if let Some(opened) = opened {
+                let _ = opened.send(());
+            }
+        })
+    })
+    .await
+    .map_err(|error| {
+        ConfigApiError::new(
+            "config.document.lock_failed",
+            format!("The locking task failed: {error}"),
+        )
+    })?
 }
 
 fn runtime_document_with_diagnostics(state: &ConfigState) -> ConfigDocument {
@@ -8114,7 +8139,6 @@ mod tests {
                     let pending_before = fs::read(&pending_path).ok();
                     let path = root.join(kind.file_name());
                     let document_before = fs::read(&path).unwrap();
-                    let local_lock = manager.document_lock(&key).await;
                     let locked_path = match locked_file {
                         "document" => path.clone(),
                         "approved" => approved_path.clone(),
@@ -8123,7 +8147,8 @@ mod tests {
                         _ => unreachable!(),
                     };
                     let file_guard = lock_document_file(&locked_path).unwrap();
-                    let action = async {
+                    let (notify_opened, mut lock_opened) = tokio::sync::mpsc::unbounded_channel();
+                    let action = DOCUMENT_LOCK_OPENED.scope((locked_path, notify_opened), async {
                         match operation {
                             "accept" => manager
                                 .accept_pending_change(&pending.as_ref().unwrap().id)
@@ -8150,22 +8175,18 @@ mod tests {
                             }
                             _ => unreachable!(),
                         }
-                    };
+                    });
                     tokio::pin!(action);
                     tokio::time::timeout(std::time::Duration::from_secs(5), async {
                         tokio::select! {
                             result = &mut action => {
-                                panic!("{operation} finished before acquiring its document mutex: {result:?}");
+                                panic!("{operation} finished before waiting for the {locked_file} file lock: {result:?}");
                             }
-                            _ = async {
-                                while local_lock.try_lock().is_ok() {
-                                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-                                }
-                            } => {}
+                            opened = lock_opened.recv() => assert_eq!(opened, Some(())),
                         }
                     })
                     .await
-                    .unwrap_or_else(|_| panic!("{operation} never acquired its document mutex"));
+                    .unwrap_or_else(|_| panic!("{operation} never opened the {locked_file} lock file"));
 
                     let moved_root = root.with_file_name("previous-config");
                     fs::rename(&root, &moved_root).unwrap();
