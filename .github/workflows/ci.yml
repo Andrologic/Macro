@@ -179,7 +179,7 @@ jobs:
         run: bun dev/ci/run-checks.mjs --profile frontend --skip-install
 
   argentic:
-    name: Argentic (${{ matrix.os }})
+    name: ${{ matrix.partition && format('Argentic ({0}, {1})', matrix.os, matrix.partition) || format('Argentic ({0})', matrix.os) }}
     needs: classify
     if: (needs.classify.outputs.native == 'true' || needs.classify.outputs.configuration == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ${{ matrix.os }}
@@ -187,7 +187,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        include:
+          - os: ubuntu-latest
+            partition: ''
+          - os: macos-15
+            partition: 'slice:1/2'
+          - os: macos-15
+            partition: 'slice:2/2'
     env:
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
@@ -218,7 +224,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: argentic-native-tests
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.event_name == 'push' && matrix.partition != 'slice:2/2' }}
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
@@ -226,7 +232,12 @@ jobs:
           tool: nextest@0.9.152
 
       - name: Test standalone Argentic engine and host
-        run: bun dev/ci/run-checks.mjs --profile argentic-ci
+        env:
+          PARTITION: ${{ matrix.partition }}
+        run: |
+          args=(--profile argentic-ci)
+          if [[ -n "$PARTITION" ]]; then args+=(--partition "$PARTITION"); fi
+          bun dev/ci/run-checks.mjs "${args[@]}"
 
   linux:
     name: Linux validation

@@ -93,7 +93,12 @@ describe('GitHub CI routing', () => {
 
 
 test('Linux and macOS exercise standalone Argentic independently of Tauri', () => {
-  expect(workflow.jobs.argentic.strategy.matrix.os).toEqual(['ubuntu-latest', 'macos-15']);
-  expect(stepByName('argentic', 'Test standalone Argentic engine and host').run)
-    .toBe('bun dev/ci/run-checks.mjs --profile argentic-ci');
+  expect(workflow.jobs.argentic.strategy.matrix.include).toEqual([
+    { os: 'ubuntu-latest', partition: '' },
+    { os: 'macos-15', partition: 'slice:1/2' },
+    { os: 'macos-15', partition: 'slice:2/2' },
+  ]);
+  const check = stepByName('argentic', 'Test standalone Argentic engine and host');
+  expect(check.env.PARTITION).toBe('${{ matrix.partition }}');
+  expect(check.run).toContain('args+=(--partition "$PARTITION")');
 });

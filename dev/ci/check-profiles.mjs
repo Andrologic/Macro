@@ -88,6 +88,20 @@ const argenticCiChecks = argenticChecks.flatMap((check) => {
     ]),
   ];
 });
+const ARGENTIC_PARTITIONS = ['slice:1/2', 'slice:2/2'];
+
+function argenticCiPartition(partition) {
+  const runtime = argenticCiChecks.find(check =>
+    check.args.includes('argentic-runtime') && check.args.includes('nextest'));
+  // The first slice contains two of the longest conformance tests.
+  const includeApproval = partition === ARGENTIC_PARTITIONS[0];
+  const additional = argenticCiChecks.filter(check => check !== runtime &&
+    check.args.includes('approval_boundary') === includeApproval);
+  return [
+    step(runtime.name, runtime.command, [...runtime.args, '--partition', partition]),
+    ...additional,
+  ];
+}
 const argenticWindowsChecks = ['argentic-core', 'argentic-runtime'].map((crate) =>
   step(`Check ${crate} Windows targets`, 'bun', [
     argenticScript, crate, 'check', '--locked', '--all-targets',
@@ -135,7 +149,9 @@ export function stepsForProfile(profile, options = {}) {
     case 'argentic':
       return [...argenticChecks];
     case 'argentic-ci':
-      return [...argenticCiChecks];
+      if (!options.partition) return [...argenticCiChecks];
+      if (!ARGENTIC_PARTITIONS.includes(options.partition)) throw new Error('Invalid Argentic CI partition');
+      return argenticCiPartition(options.partition);
     case 'documentation':
       return [...repositoryChecks];
     case 'frontend':

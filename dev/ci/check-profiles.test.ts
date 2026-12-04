@@ -51,6 +51,20 @@ describe('local CI profiles', () => {
     ]);
   });
 
+  test('splits the macOS runtime tests without duplicating or dropping the other Argentic checks', () => {
+    const partitions = ['slice:1/2', 'slice:2/2'];
+    const shared = stepsForProfile('argentic-ci');
+    const runtime = shared.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'))!;
+    const dispatched = partitions.flatMap(partition => {
+      const [first, ...other] = stepsForProfile('argentic-ci', { partition });
+      expect(first.args).toEqual([...runtime.args, '--partition', partition]);
+      return other;
+    });
+    expect(dispatched.map(check => check.name).sort())
+      .toEqual(shared.filter(check => check !== runtime).map(check => check.name).sort());
+    expect(() => stepsForProfile('argentic-ci', { partition: 'slice:3/3' })).toThrow();
+  });
+
   test('parallel Windows jobs preserve every check of the conservative profile', () => {
     expect(new Set([...names('windows-contracts', 'win32'), ...names('windows-targets', 'win32')]))
       .toEqual(new Set(names('windows', 'win32')));

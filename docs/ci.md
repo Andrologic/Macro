@@ -87,8 +87,9 @@ requires the jobs selected by the classifier to succeed:
   used. A separate job checks generated contracts, Rust doctests, and headless
   HTTP.
 - Standalone Argentic runs on Linux and macOS in parallel with Macro. It uses
-  cargo-nextest for standard tests. Cargo runs its custom content reader harness
-  and doctests, builds the host, and checks the approval boundary.
+  cargo-nextest for standard tests. The macOS runtime suite runs in two disjoint
+  partitions. The two jobs also cover the core tests, custom content reader
+  harness, doctests, standalone host build, and approval boundary.
 
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery
