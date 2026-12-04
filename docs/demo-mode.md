@@ -48,7 +48,11 @@ La section **Planifiées** contient un contrôle du catalogue prévu le lendemai
 Dans Operate, tu peux répondre aux demandes préchargées, reporter un rappel,
 mettre une exécution en pause, la reprendre, la terminer ou supprimer un
 résultat terminé. Le lanceur permet de préparer une version et de créer une
-exécution simulée qui s’affiche à sa première étape. Les planifications
+exécution simulée. Dans Operate, lance **Revue du portail client**, version 1,
+pour suivre le cadrage, les deux contrôles simultanés et la synthèse. Le bilan
+attend ta validation avant de terminer. **Compte rendu vocal**, version 1,
+attend la confirmation des prénoms avant de rédiger. Les étapes avancent au
+rythme de l’actualisation d’Operate et respectent les pauses. Les planifications
 s’enregistrent et se modifient dans la démo. Leur échéance reste illustrative.
 Les réponses ne sollicitent aucun fournisseur et aucune commande ni intégration
 externe n’est exécutée.

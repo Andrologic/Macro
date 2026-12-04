@@ -9,7 +9,7 @@ import type { architectSchedule, ScheduleAction, ScheduledLaunch } from '../serv
 import type { RunHumanRequest030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type {
   EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
-  HumanScope030, OperateInboxAction, PublicRunSummary030, PublicSnapshot, RuntimeProjectionItem030, RuntimeProjectionPage030, RuntimeProjectionQuery030,
+  HumanScope030, OperateInboxAction, PublicRunSummary030, PublicSnapshot, RuntimeProjectionPage030, RuntimeProjectionQuery030,
 } from '../types/generated/ipc';
 
 interface Scene {
@@ -79,69 +79,81 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
   const startedAtMs = now - (index + 1) * 600_000;
   const revision = '1';
   const recordedAtMs = Math.min(now, startedAtMs + 60_000);
-  const instances: RuntimeProjectionItem030[] = [];
-  const activations: RuntimeProjectionItem030[] = [];
-  const threads: PublicRunSummary030['inbox']['threads'] = [];
-  const failedInstanceIds: string[] = [];
-  const requests: HumanPage030['requests'] = [];
-  const phaseCounts = new Map<string, number>();
-  for (const { step, agent, phase, note } of scene.steps) {
-    phaseCounts.set(phase, (phaseCounts.get(phase) ?? 0) + 1);
-    const id = `activation-${step}`;
-    const instanceId = agent ? `thread-${agent}` : null;
-    const pending = phase === 'running' || phase === 'waiting';
-    if (agent && instanceId) {
-      instances.push({ kind: 'instance', value: { id: instanceId, agent, selectorKind: 'new', selectorName: null,
-        currentActivationId: pending ? id : null, queueActivationIds: [], discarded: false } });
-      threads.push({ instanceId, activity: 1, activityAtMs: recordedAtMs, snoozedAtActivity: scene.snoozed ? 1 : null,
-        snoozeUntilMs: scene.snoozed ? now + 3_600_000 : null, snoozedForRequest: !!scene.snoozed });
-      if (phase === 'failed') failedInstanceIds.push(instanceId);
-    }
-    activations.push({ kind: 'activation', value: {
-      id, step: [step], agent: agent ?? null, instanceId, phase, physical: phase === 'running',
-      physicalWaitGroupIds: [], stopRequested: false, context: [], pathIds: [], composeActivationIds: [], nearestFanoutIndex: null, workText: note,
-    } });
-    if (phase === 'waiting' && scene.request) {
-      const workId = `work-${step}`;
-      const request: RunHumanRequest030 = {
-        scope: { systemStartId, source }, id: `request-${scene.id}`, revision, workIds: [workId],
-        occurrences: [{ workId, activation: { kind: 'available', scope, activationId: id } }],
-        content: scene.request.kind === 'approval'
-          ? { kind: 'flowChoice', title: scene.request.title, description: scene.request.description,
-            choices: scene.request.choices, messageJson: JSON.stringify({ text: scene.request.message }) }
-          : scene.request.kind === 'question'
-            ? { ...scene.request, answerContract: { kind: 'available', value: { schemaJson: '{"type":"string"}', protocol: 'Texte libre' } } }
-            : scene.request,
-        state: { kind: 'open' }, clock: { kind: 'unavailable', gap: 'human-clock-observation' },
-      };
-      requests.push({ id: request.id, revision, status: 'open', workIds: [workId], content: scene.request, flowJson: JSON.stringify(request) });
-    }
-  }
-  const items = [...instances, ...activations].sort((a, b) => a.kind === b.kind
-    ? a.value.id.localeCompare(b.value.id) : a.kind === 'instance' ? -1 : 1);
   const summary: PublicRunSummary030 = {
     ...scope, flowInvocationId, versions, revision, ownerStatus: 'live', stopping: false, paused: !!scene.paused,
     interruptedAt: null, verdict: scene.verdict ?? null,
-    phaseCounts: [...phaseCounts].map(([phase, count]) => ({ phase, count: String(count) })),
-    physicalPending: String(scene.steps.filter(step => step.phase === 'running').length),
+    phaseCounts: [], physicalPending: '0',
     inbox: { startedAtMs, finishedAtMs: scene.verdict ? recordedAtMs : null, opened: scene.verdict !== 'succeeded',
-      failedInstanceIds, stoppedByUser: false, threads },
+      failedInstanceIds: [], stoppedByUser: false, threads: [] },
   };
   const record: ArchiveRunRecord = { owner: source.owner, systemLabel: JSON.parse(authoredSource).title,
     systemStartId, version: scene.version, runName: scene.name };
   const projection: RuntimeProjectionPage030 = { scope, flowInvocationId, revision, stopping: false,
-    paused: summary.paused, verdict: summary.verdict, items, total: String(items.length), nextPage: null };
-  const humans: HumanPage030 = { scope: { systemStartId, source }, cursor: revision, total: String(requests.length), requests, nextPage: null };
-  return { record, capture, summary, projection, humans };
+    paused: summary.paused, verdict: summary.verdict, items: [], total: '0', nextPage: null };
+  const humans: HumanPage030 = { scope: { systemStartId, source }, cursor: revision, total: '0', requests: [], nextPage: null };
+  const run = { record, capture, summary, projection, humans };
+  appendSteps(run, scene.steps, recordedAtMs, scene.request, scene.snoozed ? now + 3_600_000 : null);
+  updateRun(run, revision);
+  return run;
 }
 
 type DemoRun = Awaited<ReturnType<typeof createRun>>;
+
+function appendSteps(run: DemoRun, steps: Scene['steps'], recordedAtMs: number, content?: HumanContent030, snoozeUntilMs: number | null = null) {
+  const { scope } = run.projection;
+  const { systemStartId, source } = scope;
+  const { revision, inbox } = run.summary;
+  const { items } = run.projection;
+  const { requests } = run.humans;
+  for (const { step, agent, phase, note } of steps) {
+    const id = `activation-${step}`;
+    const instanceId = agent ? `thread-${agent}` : null;
+    const pending = phase === 'running' || phase === 'waiting';
+    if (agent && instanceId) {
+      const instance = items.find(item => item.kind === 'instance' && item.value.id === instanceId);
+      if (instance?.kind === 'instance') {
+        instance.value.currentActivationId = pending ? id : null;
+        const thread = inbox.threads.find(item => item.instanceId === instanceId)!;
+        thread.activity++;
+        thread.activityAtMs = recordedAtMs;
+      } else {
+        items.push({ kind: 'instance', value: { id: instanceId, agent, selectorKind: 'new', selectorName: null,
+          currentActivationId: pending ? id : null, queueActivationIds: [], discarded: false } });
+        inbox.threads.push({ instanceId, activity: 1, activityAtMs: recordedAtMs, snoozedAtActivity: snoozeUntilMs === null ? null : 1,
+          snoozeUntilMs, snoozedForRequest: snoozeUntilMs !== null });
+      }
+      if (phase === 'failed') inbox.failedInstanceIds.push(instanceId);
+    }
+    items.push({ kind: 'activation', value: {
+      id, step: [step], agent: agent ?? null, instanceId, phase, physical: phase === 'running',
+      physicalWaitGroupIds: [], stopRequested: false, context: [], pathIds: [], composeActivationIds: [], nearestFanoutIndex: null, workText: note,
+    } });
+    if (phase === 'waiting' && content) {
+      const workId = `work-${step}`;
+      const request: RunHumanRequest030 = {
+        scope: { systemStartId, source }, id: `request-${systemStartId.slice('demo-run-'.length)}${requests.length ? '-' + step : ''}`, revision, workIds: [workId],
+        occurrences: [{ workId, activation: { kind: 'available', scope, activationId: id } }],
+        content: content.kind === 'approval'
+          ? { kind: 'flowChoice', title: content.title, description: content.description,
+            choices: content.choices, messageJson: JSON.stringify({ text: content.message }) }
+          : content.kind === 'question'
+            ? { ...content, answerContract: { kind: 'available', value: { schemaJson: '{"type":"string"}', protocol: 'Texte libre' } } }
+            : content,
+        state: { kind: 'open' }, clock: { kind: 'unavailable', gap: 'human-clock-observation' },
+      };
+      requests.push({ id: request.id, revision, status: 'open', workIds: [workId], content, flowJson: JSON.stringify(request) });
+    }
+  }
+  items.sort((a, b) => a.kind === b.kind
+    ? a.value.id.localeCompare(b.value.id) : a.kind === 'instance' ? -1 : 1);
+  run.projection.total = String(items.length);
+  run.humans.total = String(requests.length);
+}
 const sameVersion = (a: VersionKey, b: VersionKey) => a.blueprintId === b.blueprintId && a.number === b.number;
 const fail = (code: string, message: string): never => { throw { code, message }; };
 
-function updateRun(run: DemoRun) {
+function updateRun(run: DemoRun, revision = String(Number(run.summary.revision) + 1)) {
   const { summary, projection, humans } = run;
-  const revision = String(Number(summary.revision) + 1);
   summary.revision = projection.revision = humans.cursor = revision;
   projection.paused = summary.paused;
   projection.verdict = summary.verdict;
@@ -179,7 +191,7 @@ function finishRun(run: DemoRun, verdict: 'succeeded' | 'cancelled') {
   updateRun(run);
 }
 
-function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHuman030>[0]) {
+function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHuman030>[0], continueRun?: (answer: typeof input.answer) => void) {
   const request = run.humans.requests.find(item => item.id === input.requestId);
   if (!request || request.status !== 'open' || request.revision !== input.expectedRevision || run.summary.verdict || run.summary.paused)
     return fail('REVISION_CONFLICT', 'La demande a changé.');
@@ -199,14 +211,14 @@ function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHum
   request.revision = String(Number(request.revision) + 1);
   request.status = state.kind;
   request.flowJson = JSON.stringify({ ...human, revision: request.revision, state });
+  if (continueRun) {
+    continueRun(answer);
+    return receiptId;
+  }
   if (run.record.version.blueprintId === 'voice-notes' && answer.kind === 'question') {
-    const item = run.projection.items.find(item => item.kind === 'activation' && item.value.step?.[0] === 'clarify');
-    if (item?.kind === 'activation') {
-      run.projection.items.push({ kind: 'activation', value: { ...item.value, id: 'activation-write', step: ['write'],
-        phase: 'done', workText: `Orthographe confirmée : ${answer.answerJson}\n\nMaël relira le compte rendu de la présentation du prototype audio.`,
-      } });
-      run.projection.total = String(run.projection.items.length);
-    }
+    appendSteps(run, [{ step: 'write', agent: 'writer', phase: 'done',
+      note: `Orthographe confirmée : ${answer.answerJson}\n\nMaël relira le compte rendu de la présentation du prototype audio.`,
+    }], Date.now());
   }
   finishRun(run, 'succeeded');
   return receiptId;
@@ -243,11 +255,76 @@ function launchPreview(key: VersionKey, version: BlueprintVersion, configuration
   };
 }
 
+interface DemoFlow {
+  entry: string;
+  steps: Record<string, { type: string; agent?: string; title?: string; next?: string | string[] | Record<string, string | string[]> }>;
+}
+interface Playback {
+  authoredId: string;
+  flow: DemoFlow;
+  current: string[];
+  nextAt: number;
+  startMessage: string | null;
+  answer?: string;
+}
+const stepDelay = 4_000;
+const asSteps = (next: string | string[] | undefined) => typeof next === 'string' ? [next] : next ?? [];
+const voiceQuestion = scenes.find(scene => scene.id === 'voice-names')!.request;
+
+function startStage(run: DemoRun, playback: Playback, steps: string[], now: number) {
+  playback.current = [...new Set(steps)].filter(step => playback.flow.steps[step] &&
+    !run.projection.items.some(item => item.kind === 'activation' && item.value.step?.[0] === step));
+  playback.nextAt = now + stepDelay;
+  if (!playback.current.length) {
+    finishRun(run, 'succeeded');
+    return;
+  }
+  for (const step of playback.current) {
+    const { type, agent, title, next } = playback.flow.steps[step];
+    const request: HumanContent030 | undefined = type === 'approval'
+      ? { kind: 'approval', title: title ?? step, message: 'Contrôles simulés terminés.',
+        description: 'Choisis la suite de cette exécution de démonstration.', choices: Object.keys(next ?? {}) }
+      : playback.authoredId === 'voice-notes' && step === 'clarify' ? voiceQuestion : undefined;
+    appendSteps(run, [{ step, agent, phase: request ? 'waiting' : 'running' }], now, request);
+  }
+  updateRun(run);
+}
+
+/** Advance one authored stage at a time. Parallel steps share a stage, so the join waits for both. */
+function completeStage(run: DemoRun, playback: Playback, now: number, answer?: Parameters<typeof submitExecutionHuman030>[0]['answer']) {
+  if (answer?.kind === 'question') playback.answer = answer.answerJson;
+  for (const item of run.projection.items) {
+    if (item.kind === 'instance') {
+      item.value.currentActivationId = null;
+    } else if (item.kind === 'activation' && playback.current.includes(item.value.step?.[0] ?? '')) {
+      item.value.phase = 'done';
+      item.value.physical = false;
+      const step = item.value.step![0];
+      const title = playback.flow.steps[step].title ?? step;
+      item.value.workText = step === 'write' && playback.answer
+        ? `Compte rendu simulé. Prénoms confirmés : ${playback.answer}`
+        : step === 'write' && playback.startMessage
+          ? `Brief simulé à partir de la consigne : ${playback.startMessage}`
+          : `${title} · Étape simulée terminée.`;
+    }
+  }
+  const next = playback.current.flatMap(step => {
+    const route = playback.flow.steps[step].next;
+    if (!route || typeof route === 'string' || Array.isArray(route)) return asSteps(route);
+    const choice = answer?.kind === 'approval' ? answer.choice
+      : playback.authoredId === 'voice-notes' && step === 'check' ? 'incertain' : undefined;
+    return choice && Object.hasOwn(route, choice) ? asSteps(route[choice]) : [];
+  });
+  startStage(run, playback, next, now);
+}
+
 export function createDemoOperateExamples(
   version: (key: VersionKey) => BlueprintVersion,
   latestVersion: (blueprintId: string) => number | undefined,
-  now = Date.now(),
+  clock = Date.now,
 ) {
+  const now = clock();
+  const playbacks = new Map<string, Playback>();
   let records: Promise<DemoRun[]> | undefined;
   const runs = () => records ??= Promise.all(scenes.map((scene, index) => createRun(scene, version(scene.version), now, index)));
   const schedules: ScheduledLaunch[] = [
@@ -277,13 +354,16 @@ export function createDemoOperateExamples(
         const launch = args.request as LaunchRequest;
         const preview = checkedLaunch(launch);
         const snapshot = version(launch.version);
-        const source = JSON.parse(snapshot.document.source);
-        const entry = preview.permissions.entryPoint;
-        const steps: Scene['steps'] = entry ? [{ step: entry, agent: source.flow.steps[entry].agent, phase: 'running' }] : [];
-        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, name: launch.name, steps },
-          snapshot, Date.now(), -1);
-        (await runs()).unshift(run);
+        const { id, flow } = JSON.parse(snapshot.document.source) as { id: string; flow?: DemoFlow };
+        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, name: launch.name, steps: [] },
+          snapshot, clock(), -1);
         const { systemStartId, snapshotId } = run.summary;
+        if (flow && preview.permissions.entryPoint) {
+          const playback = { authoredId: id, flow, current: [], nextAt: 0, startMessage: launch.startMessage };
+          playbacks.set(systemStartId, playback);
+          startStage(run, playback, [flow.entry], clock());
+        } else finishRun(run, 'succeeded');
+        (await runs()).unshift(run);
         return { identity: { systemStartId, snapshotId }, source: run.capture.source };
       }
       case 'architect_schedule_list':
@@ -321,7 +401,17 @@ export function createDemoOperateExamples(
         }
         return;
       }
-      case 'architect_launch_run_systems': return (await runs()).map(run => run.record);
+      case 'architect_launch_run_systems': {
+        const records = await runs();
+        for (const run of records) {
+          const playback = playbacks.get(run.record.systemStartId);
+          if (!playback || run.summary.verdict || run.summary.paused || clock() < playback.nextAt ||
+              Object.keys(run.projection.operatorWorks ?? {}).length ||
+              run.humans.requests.some(request => request.status === 'open')) continue;
+          completeStage(run, playback, clock());
+        }
+        return records.map(run => run.record);
+      }
       case 'architect_execution_hidden_agents': {
         const run = (await runs()).find(item => item.record.systemStartId === args.executionId);
         return run ? version(run.record.version).project?.settings.hiddenAgentIds ?? [] : [];
@@ -374,7 +464,8 @@ export function createDemoOperateExamples(
       }
       case 'execution_submit_human030':
         checkScope(input!.scope);
-        return answerRequest(run, input!);
+        const playback = playbacks.get(run.record.systemStartId);
+        return answerRequest(run, input!, playback && (answer => completeStage(run, playback, clock(), answer)));
       case 'execution_update_operate_inbox': {
         if (args.snapshotId !== run.summary.snapshotId) return fail('CONFLICT', 'L’exécution a changé.');
         const action = args.action as OperateInboxAction;
@@ -415,6 +506,8 @@ export function createDemoOperateExamples(
           else delete works[action.activationId];
           current.value.physical = !holding;
         }
+        const playback = playbacks.get(run.record.systemStartId);
+        if (playback) playback.nextAt = clock() + stepDelay;
         updateRun(run);
         return { eventId: requestId, revision: run.summary.revision, effectIds: [] };
       }
@@ -424,6 +517,7 @@ export function createDemoOperateExamples(
       case 'execution_delete030':
         checkScope(query!);
         if (!run.summary.verdict) return fail('CONFLICT', 'Cette exécution est encore active.');
+        playbacks.delete(run.record.systemStartId);
         list.splice(list.indexOf(run), 1);
         return;
       default: throw new Error(`Action indisponible dans cette démo (${command}).`);
