@@ -348,4 +348,4 @@ jobs:
           save-if: ${{ github.event_name == 'push' }}
 
       - name: Run macOS migration, recovery, and updater smoke tests
-        run: bun dev/ci/native-recovery-smoke.mjs
+        run: bun dev/ci/native-recovery-smoke.mjs --compact-build

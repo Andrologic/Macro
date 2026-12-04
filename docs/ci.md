@@ -93,9 +93,11 @@ requires the jobs selected by the classifier to succeed:
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery
 smoke tests. Windows and macOS both run `dev/ci/native-recovery-smoke.mjs` for
-migration, recovery, and updater coverage. Configuration and unclassified
-changes run all of these jobs. Cold caches and runner queue times can extend the
-workflow beyond the target.
+migration, recovery, and updater coverage. The script builds the test binary once
+and runs each smoke test in its own process. On macOS, Cargo omits debug info for
+the Macro test crate and keeps the existing dependency cache compatible.
+Configuration and unclassified changes run all of these jobs. Cold caches and
+runner queue times can extend the workflow beyond the target.
 
 Linux CI installs Bun dependencies from the lockfile on each runner. Recent
 uncached Linux installs took a few seconds. Windows and the packaging workflows

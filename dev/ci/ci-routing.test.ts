@@ -26,7 +26,7 @@ describe('GitHub CI routing', () => {
     expect(workflow.jobs.classify.outputs.macos).toBe('${{ steps.changes.outputs.macos }}');
     expect(stepByName('classify', 'Classify changed paths').run).toContain('echo "macos=true"');
     expect(stepByName('macos', 'Run macOS migration, recovery, and updater smoke tests').run)
-      .toBe('bun dev/ci/native-recovery-smoke.mjs');
+      .toBe('bun dev/ci/native-recovery-smoke.mjs --compact-build');
     expect(stepByName('windows-native', 'Run Windows migration, recovery, and updater smoke tests').run)
       .toBe('bun dev/ci/native-recovery-smoke.mjs');
   });
