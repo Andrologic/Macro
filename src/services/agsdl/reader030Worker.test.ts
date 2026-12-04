@@ -23,6 +23,25 @@ async function compare(source: string, options?: { modules: ReadonlyMap<string, 
 }
 
 describe('AgSDL flow worker', () => {
+  it.each(['agsdl-0.5.0', 'agsdl-prototype-run-input'])('checks %s input selectors through the worker', async (contract) => {
+    const source = JSON.stringify({
+      contract, id: 'venue', agents: {},
+      mcpServers: { venues: { command: ['venues'] } },
+      flow: {
+        input: { type: 'object', properties: { city: { type: 'string' } }, additionalProperties: false },
+        entry: 'lookup',
+        steps: { lookup: { type: 'call', mcp: { server: 'venues', tool: 'quotes' },
+          arguments: { city: { input: ['city'] } } } },
+      },
+    });
+    await compare(source);
+    expect(validateDocumentBytes(bytes(source))).toMatchObject({ contract, valid: true });
+    const invalid = source.replace('["city"]', '["missing"]');
+    await compare(invalid);
+    expect(validateDocumentBytes(bytes(invalid)).diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'MESSAGE_PATH', path: '/flow/steps/lookup/arguments/city/input' }));
+  });
+
   it('matches the in-process reader for cases, examples and scenario documents', async () => {
     let count = 0;
     for (const folder of ['conformance/cases', 'examples', 'conformance/runs']) {

@@ -102,12 +102,20 @@ fn write_presentation(root: &Path, source: &OpenedSource, hint: Option<String>) 
         fs::remove_file(&file)?;
         sync_directory(file.parent().expect("presentation file has a parent"))?;
     }
-    let format = if hosts.is_empty() {
-        project::PROJECT_FORMAT
-    } else {
+    let declared_hosts = !hosts.is_empty();
+    if declared_hosts {
         fields.insert("presentationHosts".into(), Value::Array(hosts));
-        PRESENTATION_FORMAT
-    };
+    }
+    let format =
+        if source.project_format() == Some(argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT) {
+            argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT
+        } else if declared_hosts
+            || fields.get("contract").and_then(Value::as_str) == Some(argentic_core::AGSDL_050)
+        {
+            PRESENTATION_FORMAT
+        } else {
+            project::PROJECT_FORMAT
+        };
     fields.insert("projectFormat".into(), Value::from(format));
     use std::io::Write;
     let mut target = fs::OpenOptions::new()

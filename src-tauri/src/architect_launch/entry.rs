@@ -1,6 +1,32 @@
 use super::{failure, LaunchFields, Result};
 use serde_json::{json, Value};
 
+/// Keep the declared input as typed JSON in an inline host resource.
+pub(crate) fn encode_run_input(
+    schema: &Value,
+    json_text: Option<&str>,
+    launch_values: Option<&Value>,
+) -> Result<Option<String>> {
+    let owned;
+    let raw = match (json_text, launch_values) {
+        (Some(text), None) => text,
+        (None, Some(value)) => {
+            owned = value.to_string();
+            &owned
+        }
+        _ => return Err(failure("INPUT_INVALID", "", "Supply one JSON launch value")),
+    };
+    let value = argentic_core::validate_run_input(
+        &schema.to_string(),
+        raw,
+        &argentic_core::SourceBudget::default(),
+    )
+    .map_err(|error| failure(&error.code, &error.pointer, &error.message))?;
+    Ok(Some(format!(
+        r#"{{"resources":{{"input":{{"value":{value},"mediaType":"application/json"}}}}}}"#
+    )))
+}
+
 /// Validate the input against the chosen version and encode Argentic's entry
 /// message. Scheduled and interactive launches use the same encoding.
 pub(crate) fn encode_message(

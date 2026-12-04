@@ -1,4 +1,4 @@
-export type FlowDocumentContract = 'agsdl-0.3.0' | 'agsdl-0.4.0';
+export type FlowDocumentContract = 'agsdl-0.3.0' | 'agsdl-0.4.0' | 'agsdl-0.5.0' | 'agsdl-prototype-run-input';
 
 export interface DesignMetadata {
   version: 1;

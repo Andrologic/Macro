@@ -1,4 +1,4 @@
-import { AGSDL_CONTRACT, isFlowDocumentContract } from './contract';
+import { isFlowDocumentContract, uses040Flow } from './contract';
 import type { NativeDtoGap030, NativeFact030, RunCapture030, RunRead030, RunRefusal030, RunVerdict030 } from '../../types/agsdlRunUi030';
 import type { EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, PublicRunSummary030 } from '../../types/generated/ipc';
 import { listExecutionRuns030, readExecutionSnapshot030, readExecutionRuntimeProjection030,
@@ -149,7 +149,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         verdict(run.verdict);
         requireFact(run.versions.snapshot === '2' && isFlowDocumentContract(run.versions.contract) && run.versions.profile === 'macro-agsdl-030-v1', 'CONTRACT_UNSUPPORTED');
         // Native 0.4 projections overlay the durable interruption on the reducer verdict.
-        const interrupted = run.versions.contract === AGSDL_CONTRACT && run.interruptedAt !== null;
+        const interrupted = uses040Flow(run.versions.contract) && run.interruptedAt !== null;
         ids.add(run.systemStartId);
         runs.push(structuredClone(interrupted ? { ...run, stopping: false, verdict: 'interrupted' } : run));
       }

@@ -42,6 +42,7 @@
     "actionFailed": "Der Zeitplan konnte nicht geändert werden."
   },
   "launch": {
+    "jsonInput": "Starteingabe (JSON)",
     "fields": {
       "title": "Startfelder",
       "authorHelp": "Füge die Felder hinzu, die beim Start ausgefüllt werden sollen. Macro sendet ihre Werte als JSON in der Startnachricht.",

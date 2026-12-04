@@ -195,13 +195,13 @@ fn validated_summary(
         })
         .collect();
     let interrupted_at: Option<String> = row.try_get("interrupted_at")?;
-    let interrupted = plan.versions.contract == argentic_core::AGSDL_040
+    let interrupted = argentic_core::uses_040_flow(&plan.versions.contract)
         && (interrupted_at.is_some()
             || (state.verdict.as_deref() == Some("cancelled")
                 && row.try_get::<bool, _>("shutdown_hold")?));
     let paused = state.paused && !interrupted && state.verdict.is_none();
     let stopping = state.stopping
-        && !(plan.versions.contract == argentic_core::AGSDL_040
+        && !(argentic_core::uses_040_flow(&plan.versions.contract)
             && (interrupted || state.verdict.is_some()));
     Ok(RunSummary030 {
         system_start_id: id.system_start_id.clone(),

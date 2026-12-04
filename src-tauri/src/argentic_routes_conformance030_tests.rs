@@ -102,6 +102,7 @@ fn evaluate(request: &Json, captures: &mut Captures) -> Result<String, Failure> 
             let mut content = CapturedContent {
                 defer_prompt_uris: request.pointer("/content/deferPromptUris")
                     == Some(&Json::Bool(true)),
+                run_input: None,
                 resolve_source: None,
             };
             if request.pointer("/content/entries").is_some() {

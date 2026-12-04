@@ -1,10 +1,13 @@
 import { MAX_AGSDL_PROJECTION_BYTES } from "./document";
 import { isFlowDocumentContract } from "./contract";
 import { Graph } from "../../vendor/agsdl/v0.4/graph.mjs";
-import type { Report030 } from "../../vendor/agsdl/v0.4/reader.mjs";
+import type { Report030 as PublishedReport030 } from "../../vendor/agsdl/v0.4/reader.mjs";
+import type { FlowDocumentContract } from "./contract";
 import type { AgsdlReport } from "../../types/agsdl";
 import { list, object, pointerPart, scanSource, text } from "./document";
 import { locationsForSource } from "./reader030WorkerProtocol";
+
+type Report030 = Omit<PublishedReport030, "contract"> & { contract: FlowDocumentContract };
 
 /** Native report paired with the exact source captured at validation time. */
 export interface SourceBoundReport030 {
@@ -90,7 +93,7 @@ export function resolveStaticAgent030(ref: unknown, bindings: Readonly<Record<st
 /** Source inspection only. A missing/stale worker report never triggers synchronous validation. */
 export function projectStaticSemantics030(source: string, report?: SourceBoundReport030, project = false): StaticSemantics030 {
   const scanned = scanSource(source, project ? MAX_AGSDL_PROJECTION_BYTES : undefined), doc = object(scanned.tree);
-  if (!isFlowDocumentContract(doc.contract)) throw new Error("Expected an AgSDL 0.3 or 0.4 document.");
+  if (!isFlowDocumentContract(doc.contract)) throw new Error("Expected an AgSDL flow document.");
   const validated = report?.source === source ? report.report : null;
   const shaped = validated !== null && !validated.diagnostics.some(item => item.code === "SHAPE" || item.code === "PARSE");
   const raw = (path: string) => {

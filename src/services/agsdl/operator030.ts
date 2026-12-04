@@ -1,3 +1,4 @@
+import { uses040Flow } from './contract';
 import type { RuntimeInstance030 } from '../../types/generated/ipc';
 import type { RunInspection030 } from './runtimeProjection030';
 import type { RunOperatorAction030 } from '../ipc/agsdlExecution030';
@@ -15,7 +16,7 @@ export function instanceOperatorState030(run: RunInspection030, instance: Runtim
 export function threadOperatorAction030(run: RunInspection030, instance: RuntimeInstance030): ObservedOperatorAction030 | undefined {
   const { state } = run;
   const activationId = instance.currentActivationId;
-  if (state.revision === null || !activationId || instance.discarded || run.capture.versions.contract !== 'agsdl-0.4.0' ||
+  if (state.revision === null || !activationId || instance.discarded || !uses040Flow(run.capture.versions.contract) ||
     state.paused || state.stopping || state.verdict !== null || state.ownerStatus !== 'live') return;
   const operator = state.operatorWorks?.[activationId]?.kind;
   if (operator === 'held') return { revision: state.revision, kind: 'resumeWork', activationId };
@@ -28,7 +29,7 @@ export function threadOperatorAction030(run: RunInspection030, instance: Runtime
 
 export function runOperatorAction030(run: RunInspection030): ObservedOperatorAction030 | undefined {
   const { state } = run;
-  if (state.revision === null || run.capture.versions.contract !== 'agsdl-0.4.0' || state.ownerStatus !== 'live' ||
+  if (state.revision === null || !uses040Flow(run.capture.versions.contract) || state.ownerStatus !== 'live' ||
     state.verdict !== null || state.stopping) return;
   if (!state.paused) return { revision: state.revision, kind: 'pauseRun' };
   if (!Object.values(state.operatorWorks ?? {}).some(work => work.kind === 'holding')) return { revision: state.revision, kind: 'resumeRun' };

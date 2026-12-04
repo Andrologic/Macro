@@ -107,7 +107,7 @@ dependencies = [
 [[package]]
 name = "argentic-core"
 version = "0.1.0"
-source = "git+https://github.com/Andrologic/argentic.git?rev=c7ac6dfcef8b1ebbb7a236d1970355e644d00c31#c7ac6dfcef8b1ebbb7a236d1970355e644d00c31"
+source = "git+https://github.com/Andrologic/argentic.git?rev=8f08d3ebb2c8c0a067c2a432613b05ccac149cc6#8f08d3ebb2c8c0a067c2a432613b05ccac149cc6"
 dependencies = [
  "regex",
  "serde",
@@ -119,7 +119,7 @@ dependencies = [
 [[package]]
 name = "argentic-harness"
 version = "0.1.0"
-source = "git+https://github.com/Andrologic/argentic.git?rev=c7ac6dfcef8b1ebbb7a236d1970355e644d00c31#c7ac6dfcef8b1ebbb7a236d1970355e644d00c31"
+source = "git+https://github.com/Andrologic/argentic.git?rev=8f08d3ebb2c8c0a067c2a432613b05ccac149cc6#8f08d3ebb2c8c0a067c2a432613b05ccac149cc6"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -155,7 +155,7 @@ dependencies = [
 [[package]]
 name = "argentic-runtime"
 version = "0.1.0"
-source = "git+https://github.com/Andrologic/argentic.git?rev=c7ac6dfcef8b1ebbb7a236d1970355e644d00c31#c7ac6dfcef8b1ebbb7a236d1970355e644d00c31"
+source = "git+https://github.com/Andrologic/argentic.git?rev=8f08d3ebb2c8c0a067c2a432613b05ccac149cc6#8f08d3ebb2c8c0a067c2a432613b05ccac149cc6"
 dependencies = [
  "argentic-core",
  "argentic-harness",
