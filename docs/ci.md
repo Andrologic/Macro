@@ -78,13 +78,16 @@ The always-present `Classify changes` check compares pull requests from their me
 | Workflows, manifests, lockfiles, or build scripts | All four checks, conservatively |
 | Unclassified path | All four checks, conservatively |
 
-`Linux validation` keeps frontend checks in one runner and adds Rust checks only
-when native or configuration files are involved. `Windows native check` runs the
-`windows-core` profile for native changes, adds the sidecar profile when needed,
-and uses the conservative `windows` profile for configuration changes. It also
-runs `dev/ci/native-recovery-smoke.mjs` for migration, recovery, and updater
-coverage. It does not build an installer. `macOS native recovery smoke` runs the
-same smoke script on `macos-15` for native or configuration changes.
+The required `Linux validation` check reports the results of two jobs.
+`Linux frontend and Argentic` runs frontend checks for frontend changes and
+standalone Argentic tests for native changes. `Linux native checks` runs the
+Macro backend checks in parallel for native changes. Configuration and
+unclassified changes run both jobs with all their checks.
+
+`Windows native check` runs `windows-core` for native changes and `windows`
+for configuration changes. Both profiles build the sidecar. Windows and macOS
+run `dev/ci/native-recovery-smoke.mjs` for migration, recovery, and updater
+coverage. macOS also runs the standalone Argentic tests.
 
 All actions are pinned to immutable commits, checkouts do not persist credentials, jobs have timeouts, and ordinary CI has read-only repository permissions. Pull requests from forks therefore receive the same validation without repository write access or release secrets.
 

@@ -110,7 +110,7 @@ export function validateWorkflowDocument(document, filePath) {
     if (document.on?.push?.tags) {
       fail('ordinary CI must not run for tags.');
     }
-    for (const jobName of ['linux', 'windows', 'macos']) {
+    for (const jobName of ['linux-native', 'linux-frontend-argentic', 'windows', 'macos']) {
       const job = document.jobs[jobName];
       const rustToolchainIndex = (job?.steps || []).findIndex((step) => (
         typeof step?.uses === 'string' && step.uses.startsWith('dtolnay/rust-toolchain@')
@@ -156,7 +156,7 @@ export function validateWorkflowDocument(document, filePath) {
       && step.run.includes('dev/ci/find-reusable-ci.mjs')
       && step.run.includes('--branch main')
       && step.run.includes('--sha "$GITHUB_SHA"')
-      && step.run.includes('--required-job "Linux validation"')
+      && step.run.includes('--required-job "Linux native checks"')
       && step.run.includes('--required-step "Run conservative validation profile"')
     ));
     const fallbackIndex = validationSteps.findIndex((step) => (
@@ -290,7 +290,7 @@ export function validateWorkflowDocument(document, filePath) {
       && step.run.includes('dev/ci/find-reusable-ci.mjs')
       && step.run.includes('--branch main')
       && step.run.includes('--sha "$SOURCE_SHA"')
-      && step.run.includes('--required-job "Linux validation"')
+      && step.run.includes('--required-job "Linux native checks"')
       && step.run.includes('--required-step "Run conservative validation profile"')
     ));
     const fallbackIndex = validationSteps.findIndex((step) => (

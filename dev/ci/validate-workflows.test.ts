@@ -68,8 +68,8 @@ describe('GitHub workflow validation', () => {
           'timeout-minutes': 5,
           steps: [],
         },
-        linux: {
-          if: "needs.classify.outputs.linux == 'true'",
+        'linux-native': {
+          if: "needs.classify.outputs.native == 'true'",
           'runs-on': 'ubuntu-latest',
           'timeout-minutes': 10,
           steps: [],
@@ -85,7 +85,8 @@ describe('GitHub workflow validation', () => {
 
     expect(errors.some((error) => error.includes('pull_request on main only'))).toBe(true);
     expect(errors.some((error) => error.includes('push on main only'))).toBe(true);
-    expect(errors.some((error) => error.includes('job "linux" must install Rust'))).toBe(true);
+    expect(errors.some((error) => error.includes('job "linux-native" must install Rust'))).toBe(true);
+    expect(errors.some((error) => error.includes('job "linux-frontend-argentic" must install Rust'))).toBe(true);
     expect(errors.some((error) => error.includes('job "windows" must install Rust'))).toBe(true);
   });
 

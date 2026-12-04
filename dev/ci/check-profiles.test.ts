@@ -26,6 +26,11 @@ describe('local CI profiles', () => {
       .toEqual(new Set(names('native')));
   });
 
+  test('parallel Linux native jobs preserve every focused check', () => {
+    expect(new Set([...names('argentic'), ...names('native-macro')]))
+      .toEqual(new Set(names('native-core')));
+  });
+
   test('native core builds the required sidecar before Rust tests on a clean checkout', () => {
     expect(names('native-core')).toEqual([
       'Install locked frontend dependencies',
