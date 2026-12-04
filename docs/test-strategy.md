@@ -97,7 +97,8 @@ remote failure calls for an exhaustive rehearsal.
 ## Native process interruption recovery
 
 Run `bun run test:native:process-recovery` on a Linux host with the native build
-prerequisites. The `native`, `native-core`, and `full` profiles run it on Linux;
+prerequisites. The Linux native CI matrix runs it in the first Rust test
+partition. The local `native`, `native-core`, and `full` profiles also run it on Linux;
 ordinary frontend tests do not build or start a native backend. Set
 `MACRO_RECOVERY_LOG_DIR` to retain per-process diagnostics outside the repository.
 

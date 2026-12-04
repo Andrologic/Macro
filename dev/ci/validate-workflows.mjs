@@ -110,7 +110,7 @@ export function validateWorkflowDocument(document, filePath) {
     if (document.on?.push?.tags) {
       fail('ordinary CI must not run for tags.');
     }
-    for (const jobName of ['linux-native', 'linux-frontend-argentic', 'windows', 'macos']) {
+    for (const jobName of ['linux-native', 'argentic', 'windows-native', 'macos']) {
       const job = document.jobs[jobName];
       const rustToolchainIndex = (job?.steps || []).findIndex((step) => (
         typeof step?.uses === 'string' && step.uses.startsWith('dtolnay/rust-toolchain@')

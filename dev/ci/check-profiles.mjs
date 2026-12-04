@@ -33,6 +33,13 @@ const rustTestCheck = step('Run locked Rust tests for all targets', 'bun', [
   '--',
   '--test-threads=1',
 ]);
+function withNextest(check, runnerArgs = []) {
+  const [script, target, , ...args] = check.args;
+  return step(check.name, check.command, [
+    script, target, 'nextest', ...args.slice(0, args.indexOf('--')), '--no-tests=fail',
+    ...runnerArgs,
+  ]);
+}
 const rustDocTestCheck = step('Run locked Rust doc tests', 'cargo', [
   'test',
   '--manifest-path',
@@ -64,13 +71,28 @@ argenticChecks.push(
     '--test', 'approval_boundary', '--', '--test-threads=1',
   ]),
 );
+// Argentic's content reader has its own harness and does not implement libtest listing.
+const argenticCiChecks = argenticChecks.flatMap((check) => {
+  if (!check.args.includes('--all-targets')) return [check];
+  if (!check.args.includes('argentic-runtime')) return [withNextest(check)];
+  return [
+    withNextest(check, ['-E', 'not binary(=content_reader)']),
+    step('Run standalone Argentic content reader harness', 'bun', [
+      argenticScript, 'argentic-runtime', 'test', '--locked', '--test', 'content_reader',
+    ]),
+  ];
+});
 const argenticWindowsChecks = ['argentic-core', 'argentic-runtime'].map((crate) =>
   step(`Check ${crate} Windows targets`, 'bun', [
     argenticScript, crate, 'check', '--locked', '--all-targets',
   ]),
 );
-const processRecoveryCheck = step('Verify native process interruption recovery', 'bun', ['run', 'test:native:process-recovery']);
-const headlessHttpCheck = step('Verify headless HTTP transport', 'bun', ['run', 'test:e2e:headless']);
+const processRecoveryCheck = step('Verify native process interruption recovery', 'bun', [
+  'run', 'test:native:process-recovery', '--reuse-native-build',
+]);
+const headlessHttpCheck = step('Verify headless HTTP transport', 'bun', [
+  'run', 'test:e2e:headless', '--reuse-native-build',
+]);
 const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, headlessHttpCheck];
 
 const windowsNativeCheck = step('Check all Windows native targets', 'bun', [
@@ -83,13 +105,18 @@ const windowsNativeCheck = step('Check all Windows native targets', 'bun', [
 export const CHECK_PROFILES = Object.freeze([
   'documentation',
   'argentic',
+  'argentic-ci',
   'frontend',
   'native',
   'native-core',
   'native-macro',
+  'native-contracts',
+  'native-tests',
   'sidecar',
   'windows',
   'windows-core',
+  'windows-contracts',
+  'windows-targets',
   'full',
 ]);
 
@@ -101,6 +128,8 @@ export function stepsForProfile(profile, options = {}) {
   switch (profile) {
     case 'argentic':
       return [...argenticChecks];
+    case 'argentic-ci':
+      return [...argenticCiChecks];
     case 'documentation':
       return [...repositoryChecks];
     case 'frontend':
@@ -110,12 +139,20 @@ export function stepsForProfile(profile, options = {}) {
     case 'native-core':
     case 'native-macro':
       return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, headlessHttpCheck, ...processRecovery];
+    case 'native-contracts':
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, headlessHttpCheck];
+    case 'native-tests':
+      return [...install, sidecarCheck, withNextest(rustTestCheck, options.partition ? ['--partition', options.partition] : [])];
     case 'sidecar':
       return [...install, copilotTypecheck, sidecarCheck];
     case 'windows':
       return [...install, workflowStep, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...argenticWindowsChecks, windowsNativeCheck, headlessHttpCheck];
     case 'windows-core':
       return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...argenticWindowsChecks, windowsNativeCheck, headlessHttpCheck];
+    case 'windows-contracts':
+      return [...install, workflowStep, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, headlessHttpCheck];
+    case 'windows-targets':
+      return [...install, sidecarCheck, ...argenticWindowsChecks, windowsNativeCheck];
     case 'full': {
       return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...processRecovery];
     }

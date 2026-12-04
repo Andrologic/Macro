@@ -60,10 +60,11 @@ async function websocketHandshakeStatus(port) {
 }
 
 async function runBuild() {
-  const buildEnvironment = {
-    ...process.env,
-    TAURI_CONFIG: JSON.stringify({ bundle: { externalBin: [] } }),
-  };
+  // The CI profiles already built the sidecars. Keep the Cargo configuration
+  // from the preceding native checks so Cargo can reuse their artifacts.
+  const buildEnvironment = process.argv.includes('--reuse-native-build')
+    ? process.env
+    : { ...process.env, TAURI_CONFIG: JSON.stringify({ bundle: { externalBin: [] } }) };
   const processHandle = Bun.spawn([
     'cargo',
     'build',
