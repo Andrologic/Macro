@@ -27,7 +27,10 @@ describe('local CI profiles', () => {
   });
 
   test('parallel Linux native jobs preserve every focused check', () => {
-    const argentic = names('argentic-ci').filter(name => name !== 'Run standalone Argentic content reader harness');
+    const argentic = names('argentic-ci').filter(name => ![
+      'Run standalone Argentic content reader harness',
+      'Run standalone Argentic plan-first test in isolation',
+    ].includes(name));
     expect(new Set([...argentic, ...names('native-contracts'), ...names('native-tests')]))
       .toEqual(new Set(names('native-core').filter(name => name !== 'Verify native process interruption recovery')));
   });
@@ -35,7 +38,14 @@ describe('local CI profiles', () => {
   test('runs the custom Argentic content reader through Cargo exactly once', () => {
     const checks = stepsForProfile('argentic-ci');
     const runtime = checks.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'));
-    expect(runtime?.args).toContain('not binary(=content_reader)');
+    const filter = runtime?.args.at(-1);
+    expect(filter).toContain('binary(=content_reader)');
+    const planFirst = checks.find(check => check.name === 'Run standalone Argentic plan-first test in isolation');
+    expect(planFirst?.args.slice(-3)).toEqual([
+      'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan',
+      '--exact', '--test-threads=1',
+    ]);
+    expect(filter).toContain(`test(=${planFirst?.args.at(-3)})`);
     expect(checks.filter(check => check.args.includes('content_reader')).map(check => check.args)).toEqual([
       ['dev/ci/argentic.mjs', 'argentic-runtime', 'test', '--locked', '--test', 'content_reader'],
     ]);
