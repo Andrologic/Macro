@@ -2307,6 +2307,20 @@ async fn run_skill_script_with_manifest(
     let timed_out = matches!(wait_result, Some(Err(_)));
     // Always close descendants and join both readers, including wait/kill errors.
     let terminated = process.terminate_with_grace(Duration::ZERO).await;
+    #[cfg(target_os = "macos")]
+    let terminated = if terminated.as_ref().is_err_and(|error| {
+        error.kind() == std::io::ErrorKind::Other
+            && error
+                .to_string()
+                .starts_with("Process tree inspection was incomplete: ")
+    }) {
+        // Argentic keeps the unreaped leader and containment identity after an
+        // incomplete inventory. Retry the bounded inspection on that same
+        // process before deciding whether cleanup can be confirmed.
+        process.terminate_with_grace(Duration::ZERO).await
+    } else {
+        terminated
+    };
     let output =
         finish_skill_output_tasks(stdout_task, stderr_task, SCRIPT_OUTPUT_DRAIN_TIMEOUT).await;
     let status = match wait_result {

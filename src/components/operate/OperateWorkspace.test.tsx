@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createWorkspaceSession, workspaceDefinitions } from '../../domains/shell/workspace';
 import { resolveWorkspaceView } from '../../composition/workspaceViews';
-import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, projectWorkflowAgentTasks030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, projectWorkflowAgentTasks030, refreshArchiveRunAccess, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
 import { inspectionFixture030, monitorFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
@@ -21,6 +21,7 @@ import { createLoadImplementTaskCatalog } from '../../services/loadImplementTask
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
+import { createDemoRuntime } from '../../demo/runtime';
 import OperateCenter from './OperateCenter';
 import OperateNavigator from './OperateNavigator';
 
@@ -365,6 +366,36 @@ it('loads archive run threads from an empty registry without opening the graph',
       scope: { systemStartId: 'archive-run', source: { owner } },
       conversationId: owner.planId,
       instanceId: 'native-instance',
+    });
+  } finally {
+    removeTauriRuntimeMock();
+  }
+});
+
+it('shows the interactive Operate sections for the seeded demo', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  installTauriRuntimeMock(invoke);
+  configureProductionWorkflowRunAccess030();
+  try {
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<OperateNavigator />));
+    await act(async () => { await refreshArchiveRunAccess({ poll: true }); });
+    for (const [section, label] of [
+      ['attention', 'Accord attendu'], ['active', 'Contrôles en parallèle'],
+      ['snoozed', 'Rappel reporté'], ['finished', 'Fichier illisible'], ['scheduled', 'Contrôle du catalogue'],
+    ]) {
+      const row = host.querySelector(`[data-operate-section="${section}"]`)!;
+      const toggle = row.querySelector<HTMLButtonElement>('h3 button[aria-expanded="false"]');
+      if (toggle) await act(async () => toggle.click());
+      expect(row.textContent).toContain(label);
+    }
+    const approval = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-section="attention"] button')]
+      .find(button => button.textContent?.includes('Accord attendu'))!;
+    await act(async () => approval.click());
+    expect(workflowRunTargetSnapshot030()).toMatchObject({
+      scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });
   } finally {
     removeTauriRuntimeMock();

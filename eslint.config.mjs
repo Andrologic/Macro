@@ -12,6 +12,7 @@ export default tseslint.config(
       '.macro/**',
       '.playwright-cli/**',
       '.vite/**',
+      '.demo-vite-cache/**',
       '*.bun-build',
       'coverage/**',
       'tmp/**',

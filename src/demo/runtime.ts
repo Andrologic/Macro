@@ -9,6 +9,7 @@ import { demoBlueprintSteps } from './executionScenarios';
 import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessages,demoModel,demoPlans,demoProjects,demoProvider,demoSkill,demoTasks } from './fixtures';
 import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { demoNavigationPreferences } from './navigationExamples';
+import { createDemoOperateExamples } from './operateExamples';
 import { sharedDemoBlueprints } from './sharedBlueprints';
 import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGraph';
 type Args = Record<string, unknown>;
@@ -18,14 +19,17 @@ export class DemoUnsupportedCommand extends Error {
   constructor(public command: string) { super(`Mode démo : cette action n’est pas encore simulée (${command}).`); }
 }
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
-export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false } = {}) {
+export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false, clock = Date.now } = {}) {
   const library = architect ? createDemoArchitectLibrary() : undefined;
+  const operate = library && createDemoOperateExamples(library.version, id => library.listVersions(id)[0]?.number, clock);
   const projects = structuredClone(demoProjects);
   const tasks = structuredClone(demoTasks);
   const plans = structuredClone(demoPlans);
   const taskGraphs = initialDemoTaskGraphs(demoExecutionGraphs);
-  const conversations = structuredClone([...demoConversations, ...library?.conversations ?? []]);
-  const messages = structuredClone([...demoMessages, ...library?.messages ?? []]);
+  const conversations = library?.conversations ?? [];
+  conversations.unshift(...structuredClone(demoConversations));
+  const messages = library?.messages ?? [];
+  messages.unshift(...structuredClone(demoMessages));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string }>();
@@ -95,6 +99,29 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const invoke = async (command: string, args: Args = {}): Promise<unknown> => {
     seen.set(command, (seen.get(command) ?? 0) + 1);
     const request = object(args.request);
+    if (operate) {
+      switch (command) {
+        case 'architect_launch_prepare':
+        case 'architect_launch_start':
+        case 'architect_schedule_save':
+        case 'architect_schedule_action':
+        case 'architect_schedule_list':
+        case 'architect_launch_run_systems':
+        case 'architect_execution_hidden_agents':
+        case 'architect_list_uses':
+        case 'execution_list_runs030':
+        case 'execution_read_snapshot':
+        case 'execution_read_runtime_projection030':
+        case 'execution_read_humans030':
+        case 'execution_read_run_correlation030':
+        case 'execution_submit_human030':
+        case 'execution_control030':
+        case 'execution_stop':
+        case 'execution_delete030':
+        case 'execution_update_operate_inbox':
+          return structuredClone(await operate(command, args));
+      }
+    }
     if (library && command.startsWith('architect_')) return structuredClone(library.invoke(command, args));
     switch (command) {
       case 'demo_blueprint_catalog': return catalog();

@@ -1,0 +1,179 @@
+import { expect, test } from 'bun:test';
+import { createRunInspectionAccess030, type RunReadTransport030 } from '../services/agsdl/runAccess030';
+import { projectViewer } from '../services/agsdl/viewer';
+import { operateRunStatus, snoozeState, workflowHumanInstances030 } from '../services/operateInboxModel';
+import type { ArchiveRunRecord } from '../services/ipc/architectLaunch';
+import type { BlueprintVersion } from '../services/ipc/architectLibrary';
+import type { ScheduledLaunch } from '../services/ipc/architectSchedule';
+import type { EngineSourceRevision, HumanPage030, PublicSnapshot, RunPage030, RuntimeProjectionPage030 } from '../types/generated/ipc';
+import { createDemoRuntime } from './runtime';
+
+test('Operate loads each demo run through the production read adapter and its saved blueprint', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const transport: RunReadTransport030 = {
+    listExecutionRuns030: request => invoke('execution_list_runs030', { request }) as ReturnType<RunReadTransport030['listExecutionRuns030']>,
+    readExecutionSnapshot030: systemStartId => invoke('execution_read_snapshot', { systemStartId }) as ReturnType<RunReadTransport030['readExecutionSnapshot030']>,
+    readExecutionRuntimeProjection030: scope => invoke('execution_read_runtime_projection030', { scope }) as ReturnType<RunReadTransport030['readExecutionRuntimeProjection030']>,
+    readExecutionHumans030: scope => invoke('execution_read_humans030', { scope }) as ReturnType<RunReadTransport030['readExecutionHumans030']>,
+    readExecutionIntentsVersioned: async () => [],
+    readExecutionRunCorrelation030: (scope, systemStartId) => invoke('execution_read_run_correlation030', { scope, systemStartId }) as ReturnType<RunReadTransport030['readExecutionRunCorrelation030']>,
+  };
+  const records = await invoke('architect_launch_run_systems') as ArchiveRunRecord[];
+  expect(records).toHaveLength(8);
+  const statuses = new Set<string>();
+  const humanRequests = new Set<string>();
+  let snoozedThreads = 0;
+  for (const record of records) {
+    const access = createRunInspectionAccess030({ owner: record.owner, conversationId: record.owner.planId }, transport);
+    await access.refreshCatalog?.();
+    const read = access.getSnapshot().runs[record.systemStartId];
+    expect(read).toMatchObject({ kind: 'ready' });
+    if (read.kind !== 'ready') throw new Error('Demo run could not be read');
+    const inspection = read.value;
+    const { state, capture } = inspection;
+    const version = await invoke('architect_get_version', { key: record.version }) as BlueprintVersion;
+    expect(capture.authoredSource).toBe(version.document.source);
+    const cards = projectViewer(capture.authoredSource).graphs.flatMap(graph => graph.cards);
+    if (state.occurrences.kind !== 'ready' || state.humans.kind !== 'ready') throw new Error('Missing demo run projection');
+    for (const { activation } of state.occurrences.value) {
+      expect(cards.some(card => card.path === `/flow/steps/${activation.step?.[0]}`)).toBe(true);
+    }
+    for (const request of state.humans.value) {
+      humanRequests.add(request.content.kind);
+      if (request.content.kind === 'question') expect([...workflowHumanInstances030(inspection, request)]).toEqual(['thread-writer']);
+    }
+    snoozedThreads += inspection.inbox?.threads.filter(thread => snoozeState(thread, Date.now()) === 'snoozed').length ?? 0;
+    statuses.add(operateRunStatus(state.verdict, state.physicalPending, state.stopping, false, state.paused));
+  }
+  expect(statuses).toEqual(new Set(['active', 'paused', 'succeeded', 'failed']));
+  expect(humanRequests).toEqual(new Set(['flowChoice', 'question']));
+  expect(snoozedThreads).toBe(1);
+
+  const schedules = await invoke('architect_schedule_list') as ScheduledLaunch[];
+  expect(schedules).toHaveLength(1);
+  expect(await invoke('architect_get_version', { key: schedules[0].version })).toMatchObject(schedules[0].version);
+});
+
+test('prepares, launches, controls and deletes a simulated run', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const version = { blueprintId: 'brief', number: 1 };
+  const configuration = { workingFolder: null };
+  const launch = { version, configuration, startMessage: 'Livraison 2.4 à annoncer aux clients.', name: 'Essai', modelOverrides: {} };
+  expect(await invoke('architect_launch_prepare', { version, configuration })).toMatchObject({
+    version, startMessageRequired: true, blockers: [], workingFolderMode: 'perExecution',
+  });
+  await expect(invoke('architect_launch_start', { request: { ...launch, startMessage: '' } })).rejects.toMatchObject({ code: 'INPUT_CONSTRAINT' });
+  const { identity, source } = await invoke('architect_launch_start', { request: launch }) as {
+    identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision;
+  };
+  const scope = { ...identity, source };
+  const read = () => invoke('execution_read_runtime_projection030', { scope });
+  await expect(invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: 'other' } })).rejects.toMatchObject({ code: 'SCOPE_INVALID' });
+  expect(await read()).toMatchObject({ revision: '2', paused: false, verdict: null });
+  await invoke('execution_control030', { request: { scope, requestId: 'pause', action: { kind: 'pauseRun' } } });
+  expect(await read()).toMatchObject({ revision: '3', paused: true });
+  await invoke('execution_control030', { request: { scope, requestId: 'resume', action: { kind: 'resumeRun' } } });
+  expect(await read()).toMatchObject({ revision: '4', paused: false });
+  await expect(invoke('execution_delete030', { scope })).rejects.toMatchObject({ code: 'CONFLICT' });
+  await invoke('execution_stop', { request: { systemStartId: scope.systemStartId, requestId: 'stop' } });
+  expect(await read()).toMatchObject({ verdict: 'cancelled', revision: '5' });
+  await invoke('execution_delete030', { scope });
+  await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+});
+
+test('snoozes a question, validates the reply and preserves the resolution for inspection', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const systemStartId = 'demo-run-brief-question';
+  const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
+  const scope = { systemStartId, source: capture.source };
+  const page = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  const [request] = page.requests;
+  const { runs: [run] } = await invoke('execution_list_runs030', { request: { owner: capture.source.owner } }) as RunPage030;
+  expect(run.systemStartId).toBe(systemStartId);
+  const [thread] = run.inbox.threads;
+  const untilMs = Date.now() + 60_000;
+  await invoke('execution_update_operate_inbox', { ...scope, snapshotId: run.snapshotId, action: {
+    kind: 'snooze', instanceId: thread.instanceId, activity: thread.activity, untilMs, forRequest: true,
+  } });
+  expect(await invoke('execution_list_runs030', { request: { owner: capture.source.owner } })).toMatchObject({
+    runs: [{ inbox: { threads: [{ snoozeUntilMs: untilMs }] } }, expect.anything()],
+  });
+  const input = { scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'question', answerJson: 'Aux clients.' } };
+  await expect(invoke('execution_submit_human030', { input: { ...input, expectedRevision: '0' } })).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  const receiptId = await invoke('execution_submit_human030', { input });
+  const resolved = await invoke('execution_read_humans030', { scope }) as typeof page;
+  expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
+    state: { kind: 'resolved', receiptId, resolution: { answer: { answer: input.answer } } },
+  });
+});
+
+test('opens the seeded schedule for editing and retains schedule actions in memory', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const [schedule] = await invoke('architect_schedule_list') as ScheduledLaunch[];
+  expect(await invoke('architect_launch_prepare', { version: schedule.version, configuration: schedule.configuration })).toMatchObject({ version: schedule.version, blockers: [] });
+  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } });
+  expect(await invoke('architect_schedule_list')).toMatchObject([{ id: schedule.id, suspended: true }]);
+  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'resume' } });
+  expect(await invoke('architect_schedule_list')).toMatchObject([{ id: schedule.id, suspended: false }]);
+  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'delete' } });
+  expect(await invoke('architect_schedule_list')).toEqual([]);
+});
+
+test('plays parallel checks through the join and stays at the approval until answered', async () => {
+  let now = Date.now();
+  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { identity, source } = await invoke('architect_launch_start', { request: {
+    version: { blueprintId: 'portal-review', number: 1 }, configuration: { workingFolder: null }, name: 'Essai de bout en bout',
+  } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
+  const scope = { ...identity, source };
+  const read = () => invoke('execution_read_runtime_projection030', { scope }) as Promise<RuntimeProjectionPage030>;
+  const tick = async () => {
+    now += 5_000;
+    await invoke('architect_launch_run_systems');
+    return read();
+  };
+  const running = (page: Awaited<ReturnType<typeof read>>) => page.items
+    .flatMap(item => item.kind === 'activation' && item.value.phase === 'running' ? item.value.step ?? [] : []);
+  expect(running(await read())).toEqual(['scope']);
+  await invoke('execution_control030', { request: { scope, requestId: 'pause', action: { kind: 'pauseRun' } } });
+  expect(running(await tick())).toEqual(['scope']);
+  await invoke('execution_control030', { request: { scope, requestId: 'resume', action: { kind: 'resumeRun' } } });
+  expect(running(await tick())).toEqual(['copy', 'keyboard']);
+  expect(running(await tick())).toEqual(['gather']);
+  expect(running(await tick())).toEqual(['report']);
+  expect((await tick()).verdict).toBeNull();
+  const page = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  const [request] = page.requests;
+  expect(request).toMatchObject({ status: 'open', content: { choices: ['approuver', 'refuser'] } });
+  expect((await tick()).verdict).toBeNull();
+  await invoke('execution_submit_human030', { input: {
+    scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'approval', choice: 'approuver', comment: '' },
+  } });
+  expect(await read()).toMatchObject({ verdict: 'succeeded' });
+});
+
+test('continues a launched voice report after the human reply in the same agent thread', async () => {
+  let now = Date.now();
+  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { identity, source } = await invoke('architect_launch_start', { request: {
+    version: { blueprintId: 'voice-notes', number: 1 }, configuration: { workingFolder: null },
+  } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
+  const scope = { ...identity, source };
+  const tick = async () => {
+    now += 5_000;
+    await invoke('architect_launch_run_systems');
+  };
+  await tick();
+  const { requests: [request] } = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  expect(request.content.kind).toBe('question');
+  await invoke('execution_submit_human030', { input: {
+    scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'question', answerJson: 'Ana et Maël.' },
+  } });
+  await tick();
+  const result = await invoke('execution_read_runtime_projection030', { scope }) as RuntimeProjectionPage030;
+  expect(result.verdict).toBe('succeeded');
+  expect(result.items.filter(item => item.kind === 'instance' && item.value.id === 'thread-writer')).toHaveLength(1);
+  expect(result.items).toContainEqual(expect.objectContaining({ kind: 'activation', value: expect.objectContaining({
+    step: ['write'], instanceId: 'thread-writer', phase: 'done', workText: expect.stringContaining('Ana et Maël'),
+  }) }));
+});
