@@ -78,7 +78,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/agsdl/contract.ts",
-    "sha256": "337e55a144d4d8d21f282b471c3e2edde6e15fe74b91a9827e382cd890272572"
+    "sha256": "4728b132adbb0ddf195fb510316c24c08f22a04f9cc62cd887429be665da0de4"
   },
   {
     "path": "src/services/agsdl/document.ts",
@@ -334,7 +334,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/shared/macroToolRegistry.ts",
-    "sha256": "d5b227108f56f3c2ef0e704333ba455149bc75ae0ee616f365c84648c5aa1c7c"
+    "sha256": "e63dca5ac19ea5f8e3de5fda1529b4dadad654c3617ec6190b6f5fe69820a85d"
   },
   {
     "path": "src/shared/toolOutputLimits.ts",
@@ -433,6 +433,10 @@ export const TRANSFER_RESOURCES = [
     "sha256": "bc281f5d51e333d6a909c2d2fb5d19acef20d451354325257dffa7ef48efe182"
   },
   {
+    "path": "src/vendor/agsdl/v0.4/schema/agsdl-050.schema.json",
+    "sha256": "3e9b65aeaa914dd460d3db83910d7a891cc138a6b66dc2499e2767dc100f9a4e"
+  },
+  {
     "path": "src/vendor/agsdl/v0.4/schema/agsdl.schema.json",
     "sha256": "e0a8331a01fe5c1f3df2b09447b866dff4ddc5aa28db4d70cf6fd6bda83f9695"
   },
@@ -446,7 +450,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/vendor/agsdl/v0.4/validator.mjs",
-    "sha256": "a706ae5412ee8684e363e054923be744ac5f5ac22460a5f764f476db16b87230"
+    "sha256": "43b5f4abb6e9901363b03d74d3d1cbfe43228305ec1f93a321377407bec5446a"
   },
   {
     "path": "src/vendor/agsdl/v0.4/values.mjs",
@@ -460,5 +464,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "94aeb3ee04494c086e0910e636f8ae3534c457e2ae39d32d517afab290b1124a"
+  "preparation_set_sha256": "93da1d75d371a82b6f449488df5a1e32a4d7878c511fa82a8b8b275979c86e17"
 } as const;

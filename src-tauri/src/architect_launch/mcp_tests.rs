@@ -1033,8 +1033,8 @@ async fn declared_run_input_dispatches_original_and_previous_values() {
     let peer = Peer::start().await;
     let endpoint = peer.endpoint();
     let document = json!({
-        "projectFormat": argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT,
-        "contract": argentic_core::RUN_INPUT_PROTOTYPE,
+        "projectFormat": argentic_runtime::source::PROJECT_FORMAT_2,
+        "contract": argentic_core::AGSDL_050,
         "id": "venue-input",
         "agents": {"reviewer":{"harness":"codex","permissions":"read-only",
             "results":{"city":{"required":true,"schema":{"type":"string"}}}}},
@@ -1076,7 +1076,7 @@ async fn declared_run_input_dispatches_original_and_previous_values() {
     assert!(prepared.run_input_schema.is_some());
     assert_eq!(
         prepared.permissions.package_format,
-        argentic_runtime::source::RUN_INPUT_ARCHIVE_FORMAT
+        argentic_runtime::source::ARCHIVE_FORMAT_2
     );
 
     let host = HostState::new();

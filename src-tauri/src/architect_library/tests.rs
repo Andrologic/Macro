@@ -444,7 +444,11 @@ fn starter_matches_the_empty_blueprint_and_rejects_plain_legacy_json() {
     let preview = opened.preview().unwrap();
     assert_eq!(preview.title.as_deref(), Some("Nouveau"));
     assert!(preview.authored_id.starts_with("system-"));
-    assert_eq!(preview.contract, "agsdl-0.4.0");
+    assert_eq!(preview.contract, argentic_core::AGSDL_050);
+    assert_eq!(
+        preview.project_format,
+        argentic_runtime::source::PROJECT_FORMAT_2
+    );
     assert!(preview.entry_point.is_none());
     assert!(preview.agents.is_empty());
     assert_eq!(preview.files.len(), 1);

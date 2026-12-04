@@ -51,6 +51,14 @@ examples, specification and development-only Python oracle are pinned under
 oracle compares ordered diagnostic codes, severities, locations and joins.
 Macro never runs Python to validate a document in the editor.
 
+## AgSDL 0.5.0
+
+The official document schema in `v0.4/schema/agsdl-050.schema.json` comes from
+[AgSDL PR #35](https://github.com/Andrologic/AgSDL/pull/35), commit
+`ebe4f57eef062c221c75246418cc69b473b4a012`. It is included under Apache-2.0.
+The browser reader reuses the 0.4 flow rules and selects the 0.5 schema by
+contract marker. It retains the experimental marker for existing documents.
+
 ## AgSDL 0.3.0 compatibility
 
 Source: https://github.com/Andrologic/AgSDL/tree/v0.3.0

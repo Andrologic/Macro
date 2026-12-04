@@ -327,7 +327,7 @@ impl VersionInput {
     }
 
     fn run_input_schema(&self, preview: &ImportPreview) -> Result<Option<Value>> {
-        if preview.contract != argentic_core::RUN_INPUT_PROTOTYPE {
+        if !argentic_core::supports_run_input(&preview.contract) {
             return Ok(None);
         }
         let document: Value = serde_json::from_str(self.archive.source().authored_json())?;

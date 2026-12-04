@@ -141,7 +141,7 @@ function addBounded(response: Record<string, unknown>, key: string, value: unkno
 
 /** Merge supplied display fields without changing source identities or discarding unknown metadata. */
 export function updateAgsdlDisplayMetadata(source: string, previous: AgsdlDisplayMetadata | undefined, update: unknown): AgsdlDisplayMetadata {
-  if (!isFlowDocumentContract(readDocument(source).contract)) throw new Error("display_json requires AgSDL 0.3 or 0.4.");
+  if (!isFlowDocumentContract(readDocument(source).contract)) throw new Error("display_json requires an AgSDL flow document.");
   if (!validDisplayMetadata(update) || (previous !== undefined && !validDisplayMetadata(previous))) throw new Error("The display metadata is malformed. Its original contents have been preserved.");
   const next = { ...structuredClone(previous), ...structuredClone(update) };
   if (update.cards !== undefined) {
@@ -286,11 +286,15 @@ async function handleProjectToolRequest(params: AgsdlToolCall, target: Blueprint
     throw new AgsdlReadArgumentError("expected_revision is required after the first page.");
   const project = session.project!;
   const section = args.section ?? "files";
-  if (section === "guide") return textPage(JSON.stringify({
-    project: "Read section files and page its inventory using expected_revision. Read section file with file_path for exact text. Concatenate pages until next_offset is null. Use agsdl_update file_operations in order. Each operation names a project-relative file; set/remove use JSON pointers within that file. Write new text files before referencing them in agsdl.json. The manifest declares projectFormat agsdl-project-1 and contract agsdl-0.4.0. Named components may be inline or {file}. Resolve relative resources from the file that declares them. Preserve imported file layout. Validate and inspect file-local diagnostics after each batch.",
-    macro_settings: "Read section project_settings. Use hidden_agent_ids (logical IDs), entry_message_hint (empty clears it), working_folder_mode (perExecution or atLaunch), start_message_required (boolean), or launch_fields (an empty array clears fields). Keep these values outside the AgSDL files.",
-    language: flowAuthoringGuide(),
-  }), args, "guide", base);
+  if (section === "guide") {
+    const source = project.view.projection?.source;
+    const contract = source ? readDocument(source, MAX_AGSDL_PROJECTION_BYTES).contract : undefined;
+    return textPage(JSON.stringify({
+      project: "Read section files and page its inventory using expected_revision. Read section file with file_path for exact text. Concatenate pages until next_offset is null. Use agsdl_update file_operations in order. Each operation names a project-relative file; set/remove use JSON pointers within that file. Write new text files before referencing them in agsdl.json. New manifests declare projectFormat agsdl-project-2 and contract agsdl-0.5.0. Preserve the format and contract of existing manifests during edits. Named components may be inline or {file}. Resolve relative resources from the file that declares them. Preserve imported file layout. Validate and inspect file-local diagnostics after each batch.",
+      macro_settings: "Read section project_settings. Use hidden_agent_ids (logical IDs), entry_message_hint (empty clears it), working_folder_mode (perExecution or atLaunch), start_message_required (boolean), or launch_fields (an empty array clears fields). Keep these values outside the AgSDL files.",
+      language: agsdlAuthoringGuide(contract, !source),
+    }), args, "guide", base);
+  }
   if (section === "project_settings") return textPage(JSON.stringify(projectSettings(project)), args, section, base);
   if (section === "project_diagnostics") return textPage(JSON.stringify(project.view.diagnostics), args, section, base);
   if (section === "models") {
@@ -508,6 +512,8 @@ async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
   const response: Record<string, unknown> = { ...base };
   // A scoped source read carries only its own source and revision, never the global inventory.
   if (!pointer) {
+    addBounded(response, "design_context", designContext, "design", AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES);
+    if (isFlowDocumentContract(doc.contract)) addBounded(response, "display_context", session.display ?? {}, "display", AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES);
     addBounded(response, "authoring_guide", agsdlAuthoringGuide(doc.contract, !session.source), "guide");
     response.outline = inventoryPage(doc, entries, args);
     response.report_count = session.reports.length;
@@ -523,8 +529,6 @@ async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
       if (bytes(complete) <= 8 * 1024 && bytes({ ...response, diagnostics: complete }) <= AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES) response.diagnostics = complete;
     }
     addBounded(response, "annex_ids", Object.keys(session.annexes), "annex_ids", AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES);
-    addBounded(response, "design_context", designContext, "design", AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES);
-    if (isFlowDocumentContract(doc.contract)) addBounded(response, "display_context", session.display ?? {}, "display", AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES);
     addBounded(response, usesHarnessCatalogue ? "harness_catalogue" : "macro_models", models, "models", AGSDL_TOOL_RESPONSE_BYTES - PAGE_BYTES);
     if (!session.source) response.examples = AGSDL_EXAMPLES;
   }

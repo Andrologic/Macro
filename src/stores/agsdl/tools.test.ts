@@ -274,8 +274,8 @@ describe("shared AgSDL authoring session", () => {
 
 
 describe("edition-specific authoring", () => {
-  it("uses the 0.4 guide for empty documents, preserves 0.1 meaning and rejects candidate editions", () => {
-    expect(agsdlAuthoringGuide(undefined, true).contract).toBe("agsdl-0.4.0");
+  it("uses the 0.5 guide for empty documents, preserves 0.1 meaning and rejects candidate editions", () => {
+    expect(agsdlAuthoringGuide(undefined, true).contract).toBe("agsdl-0.5.0");
     expect(JSON.stringify(agsdlAuthoringGuide("agsdl-0.1.0"))).toContain("D declares root");
     expect(agsdlAuthoringGuide("agsdl-0.2.0")).toMatchObject({ supported: false });
     expect(agsdlAuthoringGuide("agsdl-exp-flow-0.2-c1")).toMatchObject({ supported: false });
@@ -592,11 +592,11 @@ it('discovers all 0.3 catalogues, composition parameters and steps across bounde
   expect(plan.agsdl.annexes).toEqual({ archive: 'unchanged' });
 });
 
-it('pages the complete 0.4 guide and keeps empty defaults independent of Chat providers', async () => {
+it('pages the complete 0.5 guide and keeps empty defaults independent of Chat providers', async () => {
   plan.agsdl = { source: '', annexes: {}, revision: 1 };
   const read = JSON.parse(await call('agsdl_get'));
   expect(read.macro_models).toBeUndefined();
-  expect(read.harness_catalogue).toMatchObject({ contract: 'agsdl-0.4.0', assessment: 'not-assessed', harnesses: [] });
+  expect(read.harness_catalogue).toMatchObject({ contract: 'agsdl-0.5.0', assessment: 'not-assessed', harnesses: [] });
   let recovered = '', offset = 0;
   do {
     const raw = await call('agsdl_get', { section: 'guide', limit: 1024, offset, expected_revision: read.revision });
@@ -604,8 +604,9 @@ it('pages the complete 0.4 guide and keeps empty defaults independent of Chat pr
     const page = JSON.parse(raw).text_page; recovered += page.content; offset = page.next_offset;
   } while (offset !== null);
   const guide = JSON.parse(recovered);
-  expect(guide.contract).toBe('agsdl-0.4.0');
-  expect(guide.minimal).toEqual({ contract: 'agsdl-0.4.0', id: 'new-system', agents: {} });
+  expect(guide.contract).toBe('agsdl-0.5.0');
+  expect(guide.run_input).toContain('flow.input');
+  expect(guide.minimal).toEqual({ contract: 'agsdl-0.5.0', id: 'new-system', agents: {} });
   expect(guide.flow).toContain('only if the intended work became unavailable and delivery can be ruled out');
   expect(guide.flow).toContain('Other refusals and uncertain receipt follow the normal failure routes');
   expect(guide.agent_shape.permissions).toBe('read-only');
