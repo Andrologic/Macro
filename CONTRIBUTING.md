@@ -78,7 +78,7 @@ a transient infrastructure failure.
 
 ## CI Cost Model
 
-The change classifier always reports a check. Draft pull requests and documentation-only changes stop there. Frontend changes add one Linux job; Rust, Tauri, sidecar, workflow, manifest, lockfile, and build-script changes also add Windows native validation and a macOS recovery smoke job. Full desktop installers are built by the release and preview workflows.
+The change classifier always reports a check. Draft pull requests and documentation-only changes stop there. Frontend, native Rust, standalone Argentic, Windows validation, and macOS recovery jobs run in parallel when selected. The required Linux and Windows checks report the results of their jobs. The release and preview workflows build the full desktop installers. See [CI routing](docs/ci.md#pull-request-and-branch-ci) for which changes select each job.
 
 See [`docs/ci.md`](docs/ci.md) for path classification details, required branch and tag rules, and protected release-environment setup.
 

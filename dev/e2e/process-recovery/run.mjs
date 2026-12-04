@@ -60,9 +60,17 @@ function git(root, ...args) {
 }
 
 async function buildHelper() {
-  const build = spawn('cargo', ['test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
-    '--lib', '--no-run', '--message-format=json', '-j1'], {
-    cwd: repository, env: { ...process.env, TAURI_CONFIG: JSON.stringify({ bundle: { externalBin: [] } }) },
+  // The CI profile already built the sidecars and tested this exact Cargo
+  // configuration, including the locked Argentic editor-parity sources.
+  const reuseNativeBuild = process.argv.includes('--reuse-native-build');
+  const [command, ...args] = reuseNativeBuild
+    ? ['bun', 'dev/ci/argentic.mjs', 'macro', 'test', '--features', 'performance-sqlite']
+    : ['cargo', 'test', '--manifest-path', 'src-tauri/Cargo.toml'];
+  const env = reuseNativeBuild
+    ? process.env
+    : { ...process.env, TAURI_CONFIG: JSON.stringify({ bundle: { externalBin: [] } }) };
+  const build = spawn(command, [...args, '--locked', '--lib', '--no-run', '--message-format=json', '-j1'], {
+    cwd: repository, env,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const buildExit = new Promise((resolve, reject) => { build.once('error', reject); build.once('close', resolve); });

@@ -75,16 +75,34 @@ The always-present `Classify changes` check compares pull requests from their me
 | Documentation or issue templates only | `Classify changes` only |
 | Frontend or shared UI code | Classification and `Linux validation` |
 | Rust, Tauri, or AI sidecar code | Classification, `Linux validation`, `Windows native check`, and `macOS native recovery smoke` |
-| Workflows, manifests, lockfiles, or build scripts | All four checks, conservatively |
-| Unclassified path | All four checks, conservatively |
+| Workflows, manifests, lockfiles, or build scripts | All required checks and their jobs |
+| Unclassified path | All required checks and their jobs |
 
-`Linux validation` keeps frontend checks in one runner and adds Rust checks only
-when native or configuration files are involved. `Windows native check` runs the
-`windows-core` profile for native changes, adds the sidecar profile when needed,
-and uses the conservative `windows` profile for configuration changes. It also
-runs `dev/ci/native-recovery-smoke.mjs` for migration, recovery, and updater
-coverage. It does not build an installer. `macOS native recovery smoke` runs the
-same smoke script on `macos-15` for native or configuration changes.
+The ordinary CI workflow targets 15 minutes end to end. `Linux validation`
+requires the jobs selected by the classifier to succeed:
+
+- The frontend job runs the shared frontend profile.
+- Macro's Rust tests run in four disjoint cargo-nextest partitions. The first
+  partition also runs Linux process recovery with the Rust test build it just
+  used. A separate job checks generated contracts, Rust doctests, and headless
+  HTTP.
+- Standalone Argentic runs on Linux and macOS in parallel with Macro. It uses
+  cargo-nextest for standard tests. The macOS runtime suite runs in two disjoint
+  partitions. The two jobs also cover the core tests, custom content reader
+  harness, doctests, standalone host build, and approval boundary.
+
+`Windows native check` requires all three Windows jobs. They cover generated
+contracts and headless HTTP, compilation of all native targets, and recovery
+smoke tests. Windows and macOS both run `dev/ci/native-recovery-smoke.mjs` for
+migration, recovery, and updater coverage. The script builds the test binary once
+and runs each smoke test in its own process. On macOS, Cargo omits debug info for
+the Macro test crate and keeps the existing dependency cache compatible.
+Configuration and unclassified changes run all of these jobs. Cold caches and
+runner queue times can extend the workflow beyond the target.
+
+Linux CI installs Bun dependencies from the lockfile on each runner. Recent
+uncached Linux installs took a few seconds. Windows and the packaging workflows
+keep their dependency caches.
 
 All actions are pinned to immutable commits, checkouts do not persist credentials, jobs have timeouts, and ordinary CI has read-only repository permissions. Pull requests from forks therefore receive the same validation without repository write access or release secrets.
 

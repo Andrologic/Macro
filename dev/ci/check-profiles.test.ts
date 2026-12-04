@@ -26,6 +26,61 @@ describe('local CI profiles', () => {
       .toEqual(new Set(names('native')));
   });
 
+  test('parallel Linux native jobs preserve every focused check', () => {
+    const argentic = names('argentic-ci').filter(name => ![
+      'Run standalone Argentic content reader harness',
+      'Run standalone Argentic plan-first test in isolation',
+    ].includes(name));
+    expect(new Set([...argentic, ...names('native-contracts'), ...names('native-tests')]))
+      .toEqual(new Set(names('native-core').filter(name => name !== 'Verify native process interruption recovery')));
+  });
+
+  test('runs the custom Argentic content reader through Cargo exactly once', () => {
+    const checks = stepsForProfile('argentic-ci');
+    const runtime = checks.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'));
+    const filter = runtime?.args.at(-1);
+    expect(filter).toContain('binary(=content_reader)');
+    const planFirst = checks.find(check => check.name === 'Run standalone Argentic plan-first test in isolation');
+    expect(planFirst?.args.slice(-3)).toEqual([
+      'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan',
+      '--exact', '--test-threads=1',
+    ]);
+    expect(filter).toContain(`test(=${planFirst?.args.at(-3)})`);
+    expect(checks.filter(check => check.args.includes('content_reader')).map(check => check.args)).toEqual([
+      ['dev/ci/argentic.mjs', 'argentic-runtime', 'test', '--locked', '--test', 'content_reader'],
+    ]);
+  });
+
+  test('splits the macOS runtime tests without duplicating or dropping the other Argentic checks', () => {
+    const partitions = ['slice:1/2', 'slice:2/2'];
+    const shared = stepsForProfile('argentic-ci');
+    const runtime = shared.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'))!;
+    const dispatched = partitions.flatMap(partition => {
+      const [first, ...other] = stepsForProfile('argentic-ci', { partition });
+      expect(first.args).toEqual([...runtime.args, '--partition', partition]);
+      return other;
+    });
+    expect(dispatched.map(check => check.name).sort())
+      .toEqual(shared.filter(check => check !== runtime).map(check => check.name).sort());
+    expect(() => stepsForProfile('argentic-ci', { partition: 'slice:3/3' })).toThrow();
+  });
+
+  test('parallel Windows jobs preserve every check of the conservative profile', () => {
+    expect(new Set([...names('windows-contracts', 'win32'), ...names('windows-targets', 'win32')]))
+      .toEqual(new Set(names('windows', 'win32')));
+  });
+
+  test('runs every native target in the requested partition', () => {
+    for (const shard of [1, 2, 3, 4]) {
+      const partition = `hash:${shard}/4`;
+      const checks = stepsForProfile('native-tests', { partition, platform: 'linux' });
+      expect(checks.find((check) => check.args.includes('--all-targets'))?.args).toEqual([
+        'dev/ci/argentic.mjs', 'macro', 'nextest', '--locked', '--features', 'performance-sqlite',
+        '--all-targets', '--no-tests=fail', '--partition', partition,
+      ]);
+    }
+  });
+
   test('native core builds the required sidecar before Rust tests on a clean checkout', () => {
     expect(names('native-core')).toEqual([
       'Install locked frontend dependencies',
@@ -140,8 +195,13 @@ test('active native profiles check both generated contract domains after the sid
 });
 
 test('process recovery is explicit in Linux native profiles and absent from frontend checks', () => {
-  for (const profile of ['native', 'native-core', 'full']) {
-    expect(stepsForProfile(profile, { platform: 'linux' }).filter(entry => entry.args.includes('test:native:process-recovery'))).toHaveLength(1);
+  for (const profile of ['native', 'native-core', 'native-macro', 'full']) {
+    const steps = stepsForProfile(profile, { platform: 'linux' });
+    const recovery = steps.filter(entry => entry.args.includes('test:native:process-recovery'));
+    expect(recovery).toHaveLength(1);
+    expect(recovery[0].args).toContain('--reuse-native-build');
+    expect(steps.indexOf(recovery[0])).toBeGreaterThan(steps.findIndex(entry =>
+      entry.name === 'Run locked Rust tests for all targets'));
   }
   for (const platform of ['darwin', 'win32']) {
     for (const profile of ['native', 'native-core', 'full']) {
@@ -160,7 +220,7 @@ test('native profiles reuse the headless HTTP smoke once after native compilatio
       const steps = stepsForProfile(profile, { platform });
       const checks = steps.filter(entry => entry.args.includes('test:e2e:headless'));
       expect(checks).toHaveLength(1);
-      expect(checks[0]).toMatchObject({ command: 'bun', args: ['run', 'test:e2e:headless'] });
+      expect(checks[0]).toMatchObject({ command: 'bun', args: ['run', 'test:e2e:headless', '--reuse-native-build'] });
       expect(steps.indexOf(checks[0])).toBeGreaterThan(steps.findLastIndex(entry => entry.command === 'cargo'));
     }
   }

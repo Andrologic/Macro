@@ -127,7 +127,7 @@ jobs:
           --branch main
           --event push
           --sha "$GITHUB_SHA"
-          --required-job "Linux validation"
+          --required-job "Linux native checks"
           --required-step "Run conservative validation profile"
           --github-output "$GITHUB_OUTPUT"
 

@@ -15,53 +15,62 @@ const stepByName = (jobName: string, stepName: string) => (
 );
 
 describe('GitHub CI routing', () => {
-  test('publishes the sidecar classification with a conservative fallback', () => {
-    expect(workflow.jobs.classify.outputs.sidecar).toBe('${{ steps.changes.outputs.sidecar }}');
-    expect(stepByName('classify', 'Classify changed paths').run).toContain('echo "sidecar=true"');
+  test('publishes the Linux routing flags with a conservative fallback', () => {
+    for (const flag of ['linux', 'native', 'configuration']) {
+      expect(workflow.jobs.classify.outputs[flag]).toBe('${{ steps.changes.outputs.' + flag + ' }}');
+      expect(stepByName('classify', 'Classify changed paths').run).toContain(`echo "${flag}=true"`);
+    }
   });
 
   test('routes native changes to bounded macOS recovery tests', () => {
     expect(workflow.jobs.classify.outputs.macos).toBe('${{ steps.changes.outputs.macos }}');
     expect(stepByName('classify', 'Classify changed paths').run).toContain('echo "macos=true"');
     expect(stepByName('macos', 'Run macOS migration, recovery, and updater smoke tests').run)
-      .toBe('bun dev/ci/native-recovery-smoke.mjs');
-    expect(stepByName('windows', 'Run Windows migration, recovery, and updater smoke tests').run)
+      .toBe('bun dev/ci/native-recovery-smoke.mjs --compact-build');
+    expect(stepByName('windows-native', 'Run Windows migration, recovery, and updater smoke tests').run)
       .toBe('bun dev/ci/native-recovery-smoke.mjs');
   });
 
-  test('installs frontend dependencies only when a selected check needs them', () => {
-    const linuxInstall = stepByName('linux', 'Install locked frontend dependencies');
-    expect(linuxInstall.if).toContain("outputs.frontend == 'true'");
-    expect(linuxInstall.if).toContain("outputs.sidecar == 'true'");
-    expect(linuxInstall.if).toContain("outputs.configuration == 'true'");
-
-    const windowsInstall = stepByName('windows', 'Install locked frontend dependencies');
-    expect(windowsInstall.if).toContain("outputs.sidecar == 'true'");
-    expect(windowsInstall.if).toContain("outputs.configuration == 'true'");
-    expect(windowsInstall.if).not.toContain('outputs.native');
+  test('installs frontend dependencies in the jobs that build the sidecar or frontend', () => {
+    for (const job of ['linux-native', 'linux-frontend', 'windows-native']) {
+      expect(stepByName(job, 'Install locked frontend dependencies').run).toBe('bun install --frozen-lockfile');
+    }
+    expect(stepByName('windows-native', 'Install locked frontend dependencies').if).toBe("matrix.profile != 'recovery'");
   });
 
-  test('keeps focused and conservative profiles separate', () => {
-    expect(stepByName('linux', 'Run shared frontend validation profile').run)
-      .toContain('--profile frontend --skip-install');
-    expect(stepByName('linux', 'Run focused native validation profile').run)
-      .toContain('--profile native-core');
-    expect(stepByName('linux', 'Build changed AI runtime sidecar').run)
-      .toContain('--profile sidecar --skip-install');
-    expect(stepByName('linux', 'Run conservative validation profile').run)
-      .toContain('--profile native-macro --skip-install');
-    expect(workflow.jobs['linux-frontend-argentic'].if).toContain("outputs.configuration == 'true'");
-    expect(stepByName('linux-frontend-argentic', 'Run shared frontend validation profile').run)
-      .toContain('--profile frontend --skip-install');
-    expect(stepByName('linux-frontend-argentic', 'Test standalone Argentic engine and host').run)
-      .toContain('--profile argentic');
+  test('runs four native test partitions and the contract checks in parallel', () => {
+    const native = workflow.jobs['linux-native'];
+    expect(native.if).toContain("needs.classify.outputs.native == 'true' || needs.classify.outputs.configuration == 'true'");
+    expect(native.strategy.matrix.shard).toEqual([0, 1, 2, 3, 4]);
+    expect(stepByName('linux-native', 'Run native test shard').run)
+      .toContain('--partition "hash:$SHARD/4"');
+    const processRecovery = stepByName('linux-native', 'Verify native process interruption recovery');
+    expect(processRecovery.if).toBe('matrix.shard == 1');
+    expect(processRecovery.run).toBe('bun run test:native:process-recovery --reuse-native-build');
+    for (const name of ['Run focused native validation profile', 'Run conservative validation profile']) {
+      const step = stepByName('linux-native', name);
+      expect(step.if).toContain('matrix.shard == 0');
+      expect(step.run).toContain('--profile native-contracts --skip-install');
+    }
+  });
 
-    expect(stepByName('windows', 'Run focused Windows native profile').run)
-      .toContain('--profile windows-core');
-    expect(stepByName('windows', 'Build changed Windows AI runtime sidecar').run)
-      .toContain('--profile sidecar --skip-install');
-    expect(stepByName('windows', 'Run conservative Windows validation profile').run)
-      .toContain('--profile windows --skip-install');
+  test('checks every required Linux dependency even after a failure or skip', () => {
+    expect(workflow.jobs.linux.name).toBe('Linux validation');
+    expect(workflow.jobs.linux.needs).toEqual(['classify', 'linux-native', 'linux-frontend', 'argentic']);
+    expect(workflow.jobs.linux.if).toContain('always()');
+    const check = stepByName('linux', 'Check Linux job results');
+    expect(check.env.NATIVE_RESULT).toBe('${{ needs.linux-native.result }}');
+    expect(check.env.FRONTEND_RESULT).toBe('${{ needs.linux-frontend.result }}');
+    expect(check.env.ARGENTIC_RESULT).toBe('${{ needs.argentic.result }}');
+  });
+
+  test('requires the Windows contracts, compile checks and recovery matrix', () => {
+    expect(workflow.jobs['windows-native'].strategy.matrix.profile).toEqual(['contracts', 'targets', 'recovery']);
+    expect(workflow.jobs.windows.name).toBe('Windows native check');
+    expect(workflow.jobs.windows.needs).toContain('windows-native');
+    expect(workflow.jobs.windows.if).toContain('always()');
+    expect(stepByName('windows', 'Check Windows job results').env.WINDOWS_RESULT)
+      .toBe('${{ needs.windows-native.result }}');
   });
 
   test('keys every dependency cache by platform, architecture, Bun, and install configuration', () => {
@@ -70,7 +79,7 @@ describe('GitHub CI routing', () => {
         .flatMap((job) => job.steps || [])
         .filter((step) => step.name === 'Restore frontend dependency cache')
     ));
-    expect(caches).toHaveLength(7);
+    expect(caches).toHaveLength(5);
 
     for (const cache of caches) {
       expect(cache.with?.path).toBe('node_modules');
@@ -83,7 +92,13 @@ describe('GitHub CI routing', () => {
 });
 
 
-test('macOS exercises standalone native host paths independently of Tauri', () => {
-  expect(stepByName('macos', 'Test standalone Argentic engine and host').run)
-    .toBe('bun dev/ci/run-checks.mjs --profile argentic');
+test('Linux and macOS exercise standalone Argentic independently of Tauri', () => {
+  expect(workflow.jobs.argentic.strategy.matrix.include).toEqual([
+    { os: 'ubuntu-latest', partition: '' },
+    { os: 'macos-15', partition: 'slice:1/2' },
+    { os: 'macos-15', partition: 'slice:2/2' },
+  ]);
+  const check = stepByName('argentic', 'Test standalone Argentic engine and host');
+  expect(check.env.PARTITION).toBe('${{ matrix.partition }}');
+  expect(check.run).toContain('args+=(--partition "$PARTITION")');
 });

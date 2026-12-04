@@ -30,8 +30,9 @@ if (matches.length !== 1 || !revision) {
 const manifest = matches[0].manifest_path;
 // Cargo treats these standalone workspaces as local packages with the same version across Git revisions.
 const standaloneTarget = resolve(process.env.CARGO_TARGET_DIR ?? 'src-tauri/target', 'argentic', revision);
+const cargoCommand = command === 'nextest' ? ['nextest', 'run'] : [command];
 const result = spawnSync('cargo', [
-  command, '--manifest-path', target === 'macro' ? macroManifest : manifest, ...args,
+  ...cargoCommand, '--manifest-path', target === 'macro' ? macroManifest : manifest, ...args,
 ], {
   stdio: 'inherit',
   env: {

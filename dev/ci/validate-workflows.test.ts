@@ -68,13 +68,13 @@ describe('GitHub workflow validation', () => {
           'timeout-minutes': 5,
           steps: [],
         },
-        linux: {
-          if: "needs.classify.outputs.linux == 'true'",
+        'linux-native': {
+          if: "needs.classify.outputs.native == 'true'",
           'runs-on': 'ubuntu-latest',
           'timeout-minutes': 10,
           steps: [],
         },
-        windows: {
+        'windows-native': {
           if: "needs.classify.outputs.windows == 'true'",
           'runs-on': 'windows-latest',
           'timeout-minutes': 10,
@@ -85,8 +85,9 @@ describe('GitHub workflow validation', () => {
 
     expect(errors.some((error) => error.includes('pull_request on main only'))).toBe(true);
     expect(errors.some((error) => error.includes('push on main only'))).toBe(true);
-    expect(errors.some((error) => error.includes('job "linux" must install Rust'))).toBe(true);
-    expect(errors.some((error) => error.includes('job "windows" must install Rust'))).toBe(true);
+    expect(errors.some((error) => error.includes('job "linux-native" must install Rust'))).toBe(true);
+    expect(errors.some((error) => error.includes('job "argentic" must install Rust'))).toBe(true);
+    expect(errors.some((error) => error.includes('job "windows-native" must install Rust'))).toBe(true);
   });
 
   test('requires release validation to fetch the annotated tag object', () => {

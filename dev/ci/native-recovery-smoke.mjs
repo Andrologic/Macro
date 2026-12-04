@@ -37,14 +37,32 @@ function createMissingSidecarPlaceholders(host) {
   });
 }
 
-export function runNativeRecoverySmoke() {
+export function runNativeRecoverySmoke({ compactBuild = false } = {}) {
   const created = createMissingSidecarPlaceholders(rustHost());
   try {
+    const build = spawnSync('cargo', [
+      'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked', '--lib', '--no-run',
+      '--message-format=json-render-diagnostics',
+      // Keep the dependency profile compatible with the restored Rust cache.
+      ...(compactBuild ? ['--config', 'profile.test.package.macro.debug=0'] : []),
+    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+    if (build.error) throw build.error;
+    if (build.status !== 0) throw new Error(`Native recovery build failed with exit code ${build.status ?? 'unknown'}`);
+    const executable = build.stdout.trim().split('\n').map(line => JSON.parse(line)).find(record =>
+      record.reason === 'compiler-artifact' && record.target.name === 'macro_lib' &&
+      record.profile.test && record.executable)?.executable;
+    if (!executable) throw new Error('Cargo did not report the native recovery test executable');
+
+    const list = spawnSync(executable, ['--list', '--format', 'terse'], { encoding: 'utf8', windowsHide: true });
+    if (list.error) throw list.error;
+    if (list.status !== 0) throw new Error(`Listing native recovery tests failed with exit code ${list.status ?? 'unknown'}`);
+    const available = new Set(list.stdout.trim().split(/\r?\n/));
     for (const testName of NATIVE_RECOVERY_TESTS) {
+      if (!available.has(`${testName}: test`)) throw new Error(`Native recovery test is missing: ${testName}`);
       console.log(`\n==> ${testName}`);
-      const result = spawnSync('cargo', [
-        'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked', '--lib', testName, '--', '--exact',
-      ], { stdio: 'inherit', windowsHide: true });
+      const result = spawnSync(executable, ['--exact', testName], {
+        cwd: 'src-tauri', stdio: 'inherit', windowsHide: true,
+      });
       if (result.error) throw result.error;
       if (result.status !== 0) throw new Error(`${testName} failed with exit code ${result.status ?? 'unknown'}`);
     }
@@ -54,7 +72,7 @@ export function runNativeRecoverySmoke() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { runNativeRecoverySmoke(); } catch (error) {
+  try { runNativeRecoverySmoke({ compactBuild: process.argv.includes('--compact-build') }); } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }

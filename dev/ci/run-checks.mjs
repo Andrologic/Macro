@@ -62,10 +62,12 @@ export function runProfile(profile, options = {}) {
 
 function main() {
   const profile = argumentValue('--profile') || 'full';
-  if (!CHECK_PROFILES.includes(profile)) {
-    throw new Error(`Usage: run-checks.mjs --profile <${CHECK_PROFILES.join('|')}> [--skip-install]`);
+  const partition = argumentValue('--partition');
+  if (!CHECK_PROFILES.includes(profile) ||
+      (hasFlag('--partition') && (!['native-tests', 'argentic-ci'].includes(profile) || !partition))) {
+    throw new Error(`Usage: run-checks.mjs --profile <${CHECK_PROFILES.join('|')}> [--skip-install] [--partition PARTITION]`);
   }
-  runProfile(profile, { skipInstall: hasFlag('--skip-install') });
+  runProfile(profile, { skipInstall: hasFlag('--skip-install'), partition });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

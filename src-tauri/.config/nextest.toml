@@ -1,0 +1,11 @@
+# Start the longest fault-injection and parity tests alongside their shard's
+# shorter tests so they do not extend the end of the run.
+[[profile.default.overrides]]
+filter = """
+test(=local_backup::fault_tests::launch_resources_roll_back_with_the_profile_after_io_failure_or_process_death) |
+test(=local_backup::fault_tests::generated_profile_recovers_from_io_faults_and_process_death) |
+test(=argentic_reader_conformance030_tests::reader_differential) |
+test(=argentic_compile_conformance030_tests::compilation_differential) |
+test(=argentic_compile_conformance030_tests::native_json_differential)
+"""
+priority = 10
