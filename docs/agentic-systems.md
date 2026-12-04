@@ -99,18 +99,18 @@ première version. La logique existante d'attention de la file de tâches est
 réutilisée pour Operate.
 
 Les blueprints AgSDL 0.3 existants sont importés une fois dans le nouveau
-stockage. Architect crée en AgSDL 0.4.0. Le format de stockage reste JSON
-jusqu’à l’étape C. Les autres données de développement sont abandonnées.
+stockage. Architect crée les nouveaux documents en AgSDL 0.5.0. Les
+versions existantes conservent leur édition.
 
 Si AgSDL définit plus tard des mécanismes comparables aux worktrees, ils seront
 traités dans ce cadre.
 
 ### 3.3 L'archive
 
-Une version prend la forme d'une archive `.agsdl`. Macro utilise le format
-d’archive 1 pour stocker les versions ordinaires. À l’export, une version
-avec une indication de lancement utilise le format d’archive 2, qui
-transporte ce réglage.
+Une version prend la forme d’une archive `.agsdl`. Les documents AgSDL 0.5.0
+utilisent le format d’archive 2. Macro continue à lire les archives au
+format 1. Le format 2 peut aussi transporter une indication de lancement
+lorsqu’elle est déclarée dans le projet.
 
 | Statut | Contenu |
 | --- | --- |
@@ -303,12 +303,11 @@ réglages de message libre s’appliquent.
 Macro fige la définition locale avec la version et la copie lorsqu’on
 adapte celle-ci. Les exports AgSDL suivent les règles de la section 3.3.
 
-Pour l’expérience [AgSDL #23](https://github.com/Andrologic/AgSDL/issues/23),
-le document déclare la valeur avec `flow.input`. Pour importer ce document
-dans Architect, enregistrez-le dans `agsdl.json` avec le marqueur de projet
-`agsdl-project-prototype-run-input` et le contrat
-`agsdl-prototype-run-input`. Les versions portent le marqueur d’archive
-`agsdl-archive-prototype-run-input`.
+Dans un document AgSDL 0.5.0, `flow.input` déclare la valeur à fournir au
+lancement. Le manifeste `agsdl.json` utilise le marqueur de projet
+`agsdl-project-2` et le contrat `agsdl-0.5.0`. Les versions utilisent
+`agsdl-archive-2`. Macro continue à ouvrir les projets et archives créés
+pour l’expérience [AgSDL #23](https://github.com/Andrologic/AgSDL/issues/23).
 
 Operate affiche un champ de saisie JSON pour ces versions. La même validation
 s’applique au lancement direct et à la planification. La valeur validée est

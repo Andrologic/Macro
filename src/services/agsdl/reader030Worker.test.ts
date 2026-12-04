@@ -23,9 +23,9 @@ async function compare(source: string, options?: { modules: ReadonlyMap<string, 
 }
 
 describe('AgSDL flow worker', () => {
-  it('checks experimental input selectors through the worker', async () => {
+  it.each(['agsdl-0.5.0', 'agsdl-prototype-run-input'])('checks %s input selectors through the worker', async (contract) => {
     const source = JSON.stringify({
-      contract: 'agsdl-prototype-run-input', id: 'venue', agents: {},
+      contract, id: 'venue', agents: {},
       mcpServers: { venues: { command: ['venues'] } },
       flow: {
         input: { type: 'object', properties: { city: { type: 'string' } }, additionalProperties: false },
@@ -35,7 +35,7 @@ describe('AgSDL flow worker', () => {
       },
     });
     await compare(source);
-    expect(validateDocumentBytes(bytes(source)).valid).toBe(true);
+    expect(validateDocumentBytes(bytes(source))).toMatchObject({ contract, valid: true });
     const invalid = source.replace('["city"]', '["missing"]');
     await compare(invalid);
     expect(validateDocumentBytes(bytes(invalid)).diagnostics).toContainEqual(

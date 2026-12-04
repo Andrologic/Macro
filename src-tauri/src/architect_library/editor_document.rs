@@ -418,16 +418,17 @@ pub(super) fn split(mut document: Document) -> std::result::Result<Split, String
     let contract = manifest.get("contract").and_then(Value::as_str);
     let project_format = match contract {
         Some(argentic_core::AGSDL_040) => project::PROJECT_FORMAT,
+        Some(argentic_core::AGSDL_050) => argentic_runtime::source::PROJECT_FORMAT_2,
         Some(argentic_core::RUN_INPUT_PROTOTYPE) => {
             argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT
         }
-        _ => return Err("Expected an AgSDL 0.4 document or run-input prototype".into()),
+        _ => return Err("Expected an AgSDL 0.4 or 0.5 document".into()),
     };
     if ["projectFormat", "settingsFiles", "secrets", "mcpFiles"]
         .iter()
         .any(|key| manifest.contains_key(*key))
     {
-        return Err("Expected an AgSDL 0.4 document".into());
+        return Err("Expected a standalone AgSDL document".into());
     }
 
     let mut declared = BTreeSet::new();

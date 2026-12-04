@@ -1,8 +1,8 @@
+import { AGSDL_040_CONTRACT } from "../services/agsdl/contract";
 import { create } from "zustand";
 import { adaptationChanges,readDesign,retainDesignOrigin,withDocumentDesign,type AgsdlEnvelopeMetadata,type DesignMetadata } from "../services/agsdl/design";
 import {
 applyChanges,
-AGSDL_CONTRACT,
 AGSDL_020_CONTRACT,
 MAX_AGSDL_BYTES,
 readDocument,
@@ -109,7 +109,7 @@ function upgradeLegacyFlowHeader(source: string): string {
     if (document.contract !== "agsdl-0.3.0") return source;
     const legacySchema = "https://raw.githubusercontent.com/Andrologic/AgSDL/v0.3.0/schema/agsdl.schema.json";
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-    const edits = [{ span: spans.get("/contract")!, value: AGSDL_CONTRACT }];
+    const edits = [{ span: spans.get("/contract")!, value: AGSDL_040_CONTRACT }];
     if (document.$schema === legacySchema) {
       edits.push({ span: spans.get("/$schema")!, value: legacySchema.replace("v0.3.0", "v0.4.0") });
     }

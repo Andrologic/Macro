@@ -13,7 +13,7 @@ const source = (extra = '') => `{"contract":"agsdl-0.4.0","id":"test","agents":{
 
 describe('AgSDL 0.3 document boundary', () => {
   it('dispatches explicit editions and keeps exact numbers separate from business objects', async () => {
-    expect([AGSDL_CONTRACT, AGSDL_020_CONTRACT, LEGACY_AGSDL_CONTRACT]).toEqual(['agsdl-0.4.0', 'agsdl-0.2.0', 'agsdl-0.1.0']);
+    expect([AGSDL_CONTRACT, AGSDL_020_CONTRACT, LEGACY_AGSDL_CONTRACT]).toEqual(['agsdl-0.5.0', 'agsdl-0.2.0', 'agsdl-0.1.0']);
     const raw = source(',"content":{"n":{"value":900719925474099312345}}');
     const document = readDocument(raw);
     const number = object(object(document.content).n).value;
@@ -107,7 +107,7 @@ describe('AgSDL 0.3 document boundary', () => {
   it('keeps editor limits separate from normative validity', async () => {
     const raw = source(`,"content":{"large":{"value":"${'x'.repeat(MAX_AGSDL_BYTES)}"}}`);
     expect(validateDocumentBytes(bytes(raw)).valid).toBe(true);
-    expect(readExactDocument(raw).contract).toBe(AGSDL_CONTRACT);
+    expect(readExactDocument(raw).contract).toBe("agsdl-0.4.0");
     await expect(validateDocument(raw)).rejects.toThrow('1 MiB');
   });
   it('keeps warnings valid, preserves native reports, and respects an empty registry', async () => {

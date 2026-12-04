@@ -219,8 +219,8 @@ pub(super) fn publish_export(staged: TempDir, parent: &Path, destination: &Path)
 pub fn stage_starter(staging_root: &Path, title: &str) -> Result<TempDir> {
     let directory = private_directory(staging_root, ".agsdl-project-")?;
     let manifest = json!({
-        "projectFormat": PROJECT_FORMAT,
-        "contract": argentic_core::AGSDL_040,
+        "projectFormat": argentic_runtime::source::PROJECT_FORMAT_2,
+        "contract": argentic_core::AGSDL_050,
         "id": format!("system-{}", Uuid::new_v4()),
         "title": title,
         "agents": {},

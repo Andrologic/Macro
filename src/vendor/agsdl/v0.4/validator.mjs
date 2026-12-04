@@ -8,11 +8,14 @@ import { Graph, analyse_joins, open_body_forks, route_items, route_targets, step
 import { command_prefix, covers_all, effect_for, effects_in_use, normalize, outside, shell_denied } from './permissions.mjs';
 import { SchemaChecker, pointer } from './schemacheck.mjs';
 import documentSchema from './schema/agsdl.schema.json' with { type: 'json' };
+import runInputSchema from './schema/agsdl-050.schema.json' with { type: 'json' };
 import moduleSchema from './schema/harness-module.schema.json' with { type: 'json' };
 
 const CURRENT_CONTRACT = 'agsdl-0.4.0';
-const RUN_INPUT_CONTRACT = 'agsdl-prototype-run-input';
-const usesCurrentFlow = contract => contract === CURRENT_CONTRACT || contract === RUN_INPUT_CONTRACT;
+const RUN_INPUT_CONTRACT = 'agsdl-0.5.0';
+const RUN_INPUT_PROTOTYPE = 'agsdl-prototype-run-input';
+const supportsRunInput = contract => contract === RUN_INPUT_CONTRACT || contract === RUN_INPUT_PROTOTYPE;
+const usesCurrentFlow = contract => contract === CURRENT_CONTRACT || supportsRunInput(contract);
 export const CONTRACT = 'agsdl-0.3.0';
 // The editions have the same fields. Reuse the bundled schema shape for
 // historical documents and modules, changing only the marker constraint.
@@ -30,17 +33,10 @@ const APPROVAL_COMMENTS = {
   },
 };
 const DOCUMENT_SCHEMA = new SchemaChecker(documentSchema);
-// Local extension for AgSDL #23. Keep the published schemas immutable.
-const runInputShape = JSON.parse(JSON.stringify(documentSchema));
-runInputShape.properties.contract.const = RUN_INPUT_CONTRACT;
-runInputShape.properties.flow.properties.input = { $ref: '#/$defs/valueSchema' };
-const inputSelector = { type: 'object', required: ['input'], additionalProperties: false,
-  properties: { input: { $ref: '#/$defs/path' } } };
-runInputShape.$defs.operand.oneOf.push(inputSelector);
-runInputShape.$defs.message.properties.resources.additionalProperties.oneOf.push({
-  ...inputSelector, properties: { ...inputSelector.properties, mediaType: { $ref: '#/$defs/mediaType' } },
+const RUN_INPUT_SCHEMA = new SchemaChecker(runInputSchema);
+const RUN_INPUT_PROTOTYPE_SCHEMA = new SchemaChecker({
+  ...runInputSchema, properties: { ...runInputSchema.properties, contract: { const: RUN_INPUT_PROTOTYPE } },
 });
-const RUN_INPUT_SCHEMA = new SchemaChecker(runInputShape);
 const MODULE_SCHEMA = new SchemaChecker(moduleSchema);
 const has = (value, key) => Object.hasOwn(value, key);
 const get = (value, key, fallback = null) => value != null && typeof key === 'string' && has(value, key) ? value[key] : fallback;
@@ -114,15 +110,17 @@ export function validate_bytes(bytes, modules) {
 }
 
 export function validate_document(document, modules, report = new Report()) {
-  const prototype = document?.contract === RUN_INPUT_CONTRACT;
-  const current = usesCurrentFlow(document?.contract);
-  if (current) report.contract = document.contract;
-  const problems = (prototype ? RUN_INPUT_SCHEMA : current ? DOCUMENT_SCHEMA : LEGACY_DOCUMENT_SCHEMA).check(document);
+  const contract = document?.contract;
+  if (usesCurrentFlow(contract)) report.contract = contract;
+  const schema = contract === RUN_INPUT_CONTRACT ? RUN_INPUT_SCHEMA
+    : contract === RUN_INPUT_PROTOTYPE ? RUN_INPUT_PROTOTYPE_SCHEMA
+      : contract === CURRENT_CONTRACT ? DOCUMENT_SCHEMA : LEGACY_DOCUMENT_SCHEMA;
+  const problems = schema.check(document);
   if (problems.length) {
     for (const [where, message] of problems) report.error('SHAPE', where, message);
     return report;
   }
-  if (prototype) checkRunInput(document, report);
+  if (supportsRunInput(contract)) checkRunInput(document, report);
   new Checker(document, modules, report).run();
   return report;
 }

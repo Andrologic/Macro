@@ -51,7 +51,7 @@ export function projectViewer030(source: string, metadata?: AgsdlEnvelopeMetadat
   const scanned = scanSource(source, project ? MAX_AGSDL_PROJECTION_BYTES : undefined);
   const doc = object(scanned.tree);
   const contract = doc.contract;
-  if (!isFlowDocumentContract(contract)) throw new Error("Expected an AgSDL 0.3 or 0.4 document.");
+  if (!isFlowDocumentContract(contract)) throw new Error("Expected an AgSDL flow document.");
   const static030 = projectStaticSemantics030(source, report, project);
   const occurrences = new Map(static030.occurrences.map(item => [item.occurrenceId, item]));
   const raw = (path: string) => {

@@ -109,7 +109,9 @@ fn write_presentation(root: &Path, source: &OpenedSource, hint: Option<String>) 
     let format =
         if source.project_format() == Some(argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT) {
             argentic_runtime::source::RUN_INPUT_PROJECT_FORMAT
-        } else if declared_hosts {
+        } else if declared_hosts
+            || fields.get("contract").and_then(Value::as_str) == Some(argentic_core::AGSDL_050)
+        {
             PRESENTATION_FORMAT
         } else {
             project::PROJECT_FORMAT
