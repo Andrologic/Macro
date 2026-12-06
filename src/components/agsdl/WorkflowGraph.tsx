@@ -4,7 +4,6 @@ import "@xyflow/react/dist/style.css";
 import { Bot,Boxes,Braces,ChevronDown,ChevronRight,ChevronUp,CircleHelp,EyeOff,Info,Layers,List,LocateFixed,MessageSquare,MessageSquarePlus,Minus,Plus,RotateCcw,Send,Shuffle,Sparkles,Terminal,UserCheck,Zap } from "lucide-react";
 import { useCallback,useEffect,useId,useMemo,useRef,useState,type ReactNode } from "react";
 import { useElementSize } from "../../hooks/useElementSize";
-import { blockDetails,type BlockDetail } from "../../services/agsdl/blockDetails";
 import { object } from "../../services/agsdl/document";
 import { expandCompositions,originalStepPath } from "../../services/agsdl/compositionExpansion";
 import { groupNativeState,type NativeCardActivation } from "../../services/agsdl/executionView";
@@ -47,9 +46,6 @@ type GraphNode = Node<{
   showTaskStates?: boolean;
   openOnClick?: boolean;
   occurrences?: readonly WorkflowOccurrenceBadge030[];
-  incoming: string[];
-  outgoing: string[];
-  details: BlockDetail[];
   attach?: () => void;
   openTask?: () => void;
   dismissSignal: number;
@@ -89,8 +85,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
         <svg width="12" height="30" viewBox="0 0 12 30"><circle cx="6" cy="6" r="4.5" /><path d="M6 10.5V24" /><path className="is-head" d="M2.5 23.5L6 30l3.5-6.5z" /></svg>
         <span>{t("agsdl.viewer.entry")}</span>
       </span>}
-      <WorkflowBlockOverlay card={card} title={data.title} kindLabel={data.kindLabel} task={data.task} native={data.native} occurrences={data.occurrences}
-        incoming={data.incoming} outgoing={data.outgoing} details={data.details} dismissSignal={data.dismissSignal} actions={[
+      <WorkflowBlockOverlay card={card} title={data.title} dismissSignal={data.dismissSignal} actions={[
           { label: data.members ? t("agsdl.graphInteraction.expand") : t("agsdl.viewer.componentDetails"), icon: data.members ? <Layers size={14} /> : <Info size={14} />, run: () => data.expand ? data.expand() : data.inspect(card.path) },
           ...(data.unfold ? [{ label: t("agsdl.graphInteraction.unfold"), icon: <ChevronDown size={14} />, run: data.unfold }] : []),
           ...(data.attach ? [{ label: t("agsdl.attachToChat"), icon: <MessageSquarePlus size={14} />, run: data.attach }] : []),
@@ -294,9 +289,6 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         select: path => { setHighlighted(path); if (selectionMode === "select") select(graphSourcePath(card)); }, inspect: path => { setHighlighted(path); (onInspect ?? select)(graphSourcePath(card)); }, expand: group ? () => expandGroup(group.id) : undefined, focus: setHovered,
         unfold: card.kind === "compose" && compositions.some(graph => graph.path === card.composition?.target) ? () => toggleComposition(card.path)
           : onOpenComposition && card.kind === "Composition" && compositions.some(graph => graph.path === card.path) ? () => onOpenComposition(card.path) : undefined,
-        incoming: [...new Set(presentation.edges.filter(edge => edge.target === card.path).map(edge => displayTitle(presentation.cards.find(item => item.path === edge.source)!)))],
-        outgoing: [...new Set(presentation.edges.filter(edge => edge.source === card.path).map(edge => displayTitle(presentation.cards.find(item => item.path === edge.target)!)))],
-        details: group ? [] : blockDetails(card, declarations, [...declaredCards, ...cards, ...compositions.flatMap(graph => graph.cards)]),
         attach: !group && onAttach ? () => onAttach(graphSourcePath(card)) : undefined,
         openTask: !group && trackedTasks[card.path] && onOpenTask ? () => onOpenTask(card.path) : undefined,
         showTaskStates,

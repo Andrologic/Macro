@@ -1,50 +1,12 @@
-import type { BlockDetail, BlockDetailKey } from '../../services/agsdl/blockDetails';
 import { edgeDetails } from '../../services/agsdl/blockDetails';
-import type { ViewerCard } from '../../services/agsdl/viewer';
 import type { ViewerEdge } from '../../services/agsdl/graphLayout';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-// Expressions and arguments stay as written in the document.
-const literal = new Set<BlockDetailKey>(['arguments', 'test', 'accept', 'action', 'targets', 'context']);
 const transferKeys: Record<string, string> = {
   'message': 'message', 'resources.text · results': 'response', 'resources.result': 'result', 'resources.error': 'error', 'branches': 'results', 'Message': 'message', 'completion': 'response', 'data': 'result', 'members': 'results', 'error': 'error', 'current value': 'value',
   'resources.result ← text · text/plain': 'response', 'resources.result ← data · application/json': 'result',
   'resources.result ← members · application/json': 'results', 'resources.error ← error · application/json': 'error',
 };
-
-/** Hover preview of a block: its configuration only, never what the card already shows. */
-export function WorkflowBlockPreview({ details, card }: { details: BlockDetail[]; card?: ViewerCard }) {
-  const { t } = useAgsdlTranslation();
-  const lead = details.find(detail => detail.key === 'instructions');
-  const rows = details.filter(detail => detail.key !== 'instructions');
-  const value = (detail: BlockDetail) => {
-    if (detail.message030) return t(`agsdl.graph030.${detail.message030}`, detail.params030);
-    if (card?.edition030) return detail.values.join(', ');
-    if (detail.key === 'effect') return t(`agsdl.preview.effects.${detail.values[0]}`, { defaultValue: detail.values[0] });
-    if (detail.key === 'limit') return t('agsdl.preview.limitValue', { count: Number(detail.values[0]) });
-    if (detail.key === 'mode') return detail.values.map(item => t(`agsdl.preview.join.${item.replace('remaining: ', 'remaining-')}`, { defaultValue: item })).join(', ');
-    return detail.values.join(literal.has(detail.key) || detail.key === 'model' ? ' ; ' : ', ');
-  };
-  const renderRows = (items: BlockDetail[]) => <dl className="agsdl-preview-list">
-    {items.map((detail, index) => <div key={`${detail.key}-${index}`}>
-      <dt>{t(detail.message030 ? `agsdl.graph030.labels.${detail.message030.split(".")[0]}` : `agsdl.preview.${detail.key}`)}</dt>
-      <dd className={!detail.message030 && literal.has(detail.key) ? 'is-literal' : undefined}>{value(detail)}</dd>
-    </div>)}
-  </dl>;
-  if (card?.edition030) return <div className="agsdl-preview">
-    {lead && <p className="agsdl-preview-lead">{lead.values[0]}</p>}
-    {renderRows(rows.filter(detail => !detail.advanced))}
-  </div>;
-  return <div className="agsdl-preview">
-    {lead && <p className="agsdl-preview-lead">{lead.values[0]}</p>}
-    {rows.length > 0 && <dl className="agsdl-preview-list">
-      {rows.map(detail => <div key={detail.key}>
-        <dt>{t(`agsdl.preview.${detail.key}`)}</dt>
-        <dd className={literal.has(detail.key) ? 'is-literal' : undefined}>{value(detail)}</dd>
-      </div>)}
-    </dl>}
-  </div>;
-}
 
 /** Hover preview of a connection: when it is taken and what it delivers, never its ends. */
 export function WorkflowEdgePreview({ connection, sourceTitle, sourcePerformer }: { connection: ViewerEdge; sourceTitle: string; sourcePerformer?: string }) {

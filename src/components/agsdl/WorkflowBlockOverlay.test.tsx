@@ -1,7 +1,6 @@
 import { afterEach,expect,it } from 'bun:test';
 import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
-import { blockDetails } from '../../services/agsdl/blockDetails';
 import { createExample } from '../../services/agsdl/examples';
 import { projectViewer } from '../../services/agsdl/viewer';
 import { Dialog } from '../ui/Dialog';
@@ -13,17 +12,16 @@ let host: HTMLDivElement;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); });
 const projected = projectViewer(createExample('release', 'agsdl-0.3.0'));
 const card = projected.graphs[0].cards.find(card => card.kind === 'agent')!;
-const details = blockDetails(card, projected.declarations);
+const stepDescription = 'Checks the release prerequisites and records any missing evidence.';
 const actions = (run = () => {}): GraphPopupAction[] => [
   { label: 'Details', icon: null, run }, { label: 'Open task', icon: null, run },
 ];
-async function mount({ insideDialog = false, run = () => {}, dismissSignal = 0, previewDetails = details } = {}) {
+async function mount({ insideDialog = false, run = () => {}, dismissSignal = 0, description = stepDescription } = {}) {
   if (!host?.isConnected) {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   }
-  const block = <WorkflowBlockOverlay card={card} title="Release checklist" kindLabel="Agent"
-    incoming={['Initial brief']} outgoing={['PR review']} details={previewDetails} actions={actions(run)} dismissSignal={dismissSignal}
-    task={{ taskId: 'checklist', title: 'Release checklist', state: 'awaiting_response' }}>
+  const block = <WorkflowBlockOverlay card={{ ...card, details: { ...card.details, description } }}
+    title="Release checklist" actions={actions(run)} dismissSignal={dismissSignal}>
     <button>Release checklist</button>
   </WorkflowBlockOverlay>;
   let closes = 0;
@@ -39,18 +37,12 @@ const hover = async (target: HTMLElement) => act(async () => {
   await new Promise(resolve => setTimeout(resolve, 480));
 });
 
-it('shows a delayed configuration preview without repeating the block, then dismisses on Escape', async () => {
+it('shows only the step description on hover, then dismisses on Escape', async () => {
   const { block } = await mount();
   await hover(block);
   const preview = document.querySelector('[role="tooltip"]');
-  expect(preview?.textContent).toContain('Same conversation');
-  // Title, neighbours and state are already on the canvas.
-  expect(preview?.textContent).not.toContain('Release checklist');
-  expect(preview?.textContent).not.toContain('Initial brief');
-  expect(preview?.querySelector('[data-task-status-indicator-state]')).toBeNull();
-  expect(preview?.querySelector('details, pre')).toBeNull();
+  expect(preview?.textContent).toBe(stepDescription);
   expect(block.getAttribute('aria-describedby')).toBe(preview?.id ?? null);
-  expect(preview?.textContent).not.toContain('/flow/steps');
   await act(async () => block.focus());
   await key('Escape');
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
@@ -72,8 +64,8 @@ it('opens a bounded context menu and navigates actions without executing a block
   expect(document.querySelector('[role="menu"]')).toBeNull();
 });
 
-it('skips the tooltip when a block only has advanced details', async () => {
-  const { block } = await mount({ previewDetails: [{ key: 'limit', values: ['3'], advanced: true }] });
+it('skips the tooltip when a block has no description', async () => {
+  const { block } = await mount({ description: '   ' });
   await hover(block);
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
   await act(async () => block.focus());
@@ -188,19 +180,12 @@ it('keeps the descriptions of an agent definition and its step distinct', async 
 });
 
 it('opens the 0.3 preview by keyboard without moving focus into the tooltip', async () => {
-  await mount();
-  const source = JSON.stringify({ contract: 'agsdl-0.3.0', id:'preview', agents:{a:{harness:'example',permissions:'read-only',skills:['policy']}},
-    flow:{entry:'review',steps:{review:{type:'agent',agent:'a',maxVisits:3}}}});
-  const step = projectViewer(source).graphs[0].cards[0];
-  await act(async () => root!.render(<WorkflowBlockOverlay card={step} title="Review" kindLabel="Agent" incoming={[]} outgoing={[]}
-    details={blockDetails(step,[])} actions={actions()} occurrences={[{activationId:'first',state:'completed'},{activationId:'second',state:'active'}]}><button>Review</button></WorkflowBlockOverlay>));
-  const button = host.querySelector('button')!;
+  const { block: button } = await mount();
   await act(async () => button.focus());
   await key('ArrowRight');
   const preview = document.querySelector('[role="tooltip"]')!;
-  expect(preview.textContent).toContain('Same conversation');
+  expect(preview.textContent).toBe(stepDescription);
   expect(document.activeElement).toBe(button);
-  expect(preview.querySelectorAll('.agsdl-occurrence-list li')).toHaveLength(2);
   await key('Escape');
   expect(document.activeElement).toBe(button);
   await act(async () => new Promise(resolve => setTimeout(resolve, 480)));

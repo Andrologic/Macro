@@ -1,10 +1,8 @@
 import i18n from '../../i18n';
-import { blockDetails } from '../../services/agsdl/blockDetails';
-import { projectViewer030 } from '../../services/agsdl/viewer030';
 import { afterEach, expect, it } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { WorkflowBlockPreview, WorkflowEdgePreview } from './WorkflowPreviews';
+import { WorkflowEdgePreview } from './WorkflowPreviews';
 
 let root: Root | undefined;
 let host: HTMLDivElement;
@@ -14,19 +12,6 @@ async function render(node: React.ReactNode) {
   await act(async () => root!.render(node));
   return host;
 }
-
-it('lists configuration rows in order and keeps expressions literal', async () => {
-  const view = await render(<WorkflowBlockPreview details={[
-    { key: 'instructions', values: ['Review the change.'] },
-    { key: 'test', values: ['data.exitCode = 0'] },
-    { key: 'effect', values: ['unknown'] },
-  ]} />);
-  expect(view.querySelector('.agsdl-preview-lead')?.textContent).toBe('Review the change.');
-  const rows = [...view.querySelectorAll('.agsdl-preview-list > div')];
-  expect(rows).toHaveLength(2);
-  expect(rows[0].querySelector('dd')?.className).toBe('is-literal');
-  expect(rows[0].textContent).toContain('data.exitCode = 0');
-});
 
 it('describes a connection by the choice that takes it, without naming its target', async () => {
   const view = await render(<WorkflowEdgePreview sourceTitle="Review" sourcePerformer="Reviewer"
@@ -43,38 +28,6 @@ it('explains fan-out and inherited recovery without exposing source syntax in th
   expect(view.textContent).toContain('inherited');
   expect(view.textContent).not.toContain('resources.error');
   expect(view.textContent).not.toContain('/flow/onError');
-});
-
-it('separates the quorum decision from when wait, finish and stop allow continuation', async () => {
-  await render(null);
-  for (const language of ['en', 'fr']) {
-    await act(async () => { await i18n.changeLanguage(language); });
-    for (const threshold of [1, 2]) for (const remaining of ['wait', 'finish', 'stop']) {
-      const source = JSON.stringify({ contract: 'agsdl-0.3.0', id: 'decision', agents: {}, flow: { entry: 'vote', steps: {
-        vote: { type: 'join', quorum: { count: threshold, accept: ['approve'] }, remaining },
-      } } });
-      const card = projectViewer030(source).graphs[0].cards[0];
-      await act(async () => root!.render(<WorkflowBlockPreview card={card} details={blockDetails(card, [])} />));
-      const rows = [...host.querySelectorAll('.agsdl-preview-list > div')];
-      expect(rows[0].querySelector('dd')?.textContent).toStartWith(language === 'fr' ? 'Décider dès' : 'Decide as soon');
-      const continuation = rows.find(row => row.querySelector('dt')?.textContent === (language === 'fr' ? 'Autres branches' : 'Other branches'))!.textContent;
-      expect(continuation).toContain(language === 'fr' ? 'Après la décision' : 'After the decision');
-      if (remaining === 'stop') expect(continuation).toContain(language === 'fr' ? 'une fois leur arrêt effectif' : 'once they have actually stopped');
-      if (remaining === 'wait') expect(continuation).toContain(language === 'fr' ? 'terminer, puis poursuivre' : 'finish, then continue');
-      if (remaining === 'finish') expect(continuation).toContain(language === 'fr' ? 'poursuivre immédiatement' : 'continue immediately');
-    }
-  }
-});
-
-it('warns that the failure after the declared tolerance immediately fails the group', async () => {
-  const source = JSON.stringify({ contract: 'agsdl-0.3.0', id: 'tolerance', agents: {}, flow: { entry: 'gather', steps: {
-    gather: { type: 'join', failures: 'keep', maxFailures: 1 },
-  } } });
-  const card = projectViewer030(source).graphs[0].cards[0];
-  await act(async () => { await i18n.changeLanguage('fr'); });
-  const view = await render(<WorkflowBlockPreview card={card} details={blockDetails(card, [])} />);
-  expect(view.textContent).toContain('Limite d’échecs tolérés : 1.');
-  expect(view.textContent).toContain('Tout échec supplémentaire fait échouer le groupe immédiatement.');
 });
 
 it('distinguishes an enclosing recovery from a declared composition output in English and French', async () => {

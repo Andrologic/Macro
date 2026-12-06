@@ -81,23 +81,24 @@ export function createDemoArchitectLibrary() {
       { key: 'includeSamples', label: 'Inclure des exemples', type: 'boolean', required: false },
     ] } },
   };
+  const scan = { type: 'agent', title: 'Vérifier le catalogue', agent: 'auditor', description: 'Repère les références en double et les produits sans prix dans le catalogue.' };
   const reviewSteps = {
-    scan: { type: 'agent', title: 'Vérifier le catalogue', agent: 'auditor', next: 'summarize' },
-    summarize: { type: 'agent', title: 'Préparer le rapport', agent: 'reviewer' },
+    scan: { ...scan, next: 'summarize' },
+    summarize: { type: 'agent', title: 'Préparer le rapport', agent: 'reviewer', description: 'Rassemble les anomalies détectées et les corrections proposées dans un rapport.' },
   };
   addSystem({
     id: 'catalogue', projectId: demoArchitectSelection.projectId, title: 'Contrôle du catalogue',
     transcript: ['Peux-tu préparer un contrôle du catalogue avant publication ? Je veux repérer les doublons et les prix manquants.',
       'Le **brouillon** vérifie le catalogue, prépare un rapport et attend ta validation avant l’archivage. La **version 2** s’arrête au rapport et la **version 1** contient uniquement le contrôle.\n\nDans le menu **⋯** à droite, ouvre **Versions** pour les comparer, **Ressources** pour lire le CSV et les critères, ou **Lancement** pour voir les informations à préparer.'],
     snapshots: [
-      { agents: catalogueAgents, flow: { entry: 'scan', steps: { scan: { type: 'agent', title: 'Vérifier le catalogue', agent: 'auditor' } } },
+      { agents: catalogueAgents, flow: { entry: 'scan', steps: { scan } },
         files: { 'resources/catalogue.csv': catalogueFiles['resources/catalogue.csv'] }, settings: catalogueSettings, note: 'Premier contrôle des doublons et des prix.' },
       { ...review, flow: { entry: 'scan', steps: reviewSteps }, note: 'Ajout du rapport, des critères qualité et du formulaire de lancement.' },
       { ...review,
         agents: { ...review.agents, archivist: { harness: 'codex', permissions: 'workspace', instructions: 'Archive le rapport après validation dans le dossier de l’exécution.' } },
         flow: { entry: 'scan', steps: { ...reviewSteps, summarize: { ...reviewSteps.summarize, next: 'verify' },
-          verify: { type: 'approval', title: 'Valider le rapport', next: { approuver: ['archive'], refuser: [] } },
-          archive: { type: 'agent', title: 'Archiver le rapport', agent: 'archivist' } } } },
+          verify: { type: 'approval', title: 'Valider le rapport', description: 'Attend la décision de la personne qui relit le rapport avant de poursuivre.', next: { approuver: ['archive'], refuser: [] } },
+          archive: { type: 'agent', title: 'Archiver le rapport', agent: 'archivist', description: 'Enregistre le rapport validé dans le dossier de l’exécution.' } } } },
     ],
   });
   const brief = {
