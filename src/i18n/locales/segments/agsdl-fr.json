@@ -1183,7 +1183,6 @@
     }
   },
   "graph030": {
-    "viewInstructions": "Consigne",
     "relayStep": "Transmission",
     "keyboardHint": "Flèche droite ouvre l’aperçu et les détails avancés. Maj+F10 ouvre les actions.",
     "advanced": "Détails avancés",

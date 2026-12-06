@@ -1183,7 +1183,6 @@
     }
   },
   "graph030": {
-    "viewInstructions": "지침",
     "relayStep": "전달",
     "keyboardHint": "오른쪽 화살표로 미리보기와 고급 정보를, Shift+F10으로 작업 메뉴를 엽니다.",
     "advanced": "고급 세부 정보",

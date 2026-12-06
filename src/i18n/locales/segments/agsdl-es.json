@@ -1183,7 +1183,6 @@
     }
   },
   "graph030": {
-    "viewInstructions": "Instrucción",
     "relayStep": "Transferencia",
     "keyboardHint": "Flecha derecha abre la vista previa y los detalles avanzados. Mayús+F10 abre las acciones.",
     "advanced": "Detalles avanzados",

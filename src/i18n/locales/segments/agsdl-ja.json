@@ -1183,7 +1183,6 @@
     }
   },
   "graph030": {
-    "viewInstructions": "指示",
     "relayStep": "引き継ぎ",
     "keyboardHint": "右矢印でプレビューと詳細設定、Shift+F10で操作を開きます。",
     "advanced": "詳細設定",

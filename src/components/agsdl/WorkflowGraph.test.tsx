@@ -24,7 +24,8 @@ it("opens the selected Architect block with one click when requested", async () 
   const graph = await render('demo-release', undefined, '', path => selections.push(path));
   const entry = Array.from(graph.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node'))
     .find(button => button.textContent?.includes('Vérifier les prérequis'));
-  expect(entry).toBeTruthy();
+  expect(entry?.textContent).toBe('Responsable de publicationVérifier les prérequis');
+  expect(entry?.querySelector('.agsdl-node-chevron')).toBeTruthy();
   await act(async () => entry!.click());
   expect(selections).toEqual(['/flow/steps/checklist']);
 });

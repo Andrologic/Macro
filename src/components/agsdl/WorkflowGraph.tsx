@@ -131,14 +131,12 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
             {data.showTaskStates && !completed && <WorkflowStatusBadge task={data.task} native={data.native} textOnly />}
             {capabilities}
           </span>
-          {data.openOnClick && !data.members
-            ? <span aria-hidden="true" className="flex shrink-0 flex-col items-end gap-1 self-end text-[11px] font-medium leading-4">
-                {relay && !status && <span className="rounded bg-primary/35 px-1 text-xs leading-4 text-foreground">{t("agsdl.graph030.relayStep")}</span>}
-                <span className="inline-flex items-center gap-0.5 text-foreground/90">
-                  {t("agsdl.graph030.viewInstructions")} <ChevronRight size={12} />
-                </span>
-              </span>
-            : (shape === "subprocess" || data.unfold) && <ChevronRight size={15} className="agsdl-node-chevron" aria-hidden="true" />}
+          {data.openOnClick && !data.members && relay && !status && (
+            <span aria-hidden="true" className="shrink-0 rounded bg-primary/35 px-1 text-xs font-medium leading-4 text-foreground">{t("agsdl.graph030.relayStep")}</span>
+          )}
+          {!data.members && (data.openOnClick || shape === "subprocess" || data.unfold) && (
+            <ChevronRight size={15} className="agsdl-node-chevron" aria-hidden="true" />
+          )}
           {data.members && <ChevronDown size={14} className="agsdl-node-chevron" aria-hidden="true" />}
         </>}
         {data.changed && <span className="agsdl-graph-change-dot" title={t("agsdl.designGraph.changed", { defaultValue: "Modified" })} />}
