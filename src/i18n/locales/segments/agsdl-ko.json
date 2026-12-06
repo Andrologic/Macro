@@ -1069,6 +1069,8 @@
     }
   },
   "authoring030": {
+    "stepDescription": "이 단계가 하는 일",
+    "instructionsUnavailable": "지침을 표시할 수 없습니다.",
     "openStep": "단계 열기",
     "jsonSource": "JSON 소스",
     "stepPosition": "{{count}}단계 중 {{index}}단계",

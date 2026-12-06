@@ -431,6 +431,17 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   await click(document.querySelector('nav button[title="Contrôle du catalogue"]'));
   expect(panel().textContent).toContain("Contrôle du catalogue");
 
+  await click(byText(".agsdl-node-title", "Contrôle qualité")?.closest("button"));
+  await flush();
+  const step = dialog();
+  expect(step.querySelector(".agsdl-step-work")?.textContent).toContain("Repère les références en double");
+  expect(step.querySelector(".agsdl-step-work li")?.textContent).toBe("Chaque référence doit être unique.");
+  expect(step.querySelector(".agsdl-step-context")?.textContent).toContain("Contrôle qualité");
+  expect(step.textContent).not.toContain("criteres.md");
+  await click(step.querySelector('button[aria-label="Open step · Préparer le rapport"]'));
+  expect(dialog().querySelector("header strong")?.textContent).toBe("Préparer le rapport");
+  await closeDetails();
+
   for (const [label, content] of [
     ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "catalogue-registry"],
     ["Resources", "catalogue.csv"], ["Launch preview", "Nom du catalogue"],

@@ -1069,6 +1069,8 @@
     }
   },
   "authoring030": {
+    "stepDescription": "このステップの役割",
+    "instructionsUnavailable": "指示を表示できません。",
     "openStep": "ステップを開く",
     "jsonSource": "JSON ソース",
     "stepPosition": "全{{count}}ステップ中{{index}}番目",

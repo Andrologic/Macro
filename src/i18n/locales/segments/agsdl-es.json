@@ -1069,6 +1069,8 @@
     }
   },
   "authoring030": {
+    "stepDescription": "Qué hace este paso",
+    "instructionsUnavailable": "Las instrucciones no están disponibles.",
     "openStep": "Abrir el paso",
     "jsonSource": "Código JSON",
     "stepPosition": "Paso {{index}} de {{count}}",

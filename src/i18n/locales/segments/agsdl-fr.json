@@ -1069,6 +1069,8 @@
     }
   },
   "authoring030": {
+    "stepDescription": "Ce que fait l’étape",
+    "instructionsUnavailable": "La consigne est indisponible.",
     "openStep": "Ouvrir l’étape",
     "jsonSource": "Source JSON",
     "stepPosition": "Étape {{index}} sur {{count}}",
