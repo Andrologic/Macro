@@ -75,7 +75,6 @@ it('warns that the failure after the declared tolerance immediately fails the gr
   const view = await render(<WorkflowBlockPreview card={card} details={blockDetails(card, [])} />);
   expect(view.textContent).toContain('Limite d’échecs tolérés : 1.');
   expect(view.textContent).toContain('Tout échec supplémentaire fait échouer le groupe immédiatement.');
-  expect(view.querySelector('details')?.open).toBe(false);
 });
 
 it('distinguishes an enclosing recovery from a declared composition output in English and French', async () => {

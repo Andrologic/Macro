@@ -1184,9 +1184,8 @@
   },
   "graph030": {
     "relayStep": "Weiterleitung",
-    "keyboardHint": "Pfeil rechts öffnet Vorschau und erweiterte Details. Umschalt+F10 öffnet die Aktionen.",
+    "keyboardHint": "Pfeil rechts öffnet die Vorschau. Umschalt+F10 öffnet die Aktionen.",
     "advanced": "Erweiterte Details",
-    "declaredOnly": "Deklarierte Konfiguration. Verfügbarkeit und Aktivität erfordern Beobachtungen eines Laufs.",
     "occurrences": "{{count}} Durchläufe",
     "fanout": "Für jedes Element",
     "repetition": "Wiederholung",

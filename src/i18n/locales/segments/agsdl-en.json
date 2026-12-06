@@ -1184,9 +1184,8 @@
   },
   "graph030": {
     "relayStep": "Handoff",
-    "keyboardHint": "Press Right Arrow for the preview and advanced details, or Shift+F10 for actions.",
+    "keyboardHint": "Press Right Arrow for the preview, or Shift+F10 for actions.",
     "advanced": "Advanced details",
-    "declaredOnly": "Declared configuration. Availability and activity require run observations.",
     "occurrences": "{{count}} visits",
     "fanout": "For each item",
     "repetition": "Repetition",

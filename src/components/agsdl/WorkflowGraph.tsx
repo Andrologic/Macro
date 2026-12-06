@@ -113,8 +113,6 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
         aria-expanded={data.members ? false : undefined}
         title={data.openOnClick ? t("agsdl.authoring030.openStep") : undefined}
         aria-label={data.task || data.native || data.occurrences?.length ? undefined : label}
-        aria-keyshortcuts={card.edition030 ? "ArrowRight Shift+F10" : undefined}
-        aria-description={card.edition030 ? t("agsdl.graph030.keyboardHint") : undefined}
       >
         {shape === "routing" ? <>
           {status}

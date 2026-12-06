@@ -1184,9 +1184,8 @@
   },
   "graph030": {
     "relayStep": "전달",
-    "keyboardHint": "오른쪽 화살표로 미리보기와 고급 정보를, Shift+F10으로 작업 메뉴를 엽니다.",
+    "keyboardHint": "오른쪽 화살표로 미리보기를, Shift+F10으로 작업 메뉴를 엽니다.",
     "advanced": "고급 세부 정보",
-    "declaredOnly": "선언된 설정입니다. 가용성과 활동은 실행 관측이 필요합니다.",
     "occurrences": "실행 {{count}}회",
     "fanout": "각 항목에 대해",
     "repetition": "반복",

@@ -34,15 +34,6 @@ export function WorkflowBlockPreview({ details, card }: { details: BlockDetail[]
   if (card?.edition030) return <div className="agsdl-preview">
     {lead && <p className="agsdl-preview-lead">{lead.values[0]}</p>}
     {renderRows(rows.filter(detail => !detail.advanced))}
-    <details className="agsdl-preview-advanced">
-      <summary>{t('agsdl.graph030.advanced')}</summary>
-      {renderRows(rows.filter(detail => detail.advanced))}
-      <small>{t('agsdl.graph030.declaredOnly')}</small>
-      {card.promptSources?.length ? <section><small>{t('agsdl.instructions')}</small>{card.promptSources.map((source, index) =>
-        <pre key={index} tabIndex={0} className="agsdl-source-value">{source.text ?? source.uri ?? source.valueJson}</pre>)}</section> : null}
-      <pre tabIndex={0} className="agsdl-source-value">{card.edition030.sourceJson}</pre>
-      {card.edition030.definitionJson && card.edition030.definitionJson !== card.edition030.sourceJson && <pre tabIndex={0} className="agsdl-source-value">{card.edition030.definitionJson}</pre>}
-    </details>
   </div>;
   return <div className="agsdl-preview">
     {lead && <p className="agsdl-preview-lead">{lead.values[0]}</p>}

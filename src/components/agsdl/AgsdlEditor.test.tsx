@@ -54,7 +54,6 @@ describe("AgSDL viewer", () => {
     const node = (title: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node')).find(item => item.textContent?.includes(title))!;
     for (const [title, limit] of [['Agent step', '9007199254740993'], ['Call step', '7'], ['Unknown agent', '3'], ['Approval step', '4'], ['Join step', '5'], ['Compose step', '12345678901234567890123456789012345678901234567890']]) {
       const item = node(title);
-      // Non-developer canvas: the exact limit lives in the advanced details only.
       expect(item).toBeDefined();
       expect(item.textContent).not.toContain(limit);
       expect(item.getAttribute('aria-label') ?? '').not.toContain('Visit limit');

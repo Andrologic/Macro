@@ -1184,9 +1184,8 @@
   },
   "graph030": {
     "relayStep": "Transmission",
-    "keyboardHint": "Flèche droite ouvre l’aperçu et les détails avancés. Maj+F10 ouvre les actions.",
+    "keyboardHint": "La flèche droite ouvre l’aperçu. Maj+F10 ouvre le menu des actions.",
     "advanced": "Détails avancés",
-    "declaredOnly": "Configuration déclarée. La disponibilité et l’activité nécessitent des observations d’exécution.",
     "occurrences": "{{count}} passages",
     "fanout": "Pour chaque élément",
     "repetition": "Répétition",

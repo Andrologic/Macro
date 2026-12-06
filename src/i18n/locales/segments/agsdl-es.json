@@ -1184,9 +1184,8 @@
   },
   "graph030": {
     "relayStep": "Transferencia",
-    "keyboardHint": "Flecha derecha abre la vista previa y los detalles avanzados. Mayús+F10 abre las acciones.",
+    "keyboardHint": "Flecha derecha abre la vista previa. Mayús+F10 abre las acciones.",
     "advanced": "Detalles avanzados",
-    "declaredOnly": "Configuración declarada. La disponibilidad y la actividad requieren observaciones de ejecución.",
     "occurrences": "{{count}} visitas",
     "fanout": "Para cada elemento",
     "repetition": "Repetición",

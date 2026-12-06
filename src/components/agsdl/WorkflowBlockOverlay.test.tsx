@@ -17,12 +17,12 @@ const details = blockDetails(card, projected.declarations);
 const actions = (run = () => {}): GraphPopupAction[] => [
   { label: 'Details', icon: null, run }, { label: 'Open task', icon: null, run },
 ];
-async function mount({ insideDialog = false, run = () => {}, dismissSignal = 0 } = {}) {
+async function mount({ insideDialog = false, run = () => {}, dismissSignal = 0, previewDetails = details } = {}) {
   if (!host?.isConnected) {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   }
   const block = <WorkflowBlockOverlay card={card} title="Release checklist" kindLabel="Agent"
-    incoming={['Initial brief']} outgoing={['PR review']} details={details} actions={actions(run)} dismissSignal={dismissSignal}
+    incoming={['Initial brief']} outgoing={['PR review']} details={previewDetails} actions={actions(run)} dismissSignal={dismissSignal}
     task={{ taskId: 'checklist', title: 'Release checklist', state: 'awaiting_response' }}>
     <button>Release checklist</button>
   </WorkflowBlockOverlay>;
@@ -43,12 +43,12 @@ it('shows a delayed configuration preview without repeating the block, then dism
   const { block } = await mount();
   await hover(block);
   const preview = document.querySelector('[role="tooltip"]');
-  const instructions = card.promptSources![0].text!;
-  expect(preview?.textContent).toContain(instructions);
+  expect(preview?.textContent).toContain('Same conversation');
   // Title, neighbours and state are already on the canvas.
   expect(preview?.textContent).not.toContain('Release checklist');
   expect(preview?.textContent).not.toContain('Initial brief');
   expect(preview?.querySelector('[data-task-status-indicator-state]')).toBeNull();
+  expect(preview?.querySelector('details, pre')).toBeNull();
   expect(block.getAttribute('aria-describedby')).toBe(preview?.id ?? null);
   expect(preview?.textContent).not.toContain('/flow/steps');
   await act(async () => block.focus());
@@ -70,6 +70,16 @@ it('opens a bounded context menu and navigates actions without executing a block
   await act(async () => (document.activeElement as HTMLButtonElement).click());
   expect(count).toBe(1);
   expect(document.querySelector('[role="menu"]')).toBeNull();
+});
+
+it('skips the tooltip when a block only has advanced details', async () => {
+  const { block } = await mount({ previewDetails: [{ key: 'limit', values: ['3'], advanced: true }] });
+  await hover(block);
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  await act(async () => block.focus());
+  await key('ArrowRight');
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  expect(block.getAttribute('aria-keyshortcuts')).toBe('Shift+F10');
 });
 
 it('supports keyboard menus and closes only the popup inside the workflow dialog', async () => {
@@ -177,7 +187,7 @@ it('keeps the descriptions of an agent definition and its step distinct', async 
   expect(host.textContent).toContain('Shared agent definition');
 });
 
-it('opens the 0.3 business preview and advanced details by keyboard without losing focus', async () => {
+it('opens the 0.3 preview by keyboard without moving focus into the tooltip', async () => {
   await mount();
   const source = JSON.stringify({ contract: 'agsdl-0.3.0', id:'preview', agents:{a:{harness:'example',permissions:'read-only',skills:['policy']}},
     flow:{entry:'review',steps:{review:{type:'agent',agent:'a',maxVisits:3}}}});
@@ -187,14 +197,9 @@ it('opens the 0.3 business preview and advanced details by keyboard without losi
   const button = host.querySelector('button')!;
   await act(async () => button.focus());
   await key('ArrowRight');
-  await act(async () => new Promise(resolve=>requestAnimationFrame(() => resolve(undefined))));
   const preview = document.querySelector('[role="tooltip"]')!;
   expect(preview.textContent).toContain('Same conversation');
-  const summary = preview.querySelector('summary')!;
-  expect(document.activeElement).toBe(summary);
-  await act(async () => summary.click());
-  expect(document.querySelector('[role="tooltip"]')).toBe(preview);
-  expect(preview.querySelector('details')?.open).toBe(true);
+  expect(document.activeElement).toBe(button);
   expect(preview.querySelectorAll('.agsdl-occurrence-list li')).toHaveLength(2);
   await key('Escape');
   expect(document.activeElement).toBe(button);
