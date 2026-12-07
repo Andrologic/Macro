@@ -116,26 +116,31 @@
 .agsdl-block-detail-modal > header { align-items: flex-start; padding: 16px 18px 12px; }
 .agsdl-block-detail-modal > header .agsdl-icon-button { width: 32px; height: 32px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body { padding: 0 18px 12px; }
-.agsdl-step-overview { display: grid; padding: 14px 0 4px; }
-.agsdl-step-overview:has(> .agsdl-step-work + .agsdl-step-context) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-.agsdl-step-work, .agsdl-step-context { min-width: 0; }
-.agsdl-step-work:has(+ .agsdl-step-context) { padding-inline-end: 20px; }
-.agsdl-step-work + .agsdl-step-context { padding-inline-start: 20px; border-inline-start: 1px solid rgb(var(--border)); }
-.agsdl-step-overview h2 { font-size: 12px; font-weight: 600; color: rgb(var(--muted-foreground)); }
-.agsdl-step-work section + section { margin-top: 16px; }
-.agsdl-step-context section + section { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgb(var(--border)); }
-.agsdl-step-description { font-size: 14px; white-space: pre-wrap; }
+.agsdl-step-overview { display: grid; gap: 16px; padding: 16px 0 4px; }
+.agsdl-step-overview:empty { display: none; }
+.agsdl-step-overview h2 { font-size: 13px; font-weight: 600; }
+.agsdl-step-overview .agsdl-step-description { margin: 4px 0 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
+.agsdl-step-context { display: grid; gap: 12px; }
+.agsdl-step-context:has(> section + section) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.agsdl-step-context > section { min-width: 0; padding: 12px; border: 1px solid rgb(var(--border)); border-radius: 8px; background: rgb(var(--muted) / 0.28); }
+.agsdl-step-context h2 { color: rgb(var(--muted-foreground)); }
+.agsdl-step-routes { display: grid; gap: 4px; margin: 4px -6px -4px; }
+.agsdl-step-instructions { border-top: 1px solid rgb(var(--border)); padding-top: 4px; }
+.agsdl-block-detail-modal .agsdl-step-instructions > summary { justify-content: space-between; font-size: 13px; }
+.agsdl-step-instruction-content { padding: 4px 0 0 12px; border-inline-start: 2px solid rgb(var(--border)); }
 .agsdl-step-instruction-text { white-space: pre-wrap; }
 .agsdl-step-instruction-markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 6px; font-size: inherit; font-weight: 600; color: inherit; }
 .agsdl-step-instruction-markdown :is(ul, ol) { margin: 6px 0; padding-inline-start: 18px; }
 .agsdl-step-instruction-markdown ul { list-style: disc; }
 .agsdl-step-instruction-markdown ol { list-style: decimal; }
 .agsdl-step-instruction-markdown pre { white-space: pre-wrap; }
-.agsdl-step-agent { font-weight: 600; }
-.agsdl-block-reference { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 6px; text-align: left; }
+.agsdl-step-agent { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.agsdl-step-agent svg { flex-shrink: 0; color: rgb(var(--primary)); }
+.agsdl-block-reference { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border-radius: 4px; text-align: left; }
 .agsdl-block-reference strong { display: block; font-size: 14px; font-weight: 600; }
 .agsdl-block-reference span span { display: block; font-size: 12px; color: rgb(var(--muted-foreground)); }
 .agsdl-block-reference svg { flex-shrink: 0; color: rgb(var(--muted-foreground)); }
+button.agsdl-block-reference:hover { background: rgb(var(--muted)); }
 button.agsdl-block-reference:hover strong { text-decoration: underline; text-underline-offset: 2px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body > section { font-size: 14px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body > .agsdl-details { margin-top: 4px; padding-top: 0; border-top: 0; }
@@ -146,9 +151,7 @@ button.agsdl-block-reference:hover strong { text-decoration: underline; text-und
 .agsdl-block-detail-modal > footer .is-primary:not(:disabled):hover { background: rgb(var(--primary) / 0.9); }
 .agsdl-block-detail-modal :is(button, summary):focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 @media (max-width: 540px) {
-  .agsdl-step-overview:has(> .agsdl-step-work + .agsdl-step-context) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .agsdl-step-work:has(+ .agsdl-step-context) { padding-inline-end: 0; }
-  .agsdl-step-work + .agsdl-step-context { padding: 14px 0 0; border-inline-start: 0; border-top: 1px solid rgb(var(--border)); }
+  .agsdl-step-context:has(> section + section) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 .agsdl-discard { margin-top: 16px; }
 .agsdl-discard button + button { margin-left: 8px; }

@@ -125,6 +125,10 @@ describe("AgSDL viewer", () => {
     });
     expect(container!.querySelector(".agsdl-native-dot, .agsdl-graph-caption")).toBeNull();
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
+    await act(async () => {
+      document.body.querySelector<HTMLElement>(".agsdl-step-instructions summary")!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
     expect(document.body.textContent).toContain("Current draft prompt");
     expect(document.body.querySelector('[aria-label="Edit component"]')).not.toBeNull();
     expect(useAgsdlStore.getState().sessions[key].source).toBe(currentSource);

@@ -81,7 +81,7 @@ export function createDemoArchitectLibrary() {
       { key: 'includeSamples', label: 'Inclure des exemples', type: 'boolean', required: false },
     ] } },
   };
-  const scan = { type: 'agent', title: 'Vérifier le catalogue', agent: 'auditor', description: 'Repère les références en double et les produits sans prix dans le catalogue.' };
+  const scan = { type: 'agent', title: 'Vérifier le catalogue', agent: 'auditor', description: 'L’agent vérifie que chaque référence est unique et que chaque produit a un prix. Il signale les lignes à corriger.' };
   const reviewSteps = {
     scan: { ...scan, next: 'summarize' },
     summarize: { type: 'agent', title: 'Préparer le rapport', agent: 'reviewer', description: 'Rassemble les anomalies détectées et les corrections proposées dans un rapport.' },
@@ -97,7 +97,7 @@ export function createDemoArchitectLibrary() {
       { ...review,
         agents: { ...review.agents, archivist: { harness: 'codex', permissions: 'workspace', instructions: 'Archive le rapport après validation dans le dossier de l’exécution.' } },
         flow: { entry: 'scan', steps: { ...reviewSteps, summarize: { ...reviewSteps.summarize, next: 'verify' },
-          verify: { type: 'approval', title: 'Valider le rapport', description: 'Attend la décision de la personne qui relit le rapport avant de poursuivre.', next: { approuver: ['archive'], refuser: [] } },
+          verify: { type: 'approval', title: 'Valider le rapport', description: 'Relisez le rapport et décidez s’il peut être archivé. Un refus arrête le Flow.', next: { approuver: ['archive'], refuser: [] } },
           archive: { type: 'agent', title: 'Archiver le rapport', agent: 'archivist', description: 'Enregistre le rapport validé dans le dossier de l’exécution.' } } } },
     ],
   });

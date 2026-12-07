@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { ArrowLeft, ChevronRight, MessageSquarePlus, Pencil, X } from "lucide-react";
+import { ArrowLeft, Bot, ChevronRight, MessageSquarePlus, Pencil, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
@@ -76,8 +76,9 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
     panelClassName={readingBlock ? "agsdl-detail-modal agsdl-block-detail-modal" : "agsdl-detail-modal"}
     backdropClassName={`fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 ${readingBlock ? "bg-black/65 backdrop-blur-[2px]" : ""}`}>
     <header><div className="min-w-0">
-      {block && !readingBlock && <div className="mb-1 text-xs font-medium text-foreground/75">
-        {stepPosition ? `${t("agsdl.authoring030.stepPosition", stepPosition)} · ` : ""}{t(`agsdl.authoring030.options.${block.kind}`)}
+      {block && (stepPosition || !readingBlock) && <div className="mb-1 text-xs font-medium text-muted-foreground">
+        {stepPosition && t("agsdl.authoring030.stepPosition", stepPosition)}
+        {!readingBlock && <>{stepPosition && " · "}{t(`agsdl.authoring030.options.${block.kind}`)}</>}
       </div>}
       <strong className={readingBlock ? "block break-words text-xl leading-tight" : block ? "block break-words text-lg leading-tight" : "break-words"}>{title}</strong>
     </div><div className="agsdl-header-actions">
@@ -118,46 +119,53 @@ function StepOverview({ card, target, session, resolveReference }: {
   card: ViewerCard; target: AgsdlDocumentTarget; session?: AgsdlSession; resolveReference?: ResolveBlockReference;
 }) {
   const { t } = useAgsdlTranslation();
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
   const description = typeof card.details.description === "string" ? card.details.description.trim() : "";
   const sources = card.promptSources ?? [];
   const routes = card.edition030?.routes ?? [];
   const agent = card.participant;
   const agentOwner = card.static030?.agent?.agentPath ?? card.edition030?.agentPath ?? agent?.target;
+  const singleNext = routes.length === 1 && routes[0].role === "normal" && !routes[0].key;
   return <div className="agsdl-step-overview">
-    {(description || sources.length > 0) && <div className="agsdl-step-work">
-      {description && <section>
-        <h2>{t("agsdl.authoring030.stepDescription")}</h2>
-        <p className="agsdl-step-description">{description}</p>
-      </section>}
-      {sources.length > 0 && <section>
-        <h2>{t("agsdl.authoring030.agentInstructions")}</h2>
-        {sources.map((source, index) => <StepInstruction key={JSON.stringify([agsdlSessionKey(target), session?.version, source.uri, index])}
-          source={source} target={target} session={session} />)}
-      </section>}
-    </div>}
-    {(agent || routes.length > 0) && <aside className="agsdl-step-context">
+    {description && <section className="agsdl-step-work">
+      <h2>{t("agsdl.authoring030.stepDescription")}</h2>
+      <p className="agsdl-step-description">{description}</p>
+    </section>}
+    {(agent || routes.length > 0) && <div className="agsdl-step-context">
       {agent && <section>
         <h2>{t("agsdl.authoring030.fields.agent")}</h2>
-        <p className="agsdl-step-agent">{(agentOwner && resolveReference?.(agentOwner)?.title) || agent.label}</p>
+        <p className="agsdl-step-agent"><Bot size={16} aria-hidden="true" />{(agentOwner && resolveReference?.(agentOwner)?.title) || agent.label}</p>
       </section>}
-      {routes.map((route, index) => {
-        const destination = route.target ? resolveReference?.(route.target) : undefined;
-        const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
-        const heading = route.role === "error" ? t("agsdl.link.onError")
-          : route.key ? t("agsdl.link.branch", { name: route.key }) : t("agsdl.authoring030.nextStep");
-        const label = <>
-          <strong>{title}</strong>
-          {destination?.performer && <span>{destination.performer}</span>}
-        </>;
-        return <section key={`${route.path}:${index}`}>
-          <h2>{heading}</h2>
-          {destination?.open ? <button type="button" className="agsdl-block-reference" onClick={destination.open}
-            aria-label={`${t("agsdl.authoring030.openStep")} · ${title}`}>
-            <span>{label}</span><ChevronRight size={14} aria-hidden="true" />
-          </button> : <div className="agsdl-block-reference">{label}</div>}
-        </section>;
-      })}
-    </aside>}
+      {routes.length > 0 && <section>
+        <h2>{t(singleNext ? "agsdl.authoring030.nextStep" : "agsdl.authoring030.stepRoutes")}</h2>
+        <ul className="agsdl-step-routes">
+          {routes.map((route, index) => {
+            const destination = route.target ? resolveReference?.(route.target) : undefined;
+            const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
+            const condition = route.role === "error" ? t("agsdl.link.onError")
+              : route.key ? t("agsdl.link.branch", { name: route.key }) : undefined;
+            const label = <>
+              {condition && <span>{condition}</span>}
+              <strong>{title}</strong>
+              {destination?.performer && <span>{destination.performer}</span>}
+            </>;
+            return <li key={`${route.path}:${index}`}>
+              {destination?.open ? <button type="button" className="agsdl-block-reference" onClick={destination.open}
+                aria-label={`${t("agsdl.authoring030.openStep")} · ${title}${condition ? ` · ${condition}` : ""}`}>
+                <span>{label}</span><ChevronRight size={14} aria-hidden="true" />
+              </button> : <div className="agsdl-block-reference"><span>{label}</span></div>}
+            </li>;
+          })}
+        </ul>
+      </section>}
+    </div>}
+    {sources.length > 0 && <details className="agsdl-step-instructions" onToggle={event => setInstructionsOpen(event.currentTarget.open)}>
+      <DisclosureSummary>{t("agsdl.authoring030.agentInstructions")}</DisclosureSummary>
+      {instructionsOpen && <div className="agsdl-step-instruction-content">
+        {sources.map((source, index) => <StepInstruction key={JSON.stringify([agsdlSessionKey(target), session?.version, source.uri, index])}
+          source={source} target={target} session={session} />)}
+      </div>}
+    </details>}
   </div>;
 }
 
@@ -251,9 +259,11 @@ function BusinessFields030({ fields, values = fields.map(field => field.value), 
             </select> : ["multiline", "lines"].includes(field.kind) ? <textarea rows={3} value={field.value} disabled={disabled || locked?.(field.index)} onChange={event => field.kind === "lines" ? onLinesChange?.(field, event.target.value) : onChange(updateAuthoringField030(values, field, event.target.value))} />
               : <input value={field.value} inputMode={field.kind === "integer" ? "numeric" : undefined} disabled={disabled || locked?.(field.index)} onChange={event => onChange(updateAuthoringField030(values, field, event.target.value))} />}
         </label>;
-      const primary = ["general", "instructions", "mission"].includes(group);
+      const primary = block
+        ? group === "mission" && (typeof block.details.description !== "string" || !block.details.description.trim())
+        : ["general", "instructions", "mission"].includes(group);
       const content = <>
-        {(!block || !primary) && ["instructions", "mission", "information", "instance", "join"].includes(group) && <p className="agsdl-muted">{t(`agsdl.authoring030.hints.${group}`)}</p>}
+        {["instructions", "mission", "information", "instance", "join"].includes(group) && <p className="agsdl-muted">{t(`agsdl.authoring030.hints.${group}`)}</p>}
         {/* Where a text lives (a file of the project, an address) is a detail: it stays one click away. */}
         {members.filter(field => field.label !== "uri").map(renderField)}
         {locations.length > 0 && <>
@@ -266,10 +276,6 @@ function BusinessFields030({ fields, values = fields.map(field => field.value), 
         {onChange && choices >= 0 && <AddProperty030 kind="choice" disabled={disabled || locked?.(choices)} value={values[choices]} onChange={value => onChange(values.map((old, i) => i === choices ? value : old))} />}
       </>;
       const heading = t(`agsdl.authoring030.groups.${group}`);
-      if (block && primary) return <section key={group} className="mb-2 min-w-0">
-        <h2 className="font-semibold">{heading}</h2>
-        {content}
-      </section>;
       return <details key={group} className="agsdl-details" open={primary}
         style={top && !block ? { minWidth: 0, marginTop: 0, paddingTop: 0, borderTopWidth: 0 } : { minWidth: 0 }}>
         <DisclosureSummary>{heading}</DisclosureSummary>

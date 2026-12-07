@@ -434,12 +434,23 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   await click(byText(".agsdl-node-title", "Contrôle qualité")?.closest("button"));
   await flush();
   const step = dialog();
-  expect(step.querySelector(".agsdl-step-work")?.textContent).toContain("Repère les références en double");
-  expect(step.querySelector(".agsdl-step-work li")?.textContent).toBe("Chaque référence doit être unique.");
+  expect(step.querySelector(".agsdl-step-work")?.textContent).toContain("L’agent vérifie que chaque référence est unique");
   expect(step.querySelector(".agsdl-step-context")?.textContent).toContain("Contrôle qualité");
+  const instructions = step.querySelector<HTMLDetailsElement>(".agsdl-step-instructions")!;
+  expect(instructions.open).toBe(false);
+  expect(instructions.textContent).not.toContain("Chaque référence doit être unique.");
+  await click(instructions.querySelector("summary"));
+  await flush();
+  expect(instructions.querySelector("li")?.textContent).toBe("Chaque référence doit être unique.");
   expect(step.textContent).not.toContain("criteres.md");
   await click(step.querySelector('button[aria-label="Open step · Préparer le rapport"]'));
   expect(dialog().querySelector("header strong")?.textContent).toBe("Préparer le rapport");
+  await click(dialog().querySelector('button[aria-label="Open step · Valider le rapport"]'));
+  expect(dialog().querySelector(".agsdl-step-context h2")?.textContent).toBe("What happens next");
+  const routes = [...dialog().querySelectorAll(".agsdl-step-routes li")].map(route => route.textContent);
+  expect(routes).toHaveLength(2);
+  expect(routes.join(" ")).toContain("approuver");
+  expect(routes.join(" ")).toContain("refuser");
   await closeDetails();
 
   for (const [label, content] of [
