@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '../ui/Icon';
+import { ChatComposerFrame, ChatSendButton } from './ChatLayout';
 import { isPrimaryComposerSubmitKey } from './composer/composerSubmitKey';
 
 export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabled, busy, children }: {
@@ -9,22 +9,19 @@ export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabl
 }) {
   const { t } = useTranslation();
   const canSend = !disabled && !sendDisabled && !busy && !!value.trim();
-  return <form data-tour-id="chat-composer" className="rounded-xl border border-border bg-card p-2 focus-within:border-ring/60"
-    onSubmit={event => { event.preventDefault(); if (canSend) onSend(); }}>
-    <textarea aria-label={t('chat.messageComposer')} rows={2} placeholder={t('chat.messageComposer')}
-      className="block min-h-12 w-full resize-y bg-transparent px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
-      value={value} readOnly={disabled || busy} onChange={event => onChange(event.target.value)}
-      onKeyDown={event => {
-        if (event.key !== 'Enter' || !isPrimaryComposerSubmitKey(event)) return;
-        event.preventDefault();
-        if (canSend) onSend();
-      }} />
-    <div className="flex items-center justify-between gap-2">
-      <div className="min-w-0 text-xs text-muted-foreground">{children}</div>
-      <button type="submit" aria-label={t('chat.send')} title={t('chat.send')} disabled={!canSend}
-        className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground">
-        <Icon name={busy ? 'loader' : 'arrow-up'} size={15} className={busy ? 'motion-safe:animate-spin' : undefined} />
-      </button>
-    </div>
+  return <form className="space-y-2" onSubmit={event => { event.preventDefault(); if (canSend) onSend(); }}>
+    {children && <div className="text-xs text-muted-foreground">{children}</div>}
+    <ChatComposerFrame className="border-border bg-card/80" aria-busy={busy || undefined}>
+      <textarea aria-label={t('chat.messageComposer')} rows={1} placeholder={t('chat.typeMessage')}
+        data-shortcut-chat-input="true"
+        className="composer-input-text [field-sizing:content] block min-h-8 max-h-[120px] w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent text-foreground outline-none placeholder:text-muted-foreground read-only:opacity-50"
+        value={value} readOnly={disabled || busy} onChange={event => onChange(event.target.value)}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || !isPrimaryComposerSubmitKey(event)) return;
+          event.preventDefault();
+          if (canSend) onSend();
+        }} />
+      <ChatSendButton type="submit" aria-label={t('chat.send')} title={t('chat.send')} disabled={!canSend} />
+    </ChatComposerFrame>
   </form>;
 }

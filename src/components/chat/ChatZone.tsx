@@ -68,7 +68,7 @@ import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { chatUserBubbleClass } from './ChatTurn';
+import { ChatComposerFrame, ChatFooter, ChatHeader, ChatMessageBubble, ChatSendButton, ChatTranscript, chatHeaderIconClass, chatUserBubbleClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -879,10 +879,8 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
             : 'mr-auto ml-0 max-w-none'
         )}
       >
-        <div
-          data-chat-message-bubble="true"
+        <ChatMessageBubble
           className={cn(
-            'relative rounded-lg group',
             message.role === 'user'
               ? isQuestionnaireResponseMessage || isArchitectActionMessage
                 ? 'bg-transparent border-0'
@@ -1117,7 +1115,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
               </button>
             </div>
           )}
-        </div>
+        </ChatMessageBubble>
       </div>
       {message.role === 'user' && !message.portable_history && standaloneLaunchProgress && (
         <div
@@ -4032,14 +4030,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         data-chat-conversation-panel
       >
         {/* Header */}
-        <header
-          className={cn(
-            "flex items-center justify-between px-4 bg-card/30",
-            libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50",
-          )}
-          data-tour-id="mode-context-header"
-          data-chat-conversation-header
-        >
+        <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
           <div className="flex items-center gap-3 min-w-0">
             {mode === 'Implement' && selectedTask ? (
               <button
@@ -4048,12 +4039,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 aria-label={t('implement.viewExecutionGraph', 'View workflow')}
                 title={t('implement.viewExecutionGraph', 'View workflow')}
                 aria-haspopup="dialog"
-                className="h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                className={cn(chatHeaderIconClass, "transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50")}
               >
                 <Icon name={modeHeader.icon} size={14} className="text-primary" />
               </button>
             ) : (
-              <div className="h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+              <div className={chatHeaderIconClass}>
                 <Icon name={modeHeader.icon} size={14} className="text-primary" />
               </div>
             )}
@@ -4137,7 +4128,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             )}
             {headerActions}
           </div>
-        </header>
+        </ChatHeader>
 
         {activeConversationGoal && (
           <Suspense fallback={null}>
@@ -4152,10 +4143,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         )}
 
         {/* Conversation Content */}
-        <div
+        <ChatTranscript
           ref={scrollContainerRef}
           className={cn(
-            "min-h-0 overflow-y-auto",
             (isConversationPending || !isArchitectLibrarySelectionMissing) && "px-12 pt-8 pb-4",
             (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
             ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
@@ -4163,7 +4153,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           style={{
             overflowAnchor: separatorState === 'detached' ? 'none' : undefined,
           }}
-          data-tour-id="chat-transcript"
         >
           {isConversationPending ? (
             <div className="flex items-center justify-center h-full">
@@ -4380,7 +4369,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             </div>
           )}
-        </div>
+        </ChatTranscript>
 
         <ChatComposerNoticeStack>
           <UnresolvedToolInvocationsNotice
@@ -4495,7 +4484,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <footer className={cn("bg-card/30 py-3", activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
+        <ChatFooter className={activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3"}>
           <div className={cn("mx-auto flex w-full flex-col gap-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
@@ -4722,25 +4711,23 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                       <Icon name={isAttachingFiles ? 'loader' : 'paperclip'} size={16} className={isAttachingFiles ? 'animate-spin' : undefined} />
                     </button>
                   )}
-                <div
+                <ChatComposerFrame
                   data-chat-composer-editing={
                     composerEditSession ? 'true' : undefined
                   }
                   data-chat-composer-goal={isGoalComposerDraft ? 'true' : undefined}
-                  className={cn(
-                    'relative flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-2 py-1.5 transition-[border-color,background-color,box-shadow] duration-200',
+                  className={
                     isGoalComposerDraft
                       ? 'border-primary/40 bg-[linear-gradient(105deg,rgb(var(--primary)/0.11),rgb(var(--card)/0.88)_32%,rgb(var(--card)/0.82))] shadow-[inset_0_1px_0_rgb(var(--primary)/0.12),0_0_0_1px_rgb(var(--primary)/0.04),0_8px_28px_-20px_rgb(var(--primary)/0.65)]'
                       : composerEditSession
                         ? 'border-border bg-card/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
                         : 'border-border bg-card/80'
-                  )}
+                  }
                   onPasteCapture={handleComposerPaste}
                   onDragOver={(event) => {
                     if (event.dataTransfer.types.includes('Files')) event.preventDefault();
                   }}
                   onDrop={handleComposerDrop}
-                  data-tour-id="chat-composer"
                 >
                   <div
                     className={cn('min-w-0 flex-1', showSpeechRecordingBar && 'hidden')}
@@ -4879,10 +4866,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                           }}
                         />
                       )}
-                      <button
-                        type="button"
+                      <ChatSendButton
                         onClick={handleSend}
-                        data-tour-id="chat-send-button"
+                        icon={composerEditSession ? 'check' : 'arrow-up'}
                         aria-label={isStreaming
                           ? t('chat.sendDuringActiveTurn', 'Send during active turn')
                           : sendLabel}
@@ -4892,22 +4878,14 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             : t('chat.queueNextTurn', 'Queue for next turn')}. ${t('chat.secondaryAction', 'Alternate action')}: ${formatBindingForDisplay(secondarySendBinding)}`
                           : sendLabel}
                         disabled={speechDictation.isBusy || !canSend || !selectedProviderId || !selectedModelId || isComposerDisabled}
-                        className={cn(
-                          'rounded-lg px-3 h-9 flex items-center transition-colors',
-                          speechDictation.isBusy || !canSend || !selectedProviderId || !selectedModelId || isComposerDisabled
-                            ? 'bg-muted text-muted-foreground cursor-not-allowed'
-                            : 'bg-primary hover:bg-primary/90 text-primary-foreground'
-                        )}
-                      >
-                        <Icon name={composerEditSession ? 'check' : 'arrow-up'} size={14} />
-                      </button>
+                      />
                     </>
                   ) : null}
-                </div>
+                </ChatComposerFrame>
               </div>
             )}
           </div>
-        </footer>
+        </ChatFooter>
       </div>
 
       {pendingReplayConfirmation && (

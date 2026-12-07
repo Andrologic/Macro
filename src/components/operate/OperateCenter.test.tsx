@@ -77,7 +77,7 @@ async function mountInstances({ graphless = false, withInspector = false } = {})
 
 const card = (id: string, parent: ParentNode = host) => parent.querySelector<HTMLElement>(`[data-human-request="${id}"]`);
 const trace = () => host.querySelector('section[aria-label="Instance exchanges"]')!;
-const button = (label: string, parent: ParentNode = host) => [...parent.querySelectorAll('button')].find(item => item.textContent === label)!;
+const button = (label: string, parent: ParentNode = host) => [...parent.querySelectorAll('button')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === label)!;
 const composer = () => host.querySelector<HTMLTextAreaElement>('[data-tour-id="chat-composer"] textarea');
 const sendButton = () => host.querySelector<HTMLButtonElement>('[data-tour-id="chat-composer"] button[type="submit"]')!;
 const requests = (parent: ParentNode = host) => [...parent.querySelectorAll<HTMLElement>('[data-human-request]')].map(item => item.dataset.humanRequest);

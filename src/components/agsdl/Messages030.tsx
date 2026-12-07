@@ -54,7 +54,7 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, req
       entries.push(content);
       byActivation.set(id, entries);
     }
-    return <section aria-label={title} className="min-w-0 space-y-5" data-tour-id="chat-transcript">
+    return <section aria-label={title} className="min-w-0 space-y-4">
       {notice}
       {instanceView && !requests.length && !messages.some(row => row.message || row.workText) &&
         <p role="status" className="text-muted-foreground">{tr('traceUnavailable')}</p>}
