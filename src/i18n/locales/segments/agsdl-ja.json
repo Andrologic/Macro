@@ -221,7 +221,7 @@
     "summary": "起動の概要",
     "where": "場所",
     "when": "タイミング",
-    "runNamePlaceholder": "{{date}} の実行",
+    "withoutProject": "プロジェクトなし",
     "folder": "作業フォルダー",
     "folderNone": "フォルダー未選択",
     "secretNeeded": "ツール「{{server}}」には「{{name}}」が必要です。",

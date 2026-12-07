@@ -39,7 +39,7 @@ export const useOperateInboxStore = create<OperateInboxState>(set => ({
   setHiddenAgents: hiddenAgents => set({ hiddenAgents }),
 }));
 
-function unlinkedRequestTaskLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
+function requestStepLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
   const { scope, occurrences, revision } = inspection.state;
   if (!requests.length || occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
   try {
@@ -67,7 +67,7 @@ function unlinkedRequestTaskLabels(inspection: RunInspection030, requests: reado
 function readRunInputs(
   registration: WorkflowRunRegistration030,
   tasksById: ReadonlyMap<string, { title: string; plan_title: string | null }>,
-  projectLabel: string | undefined,
+  projects: ReadonlyMap<string, string>,
 ): OperateRunInput[] {
   const snapshot = registration.access.getSnapshot();
   const entries = new Map(retainedRunValue030(snapshot.history)?.map(entry => [entry.scope.systemStartId, entry]));
@@ -86,8 +86,9 @@ function readRunInputs(
     const requestsByInstance = new Map<string, RunHumanRequest030[]>();
     const unlinkedRequests: RunHumanRequest030[] = [];
     const knownInstances = new Set(state?.instances.map(instance => instance.id));
-    for (const request of retainedRunValue030(latest.humans) ?? []) {
-      if (request.state.kind !== 'open' || !sameHumanScope030(request.scope, scope)) continue;
+    const openRequests = (retainedRunValue030(latest.humans) ?? [])
+      .filter(request => request.state.kind === 'open' && sameHumanScope030(request.scope, scope));
+    for (const request of openRequests) {
       const ids = inspection ? [...workflowHumanInstances030(inspection, request)].filter(id => knownInstances.has(id)) : [];
       if (!ids.length) unlinkedRequests.push(request);
       for (const id of ids) {
@@ -97,16 +98,18 @@ function readRunInputs(
     }
     const systemLabel = registration.systemLabel ?? (state?.instances[0]
       ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? scope.source.owner.planId;
+    const archiveRun = registration.archiveRuns?.get(id);
+    const projectLabel = projects.get(archiveRun?.projectId ?? scope.source.owner.projectId);
     const failures = new Set(facts?.failedInstanceIds);
     return [{
       scope, conversationId: registration.scope.conversationId,
       location: registration.location ?? { kind: 'local' },
-      systemLabel, projectLabel, runName: registration.archiveRuns?.get(id)?.runName ?? undefined,
+      systemLabel, projectLabel, runName: archiveRun?.runName ?? undefined,
       status: operateRunStatus(verdict, physicalPending, stopping ?? false, facts?.stoppedByUser ?? false, paused),
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
       unlinkedRequests,
-      requestTaskLabels: inspection ? unlinkedRequestTaskLabels(inspection, unlinkedRequests) : undefined,
+      requestTaskLabels: inspection ? requestStepLabels(inspection, openRequests) : undefined,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
         agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,
@@ -148,7 +151,7 @@ export function subscribeOperateInbox(): () => void {
     const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects].map(project => [project.id, project.name]));
     const registrations = workflowRunAccessSnapshot030().filter(item => projects.has(item.scope.owner.projectId) ||
       item.scope.owner.projectId === ARCHIVE_RUN_PROJECT || item.location?.kind === 'remote');
-    const runs = registrations.flatMap(item => readRunInputs(item, tasksById, projects.get(item.scope.owner.projectId)));
+    const runs = registrations.flatMap(item => readRunInputs(item, tasksById, projects));
     const currentIds = new Set(runs.map(run => run.scope.systemStartId));
     for (const id of hiddenByExecution.keys()) {
       if (!currentIds.has(id)) hiddenByExecution.delete(id);

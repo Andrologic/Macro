@@ -14,11 +14,12 @@ type OperateCardStatus = OperatePresentation & { spin?: boolean };
  * The badge sits beside the context and title. Rows with extra details, such
  * as snoozed threads and runs with pending requests, can add a metadata line.
  */
-export function OperateCardLines({ status, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
+export function OperateCardLines({ status, context, title, titleTip, subtitle, unread, markers, time, timeHidden, meta, end, prominent }: {
   status: OperateCardStatus;
   context?: ReactNode;
   title: string;
   titleTip?: string;
+  subtitle?: string;
   unread?: boolean;
   markers?: ReactNode;
   time?: ReactNode;
@@ -53,6 +54,7 @@ export function OperateCardLines({ status, context, title, titleTip, unread, mar
           <span className="min-w-0 flex-1">{titleText}</span>
           {unread && <UnreadDot />}
         </span>}
+        {subtitle && <span className="truncate text-[11px] leading-4 text-muted-foreground" title={subtitle}>{subtitle}</span>}
       </span>
     </span>
     {(meta || end) && <span className="flex min-h-4 items-center gap-2 text-[11px] leading-4">
@@ -67,12 +69,13 @@ export function OperateCardLines({ status, context, title, titleTip, unread, mar
  * instead of wrapping it, because buttons cannot nest; everything else on the
  * card is text, and the secondary targets live in its actions menu.
  */
-export function OperateRow({ status, context, title, titleTip, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
+export function OperateRow({ status, context, title, titleTip, subtitle, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
   openRef, onOpen, quickAction, menuLabel, renderMenu, prominent = false }: {
   status: OperateCardStatus;
   context?: ReactNode;
   title: string;
   titleTip?: string;
+  subtitle?: string;
   markers?: ReactNode;
   time?: ReactNode;
   meta?: ReactNode;
@@ -107,7 +110,7 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
       <span className="sr-only">{title}</span>
     </button>
     <div className="pointer-events-none relative flex min-w-0 flex-col">
-      <OperateCardLines status={status} context={context} title={title} titleTip={titleTip}
+      <OperateCardLines status={status} context={context} title={title} titleTip={titleTip} subtitle={subtitle}
         markers={markers} time={time} meta={meta} end={end} prominent={prominent}
         timeHidden={cn('group-hover/row:opacity-0 group-focus-within/row:opacity-0', open && 'opacity-0')} />
     </div>

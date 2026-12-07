@@ -14,6 +14,7 @@ import { ArchitectDialogShell } from "../architect/ArchitectDialogShell";
 import { Skeleton } from "../shared/Skeleton";
 import { Button } from "../ui/Button";
 import { GroupCombobox } from "../ui/GroupCombobox";
+import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { SpinnerIcon } from "../ui/SpinnerIcon";
 import { Textarea } from "../ui/Textarea";
@@ -30,7 +31,6 @@ import { comboboxClass, failureCode, failureText, isFolderFailure, isRecheckFail
 interface SystemChoice {
   id: string;
   name: string;
-  projectName?: string;
   /** Launchable versions, newest first. */
   versions: BlueprintVersionSummary[];
 }
@@ -38,10 +38,9 @@ interface SystemChoice {
 export async function loadLaunchSystems(): Promise<SystemChoice[]> {
   const projects = await architectLibrary.listProjects();
   const groups = await Promise.all(projects.map(project => architectLibrary.listBlueprints(project.id)));
-  return Promise.all(groups.flatMap((group, index) => group.map(async blueprint => ({
+  return Promise.all(groups.flatMap(group => group.map(async blueprint => ({
     id: blueprint.id,
     name: blueprint.name,
-    projectName: projects[index]?.name,
     versions: (await architectLibrary.listVersions(blueprint.id))
       .filter(version => version.storageState === "archive").sort((a, b) => b.number - a.number),
   }))));
@@ -87,7 +86,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   schedule?: { existing?: ScheduledLaunch; onSaved: () => void };
   onClose?: () => void;
 }) {
-  const { t } = useAgsdlTranslation();
+  const { t, i18n } = useAgsdlTranslation();
   const closeLaunch = useArchitectLaunchStore(state => state.close);
   const close = onClose ?? closeLaunch;
   const existing = schedule?.existing;
@@ -108,7 +107,14 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const [fieldInputs, setFieldInputs] = useState(() => new Map(
     Object.entries(existing?.launchValues ?? {}).map(([key, value]) => [key, String(value)]),
   ));
-  const [name, setName] = useState("");
+  const standaloneProjects = useAppStore(state => state.standaloneProjects);
+  const projectGroups = useAppStore(state => state.projectGroups);
+  const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects]
+    .map(project => [project.id, project.name]));
+  const [projectId, setProjectId] = useState(() => schedule
+    ? existing?.configuration.projectId ?? "" : useAppStore.getState().selectedProjectId ?? "");
+  const [name, setName] = useState<string>();
+  const [openedAt] = useState(() => new Date());
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -183,6 +189,10 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const pending = current ? pendingCount(current, folderConfirmed) : 0;
   const fields = current?.launchFields;
   const launchValues = fields ? parseLaunchValues(fields, fieldInputs) : undefined;
+  const release = fieldInputs.get("release")?.trim();
+  const date = openedAt.toLocaleString(i18n.resolvedLanguage, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const suggestedName = selected && `${selected.name.slice(0, 76)} · ${(release || date).slice(0, 40)}`;
+  const runName = name ?? suggestedName ?? "";
   const messageMissing = !fields && !!current?.startMessageRequired && !message.trim();
   const settled = !!current && !checking && !pending;
   const timing = schedule && !existing ? toScheduleTiming(scheduleFields, Date.now()) : null;
@@ -244,10 +254,10 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     try {
       const launch = {
         version: current.version,
-        configuration: current.configuration,
+        configuration: { ...current.configuration, projectId: projects.has(projectId) ? projectId : undefined },
         startMessage: !fields && current.startMessageRequired ? message : null,
         ...(launchValues ? { launchValues } : {}),
-        name: name.trim() || null,
+        name: schedule ? null : runName.trim() || suggestedName || null,
         consentToken: consent ? current.consentToken : null,
         folderReuseToken: folderConfirmed ? confirmedFolderToken : null,
         modelOverrides,
@@ -302,7 +312,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     : schedule ? t(existing ? "agsdl.schedule.configure" : "agsdl.schedule.create")
     : initialVersion && selected ? t("agsdl.launch.titleNamed", { name: selected.name }) : t("agsdl.launch.title");
   const subtitle = consent ? `${t("agsdl.launch.step2")} · ${[selected?.name, versionLabel, t("agsdl.inbox.local")].filter(Boolean).join(" · ")}`
-    : schedule && selected ? [selected.name, selected.projectName].filter(Boolean).join(" · ") : undefined;
+    : schedule && selected ? [selected.name, projects.get(projectId)].filter(Boolean).join(" · ") : undefined;
   const nothingToLaunch = !!systems && !systems.some(system => system.versions.length > 0) && !initialVersion;
   const showSystemPicker = !!systems && !nothingToLaunch && (!initialVersion || !selected);
   const noVersion = !!systems && !!selected && !selected.versions.length;
@@ -356,6 +366,21 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           {usable.map(option => <option key={option.number} value={option.number}>{t("agsdl.library.version", { number: option.number })}</option>)}
         </Select>}
       </div>}
+      {selected && version && <div className="space-y-2">
+        {projects.size > 0 && <label className="block space-y-1">
+          <span className="block font-medium">{t("agsdl.shell030.project")}</span>
+          <Select className={selectClass} value={projects.has(projectId) ? projectId : ""} disabled={busy}
+            onChange={event => setProjectId(event.target.value)}>
+            <option value="">{t("agsdl.launch.withoutProject")}</option>
+            {[...projects].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </Select>
+        </label>}
+        {!schedule && <label className="block space-y-1">
+          <span className="block font-medium">{t("agsdl.launch.runName")}</span>
+          <Input className="!h-7 text-xs" maxLength={120} value={runName} placeholder={suggestedName} disabled={busy}
+            onChange={event => setName(event.target.value)} />
+        </label>}
+      </div>}
       {fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
         onChange={(key, value) => setFieldInputs(previous => new Map(previous).set(key, value))} />}
       {!fields && current?.startMessageRequired && <div className="space-y-1">
@@ -368,7 +393,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       </div>}
       {version && selected && <LaunchSummary scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}
         folderMode={current?.workingFolderMode ?? "perExecution"} folder={current?.configuration.workingFolder ?? null}
-        checking={(!current && !problem) || checking} disabled={busy} runName={name} onRunName={setName}
+        checking={(!current && !problem) || checking} disabled={busy}
         onVersion={value => { setNumber(value); reset(); }} onChooseFolder={() => void chooseFolder()}>
         {replaced.length > 0 && current && <div className="space-y-2">
           <p className="!m-0 text-muted-foreground">{t("agsdl.launch.replacedModels")}</p>

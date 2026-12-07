@@ -252,7 +252,9 @@ export function selectOperateInbox(
     for (const thread of input.threads) {
       const request = terminal ? undefined : surfacedRequest(thread.requests);
       const summary = request && operateRequestSummary(request);
-      if (!runMatches && !searchKey([thread.taskLabel, thread.agentLabel, summary?.title].filter(Boolean).join(' ')).includes(query)) continue;
+      const stepLabel = request && input.requestTaskLabels?.get(request.id);
+      const taskLabel = thread.taskLabel && thread.taskLabel !== thread.agentId ? thread.taskLabel : stepLabel;
+      if (!runMatches && !searchKey([taskLabel, thread.agentLabel, summary?.title].filter(Boolean).join(' ')).includes(query)) continue;
       const meta = threadFacts.get(thread.instanceId);
       const snooze = terminal ? undefined : snoozeState(meta, now);
       const wake = meta?.snoozedForRequest ? undefined : snooze;
@@ -262,7 +264,7 @@ export function selectOperateInbox(
         : meta?.activityAtMs ?? startedAtMs;
       const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key,
         scope, conversationId, location, systemLabel, projectLabel, runLabel, instanceId: thread.instanceId,
-        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel: thread.taskLabel, hidden: hidden.has(thread.agentId), stale,
+        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel, hidden: hidden.has(thread.agentId), stale,
         reason, requestId: request?.id, request: summary, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
         facts: meta, responseDeadlineMs: responseDeadline(thread.requests) };
       const visible = !item.hidden || filter.showHidden;

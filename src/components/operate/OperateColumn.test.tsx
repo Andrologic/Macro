@@ -91,7 +91,7 @@ it('orders the five sections, newest first, and folds the quiet ones by default'
   expect([...host.querySelectorAll('[data-operate-section]')].map(node => node.getAttribute('data-operate-section')))
     .toEqual(['attention', 'active', 'snoozed', 'finished', 'scheduled']);
   // À traiter: the open question (30 min) comes before the unread result (10 min), which is newer; count is a warning badge.
-  expect(rowTitles(section('attention')!)).toEqual(['Writer', 'Run run-c']);
+  expect(rowTitles(section('attention')!)).toEqual(['Run run-a', 'Run run-c']);
   expect(section('attention')!.querySelector('h3')!.textContent).toContain('2');
   expect(section('attention')!.querySelector('h3 button')).toBeNull();
   // En cours is open, newest run first, runs folded; the other sections are folded.
@@ -119,7 +119,7 @@ it('hides Reportés and Terminés when empty and says so when nothing waits', as
   expect(section('scheduled')).not.toBeNull();
 });
 
-it('shows the task and project names on a question card and keeps the age on the context line', async () => {
+it('shows the execution and project names on a question card, with the task available on hover', async () => {
   const runs = [run('run-a', {
     projectLabel: 'Magazine', location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
     threads: [thread('writer-1', 'Writer', { taskLabel: 'Draft the article', requests: [question] })],
@@ -136,13 +136,14 @@ it('shows the task and project names on a question card and keeps the age on the
   expect(context.textContent).not.toContain('Run run-a');
   expect(context.textContent).toContain('Workshop');
   expect(context.querySelector('time')?.textContent).toContain('30');
-  expect(title.textContent).toBe('Draft the article');
+  expect(title.textContent).toBe('Run run-a');
+  expect(row.textContent).not.toContain('Draft the article');
   expect(row.textContent).not.toContain(text('reason.question'));
   expect(row.textContent).not.toContain(text('action.answer'));
   expect(row.textContent).not.toContain('Writer');
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
-  expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Draft the article`);
+  expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Run run-a · Draft the article`);
   expect(main.title).toContain('Run run-a');
   expect(main.title).toContain('Writer');
   // The context is plain text: one target per card, the others are named in its menu.
@@ -162,17 +163,22 @@ it('shows the task and project names on a question card and keeps the age on the
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('requestId');
 });
 
-it('shows the agent name when no named task is available, regardless of the request type', async () => {
+it('distinguishes requests for the same execution by task or agent', async () => {
   const plan = humanFixture030({ id: 'plan-request', content: { kind: 'plan', plan: '# Steps' } });
   const other = humanFixture030({ id: 'other-question', content: { kind: 'question', question: '  Which\n  audience?  ', expectedResponse: '',
     answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
   await mount({ runs: [
-    run('run-a', { threads: [thread('writer-1', 'writer', { requests: [question] })] }),
+    run('run-a', { threads: [
+      thread('writer-1', 'writer', { taskLabel: 'Draft the article', requests: [question] }),
+      thread('editor-1', 'Editor', { requests: [plan] }),
+    ] }),
     run('run-b', { threads: [thread('writer-2', 'writer · Brief', { requests: [other] })] }, 'watch'),
     run('run-c', { threads: [thread('writer-3', 'writer', { requests: [plan] })] }),
   ] });
   const titles = rowTitles(section('attention')!);
-  expect(titles.sort()).toEqual(['writer', 'writer', 'writer · Brief']);
+  expect(titles.sort()).toEqual(['Run run-a', 'Run run-a', 'Run run-b', 'Run run-c']);
+  expect(section('attention')!.textContent).toContain('Draft the article');
+  expect(section('attention')!.textContent).toContain('Editor');
   const contexts = [...section('attention')!.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
   expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
   expect(contexts.some(content => content.includes('Veille'))).toBe(true);
@@ -222,10 +228,10 @@ it('puts questions, approvals and failures before results and reminders, soonest
   const rows = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-row]')];
   const labels = rows.map(row => row.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label'));
   expect(labels).toEqual([
-    `${text('action.review')} · Approver`,
-    `${text('action.answer')} · Writer`,
+    `${text('action.review')} · Run approve · Approver`,
+    `${text('action.answer')} · Run ask · Writer`,
     `${text('action.viewError')} · Run failed`,
-    `${text('action.viewError')} · Reviewer`,
+    `${text('action.viewError')} · Run broken · Reviewer`,
     `${text('action.viewResult')} · Run done`,
   ]);
   expect(rows[0].textContent).toContain(text('deadline', { time: 'XYZ' }).split('XYZ')[0].trim());

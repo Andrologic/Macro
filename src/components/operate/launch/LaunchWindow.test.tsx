@@ -89,7 +89,7 @@ it("names the system in the title and summarizes version, place and moment on on
   expect(dialog().textContent).not.toContain("Working folder");
 });
 
-it("opens the editable details: version and note, this machine, now, an optional run name", async () => {
+it("prefills an editable run name and keeps version and machine details available", async () => {
   install(() => preview());
   await show();
   await click(dialog().querySelector("button[aria-expanded]"));
@@ -98,9 +98,20 @@ it("opens the editable details: version and note, this machine, now, an optional
   expect(dialog().textContent).toContain("When");
   const options = [...dialog().querySelectorAll("select option")].map(option => option.textContent);
   expect(options[0]).toContain("Version 2 · latest");
-  await fillField(dialog().querySelector<HTMLInputElement>("input")!, "Friday review");
+  const name = dialog().querySelector<HTMLInputElement>("input")!;
+  expect(name.value).toStartWith("Code review · ");
+  await fillField(name, "Friday review");
   await click(primary());
   expect(started()[0].name).toBe("Friday review");
+});
+
+it("persists the suggested run name when the launch form is left unchanged", async () => {
+  install(() => preview());
+  await show();
+  const suggested = dialog().querySelector<HTMLInputElement>("input")!.value;
+  expect(suggested).toStartWith("Code review · ");
+  await click(primary());
+  expect(started()[0].name).toBe(suggested);
 });
 
 it("marks a version that is not the latest in the summary", async () => {

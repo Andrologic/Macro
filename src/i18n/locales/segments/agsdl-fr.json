@@ -221,7 +221,7 @@
     "summary": "Résumé du lancement",
     "where": "Où",
     "when": "Quand",
-    "runNamePlaceholder": "Exécution du {{date}}",
+    "withoutProject": "Sans projet",
     "folder": "Dossier de travail",
     "folderNone": "Aucun dossier choisi",
     "secretNeeded": "L’outil « {{server}} » a besoin de « {{name}} ».",

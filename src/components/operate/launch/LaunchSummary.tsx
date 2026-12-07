@@ -3,7 +3,6 @@ import { useId, useState, type ReactNode } from "react";
 import type { BlueprintVersionSummary } from "../../../services/ipc/architectLibrary";
 import { useAgsdlTranslation } from "../../agsdl/useAgsdlTranslation";
 import { Button } from "../../ui/Button";
-import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { SpinnerIcon } from "../../ui/SpinnerIcon";
 import { baseName, selectClass } from "./launchModel";
@@ -11,7 +10,7 @@ import { baseName, selectClass } from "./launchModel";
 /**
  * "Version · place · moment" on one line, with the details one click away.
  */
-export function LaunchSummary({ versions, versionNumber, note, folder, folderMode, checking, disabled, runName, onRunName, onVersion, onChooseFolder, children, scheduled = false }: {
+export function LaunchSummary({ versions, versionNumber, note, folder, folderMode, checking, disabled, onVersion, onChooseFolder, children, scheduled = false }: {
   scheduled?: boolean;
   versions: readonly BlueprintVersionSummary[];
   versionNumber: number;
@@ -20,14 +19,12 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
   folder: string | null;
   checking: boolean;
   disabled?: boolean;
-  runName: string;
-  onRunName: (name: string) => void;
   onVersion: (number: number) => void;
   onChooseFolder: () => void;
   /** Settings that depend on what the check found, such as replaced models. */
   children?: ReactNode;
 }) {
-  const { t, i18n } = useAgsdlTranslation();
+  const { t } = useAgsdlTranslation();
   const [open, setOpen] = useState(false);
   const panel = useId();
   const latest = Math.max(...versions.map(version => version.number));
@@ -37,9 +34,6 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
     ...(!scheduled ? [{ text: t("agsdl.inbox.local") }, { text: t("agsdl.launch.now") }] : []),
   ];
   if (folderMode === "atLaunch") segments.push(folder ? { text: baseName(folder) } : { text: t("agsdl.launch.folderNone"), warn: true });
-  const placeholder = t("agsdl.launch.runNamePlaceholder", {
-    date: new Date().toLocaleString(i18n.resolvedLanguage, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-  });
   return <section aria-label={t("agsdl.launch.summary")} className="rounded-md border border-border">
     <button type="button" className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-xs" aria-expanded={open} aria-controls={panel}
       onClick={() => setOpen(value => !value)}>
@@ -68,11 +62,6 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
         <dt className="text-muted-foreground">{t("agsdl.launch.where")}</dt><dd className="!m-0">{t("agsdl.inbox.local")}</dd>
         <dt className="text-muted-foreground">{t("agsdl.launch.when")}</dt><dd className="!m-0">{t(scheduled ? "agsdl.inbox.scheduled" : "agsdl.launch.now")}</dd>
       </dl>
-      {!scheduled && <label className="block space-y-1">
-        <span className="text-muted-foreground">{t("agsdl.launch.runName")}</span>
-        <Input className="!h-7 text-xs" maxLength={120} value={runName} placeholder={placeholder} disabled={disabled}
-          onChange={event => onRunName(event.target.value)} />
-      </label>}
       {folderMode === "atLaunch" && <div className="space-y-1">
         <p className="!m-0 text-muted-foreground">{t("agsdl.launch.folder")}</p>
         <div className="flex items-center gap-2">

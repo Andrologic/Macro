@@ -16,18 +16,20 @@ interface Scene {
   id: string;
   version: VersionKey;
   name: string | null;
+  projectId?: string;
   steps: Array<{ step: string; agent?: string; phase: 'done' | 'running' | 'waiting' | 'failed'; note?: string }>;
   verdict?: RunVerdict030;
   paused?: boolean;
   snoozed?: boolean;
   request?: HumanContent030;
+  stepRequests?: Record<string, HumanContent030>;
 }
 
 const catalogue = { blueprintId: 'catalogue', number: 2 };
 const portal = { blueprintId: 'portal-review', number: 1 };
 const brief = { blueprintId: 'brief', number: 1 };
 const scenes: Scene[] = [
-  { id: 'portal-approval', version: portal, name: 'Portail 2.4 · Accord attendu',
+  { id: 'portal-approval', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.4',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done' },
       { step: 'keyboard', agent: 'accessibility', phase: 'done', note: 'Le focus revient au champ en erreur.' },
@@ -36,28 +38,31 @@ const scenes: Scene[] = [
       { step: 'report', agent: 'reporter', phase: 'done' },
       { step: 'approve', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Contrôles du portail 2.4', description: 'Les deux contrôles sont terminés. Le bilan peut-il être transmis à l’équipe de livraison ?', choices: ['approuver', 'refuser'] } },
-  { id: 'portal-running', version: portal, name: 'Portail 2.5 · Contrôles en parallèle',
+  { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done' },
-      { step: 'keyboard', agent: 'accessibility', phase: 'running' },
-      { step: 'copy', agent: 'copy', phase: 'running' },
-    ] },
-  { id: 'brief-question', version: brief, name: 'Brief d’hiver · Public à confirmer',
+      { step: 'keyboard', agent: 'accessibility', phase: 'waiting' },
+      { step: 'copy', agent: 'copy', phase: 'waiting' },
+    ], stepRequests: {
+      keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: 'Le périmètre du contrôle clavier.' },
+      copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: 'Le libellé de navigation validé.' },
+    } },
+  { id: 'brief-question', version: brief, projectId: 'demo-atlas', name: 'Campagne d’hiver',
     steps: [{ step: 'write', agent: 'writer', phase: 'waiting' }],
     request: { kind: 'question', question: 'Ce brief s’adresse-t-il aux clients ou à l’équipe interne ?', expectedResponse: 'Le public du brief et le niveau de détail attendu.' } },
-  { id: 'brief-snoozed', version: brief, name: 'Brief mobile · Rappel reporté',
+  { id: 'brief-snoozed', version: brief, projectId: 'demo-luma', name: 'Lancement mobile',
     snoozed: true, steps: [{ step: 'write', agent: 'writer', phase: 'waiting' }],
     request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: 'Une date confirmée.' } },
-  { id: 'catalogue-paused', version: catalogue, name: 'Catalogue maison · En pause',
+  { id: 'catalogue-paused', version: catalogue, projectId: 'demo-meridian', name: 'Collection maison',
     paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'done' }] },
-  { id: 'catalogue-done', version: catalogue, name: 'Catalogue printemps · Rapport prêt', verdict: 'succeeded',
+  { id: 'catalogue-done', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue printemps', verdict: 'succeeded',
     steps: [
       { step: 'scan', agent: 'auditor', phase: 'done', note: 'Deux références en double ont été repérées.' },
       { step: 'summarize', agent: 'reviewer', phase: 'done', note: 'Le rapport contient les références et les lignes à corriger.' },
     ] },
-  { id: 'catalogue-failed', version: catalogue, name: 'Catalogue accessoires · Fichier illisible', verdict: 'failed',
+  { id: 'catalogue-failed', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue accessoires', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', note: 'Le fichier est vide. Fournir un CSV avec ses en-têtes.' }] },
-  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, name: 'Revue produit · Noms à confirmer',
+  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-luma', name: 'Revue du prototype audio',
     steps: [
       { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
       { step: 'clarify', agent: 'writer', phase: 'waiting' },
@@ -87,12 +92,14 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
       failedInstanceIds: [], stoppedByUser: false, threads: [] },
   };
   const record: ArchiveRunRecord = { owner: source.owner, systemLabel: JSON.parse(authoredSource).title,
-    systemStartId, version: scene.version, runName: scene.name };
+    systemStartId, version: scene.version, runName: scene.name, projectId: scene.projectId };
   const projection: RuntimeProjectionPage030 = { scope, flowInvocationId, revision, stopping: false,
     paused: summary.paused, verdict: summary.verdict, items: [], total: '0', nextPage: null };
   const humans: HumanPage030 = { scope: { systemStartId, source }, cursor: revision, total: '0', requests: [], nextPage: null };
   const run = { record, capture, summary, projection, humans };
-  appendSteps(run, scene.steps, recordedAtMs, scene.request, scene.snoozed ? now + 3_600_000 : null);
+  for (const step of scene.steps) {
+    appendSteps(run, [step], recordedAtMs, scene.stepRequests?.[step.step] ?? scene.request, scene.snoozed ? now + 3_600_000 : null);
+  }
   updateRun(run, revision);
   return run;
 }
@@ -220,7 +227,8 @@ function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHum
       note: `Orthographe confirmée : ${answer.answerJson}\n\nMaël relira le compte rendu de la présentation du prototype audio.`,
     }], Date.now());
   }
-  finishRun(run, 'succeeded');
+  if (run.humans.requests.some(item => item.status === 'open')) updateRun(run);
+  else finishRun(run, 'succeeded');
   return receiptId;
 }
 
@@ -355,7 +363,8 @@ export function createDemoOperateExamples(
         const preview = checkedLaunch(launch);
         const snapshot = version(launch.version);
         const { id, flow } = JSON.parse(snapshot.document.source) as { id: string; flow?: DemoFlow };
-        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, name: launch.name, steps: [] },
+        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, projectId: launch.configuration.projectId,
+          name: launch.name?.trim() || `${preview.permissions.title ?? launch.version.blueprintId} · ${new Date(clock()).toISOString().slice(0, 16)}`, steps: [] },
           snapshot, clock(), -1);
         const { systemStartId, snapshotId } = run.summary;
         if (flow && preview.permissions.entryPoint) {

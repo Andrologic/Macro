@@ -68,6 +68,19 @@ pub(crate) async fn launch_occurrence(
     )
     .await?;
     let preview = input.preview()?;
+    let name = request
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let default_name = || {
+        let date = chrono::Local::now().format("%Y-%m-%d %H:%M %:z");
+        match preview.title.as_deref() {
+            Some(title) => format!("{title} · {date}"),
+            None => date.to_string(),
+        }
+    };
+    let run_name = name.map(str::to_owned).unwrap_or_else(default_name);
     let mut configuration = request.configuration;
     let owns_folder = input.settings.working_folder_mode == WorkingFolderMode::PerExecution;
     let context = runtime.manager.engine_context();
@@ -324,11 +337,7 @@ pub(crate) async fn launch_occurrence(
         machine,
         token: request.consent_token,
         occurrence,
-        name: request
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty()),
+        name: &run_name,
     };
     // After commit the persisted run owns the directory. Startup reclaims it
     // if the process exits after keep() and before the transaction commits.
@@ -486,7 +495,7 @@ struct ArchiveStart<'a> {
     machine: String,
     token: Option<String>,
     occurrence: Option<schedule::Occurrence>,
-    name: Option<&'a str>,
+    name: &'a str,
 }
 
 impl Authority030 for ArchiveStart<'_> {

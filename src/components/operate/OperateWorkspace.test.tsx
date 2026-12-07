@@ -393,20 +393,20 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
     await act(async () => root!.render(<OperateNavigator />));
     await act(async () => { await refreshArchiveRunAccess({ poll: true }); });
     for (const [section, label] of [
-      ['attention', 'Valider le bilan'], ['active', 'Contrôles en parallèle'],
-      ['snoozed', 'Rappel reporté'], ['finished', 'Fichier illisible'], ['scheduled', 'Contrôle du catalogue'],
+      ['attention', 'Portail client 2.4'], ['active', 'Portail client 2.5'],
+      ['snoozed', 'Lancement mobile'], ['finished', 'Catalogue accessoires'], ['scheduled', 'Contrôle du catalogue'],
     ]) {
       const row = host.querySelector(`[data-operate-section="${section}"]`)!;
       const toggle = row.querySelector<HTMLButtonElement>('h3 button[aria-expanded="false"]');
       if (toggle) await act(async () => toggle.click());
       expect(row.textContent).toContain(label);
     }
-    // This approval has no agent thread, so the card shows the authored step name.
+    // The card shows the execution name and retains the approval step in its tooltip.
     const approval = [...host.querySelectorAll<HTMLElement>('[data-operate-section="attention"] [data-operate-row]')]
-      .find(row => row.querySelector('[data-operate-title]')?.textContent === 'Valider le bilan')!;
+      .find(row => row.querySelector('[data-operate-title]')?.textContent === 'Portail client 2.4')!;
     const openApproval = approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
-    expect(openApproval.title).toContain('Accord attendu');
-    expect(openApproval.getAttribute('aria-label')).toBe(`${i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' })} · Valider le bilan`);
+    expect(openApproval.title).toContain('Valider le bilan');
+    expect(openApproval.getAttribute('aria-label')).toBe(`${i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' })} · Portail client 2.4 · Valider le bilan`);
     await act(async () => openApproval.click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',

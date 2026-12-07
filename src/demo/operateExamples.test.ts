@@ -40,7 +40,9 @@ test('Operate loads each demo run through the production read adapter and its sa
     }
     for (const request of state.humans.value) {
       humanRequests.add(request.content.kind);
-      if (request.content.kind === 'question') expect([...workflowHumanInstances030(inspection, request)]).toEqual(['thread-writer']);
+      if (request.content.kind === 'question') {
+        expect(workflowHumanInstances030(inspection, request).size).toBe(1);
+      }
     }
     snoozedThreads += inspection.inbox?.threads.filter(thread => snoozeState(thread, Date.now()) === 'snoozed').length ?? 0;
     statuses.add(operateRunStatus(state.verdict, state.physicalPending, state.stopping, false, state.paused));

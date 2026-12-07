@@ -221,7 +221,7 @@
     "summary": "Launch summary",
     "where": "Where",
     "when": "When",
-    "runNamePlaceholder": "Run of {{date}}",
+    "withoutProject": "No project",
     "folder": "Working folder",
     "folderNone": "No folder chosen",
     "secretNeeded": "The tool “{{server}}” needs “{{name}}”.",

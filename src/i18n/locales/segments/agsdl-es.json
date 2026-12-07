@@ -221,7 +221,7 @@
     "summary": "Resumen de la ejecución",
     "where": "Dónde",
     "when": "Cuándo",
-    "runNamePlaceholder": "Ejecución del {{date}}",
+    "withoutProject": "Sin proyecto",
     "folder": "Carpeta de trabajo",
     "folderNone": "Ninguna carpeta elegida",
     "secretNeeded": "La herramienta «{{server}}» necesita «{{name}}».",

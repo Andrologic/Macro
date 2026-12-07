@@ -24,8 +24,8 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 const gestureIcon = { answer: 'message-circle-question', review: 'shield', viewResult: 'check-circle', viewError: 'circle-x', open: 'message-circle' } as const;
 
 /** A thread listed in "À traiter" or "Reportés", or under its run. */
-export function OperateThreadRowView({ thread, variant, runFinished = false }: {
-  thread: OperateThreadRow; variant: 'attention' | 'snoozed' | 'run'; runFinished?: boolean;
+export function OperateThreadRowView({ thread, variant, runFinished = false, showStep = false }: {
+  thread: OperateThreadRow; variant: 'attention' | 'snoozed' | 'run'; runFinished?: boolean; showStep?: boolean;
 }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment, full } = useOperateFormat();
@@ -45,7 +45,8 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const status = state === 'working' ? operateRunPresentation.active
     : state === 'done' ? operateRunPresentation.succeeded : operateReasonPresentation[state];
   const reasonWord = inRun ? t(`agsdl.inbox.threadState.${state}`) : t(`agsdl.inbox.reason.${reason}`);
-  const heading = thread.taskLabel && thread.taskLabel !== thread.agentId ? thread.taskLabel : thread.agentLabel;
+  const taskName = thread.taskLabel ?? thread.agentLabel;
+  const heading = attention ? thread.runLabel : taskName;
   const project = thread.projectLabel ?? thread.systemLabel;
   const gesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
@@ -53,7 +54,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const returns = variant === 'snoozed' && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
-  const cardDetails = [heading, runLabel, heading !== thread.agentLabel && thread.agentLabel,
+  const cardDetails = [taskName, runLabel, taskName !== thread.agentLabel && thread.agentLabel,
     attention && reasonWord, deadline].filter(Boolean).join('\n');
   const pastReturn = variant === 'snoozed' && snoozedUntil !== null && operateSnoozeDeadlineWarning(thread, snoozedUntil) !== null;
   const canSnooze = thread.canSnooze;
@@ -68,9 +69,10 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   };
   return <>
     <OperateRow status={status} title={heading} titleTip={cardDetails} selected={selected} dimmed={thread.hidden && !attention}
+      subtitle={showStep ? taskName : undefined}
       prominent={attention}
       context={inRun ? undefined : <OperateContext system={project} run={attention ? undefined : thread.runLabel} />}
-      openLabel={inRun ? `${heading} · ${reasonWord}` : `${verb} · ${heading}`}
+      openLabel={inRun ? `${taskName} · ${reasonWord}` : [verb, heading, attention && taskName].filter(Boolean).join(' · ')}
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
@@ -108,7 +110,7 @@ type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
  * not tie to a thread. It has no agent: a result is named by its run, a request
  * by the authored step name when its occurrence is known.
  */
-export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
+export function OperateRunAttentionRowView({ item, showStep = false }: { item: RunAttention; showStep?: boolean }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment } = useOperateFormat();
   const { run } = item;
@@ -121,14 +123,15 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const failed = () => notify.error(t('agsdl.inbox.actionFailed'));
   const markedAt = finished ? run.finishedAtMs : run.startedAtMs;
   const runLabel = `${run.systemLabel} · ${run.runLabel}`;
-  const title = item.taskLabel ?? run.runLabel;
+  const title = run.runLabel;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
-  const cardDetails = [title, runLabel, word, deadline].filter(Boolean).join('\n');
+  const cardDetails = [item.taskLabel, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
   return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
+    subtitle={showStep ? item.taskLabel ?? word : undefined}
     context={<OperateContext system={run.projectLabel ?? run.systemLabel} />}
-    openLabel={`${verb} · ${title}`} openTitle={cardDetails} onOpen={open}
+    openLabel={[verb, title, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
     time={deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}
     menuLabel={title}

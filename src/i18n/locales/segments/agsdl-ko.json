@@ -221,7 +221,7 @@
     "summary": "실행 요약",
     "where": "위치",
     "when": "시점",
-    "runNamePlaceholder": "{{date}} 실행",
+    "withoutProject": "프로젝트 없음",
     "folder": "작업 폴더",
     "folderNone": "선택한 폴더 없음",
     "secretNeeded": "도구 “{{server}}”에 “{{name}}”이(가) 필요합니다.",

@@ -154,6 +154,8 @@ fn library_error(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LaunchConfiguration {
     pub working_folder: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub remote_mcp: mcp::RemoteConfigurations,
 }
@@ -497,21 +499,24 @@ pub(crate) struct RunRecord {
     system_start_id: String,
     version: VersionKey,
     run_name: Option<String>,
+    project_id: Option<String>,
 }
 
 pub(crate) async fn run_systems(pool: &SqlitePool) -> Result<Vec<RunRecord>> {
     if !schema_ready(pool).await? {
         return Ok(Vec::new());
     }
-    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(
-        "SELECT launch.blueprint_id, blueprint.name, launch.system_id, launch.number, launch.run_name
+    type RunRow = (String, String, String, i64, Option<String>, Option<String>);
+    let rows: Vec<RunRow> = sqlx::query_as(
+        "SELECT launch.blueprint_id, blueprint.name, launch.system_id, launch.number, launch.run_name,
+                json_extract(launch.configuration_json, '$.projectId')
          FROM architect_launch_runs launch JOIN architect_blueprints blueprint ON blueprint.id=launch.blueprint_id
          ORDER BY blueprint.name, launch.blueprint_id, launch.system_id",
     ).fetch_all(pool).await?;
     Ok(rows
         .into_iter()
         .map(
-            |(id, system_label, system_start_id, number, run_name)| RunRecord {
+            |(id, system_label, system_start_id, number, run_name, project_id)| RunRecord {
                 owner: owner(&id),
                 system_label,
                 system_start_id,
@@ -520,6 +525,7 @@ pub(crate) async fn run_systems(pool: &SqlitePool) -> Result<Vec<RunRecord>> {
                     number,
                 },
                 run_name,
+                project_id,
             },
         )
         .collect())

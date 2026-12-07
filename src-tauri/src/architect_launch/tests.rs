@@ -166,7 +166,10 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
             },
             start::LaunchRequest {
                 version: version.clone(),
-                configuration: LaunchConfiguration::default(),
+                configuration: LaunchConfiguration {
+                    project_id: Some("customer-portal".into()),
+                    ..Default::default()
+                },
                 start_message: Some("Start".into()),
                 launch_values: None,
                 name: Some("Morning run".into()),
@@ -302,6 +305,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let records = run_systems(&pool).await.unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].run_name.as_deref(), Some("Morning run"));
+    assert_eq!(records[0].project_id.as_deref(), Some("customer-portal"));
     let scope = ExecutionIntentScope {
         owner: owner(&version.blueprint_id),
         conversation_id: version.blueprint_id.clone(),

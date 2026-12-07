@@ -221,7 +221,7 @@
     "summary": "Zusammenfassung des Starts",
     "where": "Wo",
     "when": "Wann",
-    "runNamePlaceholder": "Ausführung vom {{date}}",
+    "withoutProject": "Ohne Projekt",
     "folder": "Arbeitsordner",
     "folderNone": "Kein Ordner gewählt",
     "secretNeeded": "Das Werkzeug „{{server}}“ benötigt „{{name}}“.",
