@@ -469,7 +469,7 @@ export const AgsdlEditor: React.FC<{
               const item = allCards.find(card => card.path === path);
               if (!item) return undefined;
               const title = nodeTitle(item);
-              return { title, performer: graphBlockPerformer(item, title, document.declarations), open: () => select(path) };
+              return { title, performer: graphBlockPerformer(item, title, document.declarations), kind: item.kind, open: () => select(path) };
             }}
             card={selectedCard ?? routeCard} canEdit={!readOnly && (!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route") && (!planStatus || planStatus === "draft")} target={target}
             onBack={previousSelection ? goBack : undefined}

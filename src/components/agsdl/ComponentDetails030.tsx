@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { ArrowLeft, Bot, ChevronRight, MessageSquarePlus, Pencil, X } from "lucide-react";
+import { ArrowLeft, Bot, ChevronRight, CircleHelp, Flag, Layers, MessageSquarePlus, Pencil, Terminal, UserCheck, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
@@ -11,7 +11,12 @@ import { authoringFields030, authoringValues030, patchAuthoringValue030, updateA
 import { DisclosureSummary } from "./DisclosureSummary";
 import type { ViewerCard, ViewerPromptSource } from "../../services/agsdl/viewer";
 
-type ResolveBlockReference = (path: string) => { title: string; performer?: string; open?: () => void } | undefined;
+type ResolveBlockReference = (path: string) => { title: string; performer?: string; kind?: string; open?: () => void } | undefined;
+
+function StepIcon({ kind, size }: { kind?: string; size: number }) {
+  const Icon = kind === "approval" ? UserCheck : kind === "call" ? Terminal : kind === "compose" || kind === "join" ? Layers : kind === "end" ? Flag : kind === "unresolved" ? CircleHelp : Bot;
+  return <Icon size={size} aria-hidden="true" />;
+}
 
 export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, resolveReference, stepPosition }: {
   title: string; target: AgsdlDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
@@ -125,37 +130,56 @@ function StepOverview({ card, target, session, resolveReference }: {
   const routes = card.edition030?.routes ?? [];
   const agent = card.participant;
   const agentOwner = card.static030?.agent?.agentPath ?? card.edition030?.agentPath ?? agent?.target;
-  const singleNext = routes.length === 1 && routes[0].role === "normal" && !routes[0].key;
+  const kindLabel = t(`agsdl.authoring030.options.${card.kind}`);
+  // Routes that share a condition read as one branch: "if approved → these steps".
+  const branches = routes.reduce<Array<{ key: string; condition?: string; routes: typeof routes }>>((groups, route) => {
+    const key = route.role === "error" ? "error" : `branch:${route.key ?? ""}`;
+    const group = groups.find(item => item.key === key);
+    if (group) group.routes.push(route);
+    else groups.push({ key, condition: route.role === "error" ? t("agsdl.link.onError") : route.key ? t("agsdl.link.branch", { name: route.key }) : undefined, routes: [route] });
+    return groups;
+  }, []);
+  const singleNext = routes.length === 1 && routes[0].role === "normal" && !routes[0].key && routes[0].targetKind !== "terminal";
+  const conditional = branches.some(branch => branch.condition);
   return <div className="agsdl-step-overview">
     {description && <p className="agsdl-step-description">{description}</p>}
-    {(agent || routes.length > 0) && <div className="agsdl-step-context">
-      {agent && <section>
-        <h2>{t("agsdl.authoring030.fields.agent")}</h2>
-        <p className="agsdl-step-agent"><Bot size={16} aria-hidden="true" />{(agentOwner && resolveReference?.(agentOwner)?.title) || agent.label}</p>
-      </section>}
-      {routes.length > 0 && <section>
+    <div className="agsdl-step-context">
+      <p className="agsdl-step-who">
+        <span className="agsdl-step-tile"><StepIcon kind={card.kind} size={16} /></span>
+        <span>
+          <strong>{agent ? (agentOwner && resolveReference?.(agentOwner)?.title) || agent.label : kindLabel}</strong>
+          {agent && <span>{kindLabel}</span>}
+        </span>
+      </p>
+      {routes.length > 0 && <section className="agsdl-step-flow">
         <h2>{t(singleNext ? "agsdl.authoring030.nextStep" : "agsdl.authoring030.stepRoutes")}</h2>
-        <ul className="agsdl-step-routes">
-          {routes.map((route, index) => {
-            const destination = route.target ? resolveReference?.(route.target) : undefined;
-            const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
-            const condition = route.role === "error" ? t("agsdl.link.onError")
-              : route.key ? t("agsdl.link.branch", { name: route.key }) : undefined;
-            const label = <>
-              {condition && <span className="agsdl-step-condition">{condition}</span>}
-              <strong>{title}</strong>
-              {destination?.performer && <span>{destination.performer}</span>}
-            </>;
-            return <li key={`${route.path}:${index}`}>
-              {destination?.open ? <button type="button" className="agsdl-block-reference" onClick={destination.open}
-                aria-label={`${t("agsdl.authoring030.openStep")} · ${title}${condition ? ` · ${condition}` : ""}`}>
-                <span>{label}</span><ChevronRight size={14} aria-hidden="true" />
-              </button> : <div className="agsdl-block-reference"><span>{label}</span></div>}
-            </li>;
-          })}
+        <ul className={`agsdl-step-routes${branches.length > 1 ? " is-fork" : ""}${conditional ? " has-conditions" : ""}`}>
+          {branches.map((branch, index) => <li key={`${branch.key}:${index}`} className={branch.key === "error" ? "is-error" : undefined}>
+            {branch.condition && <span className="agsdl-step-condition">{branch.condition}</span>}
+            <div className="agsdl-step-targets">
+              {branch.routes.map((route, position) => {
+                const destination = route.target ? resolveReference?.(route.target) : undefined;
+                const ends = route.targetKind === "terminal" || route.targetKind === "output";
+                const unresolved = !ends && !destination;
+                const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
+                const content = <>
+                  <span className="agsdl-step-tile"><StepIcon kind={ends ? "end" : unresolved ? "unresolved" : destination?.kind} size={14} /></span>
+                  <span className="agsdl-step-target-text">
+                    <strong>{title}</strong>
+                    {destination?.performer && <span>{destination.performer}</span>}
+                  </span>
+                </>;
+                const state = ends ? "is-end" : unresolved ? "is-unresolved" : undefined;
+                return destination?.open ? <button key={`${route.path}:${position}`} type="button" className="agsdl-step-target" onClick={destination.open}
+                  aria-label={`${t("agsdl.authoring030.openStep")} · ${title}${branch.condition ? ` · ${branch.condition}` : ""}`}>
+                  {content}<ChevronRight size={14} aria-hidden="true" />
+                </button> : <div key={`${route.path}:${position}`} className={state ? `agsdl-step-target ${state}` : "agsdl-step-target"}>{content}</div>;
+              })}
+            </div>
+          </li>)}
         </ul>
       </section>}
-    </div>}
+    </div>
     {sources.length > 0 && <details className="agsdl-step-instructions" onToggle={event => setInstructionsOpen(event.currentTarget.open)}>
       <DisclosureSummary>{t("agsdl.authoring030.agentInstructions")}</DisclosureSummary>
       {instructionsOpen && <div className="agsdl-step-instruction-content">

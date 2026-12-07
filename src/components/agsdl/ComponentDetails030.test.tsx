@@ -32,13 +32,16 @@ it("summarizes a block with readable agent and destination titles", async () => 
  const open = mock(() => {});
  await mount(documentSource, "/flow/steps/one", false, open);
  const panel = document.body.querySelector('[role="dialog"]')!;
- const summary = panel.querySelector("dl")!;
- expect(summary.textContent).toContain("Release manager");
+ const summary = panel.querySelector(".agsdl-step-context")!;
+ expect(panel.querySelector(".agsdl-step-who")?.textContent).toContain("Release manager");
  expect(summary.textContent).toContain("Publish report");
  expect(summary.textContent).toContain("Publisher");
  expect(summary.textContent).toContain("blocked");
  expect(summary.textContent).toContain("On error");
- const destination = summary.querySelector("button")!;
+ const branches = [...summary.querySelectorAll(".agsdl-step-routes > li")];
+ expect(branches.map(branch => branch.querySelector(".agsdl-step-condition")?.textContent)).toEqual(["If “ready”", "If “blocked”", "On error"]);
+ expect(branches[1].querySelector(".agsdl-step-target.is-end")).not.toBeNull();
+ const destination = branches[0].querySelector("button")!;
  expect(destination.textContent).toContain("Publish report");
  act(() => destination.click());
  expect(open).toHaveBeenCalledTimes(1);
@@ -46,8 +49,10 @@ it("summarizes a block with readable agent and destination titles", async () => 
  expect(panel.querySelector("header [aria-label='Edit component']")).toBeNull();
  expect(panel.querySelector("footer [aria-label='Edit component']")?.textContent).toBe("Edit");
  expect(panel.querySelector(".agsdl-inspector-body")?.textContent).not.toContain("Work title");
- expect(panel.querySelector("section")?.textContent).toContain("Check the installers.");
- expect([...panel.querySelectorAll("section")].some(section => section.textContent.includes("Report blockers."))).toBe(true);
+ // The full instructions stay one click away.
+ const instructions = panel.querySelector<HTMLDetailsElement>(".agsdl-step-instructions")!;
+ expect(instructions.open).toBe(false);
+ expect(instructions.textContent).not.toContain("Check the installers.");
  expect(panel.textContent).not.toContain("Advanced properties");
  expect(panel.querySelector("pre")).toBeNull();
 });
