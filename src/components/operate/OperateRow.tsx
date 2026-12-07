@@ -3,10 +3,12 @@ import { cn } from '../../utils/cn';
 import { Icon, type IconName } from '../ui/Icon';
 import { SidebarMenu, sidebarMenuPosition, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { operateRowActionClass, operateRowFocusClass, UnreadDot } from './OperateColumnParts';
-import { operateToneClass, type OperateTone } from './operateColumnModel';
+import { operateToneClass, type OperatePresentation, type OperateTone } from './operateColumnModel';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
 export interface OperateRowQuickAction { icon: IconName; label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }
+
+type OperateCardStatus = OperatePresentation & { spin?: boolean };
 
 /**
  * The three lines every Operate card shares, whatever it stands for:
@@ -16,8 +18,8 @@ export interface OperateRowQuickAction { icon: IconName; label: string; onClick:
  * A card without context (a thread listed under its run) folds the title into line 1.
  * Used by the row cards and by the run rows, so both read the same.
  */
-export function OperateCardLines({ icon, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
-  icon?: IconName;
+export function OperateCardLines({ status, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
+  status: OperateCardStatus;
   context?: ReactNode;
   title: string;
   titleTip?: string;
@@ -36,18 +38,27 @@ export function OperateCardLines({ icon, context, title, titleTip, unread, marke
         : cn('block truncate text-xs leading-[18px]', unread ? 'font-semibold' : 'font-medium'))}>{title}</span>;
   const age = time && <span className={cn('flex shrink-0 items-center', timeHidden)}>{time}</span>;
   return <>
-    <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-      {icon && <Icon name={icon} size={12} className="shrink-0" />}
-      {!context
-        ? <><span className="min-w-0 flex-1">{titleText}</span>{unread && <UnreadDot />}</>
-        : <span className="min-w-0 flex-1">{context}</span>}
-      {markers}
-      {age}
+    <span className="flex min-w-0 items-center gap-2">
+      <span data-operate-status aria-hidden="true" className={cn(
+        'grid shrink-0 place-items-center rounded-lg',
+        prominent ? 'size-8' : 'size-6',
+        statusBackground[status.tone], operateToneClass[status.tone],
+      )}>
+        <Icon name={status.icon} size={14} className={cn(status.spin && 'motion-safe:animate-spin')} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+          <span className="min-w-0 flex-1">{context ?? titleText}</span>
+          {!context && unread && <UnreadDot />}
+          {markers}
+          {age}
+        </span>
+        {context && <span className="flex min-h-[18px] items-center gap-1.5">
+          <span className="min-w-0 flex-1">{titleText}</span>
+          {unread && <UnreadDot />}
+        </span>}
+      </span>
     </span>
-    {context && <span className="flex min-h-[18px] items-center gap-1.5">
-      <span className="min-w-0 flex-1">{titleText}</span>
-      {unread && <UnreadDot />}
-    </span>}
     {(meta || end) && <span className="flex min-h-4 items-center gap-2 text-[11px] leading-4">
       <span className="min-w-0 flex-1 text-left">{meta}</span>
       {end}
@@ -61,9 +72,9 @@ export function OperateCardLines({ icon, context, title, titleTip, unread, marke
  * instead of wrapping it, because buttons cannot nest; everything else on the
  * card is text, and the secondary targets live in its actions menu.
  */
-export function OperateRow({ icon, context, title, titleTip, unread, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
+export function OperateRow({ status, context, title, titleTip, unread, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
   openRef, onOpen, quickAction, menuLabel, renderMenu, prominent = false }: {
-  icon?: IconName;
+  status: OperateCardStatus;
   context?: ReactNode;
   title: string;
   titleTip?: string;
@@ -102,7 +113,7 @@ export function OperateRow({ icon, context, title, titleTip, unread, markers, ti
       <span className="sr-only">{title}</span>
     </button>
     <div className={cn('pointer-events-none relative flex min-w-0 flex-col', prominent && 'gap-1')}>
-      <OperateCardLines icon={icon} context={context} title={title} titleTip={titleTip} unread={unread}
+      <OperateCardLines status={status} context={context} title={title} titleTip={titleTip} unread={unread}
         markers={markers} time={time} meta={meta} end={end} prominent={prominent}
         timeHidden={cn('group-hover/row:opacity-0 group-focus-within/row:opacity-0', open && 'opacity-0')} />
     </div>
@@ -139,26 +150,22 @@ export function OperateGestureLabel({ label }: { label: string }) {
 }
 
 const statusBackground: Record<OperateTone, string> = {
-  amber: 'bg-amber-500/15 border-amber-500/25',
-  blue: 'bg-blue-500/15 border-blue-500/25',
-  orange: 'bg-orange-500/15 border-orange-500/25',
-  red: 'bg-red-500/15 border-red-500/25',
-  emerald: 'bg-emerald-500/15 border-emerald-500/25',
-  primary: 'bg-primary/15 border-primary/25',
-  muted: 'bg-muted border-border',
+  amber: 'bg-amber-500/10',
+  blue: 'bg-blue-500/10',
+  orange: 'bg-orange-500/10',
+  red: 'bg-red-500/10',
+  emerald: 'bg-emerald-500/10',
+  primary: 'bg-primary/10',
+  muted: 'bg-muted',
 };
 
-/** The status keeps its icon and label together. Supporting details may truncate. */
-export function OperateMeta({ word, icon, tone = 'muted', spin, parts = [] }: {
-  word?: string; icon?: IconName; tone?: OperateTone; spin?: boolean; parts?: readonly ReactNode[];
+/** The written status and its supporting details. */
+export function OperateMeta({ word, tone = 'muted', parts = [] }: {
+  word?: string; tone?: OperateTone; parts?: readonly ReactNode[];
 }) {
   const shown = parts.filter(Boolean);
   return <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-    {word && <span data-operate-status className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium',
-      statusBackground[tone], operateToneClass[tone])}>
-      {icon && <Icon name={icon} size={12} className={cn('shrink-0', spin && 'motion-safe:animate-spin')} />}
-      <span className="min-w-0 break-words">{word}</span>
-    </span>}
+    {word && <span className={cn('min-w-0 break-words font-medium', operateToneClass[tone])}>{word}</span>}
     {shown.length > 0 && <span className="min-w-0 basis-12 grow truncate">
       {shown.map((part, index) => <span key={index}>{index > 0 ? ' · ' : null}{part}</span>)}
     </span>}

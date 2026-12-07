@@ -126,16 +126,18 @@ it('gives a request card its real title on its own line, then context, state, ag
   const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.querySelector('[data-operate-title]')!.textContent).toBe('Which tone?');
   // Context (system · run), machine and age share the first line; the title never carries them.
-  const lines = [...row.querySelectorAll(':scope > .pointer-events-none > span')];
-  expect(lines).toHaveLength(3);
-  expect(lines[0].textContent).toContain('Articles');
-  expect(lines[0].textContent).toContain('Run run-a');
-  expect(lines[0].textContent).toContain('Workshop');
-  expect(lines[0].textContent).toContain('30');
-  expect(lines[1].textContent).toBe('Which tone?');
-  expect(lines[2].textContent).toContain(text('reason.question'));
-  expect(lines[2].textContent).toContain('Writer');
-  expect(lines[2].querySelector('[data-operate-gesture]')!.textContent).toBe(text('action.answer'));
+  const badge = row.querySelector('[data-operate-status]')!;
+  const [context, title] = badge.nextElementSibling!.children;
+  expect(badge.querySelector('svg')).not.toBeNull();
+  expect(context.textContent).toContain('Articles');
+  expect(context.textContent).toContain('Run run-a');
+  expect(context.textContent).toContain('Workshop');
+  expect(context.textContent).toContain('30');
+  expect(title.textContent).toBe('Which tone?');
+  const gesture = row.querySelector('[data-operate-gesture]')!;
+  expect(gesture.parentElement?.textContent).toContain(text('reason.question'));
+  expect(gesture.parentElement?.textContent).toContain('Writer');
+  expect(gesture.textContent).toBe(text('action.answer'));
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
   expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Which tone?`);
@@ -248,11 +250,11 @@ it('says which runs wait for a person without calling them paused, and keeps the
   expect(rows.get('Run working')!.textContent).toContain(waiting);
   expect(rows.get('Run working')!.textContent).not.toContain(text('status.paused'));
   const activeBadge = rows.get('Run working')!.querySelector('[data-operate-status]')!;
-  expect(activeBadge.textContent).toBe(text('status.active'));
+  expect(rows.get('Run working')!.textContent).toContain(text('status.active'));
   expect(activeBadge.querySelector('[class~="motion-safe:animate-spin"]')).not.toBeNull();
   expect(rows.get('Run paused')!.textContent).toContain(text('status.paused'));
   expect(rows.get('Run paused')!.textContent).toContain(waiting);
-  expect(rows.get('Run paused')!.querySelector('.animate-spin')).toBeNull();
+  expect(rows.get('Run paused')!.querySelector('[data-operate-status] [class~="motion-safe:animate-spin"]')).toBeNull();
   expect(rows.get('Run stopped')!.textContent).toContain(text('status.paused'));
   expect(rows.get('Run stopped')!.textContent).not.toContain(waiting);
   expect(rows.get('Run working')!.querySelector('button:not([aria-expanded])')!.getAttribute('aria-label')).toContain(waiting);
@@ -287,7 +289,7 @@ it('marks a finished run as read from its menu and flags it as unread until then
   expect(row.querySelector(`[aria-label="${text('unread')}"]`)).not.toBeNull();
   expect(row.querySelector('.font-semibold')).not.toBeNull();
   // Unread is said in words as well as by the dot, next to how the run really ended.
-  expect(row.querySelector('[data-operate-status]')?.textContent).toBe(text('status.succeeded'));
+  expect(row.textContent).toContain(text('status.succeeded'));
   expect(row.textContent).toContain(text('unread'));
   await click(header('finished'));
   expect(host.querySelector('[data-operate-run] [role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));

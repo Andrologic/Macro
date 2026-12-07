@@ -101,12 +101,12 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
       <button ref={openRef} type="button" onClick={() => openOperateRun(run)} onKeyDown={arrows} title={title}
         aria-label={[title, statusWord, waitingWord].filter(Boolean).join(' · ')}
         className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', operateRowFocusClass)}>
-        <OperateCardLines unread={run.unopened}
+        <OperateCardLines status={status} unread={run.unopened}
           context={<OperateContext system={run.systemLabel} />} title={run.runLabel} titleTip={title}
           markers={<OperateMarkers location={run.location} />}
           time={time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
           timeHidden={cn('group-hover/run:opacity-0 group-focus-within/run:opacity-0', menu && 'opacity-0')}
-          meta={<OperateMeta word={statusWord} {...status} parts={metaParts} />} />
+          meta={<OperateMeta word={statusWord} tone={status.tone} parts={metaParts} />} />
       </button>
       <div className={cn('absolute right-1 top-1 z-10 flex rounded bg-accent', menu || stopping ? 'opacity-100' : 'opacity-0 group-hover/run:opacity-100 group-focus-within/run:opacity-100')}>
         <button type="button" aria-haspopup="menu" aria-expanded={menu !== null} disabled={stopping && !menu}
