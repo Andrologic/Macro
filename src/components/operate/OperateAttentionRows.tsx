@@ -68,6 +68,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   };
   return <>
     <OperateRow icon={icon} tone={tone} title={heading} titleTip={`${heading}\n${runLabel}`} selected={selected} dimmed={thread.hidden && variant !== 'attention'}
+      prominent={variant === 'attention'}
       context={inRun ? undefined : <OperateContext system={thread.systemLabel} run={thread.runLabel} />}
       openLabel={inRun ? `${thread.agentLabel} · ${reasonWord}` : `${verb} · ${heading}`}
       openTitle={inRun ? `${thread.agentLabel} · ${runLabel}` : `${heading}\n${runLabel}`}
@@ -127,7 +128,7 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const open = () => openOperateRun(run, item.requestId);
-  return <OperateRow icon={icon} tone={tone} title={title} titleTip={`${title}\n${runLabel}`} unread={finished}
+  return <OperateRow icon={icon} tone={tone} title={title} titleTip={`${title}\n${runLabel}`} unread={finished} prominent
     context={finished ? <OperateContext system={run.systemLabel} /> : <OperateContext system={run.systemLabel} run={run.runLabel} />}
     openLabel={`${verb} · ${title}`} openTitle={`${title}\n${runLabel}`} onOpen={open}
     markers={<OperateMarkers location={run.location} />}

@@ -16,7 +16,7 @@ export interface OperateRowQuickAction { icon: IconName; label: string; onClick:
  * A card without context (a thread listed under its run) folds the title into line 1.
  * Used by the row cards and by the run rows, so both read the same.
  */
-export function OperateCardLines({ icon, tone, spin, context, title, titleTip, unread, markers, time, timeHidden, meta, end }: {
+export function OperateCardLines({ icon, tone, spin, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
   icon: IconName;
   tone: OperateTone;
   spin?: boolean;
@@ -30,14 +30,17 @@ export function OperateCardLines({ icon, tone, spin, context, title, titleTip, u
   timeHidden?: string;
   meta?: ReactNode;
   end?: ReactNode;
+  prominent?: boolean;
 }) {
   const titleText = <span data-operate-title title={titleTip ?? title}
-    className={cn('block min-w-0 truncate text-xs leading-[18px] text-foreground', unread ? 'font-semibold' : 'font-medium')}>{title}</span>;
+    className={cn('min-w-0 text-foreground',
+      prominent ? 'line-clamp-2 break-words text-[13px] font-semibold leading-[18px]'
+        : cn('block truncate text-xs leading-[18px]', unread ? 'font-semibold' : 'font-medium'))}>{title}</span>;
   const lead = <Icon name={icon} size={12} className={cn('shrink-0', operateToneClass[tone], spin && 'animate-spin')} />;
   const age = time && <span className={cn('flex shrink-0 items-center', timeHidden)}>{time}</span>;
   return <>
-    <span className="flex min-h-4 items-center gap-1.5 text-[10px] leading-4 text-muted-foreground">
-      {lead}
+    <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+      {prominent ? <span className="grid size-5 shrink-0 place-items-center rounded-md bg-muted/75">{lead}</span> : lead}
       {!context
         ? <><span className="min-w-0 flex-1">{titleText}</span>{unread && <UnreadDot />}</>
         : <span className="min-w-0 flex-1">{context}</span>}
@@ -48,7 +51,7 @@ export function OperateCardLines({ icon, tone, spin, context, title, titleTip, u
       <span className="min-w-0 flex-1">{titleText}</span>
       {unread && <UnreadDot />}
     </span>}
-    {(meta || end) && <span className="flex min-h-4 items-center gap-2 text-[10px] leading-4">
+    {(meta || end) && <span className="flex min-h-4 items-center gap-2 text-[11px] leading-4">
       <span className="min-w-0 flex-1 text-left">{meta}</span>
       {end}
     </span>}
@@ -62,7 +65,7 @@ export function OperateCardLines({ icon, tone, spin, context, title, titleTip, u
  * card is text, and the secondary targets live in its actions menu.
  */
 export function OperateRow({ icon, tone, spin, context, title, titleTip, unread, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
-  openRef, onOpen, quickAction, menuLabel, renderMenu }: {
+  openRef, onOpen, quickAction, menuLabel, renderMenu, prominent = false }: {
   icon: IconName;
   tone: OperateTone;
   spin?: boolean;
@@ -76,6 +79,7 @@ export function OperateRow({ icon, tone, spin, context, title, titleTip, unread,
   end?: ReactNode;
   selected?: boolean;
   dimmed?: boolean;
+  prominent?: boolean;
   openLabel: string;
   openTitle?: string;
   openRef?: RefObject<HTMLButtonElement | null>;
@@ -90,17 +94,21 @@ export function OperateRow({ icon, tone, spin, context, title, titleTip, unread,
   const open = menu !== null;
   const reveal = 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100';
   return <div data-operate-row
-    className={cn('group/row relative min-w-0 rounded-md px-2 py-1.5 transition-colors',
-      selected ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground', dimmed && 'opacity-70')}
+    className={cn('group/row relative min-w-0 rounded-lg text-muted-foreground transition-colors',
+      prominent ? 'border px-2.5 py-2' : 'px-2 py-1.5',
+      selected ? 'border-primary/30 bg-primary/10 text-foreground'
+        : prominent ? 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60'
+        : 'hover:bg-accent/60 hover:text-foreground',
+      dimmed && 'opacity-70')}
     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}>
     <button ref={openRef} type="button" data-operate-open-thread aria-current={selected ? 'page' : undefined}
       aria-label={openLabel} title={openTitle ?? openLabel} onClick={onOpen} disabled={!onOpen}
-      className={cn('absolute inset-0 rounded-md', operateRowFocusClass)}>
+      className={cn('absolute inset-0 rounded-lg', operateRowFocusClass)}>
       <span className="sr-only">{title}</span>
     </button>
-    <div className="pointer-events-none relative flex min-w-0 flex-col">
+    <div className={cn('pointer-events-none relative flex min-w-0 flex-col', prominent && 'gap-1')}>
       <OperateCardLines icon={icon} tone={tone} spin={spin} context={context} title={title} titleTip={titleTip} unread={unread}
-        markers={markers} time={time} meta={meta} end={end}
+        markers={markers} time={time} meta={meta} end={end} prominent={prominent}
         timeHidden={cn('group-hover/row:opacity-0 group-focus-within/row:opacity-0', open && 'opacity-0')} />
     </div>
     <div className={cn('absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded bg-accent', open ? 'opacity-100' : reveal)}>
@@ -131,14 +139,14 @@ export function OperateChip({ label, tone, title }: { label: string; tone: Opera
 
 /** The verb of the main gesture: "Répondre", "Examiner", "Voir le résultat"… */
 export function OperateGestureLabel({ label }: { label: string }) {
-  return <span data-operate-gesture className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-medium text-foreground/80 group-hover/row:text-primary group-focus-within/row:text-primary">
+  return <span data-operate-gesture className="inline-flex max-w-[60%] shrink-0 items-center gap-1 rounded-md bg-accent/65 px-1.5 py-0.5 text-right text-[11px] font-medium text-foreground group-hover/row:bg-primary/15 group-focus-within/row:bg-primary/15">
     {label}<Icon name="chevron-right" size={10} className="shrink-0" /></span>;
 }
 
 /** State word in its tone, then the facts that follow it; the tail is what gives way first. */
 export function OperateMeta({ word, tone, parts = [] }: { word?: string; tone: OperateTone; parts?: readonly ReactNode[] }) {
   const shown = parts.filter(Boolean);
-  return <span className="block truncate text-[10px] text-muted-foreground">
+  return <span className="block truncate text-[11px] text-muted-foreground">
     {word && <span className={operateToneClass[tone]}>{word}</span>}
     {shown.map((part, index) => <span key={index}>{word || index > 0 ? ' · ' : null}{part}</span>)}
   </span>;
