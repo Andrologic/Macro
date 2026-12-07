@@ -113,18 +113,21 @@
 .agsdl-detail-modal > footer button[type="submit"] { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); border-color: transparent; }
 .agsdl-detail-modal button:disabled { opacity: 0.5; cursor: default; }
 .agsdl-detail-modal.agsdl-block-detail-modal { width: min(720px, 100%); }
-.agsdl-block-detail-modal > header { align-items: flex-start; padding: 16px 18px 12px; }
+.agsdl-block-detail-modal > header { align-items: center; padding: 14px 20px; }
 .agsdl-block-detail-modal > header .agsdl-icon-button { width: 32px; height: 32px; }
-.agsdl-block-detail-modal > .agsdl-inspector-body { padding: 0 18px 12px; }
+.agsdl-block-detail-modal > .agsdl-inspector-body { padding: 0 20px 12px; }
 .agsdl-step-overview { display: grid; gap: 16px; padding: 16px 0 4px; }
 .agsdl-step-overview:empty { display: none; }
 .agsdl-step-overview h2 { font-size: 13px; font-weight: 600; }
-.agsdl-step-overview .agsdl-step-description { margin: 4px 0 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
+.agsdl-step-overview .agsdl-step-description { max-width: 62ch; margin: 4px 0 0; font-size: 15px; line-height: 1.55; white-space: pre-wrap; text-wrap: balance; }
 .agsdl-step-context { display: grid; gap: 12px; }
 .agsdl-step-context:has(> section + section) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .agsdl-step-context > section { min-width: 0; padding: 12px; border: 1px solid rgb(var(--border)); border-radius: 8px; background: rgb(var(--muted) / 0.28); }
 .agsdl-step-context h2 { color: rgb(var(--muted-foreground)); }
-.agsdl-step-routes { display: grid; gap: 4px; margin: 4px -6px -4px; }
+.agsdl-step-routes { display: grid; gap: 6px; margin: 4px -6px -4px; }
+.agsdl-step-context > section:only-child .agsdl-step-routes:has(> li + li) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px; margin: 8px 0 0; }
+.agsdl-step-routes:has(> li + li) > li { border: 1px solid rgb(var(--border)); border-radius: 6px; }
+.agsdl-step-routes:has(> li + li) .agsdl-block-reference { align-items: flex-start; height: 100%; padding: 8px 10px; }
 .agsdl-step-instructions { border-top: 1px solid rgb(var(--border)); padding-top: 4px; }
 .agsdl-block-detail-modal .agsdl-step-instructions > summary { justify-content: space-between; font-size: 13px; }
 .agsdl-step-instruction-content { padding: 4px 0 0 12px; border-inline-start: 2px solid rgb(var(--border)); }
@@ -135,16 +138,17 @@
 .agsdl-step-instruction-markdown ol { list-style: decimal; }
 .agsdl-step-instruction-markdown pre { white-space: pre-wrap; }
 .agsdl-step-agent { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
-.agsdl-step-agent svg { flex-shrink: 0; color: rgb(var(--primary)); }
+.agsdl-step-agent svg { flex-shrink: 0; width: 22px; height: 22px; padding: 3px; border-radius: 5px; background: rgb(var(--primary) / .12); color: rgb(var(--primary)); }
 .agsdl-block-reference { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border-radius: 4px; text-align: left; }
 .agsdl-block-reference strong { display: block; font-size: 14px; font-weight: 600; }
 .agsdl-block-reference span span { display: block; font-size: 12px; color: rgb(var(--muted-foreground)); }
-.agsdl-block-reference svg { flex-shrink: 0; color: rgb(var(--muted-foreground)); }
+.agsdl-block-reference span .agsdl-step-condition { margin-bottom: 3px; font-size: 11px; font-weight: 600; }
+.agsdl-block-reference svg { flex-shrink: 0; align-self: center; color: rgb(var(--muted-foreground)); }
 button.agsdl-block-reference:hover { background: rgb(var(--muted)); }
 button.agsdl-block-reference:hover strong { text-decoration: underline; text-underline-offset: 2px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body > section { font-size: 14px; }
 .agsdl-block-detail-modal > .agsdl-inspector-body > .agsdl-details { margin-top: 4px; padding-top: 0; border-top: 0; }
-.agsdl-block-detail-modal > footer { flex-shrink: 0; align-items: center; padding: 10px 18px; }
+.agsdl-block-detail-modal > footer { flex-shrink: 0; align-items: center; padding: 10px 20px; }
 .agsdl-block-detail-modal > footer button { min-height: 32px; padding-block: 4px; }
 .agsdl-block-detail-modal > footer .agsdl-block-edit { margin-right: auto; padding-inline: 9px; border: 1px solid rgb(var(--muted-foreground) / .4); border-radius: 6px; color: rgb(var(--foreground)); }
 .agsdl-block-detail-modal > footer .agsdl-block-edit:hover:not(:disabled) { background: rgb(var(--muted)); }

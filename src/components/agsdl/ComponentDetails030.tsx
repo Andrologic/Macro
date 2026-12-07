@@ -145,7 +145,7 @@ function StepOverview({ card, target, session, resolveReference }: {
             const condition = route.role === "error" ? t("agsdl.link.onError")
               : route.key ? t("agsdl.link.branch", { name: route.key }) : undefined;
             const label = <>
-              {condition && <span>{condition}</span>}
+              {condition && <span className="agsdl-step-condition">{condition}</span>}
               <strong>{title}</strong>
               {destination?.performer && <span>{destination.performer}</span>}
             </>;
