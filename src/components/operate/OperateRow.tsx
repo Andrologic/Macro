@@ -134,18 +134,18 @@ export function OperateChip({ label, tone, title }: { label: string; tone: Opera
 
 /** The verb of the main gesture: "Répondre", "Examiner", "Voir le résultat"… */
 export function OperateGestureLabel({ label }: { label: string }) {
-  return <span data-operate-gesture className="inline-flex max-w-[60%] shrink-0 items-center gap-1 rounded-md bg-accent/65 px-1.5 py-0.5 text-right text-[11px] font-medium text-foreground group-hover/row:bg-primary/15 group-focus-within/row:bg-primary/15">
+  return <span data-operate-gesture className="inline-flex max-w-[50%] shrink-0 items-center gap-1 text-right text-[11px] font-medium text-muted-foreground group-hover/row:text-foreground group-focus-within/row:text-foreground">
     {label}<Icon name="chevron-right" size={10} className="shrink-0" /></span>;
 }
 
 const statusBackground: Record<OperateTone, string> = {
-  amber: 'bg-amber-500/10',
-  blue: 'bg-blue-500/10',
-  orange: 'bg-orange-500/10',
-  red: 'bg-red-500/10',
-  emerald: 'bg-emerald-500/10',
-  primary: 'bg-primary/10',
-  muted: 'bg-muted',
+  amber: 'bg-amber-500/15 border-amber-500/25',
+  blue: 'bg-blue-500/15 border-blue-500/25',
+  orange: 'bg-orange-500/15 border-orange-500/25',
+  red: 'bg-red-500/15 border-red-500/25',
+  emerald: 'bg-emerald-500/15 border-emerald-500/25',
+  primary: 'bg-primary/15 border-primary/25',
+  muted: 'bg-muted border-border',
 };
 
 /** The status keeps its icon and label together. Supporting details may truncate. */
@@ -154,9 +154,9 @@ export function OperateMeta({ word, icon, tone = 'muted', spin, parts = [] }: {
 }) {
   const shown = parts.filter(Boolean);
   return <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-    {word && <span data-operate-status className={cn('inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 font-medium',
+    {word && <span data-operate-status className={cn('inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium',
       statusBackground[tone], operateToneClass[tone])}>
-      {icon && <Icon name={icon} size={10} className={cn('shrink-0', spin && 'motion-safe:animate-spin')} />}
+      {icon && <Icon name={icon} size={12} className={cn('shrink-0', spin && 'motion-safe:animate-spin')} />}
       <span className="min-w-0 break-words">{word}</span>
     </span>}
     {shown.length > 0 && <span className="min-w-0 basis-12 grow truncate">
