@@ -401,7 +401,7 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
       if (toggle) await act(async () => toggle.click());
       expect(row.textContent).toContain(label);
     }
-    // The card is named by the request itself; its run is available in the tooltip.
+    // This approval has no agent thread, so the card shows the authored step name.
     const approval = [...host.querySelectorAll<HTMLElement>('[data-operate-section="attention"] [data-operate-row]')]
       .find(row => row.querySelector('[data-operate-title]')?.textContent === 'Valider le bilan')!;
     const openApproval = approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;

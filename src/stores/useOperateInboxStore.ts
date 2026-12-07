@@ -3,8 +3,9 @@ import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
 import type { OperateInboxAction } from '../types/generated/ipc';
-import { retainedRunValue030 } from '../services/agsdl/runtimeProjection030';
-import { runCaptureKey030 } from '../services/agsdl/runGraphProjection030';
+import { retainedRunValue030, type RunInspection030 } from '../services/agsdl/runtimeProjection030';
+import { projectRunGraph030, runCaptureKey030, runStepLabels030 } from '../services/agsdl/runGraphProjection030';
+import { projectStaticSemantics030 } from '../services/agsdl/staticSemantics030';
 import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
 import type { SystemStartId } from '../services/agsdlExecution/contracts';
 import {
@@ -38,8 +39,35 @@ export const useOperateInboxStore = create<OperateInboxState>(set => ({
   setHiddenAgents: hiddenAgents => set({ hiddenAgents }),
 }));
 
+function unlinkedRequestTaskLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
+  const { scope, occurrences, revision } = inspection.state;
+  if (!requests.length || occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
+  try {
+    const source = inspection.capture.authoredSource;
+    const semantics = projectStaticSemantics030(source, undefined, true);
+    const stepLabels = runStepLabels030(source, semantics);
+    const visits = new Map(projectRunGraph030(scope, semantics, occurrences.value).map(visit => [visit.activationId, visit.staticOccurrenceId]));
+    const captureKey = runCaptureKey030(scope);
+    const labels = new Map<string, string>();
+    for (const request of requests) {
+      const stepIds = new Set(request.occurrences.map(({ activation }) =>
+        activation.kind === 'available' && runCaptureKey030(activation.scope) === captureKey
+          ? visits.get(activation.activationId) : undefined));
+      const stepId = stepIds.size === 1 ? [...stepIds][0] : undefined;
+      const label = stepId && stepLabels.get(stepId);
+      if (label) labels.set(request.id, label);
+    }
+    return labels;
+  } catch {
+    // The execution name is available even when its captured source cannot be read.
+    return undefined;
+  }
+}
+
 function readRunInputs(
-  registration: WorkflowRunRegistration030, taskLabels: ReadonlyMap<string, string | null>,
+  registration: WorkflowRunRegistration030,
+  tasksById: ReadonlyMap<string, { title: string; plan_title: string | null }>,
+  projectLabel: string | undefined,
 ): OperateRunInput[] {
   const snapshot = registration.access.getSnapshot();
   const entries = new Map(retainedRunValue030(snapshot.history)?.map(entry => [entry.scope.systemStartId, entry]));
@@ -68,19 +96,21 @@ function readRunInputs(
       }
     }
     const systemLabel = registration.systemLabel ?? (state?.instances[0]
-      ? taskLabels.get(workflowAgentTaskId(id, state.instances[0].id)) : undefined) ?? scope.source.owner.planId;
+      ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? scope.source.owner.planId;
     const failures = new Set(facts?.failedInstanceIds);
     return [{
       scope, conversationId: registration.scope.conversationId,
       location: registration.location ?? { kind: 'local' },
-      systemLabel, runName: registration.archiveRuns?.get(id)?.runName ?? undefined,
+      systemLabel, projectLabel, runName: registration.archiveRuns?.get(id)?.runName ?? undefined,
       status: operateRunStatus(verdict, physicalPending, stopping ?? false, facts?.stoppedByUser ?? false, paused),
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
       unlinkedRequests,
+      requestTaskLabels: inspection ? unlinkedRequestTaskLabels(inspection, unlinkedRequests) : undefined,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
         agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,
+        taskLabel: tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
         reason: inspection && instanceOperatorState030(inspection, instance)
           ? 'interrupted' : failures.has(instance.id) ? 'error' : undefined,
         operatorAction: inspection ? threadOperatorAction030(inspection, instance) : undefined,
@@ -113,12 +143,12 @@ export function subscribeOperateInbox(): () => void {
   let active = true;
   const publish = () => {
     const { standaloneProjects, projectGroups } = useAppStore.getState();
-    const projects = new Set([...standaloneProjects, ...projectGroups.flatMap(group => group.projects)].map(project => project.id));
     const tasks = useTaskStore.getState();
-    const taskLabels = new Map(tasks.tasks.filter(task => task.workflow_execution).map(task => [task.id, task.plan_title]));
+    const tasksById = new Map(tasks.tasks.filter(task => task.workflow_execution).map(task => [task.id, task]));
+    const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects].map(project => [project.id, project.name]));
     const registrations = workflowRunAccessSnapshot030().filter(item => projects.has(item.scope.owner.projectId) ||
       item.scope.owner.projectId === ARCHIVE_RUN_PROJECT || item.location?.kind === 'remote');
-    const runs = registrations.flatMap(item => readRunInputs(item, taskLabels));
+    const runs = registrations.flatMap(item => readRunInputs(item, tasksById, projects.get(item.scope.owner.projectId)));
     const currentIds = new Set(runs.map(run => run.scope.systemStartId));
     for (const id of hiddenByExecution.keys()) {
       if (!currentIds.has(id)) hiddenByExecution.delete(id);

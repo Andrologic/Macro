@@ -18,6 +18,7 @@ export interface OperateRunTarget {
 export interface OperateRunInput extends OperateRunTarget {
   location: OperateLocation;
   systemLabel: string;
+  projectLabel?: string;
   runName?: string;
   status: OperateRunStatus;
   facts?: OperateRunFacts;
@@ -28,11 +29,13 @@ export interface OperateRunInput extends OperateRunTarget {
     instanceId: string;
     agentId: string;
     agentLabel: string;
+    taskLabel?: string;
     requests: readonly RunHumanRequest030[];
     reason?: 'error' | 'interrupted';
     operatorAction?: ObservedOperatorAction030;
   }[];
   unlinkedRequests: readonly RunHumanRequest030[];
+  requestTaskLabels?: ReadonlyMap<string, string>;
 }
 
 /** What a listed request says about itself; `title` stays null until the engine attested a readable one. */
@@ -47,6 +50,7 @@ export interface OperateRunRow extends OperateRunTarget {
   location: OperateLocation;
   systemId: string;
   systemLabel: string;
+  projectLabel?: string;
   runLabel: string;
   status: OperateRunStatus;
   stale: boolean;
@@ -67,7 +71,9 @@ export interface OperateThreadRow extends OperateRunTarget {
   instanceId: string;
   agentId: string;
   agentLabel: string;
+  taskLabel?: string;
   systemLabel: string;
+  projectLabel?: string;
   runLabel: string;
   location: OperateLocation;
   reason?: OperateReason;
@@ -94,6 +100,7 @@ export type OperateAttentionRow = OperateThreadRow | {
   reason: 'finished' | 'approval' | 'question';
   requestId?: string;
   request?: OperateRequestSummary;
+  taskLabel?: string;
   responseDeadlineMs: number | null;
   elapsedMs: number | null;
 };
@@ -223,21 +230,21 @@ export function selectOperateInbox(
   const query = searchKey(filter.query?.trim() ?? '');
 
   for (const input of runs) {
-    const { scope, location, status, systemLabel, facts, stale, conversationId } = input;
+    const { scope, location, status, systemLabel, projectLabel, facts, stale, conversationId } = input;
     const systemId = scope.source.owner.planId;
     systems.set(systemId, systemLabel);
     if (filter.systemId && filter.systemId !== systemId) continue;
     const key = JSON.stringify([location.kind === 'remote' ? location.machineId : null, runCaptureKey030(scope)]);
     const startedAtMs = facts?.startedAtMs ?? null, finishedAtMs = facts?.finishedAtMs ?? null;
     const runLabel = input.runName?.trim() || (startedAtMs === null ? scope.systemStartId : formatStart(startedAtMs));
-    const runMatches = !query || searchKey(`${systemLabel} ${runLabel}`).includes(query);
+    const runMatches = !query || searchKey([projectLabel, systemLabel, runLabel].filter(Boolean).join(' ')).includes(query);
     const terminal = isFinishedOperateRun(status);
     const canAct = !terminal && !stale && facts !== undefined && location.kind === 'local';
     const hidden = hiddenAgents(scope);
     const threadFacts = new Map(facts?.threads.map(item => [item.instanceId, item]));
     const threads: OperateThreadRow[] = [];
     const waiting = terminal ? new Set<string>() : new Set([...input.threads.flatMap(item => item.requests), ...input.unlinkedRequests].map(item => item.id));
-    const row: OperateRunRow = { kind: 'run', key, scope, conversationId, location, systemId, systemLabel, runLabel,
+    const row: OperateRunRow = { kind: 'run', key, scope, conversationId, location, systemId, systemLabel, projectLabel, runLabel,
       status, stale, unopened: terminal && !facts?.opened, waitingRequests: waiting.size, canTerminate: canAct,
       canDelete: terminal && !stale && location.kind === 'local' && input.physicalPending === '0',
       operatorAction: canAct ? input.operatorAction : undefined, startedAtMs, finishedAtMs, threads };
@@ -245,7 +252,7 @@ export function selectOperateInbox(
     for (const thread of input.threads) {
       const request = terminal ? undefined : surfacedRequest(thread.requests);
       const summary = request && operateRequestSummary(request);
-      if (!runMatches && !searchKey(`${thread.agentLabel} ${summary?.title ?? ''}`).includes(query)) continue;
+      if (!runMatches && !searchKey([thread.taskLabel, thread.agentLabel, summary?.title].filter(Boolean).join(' ')).includes(query)) continue;
       const meta = threadFacts.get(thread.instanceId);
       const snooze = terminal ? undefined : snoozeState(meta, now);
       const wake = meta?.snoozedForRequest ? undefined : snooze;
@@ -254,8 +261,8 @@ export function selectOperateInbox(
       const at = reason === 'snoozeElapsed' ? meta?.snoozeUntilMs ?? null
         : meta?.activityAtMs ?? startedAtMs;
       const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key,
-        scope, conversationId, location, systemLabel, runLabel, instanceId: thread.instanceId,
-        agentId: thread.agentId, agentLabel: thread.agentLabel, hidden: hidden.has(thread.agentId), stale,
+        scope, conversationId, location, systemLabel, projectLabel, runLabel, instanceId: thread.instanceId,
+        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel: thread.taskLabel, hidden: hidden.has(thread.agentId), stale,
         reason, requestId: request?.id, request: summary, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
         facts: meta, responseDeadlineMs: responseDeadline(thread.requests) };
       const visible = !item.hidden || filter.showHidden;
@@ -266,16 +273,16 @@ export function selectOperateInbox(
     }
     threads.sort((a, b) => newestFirst(a.activityAtMs, b.activityAtMs));
     const unlinked = terminal ? [] : input.unlinkedRequests
-      .map(request => ({ request, summary: operateRequestSummary(request) }))
-      .filter(({ summary }) => runMatches || searchKey(summary.title ?? '').includes(query));
+      .map(request => ({ request, summary: operateRequestSummary(request), taskLabel: input.requestTaskLabels?.get(request.id) }))
+      .filter(({ summary, taskLabel }) => runMatches || searchKey([taskLabel, summary.title].filter(Boolean).join(' ')).includes(query));
     if (!runMatches && !threads.length && !unlinked.length) continue;
     (terminal ? finished : active).push(row);
     if (row.unopened) attention.push({ row: { kind: 'runAttention', key, run: row, reason: 'finished',
       responseDeadlineMs: null, elapsedMs: elapsed(finishedAtMs, now) }, at: finishedAtMs, deadline: null });
-    for (const { request, summary } of unlinked) {
+    for (const { request, summary, taskLabel } of unlinked) {
       const deadline = responseDeadline([request]);
       attention.push({ row: { kind: 'runAttention', key: JSON.stringify([key, request.id]), run: row,
-        reason: requestReason(request), requestId: request.id, request: summary,
+        reason: requestReason(request), requestId: request.id, request: summary, taskLabel,
         responseDeadlineMs: deadline, elapsedMs: elapsed(startedAtMs, now) },
       at: startedAtMs, deadline });
     }

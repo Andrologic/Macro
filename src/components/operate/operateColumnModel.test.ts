@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test';
 import type { OperateRunRow, OperateThreadRow } from '../../services/operateInboxModel';
 import {
   defaultOperateSnoozeInput, formatOperateElapsed, operateElapsed, operateRunAttentionGesture, operateSnoozeOptions,
-  operateThreadGesture, operateThreadState, operateThreadTitle, parseOperateSnoozeInput, pruneOperateExpansion,
+  operateThreadGesture, operateThreadState, parseOperateSnoozeInput, pruneOperateExpansion,
   visibleFinishedRuns,
 } from './operateColumnModel';
 
@@ -91,11 +91,4 @@ it('names the main gesture after what the card asks, never after a colour', () =
   expect(operateRunAttentionGesture(run('interrupted'))).toBe('review');
   expect(operateRunAttentionGesture({ reason: 'question', run: {} as OperateRunRow })).toBe('answer');
   expect(operateRunAttentionGesture({ reason: 'approval', run: {} as OperateRunRow })).toBe('review');
-});
-
-it('titles a thread card by its attested request, then by the reason, and by the agent only without a request', () => {
-  expect(operateThreadTitle({ request: { kind: 'actionApproval', title: 'Apply the patch?' } })).toEqual({ kind: 'request', text: 'Apply the patch?' });
-  expect(operateThreadTitle({ request: { kind: 'question', title: null } })).toEqual({ kind: 'untitled', reason: 'question' });
-  expect(operateThreadTitle({ request: { kind: 'plan', title: null } })).toEqual({ kind: 'untitled', reason: 'approval' });
-  expect(operateThreadTitle({})).toEqual({ kind: 'agent' });
 });

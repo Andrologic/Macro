@@ -67,18 +67,6 @@ export function operateRunAttentionGesture(item: Pick<RunAttention, 'reason' | '
   return item.run.status === 'failed' ? 'viewError' : item.run.status === 'interrupted' ? 'review' : 'viewResult';
 }
 
-/** What names a thread card: the attested request title, a request without one, or the agent itself. */
-export type OperateThreadTitle =
-  | { kind: 'request'; text: string }
-  | { kind: 'untitled'; reason: 'question' | 'approval' }
-  | { kind: 'agent' };
-export function operateThreadTitle(thread: Pick<OperateThreadRow, 'request'>): OperateThreadTitle {
-  const { request } = thread;
-  if (!request) return { kind: 'agent' };
-  return request.title ? { kind: 'request', text: request.title }
-    : { kind: 'untitled', reason: request.kind === 'question' ? 'question' : 'approval' };
-}
-
 export type OperateElapsed = { unit: 'minute' | 'hour' | 'day'; value: number } | null;
 /** Short durations only: a fresh minute rounds down, so "now" is anything under one minute. */
 export function operateElapsed(ms: number): OperateElapsed {

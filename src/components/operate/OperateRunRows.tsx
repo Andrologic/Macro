@@ -102,7 +102,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
         aria-label={[title, statusWord, waitingWord].filter(Boolean).join(' · ')}
         className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', operateRowFocusClass)}>
         <OperateCardLines status={status} unread={run.unopened}
-          context={<OperateContext system={run.systemLabel} />} title={run.runLabel} titleTip={title}
+          context={<OperateContext system={run.projectLabel ?? run.systemLabel} />} title={run.runLabel} titleTip={title}
           markers={<OperateMarkers location={run.location} />}
           time={time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
           timeHidden={cn('group-hover/run:opacity-0 group-focus-within/run:opacity-0', menu && 'opacity-0')}

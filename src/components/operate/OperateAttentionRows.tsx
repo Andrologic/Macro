@@ -17,7 +17,7 @@ import { OperateSnoozeDialog, OperateSnoozeMenu } from './OperateSnooze';
 import { operatorErrorKey030 } from '../../services/agsdl/operator030';
 import {
   operateReasonPresentation, operateRunAttentionGesture, operateRunPresentation, operateThreadGesture,
-  operateThreadState, operateThreadTitle, type OperateGesture,
+  operateThreadState,
 } from './operateColumnModel';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
@@ -45,16 +45,15 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const status = state === 'working' ? operateRunPresentation.active
     : state === 'done' ? operateRunPresentation.succeeded : operateReasonPresentation[state];
   const reasonWord = inRun ? t(`agsdl.inbox.threadState.${state}`) : t(`agsdl.inbox.reason.${reason}`);
-  const naming = inRun ? { kind: 'agent' as const } : operateThreadTitle(thread);
-  const heading = naming.kind === 'request' ? naming.text
-    : naming.kind === 'untitled' ? `${t(`agsdl.inbox.untitled.${naming.reason}`)} · ${thread.agentLabel}` : thread.agentLabel;
-  const gesture: OperateGesture = operateThreadGesture(thread);
+  const heading = thread.taskLabel && thread.taskLabel !== thread.agentId ? thread.taskLabel : thread.agentLabel;
+  const project = thread.projectLabel ?? thread.systemLabel;
+  const gesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const runLabel = `${thread.systemLabel} · ${thread.runLabel}`;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const returns = variant === 'snoozed' && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
-  const cardDetails = [heading, runLabel, naming.kind === 'request' && thread.agentLabel,
+  const cardDetails = [heading, runLabel, heading !== thread.agentLabel && thread.agentLabel,
     attention && reasonWord, deadline].filter(Boolean).join('\n');
   const pastReturn = variant === 'snoozed' && snoozedUntil !== null && operateSnoozeDeadlineWarning(thread, snoozedUntil) !== null;
   const canSnooze = thread.canSnooze;
@@ -70,15 +69,14 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   return <>
     <OperateRow status={status} title={heading} titleTip={cardDetails} selected={selected} dimmed={thread.hidden && !attention}
       prominent={attention}
-      context={inRun ? undefined : <OperateContext system={thread.systemLabel} run={attention ? undefined : thread.runLabel} />}
-      openLabel={inRun ? `${thread.agentLabel} · ${reasonWord}` : `${verb} · ${heading}`}
+      context={inRun ? undefined : <OperateContext system={project} run={attention ? undefined : thread.runLabel} />}
+      openLabel={inRun ? `${heading} · ${reasonWord}` : `${verb} · ${heading}`}
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
       time={attention ? deadline ?? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} /> : undefined}
       meta={!attention && <OperateMeta word={reasonWord} tone={status.tone} parts={inRun ? [] : [
-        deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>,
-        naming.kind === 'request' && thread.agentLabel]} />}
+        deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>]} />}
       end={returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
       quickAction={canSnooze && attention
         ? { icon: 'clock', label: t('agsdl.inbox.snooze'), onClick: event => {
@@ -108,7 +106,7 @@ type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
 /**
  * A run-level item: a finished run not opened yet, or a request the engine could
  * not tie to a thread. It has no agent: a result is named by its run, a request
- * by its title with the run as context.
+ * by the authored step name when its occurrence is known.
  */
 export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const { t } = useAgsdlTranslation();
@@ -123,15 +121,13 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const failed = () => notify.error(t('agsdl.inbox.actionFailed'));
   const markedAt = finished ? run.finishedAtMs : run.startedAtMs;
   const runLabel = `${run.systemLabel} · ${run.runLabel}`;
-  const untitled = !finished && !item.request?.title
-    ? t(`agsdl.inbox.untitled.${item.reason === 'question' ? 'question' : 'approval'}`) : null;
-  const title = finished ? run.runLabel : item.request?.title ?? untitled ?? run.runLabel;
+  const title = item.taskLabel ?? run.runLabel;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const cardDetails = [title, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
   return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
-    context={<OperateContext system={run.systemLabel} />}
+    context={<OperateContext system={run.projectLabel ?? run.systemLabel} />}
     openLabel={`${verb} · ${title}`} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
     time={deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}

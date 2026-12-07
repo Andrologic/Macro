@@ -91,7 +91,7 @@ it('orders the five sections, newest first, and folds the quiet ones by default'
   expect([...host.querySelectorAll('[data-operate-section]')].map(node => node.getAttribute('data-operate-section')))
     .toEqual(['attention', 'active', 'snoozed', 'finished', 'scheduled']);
   // À traiter: the open question (30 min) comes before the unread result (10 min), which is newer; count is a warning badge.
-  expect(rowTitles(section('attention')!)).toEqual(['Which tone?', 'Run run-c']);
+  expect(rowTitles(section('attention')!)).toEqual(['Writer', 'Run run-c']);
   expect(section('attention')!.querySelector('h3')!.textContent).toContain('2');
   expect(section('attention')!.querySelector('h3 button')).toBeNull();
   // En cours is open, newest run first, runs folded; the other sections are folded.
@@ -119,27 +119,30 @@ it('hides Reportés and Terminés when empty and says so when nothing waits', as
   expect(section('scheduled')).not.toBeNull();
 });
 
-it('gives a question card its real title and keeps the age on the context line', async () => {
-  const runs = [run('run-a', { location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
-    threads: [thread('writer-1', 'Writer', { requests: [question] })], facts: facts({ startedAtMs: now - 30 * MINUTE }) })];
+it('shows the task and project names on a question card and keeps the age on the context line', async () => {
+  const runs = [run('run-a', {
+    projectLabel: 'Magazine', location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
+    threads: [thread('writer-1', 'Writer', { taskLabel: 'Draft the article', requests: [question] })],
+    facts: facts({ startedAtMs: now - 30 * MINUTE }),
+  })];
   await mount({ runs, hidden: ['writer'], initial: { showHidden: true } });
   const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(row.querySelector('[data-operate-title]')!.textContent).toBe('Which tone?');
-  // The first line shows the system and machine. The full context is in the tooltip.
+  expect(row.textContent).not.toContain('Which tone?');
+  // The first line shows the project and machine. The full context is in the tooltip.
   const badge = row.querySelector('[data-operate-status]')!;
   const [context, title] = badge.nextElementSibling!.children;
   expect(badge.querySelector('svg')).not.toBeNull();
-  expect(context.textContent).toContain('Articles');
+  expect(context.textContent).toContain('Magazine');
   expect(context.textContent).not.toContain('Run run-a');
   expect(context.textContent).toContain('Workshop');
   expect(context.querySelector('time')?.textContent).toContain('30');
-  expect(title.textContent).toBe('Which tone?');
+  expect(title.textContent).toBe('Draft the article');
   expect(row.textContent).not.toContain(text('reason.question'));
   expect(row.textContent).not.toContain(text('action.answer'));
   expect(row.textContent).not.toContain('Writer');
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
-  expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Which tone?`);
+  expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Draft the article`);
   expect(main.title).toContain('Run run-a');
   expect(main.title).toContain('Writer');
   // The context is plain text: one target per card, the others are named in its menu.
@@ -159,21 +162,17 @@ it('gives a question card its real title and keeps the age on the context line',
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('requestId');
 });
 
-it('tells two requests of the same agent apart by title, and falls back to the reason and the real agent', async () => {
+it('shows the agent name when no named task is available, regardless of the request type', async () => {
   const plan = humanFixture030({ id: 'plan-request', content: { kind: 'plan', plan: '# Steps' } });
   const other = humanFixture030({ id: 'other-question', content: { kind: 'question', question: '  Which\n  audience?  ', expectedResponse: '',
     answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
   await mount({ runs: [
     run('run-a', { threads: [thread('writer-1', 'writer', { requests: [question] })] }),
-    run('run-b', { threads: [thread('writer-2', 'writer', { requests: [other] })] }, 'watch'),
+    run('run-b', { threads: [thread('writer-2', 'writer · Brief', { requests: [other] })] }, 'watch'),
     run('run-c', { threads: [thread('writer-3', 'writer', { requests: [plan] })] }),
   ] });
   const titles = rowTitles(section('attention')!);
-  expect(titles).toContain('Which tone?');
-  expect(titles).toContain('Which audience?');
-  expect(titles).toContain(`${text('untitled.approval')} · writer`);
-  expect(new Set(titles).size).toBe(3);
-  expect(titles).not.toContain('writer');
+  expect(titles.sort()).toEqual(['writer', 'writer', 'writer · Brief']);
   const contexts = [...section('attention')!.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
   expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
   expect(contexts.some(content => content.includes('Veille'))).toBe(true);
@@ -223,8 +222,8 @@ it('puts questions, approvals and failures before results and reminders, soonest
   const rows = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-row]')];
   const labels = rows.map(row => row.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label'));
   expect(labels).toEqual([
-    `${text('action.review')} · Ship it?`,
-    `${text('action.answer')} · Which tone?`,
+    `${text('action.review')} · Approver`,
+    `${text('action.answer')} · Writer`,
     `${text('action.viewError')} · Run failed`,
     `${text('action.viewError')} · Reviewer`,
     `${text('action.viewResult')} · Run done`,
@@ -264,7 +263,7 @@ it('shows a snoozed request with its return time and warns when its deadline com
   expect(section('attention')!.textContent).toContain(text('nothingWaiting'));
   await click(header('snoozed'));
   const row = section('snoozed')!.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(row.querySelector('[data-operate-title]')!.textContent).toBe('Ship it?');
+  expect(row.querySelector('[data-operate-title]')!.textContent).toBe('Approver');
   expect(row.textContent).toContain(text('reason.snoozed'));
   expect(row.textContent).toContain(text('returns', { time: 'XYZ' }).split('XYZ')[0].trim());
   expect(row.textContent).toContain(text('deadlineBeforeReturn'));
