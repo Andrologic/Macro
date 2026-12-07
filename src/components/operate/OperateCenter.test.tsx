@@ -82,7 +82,7 @@ const requests = (parent: ParentNode = host) => [...parent.querySelectorAll<HTML
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
 
 async function draftMessage() {
-  const message = trace().querySelector('textarea')!;
+  const message = trace().querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(message, 'A new message');
     message.dispatchEvent(new Event('input', { bubbles: true }));
@@ -98,7 +98,7 @@ it('isolates flow exchanges and native human requests by instance before opening
   expect(trace().textContent).toContain('First final text');
   expect(trace().textContent).toContain('First resource');
   expect(trace().textContent).not.toContain('Second final text');
-  expect(trace().querySelector('textarea')).toBeNull();
+  expect(trace().querySelector('textarea[aria-label="Message"]') === null).toBe(true);
   expect(requests()).toEqual(['first-request']);
   expect(host.textContent).toContain('Some requests cannot be linked');
   await act(async () => button('View related step 1', card('first-request')!).click());

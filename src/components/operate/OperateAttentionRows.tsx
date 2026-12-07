@@ -5,8 +5,9 @@ import {
 import {
   controlOperateRun, markOperateRunOpened, openOperateRun, openOperateThread,
 } from '../../stores/useOperateInboxStore';
-import { workflowAgentTaskId } from '../../services/workflowAgentTasks';
-import { useAppStore } from '../../stores/useAppStore';
+import { openWorkflowRun030 } from '../../services/workflowAgentTasks';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
+import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
 import type { SidebarMenuPosition } from '../ui/SidebarMenu';
 import { OperateElapsed, OperateMarkers, OperateMenuItem, useOperateFormat } from './OperateColumnParts';
@@ -30,8 +31,8 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const { t } = useAgsdlTranslation();
   const { clock, moment, full } = useOperateFormat();
   const attention = variant === 'attention';
-  const selected = useAppStore(state => thread.location.kind === 'local'
-    && state.selectedTaskId === workflowAgentTaskId(thread.scope.systemStartId, thread.instanceId));
+  const selected = useOperateInboxStore(({ conversation }) => !!conversation && conversation.instanceId === thread.instanceId &&
+    sameHumanScope030(conversation.scope, thread.scope));
   const openRef = useRef<HTMLButtonElement>(null);
   const [snoozeMenu, setSnoozeMenu] = useState<SidebarMenuPosition | null>(null);
   const [snoozeDialog, setSnoozeDialog] = useState(false);
@@ -88,7 +89,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
       renderMenu={(close, position) => <>
         {thread.request && <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); openPrimary(); }}>{verb}</OperateMenuItem>}
         <OperateMenuItem icon="message-circle" onClick={() => { close(); void openOperateThread(thread, 'conversation').catch(failed); }}>{t('agsdl.inbox.menu.openThread')}</OperateMenuItem>
-        <OperateMenuItem icon="workflow" onClick={() => { close(); openOperateRun(thread); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
+        <OperateMenuItem icon="workflow" onClick={() => { close(); openWorkflowRun030({ scope: thread.scope, conversationId: thread.conversationId }); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
         {action && <OperateMenuItem icon={action.kind === 'resumeWork' ? 'play' : 'pause'} disabled={pending}
           onClick={() => { close(); void applyControl(); }}>{t(`agsdl.operator.${action.kind}`)}</OperateMenuItem>}
         {canSnooze && <>
@@ -113,6 +114,8 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment } = useOperateFormat();
   const { run } = item;
+  const selected = useOperateInboxStore(({ conversation }) => !!conversation && !conversation.instanceId &&
+    conversation.requestId === item.requestId && sameHumanScope030(conversation.scope, run.scope));
   const finished = item.reason === 'finished';
   // A result tells how the run really ended, not only that it ended.
   const status = finished ? operateRunPresentation[run.status] : operateReasonPresentation[item.reason];
@@ -127,7 +130,7 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const cardDetails = [item.taskLabel, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
-  return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
+  return <OperateRow status={status} title={title} titleTip={cardDetails} selected={selected} prominent
     context={<OperateContext system={run.projectLabel ?? run.systemLabel} />}
     openLabel={[verb, title, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}

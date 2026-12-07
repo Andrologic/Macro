@@ -19,6 +19,7 @@ import { defaultDesign } from '../../services/agsdl/design';
 import { buildImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import { createLoadImplementTaskCatalog } from '../../services/loadImplementTaskCatalog';
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
+import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { createDemoRuntime } from '../../demo/runtime';
@@ -39,6 +40,7 @@ afterEach(() => {
   window.localStorage.clear();
   configureWorkflowRunAccess030(undefined);
   openWorkflowRun030(null);
+  useOperateInboxStore.setState({ conversation: undefined });
   useAppStore.setState(originalApp);
   useTaskStore.setState(originalTasks);
 });
@@ -75,13 +77,13 @@ it('restores the Implement view, filters code tasks and opens the exact run and 
   expect(rows).toHaveLength(3);
   const emptyRow = rows.find(row => !row.querySelector(':scope > button[aria-expanded]'))!;
   await act(async () => runTitle(emptyRow).click());
-  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-empty' }, conversationId: scope.conversationId });
+  expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: { systemStartId: 'run-empty' }, conversationId: scope.conversationId });
   await unfold(rows[1]);
   await act(async () => threadsOf(rows[1]).click());
   expect(useAppStore.getState().selectedTaskId).toBe(tasks[1].id);
   expect(access.reads).toContain('run-2');
   expect(access.reads).not.toContain('run-1');
-  expect(host.querySelector('details[open] button[aria-pressed=true]')?.textContent).toContain('worker');
+  expect(host.querySelector('section[aria-label="Agent instance"] h2')?.textContent).toBe('worker');
 });
 
 it('discovers two runs and a later human request while Operate stays mounted', async () => {
@@ -222,12 +224,13 @@ it('discovers two runs and a later human request while Operate stays mounted', a
 
     const secondRun = runRows()[1];
     await act(async () => runTitle(secondRun).click());
-    expect(workflowRunTargetSnapshot030()).toEqual({ scope: second.scope, conversationId: scope.conversationId });
+    expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
     await unfold(secondRun);
-    // This thread holds the open request: its main gesture is that request, though its task already exists.
+    // The thread and its request stay together in the center.
     await act(async () => threadsOf(secondRun).click());
-    expect(useAppStore.getState().selectedTaskId).not.toBe(secondId);
-    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
+    expect(useAppStore.getState().selectedTaskId).toBe(secondId);
+    expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
+    expect(host.querySelector('section[aria-label="Agent instance"] h2')?.textContent).toBe('worker');
     openWorkflowRun030(null);
     // Its conversation remains reachable from the row menu.
     await act(async () => { threadsOf(secondRun).parentElement!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
@@ -235,7 +238,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
       .find(item => item.textContent === i18n.t('agsdl.inbox.menu.openThread', { ns: 'agsdl' }))!;
     await act(async () => openThread.click());
     expect(useAppStore.getState().selectedTaskId).toBe(secondId);
-    expect(host.querySelector('details[open] button[aria-pressed=true]')?.textContent).toContain('worker');
+    expect(host.querySelector('section[aria-label="Agent instance"] h2')?.textContent).toBe('worker');
 
     failSecond = true;
     await tick();
@@ -372,7 +375,7 @@ it('loads archive run threads from an empty registry without opening the graph',
     expect(thread.textContent).toContain('worker');
     expect(workflowRunTargetSnapshot030()).toBeNull();
     await act(async () => thread.click());
-    expect(workflowRunTargetSnapshot030()).toMatchObject({
+    expect(useOperateInboxStore.getState().conversation).toMatchObject({
       scope: { systemStartId: 'archive-run', source: { owner } },
       conversationId: owner.planId,
       instanceId: 'native-instance',
@@ -390,7 +393,7 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(<OperateNavigator />));
+    await act(async () => root!.render(<><OperateNavigator /><OperateCenter /></>));
     await act(async () => { await refreshArchiveRunAccess({ poll: true }); });
     for (const [section, label] of [
       ['attention', 'Portail client 2.4'], ['active', 'Portail client 2.5'],
@@ -408,9 +411,17 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
     expect(openApproval.title).toContain('Valider le bilan');
     expect(openApproval.getAttribute('aria-label')).toBe(`${i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' })} · Portail client 2.4 · Valider le bilan`);
     await act(async () => openApproval.click());
-    expect(workflowRunTargetSnapshot030()).toMatchObject({
+    expect(useOperateInboxStore.getState().conversation).toMatchObject({
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });
+    expect(host.querySelector('[data-human-request="request-portal-approval"]')).not.toBeNull();
+    const question = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')]
+      .find(button => button.getAttribute('aria-label')?.endsWith('Portail client 2.5 · Relire les textes'))!;
+    await act(async () => question.click());
+    expect(host.querySelector('[data-human-request="request-portal-approval"]')).toBeNull();
+    expect(host.textContent).toContain('Quel nom affiche-t-on dans le menu');
+    expect(host.textContent).not.toContain('Le parcours de connexion avec un code temporaire');
+    expect(workflowRunTargetSnapshot030()).toBeNull();
   } finally {
     removeTauriRuntimeMock();
   }

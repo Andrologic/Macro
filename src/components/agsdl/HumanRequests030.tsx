@@ -16,6 +16,7 @@ export interface HumanRequests030Props {
   captureKey?: string;
   readOnly?: boolean;
   pendingOnly?: boolean;
+  inlineQuestions?: boolean;
   /** Navigate to this exact scope/request, including from the notification centre. */
   onOpenRequest: (target: Parameters<ReadHuman030>[0]) => void | Promise<void>;
   onOpenOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
@@ -58,13 +59,14 @@ function McpApprovalArguments({ mcp, pending }: {
   </>;
 }
 
-function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest, onOpenOccurrence, showOccurrence, suppressNotification, onRequestUpdated }: {
+function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest, onOpenOccurrence, showOccurrence, suppressNotification, onRequestUpdated, inlineQuestions }: {
   request: RunHumanRequest030; client: HumanRequestClient030; captureKey?: string; fresh: boolean;
   onOpenRequest: HumanRequests030Props['onOpenRequest'];
   onOpenOccurrence: HumanRequests030Props['onOpenOccurrence'];
   showOccurrence: HumanRequests030Props['showOccurrence'];
   suppressNotification: HumanRequests030Props['suppressNotification'];
   onRequestUpdated: HumanRequests030Props['onRequestUpdated'];
+  inlineQuestions?: boolean;
 }) {
   const { t } = useAgsdlTranslation();
   const headingId = useId();
@@ -169,7 +171,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
       submit: t('agsdl.human030.submit'), approve: t('agsdl.human030.approve'), reject: t('agsdl.human030.reject'), failed: t('agsdl.human030.sendUncertain'),
       messageDetails: content.kind === 'flowChoice' ? t('agsdl.human030.messageDetails') : content.kind === 'actionApproval' && !mcp ? t('agsdl.human030.actionDetails')
         : view.kind === 'plan' && view.message.length > 480 ? t('agsdl.human030.planDetails')
-        : view.kind === 'question' ? t('agsdl.human030.questionDetails') : undefined }}
+        : view.kind === 'question' && !inlineQuestions ? t('agsdl.human030.questionDetails') : undefined }}
       open={open} editable={editable} onAnswer={send} draft={draft} onDraftChange={saveDraft} titleInHeader />}
     {state.kind !== 'open' && (draft.choice !== null || draft.text !== '') && <p className="text-muted-foreground">{t('agsdl.human030.draftHint')}</p>}
     {resolution && <p data-human-reason>{t(`agsdl.human030.reason.${resolution.reason}`)}</p>}
@@ -221,7 +223,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
 
 /** Receives only a complete typed read. Retained stale requests remain readable
  * but cannot be answered. The execution store and IPC stay outside this view. */
-export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenRequest, onOpenOccurrence, showRequest, showOccurrence, suppressNotification, onRequestUpdated }: HumanRequests030Props) {
+export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenRequest, onOpenOccurrence, showRequest, showOccurrence, suppressNotification, onRequestUpdated, inlineQuestions }: HumanRequests030Props) {
   const { t } = useAgsdlTranslation();
   useSyncExternalStore(client.subscribeReadbacks, client.readbackVersion, client.readbackVersion);
   const items = requests.kind === 'ready' ? requests.value : requests.kind === 'loading' || requests.kind === 'stale' ? requests.retained : null;
@@ -235,6 +237,6 @@ export function HumanRequests030({ requests, client, captureKey, readOnly, pendi
     {requests.kind === 'loading' && <p role="status">{t('agsdl.human030.loading')}</p>}
     {(readOnly || requests.kind === 'stale') && <p role="alert">{t('agsdl.human030.stale')}</p>}
     {requests.kind === 'ready' && visible?.length === 0 && <p>{t('agsdl.human030.empty')}</p>}
-    {visible?.map(request => <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey} fresh={!readOnly && requests.kind === 'ready'} onOpenRequest={onOpenRequest} onOpenOccurrence={onOpenOccurrence} showOccurrence={showOccurrence} suppressNotification={suppressNotification} onRequestUpdated={onRequestUpdated} />)}
+    {visible?.map(request => <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey} fresh={!readOnly && requests.kind === 'ready'} onOpenRequest={onOpenRequest} onOpenOccurrence={onOpenOccurrence} showOccurrence={showOccurrence} suppressNotification={suppressNotification} onRequestUpdated={onRequestUpdated} inlineQuestions={inlineQuestions} />)}
   </section>;
 }

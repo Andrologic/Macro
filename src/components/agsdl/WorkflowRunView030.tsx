@@ -14,8 +14,9 @@ import { sameHumanScope030 } from "../../services/agsdl/humanRequests030";
 import type { RunHumanOccurrence030, RunHumanRequest030 } from "../../types/agsdlRunUi030";
 
 /** Shared dedicated view. An exact notification target never falls back to another run. */
-export function WorkflowRunView030({ bundle, currentSource, target, initialInstanceId, initialRunId, taskStale, onSelection, canvas, controls, projectPicker, onExpand, expanded }: {
+export function WorkflowRunView030({ bundle, currentSource, target, initialInstanceId, initialRunId, taskStale, onSelection, canvas, controls, projectPicker, onExpand, expanded, conversation }: {
   expanded?: boolean; canvas?: ReactNode; controls?: ReactNode; projectPicker?: ReactNode; onExpand?: () => void;
+  conversation?: boolean;
   bundle: WorkflowRunAccess030; currentSource?: string; target?: WorkflowRunTarget030; initialInstanceId?: string; initialRunId?: string; taskStale?: boolean; onSelection?: (id: string | undefined, active: boolean, viewingRun: boolean) => void;
 }) {
   const { t } = useAgsdlTranslation();
@@ -37,6 +38,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
   const inspection = read ? retainedRunValue030(read) : null;
   const exact = !target || (inspection && sameHumanScope030(inspection.capture, target.scope) &&
     sameHumanScope030(inspection.state.scope, target.scope) &&
+    (!('snapshotId' in target.scope) || target.scope.snapshotId === inspection.state.scope.snapshotId) &&
     (!initialInstanceId || inspection.state.instances.some(instance => instance.id === initialInstanceId)));
   const focusKey = target?.requestId ? JSON.stringify([target.scope, target.requestId]) : undefined;
   const requestVisible = !!target && !!inspection && retainedRunValue030(inspection.state.humans)?.some(request =>
@@ -80,7 +82,8 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
           suppressNotification={request => isOperateRequestSnoozed(run, request)}
           onRequestUpdated={() => { void access.refreshRun(run.state.scope.systemStartId).catch(() => {}); }}
           onOpenRequest={request => openWorkflowRun030({ ...request, conversationId: registration?.scope.conversationId })}
-          onOpenOccurrence={activation => openOccurrence?.(activation)} showRequest={showRequest} showOccurrence={initialInstanceId ? belongsToInstance : undefined} />
+          onOpenOccurrence={activation => openOccurrence?.(activation)} showRequest={showRequest} showOccurrence={initialInstanceId ? belongsToInstance : undefined}
+          inlineQuestions={conversation} />
       </>
       : !pendingOnly && <p role="status">{t('agsdl.shell030.humanUnavailable')}</p>;
   };
@@ -90,6 +93,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
         <p>{bundle.catalogError.code}: {bundle.catalogError.message}</p></details>
     </div>}
     {exact ? <ExecutionMonitor030 key={target ? JSON.stringify(target) : `${access.scopeKey}:${initialRunId ?? ""}`} access={access}
+      conversation={conversation}
       taskStale={taskStale}
       systemLabel={bundle.systemLabel}
       runLabel={targetRunId ? bundle.archiveRuns?.get(targetRunId)?.runName ?? undefined : undefined}
@@ -97,8 +101,9 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
         hiddenAgents={value.inspection && hiddenAgents?.(value.inspection.state.scope)}
         onOpenInstance={instanceId => value.inspection && openWorkflowRun030({ scope: value.inspection.state.scope, instanceId, conversationId: registration?.scope.conversationId })} />}
       operate={{ local: registration?.location?.kind !== 'remote', conversationId: registration?.scope.conversationId }}
-      openRun={initialInstanceId && target ? () => openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId }) : undefined} />
-      : <p role="status" className="p-3 text-xs">{t('agsdl.shell030.exactUnavailable')}</p>}
+      openRun={(conversation || initialInstanceId) && target ? () => openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId }) : undefined} />
+      : <p role="status" className="p-3 text-xs">{t(conversation && (!read || read.kind === 'loading')
+        ? 'agsdl.run030.loading' : 'agsdl.shell030.exactUnavailable')}</p>}
     {target?.requestId && exact && !requestVisible &&
       <p role="status" className="p-3 text-xs">{t('agsdl.shell030.requestUnavailable')}</p>}
   </div>;

@@ -8,6 +8,7 @@ import { open } from "../../services/tauriDialog";
 import { openWorkflowRun030, refreshArchiveRunAccess } from "../../services/workflowAgentTasks";
 import { useAppStore } from "../../stores/useAppStore";
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
+import { openOperateRun } from "../../stores/useOperateInboxStore";
 import { DisclosureSummary } from "../agsdl/DisclosureSummary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { ArchitectDialogShell } from "../architect/ArchitectDialogShell";
@@ -275,8 +276,11 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       notify.actionRequired(t("agsdl.launch.launched"), {
         tone: "info",
         description: [selected?.name, t("agsdl.library.version", { number: current.version.number })].filter(Boolean).join(" · "),
-        actions: [{ label: t("agsdl.launch.viewRun"), onClick: () =>
-          openWorkflowRun030({ scope: { systemStartId: identity.systemStartId, source }, conversationId: source.owner.planId }) }],
+        actions: [{ label: t("agsdl.launch.viewRun"), onClick: () => {
+          const target = { scope: { ...identity, source }, conversationId: source.owner.planId };
+          if (useAppStore.getState().mode === "Implement") openOperateRun(target);
+          else openWorkflowRun030(target);
+        } }],
       });
     } catch (failure) {
       const code = failureCode(failure);

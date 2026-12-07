@@ -6,8 +6,10 @@ import { workflowRunAccessSnapshot030 } from '../../services/workflowAgentTasks'
 import { operatorErrorKey030 } from '../../services/agsdl/operator030';
 import { OperateThreadRowView } from './OperateAttentionRows';
 import {
-  controlOperateRun, deleteOperateRun, markOperateRunOpened, openOperateRun, terminateOperateRun,
+  controlOperateRun, deleteOperateRun, markOperateRunOpened, openOperateRun, terminateOperateRun, useOperateInboxStore,
 } from '../../stores/useOperateInboxStore';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
+import { openWorkflowRun030 } from '../../services/workflowAgentTasks';
 import { cn } from '../../utils/cn';
 import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { Icon } from '../ui/Icon';
@@ -37,6 +39,8 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   nowMs: number;
 }) {
   const { t } = useAgsdlTranslation();
+  const selected = useOperateInboxStore(({ conversation }) => !!conversation && !conversation.instanceId &&
+    sameHumanScope030(conversation.scope, run.scope));
   const { locale, full } = useOperateFormat();
   const openRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
@@ -90,7 +94,8 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   };
   const dialog = confirming === 'delete' ? 'deleteDialog' : 'terminateDialog';
   return <div>
-    <div data-operate-run className="group/run relative flex min-w-0 items-start rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+    <div data-operate-run className={cn('group/run relative flex min-w-0 items-start rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground',
+      selected && 'bg-primary/10')}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}>
       {hasThreads
         ? <button type="button" aria-expanded={expanded} aria-label={`${t('agsdl.run030.instances')} · ${title}`}
@@ -99,6 +104,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} /></button>
         : <span aria-hidden="true" className="w-6 shrink-0" />}
       <button ref={openRef} type="button" onClick={() => openOperateRun(run)} onKeyDown={arrows} title={title}
+        aria-current={selected ? 'page' : undefined}
         aria-label={[title, statusWord, waitingWord].filter(Boolean).join(' · ')}
         className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', operateRowFocusClass)}>
         <OperateCardLines status={status} unread={run.unopened}
@@ -120,7 +126,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
         </button>
       </div>
       {menu && <SidebarMenu position={menu} onClose={() => setMenu(null)} aria-label={title} className="w-52">
-        <OperateMenuItem icon="workflow" onClick={() => { setMenu(null); openOperateRun(run); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
+        <OperateMenuItem icon="workflow" onClick={() => { setMenu(null); openWorkflowRun030({ scope: run.scope, conversationId: run.conversationId }); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
         {run.unopened && <OperateMenuItem icon="check" onClick={() => { setMenu(null); void markOperateRunOpened(run).catch(failed); }}>{t('agsdl.inbox.menu.markRead')}</OperateMenuItem>}
         {archiveRun && <>
           <OperateMenuItem icon="folder-open" onClick={() => { setMenu(null); void architectLaunch.openFolder(run.scope.systemStartId).catch(failed); }}>

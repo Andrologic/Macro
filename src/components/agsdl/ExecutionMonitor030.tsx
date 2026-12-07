@@ -21,6 +21,7 @@ export interface ExecutionMonitorProps030 {
   /** Keep the requested run selected even when it is absent from history. */
   readonly exactInitialRun?: boolean;
   readonly initialInstanceId?: string;
+  readonly conversation?: boolean;
   readonly taskStale?: boolean;
   readonly onSelection?: (id: string | undefined, active: boolean, viewingRun: boolean) => void;
   readonly currentSource?: string;
@@ -39,7 +40,7 @@ function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot
 export function ExecutionMonitor030(props: ExecutionMonitorProps030) {
   return <ScopedMonitor030 key={props.access.scopeKey} {...props} />;
 }
-function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
+function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, conversation, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
   const { t } = useAgsdlTranslation();
   const tr = (key: string) => t(`agsdl.run030.${key}`);
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access]);
@@ -105,7 +106,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
   const instanceOccurrences = initialInstance && state?.occurrences.kind === 'ready' && state.occurrences.revision === state.revision
     ? state.occurrences.value.filter(item => item.activation.instanceId === initialInstance.id && runCaptureKey030(item.scope) === identity)
     : undefined;
-  const [instanceDetailsOpen, setInstanceDetailsOpen] = useState(true);
+  const [instanceDetailsOpen, setInstanceDetailsOpen] = useState(!conversation);
   const openOccurrence = (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => {
     if (!inspection || runCaptureKey030(activation.scope) !== identity) return;
     const candidates = initialInstanceId ? instanceOccurrences : occurrences;
@@ -117,6 +118,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
       setInstanceDetailsOpen(true);
       return;
     }
+    if (conversation) { openRun?.(); return; }
     choose({ occurrence: runOccurrenceKey030(occurrence), step: undefined });
     setDesign(false);
     setDrawerOpen(true);
@@ -132,35 +134,42 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
   const historyPanel = <RunHistory030 history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => { setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />;
   const runControls = operate && inspection && !design ? <RunOperatorControls030 key={identity} run={inspection} stale={stale}
     local={operate.local} conversationId={operate.conversationId} /> : undefined;
-  if (initialInstanceId) return <section aria-label={tr('instance')} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground">
-    <header className="flex flex-wrap items-start justify-between gap-2">
+  if (initialInstanceId || conversation) return <section aria-label={tr(initialInstanceId ? 'instance' : 'monitor')}
+    className={conversation ? 'flex min-h-0 min-w-0 flex-1 flex-col text-foreground' : 'min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground'}>
+    <header className={conversation ? 'flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 text-xs' : 'flex flex-wrap items-start justify-between gap-2'}>
       <div className="min-w-0">
-        {contextLabel && <p className="break-words text-muted-foreground">{contextLabel}</p>}
-        <h2 className="break-words text-sm font-semibold">{initialInstance?.agent ?? tr('instance')}</h2>
+        {initialInstanceId && contextLabel && <p className="break-words text-muted-foreground">{contextLabel}</p>}
+        <h2 className="break-words text-sm font-semibold">{initialInstanceId ? initialInstance?.agent ?? tr('instance') : contextLabel || tr('monitor')}</h2>
         {initialInstance?.selectorName && <p className="break-words text-muted-foreground">{initialInstance.selectorName}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {operate && inspection && initialInstance && <RunOperatorControls030 key={identity} run={inspection} instance={initialInstance} stale={stale}
-          local={operate.local} conversationId={operate.conversationId} />}
+        {initialInstance ? operate && inspection && <RunOperatorControls030 key={identity} run={inspection} instance={initialInstance} stale={stale}
+          local={operate.local} conversationId={operate.conversationId} /> : runControls}
         <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={refresh}>{tr('refresh')}</button>
         {openRun && <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={openRun}>{tr('openRunInspector')}</button>}
       </div>
     </header>
-    {readFailed && <p role="alert">{tr('readFailed')}</p>}
-    {stale && <p role="status">{tr('stale')}</p>}
-    {inspection && state && initialInstance ? <>
-      {renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))}
-      <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
-      <details open={instanceDetailsOpen} onToggle={event => {
-        if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
-      }}><summary>{tr('instanceActivity')}</summary>
-        {instanceOccurrences ? <RuntimeProjectionView030
-          page={{ scope: state.scope, revision: state.revision, flowInvocationId: state.flowInvocationId, stopping: state.stopping, verdict: state.verdict,
-            total: String(1 + instanceOccurrences.length), nextPage: null,
-            items: [{ kind: 'instance', value: initialInstance }, ...instanceOccurrences.map(item => ({ kind: 'activation' as const, value: item.activation }))] }}
-          labels={runtimeLabels} selected={selection.runtime} select={runtime => choose({ runtime })} /> : <p>{tr('incomplete')}</p>}
-      </details>
-    </> : <p role="status">{tr(readState?.kind === 'loading' ? 'loading' : 'unavailable')}</p>}
+    <div className={conversation ? 'min-h-0 flex-1 overflow-y-auto' : 'contents'}>
+      <div className={conversation ? 'mx-auto flex min-h-full max-w-3xl flex-col gap-4 p-4 text-xs sm:p-6' : 'contents'}>
+        {readFailed && <p role="alert">{tr('readFailed')}</p>}
+        {stale && <p role="status">{tr('stale')}</p>}
+        {inspection && state && (!initialInstanceId || initialInstance) ? <>
+          {!conversation && renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))}
+          <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection}
+            stale={stale || operate?.local === false} refresh={refresh} conversation={conversation}
+            requests={conversation && renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))} />
+          {initialInstance && <details open={instanceDetailsOpen} onToggle={event => {
+            if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
+          }}><summary>{tr('instanceActivity')}</summary>
+            {instanceOccurrences ? <RuntimeProjectionView030
+              page={{ scope: state.scope, revision: state.revision, flowInvocationId: state.flowInvocationId, stopping: state.stopping, verdict: state.verdict,
+                total: String(1 + instanceOccurrences.length), nextPage: null,
+                items: [{ kind: 'instance', value: initialInstance }, ...instanceOccurrences.map(item => ({ kind: 'activation' as const, value: item.activation }))] }}
+              labels={runtimeLabels} selected={selection.runtime} select={runtime => choose({ runtime })} /> : <p>{tr('incomplete')}</p>}
+          </details>}
+        </> : <p role="status">{tr(readState?.kind === 'loading' ? 'loading' : 'unavailable')}</p>}
+      </div>
+    </div>
   </section>;
   return <section aria-label={tr('monitor')} className={canvasMode ? 'agsdl-canvas-shell' : 'min-h-0 min-w-0 flex-1 overflow-auto text-xs text-foreground'}>
     {canvasMode && <>

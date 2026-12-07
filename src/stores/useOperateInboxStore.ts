@@ -16,7 +16,7 @@ import {
 import { controlExecution030, deleteExecution030, stopExecution030, updateOperateInbox } from '../services/tauriIpc';
 import {
   openWorkflowRun030, refreshArchiveRunAccess, subscribeWorkflowRunAccess030, workflowAgentTaskId,
-  workflowRunAccessSnapshot030, workflowRunTargetSnapshot030, type WorkflowRunRegistration030,
+  workflowRunAccessSnapshot030, workflowRunTargetSnapshot030, type WorkflowRunRegistration030, type WorkflowRunTarget030,
 } from '../services/workflowAgentTasks';
 import { instanceOperatorState030, runOperatorAction030, threadOperatorAction030, type ObservedOperatorAction030 } from '../services/agsdl/operator030';
 import type { RunOperatorAction030 } from '../services/ipc/agsdlExecution030';
@@ -24,6 +24,7 @@ import { useAppStore } from './useAppStore';
 import { useTaskStore } from './useTaskStore';
 
 interface OperateInboxState {
+  conversation?: WorkflowRunTarget030;
   runs: readonly OperateRunInput[];
   filter: OperateInboxFilter;
   hiddenAgents?: HiddenOperateAgents;
@@ -233,25 +234,20 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
 }
 
 export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, ...(requestId ? { requestId } : {}) });
+  useAppStore.getState().setSelectedTask(null);
+  useOperateInboxStore.setState({ conversation: { scope: target.scope, conversationId: target.conversationId, requestId } });
 }
 
-/**
- * The primary gesture of a thread. A thread holding an open request opens the
- * inspector on that exact request, even when its conversation already has a local
- * task; `conversation` asks for the agent's own conversation instead.
- */
+/** Keep the exact request and agent instance in the center conversation. */
 export async function openOperateThread(thread: OperateThreadRow, target: 'primary' | 'conversation' = 'primary') {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
   const tasks = useTaskStore.getState().tasks;
   const taskId = workflowAgentTaskId(scope.systemStartId, instanceId);
   const atRequest = target === 'primary' && !!requestId;
-  if (!atRequest && thread.location.kind === 'local' && tasks.some(task => task.id === taskId &&
-    task.workflow_execution && sameHumanScope030(task.workflow_execution, scope))) {
-    useAppStore.getState().setSelectedTask(taskId);
-  } else {
-    openWorkflowRun030({ scope, conversationId, instanceId, ...(atRequest ? { requestId } : {}) });
-  }
+  const localTask = thread.location.kind === 'local' && tasks.some(task => task.id === taskId &&
+    task.workflow_execution && sameHumanScope030(task.workflow_execution, scope));
+  useAppStore.getState().setSelectedTask(localTask ? taskId : null);
+  useOperateInboxStore.setState({ conversation: { scope, conversationId, instanceId, ...(atRequest ? { requestId } : {}) } });
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,
       untilMs: facts.snoozeUntilMs, snoozedAtActivity: facts.snoozedAtActivity });
@@ -330,6 +326,7 @@ export async function deleteOperateRun(run: OperateRunRow): Promise<void> {
       const selected = workflowRunTargetSnapshot030();
       if (selected && sameHumanScope030(selected.scope, run.scope)) openWorkflowRun030(null);
       useOperateInboxStore.setState(state => ({
+        conversation: state.conversation && sameHumanScope030(state.conversation.scope, run.scope) ? undefined : state.conversation,
         runs: state.runs.filter(item => item.location.kind !== 'local' || runCaptureKey030(item.scope) !== runCaptureKey030(run.scope)),
       }));
       await access?.refreshHistory().catch(() => {});
