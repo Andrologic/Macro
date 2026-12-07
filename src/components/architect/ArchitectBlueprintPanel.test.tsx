@@ -434,7 +434,8 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   await click(byText(".agsdl-node-title", "Contrôle qualité")?.closest("button"));
   await flush();
   const step = dialog();
-  expect(step.querySelector(".agsdl-step-work")?.textContent).toContain("L’agent vérifie que chaque référence est unique");
+  expect(step.querySelector(".agsdl-step-description")?.textContent).toContain("L’agent vérifie que chaque référence est unique");
+  expect(step.textContent).not.toContain("What this step does");
   expect(step.querySelector(".agsdl-step-context")?.textContent).toContain("Contrôle qualité");
   const instructions = step.querySelector<HTMLDetailsElement>(".agsdl-step-instructions")!;
   expect(instructions.open).toBe(false);

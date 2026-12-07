@@ -127,10 +127,7 @@ function StepOverview({ card, target, session, resolveReference }: {
   const agentOwner = card.static030?.agent?.agentPath ?? card.edition030?.agentPath ?? agent?.target;
   const singleNext = routes.length === 1 && routes[0].role === "normal" && !routes[0].key;
   return <div className="agsdl-step-overview">
-    {description && <section className="agsdl-step-work">
-      <h2>{t("agsdl.authoring030.stepDescription")}</h2>
-      <p className="agsdl-step-description">{description}</p>
-    </section>}
+    {description && <p className="agsdl-step-description">{description}</p>}
     {(agent || routes.length > 0) && <div className="agsdl-step-context">
       {agent && <section>
         <h2>{t("agsdl.authoring030.fields.agent")}</h2>

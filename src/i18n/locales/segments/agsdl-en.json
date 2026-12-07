@@ -1069,7 +1069,6 @@
     }
   },
   "authoring030": {
-    "stepDescription": "What this step does",
     "instructionsUnavailable": "The instructions are unavailable.",
     "openStep": "Open step",
     "jsonSource": "JSON source",
