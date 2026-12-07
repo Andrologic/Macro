@@ -431,6 +431,44 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   await click(document.querySelector('nav button[title="Contrôle du catalogue"]'));
   expect(panel().textContent).toContain("Contrôle du catalogue");
 
+  await click(byText(".agsdl-node-title", "Contrôle qualité")?.closest("button"));
+  await flush();
+  const step = dialog();
+  expect(step.querySelector(".agsdl-step-description")?.textContent).toContain("L’agent vérifie que chaque référence est unique");
+  expect(step.textContent).not.toContain("What this step does");
+  expect(step.querySelector(".agsdl-step-context")?.textContent).toContain("Contrôle qualité");
+  const instructions = step.querySelector<HTMLDetailsElement>(".agsdl-step-instructions")!;
+  expect(instructions.open).toBe(false);
+  expect(instructions.textContent).not.toContain("Chaque référence doit être unique.");
+  await click(instructions.querySelector("summary"));
+  await flush();
+  expect(instructions.querySelector("li")?.textContent).toBe("Chaque référence doit être unique.");
+  expect(step.textContent).not.toContain("criteres.md");
+  await click(step.querySelector('button[aria-label="Open step · Préparer le rapport"]'));
+  expect(dialog().querySelector("header strong")?.textContent).toBe("Préparer le rapport");
+  await click(dialog().querySelector('button[aria-label="Open step · Valider le rapport"]'));
+  expect(dialog().querySelector(".agsdl-step-context h2")?.textContent).toBe("What happens next");
+  // A human decision names who decides, then lists each branch with its condition and destination.
+  expect(dialog().querySelector(".agsdl-step-who")?.textContent).toContain("Human decision");
+  const fork = dialog().querySelector(".agsdl-step-routes")!;
+  const routes = [...fork.querySelectorAll(":scope > li")];
+  expect(routes).toHaveLength(2);
+  // The condition heads its destination inside one group.
+  expect(routes.every(route => route.classList.contains("has-condition") && route.firstElementChild?.classList.contains("agsdl-step-condition"))).toBe(true);
+  expect(routes[0].querySelector(".agsdl-step-condition")?.textContent).toContain("approuver");
+  expect(routes[0].querySelector("button.agsdl-step-target")?.getAttribute("aria-label")).toBe("Open step · Archiver le rapport · If “approuver”");
+  expect(routes[0].querySelector(".agsdl-step-target-text")?.textContent).toContain("Archivage");
+  // A branch that ends the Flow is a marker, not a link.
+  expect(routes[1].querySelector(".agsdl-step-condition")?.textContent).toContain("refuser");
+  expect(routes[1].querySelector("button")).toBeNull();
+  expect(routes[1].querySelector(".agsdl-step-target.is-end")?.textContent).toBe("End of Flow");
+  await click(routes[0].querySelector("button.agsdl-step-target"));
+  expect(dialog().querySelector("header strong")?.textContent).toBe("Archiver le rapport");
+  expect(dialog().querySelector(".agsdl-step-who")?.textContent).toContain("Archivage");
+  expect(dialog().querySelector(".agsdl-step-context h2")?.textContent).toBe("What happens next");
+  expect(dialog().querySelector(".agsdl-step-routes .agsdl-step-target.is-end")).not.toBeNull();
+  await closeDetails();
+
   for (const [label, content] of [
     ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "catalogue-registry"],
     ["Resources", "catalogue.csv"], ["Launch preview", "Nom du catalogue"],

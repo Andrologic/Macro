@@ -1069,11 +1069,14 @@
     }
   },
   "authoring030": {
+    "instructionsUnavailable": "The instructions are unavailable.",
     "openStep": "Open step",
     "jsonSource": "JSON source",
     "stepPosition": "Step {{index}} of {{count}}",
     "nextStep": "Next step",
-    "agentInstructions": "Agent instructions",
+    "agentInstructions": "Full agent instructions",
+    "stepRoutes": "What happens next",
+    "endOfFlow": "End of Flow",
     "advanced": "Advanced properties",
     "exactJson": "Exact JSON source",
     "draftHint": "Changes are saved as a draft. Static checks do not authorize execution.",
@@ -1183,11 +1186,9 @@
     }
   },
   "graph030": {
-    "viewInstructions": "Instructions",
     "relayStep": "Handoff",
-    "keyboardHint": "Press Right Arrow for the preview and advanced details, or Shift+F10 for actions.",
+    "keyboardHint": "Press Right Arrow for the preview, or Shift+F10 for actions.",
     "advanced": "Advanced details",
-    "declaredOnly": "Declared configuration. Availability and activity require run observations.",
     "occurrences": "{{count}} visits",
     "fanout": "For each item",
     "repetition": "Repetition",

@@ -1,13 +1,8 @@
 import { ArrowDownToLine,ArrowUpFromLine,Sparkles,Wrench } from 'lucide-react';
 import { cloneElement,useEffect,useId,useRef,useState,type ReactElement } from 'react';
-import type { BlockDetail } from '../../services/agsdl/blockDetails';
-import type { NativeCardActivation } from '../../services/agsdl/executionView';
-import type { TrackedTask } from '../../services/agsdl/taskTracking';
 import type { ViewerCard } from '../../services/agsdl/viewer';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 import { WorkflowGraphPopup,type GraphPopupAction } from './WorkflowGraphPopup';
-import { WorkflowBlockPreview } from './WorkflowPreviews';
-import { WorkflowStatusBadge,type WorkflowOccurrenceBadge030 } from './WorkflowStatusBadge';
 
 export function WorkflowBlockSummary({ card, incoming = [], outgoing = [] }: { card: ViewerCard; incoming?: string[]; outgoing?: string[] }) {
   const { t } = useAgsdlTranslation();
@@ -36,26 +31,27 @@ export function WorkflowBlockSummary({ card, incoming = [], outgoing = [] }: { c
   </>;
 }
 
-export function WorkflowBlockOverlay({ card, title, kindLabel, task, native, occurrences, incoming, outgoing, details = [], actions, children, dismissSignal }: {
-  card: ViewerCard; title: string; kindLabel: string; task?: TrackedTask; native?: NativeCardActivation; occurrences?: readonly WorkflowOccurrenceBadge030[];
-  incoming: string[]; outgoing: string[]; details?: BlockDetail[]; actions: GraphPopupAction[]; children: ReactElement<{ "aria-describedby"?: string }>; dismissSignal?: number;
+export function WorkflowBlockOverlay({ card, title, actions, children, dismissSignal }: {
+  card: ViewerCard; title: string; actions: GraphPopupAction[];
+  children: ReactElement<{ 'aria-describedby'?: string; 'aria-description'?: string; 'aria-keyshortcuts'?: string }>; dismissSignal?: number;
 }) {
+  const { t } = useAgsdlTranslation();
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const suppressed = useRef(false);
   const [preview, setPreview] = useState(false);
   const [menu, setMenu] = useState<{ left: number; top: number }>();
   const id = useId();
-  const popupRef = useRef<HTMLDivElement>(null);
-  const show = () => { clearTimeout(timer.current); if (!suppressed.current && !menu) timer.current = setTimeout(() => setPreview(true), 450); };
+  const description = typeof card.details.description === 'string' ? card.details.description.trim() : '';
+  const show = () => { clearTimeout(timer.current); if (description && !suppressed.current && !menu) timer.current = setTimeout(() => setPreview(true), 450); };
   const hide = () => { clearTimeout(timer.current); setPreview(false); };
-  const leave = () => { clearTimeout(timer.current); if (!popupRef.current?.contains(document.activeElement)) timer.current = setTimeout(() => setPreview(false), 120); };
+  const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setPreview(false), 120); };
   const close = () => { suppressed.current = true; hide(); setMenu(undefined); };
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => { clearTimeout(timer.current); setPreview(false); setMenu(undefined); }, [dismissSignal]);
   return <div ref={setAnchor} className="agsdl-block-anchor"
     onMouseEnter={show} onMouseLeave={() => { leave(); suppressed.current = false; }}
-    onFocus={show} onBlur={event => { if (popupRef.current?.contains(event.relatedTarget as Node) || event.currentTarget.contains(event.relatedTarget as Node)) return; hide(); suppressed.current = false; }}
+    onFocus={show} onBlur={event => { if (event.currentTarget.contains(event.relatedTarget as Node)) return; hide(); suppressed.current = false; }}
     onClickCapture={event => { if (event.currentTarget.contains(event.target as Node)) { suppressed.current = true; hide(); } }}
     onContextMenu={event => {
       event.preventDefault(); event.stopPropagation(); hide(); suppressed.current = true;
@@ -63,27 +59,21 @@ export function WorkflowBlockOverlay({ card, title, kindLabel, task, native, occ
       setMenu(event.clientX || event.clientY ? { left: event.clientX, top: event.clientY } : { left: rect.left, top: rect.bottom });
     }}
     onKeyDown={event => {
-      if (card.edition030 && event.key === 'ArrowRight') {
+      if (card.edition030 && description && event.key === 'ArrowRight') {
         event.preventDefault(); event.stopPropagation(); clearTimeout(timer.current); setPreview(true);
-        requestAnimationFrame(() => popupRef.current?.querySelector<HTMLElement>('summary, [tabindex]')?.focus());
         return;
       }
       if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
       event.preventDefault(); event.stopPropagation(); hide(); suppressed.current = true;
       const rect = event.currentTarget.getBoundingClientRect(); setMenu({ left: rect.left, top: rect.bottom });
     }}>
-    {cloneElement(children, { "aria-describedby": preview ? id : undefined })}
-    {preview && !menu && anchor && <WorkflowGraphPopup anchor={anchor} id={id} label={title} onClose={close} onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={leave}>
-      {card.edition030 ? <div ref={popupRef} tabIndex={-1} className="agsdl-preview030">
-        <WorkflowBlockPreview details={details} card={card} />
-        {occurrences?.length ? <ul className="agsdl-occurrence-list">{occurrences.map(occurrence => <li key={occurrence.activationId}>
-          <WorkflowStatusBadge native={{ state: occurrence.state, partial: occurrence.partial, activations: [] }} />
-          <span>{occurrence.title ?? occurrence.activationId}</span>
-        </li>)}</ul> : null}
-      </div> : <>
-        <header><WorkflowStatusBadge task={task} native={native} /><div><small>{kindLabel}</small><strong>{title}</strong></div></header>
-        <WorkflowBlockSummary card={card} incoming={incoming} outgoing={outgoing} />
-      </>}
+    {cloneElement(children, {
+      'aria-describedby': preview && description ? id : undefined,
+      'aria-keyshortcuts': card.edition030 ? (description ? 'ArrowRight Shift+F10' : 'Shift+F10') : undefined,
+      'aria-description': card.edition030 && description ? t('agsdl.graph030.keyboardHint') : undefined,
+    })}
+    {preview && description && !menu && anchor && <WorkflowGraphPopup anchor={anchor} id={id} label={title} onClose={close} onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={leave}>
+      <p className="agsdl-block-description">{description}</p>
     </WorkflowGraphPopup>}
     {menu && anchor && <WorkflowGraphPopup anchor={anchor} position={menu} label={title} actions={actions} onClose={close} />}
   </div>;

@@ -331,7 +331,8 @@ Le canvas montre les participants, les relations déclarées, les conditions et
 les étapes d’approbation. Les interfaces du système et les terminaux de fin ne
 créent pas de nœuds. Le bouton de détails dans l’en-tête présente l’objectif du système et les valeurs
 à compléter. Les diagnostics détaillés sont joints au chat pour analyse.
-Les cartes affichent l’identité du composant. La modale d’un agent sépare son
+Les cartes affichent l’identité du composant. L’infobulle d’une étape affiche
+son champ facultatif `description`. La modale d’un agent sépare son
 prompt, ses entrées, ses sorties prévues et ses outils/connexions. Chaque échange
 indique sa provenance ou ses destinataires déclarés ; les agents liés sont
 prévisualisables au survol et au focus, puis consultables au clic. Un bouton de

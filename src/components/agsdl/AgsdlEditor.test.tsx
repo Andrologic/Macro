@@ -54,7 +54,6 @@ describe("AgSDL viewer", () => {
     const node = (title: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node')).find(item => item.textContent?.includes(title))!;
     for (const [title, limit] of [['Agent step', '9007199254740993'], ['Call step', '7'], ['Unknown agent', '3'], ['Approval step', '4'], ['Join step', '5'], ['Compose step', '12345678901234567890123456789012345678901234567890']]) {
       const item = node(title);
-      // Non-developer canvas: the exact limit lives in the advanced details only.
       expect(item).toBeDefined();
       expect(item.textContent).not.toContain(limit);
       expect(item.getAttribute('aria-label') ?? '').not.toContain('Visit limit');
@@ -126,6 +125,10 @@ describe("AgSDL viewer", () => {
     });
     expect(container!.querySelector(".agsdl-native-dot, .agsdl-graph-caption")).toBeNull();
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
+    await act(async () => {
+      document.body.querySelector<HTMLElement>(".agsdl-step-instructions summary")!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
     expect(document.body.textContent).toContain("Current draft prompt");
     expect(document.body.querySelector('[aria-label="Edit component"]')).not.toBeNull();
     expect(useAgsdlStore.getState().sessions[key].source).toBe(currentSource);

@@ -17,15 +17,13 @@
 .agsdl-graph-menu button:hover, .agsdl-graph-menu button:focus-visible { background: rgb(var(--accent)); outline: none; }
 .agsdl-graph-menu svg { color: rgb(var(--muted-foreground)); flex-shrink: 0; }
 .agsdl-block-preview { position: fixed; width: min(290px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 12px; border: 1px solid rgb(var(--border)); border-radius: 9px; background: rgb(var(--popover)); color: rgb(var(--popover-foreground)); box-shadow: 0 8px 24px #0004; font-size: 12px; }
-.agsdl-block-preview header { display: flex; align-items: center; gap: 8px; }
-.agsdl-block-preview header > div { min-width: 0; }
-.agsdl-block-preview header strong { display: block; overflow-wrap: anywhere; font-weight: 600; }
-.agsdl-block-preview small { display: block; color: rgb(var(--muted-foreground)); font-size: 10px; }
+.agsdl-block-description { font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agsdl-block-prompt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-wrap; line-height: 1.5; margin: 9px 0; }
 .agsdl-block-relation { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; }
 .agsdl-block-relation svg { flex-shrink: 0; color: rgb(var(--muted-foreground)); }
 .agsdl-block-relation > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.agsdl-execution-block-details .agsdl-block-prompt { display: block; overflow: visible; }
+.agsdl-execution-block-details .agsdl-block-description { font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agsdl-block-prompt { display: block; overflow: visible; }
 
 .agsdl-edge-hit { pointer-events: all; cursor: pointer; outline: none; }
 .agsdl-edge-hit path { pointer-events: stroke; }
@@ -50,13 +48,10 @@
 .agsdl-graph-legend > div { display: flex; align-items: center; gap: 10px; }
 .agsdl-graph-controls button[aria-pressed="true"] { color: rgb(var(--foreground)); background: rgb(var(--accent)); }
 .agsdl-canvas .react-flow__edgelabel-renderer { z-index: 5; }
-.agsdl-preview-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.45; color: rgb(var(--foreground) / 0.9); }
-.agsdl-preview-lead + .agsdl-preview-list { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgb(var(--border)); }
 .agsdl-preview-list { display: grid; gap: 6px; font-size: 12px; line-height: 1.45; }
 .agsdl-preview-list > div { display: grid; grid-template-columns: 84px 1fr; gap: 10px; }
 .agsdl-preview-list dt { color: rgb(var(--muted-foreground)); }
 .agsdl-preview-list dd { min-width: 0; overflow-wrap: anywhere; }
-.agsdl-preview-list dd.is-literal { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
 .agsdl-block-anchor:has(> .is-routing) { width: fit-content; max-width: 100%; margin: 0 auto; }
 
 /* Hovering a shared agent lights its other blocks. */
@@ -96,11 +91,4 @@
 .agsdl-preview-advanced { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgb(var(--border)); }
 .agsdl-preview-advanced summary { cursor: pointer; color: rgb(var(--muted-foreground)); font-size: 11px; }
 .agsdl-preview-advanced summary:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
-.agsdl-preview-advanced[open] > .agsdl-preview-list { margin-top: 8px; }
-.agsdl-preview030:focus { outline: none; }
-.agsdl-preview030 .agsdl-source-value { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 .agsdl-node-occurrences { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 4px; background: rgb(var(--muted)); font-size: 10px; font-variant-numeric: tabular-nums; }
-.agsdl-occurrence-list { display: grid; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgb(var(--border)); }
-.agsdl-occurrence-list li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-/* Expanding source details keeps the whole scrollable inspector inside the viewport. */
-.agsdl-block-preview:has(.agsdl-preview030 .agsdl-preview-advanced[open]) { top: 8px !important; }

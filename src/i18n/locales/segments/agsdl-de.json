@@ -1069,11 +1069,14 @@
     }
   },
   "authoring030": {
+    "instructionsUnavailable": "Die Anweisungen sind nicht verfügbar.",
     "openStep": "Schritt öffnen",
     "jsonSource": "JSON-Quelle",
     "stepPosition": "Schritt {{index}} von {{count}}",
     "nextStep": "Nächster Schritt",
-    "agentInstructions": "Anweisungen für den Agenten",
+    "agentInstructions": "Vollständige Anweisungen für den Agenten",
+    "stepRoutes": "Weiterer Ablauf",
+    "endOfFlow": "Ende des Ablaufs",
     "advanced": "Erweiterte Eigenschaften",
     "exactJson": "Exakte JSON-Quelle",
     "draftHint": "Änderungen werden als Entwurf gespeichert. Statische Prüfungen erlauben keine Ausführung.",
@@ -1183,11 +1186,9 @@
     }
   },
   "graph030": {
-    "viewInstructions": "Anleitung",
     "relayStep": "Weiterleitung",
-    "keyboardHint": "Pfeil rechts öffnet Vorschau und erweiterte Details. Umschalt+F10 öffnet die Aktionen.",
+    "keyboardHint": "Pfeil rechts öffnet die Vorschau. Umschalt+F10 öffnet die Aktionen.",
     "advanced": "Erweiterte Details",
-    "declaredOnly": "Deklarierte Konfiguration. Verfügbarkeit und Aktivität erfordern Beobachtungen eines Laufs.",
     "occurrences": "{{count}} Durchläufe",
     "fanout": "Für jedes Element",
     "repetition": "Wiederholung",

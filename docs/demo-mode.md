@@ -306,8 +306,8 @@ situations à examiner ; les nouveaux lancements suivent les parcours simulés.
 
 ## Interactions des graphes
 
-Le survol d’un bloc affiche un aperçu bref de ses instructions, de son état et
-des blocs voisins. Le même aperçu est accessible au focus clavier. Le clic droit
+Le survol d’un bloc affiche sa description AgSDL, si elle est renseignée.
+La description est aussi accessible au focus clavier. Le clic droit
 propose les détails du bloc et, dans Architect, son ajout au chat. Dans le graphe
 d’exécution, il propose l’ouverture de la tâche liée. Les détails d’une exécution
 consultent la source capturée et ne modifient pas le blueprint. Le clic droit sur

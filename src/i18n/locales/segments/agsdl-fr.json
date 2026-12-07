@@ -1069,11 +1069,14 @@
     }
   },
   "authoring030": {
+    "instructionsUnavailable": "La consigne est indisponible.",
     "openStep": "Ouvrir l’étape",
     "jsonSource": "Source JSON",
     "stepPosition": "Étape {{index}} sur {{count}}",
     "nextStep": "Étape suivante",
-    "agentInstructions": "Consigne de l’agent",
+    "agentInstructions": "Consigne complète de l’agent",
+    "stepRoutes": "Suite du Flow",
+    "endOfFlow": "Fin du Flow",
     "advanced": "Propriétés avancées",
     "exactJson": "Source JSON exacte",
     "draftHint": "Les modifications sont enregistrées comme brouillon. Les contrôles statiques n’autorisent pas l’exécution.",
@@ -1183,11 +1186,9 @@
     }
   },
   "graph030": {
-    "viewInstructions": "Consigne",
     "relayStep": "Transmission",
-    "keyboardHint": "Flèche droite ouvre l’aperçu et les détails avancés. Maj+F10 ouvre les actions.",
+    "keyboardHint": "La flèche droite ouvre l’aperçu. Maj+F10 ouvre le menu des actions.",
     "advanced": "Détails avancés",
-    "declaredOnly": "Configuration déclarée. La disponibilité et l’activité nécessitent des observations d’exécution.",
     "occurrences": "{{count}} passages",
     "fanout": "Pour chaque élément",
     "repetition": "Répétition",

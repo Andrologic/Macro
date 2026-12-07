@@ -28,8 +28,10 @@ test('Architect demo validates every draft and saved version and opens the catal
     if (typeof report !== 'string') throw new Error('Missing AgSDL reader report');
     expect(JSON.parse(report)).toMatchObject({ valid: true });
   }
-  expect(projectViewer(draft.document.source).graphs[0].cards.map(card => card.title))
-    .toContain('Valider le rapport');
+  const catalogueSteps = projectViewer(draft.document.source).graphs[0].cards;
+  expect(catalogueSteps.map(card => card.title)).toContain('Valider le rapport');
+  expect(catalogueSteps.filter(card => typeof card.details.description === 'string').map(card => card.id))
+    .toEqual(['scan', 'summarize', 'verify', 'archive']);
   expect(history.every(item => !projectViewer(item.document.source).graphs[0].cards.some(card => card.title === 'Valider le rapport'))).toBe(true);
   expect(projectInventory(draft.document.source)?.counts).toEqual({ agents: 3, skills: 1, tools: 1 });
   expect(readLaunchFields(draft.project?.settings.launchFields)?.fields.map(field => field.type)).toEqual(['text', 'number', 'boolean']);

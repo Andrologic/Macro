@@ -1,16 +1,22 @@
-import { useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Bot, ChevronRight, MessageSquarePlus, Pencil, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import { ArrowLeft, Bot, ChevronRight, CircleHelp, Flag, Layers, MessageSquarePlus, Pencil, Terminal, UserCheck, X } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
-import { agsdlSessionKey, useAgsdlStore, type AgsdlDocumentTarget } from "../../stores/useAgsdlStore";
+import { agsdlSessionKey, useAgsdlStore, type AgsdlDocumentTarget, type AgsdlSession } from "../../stores/useAgsdlStore";
 import { agentPropertyLocks030, componentProperties, projectComponentProperties, propertyChanges, type ComponentProperties } from "../../services/agsdl/componentProperties";
 import { object, pointerPart, scanSource } from "../../services/agsdl/document";
 import { authoringFields030, authoringValues030, patchAuthoringValue030, updateAuthoringField030, type AuthoringField030 } from "../../services/agsdl/authoringFields030";
 import { DisclosureSummary } from "./DisclosureSummary";
-import type { ViewerCard } from "../../services/agsdl/viewer";
+import type { ViewerCard, ViewerPromptSource } from "../../services/agsdl/viewer";
 
-type ResolveBlockReference = (path: string) => { title: string; performer?: string; open?: () => void } | undefined;
+type ResolveBlockReference = (path: string) => { title: string; performer?: string; kind?: string; open?: () => void } | undefined;
+
+function StepIcon({ kind, size }: { kind?: string; size: number }) {
+  const Icon = kind === "approval" ? UserCheck : kind === "call" ? Terminal : kind === "compose" || kind === "join" ? Layers : kind === "end" ? Flag : kind === "unresolved" ? CircleHelp : Bot;
+  return <Icon size={size} aria-hidden="true" />;
+}
 
 export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, resolveReference, stepPosition }: {
   title: string; target: AgsdlDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
@@ -75,10 +81,11 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
     panelClassName={readingBlock ? "agsdl-detail-modal agsdl-block-detail-modal" : "agsdl-detail-modal"}
     backdropClassName={`fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 ${readingBlock ? "bg-black/65 backdrop-blur-[2px]" : ""}`}>
     <header><div className="min-w-0">
-      {block && <div className="mb-1 text-xs font-medium text-foreground/75">
-        {stepPosition ? `${t("agsdl.authoring030.stepPosition", stepPosition)} · ` : ""}{t(`agsdl.authoring030.options.${block.kind}`)}
+      {block && (stepPosition || !readingBlock) && <div className="mb-1 text-xs font-medium text-muted-foreground">
+        {stepPosition && t("agsdl.authoring030.stepPosition", stepPosition)}
+        {!readingBlock && <>{stepPosition && " · "}{t(`agsdl.authoring030.options.${block.kind}`)}</>}
       </div>}
-      <strong className={block ? "block break-words text-lg leading-tight" : "break-words"}>{title}</strong>
+      <strong className={readingBlock ? "block break-words text-xl leading-tight" : block ? "block break-words text-lg leading-tight" : "break-words"}>{title}</strong>
     </div><div className="agsdl-header-actions">
       {!draft && onBack && <button className="agsdl-icon-button" onClick={onBack} title={t("agsdl.viewer.backToComponent")} aria-label={t("agsdl.viewer.backToComponent")}><ArrowLeft size={15} /><span className="sr-only">{t("agsdl.viewer.backToComponent")}</span></button>}
       {!block && editButton}
@@ -95,7 +102,8 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
         {draft.properties.fields.map((field, index) => field.label === "model" ? <Model030 key={field.path}
           value={values[index]} disabled={busy || applied || !!locks?.locked(index)} onChange={value => update(index, value)} /> : null)}
       </form> : <>
-        {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} resolveReference={resolveReference} />}
+        {block && <StepOverview card={block} target={target} session={session} resolveReference={resolveReference} />}
+        {session && card && <BusinessFields030 fields={readProperties030(session.source, card, !!session.project)} block={block} />}
         {children}
       </>}
       {error && <p role="alert">{error}</p>}
@@ -112,6 +120,123 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
   </Dialog>;
 }
 
+function StepOverview({ card, target, session, resolveReference }: {
+  card: ViewerCard; target: AgsdlDocumentTarget; session?: AgsdlSession; resolveReference?: ResolveBlockReference;
+}) {
+  const { t } = useAgsdlTranslation();
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const description = typeof card.details.description === "string" ? card.details.description.trim() : "";
+  const sources = card.promptSources ?? [];
+  const routes = card.edition030?.routes ?? [];
+  const agent = card.participant;
+  const agentOwner = card.static030?.agent?.agentPath ?? card.edition030?.agentPath ?? agent?.target;
+  const kindLabel = t(`agsdl.authoring030.options.${card.kind}`);
+  // Routes that share a condition read as one branch: "if approved → these steps".
+  const branches = routes.reduce<Array<{ key: string; condition?: string; routes: typeof routes }>>((groups, route) => {
+    const key = route.role === "error" ? "error" : `branch:${route.key ?? ""}`;
+    const group = groups.find(item => item.key === key);
+    if (group) group.routes.push(route);
+    else groups.push({ key, condition: route.role === "error" ? t("agsdl.link.onError") : route.key ? t("agsdl.link.branch", { name: route.key }) : undefined, routes: [route] });
+    return groups;
+  }, []);
+  const singleNext = routes.length === 1 && routes[0].role === "normal" && !routes[0].key && routes[0].targetKind !== "terminal";
+  return <div className="agsdl-step-overview">
+    {description && <p className="agsdl-step-description">{description}</p>}
+    <div className="agsdl-step-context">
+      <p className="agsdl-step-who">
+        <span className="agsdl-step-tile"><StepIcon kind={card.kind} size={16} /></span>
+        <span className="agsdl-step-who-text">
+          <strong>{agent ? (agentOwner && resolveReference?.(agentOwner)?.title) || agent.label : kindLabel}</strong>
+          {agent && <span>{kindLabel}</span>}
+        </span>
+      </p>
+      {routes.length > 0 && <section className="agsdl-step-flow">
+        <h2>{t(singleNext ? "agsdl.authoring030.nextStep" : "agsdl.authoring030.stepRoutes")}</h2>
+        <ul className="agsdl-step-routes">
+          {/* A condition is the header of its destinations: one label per branch, however many steps follow it. */}
+          {branches.map((branch, index) => <li key={`${branch.key}:${index}`} className={[branch.condition && "has-condition", branch.key === "error" && "is-error"].filter(Boolean).join(" ") || undefined}>
+            {branch.condition && <span className="agsdl-step-condition">{branch.condition}</span>}
+            <div className="agsdl-step-targets">
+              {branch.routes.map((route, position) => {
+                const destination = route.target ? resolveReference?.(route.target) : undefined;
+                const ends = route.targetKind === "terminal" || route.targetKind === "output";
+                const unresolved = !ends && !destination;
+                const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.authoring030.endOfFlow" : "agsdl.viewer.unresolved");
+                const content = <>
+                  <span className="agsdl-step-tile"><StepIcon kind={ends ? "end" : unresolved ? "unresolved" : destination?.kind} size={14} /></span>
+                  <span className="agsdl-step-target-text">
+                    <strong>{title}</strong>
+                    {destination?.performer && <span>{destination.performer}</span>}
+                  </span>
+                </>;
+                const state = ends ? "is-end" : unresolved ? "is-unresolved" : undefined;
+                return destination?.open ? <button key={`${route.path}:${position}`} type="button" className="agsdl-step-target" onClick={destination.open}
+                  aria-label={`${t("agsdl.authoring030.openStep")} · ${title}${branch.condition ? ` · ${branch.condition}` : ""}`}>
+                  {content}<ChevronRight size={14} aria-hidden="true" />
+                </button> : <div key={`${route.path}:${position}`} className={state ? `agsdl-step-target ${state}` : "agsdl-step-target"}>{content}</div>;
+              })}
+            </div>
+          </li>)}
+        </ul>
+      </section>}
+    </div>
+    {sources.length > 0 && <details className="agsdl-step-instructions" onToggle={event => setInstructionsOpen(event.currentTarget.open)}>
+      <DisclosureSummary>{t("agsdl.authoring030.agentInstructions")}</DisclosureSummary>
+      {instructionsOpen && <div className="agsdl-step-instruction-content">
+        {sources.map((source, index) => <StepInstruction key={JSON.stringify([agsdlSessionKey(target), session?.version, source.uri, index])}
+          source={source} target={target} session={session} />)}
+      </div>}
+    </details>}
+  </div>;
+}
+
+/** Project projections express local resource URIs relative to the assembled document. */
+function instructionPath(uri: string) {
+  try {
+    const path = decodeURIComponent(uri.split(/[?#]/, 1)[0]);
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(path) || path.includes("\\") || [...path].some(character => character < " ")) return;
+    const parts: string[] = [];
+    for (const part of path.split("/")) {
+      if (part === "..") {
+        if (parts.pop() === undefined) return;
+      } else if (part && part !== ".") parts.push(part);
+    }
+    return parts.join("/") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function StepInstruction({ source, target, session }: { source: ViewerPromptSource; target: AgsdlDocumentTarget; session?: AgsdlSession }) {
+  const { t } = useAgsdlTranslation();
+  const [fileText, setFileText] = useState<string | null>();
+  const path = source.uri && instructionPath(source.uri);
+  const blueprintId = session?.project && "blueprintId" in target ? target.blueprintId : undefined;
+  const number = "blueprintId" in target ? target.number : undefined;
+  useEffect(() => {
+    if (!blueprintId || !path) return;
+    let active = true;
+    useAgsdlStore.getState().readProjectFile({ blueprintId, number }, path).then(
+      file => { if (active) setFileText(file?.kind === "text" ? file.text : null); },
+      () => { if (active) setFileText(null); },
+    );
+    return () => { active = false; };
+  }, [blueprintId, number, path]);
+  const value = source.kind === "text" ? source.text
+    : source.kind === "structured" ? source.valueJson
+    : path && (blueprintId ? fileText : session?.annexes[path]);
+  if (source.kind === "uri" && path && blueprintId && fileText === undefined) {
+    return <p className="agsdl-muted" role="status">{t("agsdl.loading")}</p>;
+  }
+  if (typeof value !== "string" || !value.trim()) return <p className="agsdl-muted">{t("agsdl.authoring030.instructionsUnavailable")}</p>;
+  if (source.mediaType === "text/markdown" || path && /\.md(?:own)?$/i.test(path)) {
+    return <div className="agsdl-step-instruction-markdown">
+      <ReactMarkdown skipHtml disallowedElements={["a", "img"]} unwrapDisallowed>{value}</ReactMarkdown>
+    </div>;
+  }
+  return <p className="agsdl-step-instruction-text">{value}</p>;
+}
+
 function Model030({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
   const { t } = useAgsdlTranslation();
   let model: Record<string, unknown>;
@@ -125,44 +250,18 @@ function Model030({ value, disabled, onChange }: { value: string; disabled: bool
   </fieldset>;
 }
 
-function BusinessFields030({ fields, values = fields.map(field => field.value), disabled, locked, onChange, onLinesChange, block, resolveReference }: {
+function BusinessFields030({ fields, values = fields.map(field => field.value), disabled, locked, onChange, onLinesChange, block }: {
   fields: ComponentProperties["fields"]; values?: string[]; disabled?: boolean; locked?: (index: number) => boolean; onChange?: (values: string[]) => void; onLinesChange?: (field: AuthoringField030, value: string) => void;
-  block?: ViewerCard; resolveReference?: ResolveBlockReference;
+  block?: ViewerCard;
 }) {
   const { t } = useAgsdlTranslation();
   const controls = authoringFields030(fields, values);
-  const routes = block?.edition030?.routes ?? [];
-  const agent = block?.participant;
-  const agentOwner = block?.static030?.agent?.agentPath ?? block?.edition030?.agentPath ?? agent?.target;
   let first = true;
   return <>
-    {!!(agent || routes.length) && <dl className="agsdl-block-facts">
-      {agent && <div>
-        <dt className="text-foreground/75">{t("agsdl.authoring030.fields.agent")}</dt>
-        <dd><span className="agsdl-block-fact-icon is-current" aria-hidden="true"><Bot size={15} /></span><span className="font-medium">{(agentOwner && resolveReference?.(agentOwner)?.title) || agent.label}</span></dd>
-      </div>}
-      {routes.map((route, index) => {
-        const destination = route.target ? resolveReference?.(route.target) : undefined;
-        const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
-        const name = <strong className="font-medium">{destination?.performer || title}</strong>;
-        const description = destination?.performer && <span className="block text-foreground/75">{title}</span>;
-        return <div key={`${route.path}:${index}`} className={destination?.open ? "agsdl-block-route" : undefined}>
-          <dt className="text-foreground/75">{route.role === "error" ? t("agsdl.link.onError") : route.key ? t("agsdl.link.branch", { name: route.key }) : t("agsdl.authoring030.nextStep")}</dt>
-          <dd><span className={route.target && route.role === "normal" ? "agsdl-block-fact-icon is-next" : "agsdl-block-fact-icon"} aria-hidden="true"><ArrowRight size={14} /></span>
-            {destination?.open ? <button type="button" className="agsdl-block-reference"
-              aria-label={`${t("agsdl.authoring030.openStep")} · ${destination.performer || title}`} onClick={destination.open}>
-              <span className="agsdl-block-reference-heading">{name}
-                <span className="agsdl-block-reference-action" aria-hidden="true">{t("agsdl.authoring030.openStep")}<ChevronRight size={14} /></span>
-              </span>
-              {description}
-            </button> : <span>{name}{description}</span>}
-          </dd>
-        </div>;
-      })}
-    </dl>}
     {(["general", "mission", "instructions", "information", "choices", "instance", "join"] as const).map(group => {
+      if (block && group === "instructions") return null;
       const members = controls.filter(field => field.group === group && (onChange || field.value) && (!block ||
-        !["title", "workType"].includes(field.label) && !(agent && field.label === "agent") && !(routes.length && field.label === "destination")));
+        !["title", "workType", "description", "agent"].includes(field.label) && !(block.edition030?.routes.length && field.label === "destination")));
       const resources = group === "information" ? fields.findIndex(field => field.label === "resources") : -1;
       const choices = group === "choices" ? fields.findIndex(field => field.label === "next") : -1;
       if (!members.length && !(onChange && (resources >= 0 || choices >= 0))) return null;
@@ -181,9 +280,11 @@ function BusinessFields030({ fields, values = fields.map(field => field.value), 
             </select> : ["multiline", "lines"].includes(field.kind) ? <textarea rows={3} value={field.value} disabled={disabled || locked?.(field.index)} onChange={event => field.kind === "lines" ? onLinesChange?.(field, event.target.value) : onChange(updateAuthoringField030(values, field, event.target.value))} />
               : <input value={field.value} inputMode={field.kind === "integer" ? "numeric" : undefined} disabled={disabled || locked?.(field.index)} onChange={event => onChange(updateAuthoringField030(values, field, event.target.value))} />}
         </label>;
-      const primary = ["general", "instructions", "mission"].includes(group);
+      const primary = block
+        ? group === "mission" && (typeof block.details.description !== "string" || !block.details.description.trim())
+        : ["general", "instructions", "mission"].includes(group);
       const content = <>
-        {(!block || !primary) && ["instructions", "mission", "information", "instance", "join"].includes(group) && <p className="agsdl-muted">{t(`agsdl.authoring030.hints.${group}`)}</p>}
+        {["instructions", "mission", "information", "instance", "join"].includes(group) && <p className="agsdl-muted">{t(`agsdl.authoring030.hints.${group}`)}</p>}
         {/* Where a text lives (a file of the project, an address) is a detail: it stays one click away. */}
         {members.filter(field => field.label !== "uri").map(renderField)}
         {locations.length > 0 && <>
@@ -195,13 +296,9 @@ function BusinessFields030({ fields, values = fields.map(field => field.value), 
         {onChange && resources >= 0 && <AddProperty030 kind="resource" disabled={disabled || locked?.(resources)} value={values[resources]} onChange={value => onChange(values.map((old, i) => i === resources ? value : old))} />}
         {onChange && choices >= 0 && <AddProperty030 kind="choice" disabled={disabled || locked?.(choices)} value={values[choices]} onChange={value => onChange(values.map((old, i) => i === choices ? value : old))} />}
       </>;
-      const heading = t(block && group === "instructions" ? "agsdl.authoring030.agentInstructions" : `agsdl.authoring030.groups.${group}`);
-      if (block && primary) return <section key={group} className="mb-2 min-w-0">
-        <h2 className="font-semibold">{heading}</h2>
-        {content}
-      </section>;
+      const heading = t(`agsdl.authoring030.groups.${group}`);
       return <details key={group} className="agsdl-details" open={primary}
-        style={top && !(agent || routes.length) ? { minWidth: 0, marginTop: 0, paddingTop: 0, borderTopWidth: 0 } : { minWidth: 0 }}>
+        style={top && !block ? { minWidth: 0, marginTop: 0, paddingTop: 0, borderTopWidth: 0 } : { minWidth: 0 }}>
         <DisclosureSummary>{heading}</DisclosureSummary>
         {content}
       </details>;

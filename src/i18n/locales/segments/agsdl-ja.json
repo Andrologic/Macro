@@ -1069,11 +1069,14 @@
     }
   },
   "authoring030": {
+    "instructionsUnavailable": "指示を表示できません。",
     "openStep": "ステップを開く",
     "jsonSource": "JSON ソース",
     "stepPosition": "全{{count}}ステップ中{{index}}番目",
     "nextStep": "次のステップ",
-    "agentInstructions": "エージェントへの指示",
+    "agentInstructions": "エージェントへの指示の全文",
+    "stepRoutes": "この後の流れ",
+    "endOfFlow": "フローの終了",
     "advanced": "詳細プロパティ",
     "exactJson": "正確なJSONソース",
     "draftHint": "変更は下書きとして保存されます。静的検証は実行を許可しません。",
@@ -1183,11 +1186,9 @@
     }
   },
   "graph030": {
-    "viewInstructions": "指示",
     "relayStep": "引き継ぎ",
-    "keyboardHint": "右矢印でプレビューと詳細設定、Shift+F10で操作を開きます。",
+    "keyboardHint": "右矢印でプレビュー、Shift+F10で操作を開きます。",
     "advanced": "詳細設定",
-    "declaredOnly": "宣言された設定です。利用可能性と活動状況には実行の観測が必要です。",
     "occurrences": "{{count}} 回の実行",
     "fanout": "各要素について",
     "repetition": "繰り返し",
