@@ -131,6 +131,14 @@
 }
 
 @layer components {
+  .operate-scroll {
+    scrollbar-width: none;
+  }
+
+  .operate-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
   .architect-panel-heading {
     @apply h-12 shrink-0 border-b border-border;
   }

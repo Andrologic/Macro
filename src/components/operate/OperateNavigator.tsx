@@ -167,7 +167,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
         onRemove={() => setFilter({ ...filter, showHidden: false })} />}
     </div>}
 
-    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
+    <div tabIndex={0} className="operate-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
       {readFailed && <div role="alert" className="mx-1 mb-2 rounded-md bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">{t('agsdl.run030.readFailed')}</div>}
       {loading && !runs.length && !sections.scheduled.length
         ? <div role="status" aria-label={t('agsdl.run030.loading')} className="space-y-1.5 px-1">
