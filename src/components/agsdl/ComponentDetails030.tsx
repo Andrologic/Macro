@@ -140,28 +140,28 @@ function StepOverview({ card, target, session, resolveReference }: {
     return groups;
   }, []);
   const singleNext = routes.length === 1 && routes[0].role === "normal" && !routes[0].key && routes[0].targetKind !== "terminal";
-  const conditional = branches.some(branch => branch.condition);
   return <div className="agsdl-step-overview">
     {description && <p className="agsdl-step-description">{description}</p>}
     <div className="agsdl-step-context">
       <p className="agsdl-step-who">
         <span className="agsdl-step-tile"><StepIcon kind={card.kind} size={16} /></span>
-        <span>
+        <span className="agsdl-step-who-text">
           <strong>{agent ? (agentOwner && resolveReference?.(agentOwner)?.title) || agent.label : kindLabel}</strong>
           {agent && <span>{kindLabel}</span>}
         </span>
       </p>
       {routes.length > 0 && <section className="agsdl-step-flow">
         <h2>{t(singleNext ? "agsdl.authoring030.nextStep" : "agsdl.authoring030.stepRoutes")}</h2>
-        <ul className={`agsdl-step-routes${branches.length > 1 ? " is-fork" : ""}${conditional ? " has-conditions" : ""}`}>
-          {branches.map((branch, index) => <li key={`${branch.key}:${index}`} className={branch.key === "error" ? "is-error" : undefined}>
+        <ul className="agsdl-step-routes">
+          {/* A condition is the header of its destinations: one label per branch, however many steps follow it. */}
+          {branches.map((branch, index) => <li key={`${branch.key}:${index}`} className={[branch.condition && "has-condition", branch.key === "error" && "is-error"].filter(Boolean).join(" ") || undefined}>
             {branch.condition && <span className="agsdl-step-condition">{branch.condition}</span>}
             <div className="agsdl-step-targets">
               {branch.routes.map((route, position) => {
                 const destination = route.target ? resolveReference?.(route.target) : undefined;
                 const ends = route.targetKind === "terminal" || route.targetKind === "output";
                 const unresolved = !ends && !destination;
-                const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.kind.end" : "agsdl.viewer.unresolved");
+                const title = destination?.title || route.targetName || t(route.targetKind === "terminal" ? "agsdl.authoring030.endOfFlow" : "agsdl.viewer.unresolved");
                 const content = <>
                   <span className="agsdl-step-tile"><StepIcon kind={ends ? "end" : unresolved ? "unresolved" : destination?.kind} size={14} /></span>
                   <span className="agsdl-step-target-text">

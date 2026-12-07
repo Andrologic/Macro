@@ -1076,6 +1076,7 @@
     "nextStep": "Paso siguiente",
     "agentInstructions": "Instrucciones completas del agente",
     "stepRoutes": "Cómo continúa el flujo",
+    "endOfFlow": "Fin del flujo",
     "advanced": "Propiedades avanzadas",
     "exactJson": "Fuente JSON exacta",
     "draftHint": "Los cambios se guardan como borrador. Las comprobaciones estáticas no autorizan la ejecución.",

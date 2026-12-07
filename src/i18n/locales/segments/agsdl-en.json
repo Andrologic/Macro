@@ -1076,6 +1076,7 @@
     "nextStep": "Next step",
     "agentInstructions": "Full agent instructions",
     "stepRoutes": "What happens next",
+    "endOfFlow": "End of Flow",
     "advanced": "Advanced properties",
     "exactJson": "Exact JSON source",
     "draftHint": "Changes are saved as a draft. Static checks do not authorize execution.",

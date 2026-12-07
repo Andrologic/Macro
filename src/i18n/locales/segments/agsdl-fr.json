@@ -1076,6 +1076,7 @@
     "nextStep": "Étape suivante",
     "agentInstructions": "Consigne complète de l’agent",
     "stepRoutes": "Suite du Flow",
+    "endOfFlow": "Fin du Flow",
     "advanced": "Propriétés avancées",
     "exactJson": "Source JSON exacte",
     "draftHint": "Les modifications sont enregistrées comme brouillon. Les contrôles statiques n’autorisent pas l’exécution.",

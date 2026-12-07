@@ -1076,6 +1076,7 @@
     "nextStep": "Nächster Schritt",
     "agentInstructions": "Vollständige Anweisungen für den Agenten",
     "stepRoutes": "Weiterer Ablauf",
+    "endOfFlow": "Ende des Ablaufs",
     "advanced": "Erweiterte Eigenschaften",
     "exactJson": "Exakte JSON-Quelle",
     "draftHint": "Änderungen werden als Entwurf gespeichert. Statische Prüfungen erlauben keine Ausführung.",

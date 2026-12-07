@@ -451,16 +451,17 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   // A human decision names who decides, then lists each branch with its condition and destination.
   expect(dialog().querySelector(".agsdl-step-who")?.textContent).toContain("Human decision");
   const fork = dialog().querySelector(".agsdl-step-routes")!;
-  expect(fork.classList.contains("is-fork")).toBe(true);
   const routes = [...fork.querySelectorAll(":scope > li")];
   expect(routes).toHaveLength(2);
+  // The condition heads its destination inside one group.
+  expect(routes.every(route => route.classList.contains("has-condition") && route.firstElementChild?.classList.contains("agsdl-step-condition"))).toBe(true);
   expect(routes[0].querySelector(".agsdl-step-condition")?.textContent).toContain("approuver");
   expect(routes[0].querySelector("button.agsdl-step-target")?.getAttribute("aria-label")).toBe("Open step · Archiver le rapport · If “approuver”");
   expect(routes[0].querySelector(".agsdl-step-target-text")?.textContent).toContain("Archivage");
   // A branch that ends the Flow is a marker, not a link.
   expect(routes[1].querySelector(".agsdl-step-condition")?.textContent).toContain("refuser");
   expect(routes[1].querySelector("button")).toBeNull();
-  expect(routes[1].querySelector(".agsdl-step-target.is-end")?.textContent).toBe("End");
+  expect(routes[1].querySelector(".agsdl-step-target.is-end")?.textContent).toBe("End of Flow");
   await click(routes[0].querySelector("button.agsdl-step-target"));
   expect(dialog().querySelector("header strong")?.textContent).toBe("Archiver le rapport");
   expect(dialog().querySelector(".agsdl-step-who")?.textContent).toContain("Archivage");

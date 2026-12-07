@@ -40,7 +40,11 @@ it("summarizes a block with readable agent and destination titles", async () => 
  expect(summary.textContent).toContain("On error");
  const branches = [...summary.querySelectorAll(".agsdl-step-routes > li")];
  expect(branches.map(branch => branch.querySelector(".agsdl-step-condition")?.textContent)).toEqual(["If “ready”", "If “blocked”", "On error"]);
- expect(branches[1].querySelector(".agsdl-step-target.is-end")).not.toBeNull();
+ expect(branches[1].querySelector(".agsdl-step-target.is-end")?.textContent).toBe("End of Flow");
+ // Each condition heads its own destinations inside the same group.
+ expect(branches.map(branch => branch.classList.contains("has-condition"))).toEqual([true, true, true]);
+ expect(branches[0].firstElementChild?.classList.contains("agsdl-step-condition")).toBe(true);
+ expect(branches[0].querySelector(".agsdl-step-targets")).not.toBeNull();
  const destination = branches[0].querySelector("button")!;
  expect(destination.textContent).toContain("Publish report");
  act(() => destination.click());
@@ -55,6 +59,32 @@ it("summarizes a block with readable agent and destination titles", async () => 
  expect(instructions.textContent).not.toContain("Check the installers.");
  expect(panel.textContent).not.toContain("Advanced properties");
  expect(panel.querySelector("pre")).toBeNull();
+});
+
+it("states each condition once for its parallel destinations and keeps a direct step unconditioned", async () => {
+ const longCondition = "needs a second review by someone outside the team";
+ const documentSource = JSON.stringify({
+  contract: "agsdl-0.3.0", id: "parallel", agents: {},
+  flow: { entry: "one", steps: {
+   one: { type: "call", command: "echo", next: { [longCondition]: ["done", "second"] } },
+   direct: { type: "call", command: "echo", next: "done" },
+   done: { type: "call", command: "echo" },
+   second: { type: "call", command: "echo" },
+  } },
+ });
+ await mount(documentSource, "/flow/steps/one", false, () => {});
+ let panel = document.body.querySelector('[role="dialog"]')!;
+ const branches = [...panel.querySelectorAll(".agsdl-step-routes > li")];
+ expect(branches).toHaveLength(1);
+ expect(panel.querySelectorAll(".agsdl-step-condition")).toHaveLength(1);
+ expect(branches[0].querySelector(".agsdl-step-condition")?.textContent).toContain(longCondition);
+ expect(branches[0].querySelectorAll(".agsdl-step-target")).toHaveLength(2);
+ act(() => root!.unmount()); host.remove();
+ await mount(documentSource, "/flow/steps/direct", false, () => {});
+ panel = document.body.querySelector('[role="dialog"]')!;
+ expect(panel.querySelector(".agsdl-step-condition")).toBeNull();
+ expect(panel.querySelector(".agsdl-step-routes > li")?.classList.contains("has-condition")).toBe(false);
+ expect(panel.querySelector(".agsdl-step-flow h2")?.textContent).toBe("Next step");
 });
 
 it("shows agent details without a raw JSON preview", async () => {

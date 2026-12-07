@@ -1076,6 +1076,7 @@
     "nextStep": "다음 단계",
     "agentInstructions": "에이전트 지침 전문",
     "stepRoutes": "이후 흐름",
+    "endOfFlow": "플로우 종료",
     "advanced": "고급 속성",
     "exactJson": "정확한 JSON 소스",
     "draftHint": "변경 사항은 초안으로 저장됩니다. 정적 검사는 실행을 허가하지 않습니다.",
