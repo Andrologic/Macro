@@ -12,7 +12,7 @@ type OperateCardStatus = OperatePresentation & { spin?: boolean };
 
 /**
  * The three lines every Operate card shares, whatever it stands for:
- *  1. context  – where it comes from (system, run), discreet, with the age at the end;
+ *  1. context  – where it comes from (system, run), with optional markers;
  *  2. title    – the real name of the thing, alone on its line;
  *  3. meta     – its state and facts, with the verb of the main gesture at the end.
  * A card without context (a thread listed under its run) folds the title into line 1.
@@ -72,7 +72,7 @@ export function OperateCardLines({ status, context, title, titleTip, unread, mar
  * instead of wrapping it, because buttons cannot nest; everything else on the
  * card is text, and the secondary targets live in its actions menu.
  */
-export function OperateRow({ status, context, title, titleTip, unread, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
+export function OperateRow({ status, context, title, titleTip, unread, markers, meta, end, selected, dimmed, openLabel, openTitle,
   openRef, onOpen, quickAction, menuLabel, renderMenu, prominent = false }: {
   status: OperateCardStatus;
   context?: ReactNode;
@@ -80,7 +80,6 @@ export function OperateRow({ status, context, title, titleTip, unread, markers, 
   titleTip?: string;
   unread?: boolean;
   markers?: ReactNode;
-  time?: ReactNode;
   meta?: ReactNode;
   end?: ReactNode;
   selected?: boolean;
@@ -114,8 +113,7 @@ export function OperateRow({ status, context, title, titleTip, unread, markers, 
     </button>
     <div className={cn('pointer-events-none relative flex min-w-0 flex-col', prominent && 'gap-1')}>
       <OperateCardLines status={status} context={context} title={title} titleTip={titleTip} unread={unread}
-        markers={markers} time={time} meta={meta} end={end} prominent={prominent}
-        timeHidden={cn('group-hover/row:opacity-0 group-focus-within/row:opacity-0', open && 'opacity-0')} />
+        markers={markers} meta={meta} end={end} prominent={prominent} />
     </div>
     <div className={cn('absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded bg-accent', open ? 'opacity-100' : reveal)}>
       {quickAction && <button type="button" onClick={quickAction.onClick} title={quickAction.label} aria-label={quickAction.label}
@@ -144,7 +142,7 @@ export function OperateChip({ label, tone, title }: { label: string; tone: Opera
 }
 
 /** The verb of the main gesture: "Répondre", "Examiner", "Voir le résultat"… */
-export function OperateGestureLabel({ label }: { label: string }) {
+export function OperateGestureLabel({ label }: { label?: string }) {
   return <span data-operate-gesture className="inline-flex max-w-[50%] shrink-0 items-center gap-1 text-right text-[11px] font-medium text-muted-foreground group-hover/row:text-foreground group-focus-within/row:text-foreground">
     {label}<Icon name="chevron-right" size={10} className="shrink-0" /></span>;
 }

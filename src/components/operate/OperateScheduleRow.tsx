@@ -30,13 +30,12 @@ export function OperateScheduleRow({ schedule, attention = false, nowMs, open, r
     : issueCode === "SCHEDULE_INTERRUPTED" ? t("agsdl.schedule.interrupted") : t("agsdl.schedule.failed");
   const versionNote = t("agsdl.library.version", { number: version.number });
   const note = invalid ? reason : hasUpdate ? t("agsdl.schedule.newVersion", { number: latestNumber }) : versionNote;
-  // The system names the schedule; its next start or its incident is the fact under it.
+  // The incident gives the system title its context, leaving the footer for its age.
   return <OperateRow status={attention ? { icon: "triangle-alert", tone: "amber" }
     : { icon: suspended ? "pause" : "clock", tone: "muted" }} prominent={attention}
     title={systemLabel}
-    context={<OperateContext system={t("agsdl.schedule.timing")} run={attention ? versionNote : undefined} />}
-    time={attention && issueAtMs !== null ? <OperateElapsed ms={nowMs - issueAtMs} at={issueAtMs} /> : undefined}
-    meta={attention ? <OperateMeta word={reason} tone="amber" />
+    context={<OperateContext system={attention ? reason : t("agsdl.schedule.timing")} />}
+    meta={attention ? (issueAtMs === null ? undefined : <OperateElapsed ms={nowMs - issueAtMs} at={issueAtMs} />)
       : <OperateMeta parts={[<span key="detail" title={detail}>{detail}</span>]} />}
     end={attention ? (invalid ? undefined : <OperateGestureLabel label={t("agsdl.inbox.action.review")} />)
       : <OperateChip label={note} tone={invalid || hasUpdate ? "amber" : "muted"} title={note} />}

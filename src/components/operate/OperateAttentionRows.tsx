@@ -51,7 +51,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const gesture: OperateGesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const runLabel = `${thread.systemLabel} · ${thread.runLabel}`;
-  const cardDetails = [heading, runLabel, naming.kind === 'request' && thread.agentLabel].filter(Boolean).join('\n');
+  const cardDetails = [heading, runLabel, naming.kind === 'request' && thread.agentLabel, attention && reasonWord].filter(Boolean).join('\n');
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const returns = variant === 'snoozed' && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
@@ -74,11 +74,12 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
-      time={attention ? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} /> : undefined}
-      meta={<OperateMeta word={reasonWord} tone={status.tone} parts={inRun ? [] : [
+      meta={attention ? <span className="text-muted-foreground">{deadline
+        ?? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} />}</span>
+        : <OperateMeta word={reasonWord} tone={status.tone} parts={inRun ? [] : [
         deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>,
-        !attention && naming.kind === 'request' && thread.agentLabel]} />}
-      end={attention ? <OperateGestureLabel label={verb} />
+        naming.kind === 'request' && thread.agentLabel]} />}
+      end={attention ? <OperateGestureLabel label={gesture === 'answer' ? undefined : verb} />
         : returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
       quickAction={canSnooze && attention
         ? { icon: 'clock', label: t('agsdl.inbox.snooze'), onClick: event => {
@@ -126,16 +127,16 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const untitled = !finished && !item.request?.title
     ? t(`agsdl.inbox.untitled.${item.reason === 'question' ? 'question' : 'approval'}`) : null;
   const title = finished ? run.runLabel : item.request?.title ?? untitled ?? run.runLabel;
+  const cardDetails = [title, runLabel, word].join('\n');
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const open = () => openOperateRun(run, item.requestId);
-  return <OperateRow status={status} title={title} titleTip={`${title}\n${runLabel}`} unread={finished} prominent
+  return <OperateRow status={status} title={title} titleTip={cardDetails} unread={finished} prominent
     context={<OperateContext system={run.systemLabel} />}
-    openLabel={`${verb} · ${title}`} openTitle={`${title}\n${runLabel}`} onOpen={open}
+    openLabel={`${verb} · ${title}`} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
-    time={<OperateElapsed ms={item.elapsedMs} at={markedAt} />}
-    meta={<OperateMeta word={word} tone={status.tone} parts={[deadline]} />}
-    end={<OperateGestureLabel label={verb} />}
+    meta={<span className="text-muted-foreground">{deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}</span>}
+    end={<OperateGestureLabel label={gesture === 'answer' ? undefined : verb} />}
     menuLabel={title}
     renderMenu={close => <>
       <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); open(); }}>{verb}</OperateMenuItem>
