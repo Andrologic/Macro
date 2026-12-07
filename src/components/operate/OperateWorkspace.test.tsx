@@ -393,7 +393,7 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
     await act(async () => root!.render(<OperateNavigator />));
     await act(async () => { await refreshArchiveRunAccess({ poll: true }); });
     for (const [section, label] of [
-      ['attention', 'Accord attendu'], ['active', 'Contrôles en parallèle'],
+      ['attention', 'Valider le bilan'], ['active', 'Contrôles en parallèle'],
       ['snoozed', 'Rappel reporté'], ['finished', 'Fichier illisible'], ['scheduled', 'Contrôle du catalogue'],
     ]) {
       const row = host.querySelector(`[data-operate-section="${section}"]`)!;
@@ -401,12 +401,13 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
       if (toggle) await act(async () => toggle.click());
       expect(row.textContent).toContain(label);
     }
-    // The card is named by the request itself; its run stays in the context line.
+    // The card is named by the request itself; its run is available in the tooltip.
     const approval = [...host.querySelectorAll<HTMLElement>('[data-operate-section="attention"] [data-operate-row]')]
-      .find(row => row.textContent?.includes('Accord attendu'))!;
-    expect(approval.querySelector('[data-operate-title]')?.textContent).toBe('Valider le bilan');
+      .find(row => row.querySelector('[data-operate-title]')?.textContent === 'Valider le bilan')!;
+    const openApproval = approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
+    expect(openApproval.title).toContain('Accord attendu');
     expect(approval.querySelector('[data-operate-gesture]')?.textContent).toBe(i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' }));
-    await act(async () => approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!.click());
+    await act(async () => openApproval.click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });

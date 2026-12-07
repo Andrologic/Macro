@@ -125,22 +125,24 @@ it('gives a request card its real title on its own line, then context, state, ag
   await mount({ runs, hidden: ['writer'], initial: { showHidden: true } });
   const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.querySelector('[data-operate-title]')!.textContent).toBe('Which tone?');
-  // Context (system · run), machine and age share the first line; the title never carries them.
+  // The first line shows the system, machine and age. The full context is in the tooltip.
   const badge = row.querySelector('[data-operate-status]')!;
   const [context, title] = badge.nextElementSibling!.children;
   expect(badge.querySelector('svg')).not.toBeNull();
   expect(context.textContent).toContain('Articles');
-  expect(context.textContent).toContain('Run run-a');
+  expect(context.textContent).not.toContain('Run run-a');
   expect(context.textContent).toContain('Workshop');
   expect(context.textContent).toContain('30');
   expect(title.textContent).toBe('Which tone?');
   const gesture = row.querySelector('[data-operate-gesture]')!;
   expect(gesture.parentElement?.textContent).toContain(text('reason.question'));
-  expect(gesture.parentElement?.textContent).toContain('Writer');
+  expect(gesture.parentElement?.textContent).not.toContain('Writer');
   expect(gesture.textContent).toBe(text('action.answer'));
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
   expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Which tone?`);
+  expect(main.title).toContain('Run run-a');
+  expect(main.title).toContain('Writer');
   // The context is plain text: one target per card, the others are named in its menu.
   expect(row.querySelectorAll('button')).toHaveLength(2); // main + actions
 
@@ -173,10 +175,9 @@ it('tells two requests of the same agent apart by title, and falls back to the r
   expect(titles).toContain(`${text('untitled.approval')} · writer`);
   expect(new Set(titles).size).toBe(3);
   expect(titles).not.toContain('writer');
-  // Same system, two runs: the run name stays visible next to the system.
-  const contexts = [...section('attention')!.querySelectorAll('[data-operate-row]')].map(row => row.textContent);
-  expect(contexts.some(content => content?.includes('Run run-a'))).toBe(true);
-  expect(contexts.some(content => content?.includes('Veille'))).toBe(true);
+  const contexts = [...section('attention')!.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
+  expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
+  expect(contexts.some(content => content.includes('Veille'))).toBe(true);
 });
 
 it('opens the exact request in the inspector even when a local conversation task already exists', async () => {
@@ -235,7 +236,7 @@ it('puts questions, approvals and failures before results and reminders, soonest
   expect(rows[0].textContent).toContain(text('deadline', { time: 'XYZ' }).split('XYZ')[0].trim());
   expect(rows[2].textContent).toContain(text('status.failed'));
   expect(rows[4].textContent).toContain(text('status.succeeded'));
-  expect(rows[4].textContent).toContain(text('unread'));
+  expect(rows[4].querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));
 });
 
 it('says which runs wait for a person without calling them paused, and keeps their activity', async () => {
@@ -288,9 +289,7 @@ it('marks a finished run as read from its menu and flags it as unread until then
   const row = section('attention')!.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.querySelector(`[aria-label="${text('unread')}"]`)).not.toBeNull();
   expect(row.querySelector('.font-semibold')).not.toBeNull();
-  // Unread is said in words as well as by the dot, next to how the run really ended.
   expect(row.textContent).toContain(text('status.succeeded'));
-  expect(row.textContent).toContain(text('unread'));
   await click(header('finished'));
   expect(host.querySelector('[data-operate-run] [role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));
 
