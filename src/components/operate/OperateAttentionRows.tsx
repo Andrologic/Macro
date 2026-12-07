@@ -38,12 +38,12 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const [pending, setPending] = useState(false);
   const action = thread.operatorAction;
   const reason = thread.reason ?? 'activity';
-  const { icon, tone } = thread.reason || variant !== 'run'
-    ? operateReasonPresentation[reason] : { icon: 'message-circle' as const, tone: 'muted' as const };
   const snoozedUntil = thread.facts?.snoozeUntilMs ?? null;
-  const reasonWord = variant === 'run' ? t(`agsdl.inbox.threadState.${operateThreadState(thread, runFinished)}`)
-    : t(`agsdl.inbox.reason.${reason}`);
   const inRun = variant === 'run';
+  const state = inRun ? operateThreadState(thread, runFinished) : reason;
+  const status = state === 'working' ? operateRunPresentation.active
+    : state === 'done' ? operateRunPresentation.succeeded : operateReasonPresentation[state];
+  const reasonWord = inRun ? t(`agsdl.inbox.threadState.${state}`) : t(`agsdl.inbox.reason.${reason}`);
   const naming = inRun ? { kind: 'agent' as const } : operateThreadTitle(thread);
   const heading = naming.kind === 'request' ? naming.text
     : naming.kind === 'untitled' ? `${t(`agsdl.inbox.untitled.${naming.reason}`)} · ${thread.agentLabel}` : thread.agentLabel;
@@ -67,7 +67,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
     finally { setPending(false); }
   };
   return <>
-    <OperateRow icon={icon} tone={tone} title={heading} titleTip={`${heading}\n${runLabel}`} selected={selected} dimmed={thread.hidden && variant !== 'attention'}
+    <OperateRow title={heading} titleTip={`${heading}\n${runLabel}`} selected={selected} dimmed={thread.hidden && variant !== 'attention'}
       prominent={variant === 'attention'}
       context={inRun ? undefined : <OperateContext system={thread.systemLabel} run={thread.runLabel} />}
       openLabel={inRun ? `${thread.agentLabel} · ${reasonWord}` : `${verb} · ${heading}`}
@@ -75,7 +75,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
       time={variant === 'attention' ? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} /> : undefined}
-      meta={<OperateMeta word={reasonWord} tone={tone} parts={inRun ? [] : [
+      meta={<OperateMeta word={reasonWord} {...status} parts={inRun ? [] : [
         deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>, agent]} />}
       end={variant === 'attention' ? <OperateGestureLabel label={verb} />
         : returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
@@ -115,7 +115,7 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const { run } = item;
   const finished = item.reason === 'finished';
   // A result tells how the run really ended, not only that it ended.
-  const { icon, tone } = finished ? operateRunPresentation[run.status] : operateReasonPresentation[item.reason];
+  const status = finished ? operateRunPresentation[run.status] : operateReasonPresentation[item.reason];
   const gesture = operateRunAttentionGesture(item);
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const word = finished ? t(`agsdl.inbox.status.${run.status}`) : t(`agsdl.inbox.reason.${item.reason}`);
@@ -128,12 +128,12 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const open = () => openOperateRun(run, item.requestId);
-  return <OperateRow icon={icon} tone={tone} title={title} titleTip={`${title}\n${runLabel}`} unread={finished} prominent
+  return <OperateRow title={title} titleTip={`${title}\n${runLabel}`} unread={finished} prominent
     context={finished ? <OperateContext system={run.systemLabel} /> : <OperateContext system={run.systemLabel} run={run.runLabel} />}
     openLabel={`${verb} · ${title}`} openTitle={`${title}\n${runLabel}`} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
     time={<OperateElapsed ms={item.elapsedMs} at={markedAt} />}
-    meta={<OperateMeta word={word} tone={tone} parts={[finished && t('agsdl.inbox.unread'), deadline]} />}
+    meta={<OperateMeta word={word} {...status} parts={[finished && t('agsdl.inbox.unread'), deadline]} />}
     end={<OperateGestureLabel label={verb} />}
     menuLabel={title}
     renderMenu={close => <>

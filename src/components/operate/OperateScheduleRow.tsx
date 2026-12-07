@@ -31,12 +31,12 @@ export function OperateScheduleRow({ schedule, attention = false, nowMs, open, r
   const versionNote = t("agsdl.library.version", { number: version.number });
   const note = invalid ? reason : hasUpdate ? t("agsdl.schedule.newVersion", { number: latestNumber }) : versionNote;
   // The system names the schedule; its next start or its incident is the fact under it.
-  return <OperateRow icon={attention ? "triangle-alert" : suspended ? "pause" : "clock"} prominent={attention}
-    tone={attention ? "amber" : "muted"} title={systemLabel}
+  return <OperateRow icon={attention ? undefined : suspended ? "pause" : "clock"} prominent={attention}
+    title={systemLabel}
     context={<OperateContext system={t("agsdl.schedule.timing")} run={attention ? versionNote : undefined} />}
     time={attention && issueAtMs !== null ? <OperateElapsed ms={nowMs - issueAtMs} at={issueAtMs} /> : undefined}
-    meta={attention ? <OperateMeta word={reason} tone="amber" />
-      : <OperateMeta tone="muted" parts={[<span key="detail" title={detail}>{detail}</span>]} />}
+    meta={attention ? <OperateMeta word={reason} icon="triangle-alert" tone="amber" />
+      : <OperateMeta parts={[<span key="detail" title={detail}>{detail}</span>]} />}
     end={attention ? (invalid ? undefined : <OperateGestureLabel label={t("agsdl.inbox.action.review")} />)
       : <OperateChip label={note} tone={invalid || hasUpdate ? "amber" : "muted"} title={note} />}
     openLabel={attention ? `${t("agsdl.inbox.action.review")} · ${systemLabel}` : t("agsdl.schedule.configure")}

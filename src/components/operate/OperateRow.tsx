@@ -16,10 +16,8 @@ export interface OperateRowQuickAction { icon: IconName; label: string; onClick:
  * A card without context (a thread listed under its run) folds the title into line 1.
  * Used by the row cards and by the run rows, so both read the same.
  */
-export function OperateCardLines({ icon, tone, spin, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
-  icon: IconName;
-  tone: OperateTone;
-  spin?: boolean;
+export function OperateCardLines({ icon, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
+  icon?: IconName;
   context?: ReactNode;
   title: string;
   titleTip?: string;
@@ -36,11 +34,10 @@ export function OperateCardLines({ icon, tone, spin, context, title, titleTip, u
     className={cn('min-w-0 text-foreground',
       prominent ? 'line-clamp-2 break-words text-[13px] font-semibold leading-[18px]'
         : cn('block truncate text-xs leading-[18px]', unread ? 'font-semibold' : 'font-medium'))}>{title}</span>;
-  const lead = <Icon name={icon} size={12} className={cn('shrink-0', operateToneClass[tone], spin && 'animate-spin')} />;
   const age = time && <span className={cn('flex shrink-0 items-center', timeHidden)}>{time}</span>;
   return <>
     <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-      {prominent ? <span className="grid size-5 shrink-0 place-items-center rounded-md bg-muted/75">{lead}</span> : lead}
+      {icon && <Icon name={icon} size={12} className="shrink-0" />}
       {!context
         ? <><span className="min-w-0 flex-1">{titleText}</span>{unread && <UnreadDot />}</>
         : <span className="min-w-0 flex-1">{context}</span>}
@@ -64,11 +61,9 @@ export function OperateCardLines({ icon, tone, spin, context, title, titleTip, u
  * instead of wrapping it, because buttons cannot nest; everything else on the
  * card is text, and the secondary targets live in its actions menu.
  */
-export function OperateRow({ icon, tone, spin, context, title, titleTip, unread, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
+export function OperateRow({ icon, context, title, titleTip, unread, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
   openRef, onOpen, quickAction, menuLabel, renderMenu, prominent = false }: {
-  icon: IconName;
-  tone: OperateTone;
-  spin?: boolean;
+  icon?: IconName;
   context?: ReactNode;
   title: string;
   titleTip?: string;
@@ -107,7 +102,7 @@ export function OperateRow({ icon, tone, spin, context, title, titleTip, unread,
       <span className="sr-only">{title}</span>
     </button>
     <div className={cn('pointer-events-none relative flex min-w-0 flex-col', prominent && 'gap-1')}>
-      <OperateCardLines icon={icon} tone={tone} spin={spin} context={context} title={title} titleTip={titleTip} unread={unread}
+      <OperateCardLines icon={icon} context={context} title={title} titleTip={titleTip} unread={unread}
         markers={markers} time={time} meta={meta} end={end} prominent={prominent}
         timeHidden={cn('group-hover/row:opacity-0 group-focus-within/row:opacity-0', open && 'opacity-0')} />
     </div>
@@ -143,12 +138,30 @@ export function OperateGestureLabel({ label }: { label: string }) {
     {label}<Icon name="chevron-right" size={10} className="shrink-0" /></span>;
 }
 
-/** State word in its tone, then the facts that follow it; the tail is what gives way first. */
-export function OperateMeta({ word, tone, parts = [] }: { word?: string; tone: OperateTone; parts?: readonly ReactNode[] }) {
+const statusBackground: Record<OperateTone, string> = {
+  amber: 'bg-amber-500/10',
+  blue: 'bg-blue-500/10',
+  orange: 'bg-orange-500/10',
+  red: 'bg-red-500/10',
+  emerald: 'bg-emerald-500/10',
+  primary: 'bg-primary/10',
+  muted: 'bg-muted',
+};
+
+/** The status keeps its icon and label together. Supporting details may truncate. */
+export function OperateMeta({ word, icon, tone = 'muted', spin, parts = [] }: {
+  word?: string; icon?: IconName; tone?: OperateTone; spin?: boolean; parts?: readonly ReactNode[];
+}) {
   const shown = parts.filter(Boolean);
-  return <span className="block truncate text-[11px] text-muted-foreground">
-    {word && <span className={operateToneClass[tone]}>{word}</span>}
-    {shown.map((part, index) => <span key={index}>{word || index > 0 ? ' · ' : null}{part}</span>)}
+  return <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+    {word && <span data-operate-status className={cn('inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 font-medium',
+      statusBackground[tone], operateToneClass[tone])}>
+      {icon && <Icon name={icon} size={10} className={cn('shrink-0', spin && 'motion-safe:animate-spin')} />}
+      <span className="min-w-0 break-words">{word}</span>
+    </span>}
+    {shown.length > 0 && <span className="min-w-0 basis-12 grow truncate">
+      {shown.map((part, index) => <span key={index}>{index > 0 ? ' · ' : null}{part}</span>)}
+    </span>}
   </span>;
 }
 

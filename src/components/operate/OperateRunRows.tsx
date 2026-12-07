@@ -48,19 +48,18 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   const [failedAction, setFailedAction] = useState(false);
   const title = runTitle(run);
   const finished = isFinishedOperateRun(run.status);
-  const { icon, tone, spin } = operateRunPresentation[run.status];
+  const status = operateRunPresentation[run.status];
   const hasThreads = run.threads.length > 0;
   const waiting = run.waitingRequests > 0;
   const stopping = pending || run.status === 'stopping';
   const failed = () => notify.error(t('agsdl.inbox.actionFailed'));
-  const statusWord = run.status === 'active' || run.status === 'succeeded' ? null : t(`agsdl.inbox.status.${run.status}`);
+  const statusWord = t(`agsdl.inbox.status.${run.status}`);
   const waitingWord = waiting ? t('agsdl.inbox.waiting', { count: run.waitingRequests }) : null;
   const metaParts = [
     waitingWord && <span key="waiting" className="inline-flex items-center gap-0.5 text-amber-500">
       <Icon name="message-circle-question" size={10} className="shrink-0" />{waitingWord}</span>,
     run.stale && t('agsdl.run030.staleShort'),
   ];
-  const hasMeta = !!statusWord || metaParts.some(Boolean);
   const at = finished ? run.finishedAtMs : run.startedAtMs;
   const time = at === null ? null : finished ? formatRelativeTimeShort(at, nowMs, locale) : formatOperateElapsed(nowMs - at, locale) ?? t('agsdl.inbox.justNow');
   // → / ← unfold and fold, as on the section headers.
@@ -100,14 +99,14 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} /></button>
         : <span aria-hidden="true" className="w-6 shrink-0" />}
       <button ref={openRef} type="button" onClick={() => openOperateRun(run)} onKeyDown={arrows} title={title}
-        aria-label={[title, statusWord ?? t(`agsdl.inbox.status.${run.status}`), waitingWord].filter(Boolean).join(' · ')}
+        aria-label={[title, statusWord, waitingWord].filter(Boolean).join(' · ')}
         className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', operateRowFocusClass)}>
-        <OperateCardLines icon={icon} tone={tone} spin={spin} unread={run.unopened}
+        <OperateCardLines unread={run.unopened}
           context={<OperateContext system={run.systemLabel} />} title={run.runLabel} titleTip={title}
           markers={<OperateMarkers location={run.location} />}
           time={time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
           timeHidden={cn('group-hover/run:opacity-0 group-focus-within/run:opacity-0', menu && 'opacity-0')}
-          meta={hasMeta ? <OperateMeta word={statusWord ?? undefined} tone={tone} parts={metaParts} /> : undefined} />
+          meta={<OperateMeta word={statusWord} {...status} parts={metaParts} />} />
       </button>
       <div className={cn('absolute right-1 top-1 z-10 flex rounded bg-accent', menu || stopping ? 'opacity-100' : 'opacity-0 group-hover/run:opacity-100 group-focus-within/run:opacity-100')}>
         <button type="button" aria-haspopup="menu" aria-expanded={menu !== null} disabled={stopping && !menu}

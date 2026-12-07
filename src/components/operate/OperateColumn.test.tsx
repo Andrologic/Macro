@@ -247,7 +247,9 @@ it('says which runs wait for a person without calling them paused, and keeps the
   const waiting = text('waiting', { count: 1 });
   expect(rows.get('Run working')!.textContent).toContain(waiting);
   expect(rows.get('Run working')!.textContent).not.toContain(text('status.paused'));
-  expect(rows.get('Run working')!.querySelector('.animate-spin')).not.toBeNull();
+  const activeBadge = rows.get('Run working')!.querySelector('[data-operate-status]')!;
+  expect(activeBadge.textContent).toBe(text('status.active'));
+  expect(activeBadge.querySelector('[class~="motion-safe:animate-spin"]')).not.toBeNull();
   expect(rows.get('Run paused')!.textContent).toContain(text('status.paused'));
   expect(rows.get('Run paused')!.textContent).toContain(waiting);
   expect(rows.get('Run paused')!.querySelector('.animate-spin')).toBeNull();
@@ -285,7 +287,8 @@ it('marks a finished run as read from its menu and flags it as unread until then
   expect(row.querySelector(`[aria-label="${text('unread')}"]`)).not.toBeNull();
   expect(row.querySelector('.font-semibold')).not.toBeNull();
   // Unread is said in words as well as by the dot, next to how the run really ended.
-  expect(row.textContent).toContain(`${text('status.succeeded')} · ${text('unread')}`);
+  expect(row.querySelector('[data-operate-status]')?.textContent).toBe(text('status.succeeded'));
+  expect(row.textContent).toContain(text('unread'));
   await click(header('finished'));
   expect(host.querySelector('[data-operate-run] [role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));
 

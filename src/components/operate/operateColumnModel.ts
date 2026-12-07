@@ -9,9 +9,10 @@ import type {
  * which shortcuts a gesture offers, so both can be tested without rendering.
  */
 
-export type OperateTone = 'amber' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
+export type OperateTone = 'amber' | 'blue' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
 export const operateToneClass: Record<OperateTone, string> = {
   amber: 'text-amber-500',
+  blue: 'text-blue-500',
   orange: 'text-orange-500',
   red: 'text-red-500',
   emerald: 'text-emerald-500',
@@ -23,7 +24,7 @@ export interface OperatePresentation { icon: IconName; tone: OperateTone }
 
 /** One icon and one colour per motive; the word always accompanies them. */
 export const operateReasonPresentation: Record<OperateReason, OperatePresentation> = {
-  question: { icon: 'message-circle-question', tone: 'amber' },
+  question: { icon: 'message-circle-question', tone: 'blue' },
   approval: { icon: 'shield', tone: 'amber' },
   interrupted: { icon: 'triangle-alert', tone: 'orange' },
   error: { icon: 'circle-x', tone: 'red' },
@@ -34,7 +35,7 @@ export const operateReasonPresentation: Record<OperateReason, OperatePresentatio
 };
 
 export const operateRunPresentation: Record<OperateRunStatus, OperatePresentation & { spin?: boolean }> = {
-  active: { icon: 'loader', tone: 'primary', spin: true },
+  active: { icon: 'loader', tone: 'amber', spin: true },
   paused: { icon: 'pause', tone: 'amber' },
   interrupted: { icon: 'triangle-alert', tone: 'orange' },
   stopping: { icon: 'loader', tone: 'amber', spin: true },
