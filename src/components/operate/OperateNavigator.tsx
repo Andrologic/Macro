@@ -86,12 +86,6 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const sections = useMemo(() => selectOperateInbox(runs, filter, nowMs, hiddenAgents,
     time => new Date(time).toLocaleString(i18n.resolvedLanguage), schedules), [runs, filter, nowMs, hiddenAgents, i18n.resolvedLanguage, schedules]);
   const runKeys = useMemo(() => new Set([...sections.active, ...sections.finished].map(run => run.key)), [sections]);
-  const attentionPerRun = new Map<string, number>();
-  for (const item of sections.attention) {
-    if (item.kind === 'scheduleAttention') continue;
-    const key = item.kind === 'thread' ? item.runKey : item.run.key;
-    attentionPerRun.set(key, (attentionPerRun.get(key) ?? 0) + 1);
-  }
   const { isExpanded, toggle } = useOperateExpansion(runKeys);
 
   const query = filter.query?.trim() ?? '';
@@ -200,9 +194,9 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
                 <div className="mt-1 space-y-1.5">
                   {sections.attention.length === 0 && <p className={mutedLine}>{t('agsdl.inbox.nothingWaiting')}</p>}
                   {sections.attention.map(item => item.kind === 'thread'
-                    ? <OperateThreadRowView key={item.key} thread={item} variant="attention" showStep={(attentionPerRun.get(item.runKey) ?? 0) > 1} />
+                    ? <OperateThreadRowView key={item.key} thread={item} variant="attention" />
                     : item.kind === 'scheduleAttention' ? renderSchedule(item.schedule, true)
-                    : <OperateRunAttentionRowView key={item.key} item={item} showStep={(attentionPerRun.get(item.run.key) ?? 0) > 1} />)}
+                    : <OperateRunAttentionRowView key={item.key} item={item} />)}
                 </div>
               </section>}
               {sections.active.length > 0 && <Section id="active" label={t('agsdl.inbox.active')} count={sections.active.length}

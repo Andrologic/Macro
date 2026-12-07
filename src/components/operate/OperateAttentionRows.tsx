@@ -24,8 +24,8 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 const gestureIcon = { answer: 'message-circle-question', review: 'shield', viewResult: 'check-circle', viewError: 'circle-x', open: 'message-circle' } as const;
 
 /** A thread listed in "À traiter" or "Reportés", or under its run. */
-export function OperateThreadRowView({ thread, variant, runFinished = false, showStep = false }: {
-  thread: OperateThreadRow; variant: 'attention' | 'snoozed' | 'run'; runFinished?: boolean; showStep?: boolean;
+export function OperateThreadRowView({ thread, variant, runFinished = false }: {
+  thread: OperateThreadRow; variant: 'attention' | 'snoozed' | 'run'; runFinished?: boolean;
 }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment, full } = useOperateFormat();
@@ -69,7 +69,6 @@ export function OperateThreadRowView({ thread, variant, runFinished = false, sho
   };
   return <>
     <OperateRow status={status} title={heading} titleTip={cardDetails} selected={selected} dimmed={thread.hidden && !attention}
-      subtitle={showStep ? taskName : undefined}
       prominent={attention}
       context={inRun ? undefined : <OperateContext system={project} run={attention ? undefined : thread.runLabel} />}
       openLabel={inRun ? `${taskName} · ${reasonWord}` : [verb, heading, attention && taskName].filter(Boolean).join(' · ')}
@@ -110,7 +109,7 @@ type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
  * not tie to a thread. It has no agent: a result is named by its run, a request
  * by the authored step name when its occurrence is known.
  */
-export function OperateRunAttentionRowView({ item, showStep = false }: { item: RunAttention; showStep?: boolean }) {
+export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment } = useOperateFormat();
   const { run } = item;
@@ -129,7 +128,6 @@ export function OperateRunAttentionRowView({ item, showStep = false }: { item: R
   const cardDetails = [item.taskLabel, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
   return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
-    subtitle={showStep ? item.taskLabel ?? word : undefined}
     context={<OperateContext system={run.projectLabel ?? run.systemLabel} />}
     openLabel={[verb, title, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}

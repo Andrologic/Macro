@@ -163,7 +163,7 @@ it('shows the execution and project names on a question card, with the task avai
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('requestId');
 });
 
-it('distinguishes requests for the same execution by task or agent', async () => {
+it('keeps task and agent names in the tooltips for requests from the same execution', async () => {
   const plan = humanFixture030({ id: 'plan-request', content: { kind: 'plan', plan: '# Steps' } });
   const other = humanFixture030({ id: 'other-question', content: { kind: 'question', question: '  Which\n  audience?  ', expectedResponse: '',
     answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
@@ -177,9 +177,11 @@ it('distinguishes requests for the same execution by task or agent', async () =>
   ] });
   const titles = rowTitles(section('attention')!);
   expect(titles.sort()).toEqual(['Run run-a', 'Run run-a', 'Run run-b', 'Run run-c']);
-  expect(section('attention')!.textContent).toContain('Draft the article');
-  expect(section('attention')!.textContent).toContain('Editor');
+  expect(section('attention')!.textContent).not.toContain('Draft the article');
+  expect(section('attention')!.textContent).not.toContain('Editor');
   const contexts = [...section('attention')!.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
+  expect(contexts.some(content => content.includes('Draft the article'))).toBe(true);
+  expect(contexts.some(content => content.includes('Editor'))).toBe(true);
   expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
   expect(contexts.some(content => content.includes('Veille'))).toBe(true);
 });
