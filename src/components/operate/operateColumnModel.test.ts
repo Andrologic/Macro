@@ -1,8 +1,9 @@
 import { expect, it } from 'bun:test';
-import type { OperateThreadRow } from '../../services/operateInboxModel';
+import type { OperateRunRow, OperateThreadRow } from '../../services/operateInboxModel';
 import {
-  defaultOperateSnoozeInput, formatOperateElapsed, operateElapsed, operateSnoozeOptions, operateThreadState,
-  parseOperateSnoozeInput, pruneOperateExpansion, visibleFinishedRuns,
+  defaultOperateSnoozeInput, formatOperateElapsed, operateElapsed, operateRunAttentionGesture, operateSnoozeOptions,
+  operateThreadGesture, operateThreadState, operateThreadTitle, parseOperateSnoozeInput, pruneOperateExpansion,
+  visibleFinishedRuns,
 } from './operateColumnModel';
 
 const local = (...parts: [number, number, number, number, number]) => new Date(...parts).getTime();
@@ -73,4 +74,28 @@ it('describes a listed thread in words, never leaking the run-level "finished" m
   expect(operateThreadState(thread(undefined), true)).toBe('done');
   expect(operateThreadState(thread('question'), false)).toBe('question');
   expect(operateThreadState(thread('finished'), true)).toBe('done');
+});
+
+it('names the main gesture after what the card asks, never after a colour', () => {
+  const asks = (kind: 'question' | 'flowChoice' | 'plan' | 'unclassified', title: string | null = null) => ({ reason: kind === 'question' ? 'question' as const : 'approval' as const, request: { kind, title } });
+  expect(operateThreadGesture(asks('question'))).toBe('answer');
+  for (const kind of ['flowChoice', 'plan', 'unclassified'] as const) expect(operateThreadGesture(asks(kind))).toBe('review');
+  expect(operateThreadGesture({ reason: 'error' })).toBe('viewError');
+  expect(operateThreadGesture({ reason: 'interrupted' })).toBe('review');
+  expect(operateThreadGesture({ reason: 'activity' })).toBe('open');
+  expect(operateThreadGesture({ reason: 'snoozeElapsed' })).toBe('open');
+  const run = (status: OperateRunRow['status']) => ({ reason: 'finished' as const, run: { status } as OperateRunRow });
+  expect(operateRunAttentionGesture(run('succeeded'))).toBe('viewResult');
+  expect(operateRunAttentionGesture(run('terminated'))).toBe('viewResult');
+  expect(operateRunAttentionGesture(run('failed'))).toBe('viewError');
+  expect(operateRunAttentionGesture(run('interrupted'))).toBe('review');
+  expect(operateRunAttentionGesture({ reason: 'question', run: {} as OperateRunRow })).toBe('answer');
+  expect(operateRunAttentionGesture({ reason: 'approval', run: {} as OperateRunRow })).toBe('review');
+});
+
+it('titles a thread card by its attested request, then by the reason, and by the agent only without a request', () => {
+  expect(operateThreadTitle({ request: { kind: 'actionApproval', title: 'Apply the patch?' } })).toEqual({ kind: 'request', text: 'Apply the patch?' });
+  expect(operateThreadTitle({ request: { kind: 'question', title: null } })).toEqual({ kind: 'untitled', reason: 'question' });
+  expect(operateThreadTitle({ request: { kind: 'plan', title: null } })).toEqual({ kind: 'untitled', reason: 'approval' });
+  expect(operateThreadTitle({})).toEqual({ kind: 'agent' });
 });

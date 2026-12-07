@@ -1403,6 +1403,8 @@
     "justNow": "たった今",
     "unread": "未読",
     "returns": "{{time}} に戻る",
+    "deadline": "{{time}} まで",
+    "deadlineBeforeReturn": "再表示の前に期限が来ます",
     "onMachine": "{{machine}} 上",
     "rowActions": "{{name}} の操作",
     "threadState": {
@@ -1416,6 +1418,19 @@
       "activity": "新しいアクティビティ",
       "snoozeElapsed": "保留期間終了"
     },
+    "action": {
+      "answer": "回答する",
+      "review": "確認する",
+      "viewResult": "結果を見る",
+      "viewError": "エラーを見る",
+      "open": "開く"
+    },
+    "untitled": {
+      "question": "回答待ちの質問",
+      "approval": "承認の依頼"
+    },
+    "waiting_one": "{{count}} 件の依頼が待機中",
+    "waiting_other": "{{count}} 件の依頼が待機中",
     "menu": {
       "deleteRun": "削除…",
       "openThread": "スレッドを開く",

@@ -1403,6 +1403,8 @@
     "justNow": "à l’instant",
     "unread": "Non lu",
     "returns": "Revient {{time}}",
+    "deadline": "avant {{time}}",
+    "deadlineBeforeReturn": "Échéance avant le retour",
     "onMachine": "sur {{machine}}",
     "rowActions": "Actions pour {{name}}",
     "threadState": {
@@ -1416,6 +1418,19 @@
       "activity": "nouvelle activité",
       "snoozeElapsed": "report terminé"
     },
+    "action": {
+      "answer": "Répondre",
+      "review": "Examiner",
+      "viewResult": "Voir le résultat",
+      "viewError": "Voir l’erreur",
+      "open": "Ouvrir"
+    },
+    "untitled": {
+      "question": "Question en attente de réponse",
+      "approval": "Approbation demandée"
+    },
+    "waiting_one": "{{count}} demande en attente",
+    "waiting_other": "{{count}} demandes en attente",
     "menu": {
       "deleteRun": "Supprimer…",
       "openThread": "Ouvrir le thread",

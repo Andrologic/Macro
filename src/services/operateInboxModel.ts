@@ -1,5 +1,5 @@
 import type { ScheduledLaunch } from "./ipc/architectSchedule";
-import type { RunHumanRequest030, RunScope030, RunVerdict030 } from '../types/agsdlRunUi030';
+import type { RunHumanContent030, RunHumanRequest030, RunScope030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type { OperateRunFacts, OperateThreadFacts } from '../types/generated/ipc';
 import { sameHumanScope030 } from './agsdl/humanRequests030';
 import { runCaptureKey030 } from './agsdl/runGraphProjection030';
@@ -35,6 +35,12 @@ export interface OperateRunInput extends OperateRunTarget {
   unlinkedRequests: readonly RunHumanRequest030[];
 }
 
+/** What a listed request says about itself; `title` stays null until the engine attested a readable one. */
+export interface OperateRequestSummary {
+  kind: RunHumanContent030['kind'];
+  title: string | null;
+}
+
 export interface OperateRunRow extends OperateRunTarget {
   kind: 'run';
   key: string;
@@ -45,6 +51,8 @@ export interface OperateRunRow extends OperateRunTarget {
   status: OperateRunStatus;
   stale: boolean;
   unopened: boolean;
+  /** Open human requests of a running run, whichever thread or filter lists them. */
+  waitingRequests: number;
   canTerminate: boolean;
   canDelete: boolean;
   operatorAction?: ObservedOperatorAction030;
@@ -64,6 +72,7 @@ export interface OperateThreadRow extends OperateRunTarget {
   location: OperateLocation;
   reason?: OperateReason;
   requestId?: string;
+  request?: OperateRequestSummary;
   hidden: boolean;
   stale: boolean;
   canSnooze: boolean;
@@ -84,6 +93,8 @@ export type OperateAttentionRow = OperateThreadRow | {
   run: OperateRunRow;
   reason: 'finished' | 'approval' | 'question';
   requestId?: string;
+  request?: OperateRequestSummary;
+  responseDeadlineMs: number | null;
   elapsedMs: number | null;
 };
 export interface OperateInboxFilter {
@@ -141,8 +152,38 @@ export function isOperateRequestSnoozed(inspection: RunInspection030 | undefined
 
 const requestReason = (request: RunHumanRequest030) =>
   request.content.kind === 'question' ? 'question' : 'approval';
+const MAX_REQUEST_TITLE = 200;
+const oneLine = (text: string) => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line ? line.slice(0, MAX_REQUEST_TITLE) : null;
+};
+/**
+ * Only text the engine attested for a person to read: the title of an approval or
+ * choice, the prompt of a question. A plan or an unclassified request has none.
+ */
+export function operateRequestSummary(request: RunHumanRequest030): OperateRequestSummary {
+  const { content } = request;
+  const title = content.kind === 'flowChoice' || content.kind === 'actionApproval' ? oneLine(content.title)
+    : content.kind === 'question' ? oneLine(content.question) : null;
+  return { kind: content.kind, title };
+}
 const elapsed = (at: number | null, now: number) => at === null ? null : Math.max(0, now - at);
 const newestFirst = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
+const soonestFirst = (a: number | null, b: number | null) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b;
+
+/**
+ * Gesture the item asks for, most pressing first: a person is asked (0), something
+ * went wrong (1), then results and reminders to read (2).
+ */
+export type OperateAttentionTier = 0 | 1 | 2;
+export function operateAttentionTier(row: OperateAttentionRow): OperateAttentionTier {
+  if (row.kind === 'scheduleAttention') return 1;
+  if (row.kind === 'runAttention') {
+    return row.reason !== 'finished' ? 0 : row.run.status === 'failed' || row.run.status === 'interrupted' ? 1 : 2;
+  }
+  return row.reason === 'question' || row.reason === 'approval' ? 0
+    : row.reason === 'error' || row.reason === 'interrupted' ? 1 : 2;
+}
 const searchKey = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 function responseDeadline(requests: readonly RunHumanRequest030[]): number | null {
@@ -157,6 +198,14 @@ function responseDeadline(requests: readonly RunHumanRequest030[]): number | nul
   return times.length ? Math.min(...times) : null;
 }
 
+/** Show an approval before a question, with the nearest known approval deadline first. */
+function surfacedRequest(requests: readonly RunHumanRequest030[]): RunHumanRequest030 | undefined {
+  const approvals = requests.filter(item => item.content.kind !== 'question');
+  const pool = approvals.length ? approvals : requests;
+  return pool.reduce<RunHumanRequest030 | undefined>((best, item) =>
+    !best || soonestFirst(responseDeadline([item]), responseDeadline([best])) < 0 ? item : best, undefined);
+}
+
 export function operateSnoozeDeadlineWarning(thread: OperateThreadRow, untilMs: number): number | null {
   const deadline = thread.responseDeadlineMs;
   return deadline !== null && deadline <= untilMs ? deadline : null;
@@ -168,7 +217,7 @@ export function selectOperateInbox(
   formatStart: (time: number) => string = time => new Date(time).toLocaleString(),
   schedules: readonly ScheduledLaunch[] = [],
 ): OperateInboxSections {
-  const attention: { row: OperateAttentionRow; at: number | null }[] = [];
+  const attention: { row: OperateAttentionRow; at: number | null; deadline: number | null }[] = [];
   const active: OperateRunRow[] = [], snoozed: OperateThreadRow[] = [], finished: OperateRunRow[] = [];
   const systems = new Map<string, string>();
   const query = searchKey(filter.query?.trim() ?? '');
@@ -187,16 +236,18 @@ export function selectOperateInbox(
     const hidden = hiddenAgents(scope);
     const threadFacts = new Map(facts?.threads.map(item => [item.instanceId, item]));
     const threads: OperateThreadRow[] = [];
+    const waiting = terminal ? new Set<string>() : new Set([...input.threads.flatMap(item => item.requests), ...input.unlinkedRequests].map(item => item.id));
     const row: OperateRunRow = { kind: 'run', key, scope, conversationId, location, systemId, systemLabel, runLabel,
-      status, stale, unopened: terminal && !facts?.opened, canTerminate: canAct,
+      status, stale, unopened: terminal && !facts?.opened, waitingRequests: waiting.size, canTerminate: canAct,
       canDelete: terminal && !stale && location.kind === 'local' && input.physicalPending === '0',
       operatorAction: canAct ? input.operatorAction : undefined, startedAtMs, finishedAtMs, threads };
 
     for (const thread of input.threads) {
-      if (!runMatches && !searchKey(thread.agentLabel).includes(query)) continue;
+      const request = terminal ? undefined : surfacedRequest(thread.requests);
+      const summary = request && operateRequestSummary(request);
+      if (!runMatches && !searchKey(`${thread.agentLabel} ${summary?.title ?? ''}`).includes(query)) continue;
       const meta = threadFacts.get(thread.instanceId);
       const snooze = terminal ? undefined : snoozeState(meta, now);
-      const request = terminal ? undefined : thread.requests.find(item => item.content.kind !== 'question') ?? thread.requests[0];
       const wake = meta?.snoozedForRequest ? undefined : snooze;
       const failure = status === 'terminated' ? undefined : thread.reason;
       const reason = snooze === 'snoozed' ? snooze : request ? requestReason(request) : failure ?? wake;
@@ -205,22 +256,28 @@ export function selectOperateInbox(
       const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key,
         scope, conversationId, location, systemLabel, runLabel, instanceId: thread.instanceId,
         agentId: thread.agentId, agentLabel: thread.agentLabel, hidden: hidden.has(thread.agentId), stale,
-        reason, requestId: request?.id, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
+        reason, requestId: request?.id, request: summary, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
         facts: meta, responseDeadlineMs: responseDeadline(thread.requests) };
       const visible = !item.hidden || filter.showHidden;
       if (visible && snooze !== 'snoozed') threads.push(item);
       if (snooze === 'snoozed') {
         if (visible || request || thread.reason) snoozed.push(item);
-      } else if (reason && !(terminal && facts?.opened)) attention.push({ row: item, at });
+      } else if (reason && !(terminal && facts?.opened)) attention.push({ row: item, at, deadline: item.responseDeadlineMs });
     }
     threads.sort((a, b) => newestFirst(a.activityAtMs, b.activityAtMs));
-    if (!runMatches && !threads.length) continue;
+    const unlinked = terminal ? [] : input.unlinkedRequests
+      .map(request => ({ request, summary: operateRequestSummary(request) }))
+      .filter(({ summary }) => runMatches || searchKey(summary.title ?? '').includes(query));
+    if (!runMatches && !threads.length && !unlinked.length) continue;
     (terminal ? finished : active).push(row);
     if (row.unopened) attention.push({ row: { kind: 'runAttention', key, run: row, reason: 'finished',
-      elapsedMs: elapsed(finishedAtMs, now) }, at: finishedAtMs });
-    for (const request of terminal ? [] : input.unlinkedRequests) {
+      responseDeadlineMs: null, elapsedMs: elapsed(finishedAtMs, now) }, at: finishedAtMs, deadline: null });
+    for (const { request, summary } of unlinked) {
+      const deadline = responseDeadline([request]);
       attention.push({ row: { kind: 'runAttention', key: JSON.stringify([key, request.id]), run: row,
-        reason: requestReason(request), requestId: request.id, elapsedMs: elapsed(startedAtMs, now) }, at: startedAtMs });
+        reason: requestReason(request), requestId: request.id, request: summary,
+        responseDeadlineMs: deadline, elapsedMs: elapsed(startedAtMs, now) },
+      at: startedAtMs, deadline });
     }
   }
   const scheduled = schedules.filter(schedule => {
@@ -230,9 +287,14 @@ export function selectOperateInbox(
   });
   for (const schedule of scheduled) {
     if (schedule.issueCode) attention.push({ row: { kind: 'scheduleAttention', key: schedule.id, schedule,
-      reason: 'scheduleIssue' }, at: schedule.issueAtMs });
+      reason: 'scheduleIssue' }, at: schedule.issueAtMs, deadline: null });
   }
-  return { attention: attention.sort((a, b) => newestFirst(a.at, b.at)).map(item => item.row),
+  // Stable: items of one tier keep their time order; requests with a known deadline go first.
+  const byGesture = (a: (typeof attention)[number], b: (typeof attention)[number]) => {
+    const tier = operateAttentionTier(a.row) - operateAttentionTier(b.row);
+    return tier || (operateAttentionTier(a.row) === 0 ? soonestFirst(a.deadline, b.deadline) : 0) || newestFirst(a.at, b.at);
+  };
+  return { attention: attention.sort(byGesture).map(item => item.row),
     active: active.sort((a, b) => newestFirst(a.startedAtMs, b.startedAtMs)),
     snoozed: snoozed.sort((a, b) => newestFirst(a.activityAtMs, b.activityAtMs)),
     finished: finished.sort((a, b) => newestFirst(a.finishedAtMs, b.finishedAtMs)),

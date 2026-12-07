@@ -407,7 +407,7 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 ### 7.2 Mode Operate
 
-Operate découvre les exécutions du projet et leurs instances d’agents. Deux exécutions issues du même blueprint restent distinctes. Sélectionner une instance affiche les échanges que le moteur a enregistrés pour elle. L’inspecteur donne accès au graphe de l’exécution et à ses demandes humaines.
+Operate découvre les exécutions du projet et leurs instances d’agents. Deux exécutions issues du même blueprint restent distinctes. Dans le panneau Exécutions, chaque carte donne son titre réel sur une ligne propre, avec le système et l’exécution en contexte, son état et le verbe de son geste principal (Répondre, Examiner, Voir le résultat, Voir l’erreur). « À traiter » place les demandes (par échéance connue), puis les échecs, avant les résultats à lire. Une demande ouvre l’inspecteur sur cette demande, même si la conversation de l’agent existe déjà ; la conversation et le graphe restent dans le menu de la carte. Une exécution qui attend une réponse l’indique à part de sa pause. Sélectionner une instance affiche les échanges que le moteur a enregistrés pour elle. L’inspecteur donne accès au graphe de l’exécution et à ses demandes humaines.
 
 Lorsqu’une lecture devient périmée, les derniers échanges disponibles restent consultables et les actions de réponse sont désactivées. Un ancien profil enregistré sous `Implement` rouvre Operate. Les tâches de code de ce profil restent inactives au démarrage.
 

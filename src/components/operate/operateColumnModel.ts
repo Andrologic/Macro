@@ -1,5 +1,7 @@
 import type { IconName } from '../ui/Icon';
-import type { OperateReason, OperateRunStatus, OperateThreadRow } from '../../services/operateInboxModel';
+import type {
+  OperateAttentionRow, OperateReason, OperateRunStatus, OperateThreadRow,
+} from '../../services/operateInboxModel';
 
 /**
  * Presentation rules of the Operate left column. Classification itself stays in
@@ -47,6 +49,33 @@ export type OperateThreadState = 'working' | 'done' | 'question' | 'approval' | 
 export function operateThreadState(thread: OperateThreadRow, runFinished: boolean): OperateThreadState {
   const reason = thread.reason === 'finished' ? undefined : thread.reason;
   return reason ?? (runFinished ? 'done' : 'working');
+}
+
+/** The verb printed on a card and carried by its main button: what the click does. */
+export type OperateGesture = 'answer' | 'review' | 'viewResult' | 'viewError' | 'open';
+type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
+
+export function operateThreadGesture(thread: Pick<OperateThreadRow, 'reason' | 'request'>): OperateGesture {
+  if (thread.request) return thread.request.kind === 'question' ? 'answer' : 'review';
+  return thread.reason === 'error' ? 'viewError' : thread.reason === 'interrupted' ? 'review' : 'open';
+}
+
+export function operateRunAttentionGesture(item: Pick<RunAttention, 'reason' | 'run'>): OperateGesture {
+  if (item.reason === 'question') return 'answer';
+  if (item.reason === 'approval') return 'review';
+  return item.run.status === 'failed' ? 'viewError' : item.run.status === 'interrupted' ? 'review' : 'viewResult';
+}
+
+/** What names a thread card: the attested request title, a request without one, or the agent itself. */
+export type OperateThreadTitle =
+  | { kind: 'request'; text: string }
+  | { kind: 'untitled'; reason: 'question' | 'approval' }
+  | { kind: 'agent' };
+export function operateThreadTitle(thread: Pick<OperateThreadRow, 'request'>): OperateThreadTitle {
+  const { request } = thread;
+  if (!request) return { kind: 'agent' };
+  return request.title ? { kind: 'request', text: request.title }
+    : { kind: 'untitled', reason: request.kind === 'question' ? 'question' : 'approval' };
 }
 
 export type OperateElapsed = { unit: 'minute' | 'hour' | 'day'; value: number } | null;

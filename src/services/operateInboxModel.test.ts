@@ -3,8 +3,8 @@ import { humanFixture030 } from '../components/agsdl/HumanRequests030.test-fixtu
 import type { OperateRunFacts, OperateThreadFacts } from '../types/generated/ipc';
 import { humanFixture030 as mappedHuman, inspectionFixture030, ready } from './agsdl/runInspection030.testSupport';
 import {
-  isOperateRequestSnoozed, operateRunStatus, operateSnoozeDeadlineWarning, selectOperateInbox,
-  type OperateRunInput,
+  isOperateRequestSnoozed, operateAttentionTier, operateRequestSummary, operateRunStatus, operateSnoozeDeadlineWarning,
+  selectOperateInbox, type OperateRunInput,
 } from './operateInboxModel';
 
 const scope = inspectionFixture030().state.scope;
@@ -97,4 +97,68 @@ it('sorts recent work first and requires native Stop plus physical completion to
   expect(operateRunStatus('cancelled', '0', true, true)).toBe('terminated');
   expect(operateRunStatus('cancelled', '0', false, false)).toBe('failed');
   expect(operateRunStatus('failed', '0', false, true)).toBe('failed');
+});
+
+const approvalWith = (id: string, title: string, timeoutMs: string | null) => humanFixture030({ id, content: { kind: 'actionApproval', title, actionJson: '{}' },
+  clock: { kind: 'available', value: { openedAtMs: '100', observedAtMs: '105', timeoutMs, works: [] } } });
+
+it('keeps only request titles the engine attested, on one readable line', () => {
+  expect(operateRequestSummary(approvalWith('a', '  Apply\n the   patch?  ', null))).toEqual({ kind: 'actionApproval', title: 'Apply the patch?' });
+  expect(operateRequestSummary(approvalWith('a', '   ', null))).toEqual({ kind: 'actionApproval', title: null });
+  expect(operateRequestSummary(question)).toEqual({ kind: 'question', title: '?' });
+  expect(operateRequestSummary(humanFixture030({ content: { kind: 'plan', plan: '# Steps\n1. Do it' } }))).toEqual({ kind: 'plan', title: null });
+  expect(operateRequestSummary(humanFixture030({ content: { kind: 'question', question: 'x'.repeat(500), expectedResponse: '',
+    answerContract: { kind: 'unavailable', gap: 'question-validator' } } })).title).toHaveLength(200);
+});
+
+it('orders À traiter by gesture: requests by deadline, then failures, then results and reminders', () => {
+  const failedRun: OperateRunInput = { ...run, scope: { ...scope, systemStartId: 'failed' }, status: 'failed', facts: { ...facts, finishedAtMs: 140 } };
+  const doneRun: OperateRunInput = { ...run, scope: { ...scope, systemStartId: 'done' }, status: 'succeeded', facts: { ...facts, finishedAtMs: 149 } };
+  const asking: OperateRunInput = { ...run, scope: { ...scope, systemStartId: 'asking' }, facts: { ...facts, startedAtMs: 10 },
+    threads: [{ ...thread, requests: [question] }, { ...thread, instanceId: 'late', requests: [approvalWith('late', 'Later', '900')] },
+      { ...thread, instanceId: 'soon', requests: [approvalWith('soon', 'Sooner', '50')] },
+      { ...thread, instanceId: 'broken', reason: 'error' }] };
+  const { attention } = selectOperateInbox([doneRun, failedRun, asking], {}, now);
+  expect(attention.map(item => [operateAttentionTier(item), item.kind === 'thread' ? item.request?.title ?? item.reason : item.reason]))
+    .toEqual([[0, 'Sooner'], [0, 'Later'], [0, '?'], [1, 'finished'], [1, 'error'], [2, 'finished']]);
+  expect(attention.map(item => item.kind === 'runAttention' ? item.run.status : undefined).filter(Boolean)).toEqual(['failed', 'succeeded']);
+});
+
+it('puts the request expiring first on a thread that holds several, and carries its deadline', () => {
+  const input = { ...run, threads: [{ ...thread, requests: [question, approvalWith('later', 'Later', '900'), approvalWith('sooner', 'Sooner', '50')] }] };
+  const [item] = selectOperateInbox([input], {}, now).attention;
+  expect(item).toMatchObject({ kind: 'thread', reason: 'approval', requestId: 'sooner', request: { title: 'Sooner' }, responseDeadlineMs: 150 });
+});
+
+it('finds a request by the title on its card whether it has an agent or not', () => {
+  const input = {
+    ...run,
+    threads: [{ ...thread, requests: [approvalWith('linked', 'Vérifier la facture', null)] }],
+    unlinkedRequests: [approvalWith('floating', 'Vérifier le bilan', null)],
+  };
+  expect(selectOperateInbox([input], { query: 'verifier la facture' }, now).attention)
+    .toMatchObject([{ kind: 'thread', requestId: 'linked' }]);
+  expect(selectOperateInbox([input], { query: 'verifier le bilan' }, now).attention)
+    .toMatchObject([{ kind: 'runAttention', requestId: 'floating' }]);
+});
+
+it('counts open requests of a running run apart from its status, and none once it ended', () => {
+  const unlinked = approvalWith('floating', 'Unlinked', '50');
+  const waiting = { ...run, threads: [{ ...thread, requests: [question] }, { ...thread, instanceId: 'b', requests: [question] }], unlinkedRequests: [unlinked] };
+  const [paused] = selectOperateInbox([{ ...waiting, status: 'paused' }], {}, now).active;
+  expect(paused).toMatchObject({ status: 'paused', waitingRequests: 2 });
+  expect(selectOperateInbox([{ ...waiting, status: 'active', threads: [thread] }], {}, now).active[0].waitingRequests).toBe(1);
+  expect(selectOperateInbox([{ ...run, status: 'active' }], {}, now).active[0].waitingRequests).toBe(0);
+  expect(selectOperateInbox([{ ...waiting, status: 'failed' }], {}, now).finished[0].waitingRequests).toBe(0);
+  const floating = selectOperateInbox([waiting], {}, now).attention.find(item => item.kind === 'runAttention');
+  expect(floating).toMatchObject({ reason: 'approval', requestId: 'floating', request: { title: 'Unlinked' }, responseDeadlineMs: 150 });
+});
+
+it('keeps two runs of the same system and the same agent apart by their own names', () => {
+  const second = { ...run, scope: { ...scope, systemStartId: 'second' }, runName: 'November review', threads: [{ ...thread, requests: [question] }] };
+  const first = { ...run, threads: [{ ...thread, requests: [question] }] };
+  const { attention, active } = selectOperateInbox([first, second], {}, now);
+  expect(attention.map(item => item.kind === 'thread' ? [item.systemLabel, item.runLabel, item.agentLabel] : null)).toEqual([
+    ['Articles', 'October review', 'Rédacteur'], ['Articles', 'November review', 'Rédacteur']]);
+  expect(new Set(active.map(item => item.key)).size).toBe(2);
 });

@@ -1403,6 +1403,8 @@
     "justNow": "방금",
     "unread": "읽지 않음",
     "returns": "{{time}}에 복귀",
+    "deadline": "{{time}}까지",
+    "deadlineBeforeReturn": "다시 표시되기 전에 기한이 지납니다",
     "onMachine": "{{machine}}에서",
     "rowActions": "{{name}} 작업",
     "threadState": {
@@ -1416,6 +1418,19 @@
       "activity": "새 활동",
       "snoozeElapsed": "미룬 기간 종료"
     },
+    "action": {
+      "answer": "답변하기",
+      "review": "검토하기",
+      "viewResult": "결과 보기",
+      "viewError": "오류 보기",
+      "open": "열기"
+    },
+    "untitled": {
+      "question": "답변 대기 중인 질문",
+      "approval": "승인 요청"
+    },
+    "waiting_one": "대기 중인 요청 {{count}}건",
+    "waiting_other": "대기 중인 요청 {{count}}건",
     "menu": {
       "deleteRun": "삭제…",
       "openThread": "스레드 열기",

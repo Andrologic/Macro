@@ -1403,6 +1403,8 @@
     "justNow": "just now",
     "unread": "Unread",
     "returns": "Returns {{time}}",
+    "deadline": "before {{time}}",
+    "deadlineBeforeReturn": "Deadline before it returns",
     "onMachine": "on {{machine}}",
     "rowActions": "Actions for {{name}}",
     "threadState": {
@@ -1416,6 +1418,19 @@
       "activity": "new activity",
       "snoozeElapsed": "snooze ended"
     },
+    "action": {
+      "answer": "Answer",
+      "review": "Review",
+      "viewResult": "View result",
+      "viewError": "View error",
+      "open": "Open"
+    },
+    "untitled": {
+      "question": "Question awaiting an answer",
+      "approval": "Approval requested"
+    },
+    "waiting_one": "{{count}} request waiting",
+    "waiting_other": "{{count}} requests waiting",
     "menu": {
       "deleteRun": "Delete…",
       "openThread": "Open thread",

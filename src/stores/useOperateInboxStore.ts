@@ -203,15 +203,21 @@ export function openOperateRun(target: OperateRunTarget, requestId?: string) {
   openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, ...(requestId ? { requestId } : {}) });
 }
 
-export async function openOperateThread(thread: OperateThreadRow) {
+/**
+ * The primary gesture of a thread. A thread holding an open request opens the
+ * inspector on that exact request, even when its conversation already has a local
+ * task; `conversation` asks for the agent's own conversation instead.
+ */
+export async function openOperateThread(thread: OperateThreadRow, target: 'primary' | 'conversation' = 'primary') {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
   const tasks = useTaskStore.getState().tasks;
   const taskId = workflowAgentTaskId(scope.systemStartId, instanceId);
-  if (thread.location.kind === 'local' && tasks.some(task => task.id === taskId &&
+  const atRequest = target === 'primary' && !!requestId;
+  if (!atRequest && thread.location.kind === 'local' && tasks.some(task => task.id === taskId &&
     task.workflow_execution && sameHumanScope030(task.workflow_execution, scope))) {
     useAppStore.getState().setSelectedTask(taskId);
   } else {
-    openWorkflowRun030({ scope, conversationId, instanceId, ...(requestId ? { requestId } : {}) });
+    openWorkflowRun030({ scope, conversationId, instanceId, ...(atRequest ? { requestId } : {}) });
   }
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,

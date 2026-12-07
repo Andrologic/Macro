@@ -1,12 +1,13 @@
 import { architectSchedule, type ScheduleAction, type ScheduledLaunch } from "../../services/ipc/architectSchedule";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { notify } from "../ui/toastService";
-import { OperateMenuItem, useOperateFormat } from "./OperateColumnParts";
-import { OperateChip, OperateRow } from "./OperateRow";
+import { OperateElapsed, OperateMenuItem, useOperateFormat } from "./OperateColumnParts";
+import { OperateChip, OperateContext, OperateGestureLabel, OperateMeta, OperateRow } from "./OperateRow";
 
-export function OperateScheduleRow({ schedule, attention = false, open, refresh }: {
+export function OperateScheduleRow({ schedule, attention = false, nowMs, open, refresh }: {
   schedule: ScheduledLaunch;
   attention?: boolean;
+  nowMs: number;
   open: (schedule: ScheduledLaunch, number: number) => void;
   refresh: () => void;
 }) {
@@ -22,20 +23,25 @@ export function OperateScheduleRow({ schedule, attention = false, open, refresh 
       notify.error(t("agsdl.schedule.actionFailed"));
     });
   };
-  const detail = attention
-    ? (issueAtMs === null ? "" : full(issueAtMs))
-    : starting && !suspended ? t("agsdl.launch.starting")
+  const detail = starting && !suspended ? t("agsdl.launch.starting")
     : nextAtMs === null ? t("agsdl.schedule.done") : t(suspended ? "agsdl.schedule.suspended" : "agsdl.schedule.nextAt", { date: full(nextAtMs) });
   const reason = invalid ? t("agsdl.schedule.invalidData")
     : issueCode === "SCHEDULE_OVERLAP" ? t("agsdl.schedule.overlapSkipped")
     : issueCode === "SCHEDULE_INTERRUPTED" ? t("agsdl.schedule.interrupted") : t("agsdl.schedule.failed");
-  const note = attention || invalid ? reason
-    : hasUpdate ? t("agsdl.schedule.newVersion", { number: latestNumber }) : t("agsdl.library.version", { number: version.number });
+  const versionNote = t("agsdl.library.version", { number: version.number });
+  const note = invalid ? reason : hasUpdate ? t("agsdl.schedule.newVersion", { number: latestNumber }) : versionNote;
+  // The system names the schedule; its next start or its incident is the fact under it.
   return <OperateRow icon={attention ? "triangle-alert" : suspended ? "pause" : "clock"}
     tone={attention ? "amber" : "muted"} title={systemLabel}
-    detail={<span className="block truncate text-[10px]" title={detail}>{detail}</span>}
-    chip={<OperateChip label={note} tone={attention || hasUpdate ? "amber" : "muted"} title={attention ? issueCode ?? note : note} />}
-    openLabel={t("agsdl.schedule.configure")} menuLabel={t("agsdl.schedule.configure")} onOpen={invalid ? undefined : configure}
+    context={<OperateContext system={t("agsdl.schedule.timing")} run={attention ? versionNote : undefined} />}
+    time={attention && issueAtMs !== null ? <OperateElapsed ms={nowMs - issueAtMs} at={issueAtMs} /> : undefined}
+    meta={attention ? <OperateMeta word={reason} tone="amber" />
+      : <OperateMeta tone="muted" parts={[<span key="detail" title={detail}>{detail}</span>]} />}
+    end={attention ? (invalid ? undefined : <OperateGestureLabel label={t("agsdl.inbox.action.review")} />)
+      : <OperateChip label={note} tone={invalid || hasUpdate ? "amber" : "muted"} title={note} />}
+    openLabel={attention ? `${t("agsdl.inbox.action.review")} · ${systemLabel}` : t("agsdl.schedule.configure")}
+    openTitle={`${systemLabel} · ${t("agsdl.schedule.configure")}`} menuLabel={t("agsdl.schedule.configure")}
+    onOpen={invalid ? undefined : configure}
     quickAction={hasUpdate && !attention ? { icon: "arrow-up", label: t("agsdl.schedule.update"), onClick: update } : undefined}
     renderMenu={close => <>
       {hasUpdate && <OperateMenuItem icon="arrow-up" onClick={() => { close(); update(); }}>{t("agsdl.schedule.update")}</OperateMenuItem>}

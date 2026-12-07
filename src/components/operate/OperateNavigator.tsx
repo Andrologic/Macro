@@ -102,7 +102,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
     expanded={runOpen(run.key)} onToggle={() => toggle(operateRunExpansionId(run.key))} />;
 
   const renderSchedule = (schedule: ScheduledLaunch, attention = false) => onEditSchedule && onRefreshSchedules &&
-    <OperateScheduleRow key={schedule.id} schedule={schedule} attention={attention} open={onEditSchedule} refresh={onRefreshSchedules} />;
+    <OperateScheduleRow key={schedule.id} schedule={schedule} attention={attention} nowMs={nowMs} open={onEditSchedule} refresh={onRefreshSchedules} />;
 
   const scheduleSection = <Section id="scheduled" label={t('agsdl.inbox.scheduled')} count={sections.scheduled.length}
     expanded={open('scheduled')} onToggle={() => toggle(operateSectionExpansionId('scheduled'))}>

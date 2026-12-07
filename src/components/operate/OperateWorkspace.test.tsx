@@ -224,7 +224,16 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     await act(async () => runTitle(secondRun).click());
     expect(workflowRunTargetSnapshot030()).toEqual({ scope: second.scope, conversationId: scope.conversationId });
     await unfold(secondRun);
+    // This thread holds the open request: its main gesture is that request, though its task already exists.
     await act(async () => threadsOf(secondRun).click());
+    expect(useAppStore.getState().selectedTaskId).not.toBe(secondId);
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
+    openWorkflowRun030(null);
+    // Its conversation remains reachable from the row menu.
+    await act(async () => { threadsOf(secondRun).parentElement!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+    const openThread = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find(item => item.textContent === i18n.t('agsdl.inbox.menu.openThread', { ns: 'agsdl' }))!;
+    await act(async () => openThread.click());
     expect(useAppStore.getState().selectedTaskId).toBe(secondId);
     expect(host.querySelector('details[open] button[aria-pressed=true]')?.textContent).toContain('worker');
 
@@ -354,7 +363,8 @@ it('loads archive run threads from an empty registry without opening the graph',
     await act(async () => root!.render(<OperateNavigator />));
     await act(async () => { await catalogueLoaded; });
     expect(calls).toContain('runtime');
-    expect(host.textContent).toContain('Archive system · Morning run');
+    expect(host.textContent).toContain('Archive system');
+    expect(host.textContent).toContain('Morning run');
     const [row] = runRows();
     expect(row.closest('[data-operate-section="active"]')).not.toBeNull();
     await unfold(row);
@@ -391,9 +401,12 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
       if (toggle) await act(async () => toggle.click());
       expect(row.textContent).toContain(label);
     }
-    const approval = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-section="attention"] button')]
-      .find(button => button.textContent?.includes('Accord attendu'))!;
-    await act(async () => approval.click());
+    // The card is named by the request itself; its run stays in the context line.
+    const approval = [...host.querySelectorAll<HTMLElement>('[data-operate-section="attention"] [data-operate-row]')]
+      .find(row => row.textContent?.includes('Accord attendu'))!;
+    expect(approval.querySelector('[data-operate-title]')?.textContent).toBe('Valider le bilan');
+    expect(approval.querySelector('[data-operate-gesture]')?.textContent).toBe(i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' }));
+    await act(async () => approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!.click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });
