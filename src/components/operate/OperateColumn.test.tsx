@@ -119,7 +119,7 @@ it('hides Reportés and Terminés when empty and says so when nothing waits', as
   expect(section('scheduled')).not.toBeNull();
 });
 
-it('gives a question card its real title, with its age and a chevron in the footer', async () => {
+it('gives a question card its real title and keeps the age on the context line', async () => {
   const runs = [run('run-a', { location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
     threads: [thread('writer-1', 'Writer', { requests: [question] })], facts: facts({ startedAtMs: now - 30 * MINUTE }) })];
   await mount({ runs, hidden: ['writer'], initial: { showHidden: true } });
@@ -132,14 +132,11 @@ it('gives a question card its real title, with its age and a chevron in the foot
   expect(context.textContent).toContain('Articles');
   expect(context.textContent).not.toContain('Run run-a');
   expect(context.textContent).toContain('Workshop');
-  expect(context.querySelector('time')).toBeNull();
+  expect(context.querySelector('time')?.textContent).toContain('30');
   expect(title.textContent).toBe('Which tone?');
-  const gesture = row.querySelector('[data-operate-gesture]')!;
-  expect(gesture.parentElement?.querySelector('time')?.textContent).toContain('30');
-  expect(gesture.parentElement?.textContent).not.toContain(text('reason.question'));
-  expect(gesture.parentElement?.textContent).not.toContain('Writer');
-  expect(gesture.textContent).toBe('');
-  expect(gesture.querySelector('svg')).not.toBeNull();
+  expect(row.textContent).not.toContain(text('reason.question'));
+  expect(row.textContent).not.toContain(text('action.answer'));
+  expect(row.textContent).not.toContain('Writer');
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
   expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Which tone?`);
@@ -223,22 +220,18 @@ it('puts questions, approvals and failures before results and reminders, soonest
     run('broken', { facts: facts({ startedAtMs: now - 2 * HOUR }), threads: [thread('rev-1', 'Reviewer', { reason: 'error' })] }),
     run('approve', { facts: facts({ startedAtMs: now - 4 * HOUR }), threads: [thread('ap-1', 'Approver', { requests: [approval(), urgent] })] }),
   ] });
-  const items = [...section('attention')!.querySelectorAll('[data-operate-row]')].map(row => ({
-    title: row.querySelector('[data-operate-title]')!.textContent,
-    verb: row.querySelector('[data-operate-gesture]')?.textContent,
-  }));
-  expect(items).toEqual([
-    { title: 'Ship it?', verb: text('action.review') }, // deadline in 5 minutes
-    { title: 'Which tone?', verb: '' },
-    { title: 'Run failed', verb: text('action.viewError') },
-    { title: 'Reviewer', verb: text('action.viewError') },
-    { title: 'Run done', verb: text('action.viewResult') },
-  ]);
   const rows = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-row]')];
+  const labels = rows.map(row => row.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label'));
+  expect(labels).toEqual([
+    `${text('action.review')} · Ship it?`,
+    `${text('action.answer')} · Which tone?`,
+    `${text('action.viewError')} · Run failed`,
+    `${text('action.viewError')} · Reviewer`,
+    `${text('action.viewResult')} · Run done`,
+  ]);
   expect(rows[0].textContent).toContain(text('deadline', { time: 'XYZ' }).split('XYZ')[0].trim());
   expect(rows[2].querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.title).toContain(text('status.failed'));
   expect(rows[4].querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.title).toContain(text('status.succeeded'));
-  expect(rows[4].querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));
 });
 
 it('says which runs wait for a person without calling them paused, and keeps their activity', async () => {
@@ -280,7 +273,7 @@ it('shows a snoozed request with its return time and warns when its deadline com
   expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'ap-1', requestId: soon.id });
 });
 
-it('marks a finished run as read from its menu and flags it as unread until then', async () => {
+it('marks a finished run as read from its menu and shows the unread dot only in history', async () => {
   const calls: unknown[] = [];
   installTauriRuntimeMock(async (command, input) => {
     if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
@@ -289,7 +282,7 @@ it('marks a finished run as read from its menu and flags it as unread until then
   const finished = run('run-c', { status: 'succeeded', facts: facts({ finishedAtMs: now - 10 * MINUTE }) });
   await mount({ runs: [finished] });
   const row = section('attention')!.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(row.querySelector(`[aria-label="${text('unread')}"]`)).not.toBeNull();
+  expect(row.querySelector(`[aria-label="${text('unread')}"]`)).toBeNull();
   expect(row.querySelector('.font-semibold')).not.toBeNull();
   await click(header('finished'));
   expect(host.querySelector('[data-operate-run] [role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));
@@ -546,11 +539,10 @@ it('shows schedule failures without runs and offers version updates and suspensi
   // The incident reads as a card of its own kind: what happened, how long ago, and the gesture.
   const incident = section('attention')!.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(incident.textContent).toContain(i18n.t('agsdl.schedule.failed', { ns: 'agsdl' }));
-  expect(incident.querySelector('[data-operate-gesture]')?.textContent).toBe(text('action.review'));
+  expect(incident.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label')).toBe(`${text('action.review')} · Synthèse`);
   await click(header('scheduled'));
   expect(rowTitles(section('scheduled')!)).toEqual(['Synthèse']);
   const planned = section('scheduled')!.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(planned.querySelector('[data-operate-gesture]')).toBeNull();
   expect(planned.textContent).toContain(i18n.t('agsdl.schedule.newVersion', { ns: 'agsdl', number: 2 }));
   const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
   const update = [...section('scheduled')!.querySelectorAll('button')].find(button => button.title === label('update'));

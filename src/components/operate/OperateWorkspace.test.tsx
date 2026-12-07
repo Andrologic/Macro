@@ -406,7 +406,7 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
       .find(row => row.querySelector('[data-operate-title]')?.textContent === 'Valider le bilan')!;
     const openApproval = approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
     expect(openApproval.title).toContain('Accord attendu');
-    expect(approval.querySelector('[data-operate-gesture]')?.textContent).toBe(i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' }));
+    expect(openApproval.getAttribute('aria-label')).toBe(`${i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' })} · Valider le bilan`);
     await act(async () => openApproval.click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',

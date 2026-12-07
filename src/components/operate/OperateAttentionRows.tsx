@@ -11,7 +11,7 @@ import { notify } from '../ui/toastService';
 import type { SidebarMenuPosition } from '../ui/SidebarMenu';
 import { OperateElapsed, OperateMarkers, OperateMenuItem, useOperateFormat } from './OperateColumnParts';
 import {
-  OperateChip, OperateContext, OperateGestureLabel, OperateMenuSeparator, OperateMeta, OperateRow,
+  OperateChip, OperateContext, OperateMenuSeparator, OperateMeta, OperateRow,
 } from './OperateRow';
 import { OperateSnoozeDialog, OperateSnoozeMenu } from './OperateSnooze';
 import { operatorErrorKey030 } from '../../services/agsdl/operator030';
@@ -51,10 +51,11 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const gesture: OperateGesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const runLabel = `${thread.systemLabel} · ${thread.runLabel}`;
-  const cardDetails = [heading, runLabel, naming.kind === 'request' && thread.agentLabel, attention && reasonWord].filter(Boolean).join('\n');
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const returns = variant === 'snoozed' && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
+  const cardDetails = [heading, runLabel, naming.kind === 'request' && thread.agentLabel,
+    attention && reasonWord, deadline].filter(Boolean).join('\n');
   const pastReturn = variant === 'snoozed' && snoozedUntil !== null && operateSnoozeDeadlineWarning(thread, snoozedUntil) !== null;
   const canSnooze = thread.canSnooze;
   const startSnooze = (position: SidebarMenuPosition) => setSnoozeMenu(position);
@@ -74,13 +75,11 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
-      meta={attention ? <span className="text-muted-foreground">{deadline
-        ?? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} />}</span>
-        : <OperateMeta word={reasonWord} tone={status.tone} parts={inRun ? [] : [
+      time={attention ? deadline ?? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} /> : undefined}
+      meta={!attention && <OperateMeta word={reasonWord} tone={status.tone} parts={inRun ? [] : [
         deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>,
         naming.kind === 'request' && thread.agentLabel]} />}
-      end={attention ? <OperateGestureLabel label={gesture === 'answer' ? undefined : verb} />
-        : returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
+      end={returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
       quickAction={canSnooze && attention
         ? { icon: 'clock', label: t('agsdl.inbox.snooze'), onClick: event => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -127,16 +126,15 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const untitled = !finished && !item.request?.title
     ? t(`agsdl.inbox.untitled.${item.reason === 'question' ? 'question' : 'approval'}`) : null;
   const title = finished ? run.runLabel : item.request?.title ?? untitled ?? run.runLabel;
-  const cardDetails = [title, runLabel, word].join('\n');
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
+  const cardDetails = [title, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
-  return <OperateRow status={status} title={title} titleTip={cardDetails} unread={finished} prominent
+  return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
     context={<OperateContext system={run.systemLabel} />}
     openLabel={`${verb} · ${title}`} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
-    meta={<span className="text-muted-foreground">{deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}</span>}
-    end={<OperateGestureLabel label={gesture === 'answer' ? undefined : verb} />}
+    time={deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}
     menuLabel={title}
     renderMenu={close => <>
       <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); open(); }}>{verb}</OperateMenuItem>

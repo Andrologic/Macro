@@ -11,12 +11,8 @@ export interface OperateRowQuickAction { icon: IconName; label: string; onClick:
 type OperateCardStatus = OperatePresentation & { spin?: boolean };
 
 /**
- * The three lines every Operate card shares, whatever it stands for:
- *  1. context  – where it comes from (system, run), with optional markers;
- *  2. title    – the real name of the thing, alone on its line;
- *  3. meta     – its state and facts, with the verb of the main gesture at the end.
- * A card without context (a thread listed under its run) folds the title into line 1.
- * Used by the row cards and by the run rows, so both read the same.
+ * The badge sits beside the context and title. Rows with extra details, such
+ * as snoozed threads and runs with pending requests, can add a metadata line.
  */
 export function OperateCardLines({ status, context, title, titleTip, unread, markers, time, timeHidden, meta, end, prominent }: {
   status: OperateCardStatus;
@@ -36,7 +32,7 @@ export function OperateCardLines({ status, context, title, titleTip, unread, mar
     className={cn('min-w-0 text-foreground',
       prominent ? 'line-clamp-2 break-words text-[13px] font-semibold leading-[18px]'
         : cn('block truncate text-xs leading-[18px]', unread ? 'font-semibold' : 'font-medium'))}>{title}</span>;
-  const age = time && <span className={cn('flex shrink-0 items-center', timeHidden)}>{time}</span>;
+  const age = time && <span className={cn('max-w-[55%] shrink-0 truncate text-[10px] tabular-nums', timeHidden)}>{time}</span>;
   return <>
     <span className="flex min-w-0 items-center gap-2">
       <span data-operate-status aria-hidden="true" className={cn(
@@ -67,19 +63,18 @@ export function OperateCardLines({ status, context, title, titleTip, unread, mar
 }
 
 /**
- * Card of the Operate column: the whole card opens its main target, and the
- * visible verb names it. The row-wide button is stretched behind the content
+ * The whole card opens its main target. The row-wide button is stretched behind the content
  * instead of wrapping it, because buttons cannot nest; everything else on the
  * card is text, and the secondary targets live in its actions menu.
  */
-export function OperateRow({ status, context, title, titleTip, unread, markers, meta, end, selected, dimmed, openLabel, openTitle,
+export function OperateRow({ status, context, title, titleTip, markers, time, meta, end, selected, dimmed, openLabel, openTitle,
   openRef, onOpen, quickAction, menuLabel, renderMenu, prominent = false }: {
   status: OperateCardStatus;
   context?: ReactNode;
   title: string;
   titleTip?: string;
-  unread?: boolean;
   markers?: ReactNode;
+  time?: ReactNode;
   meta?: ReactNode;
   end?: ReactNode;
   selected?: boolean;
@@ -111,9 +106,10 @@ export function OperateRow({ status, context, title, titleTip, unread, markers, 
       className={cn('absolute inset-0 rounded-lg', operateRowFocusClass)}>
       <span className="sr-only">{title}</span>
     </button>
-    <div className={cn('pointer-events-none relative flex min-w-0 flex-col', prominent && 'gap-1')}>
-      <OperateCardLines status={status} context={context} title={title} titleTip={titleTip} unread={unread}
-        markers={markers} meta={meta} end={end} prominent={prominent} />
+    <div className="pointer-events-none relative flex min-w-0 flex-col">
+      <OperateCardLines status={status} context={context} title={title} titleTip={titleTip}
+        markers={markers} time={time} meta={meta} end={end} prominent={prominent}
+        timeHidden={cn('group-hover/row:opacity-0 group-focus-within/row:opacity-0', open && 'opacity-0')} />
     </div>
     <div className={cn('absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded bg-accent', open ? 'opacity-100' : reveal)}>
       {quickAction && <button type="button" onClick={quickAction.onClick} title={quickAction.label} aria-label={quickAction.label}
@@ -139,12 +135,6 @@ export const OperateMenuSeparator = () => <div role="separator" className="my-1 
 /** Fact word at the end of a card, never colour alone. */
 export function OperateChip({ label, tone, title }: { label: string; tone: OperateTone; title?: string }) {
   return <span title={title ?? label} className={cn('shrink-0 text-[10px]', operateToneClass[tone])}>{label}</span>;
-}
-
-/** The verb of the main gesture: "Répondre", "Examiner", "Voir le résultat"… */
-export function OperateGestureLabel({ label }: { label?: string }) {
-  return <span data-operate-gesture className="inline-flex max-w-[50%] shrink-0 items-center gap-1 text-right text-[11px] font-medium text-muted-foreground group-hover/row:text-foreground group-focus-within/row:text-foreground">
-    {label}<Icon name="chevron-right" size={10} className="shrink-0" /></span>;
 }
 
 const statusBackground: Record<OperateTone, string> = {
