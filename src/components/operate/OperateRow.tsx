@@ -38,10 +38,10 @@ export function OperateCardLines({ status, context, title, titleTip, subtitle, u
     <span className="flex min-w-0 items-center gap-2">
       <span data-operate-status aria-hidden="true" className={cn(
         'grid shrink-0 place-items-center rounded-lg',
-        prominent ? 'size-8' : 'size-6',
+        prominent ? 'size-9' : 'size-6',
         statusBackground[status.tone], operateToneClass[status.tone],
       )}>
-        <Icon name={status.icon} size={14} className={cn(status.spin && 'motion-safe:animate-spin')} />
+        <Icon name={status.icon} size={prominent ? 16 : 14} className={cn(status.spin && 'motion-safe:animate-spin')} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
@@ -98,7 +98,7 @@ export function OperateRow({ status, context, title, titleTip, subtitle, markers
   const reveal = 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100';
   return <div data-operate-row
     className={cn('group/row relative min-w-0 rounded-lg text-muted-foreground transition-colors',
-      prominent ? 'border px-2.5 py-2' : 'px-2 py-1.5',
+      prominent ? 'border py-2 pl-1.5 pr-2.5' : 'px-2 py-1.5',
       selected ? 'border-primary/30 bg-primary/10 text-foreground'
         : prominent ? 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60'
         : 'hover:bg-accent/60 hover:text-foreground',
