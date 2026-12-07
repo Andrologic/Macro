@@ -281,9 +281,12 @@ export function selectOperateInbox(
     (terminal ? finished : active).push(row);
     if (row.unopened) attention.push({ row: { kind: 'runAttention', key, run: row, reason: 'finished',
       responseDeadlineMs: null, elapsedMs: elapsed(finishedAtMs, now) }, at: finishedAtMs, deadline: null });
-    for (const { request, summary, taskLabel } of unlinked) {
-      const deadline = responseDeadline([request]);
-      attention.push({ row: { kind: 'runAttention', key: JSON.stringify([key, request.id]), run: row,
+    const request = surfacedRequest(unlinked.map(item => item.request));
+    const runRequest = unlinked.find(item => item.request === request);
+    if (runRequest) {
+      const { request, summary, taskLabel } = runRequest;
+      const deadline = responseDeadline(unlinked.map(item => item.request));
+      attention.push({ row: { kind: 'runAttention', key, run: row,
         reason: requestReason(request), requestId: request.id, request: summary, taskLabel,
         responseDeadlineMs: deadline, elapsedMs: elapsed(startedAtMs, now) },
       at: startedAtMs, deadline });

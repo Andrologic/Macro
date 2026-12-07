@@ -10,6 +10,9 @@ import { RunInspector030, ExactContent, knownPhase, type RunGraphBridge030 } fro
 import { RuntimeProjectionView030, type RuntimeSelection030 } from './RuntimeProjectionView030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 import { DisclosureSummary } from './DisclosureSummary';
+import type { ConversationRequestEntry030, HumanRequests030Props } from './HumanRequests030';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
+import { workflowHumanInstances030 } from '../../services/operateInboxModel';
 
 export interface ExecutionMonitorProps030 {
   readonly canvas?: ReactNode;
@@ -22,13 +25,14 @@ export interface ExecutionMonitorProps030 {
   readonly exactInitialRun?: boolean;
   readonly initialInstanceId?: string;
   readonly conversation?: boolean;
+  readonly requestId?: string;
   readonly taskStale?: boolean;
   readonly onSelection?: (id: string | undefined, active: boolean, viewingRun: boolean) => void;
   readonly currentSource?: string;
   readonly renderGraph?: (bridge: RunGraphBridge030) => ReactNode;
   /** Observation only, never a scheduler. Zero disables periodic readback. */
   readonly refreshIntervalMs?: number;
-  readonly renderHumans?: (inspection: RunInspection030, pendingOnly: boolean, readOnly: boolean, openOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void, instanceActivationIds?: ReadonlySet<string>) => ReactNode;
+  readonly renderHumans?: (inspection: RunInspection030, pendingOnly: boolean, readOnly: boolean, openOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void, instanceActivationIds?: ReadonlySet<string>, chat?: HumanRequests030Props['conversation']) => ReactNode;
   readonly openRun?: () => void;
   readonly systemLabel?: string;
   readonly runLabel?: string;
@@ -40,7 +44,7 @@ function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot
 export function ExecutionMonitor030(props: ExecutionMonitorProps030) {
   return <ScopedMonitor030 key={props.access.scopeKey} {...props} />;
 }
-function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, conversation, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
+function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, conversation, requestId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
   const { t } = useAgsdlTranslation();
   const tr = (key: string) => t(`agsdl.run030.${key}`);
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access]);
@@ -107,6 +111,8 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     ? state.occurrences.value.filter(item => item.activation.instanceId === initialInstance.id && runCaptureKey030(item.scope) === identity)
     : undefined;
   const [instanceDetailsOpen, setInstanceDetailsOpen] = useState(!conversation);
+  const [composer, setComposer] = useState<HTMLDivElement | null>(null);
+  const [questionSelection, setQuestionSelection] = useState<{ requested?: string; selected: string }>();
   const openOccurrence = (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => {
     if (!inspection || runCaptureKey030(activation.scope) !== identity) return;
     const candidates = initialInstanceId ? instanceOccurrences : occurrences;
@@ -134,6 +140,20 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
   const historyPanel = <RunHistory030 history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => { setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />;
   const runControls = operate && inspection && !design ? <RunOperatorControls030 key={identity} run={inspection} stale={stale}
     local={operate.local} conversationId={operate.conversationId} /> : undefined;
+  const instanceActivationIds = instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id));
+  const questions = conversation && inspection && state ? (retainedRunValue030(state.humans) ?? []).filter(request =>
+    request.state.kind === 'open' && request.content.kind === 'question' && sameHumanScope030(request.scope, state.scope) &&
+    (initialInstanceId ? workflowHumanInstances030(inspection, request).has(initialInstanceId)
+      : workflowHumanInstances030(inspection, request).size === 0)) : [];
+  const preferredQuestion = questionSelection?.requested === requestId ? questionSelection?.selected ?? requestId : requestId;
+  const questionId = questions.find(question => question.id === preferredQuestion)?.id ?? questions[0]?.id;
+  const renderTranscript = (entries: readonly ConversationRequestEntry030[] = [], notice?: ReactNode) =>
+    inspection && <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId}
+      run={inspection} stale={stale || operate?.local === false} refresh={refresh} conversation
+      composer={composer} replying={!!questionId} requests={entries} notice={notice} />;
+  const chat = conversation ? { composer, questionId, renderTranscript, onQuestionSelect: (id: string) => {
+    setQuestionSelection({ requested: requestId, selected: id });
+  } } : undefined;
   if (initialInstanceId || conversation) return <section aria-label={tr(initialInstanceId ? 'instance' : 'monitor')}
     className={conversation ? 'flex min-h-0 min-w-0 flex-1 flex-col text-foreground' : 'min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground'}>
     <header className={conversation ? 'flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 text-xs' : 'flex flex-wrap items-start justify-between gap-2'}>
@@ -154,10 +174,11 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
         {readFailed && <p role="alert">{tr('readFailed')}</p>}
         {stale && <p role="status">{tr('stale')}</p>}
         {inspection && state && (!initialInstanceId || initialInstance) ? <>
-          {!conversation && renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))}
-          <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection}
-            stale={stale || operate?.local === false} refresh={refresh} conversation={conversation}
-            requests={conversation && renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))} />
+          {chat ? renderHumans?.(inspection, false, stale, openOccurrence, instanceActivationIds, chat) ?? renderTranscript() : <>
+            {renderHumans?.(inspection, false, stale, openOccurrence, instanceActivationIds)}
+            <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId}
+              run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
+          </>}
           {initialInstance && <details open={instanceDetailsOpen} onToggle={event => {
             if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
           }}><summary>{tr('instanceActivity')}</summary>
@@ -170,6 +191,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
         </> : <p role="status">{tr(readState?.kind === 'loading' ? 'loading' : 'unavailable')}</p>}
       </div>
     </div>
+    {conversation && <div ref={setComposer} className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 empty:hidden sm:px-6" />}
   </section>;
   return <section aria-label={tr('monitor')} className={canvasMode ? 'agsdl-canvas-shell' : 'min-h-0 min-w-0 flex-1 overflow-auto text-xs text-foreground'}>
     {canvasMode && <>

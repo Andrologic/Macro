@@ -418,10 +418,26 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
     const question = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')]
       .find(button => button.getAttribute('aria-label')?.endsWith('Portail client 2.5 · Relire les textes'))!;
     await act(async () => question.click());
+    const portalAccess = workflowRunAccessSnapshot030().find(entry => entry.scope.owner.planId === 'portal-review')!.access;
+    await act(async () => { await Promise.all([portalAccess.refreshHistory(), portalAccess.refreshRun('demo-run-portal-running')]); });
     expect(host.querySelector('[data-human-request="request-portal-approval"]')).toBeNull();
+    const transcript = host.querySelector('[data-tour-id="chat-transcript"]')!;
+    expect(transcript.textContent).toContain('Relis les textes de navigation');
     expect(host.textContent).toContain('Quel nom affiche-t-on dans le menu');
     expect(host.textContent).not.toContain('Le parcours de connexion avec un code temporaire');
     expect(workflowRunTargetSnapshot030()).toBeNull();
+    const composer = host.querySelector<HTMLTextAreaElement>('[data-tour-id="chat-composer"] textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, 'Espace Client');
+      composer.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const send = host.querySelector<HTMLButtonElement>('[data-tour-id="chat-composer"] button[type="submit"]')!;
+    expect(send.disabled).toBe(false);
+    await act(async () => send.click());
+    await act(async () => { await portalAccess.refreshRun('demo-run-portal-running'); });
+    expect([...transcript.querySelectorAll('[data-chat-message-role="user"]')].map(node => node.textContent))
+      .toContain('Espace Client');
+    expect(host.querySelector('[data-tour-id="chat-composer"]') === null).toBe(true);
   } finally {
     removeTauriRuntimeMock();
   }

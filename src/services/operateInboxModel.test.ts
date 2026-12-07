@@ -130,7 +130,16 @@ it('puts the request expiring first on a thread that holds several, and carries 
   expect(item).toMatchObject({ kind: 'thread', reason: 'approval', requestId: 'sooner', request: { title: 'Sooner' }, responseDeadlineMs: 150 });
 });
 
-it('finds a request by the title on its card whether it has an agent or not', () => {
+it('keeps unlinked requests in one conversation and prioritizes the nearest deadline', () => {
+  const later = approvalWith('later', 'Later', '900');
+  const earlier = approvalWith('earlier', 'Earlier', '50');
+  const input = { ...run, unlinkedRequests: [question, later, earlier] };
+  const { attention } = selectOperateInbox([input], {}, now);
+  expect(attention).toMatchObject([{ kind: 'runAttention', requestId: 'earlier', responseDeadlineMs: 150 }]);
+  expect(selectOperateInbox([{ ...input, unlinkedRequests: [question, later] }], {}, now).attention[0].key).toBe(attention[0].key);
+});
+
+it('finds a conversation by request text whether it belongs to an agent or the run', () => {
   const input = {
     ...run,
     threads: [{ ...thread, requests: [approvalWith('linked', 'Vérifier la facture', null)] }],

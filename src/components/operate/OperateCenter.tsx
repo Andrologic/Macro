@@ -41,7 +41,7 @@ export default function OperateCenter() {
       inspection.state.instances.some(instance => instance.id === ref.agentInstanceId);
   });
   if (conversation) return conversationBundle
-    ? <WorkflowRunView030 key={JSON.stringify(conversation)} bundle={conversationBundle}
+    ? <WorkflowRunView030 key={JSON.stringify([conversation.scope, conversation.instanceId])} bundle={conversationBundle}
       target={conversation} initialInstanceId={conversation.instanceId} taskStale={conversationTaskStale} conversation />
     : <p role="status" className="m-auto p-4 text-sm text-muted-foreground">{t('agsdl.shell030.unavailable')}</p>;
   if (bundle && task && ref) return <WorkflowRunView030 key={task.id} bundle={bundle} conversation

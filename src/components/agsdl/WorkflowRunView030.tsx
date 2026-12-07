@@ -4,7 +4,7 @@ import { CapturedRunGraph030 } from "./CapturedRunGraph030";
 import { ExecutionMonitor030, type ExecutionMonitorProps030 } from "./ExecutionMonitor030";
 import { HumanRequests030 } from "./HumanRequests030";
 import { markOperateRunOpened, useOperateInboxStore } from "../../stores/useOperateInboxStore";
-import { isOperateRequestSnoozed } from "../../services/operateInboxModel";
+import { isOperateRequestSnoozed, workflowHumanInstances030 } from "../../services/operateInboxModel";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, openWorkflowRun030,
   type WorkflowRunAccess030, type WorkflowRunTarget030 } from "../../services/workflowAgentTasks";
@@ -58,7 +58,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
   useEffect(() => {
     if (finished) void markOperateRunOpened({ scope: finished.state.scope, conversationId: registration?.scope.conversationId }).catch(() => {});
   }, [finished, registration?.scope.conversationId]);
-  const humans: NonNullable<ExecutionMonitorProps030["renderHumans"]> = (run, pendingOnly, readOnly, openOccurrence, instanceActivationIds) => {
+  const humans: NonNullable<ExecutionMonitorProps030["renderHumans"]> = (run, pendingOnly, readOnly, openOccurrence, instanceActivationIds, chat) => {
     const humanClient = bundle.humanClient ?? bundle.humanClientForRun?.(run);
     const requests = run.state.humans;
     const items = retainedRunValue030(requests) ?? [];
@@ -67,7 +67,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     const belongsToInstance = ({ activation }: RunHumanOccurrence030) => activation.kind === 'available' &&
       runCaptureKey030(activation.scope) === captureKey && !!instanceActivationIds?.has(activation.activationId);
     const showRequest = (request: RunHumanRequest030) => sameHumanScope030(request.scope, runScope) &&
-      (!initialInstanceId || request.occurrences.some(belongsToInstance));
+      (initialInstanceId ? request.occurrences.some(belongsToInstance) : !chat || workflowHumanInstances030(run, request).size === 0);
     const occurrenceRead = run.state.occurrences;
     const knownActivations = initialInstanceId && occurrenceRead.kind === 'ready' && occurrenceRead.revision === run.state.revision
       ? new Set(occurrenceRead.value.filter(item => runCaptureKey030(item.scope) === captureKey).map(item => item.activation.id)) : undefined;
@@ -77,14 +77,21 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
         runCaptureKey030(activation.scope) !== captureKey || !knownActivations?.has(activation.activationId))));
     return humanClient
       ? <>
-        {missingLinks && <p role="status">{t('agsdl.run030.instanceRequestLinksUnavailable')}</p>}
+        {missingLinks && !chat && <p role="status">{t('agsdl.run030.instanceRequestLinksUnavailable')}</p>}
         <HumanRequests030 key={captureKey} requests={requests} client={humanClient} captureKey={captureKey} readOnly={readOnly} pendingOnly={pendingOnly}
           suppressNotification={request => isOperateRequestSnoozed(run, request)}
           onRequestUpdated={() => { void access.refreshRun(run.state.scope.systemStartId).catch(() => {}); }}
-          onOpenRequest={request => openWorkflowRun030({ ...request, conversationId: registration?.scope.conversationId })}
+          onOpenRequest={request => {
+            if (chat) {
+              useOperateInboxStore.setState({ conversation: {
+                scope: runScope, conversationId: registration?.scope.conversationId, instanceId: initialInstanceId, requestId: request.requestId,
+              } });
+            } else openWorkflowRun030({ ...request, conversationId: registration?.scope.conversationId });
+          }}
           onOpenOccurrence={activation => openOccurrence?.(activation)} showRequest={showRequest} showOccurrence={initialInstanceId ? belongsToInstance : undefined}
-          inlineQuestions={conversation} />
+          conversation={chat} />
       </>
+      : chat ? chat.renderTranscript([], items.length > 0 && <p role="status">{t('agsdl.shell030.humanUnavailable')}</p>)
       : !pendingOnly && <p role="status">{t('agsdl.shell030.humanUnavailable')}</p>;
   };
   return <div ref={host} className="flex h-full min-h-0 min-w-0 flex-col">
@@ -92,8 +99,8 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       <p>{t('agsdl.run030.readFailed')}</p><details><summary>{t('agsdl.run030.captureDetails')}</summary>
         <p>{bundle.catalogError.code}: {bundle.catalogError.message}</p></details>
     </div>}
-    {exact ? <ExecutionMonitor030 key={target ? JSON.stringify(target) : `${access.scopeKey}:${initialRunId ?? ""}`} access={access}
-      conversation={conversation}
+    {exact ? <ExecutionMonitor030 key={target ? JSON.stringify(conversation ? [target.scope, initialInstanceId] : target) : `${access.scopeKey}:${initialRunId ?? ""}`} access={access}
+      conversation={conversation} requestId={target?.requestId}
       taskStale={taskStale}
       systemLabel={bundle.systemLabel}
       runLabel={targetRunId ? bundle.archiveRuns?.get(targetRunId)?.runName ?? undefined : undefined}

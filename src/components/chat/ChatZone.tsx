@@ -68,6 +68,7 @@ import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { chatUserBubbleClass } from './ChatTurn';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -885,7 +886,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
             message.role === 'user'
               ? isQuestionnaireResponseMessage || isArchitectActionMessage
                 ? 'bg-transparent border-0'
-                : 'bg-muted/80 border border-border/50'
+                : chatUserBubbleClass
               : 'bg-transparent border-0',
             isEditing
               ? 'p-2'

@@ -17,7 +17,7 @@ interface Scene {
   version: VersionKey;
   name: string | null;
   projectId?: string;
-  steps: Array<{ step: string; agent?: string; phase: 'done' | 'running' | 'waiting' | 'failed'; note?: string }>;
+  steps: Array<{ step: string; agent?: string; phase: 'done' | 'running' | 'waiting' | 'failed'; input?: string; note?: string }>;
   verdict?: RunVerdict030;
   paused?: boolean;
   snoozed?: boolean;
@@ -42,7 +42,9 @@ const scenes: Scene[] = [
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done' },
       { step: 'keyboard', agent: 'accessibility', phase: 'waiting' },
-      { step: 'copy', agent: 'copy', phase: 'waiting' },
+      { step: 'copy', agent: 'copy', phase: 'waiting',
+        input: 'Relis les textes de navigation du portail 2.5 avant la mise en recette.',
+        note: 'J’ai harmonisé les liens d’aide et les messages d’erreur. Il reste à fixer le nom du nouvel espace dans le menu.' },
     ], stepRequests: {
       keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: 'Le périmètre du contrôle clavier.' },
       copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: 'Le libellé de navigation validé.' },
@@ -112,7 +114,7 @@ function appendSteps(run: DemoRun, steps: Scene['steps'], recordedAtMs: number, 
   const { revision, inbox } = run.summary;
   const { items } = run.projection;
   const { requests } = run.humans;
-  for (const { step, agent, phase, note } of steps) {
+  for (const { step, agent, phase, input, note } of steps) {
     const id = `activation-${step}`;
     const instanceId = agent ? `thread-${agent}` : null;
     const pending = phase === 'running' || phase === 'waiting';
@@ -134,6 +136,8 @@ function appendSteps(run: DemoRun, steps: Scene['steps'], recordedAtMs: number, 
     items.push({ kind: 'activation', value: {
       id, step: [step], agent: agent ?? null, instanceId, phase, physical: phase === 'running',
       physicalWaitGroupIds: [], stopRequested: false, context: [], pathIds: [], composeActivationIds: [], nearestFanoutIndex: null, workText: note,
+      ...(input ? { message: { sequence: String(items.length + 1), delivery: 'queue', sender: 'host',
+        messageJson: JSON.stringify({ prompt: input }), statuses: ['sent', 'delivered'], targetActivationId: id } } : {}),
     } });
     if (phase === 'waiting' && content) {
       const workId = `work-${step}`;

@@ -78,16 +78,18 @@ async function mountInstances({ graphless = false, withInspector = false } = {})
 const card = (id: string, parent: ParentNode = host) => parent.querySelector<HTMLElement>(`[data-human-request="${id}"]`);
 const trace = () => host.querySelector('section[aria-label="Instance exchanges"]')!;
 const button = (label: string, parent: ParentNode = host) => [...parent.querySelectorAll('button')].find(item => item.textContent === label)!;
+const composer = () => host.querySelector<HTMLTextAreaElement>('[data-tour-id="chat-composer"] textarea');
+const sendButton = () => host.querySelector<HTMLButtonElement>('[data-tour-id="chat-composer"] button[type="submit"]')!;
 const requests = (parent: ParentNode = host) => [...parent.querySelectorAll<HTMLElement>('[data-human-request]')].map(item => item.dataset.humanRequest);
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
 
 async function draftMessage() {
-  const message = trace().querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')!;
+  const message = composer()!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(message, 'A new message');
     message.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  expect(button('Send', trace()).disabled).toBe(false);
+  expect(sendButton().disabled).toBe(false);
   return message;
 }
 
@@ -96,11 +98,9 @@ it('isolates flow exchanges and native human requests by instance before opening
   await act(async () => access.publish({ ...access.snapshot, history: { kind: 'error', error: { code: 'TRANSPORT', message: 'History unavailable' } } }));
   expect(trace().textContent).toContain('First mission');
   expect(trace().textContent).toContain('First final text');
-  expect(trace().textContent).toContain('First resource');
   expect(trace().textContent).not.toContain('Second final text');
-  expect(trace().querySelector('textarea[aria-label="Message"]') === null).toBe(true);
+  expect(composer() === null).toBe(true);
   expect(requests()).toEqual(['first-request']);
-  expect(host.textContent).toContain('Some requests cannot be linked');
   await act(async () => button('View related step 1', card('first-request')!).click());
   expect(host.querySelector('button[aria-pressed=true]')?.textContent).toContain('first-step');
   await act(async () => button('Approve', card('first-request')!).click());
@@ -190,7 +190,7 @@ it('keeps both instance views scoped and read-only when the run becomes stale', 
     kind: 'stale', retained: inspection, revision: inspection.state.revision,
     refusal: { code: 'REVISION_CONFLICT', message: 'The runtime changed', currentRevision: '10' },
   } } }));
-  expect(button('Send', trace()).disabled).toBe(true);
+  expect(sendButton().disabled).toBe(true);
   expect(message.readOnly).toBe(true);
   for (const [index, request, own, foreign] of [
     [0, firstRequest, 'First final text', 'Second final text'],
@@ -231,7 +231,7 @@ for (const source of ['history', 'task'] as const) {
     expect(trace().textContent).toContain('First final text');
     expect(message.readOnly).toBe(true);
     const approve = button('Approve', card(firstRequest.id)!);
-    const send = button('Send', trace());
+    const send = sendButton();
     expect(approve.disabled).toBe(true);
     expect(send.disabled).toBe(true);
     await act(async () => { approve.click(); send.click(); });
@@ -261,5 +261,5 @@ it('keeps freshly published history and run actions available when the intent re
   expect(trace().textContent).toContain('First final text');
   expect(message.readOnly).toBe(false);
   expect(button('Approve', card(firstRequest.id)!).disabled).toBe(false);
-  expect(button('Send', trace()).disabled).toBe(false);
+  expect(sendButton().disabled).toBe(false);
 });
