@@ -416,7 +416,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
             title={t('implement.taskActions', 'Task actions')}
             aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
           >
-            <Icon name="more-horizontal" size={14} />
+            <Icon name="more-vertical" size={14} />
           </button>
         )}
       </div>
