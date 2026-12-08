@@ -68,6 +68,7 @@ impl<R: tauri::Runtime> ActionPolicySource for CurrentActionPolicy030<R> {
                 source.project.user_read_only || source.project.is_read_only,
                 &project.tools,
             )?;
+            verify_argentic_ceiling(capture, payload, ceiling.permissions())?;
             let decision = argentic_decision(
                 payload,
                 &scope,
@@ -171,6 +172,7 @@ impl ArchiveActionPolicy030 {
             return Ok((allowed, (ceiling, project), None));
         }
         let current = crate::agsdl_host_tools::permissions("Implement", false, &project.tools)?;
+        verify_argentic_ceiling(capture, payload, ceiling.permissions())?;
         if let Some(decision) = argentic_decision(
             payload,
             &scope,
@@ -192,7 +194,7 @@ impl ArchiveActionPolicy030 {
 
 pub(crate) struct ArgenticDecision {
     allowed: bool,
-    ceiling: crate::agsdl_permissions::NormalizedPolicy,
+    project: crate::agsdl_permissions::NormalizedPolicy,
     read_only: bool,
 }
 
@@ -203,7 +205,7 @@ fn action_lease(
 ) -> ActionPolicyLease {
     let lease = ActionPolicyLease::new(allowed, guard);
     match decision {
-        Some(decision) => lease.with_argentic_policy(decision.ceiling, decision.read_only),
+        Some(decision) => lease.with_argentic_policy(decision.project, decision.read_only),
         None => lease,
     }
 }
@@ -255,7 +257,15 @@ fn argentic_decision(
     let person_required =
         [ceiling.reviewer(), project.reviewer()].contains(&Some(Reviewer::Person));
     let read_only = crate::core::tool_policy::agsdl_native_read_only(tools);
-    let allowed = !requests.is_empty()
+    let tool = native["params"]["tool"].as_str().unwrap_or_default();
+    let tool_enabled = !matches!(
+        tool,
+        "read" | "list" | "glob" | "grep" | "write" | "edit" | "apply_patch"
+    ) || tools["allowedToolIds"]
+        .as_array()
+        .is_some_and(|ids| ids.iter().any(|id| id == tool));
+    let allowed = tool_enabled
+        && !requests.is_empty()
         && proofs
             .as_ref()
             .is_none_or(|proofs| proofs.len() == requests.len())
@@ -283,9 +293,36 @@ fn argentic_decision(
         });
     Ok(Some(ArgenticDecision {
         allowed,
-        ceiling,
+        // The executor applies the captured host ceiling itself. Add the live
+        // project layer for file paths discovered after the initial check.
+        project,
         read_only,
     }))
+}
+
+fn verify_argentic_ceiling(
+    capture: &StartCapture030,
+    payload: &Value,
+    current: &crate::agsdl_permissions::RequestedPermissions,
+) -> Result<()> {
+    if payload["nativeRequest"]["method"] == "argentic/tool/requestApproval"
+        && captured_argentic_ceiling(capture)?.as_ref() != Some(&serde_json::to_value(current)?)
+    {
+        return Err(failure(
+            "CAPTURE_CHANGED",
+            "policy",
+            "The Argentic host ceiling changed since launch",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn captured_argentic_ceiling(capture: &StartCapture030) -> Result<Option<Value>> {
+    let private: Value = serde_json::from_str(&capture.private_capture_json)?;
+    Ok(private
+        .get("argenticHostCeiling")
+        .filter(|value| !value.is_null())
+        .cloned())
 }
 
 fn captured_scope(capture: &StartCapture030) -> Result<Value> {
@@ -354,4 +391,50 @@ fn mcp_request(payload: &Value) -> Result<Option<(&str, &str)>> {
         return Err(invalid());
     }
     Ok(Some((server, tool)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agsdl_permissions::{evaluate_requested, ActionRequest, Effect};
+    use serde_json::json;
+
+    #[test]
+    fn argentic_dispatch_applies_project_asks_and_live_tool_switches() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let read = ActionRequest::Read {
+            path: root.join("fixture.txt").to_string_lossy().into(),
+        };
+        let scope = json!({"root": root});
+        let ceiling = serde_json::from_value(json!("workspace")).unwrap();
+        let project = serde_json::from_value(json!({
+            "preset": "workspace",
+            "reviewer": "person",
+            "rules": [{"action": "read", "effect": "ask"}]
+        }))
+        .unwrap();
+        let mut payload = json!({"nativeRequest":{
+            "method":"argentic/tool/requestApproval",
+            "params":{"actions":[read],"tool":"read"}
+        }});
+        let tools = json!({"mode":"Implement","allowedToolIds":["read"]});
+        let decide = |payload: &Value, tools: &Value| {
+            argentic_decision(payload, &scope, &ceiling, &project, tools)
+                .unwrap()
+                .unwrap()
+        };
+        let needs_approval = decide(&payload, &tools);
+        assert!(needs_approval.allowed);
+        assert_eq!(
+            evaluate_requested(&needs_approval.project, &read).unwrap(),
+            Effect::Ask
+        );
+        payload["approvalProofs"] = json!([null]);
+        assert!(!decide(&payload, &tools).allowed);
+        payload["approvalProofs"] =
+            serde_json::to_value([argentic_harness::tools::ApprovalSource::Person]).unwrap();
+        assert!(decide(&payload, &tools).allowed);
+        assert!(!decide(&payload, &json!({"mode":"Implement","allowedToolIds":[]})).allowed);
+    }
 }

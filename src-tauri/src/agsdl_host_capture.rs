@@ -257,7 +257,7 @@ pub(crate) async fn observation(
     host_permissions: &crate::agsdl_permissions::RequestedPermissions,
     task: Option<(&str, &crate::git::GitState)>,
 ) -> Result<(Value, Option<String>, Option<String>)> {
-    let harnesses = harnesses_for(&exact_json::value(&source.source)?)?;
+    let harnesses = harnesses_for(manager, &exact_json::value(&source.source)?)?;
     observation_with_harnesses(
         manager,
         workspace,
@@ -438,10 +438,9 @@ pub(crate) async fn observation_with_harnesses(
         )
         .await?;
         if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
-            && !uses_codex030
             && native_harnesses
                 .get(crate::agsdl_runtime_adapter::ARGENTIC)
-                .is_some()
+                .is_some_and(|adapter| adapter.supports_host_approval())
         {
             registry["hostCapabilities"].as_array_mut().expect("host capabilities").push(
                 json!({"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"}),
@@ -534,7 +533,7 @@ pub(crate) async fn compile_input(
         .lock_execution_tools(&locked.revision.owner.project_id)
         .await
         .map_err(|_| failure("PERMISSION", "policy", "Project tool policy is unavailable"))?;
-    let harnesses = harnesses_for(&exact_json::value(&locked.source)?)?;
+    let harnesses = harnesses_for(manager, &exact_json::value(&locked.source)?)?;
     let (mut registry, account, claude_account) = observation_with_harnesses(
         manager,
         workspace,

@@ -86,11 +86,22 @@ pub(crate) async fn launch_occurrence(
     let mut configuration = request.configuration;
     let authored = input.archive.source().authored_json();
     let document = argentic_core::durable_json::value(authored)?;
-    let harnesses = crate::agsdl_runtime_adapter::harnesses_for(&document)?;
+    let harnesses = crate::agsdl_runtime_adapter::launch_harnesses(
+        runtime.manager,
+        &document,
+        &request.model_overrides,
+    )?;
     let context = runtime
         .manager
         .engine_context()
         .with_harnesses(harnesses.clone());
+    if let Some(blocker) = argentic_models(&context, &preview, &request.model_overrides)
+        .await?
+        .1
+        .first()
+    {
+        return Err(launch_failure("MODEL_UNAVAILABLE", &blocker.subject));
+    }
     let folder = resolve_launch_folder(
         input.settings.working_folder_mode,
         configuration.working_folder.as_deref(),
@@ -154,6 +165,7 @@ pub(crate) async fn launch_occurrence(
         runtime.app_data,
         LOCAL_MCP_SUPPORTED,
         &configuration,
+        &harnesses,
     )?;
     if let Some(blocker) = blockers.first() {
         return Err(launch_failure(blocker.code, &blocker.subject));
@@ -162,7 +174,8 @@ pub(crate) async fn launch_occurrence(
     record_host_permissions(&mut summary, &policy.agsdl_host_permissions)?;
     let host_permissions = ceiling.permissions().clone();
     record_host_permissions(&mut summary, &host_permissions)?;
-    let mcp_ceiling = (!launch_mcp.agents.is_empty())
+    let argentic_ceiling = crate::agsdl_runtime_adapter::uses_argentic(&document);
+    let launch_ceiling = (argentic_ceiling || !launch_mcp.agents.is_empty())
         .then(|| serde_json::to_value(&host_permissions))
         .transpose()?;
     drop(ceiling);
@@ -346,6 +359,7 @@ pub(crate) async fn launch_occurrence(
             "callPermissionsJson":material.call_permissions_json,
             "callScopeJson":material.call_scope_json, "displayCardsJson":material.display_cards_json,
             "associations":engine_request.associations, "entryUnassessed":material.entry_unassessed,
+            "argenticHostCeiling": if argentic_ceiling { launch_ceiling.clone() } else { None },
         }).to_string(),
     };
     let authority = ArchiveStart {
@@ -382,7 +396,7 @@ pub(crate) async fn launch_occurrence(
                 runtime.pool,
                 runtime
                     .manager
-                    .engine_context_with_mcp_ceiling(mcp_ceiling)
+                    .engine_context_with_captured_ceiling(launch_ceiling)
                     .with_harnesses(harnesses)
                     .with_mcp_secrets(provide_secrets)
                     .with_mcp_http(mcp::authorizer(input.source_revision(), launch_mcp.remote)),
@@ -481,11 +495,10 @@ async fn registry(
     };
     let mut capabilities = Vec::new();
     if LOCAL_MCP_SUPPORTED
-        || (observed.is_none()
-            && context
-                .harnesses()
-                .get(crate::agsdl_runtime_adapter::ARGENTIC)
-                .is_some())
+        || context
+            .harnesses()
+            .get(crate::agsdl_runtime_adapter::ARGENTIC)
+            .is_some_and(|adapter| adapter.supports_host_approval())
     {
         capabilities.push(json!({"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"}));
     }

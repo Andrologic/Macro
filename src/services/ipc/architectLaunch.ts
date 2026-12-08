@@ -54,6 +54,7 @@ export interface LaunchPreview {
   folderReuseToken: string | null;
   blockers: Array<{ code: string; subject: string; codexPlatform?: "macosArm64" | "linuxArm64" | "unsupported" }>;
   availableModels: string[];
+  argenticModels?: string[];
   permissions: ImportPreview;
   consentToken: string | null;
   secrets: LaunchSecret[];
@@ -95,6 +96,7 @@ interface AutomaticFolderSetting {
 }
 
 export const architectLaunch = {
+  installArgenticConfig: (contents: string) => invoke<void>("architect_launch_install_argentic_config", { contents }),
   prepare: (version: VersionKey, configuration?: LaunchConfiguration, modelOverrides?: LaunchModelOverrides, automaticFolder = false) =>
     invoke<LaunchPreview>("architect_launch_prepare", {
       version, configuration: configuration ?? null, modelOverrides: modelOverrides ?? null,

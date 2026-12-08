@@ -203,6 +203,27 @@ it("offers a replacement picker for a missing model and keeps the choice out of 
   expect(started()[0].modelOverrides).toEqual({ reviewer: { name: "model-b" } });
 });
 
+it("imports an Argentic config from the launch dialog and rechecks immediately", async () => {
+  let configured = false;
+  install(() => {
+    if (!configured) throw { code: "ARGENTIC_PROVIDER_CONFIG" };
+    return preview({ argenticModels: ["local/model"] });
+  }, (command, args) => {
+    expect(command).toBe("architect_launch_install_argentic_config");
+    expect(args).toEqual({ contents: '{"providers":{}}' });
+    configured = true;
+  });
+  await show();
+  expect(primary().disabled).toBe(true);
+  const input = dialog().querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(['{"providers":{}}'], "argentic.json", { type: "application/json" });
+  Object.defineProperty(input, "files", { configurable: true, value: [file] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(configured).toBe(true);
+  expect(primary().disabled).toBe(false);
+});
+
 it("says plainly when the engine offers no other model", async () => {
   install(() => preview({ availableModels: [], blockers: [{ code: "modelUnavailable", subject: "reviewer" }] }));
   await show();

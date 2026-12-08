@@ -157,7 +157,8 @@
       "deliveryBearer": "{{name}} wird als Bearer-Token gesendet.",
       "otherToolsLabel": "Jedes andere Werkzeug"
     },
-    "argenticConfigRequired": "Geben Sie die Argentic-Anbieterkonfiguration in ARGENTIC_HARNESS_CONFIG an und starten Sie Macro neu.",
+    "argenticConfigRequired": "Importieren Sie eine gültige Argentic-Anbieterkonfiguration, um fortzufahren.",
+    "argenticConfigImport": "Argentic-Konfigurationsdatei importieren",
     "blocker": {
       "mcpPrivateNetworkRequired": "„{{subject}}“ liegt in einem lokalen Netzwerk. Stellen Sie oben „Erlaubte Adressen“ auf „Lokales Netzwerk“, um sich zu verbinden.",
       "mcpAddressScopeMismatch": "„Erlaubte Adressen“ oben passt nicht zur Adresse von „{{subject}}“. Wählen Sie die passende: Internet, lokales Netzwerk oder dieser Computer.",

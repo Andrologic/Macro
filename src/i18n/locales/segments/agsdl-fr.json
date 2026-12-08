@@ -157,7 +157,8 @@
       "deliveryBearer": "{{name}} est envoyé comme jeton Bearer.",
       "otherToolsLabel": "Tout autre outil"
     },
-    "argenticConfigRequired": "Indiquez le fichier de configuration des fournisseurs Argentic dans ARGENTIC_HARNESS_CONFIG, puis redémarrez Macro.",
+    "argenticConfigRequired": "Importez une configuration valide des fournisseurs Argentic pour continuer.",
+    "argenticConfigImport": "Importer le fichier de configuration Argentic",
     "blocker": {
       "mcpPrivateNetworkRequired": "« {{subject}} » se trouve sur un réseau local. Réglez « Adresses autorisées » ci-dessus sur « Réseau local » pour vous y connecter.",
       "mcpAddressScopeMismatch": "« Adresses autorisées » ci-dessus ne correspond pas à l’adresse de « {{subject}} ». Choisissez la bonne : internet, réseau local ou cet ordinateur.",

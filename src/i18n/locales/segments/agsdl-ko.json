@@ -157,7 +157,8 @@
       "deliveryBearer": "{{name}}은(는) Bearer 토큰으로 전송됩니다.",
       "otherToolsLabel": "그 밖의 모든 도구"
     },
-    "argenticConfigRequired": "ARGENTIC_HARNESS_CONFIG에 Argentic 공급자 설정 파일을 지정한 후 Macro를 다시 시작하세요.",
+    "argenticConfigRequired": "계속하려면 올바른 Argentic 공급자 구성을 가져오세요.",
+    "argenticConfigImport": "Argentic 구성 파일 가져오기",
     "blocker": {
       "mcpPrivateNetworkRequired": "“{{subject}}”은(는) 로컬 네트워크에 있습니다. 위의 ‘허용된 주소’를 ‘로컬 네트워크’로 설정하면 연결할 수 있습니다.",
       "mcpAddressScopeMismatch": "위의 ‘허용된 주소’가 “{{subject}}”의 주소와 일치하지 않습니다. 인터넷, 로컬 네트워크, 이 컴퓨터 중 맞는 것을 선택하세요.",

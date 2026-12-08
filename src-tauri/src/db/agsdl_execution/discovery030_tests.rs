@@ -449,11 +449,7 @@ async fn mismatched_state_identity_and_entry_receipt_are_rejected() {
     .unwrap();
     let mut state: FlowState030 = serde_json::from_str(&raw).unwrap();
     state.identity.snapshot_id = "substituted".into();
-    sqlx::query("UPDATE engine_flow030_runs SET state_json=? WHERE system_id='system-one'")
-        .bind(serde_json::to_string(&state).unwrap())
-        .execute(&pool)
-        .await
-        .unwrap();
+    persist_state(&pool, "system-one", &state).await;
     assert!(list_runs030(&pool, request(wanted.clone(), None, 20))
         .await
         .is_err());

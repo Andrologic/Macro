@@ -118,6 +118,14 @@ fn launch_data(app: &tauri::AppHandle) -> repository::Result<std::path::PathBuf>
 }
 
 #[tauri::command]
+pub(crate) fn architect_launch_install_argentic_config(
+    manager: State<'_, crate::config::ConfigManager>,
+    contents: String,
+) -> repository::Result<()> {
+    crate::agsdl_runtime_adapter::install_argentic_config(&manager, &contents)
+}
+
+#[tauri::command]
 pub(crate) async fn architect_launch_prepare(
     app: tauri::AppHandle,
     state: State<'_, DbPool>,
