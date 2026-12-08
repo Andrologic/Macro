@@ -387,7 +387,10 @@ const TaskItem: React.FC<TaskItemProps> = ({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
             <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
-            {activityAt !== undefined && <OperateElapsed at={activityAt} ms={Date.now() - activityAt} />}
+            {activityAt !== undefined && (
+              <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
+                className={cn(actions.length > 0 && 'group-hover/row:hidden group-focus-within/row:hidden', showMenu && 'hidden')} />
+            )}
           </div>
           <h3 title={taskTitle} className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-[18px] text-foreground">
             {taskTitle}
