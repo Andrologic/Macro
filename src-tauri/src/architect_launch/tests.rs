@@ -901,6 +901,91 @@ async fn preview(
 }
 
 #[tokio::test]
+async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_override() {
+    let workspace = tempfile::tempdir().unwrap();
+    let data = workspace.path().join("app-data");
+    fs::create_dir(&data).unwrap();
+    let manager = manager_for_test(&data).await;
+    observe_fixture(&manager);
+    let (pool, version) = archive_fixture(&data, manifest()).await;
+    let host = HostState::new();
+    let executor = Arc::new(ScriptedAgent::default());
+    executor.install(&host);
+
+    let default = workspace.path().join("Documents/Macro");
+    let automatic = AutomaticFolder {
+        path: &default,
+        create_default: true,
+    };
+    let prepared = prepare_with_automatic_root(
+        &manager,
+        &pool,
+        &data,
+        version.clone(),
+        None,
+        BTreeMap::new(),
+        Some(automatic),
+    )
+    .await
+    .unwrap();
+    assert!(!default.exists());
+    assert!(prepared.blockers.is_empty());
+    assert!(prepared
+        .automatic_working_folder
+        .as_deref()
+        .unwrap()
+        .ends_with("Documents/Macro"));
+
+    let custom = workspace.path().join("one-off");
+    fs::create_dir(&custom).unwrap();
+    let mut folders = Vec::new();
+    for selected in [None, Some(custom.clone()), None] {
+        let mut launch = request(version.clone(), prepared.consent_token.clone());
+        launch.configuration.working_folder = selected;
+        let result = start::launch_occurrence(
+            runtime(&host, &manager, &pool, &data),
+            launch,
+            None,
+            Some(automatic),
+        )
+        .await
+        .unwrap();
+        let id = &result.receipt.identity.system_start_id;
+        folders.push(PathBuf::from(read_folder(&pool, id).await.unwrap()));
+        executor.wait(&host, id).await.unwrap();
+    }
+    let default = default.canonicalize().unwrap();
+    assert_eq!(folders[0].parent(), Some(default.as_path()));
+    assert_eq!(folders[1], custom.canonicalize().unwrap());
+    assert_eq!(folders[2].parent(), Some(default.as_path()));
+    assert_ne!(folders[0], folders[2]);
+    let saved = saved_configuration(&mut *pool.acquire().await.unwrap(), &version.blueprint_id)
+        .await
+        .unwrap();
+    assert!(saved.working_folder.is_none());
+
+    let missing = workspace.path().join("unmounted");
+    assert!(automatic_folder(
+        AutomaticFolder {
+            path: &missing,
+            create_default: false
+        },
+        &data,
+        manager.root()
+    )
+    .is_none());
+    assert!(automatic_folder(
+        AutomaticFolder {
+            path: &data.join("private"),
+            create_default: true
+        },
+        &data,
+        manager.root()
+    )
+    .is_none());
+}
+
+#[tokio::test]
 async fn mcp_requirements_use_reachable_calls_and_refuse_unqualified_launch() {
     let data = tempfile::tempdir().unwrap();
     let mut doc = manifest();

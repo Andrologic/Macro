@@ -83,6 +83,30 @@ test('prepares, launches, controls and deletes a simulated run', async () => {
   await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
 });
 
+test('the automatic folder applies to manual launches and a one-off override leaves it intact', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const version = { blueprintId: 'catalogue', number: 2 };
+  const prepare = (workingFolder: string | null) => invoke('architect_launch_prepare', {
+    version, configuration: { workingFolder }, automaticFolder: true,
+  });
+  expect(await prepare(null)).toMatchObject({
+    automaticWorkingFolder: '/demo/Documents/Macro', workingFolderMode: 'atLaunch', blockers: [],
+  });
+  await invoke('architect_launch_set_automatic_folder', { folder: '/demo/luma' });
+  expect(await prepare('/demo/helio')).toMatchObject({
+    automaticWorkingFolder: '/demo/luma', configuration: { workingFolder: '/demo/helio' },
+  });
+  expect(await prepare(null)).toMatchObject({
+    automaticWorkingFolder: '/demo/luma', configuration: { workingFolder: null },
+  });
+  expect(await invoke('architect_launch_set_automatic_folder', { folder: null })).toEqual({
+    path: '/demo/Documents/Macro', custom: false,
+  });
+  expect(await invoke('architect_launch_prepare', { version, configuration: { workingFolder: null } })).toMatchObject({
+    blockers: [{ code: 'workingFolderRequired' }],
+  });
+});
+
 test('snoozes a question, validates the reply and preserves the resolution for inspection', async () => {
   const { invoke } = createDemoRuntime(undefined, { architect: true });
   const systemStartId = 'demo-run-brief-question';

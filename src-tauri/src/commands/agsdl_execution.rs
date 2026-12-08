@@ -14,6 +14,102 @@ async fn pool(state: &State<'_, DbPool>) -> repository::Result<sqlx::SqlitePool>
 
 use crate::architect_launch::{self as launch, start as archive_start, LaunchConfiguration};
 use crate::db::architect_library::VersionKey;
+use std::path::PathBuf;
+
+const AUTOMATIC_FOLDER_KEY: &str = "architect:automatic-working-folder:v1";
+
+#[derive(serde::Serialize)]
+pub(crate) struct AutomaticFolderSetting {
+    path: PathBuf,
+    custom: bool,
+}
+
+impl AutomaticFolderSetting {
+    fn launch_root(&self) -> launch::AutomaticFolder<'_> {
+        launch::AutomaticFolder {
+            path: &self.path,
+            create_default: !self.custom,
+        }
+    }
+}
+
+fn default_automatic_folder(app: &tauri::AppHandle) -> repository::Result<PathBuf> {
+    app.path()
+        .document_dir()
+        .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))
+        .map(|documents| documents.join("Macro"))
+        .map_err(|_| {
+            repository::failure(
+                "WORKING_FOLDER_UNAVAILABLE",
+                "workingFolder",
+                "Documents folder unavailable",
+            )
+        })
+}
+
+fn automatic_folder_storage_error() -> EngineFailure {
+    repository::failure(
+        "STORAGE",
+        "workingFolder",
+        "Automatic launch folder setting unavailable",
+    )
+}
+
+#[tauri::command]
+pub(crate) async fn architect_launch_get_automatic_folder(
+    app: tauri::AppHandle,
+    state: State<'_, DbPool>,
+) -> repository::Result<AutomaticFolderSetting> {
+    automatic_folder_setting(&app, &pool(&state).await?).await
+}
+
+async fn automatic_folder_setting(
+    app: &tauri::AppHandle,
+    pool: &sqlx::SqlitePool,
+) -> repository::Result<AutomaticFolderSetting> {
+    let setting = crate::db::repository::get_app_setting(pool, AUTOMATIC_FOLDER_KEY)
+        .await
+        .map_err(|_| automatic_folder_storage_error())?;
+    let folder = match setting {
+        Some(setting) => serde_json::from_str::<Option<PathBuf>>(&setting.value_json)
+            .map_err(|_| automatic_folder_storage_error())?,
+        None => None,
+    };
+    match folder {
+        Some(path) => Ok(AutomaticFolderSetting { path, custom: true }),
+        None => Ok(AutomaticFolderSetting {
+            path: default_automatic_folder(app)?,
+            custom: false,
+        }),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn architect_launch_set_automatic_folder(
+    app: tauri::AppHandle,
+    state: State<'_, DbPool>,
+    manager: State<'_, crate::config::ConfigManager>,
+    folder: Option<PathBuf>,
+) -> repository::Result<AutomaticFolderSetting> {
+    let path = match folder.as_deref() {
+        Some(folder) => launch::chosen_folder(folder, &launch_data(&app)?, manager.root())
+            .ok_or_else(|| {
+                repository::failure(
+                    "WORKING_FOLDER_UNAVAILABLE",
+                    "workingFolder",
+                    "Automatic launch folder unavailable",
+                )
+            })?,
+        None => default_automatic_folder(&app)?,
+    };
+    let custom = folder.is_some();
+    let encoded = serde_json::to_string(&custom.then_some(&path))
+        .map_err(|_| automatic_folder_storage_error())?;
+    crate::db::repository::set_app_setting(&pool(&state).await?, AUTOMATIC_FOLDER_KEY, &encoded)
+        .await
+        .map_err(|_| automatic_folder_storage_error())?;
+    Ok(AutomaticFolderSetting { path, custom })
+}
 
 fn launch_data(app: &tauri::AppHandle) -> repository::Result<std::path::PathBuf> {
     app.path()
@@ -31,11 +127,27 @@ pub(crate) async fn architect_launch_prepare(
     model_overrides: Option<
         std::collections::BTreeMap<String, argentic_runtime::capture::ModelOverride>,
     >,
+    automatic_folder: Option<bool>,
 ) -> repository::Result<launch::LaunchPreview> {
+    let pool = pool(&state).await?;
+    let app_data = launch_data(&app)?;
+    if automatic_folder == Some(true) {
+        let folder = automatic_folder_setting(&app, &pool).await?;
+        return launch::prepare_with_automatic_root(
+            &manager,
+            &pool,
+            &app_data,
+            version,
+            configuration,
+            model_overrides.unwrap_or_default(),
+            Some(folder.launch_root()),
+        )
+        .await;
+    }
     launch::prepare(
         &manager,
-        &pool(&state).await?,
-        &launch_data(&app)?,
+        &pool,
+        &app_data,
         version,
         configuration,
         model_overrides.unwrap_or_default(),
@@ -89,9 +201,13 @@ pub(crate) async fn start_archive(
     };
     let result = match occurrence {
         Some(occurrence) => {
-            archive_start::launch_occurrence(runtime, request, Some(occurrence)).await?
+            archive_start::launch_occurrence(runtime, request, Some(occurrence), None).await?
         }
-        None => archive_start::launch(runtime, request).await?,
+        None => {
+            let folder = automatic_folder_setting(app, pool).await?;
+            archive_start::launch_occurrence(runtime, request, None, Some(folder.launch_root()))
+                .await?
+        }
     };
     Ok(ArchiveLaunchReceipt {
         identity: result.receipt.identity,

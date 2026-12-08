@@ -176,6 +176,7 @@ pub(crate) async fn save(
         launch.version,
         Some(launch.configuration),
         launch.model_overrides.clone(),
+        None,
     )
     .await?;
     if let Some(blocker) = preview.blockers.first() {

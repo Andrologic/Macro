@@ -409,6 +409,8 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 Le bouton « + » et le menu du panneau ouvrent le lanceur de systèmes. Dans Operate, le lancement commence par le choix du système, de sa version et du projet éventuel. L’utilisateur renseigne ensuite les données du lancement et le nom de l’exécution, proposé à partir du blueprint et d’une référence de version saisie ou de la date. La dernière étape récapitule la configuration et présente les vérifications et les autorisations requises. Le nom et le projet choisi sont enregistrés avec l’exécution.
 
+Chaque lancement manuel crée par défaut un sous-dossier dans « Documents/Macro ». Les paramètres généraux permettent de modifier le dossier parent. Depuis le récapitulatif du lancement, l’utilisateur peut choisir un autre dossier pour cette exécution.
+
 Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat.
 
 Le panneau droit redimensionnable ouvre les vues à la demande via « + ». Chaque tâche retrouve ses onglets pendant la session. « Fichiers » parcourt l’espace de travail et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » affiche les différences du dépôt ou d’un point de restauration disponible. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » regroupe les sessions de la tâche, qui continuent lorsque l’onglet est fermé. Le chat reste visible au centre.

@@ -1025,6 +1025,8 @@ pub fn run() {
             commands::db_toggle_pin_conversation,
             commands::db_list_messages,
             commands::agsdl_execution::architect_launch_prepare,
+            commands::agsdl_execution::architect_launch_get_automatic_folder,
+            commands::agsdl_execution::architect_launch_set_automatic_folder,
             commands::agsdl_execution::architect_launch_start,
             commands::agsdl_execution::architect_schedule_list,
             commands::agsdl_execution::architect_schedule_save,

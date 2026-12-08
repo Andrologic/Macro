@@ -350,7 +350,7 @@ async fn scheduled_start_links_real_archive_run_and_report_skipped_overlap() {
             tasks: StreamTasks::default(),
         };
         async move {
-            start::launch_occurrence(runtime, request, Some(occurrence))
+            start::launch_occurrence(runtime, request, Some(occurrence), None)
                 .await
                 .map(|_| ())
         }

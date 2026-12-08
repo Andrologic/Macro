@@ -131,6 +131,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     if (operate) {
       switch (command) {
         case 'architect_launch_prepare':
+        case 'architect_launch_get_automatic_folder':
+        case 'architect_launch_set_automatic_folder':
         case 'architect_launch_start':
         case 'architect_schedule_save':
         case 'architect_schedule_action':

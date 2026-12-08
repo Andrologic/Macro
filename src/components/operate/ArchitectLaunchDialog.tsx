@@ -25,7 +25,7 @@ import { LaunchFieldsForm } from "./launch/LaunchFieldsForm";
 import { LaunchMcpDetails, LaunchMcpNotes, LaunchMcpSettings } from "./launch/LaunchMcpDetails";
 import { LaunchReach } from "./launch/LaunchReach";
 import { initialScheduleFields, LaunchScheduleFields, toScheduleTiming, type ScheduleFields } from "./launch/LaunchScheduleFields";
-import { LaunchSummary } from "./launch/LaunchSummary";
+import { LaunchFolderField, LaunchSummary } from "./launch/LaunchSummary";
 import { comboboxClass, failureCode, failureText, isFolderFailure, isRecheckFailure, selectClass } from "./launch/launchModel";
 
 interface SystemChoice {
@@ -90,6 +90,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const closeLaunch = useArchitectLaunchStore(state => state.close);
   const close = onClose ?? closeLaunch;
   const guided = !initialVersion && !schedule;
+  const automaticFolder = !schedule;
   const [step, setStep] = useState<"system" | "details" | "review">("system");
   const existing = schedule?.existing;
   const [scheduleFields, setScheduleFields] = useState(() => ({
@@ -173,7 +174,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   useEffect(() => {
     if (versionNumber === undefined) return;
     let active = true;
-    void architectLaunch.prepare({ blueprintId, number: versionNumber }, configuration, modelOverrides).then(value => {
+    void architectLaunch.prepare({ blueprintId, number: versionNumber }, configuration, modelOverrides, automaticFolder).then(value => {
       if (!active) return;
       setPreview(value);
       setChecking(false);
@@ -188,7 +189,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       }
     });
     return () => { active = false; };
-  }, [blueprintId, versionNumber, configuration, modelOverrides, revision, t, handleUnavailableArchive]);
+  }, [blueprintId, versionNumber, configuration, modelOverrides, automaticFolder, revision, t, handleUnavailableArchive]);
 
   const current = preview?.version.blueprintId === blueprintId && preview.version.number === versionNumber ? preview : undefined;
   const folderConfirmed = !!current?.folderReuseToken && current.folderReuseToken === confirmedFolderToken;
@@ -225,16 +226,26 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     if (nextNumber !== versionNumber) reset();
     setScheduleFields(next);
   };
+  const changeWorkingFolder = (workingFolder: string | null) => {
+    setChecking(true);
+    setProblem(undefined);
+    setConfirmedFolderToken(null);
+    setConfiguration(previous => ({ ...(previous ?? current?.configuration), workingFolder }));
+  };
   const chooseFolder = async () => {
     try {
       const folder = await open({ directory: true });
-      if (!folder) return;
-      setChecking(true);
-      setConfirmedFolderToken(null);
-      setConfiguration(previous => ({ ...(previous ?? current?.configuration), workingFolder: folder }));
+      if (folder) changeWorkingFolder(folder);
     } catch {
       setProblem({ message: t("agsdl.launch.failed"), technical: "", recheck: false });
     }
+  };
+  const folderControls = {
+    selectedFolder: current?.configuration.workingFolder ?? null,
+    automaticFolder: current?.automaticWorkingFolder,
+    disabled: busy || checking,
+    onChooseFolder: () => void chooseFolder(),
+    onUseAutomatic: automaticFolder ? () => changeWorkingFolder(null) : undefined,
   };
   const setMcpSettings = (server: string, url: string, settings: RemoteMcpSettings) => {
     if (!current) return;
@@ -297,6 +308,9 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         setConsent(false);
         if (isFolderFailure(code)) setConfirmedFolderToken(null);
         recheck();
+        if (code === "WORKING_FOLDER_UNAVAILABLE") {
+          setProblem({ message: t("agsdl.launch.workingFolderUnavailable"), technical: code, recheck: true });
+        }
       } else if (code === "ARCHIVE_UNAVAILABLE") {
         handleUnavailableArchive(current.version);
       } else {
@@ -447,9 +461,9 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); proceed(); } }} />
       </div>}
       {showContext && version && selected && <LaunchSummary compact={guided} scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}
-        folderMode={current?.workingFolderMode ?? "perExecution"} folder={current?.configuration.workingFolder ?? null}
-        checking={(!current && !problem) || checking} disabled={busy}
-        onVersion={value => { setNumber(value); reset(); }} onChooseFolder={() => void chooseFolder()}>
+        showFolder={!guided && (automaticFolder || current?.workingFolderMode === "atLaunch")}
+        folderControls={folderControls} checking={(!current && !problem) || checking} disabled={busy}
+        onVersion={value => { setNumber(value); reset(); }}>
         {!guided && replacedModels}
       </LaunchSummary>}
       {checkingLaunch && selected && version && (
@@ -459,11 +473,15 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
             [t("agsdl.launch.runName"), runName.trim() || suggestedName],
             [t("agsdl.launch.system"), [selected.name, versionLabel].join(" · ")],
             [t("agsdl.shell030.project"), projects.get(projectId) ?? t("agsdl.launch.withoutProject")],
-            [t("agsdl.launch.where"), [t("agsdl.inbox.local"), current?.configuration.workingFolder].filter(Boolean).join(" · ")],
+            [t("agsdl.launch.where"), t("agsdl.inbox.local")],
           ].map(([label, value]) => <div key={label} className="min-w-0 space-y-1">
             <dt className="text-[11px] text-muted-foreground">{label}</dt>
             <dd className="!m-0 break-words font-medium">{value}</dd>
           </div>)}
+          <div className="min-w-0 border-t border-border pt-3 sm:col-span-2">
+            <dt className="sr-only">{t("agsdl.launch.folder")}</dt>
+            <dd className="!m-0"><LaunchFolderField {...folderControls} /></dd>
+          </div>
         </dl>
       )}
       {schedule && (current || (alwaysLatest && versionMissing)) && <LaunchScheduleFields value={scheduleFields} onChange={changeScheduleFields}
@@ -473,7 +491,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         <LaunchReach preview={current} />
         <LaunchMcpSettings preview={current} disabled={busy || checking} onChange={setMcpSettings} />
         <LaunchChecklist preview={current} overrides={modelOverrides} folderConfirmed={folderConfirmed} disabled={busy} checking={checking}
-          onOverride={override} onChooseFolder={() => void chooseFolder()}
+          onOverride={override} onChooseFolder={checkingLaunch ? undefined : () => void chooseFolder()}
           onConfirmFolder={confirmed => setConfirmedFolderToken(confirmed ? current.folderReuseToken : null)}
           onSecretSaved={secret => { setNotice(t("agsdl.launch.secretSaved", { name: secret.name })); setChecking(true); setRevision(value => value + 1); }}
           onOpenGuide={url => void openExternalUrl(url).catch(() => setProblem({ message: t("agsdl.launch.failed"), technical: "", recheck: false }))}

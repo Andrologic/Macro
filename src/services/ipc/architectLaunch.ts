@@ -49,6 +49,7 @@ export interface LaunchPreview {
   launchFields?: LaunchFields;
   runInputSchema?: unknown;
   workingFolderMode: "perExecution" | "atLaunch";
+  automaticWorkingFolder?: string;
   configuration: LaunchConfiguration;
   folderReuseToken: string | null;
   blockers: Array<{ code: string; subject: string; codexPlatform?: "macosArm64" | "linuxArm64" | "unsupported" }>;
@@ -88,11 +89,20 @@ export interface ArchiveRunRecord {
   projectId?: string | null;
 }
 
+interface AutomaticFolderSetting {
+  path: string;
+  custom: boolean;
+}
+
 export const architectLaunch = {
-  prepare: (version: VersionKey, configuration?: LaunchConfiguration, modelOverrides?: LaunchModelOverrides) =>
+  prepare: (version: VersionKey, configuration?: LaunchConfiguration, modelOverrides?: LaunchModelOverrides, automaticFolder = false) =>
     invoke<LaunchPreview>("architect_launch_prepare", {
       version, configuration: configuration ?? null, modelOverrides: modelOverrides ?? null,
+      ...(automaticFolder ? { automaticFolder } : {}),
     }),
+  getAutomaticFolder: () => invoke<AutomaticFolderSetting>("architect_launch_get_automatic_folder"),
+  setAutomaticFolder: (folder: string | null) =>
+    invoke<AutomaticFolderSetting>("architect_launch_set_automatic_folder", { folder }),
   start: (request: LaunchRequest) => invoke<LaunchReceipt>("architect_launch_start", { request }),
   setSecret: (version: VersionKey, server: string, name: string, value: string, configuration: LaunchConfiguration) =>
     invoke<void>("architect_launch_set_secret", { version, server, name, value, configuration }),

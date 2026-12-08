@@ -141,6 +141,39 @@ it("rechecks when the folder becomes occupied and requires an explicit confirmat
   expect(requests.map(request => request.folderReuseToken)).toEqual([null, "folder-identity-1", "folder-identity-2"]);
 });
 
+it("allows a one-off folder even for a system that usually creates its own folder", async () => {
+  const automaticWorkingFolder = "/Documents/Macro";
+  const requests: LaunchRequest[] = [];
+  install((command, input) => {
+    if (command === "architect_launch_prepare") {
+      expect(input.automaticFolder).toBe(true);
+      return preview({
+        automaticWorkingFolder,
+        configuration: input.configuration as LaunchRequest["configuration"] ?? { workingFolder: null },
+      });
+    }
+    if (command === "plugin:dialog|open") return "/workspace/one-off";
+    if (command === "architect_launch_start") { requests.push(input.request as LaunchRequest); return receipt; }
+    throw new Error(command);
+  });
+  const click = async (label: string) => {
+    const button = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent?.includes(label));
+    expect(button).toBeDefined();
+    await act(async () => button!.click());
+  };
+  await show(archive);
+  await click("Version and settings");
+  expect(dialog().textContent).toContain(automaticWorkingFolder);
+  await click("Choose a folder");
+  expect(dialog().textContent).toContain("/workspace/one-off");
+  await click("Use automatic folder");
+  expect(dialog().textContent).toContain(automaticWorkingFolder);
+  expect(dialog().textContent).not.toContain("/workspace/one-off");
+  await click("Choose a folder");
+  await act(async () => submit().click());
+  expect(requests[0].configuration.workingFolder).toBe("/workspace/one-off");
+});
+
 it.each([
   ["CODEX_AUTH_VERSION_UNQUALIFIED", "Use Codex 0.167.0 for file authentication", "#explicit-existing-file-authentication"],
   ["CODEX_LOGIN_REQUIRED", "Sign in to Codex through Macro’s private profile", "#private-login"],

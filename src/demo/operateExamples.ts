@@ -236,7 +236,7 @@ function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHum
   return receiptId;
 }
 
-function launchPreview(key: VersionKey, version: BlueprintVersion, configuration: LaunchConfiguration | null): LaunchPreview {
+function launchPreview(key: VersionKey, version: BlueprintVersion, configuration: LaunchConfiguration | null, automaticWorkingFolder?: string): LaunchPreview {
   const { settings, files } = version.project!;
   const source = JSON.parse(version.document.source) as {
     id: string; title: string; flow?: { entry: string };
@@ -247,7 +247,8 @@ function launchPreview(key: VersionKey, version: BlueprintVersion, configuration
     version: key, note: version.note, startMessageRequired: !!settings.startMessageRequired,
     startMessageHint: settings.entryMessageHint ?? null, launchFields: readLaunchFields(settings.launchFields),
     workingFolderMode: settings.workingFolderMode, configuration: configuration ?? { workingFolder: null },
-    folderReuseToken: null, blockers: settings.workingFolderMode === 'atLaunch' && !configuration?.workingFolder
+    automaticWorkingFolder,
+    folderReuseToken: null, blockers: !automaticWorkingFolder && settings.workingFolderMode === 'atLaunch' && !configuration?.workingFolder
       ? [{ code: 'workingFolderRequired', subject: source.title }] : [],
     availableModels: [], consentToken: null,
     secrets: [], agentMcp: {}, remoteMcp: {}, remoteMcpSetup: {}, mcpDirectTools: {}, mcpNotes: [],
@@ -345,9 +346,13 @@ export function createDemoOperateExamples(
       configuration: { workingFolder: '/demo/helio' }, startMessage: null, launchValues: { catalogue: 'Catalogue maison' },
       modelOverrides: {}, policy: { catchUp: false, allowOverlap: false, alwaysLatest: true } },
   ];
-  const prepare = (key: VersionKey, configuration: LaunchConfiguration | null) => launchPreview(key, version(key), configuration);
-  function checkedLaunch(launch: LaunchRequest) {
-    const preview = prepare(launch.version, launch.configuration);
+  const defaultFolder = '/demo/Documents/Macro';
+  let customFolder: string | null = null;
+  const folderSetting = () => ({ path: customFolder ?? defaultFolder, custom: customFolder !== null });
+  const prepare = (key: VersionKey, configuration: LaunchConfiguration | null, automatic = false) =>
+    launchPreview(key, version(key), configuration, automatic ? folderSetting().path : undefined);
+  function checkedLaunch(launch: LaunchRequest, automatic = false) {
+    const preview = prepare(launch.version, launch.configuration, automatic);
     if (preview.blockers.length) return fail('WORKING_FOLDER_UNAVAILABLE', 'Choisis un dossier de travail.');
     const fields = preview.launchFields;
     if (fields && !parseLaunchValues(fields, new Map(Object.entries(launch.launchValues ?? {}).map(([key, value]) => [key, String(value)]))))
@@ -361,10 +366,15 @@ export function createDemoOperateExamples(
   return async (command: string, args: Record<string, unknown>) => {
     switch (command) {
       case 'architect_launch_prepare':
-        return prepare(args.version as VersionKey, args.configuration as LaunchConfiguration | null);
+        return prepare(args.version as VersionKey, args.configuration as LaunchConfiguration | null, args.automaticFolder === true);
+      case 'architect_launch_get_automatic_folder':
+        return folderSetting();
+      case 'architect_launch_set_automatic_folder':
+        customFolder = args.folder as string | null;
+        return folderSetting();
       case 'architect_launch_start': {
         const launch = args.request as LaunchRequest;
-        const preview = checkedLaunch(launch);
+        const preview = checkedLaunch(launch, true);
         const snapshot = version(launch.version);
         const { id, flow } = JSON.parse(snapshot.document.source) as { id: string; flow?: DemoFlow };
         const run = await createRun({ id: crypto.randomUUID(), version: launch.version, projectId: launch.configuration.projectId,
