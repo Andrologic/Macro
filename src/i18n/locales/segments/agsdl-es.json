@@ -1445,6 +1445,7 @@
       "terminate": "Finalizar…"
     },
     "snoozeMenu": {
+      "taskTitle": "Posponer la tarea",
       "shortcut": "En {{duration}} (atajo)",
       "removeShortcut": "Quitar el atajo",
       "customTask": "Personalizar…",

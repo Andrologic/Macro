@@ -1445,6 +1445,7 @@
       "terminate": "終了する…"
     },
     "snoozeMenu": {
+      "taskTitle": "タスクを保留",
       "shortcut": "{{duration}}後（ショートカット）",
       "removeShortcut": "ショートカットを削除",
       "customTask": "カスタム…",

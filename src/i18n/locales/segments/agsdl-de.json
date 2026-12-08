@@ -1445,6 +1445,7 @@
       "terminate": "Beenden…"
     },
     "snoozeMenu": {
+      "taskTitle": "Aufgabe zurückstellen",
       "shortcut": "In {{duration}} (Schnellauswahl)",
       "removeShortcut": "Schnellauswahl entfernen",
       "customTask": "Anpassen…",

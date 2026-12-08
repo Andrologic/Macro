@@ -1445,6 +1445,7 @@
       "terminate": "Terminate…"
     },
     "snoozeMenu": {
+      "taskTitle": "Snooze task",
       "shortcut": "In {{duration}} (shortcut)",
       "removeShortcut": "Remove shortcut",
       "customTask": "Custom…",

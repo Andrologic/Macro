@@ -1445,6 +1445,7 @@
       "terminate": "종료…"
     },
     "snoozeMenu": {
+      "taskTitle": "작업 미루기",
       "shortcut": "{{duration}} 후 (바로가기)",
       "removeShortcut": "바로가기 삭제",
       "customTask": "사용자 지정…",

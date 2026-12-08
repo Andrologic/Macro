@@ -23,6 +23,7 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
   onCustom: () => void;
 }) {
   const { t, i18n } = useAgsdlTranslation();
+  const title = onIndefinite ? t('agsdl.inbox.snoozeMenu.taskTitle') : t('agsdl.inbox.snoozeMenu.title');
   const { clock, moment } = useOperateFormat();
   const [openedAt] = useState(Date.now);
   const options = useMemo(() => operateSnoozeOptions(openedAt, deadline), [openedAt, deadline]);
@@ -38,8 +39,8 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
   const shortcutLabel = shortcutMinutes === undefined ? null
     : new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'unit', unit: shortcutUnit, unitDisplay: 'long' })
       .format(shortcutMinutes / (shortcutUnit === 'day' ? 1440 : shortcutUnit === 'hour' ? 60 : 1));
-  return <SidebarMenu position={position} triggerRef={triggerRef} onClose={onClose} aria-label={t('agsdl.inbox.snoozeMenu.title')} className="w-52">
-    <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{t('agsdl.inbox.snoozeMenu.title')}</p>
+  return <SidebarMenu position={position} triggerRef={triggerRef} onClose={onClose} aria-label={title} className="w-52">
+    <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{title}</p>
     {options.map(option => <OperateMenuItem key={option.id} icon="clock" title={option.warns ? warning : undefined}
       onClick={() => choose(option.id === 'hour' ? Date.now() + 3_600_000 : option.untilMs)}>
       <span className="min-w-0 flex-1 truncate">{label(option.id, option.untilMs)}</span>

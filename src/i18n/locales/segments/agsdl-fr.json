@@ -1445,6 +1445,7 @@
       "terminate": "Terminer…"
     },
     "snoozeMenu": {
+      "taskTitle": "Reporter la tâche",
       "shortcut": "Dans {{duration}} (raccourci)",
       "removeShortcut": "Supprimer le raccourci",
       "customTask": "Personnaliser…",
