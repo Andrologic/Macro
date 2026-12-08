@@ -407,7 +407,7 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 ### 7.2 Mode Operate
 
-Au lancement d’un blueprint, l’utilisateur peut associer l’exécution à un projet Macro. Le lanceur propose un nom modifiable à partir du blueprint et d’une référence de version saisie ou de la date. Le nom et le projet choisi sont enregistrés avec l’exécution.
+Le bouton « + » d’Operate ouvre le lanceur de systèmes. Le menu du panneau propose aussi « Lancer un système ». Au lancement d’un blueprint, l’utilisateur peut associer l’exécution à un projet Macro. Le lanceur propose un nom modifiable à partir du blueprint et d’une référence de version saisie ou de la date. Le nom et le projet choisi sont enregistrés avec l’exécution.
 
 Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat. Le terminal s’ouvre sous la conversation lorsqu’une tâche locale est associée à un projet compatible.
 

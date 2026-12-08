@@ -9,6 +9,7 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
+import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { getServiceRuntimeCapabilities } from '../../services';
 import { useChatStore } from '../../stores/useChatStore';
 import {
@@ -26,7 +27,6 @@ import {
 } from '../../services/architectPlanPresentation';
 import {
   getGitFlowBaseBranch,
-  getGitFlowMainBranch,
   repairArchitectPlanMetadata,
 } from '../../services/architectPlanService';
 import {
@@ -62,7 +62,7 @@ import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
 import { notify } from '../ui/toastService';
 import { TaskStatusIndicator } from './TaskStatusIndicator';
-import type { Project, StandaloneTaskKind, TaskStatus } from '../../types';
+import type { Project, TaskStatus } from '../../types';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import { ProjectWorkspaceEmptyState } from '../shared/ProjectWorkspaceEmptyState';
 import { getDependencyBlockedMessage } from '../implement/TaskBlockedState';
@@ -76,7 +76,6 @@ import {
   noteTooManyOpenFilesBackoff,
 } from '../../services/resourcePressureBackoff';
 import { retargetTaskForProjectSelection } from '../../services/projectIdentityReconciliation';
-import { isStandaloneTaskKindCreatable } from '../../services/standaloneTaskKinds';
 import { TaskProjectFilter, type TaskProjectFilterOption } from './TaskProjectFilter';
 import { localizeTaskErrorMessage } from '../../services/taskErrorPresentation';
 import { toServiceError } from '../../services/contracts/errors';
@@ -84,17 +83,6 @@ import { SearchBar } from '../ui/SearchBar';
 import { filterTasksByQuery } from './taskQueueSearch';
 import { resolveTaskQueueSupervision, selectTaskQueueRequestSignature, type TaskQueueAttention } from '../../services/taskQueueAttention';
 import type { ArchivedTaskCleanupSaga } from '../../services/archivedTaskCleanup';
-import {
-  getLinkedDeletionSagaGeneration,
-  findPersistedTaskConversationId,
-  loadLinkedTaskDeletionSagas,
-  removeLinkedTaskDeletionSaga,
-  startLinkedTaskDeletionSaga,
-  upsertLinkedTaskDeletionSaga,
-  type LinkedTaskDeletionSaga,
-} from '../../services/linkedTaskDeletionSaga';
-import { withTaskLifecycleLock } from '../../services/taskLifecycleLease';
-
 // Keep diagnostics out of the task-list startup chunk now that the legacy graph is removed.
 const WorktreeDiagnosticsDialog = React.lazy(() => import('./WorktreeDiagnosticsDialog').then(module => ({ default: module.WorktreeDiagnosticsDialog })));
 
@@ -104,12 +92,6 @@ const ConfirmPromptModal = React.lazy(() =>
   })),
 );
 const DemoBlueprintLaunchDialog = React.lazy(() => import('../../demo/DemoBlueprintLaunchDialog'));
-const CreateImplementTaskDialog = React.lazy(() =>
-  import('./CreateImplementTaskDialog').then((module) => ({
-    default: module.CreateImplementTaskDialog,
-  })),
-);
-
 interface TaskQueueProps {
   className?: string;
   excludedProjectIds?: readonly string[];
@@ -479,7 +461,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     openProjectNavigator,
     openProjectGitFlowModal,
     setSelectedProject,
-    setSelectedTask,
   } = useAppStore(useShallow((state) => ({
     selectedGroupId: state.selectedGroupId,
     selectedProjectId: state.selectedProjectId,
@@ -491,38 +472,29 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     openProjectNavigator: state.openProjectNavigator,
     openProjectGitFlowModal: state.openProjectGitFlowModal,
     setSelectedProject: state.setSelectedProject,
-    setSelectedTask: state.setSelectedTask,
   })));
   const [diagnostic, setDiagnostic] = useState<{ task: ImplementTask; entries: WorktreeDiagnosticTarget[] } | null>(null);
   const getProjectById = useAppStore((state) => state.getProjectById);
   const {
-    createConversation,
     conversations,
     selectedConversationId,
     conversationRuntimeById,
     conversationCompactionStatusById,
     pendingToolApprovalByConversationId,
     selectConversation,
-    deleteConversation,
   } = useChatStore(useShallow((state) => ({
-    createConversation: state.createConversation,
     conversations: state.conversations,
     selectedConversationId: state.selectedConversationId,
     conversationRuntimeById: state.conversationRuntimeById,
     conversationCompactionStatusById: state.conversationCompactionStatusById,
     pendingToolApprovalByConversationId: state.pendingToolApprovalByConversationId,
     selectConversation: state.selectConversation,
-    deleteConversation: state.deleteConversation,
   })));
   const {
     tasks,
     planSummaries,
     publishedStandaloneTasks,
     activateTask,
-    createManualFeatureDraft,
-    deleteManualFeatureDraft,
-    reserveManualFeatureCreation,
-    releaseManualFeatureCreation,
     renameTask,
     archiveTask,
     restoreTask,
@@ -539,10 +511,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     planSummaries: state.planSummaries,
     publishedStandaloneTasks: state.publishedStandaloneTasks,
     activateTask: state.activateTask,
-    createManualFeatureDraft: state.createManualFeatureDraft,
-    deleteManualFeatureDraft: state.deleteManualFeatureDraft,
-    reserveManualFeatureCreation: state.reserveManualFeatureCreation,
-    releaseManualFeatureCreation: state.releaseManualFeatureCreation,
     renameTask: state.renameTask,
     archiveTask: state.archiveTask,
     restoreTask: state.restoreTask,
@@ -581,8 +549,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   })));
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
-  const [createTaskError, setCreateTaskError] = useState<string | null>(null);
+  const [showDemoLaunchDialog, setShowDemoLaunchDialog] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ImplementTask | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{ task: ImplementTask; action: 'archive' | 'delete' } | null>(null);
   const projectManagementDisabled = !runtimeCapabilities.projectMutation;
@@ -596,264 +563,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     'implement.remoteExecutionUnavailable',
     'Implementation actions are unavailable in remote mode.'
   );
-  const handleCreateManualFeature = async ({
-    projectId,
-    taskKind,
-    startPoint,
-  }: {
-    projectId: string;
-    taskKind: StandaloneTaskKind;
-    startPoint:
-      | { kind: 'new' }
-      | { kind: 'direct'; branchName: string; baseCommitHash: string | null }
-      | { kind: 'worktree'; worktree: import('../../services/tauriIpc').GitAvailableWorktreeDto }
-      | { kind: 'branch'; branch: import('../../services/tauriIpc').GitAvailableTaskBranchDto };
-  }) => {
-    setCreateTaskError(null);
-    const reportCreationError = (message: string, description?: string) => {
-      const localizedMessage = localizeTaskErrorMessage(message, (key, options) => String(t(key, options)));
-      setCreateTaskError([localizedMessage, description].filter(Boolean).join(' '));
-      lastErrorToastRef.current = `no-task:${message}`;
-      notify.error(localizedMessage, description ? { description } : undefined);
-    };
-    if (taskMutationDisabled || taskExecutionDisabled) {
-      reportCreationError(taskExecutionDisabled ? taskExecutionDisabledTitle : taskMutationDisabledTitle);
-      return;
-    }
-
-    if (isWorkspaceMissing) {
-      reportCreationError(
-        workspaceState.kind === 'noProjectAvailable'
-          ? t('project.emptyWorkspaceTitle', 'Ajoutez un projet pour commencer avec Macro.')
-          : t('project.noProjectSelectedTitle', 'Sélectionnez un projet pour continuer.')
-      );
-      return;
-    }
-
-    if (pendingTaskId) return;
-    const targetProject = getProjectById(projectId) ?? null;
-    if (!targetProject || targetProject.isReadOnly) {
-      reportCreationError(
-        t(
-          'implement.manualFeatureMissingProjects',
-          'The selected project is not available for implementation.'
-        )
-      );
-      return;
-    }
-    if (!isStandaloneTaskKindCreatable(taskKind, targetProject.gitFlowSettings)) {
-      reportCreationError(
-        t(
-          'implement.taskKindUnavailableForProject',
-          'This task type is not available for the selected project workflow.',
-        ),
-      );
-      return;
-    }
-    const targetGroupId = getProjectGroupByProjectId(projectGroups, projectId)?.id ?? null;
-
-    const taskId = `manual-feature-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    if (!reserveManualFeatureCreation(taskId)) return;
-    const provisionalTitle = taskKind === 'bugfix'
-      ? t('implement.manualBugfixUntitled', 'New bugfix')
-      : taskKind === 'hotfix'
-        ? t('implement.manualHotfixUntitled', 'New hotfix')
-        : taskKind === 'direct'
-          ? t('implement.manualDirectUntitled', 'New direct task')
-        : t('implement.manualFeatureUntitled', 'New feature');
-    setPendingTaskId(taskId);
-    let conversationId: string | null = null;
-    let draftCreationStarted = false;
-    let creationCommitted = false;
-    let cleanupSaga: LinkedTaskDeletionSaga | null = null;
-
-    try {
-      await withTaskLifecycleLock(taskId, async (taskLifecycleLeaseId) => {
-        try {
-          const now = new Date().toISOString();
-          const preparedCleanupSaga: LinkedTaskDeletionSaga = {
-            taskId,
-            conversationId: '',
-            phase: 'task_creating',
-            draft: true,
-            interruptedCreation: true,
-            executionTargets: [],
-            createdAt: now,
-            updatedAt: now,
-          };
-          await startLinkedTaskDeletionSaga(preparedCleanupSaga);
-          cleanupSaga = preparedCleanupSaga;
-          setSelectedTask(taskId);
-          const conversation = await createConversation(
-            provisionalTitle,
-            taskId,
-            projectId,
-            targetGroupId
-          );
-          conversationId = conversation.id;
-          preparedCleanupSaga.conversationId = conversation.id;
-          preparedCleanupSaga.updatedAt = new Date().toISOString();
-          await upsertLinkedTaskDeletionSaga(preparedCleanupSaga);
-          draftCreationStarted = true;
-          await createManualFeatureDraft({
-            taskId,
-            conversationId: conversation.id,
-            groupId: targetGroupId,
-            projectIds: [projectId],
-            contextProjectIds: [],
-            baseBranch: taskKind === 'direct'
-              ? startPoint.kind === 'direct' ? startPoint.branchName : null
-              : taskKind === 'hotfix'
-                ? targetProject.gitFlowSettings?.mainBranch || getGitFlowMainBranch()
-                : targetProject.gitFlowSettings?.baseBranch || getGitFlowBaseBranch(),
-            title: provisionalTitle,
-            description: '',
-            taskKind,
-            existingBranchName: startPoint.kind === 'worktree'
-              ? startPoint.worktree.branchName
-              : startPoint.kind === 'branch'
-                ? startPoint.branch.name
-                : startPoint.kind === 'direct'
-                  ? startPoint.branchName
-                  : null,
-            baseCommitHash: startPoint.kind === 'direct' ? startPoint.baseCommitHash : null,
-            taskLifecycleLeaseId,
-          });
-          setSelectedTask(taskId);
-          await activateTask(taskId);
-          if (!(await selectConversation(conversation.id))) {
-            throw new Error('Impossible de sélectionner la nouvelle conversation.');
-          }
-          const committedCleanupSaga: LinkedTaskDeletionSaga = {
-            ...preparedCleanupSaga,
-            phase: 'prepared',
-            creationCommitted: true,
-            updatedAt: new Date().toISOString(),
-          };
-          await upsertLinkedTaskDeletionSaga(committedCleanupSaga);
-          cleanupSaga = committedCleanupSaga;
-          creationCommitted = true;
-          await removeLinkedTaskDeletionSaga(
-            taskId,
-            undefined,
-            getLinkedDeletionSagaGeneration({
-              ...committedCleanupSaga,
-              ownerType: 'task',
-              ownerId: taskId,
-            }),
-          );
-          cleanupSaga = null;
-          setShowCreateTaskDialog(false);
-        } catch (error) {
-          if (!creationCommitted && cleanupSaga) {
-            try {
-              const persisted = (await loadLinkedTaskDeletionSagas()).find((candidate) =>
-                candidate.taskId === taskId &&
-                getLinkedDeletionSagaGeneration({ ...candidate, ownerType: 'task', ownerId: taskId }) ===
-                  getLinkedDeletionSagaGeneration({ ...cleanupSaga!, ownerType: 'task', ownerId: taskId }),
-              );
-              if (persisted?.creationCommitted) creationCommitted = true;
-            } catch (journalError) {
-              setCreateTaskError(`${toServiceError(error).message} ${toServiceError(journalError).message}`);
-              notify.warning(
-                t('implement.manualFeatureCleanupPending', 'La tâche a été créée, mais la clôture de son journal reste en attente.'),
-                { description: `${toServiceError(error).message} ${toServiceError(journalError).message}` },
-              );
-              return;
-            }
-          }
-          if (creationCommitted) {
-            setShowCreateTaskDialog(false);
-            notify.warning(
-              t('implement.manualFeatureCleanupPending', 'La tâche a été créée, mais la clôture de son journal reste en attente.'),
-              { description: toServiceError(error).message },
-            );
-            return;
-          }
-          const cleanupErrors: string[] = [];
-          let conversationLookupFailed = false;
-          let taskAbsenceConfirmed = !draftCreationStarted;
-          if (draftCreationStarted) {
-            try {
-              if (cleanupSaga) {
-                cleanupSaga = { ...cleanupSaga, phase: 'task_deleting', updatedAt: new Date().toISOString() };
-                await upsertLinkedTaskDeletionSaga(cleanupSaga);
-              }
-              await deleteManualFeatureDraft(taskId, taskLifecycleLeaseId);
-              taskAbsenceConfirmed = true;
-            } catch (cleanupFailure) {
-              cleanupErrors.push(
-                `La tâche créée n'a pas pu être nettoyée : ${toServiceError(cleanupFailure).message}`,
-              );
-            }
-          }
-          if (!conversationId && cleanupSaga) {
-            try {
-              conversationId = await findPersistedTaskConversationId(taskId);
-            } catch (lookupFailure) {
-              conversationLookupFailed = true;
-              cleanupErrors.push(`La conversation créée n'a pas pu être recherchée : ${toServiceError(lookupFailure).message}`);
-            }
-          }
-          if (taskAbsenceConfirmed && !conversationLookupFailed) {
-            try {
-              if (cleanupSaga) {
-                cleanupSaga = {
-                  ...cleanupSaga,
-                  conversationId: conversationId ?? '',
-                  phase: 'task_deleted',
-                  updatedAt: new Date().toISOString(),
-                  lastError: undefined,
-                };
-                await upsertLinkedTaskDeletionSaga(cleanupSaga);
-              }
-              if (conversationId) await deleteConversation(conversationId, { mode: 'implement' });
-              if (cleanupSaga) {
-                await removeLinkedTaskDeletionSaga(
-                  taskId,
-                  cleanupSaga.targetBranch,
-                  getLinkedDeletionSagaGeneration({
-                    ...cleanupSaga,
-                    ownerType: 'task',
-                    ownerId: taskId,
-                  }),
-                );
-                cleanupSaga = null;
-              }
-            } catch (cleanupFailure) {
-              cleanupErrors.push(
-                `La conversation créée n'a pas pu être nettoyée : ${toServiceError(cleanupFailure).message}`,
-              );
-            }
-          } else if (cleanupSaga) {
-            const lastError = cleanupErrors.at(-1);
-            try {
-              cleanupSaga = {
-                ...cleanupSaga,
-                updatedAt: new Date().toISOString(),
-                lastError,
-              };
-              await upsertLinkedTaskDeletionSaga(cleanupSaga);
-            } catch (journalFailure) {
-              cleanupErrors.push(
-                `Le nettoyage en attente n'a pas pu être mis à jour : ${toServiceError(journalFailure).message}`,
-              );
-            }
-          }
-          setSelectedTask(null);
-          const message = toServiceError(error).message
-            || t('implement.manualFeatureCreateFailed', 'Failed to create manual feature.');
-          reportCreationError(message, cleanupErrors.length > 0 ? cleanupErrors.join(' ') : undefined);
-        }
-      });
-    } catch (error) {
-      reportCreationError(toServiceError(error).message);
-    } finally {
-      releaseManualFeatureCreation(taskId);
-      setPendingTaskId((current) => (current === taskId ? null : current));
-    }
-  };
-
   const standalonePlanLabel = t('implement.planFilterStandalone', 'No plan / standalone');
 
   const buildMultiRepoPresentation = useCallback((
@@ -1081,11 +790,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     })),
     [availableProjects, projectGroups, queueVisibleTasks]
   );
-  const editableProjectOptions = useMemo(
-    () => projectFilterOptions.filter((project) => !project.isReadOnly),
-    [projectFilterOptions]
-  );
-
   const availablePlanSummaries = planSummaries;
 
   const planPrimaryNamesById = useMemo(() => {
@@ -1734,13 +1438,40 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     taskErrorMatchesSelection,
   ]);
 
+  const launchLabel = t('agsdl.launch.title', 'Launch a system', { ns: 'agsdl' });
+  const openLaunch = () => {
+    if (demoWorkflowJourney) setShowDemoLaunchDialog(true);
+    else useArchitectLaunchStore.getState().open();
+  };
+  const launchButton = (
+    <PanelHeaderIconButton
+      icon="plus"
+      onClick={openLaunch}
+      disabled={taskExecutionDisabled}
+      label={taskExecutionDisabled ? taskExecutionDisabledTitle : launchLabel}
+      data-tour-id="implement-launch-system"
+    />
+  );
+  const demoLaunchDialog = showDemoLaunchDialog && (
+    <React.Suspense fallback={null}>
+      <DemoBlueprintLaunchDialog
+        projects={projectFilterOptions}
+        currentProjectId={projectFilter}
+        onClose={() => setShowDemoLaunchDialog(false)}
+      />
+    </React.Suspense>
+  );
+
   const openPanelMenu = (event: React.MouseEvent<HTMLElement>) => {
     if (isSidebarTextInput(event.target)) return;
     event.preventDefault(); event.stopPropagation(); setPanelMenuPosition(sidebarMenuPosition(event));
   };
   const panelMenu = panelMenuPosition && <SidebarMenu position={panelMenuPosition} onClose={() => setPanelMenuPosition(null)} aria-label={t('implement.tasks', 'Tasks')} className="w-52">
-        <button role="menuitem" type="button" disabled={Boolean(pendingTaskId) || editableProjectOptions.length === 0 || taskMutationDisabled || taskExecutionDisabled}
-          onClick={() => { setPanelMenuPosition(null); setCreateTaskError(null); setShowCreateTaskDialog(true); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name="plus" size={12} />{demoWorkflowJourney ? t('implement.launchWorkflow', 'Launch a workflow') : t('implement.createStandaloneTask', 'Créer une tâche indépendante')}</button>
+        <button role="menuitem" type="button" disabled={taskExecutionDisabled}
+          onClick={() => { setPanelMenuPosition(null); openLaunch(); }}
+          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50">
+          <Icon name="plus" size={12} />{launchLabel}
+        </button>
         <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); openProjectNavigator(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"><Icon name="settings" size={12} />{t('implement.manageProjects', 'Manage projects')}</button>
       </SidebarMenu>;
 
@@ -1754,16 +1485,26 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   if (isWorkspaceMissing) {
     return (
       <aside
-        className={cn('h-full w-full bg-card border-r border-border flex items-center justify-center', className)}
+        className={cn('flex h-full w-full flex-col border-r border-border bg-card', className)}
         data-tour-id="operate-executions"
         onContextMenu={openPanelMenu}
       >
         {panelMenu}
-        <ProjectWorkspaceEmptyState
-          stateKind={workspaceState.kind}
-          variant="secondary"
-          panelKind="tasks"
-        />
+        {demoLaunchDialog}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
+          <h1 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Icon name="list-todo" size={16} className="text-primary" />
+            {t('implement.tasks', 'Tasks')}
+          </h1>
+          {launchButton}
+        </div>
+        <div className="flex flex-1 items-center justify-center">
+          <ProjectWorkspaceEmptyState
+            stateKind={workspaceState.kind}
+            variant="secondary"
+            panelKind="tasks"
+          />
+        </div>
       </aside>
     );
   }
@@ -1811,32 +1552,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           />
           {!isSearchOpen && (
             <>
-          <PanelHeaderIconButton
-            icon="plus"
-            onClick={() => { setCreateTaskError(null); setShowCreateTaskDialog(true); }}
-            data-tour-id="implement-create-task"
-            disabled={
-              Boolean(pendingTaskId) ||
-              editableProjectOptions.length === 0 ||
-              taskMutationDisabled ||
-              taskExecutionDisabled
-            }
-            isLoading={Boolean(pendingTaskId)}
-            label={
-              taskMutationDisabled
-                ? taskMutationDisabledTitle
-                : taskExecutionDisabled
-                  ? taskExecutionDisabledTitle
-                  : editableProjectOptions.length === 0
-                    ? t(
-                        'implement.readOnlyOnlyAction',
-                        'At least one editable repository is required to create a standalone feature.'
-                      )
-                    : demoWorkflowJourney
-                      ? t('implement.launchWorkflow', 'Launch a workflow')
-                      : t('implement.createStandaloneTask', 'Créer une tâche indépendante')
-            }
-          />
+          {launchButton}
           <PanelHeaderIconButton
             ref={filterTriggerRef}
             icon="list-filter"
@@ -1938,28 +1654,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         </React.Suspense>
       )}
 
-      {showCreateTaskDialog && (
-        <React.Suspense fallback={null}>
-          {demoWorkflowJourney ? (
-            <DemoBlueprintLaunchDialog
-              projects={projectFilterOptions}
-              currentProjectId={projectFilter}
-              onClose={() => setShowCreateTaskDialog(false)}
-            />
-          ) : (
-            <CreateImplementTaskDialog
-              projects={projectFilterOptions}
-              initialProjectId={null}
-              isCreating={Boolean(pendingTaskId)}
-              creationError={createTaskError}
-              onClose={() => {
-                if (!pendingTaskId) setShowCreateTaskDialog(false);
-              }}
-              onCreate={(input) => void handleCreateManualFeature(input)}
-            />
-          )}
-        </React.Suspense>
-      )}
+      {demoLaunchDialog}
 
       <div ref={taskListRef} className="flex-1 overflow-y-auto">
         {searchedTasks.length === 0 && (
