@@ -63,7 +63,7 @@ impl RemoteUi {
         session: Arc<Mutex<SplitSink<WebSocketStream<TokioIo<Upgraded>>, Message>>>,
         session_id: u64,
     ) -> Result<(), Error> {
-        let ws_payload: WsPayload = serde_json::from_str(payload).map_err(|err| {
+        let mut ws_payload: WsPayload = serde_json::from_str(payload).map_err(|err| {
             Error::PluginInitialization(
                 "tauri-remote-ui".to_owned(),
                 format!("Failed to parse WS payload. Err: {err}"),
@@ -81,6 +81,23 @@ impl RemoteUi {
                 format!("Failed to serialize cmd: {err}"),
             )
         })?;
+        let chat_lifetime = if ws_payload.cmd == "ai_run_argentic_chat_browser" {
+            let args = ws_payload
+                .args
+                .as_mut()
+                .and_then(serde_json::Value::as_object_mut)
+                .ok_or_else(|| {
+                    Error::PluginInitialization(
+                        "tauri-remote-ui".into(),
+                        "Browser Chat arguments must be an object".into(),
+                    )
+                })?;
+            args.insert("browserSessionId".into(), json!(session_id.to_string()));
+            args.insert("browserRequestId".into(), json!(ws_payload.id));
+            Some(tokio::sync::watch::channel(()).0)
+        } else {
+            None
+        };
         let args_json = serde_json::to_string(&ws_payload.args).map_err(|err| {
             Error::PluginInitialization(
                 "tauri-remote-ui".to_owned(),
@@ -166,7 +183,13 @@ impl RemoteUi {
         );
         let pending = self.app.state::<PendingRpcs>();
         let key = (session_id.to_string(), ws_payload.id);
-        pending.insert(key.clone(), session.clone())?;
+        pending.insert(
+            key.clone(),
+            PendingRpc {
+                sender: session.clone(),
+                chat_lifetime,
+            },
+        )?;
         if is_mcp_channel {
             self.app
                 .state::<McpChannelPorts>()
@@ -210,7 +233,27 @@ impl RemoteUi {
 }
 
 type WsSender = Arc<Mutex<SplitSink<WebSocketStream<TokioIo<Upgraded>>, Message>>>;
-pub(crate) type PendingRpcs = RpcRegistry<WsSender>;
+pub(crate) type PendingRpcs = RpcRegistry<PendingRpc>;
+
+pub(crate) struct PendingRpc {
+    sender: WsSender,
+    chat_lifetime: Option<tokio::sync::watch::Sender<()>>,
+}
+
+/// The receiver closes when this browser Chat request completes or its socket is retired.
+pub fn browser_chat_lifetime<R: tauri::Runtime>(
+    webview: &tauri::Webview<R>,
+    session: String,
+    request: usize,
+) -> Option<tokio::sync::watch::Receiver<()>> {
+    let pending = webview.try_state::<PendingRpcs>()?;
+    let entries = pending.0.lock().ok()?;
+    entries
+        .get(&(session, request))?
+        .chat_lifetime
+        .as_ref()
+        .map(|sender| sender.subscribe())
+}
 
 struct McpChannelPort {
     recipient: WsSender,
@@ -373,7 +416,7 @@ impl PendingRpcs {
         self.0
             .lock()
             .expect("RPC registry mutex poisoned")
-            .retain(|_, sender| !Arc::ptr_eq(sender, recipient));
+            .retain(|_, sender| !Arc::ptr_eq(&sender.sender, recipient));
     }
 }
 
@@ -426,7 +469,7 @@ pub(crate) async fn complete_rpc(
         }
         return Ok(());
     }
-    let session = pending.take(&key);
+    let session = pending.take(&key).map(|pending| pending.sender);
     if let Some(callback_id) = mcp_channel_callback_id {
         if status == RpcStatus::Success {
             let lease_id = payload
@@ -530,6 +573,20 @@ mod tests {
             .filter_map(|worker| worker.join().unwrap())
             .collect();
         assert_eq!(results, vec![42]);
+    }
+
+    #[test]
+    fn closing_a_browser_session_ends_its_chat_lifetime() {
+        let pending = RpcRegistry::default();
+        let (first, first_chat) = tokio::sync::watch::channel(());
+        let (second, second_chat) = tokio::sync::watch::channel(());
+        pending.insert(("1".into(), 1), first).unwrap();
+        pending.insert(("2".into(), 1), second).unwrap();
+
+        pending.remove_session(1);
+
+        assert!(first_chat.has_changed().is_err());
+        assert_eq!(second_chat.has_changed().unwrap(), false);
     }
 
     #[test]

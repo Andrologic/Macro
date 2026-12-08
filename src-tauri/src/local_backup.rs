@@ -42,6 +42,7 @@ const CONFIG_FILES: &[&str] = &[
     "settings.json",
     "agents.json",
     "providers.json",
+    "argentic.json",
     "tools.json",
     "skills.json",
     "git.json",
@@ -1465,7 +1466,10 @@ async fn validate(archive: &Archive, data: &Path) -> Result<()> {
         if name == "data/state.json" {
             crate::state_manager::validate_backup_state(&bytes)?;
         }
-        if name.starts_with("config/") {
+        if name.starts_with("config/") && name.ends_with("/argentic.json") {
+            crate::agsdl_runtime_adapter::validate_argentic_config_shape(&bytes)
+                .map_err(|error| error.message)?;
+        } else if name.starts_with("config/") {
             let value: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             if !name.contains("/pending/") {
@@ -6112,6 +6116,28 @@ mod catalog_backup_tests {
         let pool = crate::db::create_pool(&path).await.unwrap();
         pool.close().await;
         check_database(&path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn portable_backup_preserves_argentic_provider_configuration() {
+        let (_temp, data, config) = tests::profile().await;
+        let settings = serde_json::json!({
+            "providers":{"local":{"protocol":"chat-completions","baseUrl":"http://127.0.0.1:1234/v1",
+                "models":["fixture"],"apiKeyEnv":"ARGENTIC_FIXTURE_KEY"}},
+            "defaultModel":"local/fixture"
+        });
+        fs::write(config.join("argentic.json"), settings.to_string()).unwrap();
+        let archive = capture(&data, &config, BTreeMap::new(), true)
+            .await
+            .unwrap();
+        validate(&archive, &data).await.unwrap();
+        let (_restored, restored_data, restored_config) = tests::profile().await;
+        apply(&archive, &restored_data, &restored_config).unwrap();
+        let restored = fs::read(restored_config.join("argentic.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&restored).unwrap(),
+            settings
+        );
     }
 
     #[tokio::test]

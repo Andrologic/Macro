@@ -23,7 +23,10 @@ export async function runArgenticChat(
       if (payload.runId === runId) receive(payload.request);
     });
     try {
-      return await invoke('ai_run_argentic_chat_browser', { runId, maxTurns });
+      const { invokeBrowserRuntime } = await import('../browserRuntimeTransport');
+      // Individual IPC operations remain bounded. This request owns every
+      // provider turn and can outlast the browser transport's RPC deadline.
+      return await invokeBrowserRuntime('ai_run_argentic_chat_browser', { runId, maxTurns }, undefined, null);
     } finally {
       unlisten();
     }

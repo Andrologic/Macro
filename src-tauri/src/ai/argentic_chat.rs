@@ -70,13 +70,14 @@ impl ChatRuns {
         &self,
         key: (String, uuid::Uuid),
         max_turns: Option<u32>,
+        cancel: CancellationToken,
         send: impl Fn(ChatRequest) -> Result<(), String> + Send + Sync + 'static,
     ) -> CommandResult<&'static str> {
         let port = Arc::new(ChatPort {
             send: Box::new(send),
             pending: Mutex::default(),
             sequence: AtomicU32::new(1),
-            cancel: CancellationToken::new(),
+            cancel,
         });
         {
             let mut active = self
@@ -308,6 +309,7 @@ pub(crate) async fn ai_run_argentic_chat(
         .run(
             (window.label().to_owned(), run_id),
             max_turns,
+            CancellationToken::new(),
             move |request| channel.send(request).map_err(|error| error.to_string()),
         )
         .await
@@ -320,6 +322,8 @@ pub(crate) async fn ai_run_argentic_chat_browser(
     state: State<'_, AiState>,
     run_id: uuid::Uuid,
     max_turns: Option<u32>,
+    browser_session_id: String,
+    browser_request_id: usize,
 ) -> CommandResult<&'static str> {
     use tauri::Emitter;
 
@@ -330,18 +334,28 @@ pub(crate) async fn ai_run_argentic_chat_browser(
         request: ChatRequest,
     }
 
-    state
-        .argentic_chat
-        .run(
-            (window.label().to_owned(), run_id),
-            max_turns,
-            move |request| {
-                window
-                    .emit("ai:argentic-chat", BrowserRequest { run_id, request })
-                    .map_err(|error| error.to_string())
-            },
-        )
-        .await
+    let mut lifetime =
+        tauri_remote_ui::browser_chat_lifetime(&window, browser_session_id, browser_request_id)
+            .ok_or_else(|| command_error("The browser Chat connection is no longer active"))?;
+    let cancel = CancellationToken::new();
+    let run = state.argentic_chat.run(
+        (window.label().to_owned(), run_id),
+        max_turns,
+        cancel.clone(),
+        move |request| {
+            window
+                .emit("ai:argentic-chat", BrowserRequest { run_id, request })
+                .map_err(|error| error.to_string())
+        },
+    );
+    tokio::pin!(run);
+    tokio::select! {
+        result = &mut run => result,
+        _ = lifetime.changed() => {
+            cancel.cancel();
+            run.await
+        }
+    }
 }
 
 #[tauri::command]
@@ -393,9 +407,12 @@ mod tests {
             let runs = ChatRuns::default();
             let id = uuid::Uuid::new_v4();
             let key = ("test".to_owned(), id);
-            let loop_run = runs.run(key.clone(), limit, move |request| {
-                send.send(request).map_err(|error| error.to_string())
-            });
+            let loop_run = runs.run(
+                key.clone(),
+                limit,
+                CancellationToken::new(),
+                move |request| send.send(request).map_err(|error| error.to_string()),
+            );
             let respond = async {
                 while let Some(request) = receive.recv().await {
                     let reply = match request.request {
@@ -430,9 +447,12 @@ mod tests {
         let (send, mut receive) = mpsc::unbounded_channel();
         let runs = ChatRuns::default();
         let key = ("test".to_owned(), uuid::Uuid::new_v4());
-        let loop_run = runs.run(key.clone(), None, move |request| {
-            send.send(request).map_err(|error| error.to_string())
-        });
+        let loop_run = runs.run(
+            key.clone(),
+            None,
+            CancellationToken::new(),
+            move |request| send.send(request).map_err(|error| error.to_string()),
+        );
         let close = async {
             let request = receive.recv().await.unwrap();
             let port = runs.0.lock().unwrap()[&key].clone();

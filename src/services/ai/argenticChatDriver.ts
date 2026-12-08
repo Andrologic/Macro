@@ -61,8 +61,9 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
     });
   } catch (error) {
     running = false;
-    await active;
-    throw failure ?? error;
+    const originalFailure = failure ?? error;
+    await Promise.all([cancel(), active]);
+    throw originalFailure;
   } finally {
     running = false;
     ports.signal?.removeEventListener('abort', onAbort);

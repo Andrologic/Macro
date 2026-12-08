@@ -138,6 +138,15 @@ fn argentic_adapter(bytes: &[u8]) -> Result<Arc<ArgenticAdapter030>> {
     Ok(adapter)
 }
 
+pub(crate) fn validate_argentic_config_shape(bytes: &[u8]) -> Result<()> {
+    if bytes.len() > MAX_CONFIG_BYTES {
+        return Err(argentic_config_error());
+    }
+    serde_json::from_slice::<argentic_runtime::harness::ArgenticConfig030>(bytes)
+        .map(|_| ())
+        .map_err(|_| argentic_config_error())
+}
+
 pub(crate) fn install_argentic_config(manager: &ConfigManager, contents: &str) -> Result<()> {
     if contents.len() > MAX_CONFIG_BYTES {
         return Err(argentic_config_error());

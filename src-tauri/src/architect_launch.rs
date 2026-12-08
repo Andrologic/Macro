@@ -899,9 +899,18 @@ fn requirements(
     configuration: &LaunchConfiguration,
     harnesses: &argentic_runtime::harness::HarnessRegistry030,
 ) -> Result<(Vec<Blocker>, mcp::LaunchMcp)> {
-    let document = serde_json::from_str(input.archive.source().authored_json())?;
+    let document: Value = serde_json::from_str(input.archive.source().authored_json())?;
+    let mut qualification_document = document.clone();
+    if let Some(agents) = qualification_document["agents"].as_object_mut() {
+        agents.retain(|name, _| {
+            preview
+                .agents
+                .get(name)
+                .is_some_and(|agent| agent.usage != Usage::DeclaredOnly)
+        });
+    }
     let report = argentic_runtime::api::qualify_product_with_harnesses(
-        &document,
+        &qualification_document,
         None,
         Some(ceiling),
         harnesses,

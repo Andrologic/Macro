@@ -29,7 +29,7 @@ type RpcResponse = {
 type PendingRequest = {
   reject: (reason?: unknown) => void;
   resolve: (value: unknown) => void;
-  timeout: ReturnType<typeof setTimeout>;
+  timeout: ReturnType<typeof setTimeout> | undefined;
   preserveErrorResponse: boolean;
 };
 
@@ -255,7 +255,7 @@ export async function invokeBrowserRuntime<T>(
   command: string,
   args?: InvokeArgs,
   options?: InvokeOptions,
-  timeoutMs: number = INVOKE_TIMEOUT_MS,
+  timeoutMs: number | null = INVOKE_TIMEOUT_MS,
 ): Promise<T> {
   return invokeBrowserRuntimeWithId(++nextRequestId, command, args, options, timeoutMs);
 }
@@ -265,7 +265,7 @@ export async function invokeBrowserRuntimeWithReceipt<T>(
   command: string,
   args?: InvokeArgs,
   options?: InvokeOptions,
-  timeoutMs: number = INVOKE_TIMEOUT_MS,
+  timeoutMs: number | null = INVOKE_TIMEOUT_MS,
 ): Promise<T> {
   return invokeBrowserRuntimeWithId(++nextRequestId, command, args, options, timeoutMs, true);
 }
@@ -275,13 +275,13 @@ async function invokeBrowserRuntimeWithId<T>(
   command: string,
   args?: InvokeArgs,
   options?: InvokeOptions,
-  timeoutMs: number = INVOKE_TIMEOUT_MS,
+  timeoutMs: number | null = INVOKE_TIMEOUT_MS,
   preserveErrorResponse = false,
 ): Promise<T> {
   const bridgeSocket = await connect();
 
   return new Promise<T>((resolve, reject) => {
-    const timeout = setTimeout(() => {
+    const timeout = timeoutMs === null ? undefined : setTimeout(() => {
       pendingRequests.delete(id);
       reject(new Error(`Le runtime Tauri n'a pas répondu à la commande « ${command} » dans le délai maximal autorisé.`));
     }, timeoutMs);

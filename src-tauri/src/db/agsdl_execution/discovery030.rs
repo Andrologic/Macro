@@ -113,6 +113,15 @@ fn validated_summary(
             })
         })
         .transpose()?;
+    let matches_enter = |recorded: &str| {
+        expected_enter.as_deref().is_some_and(|expected| {
+            recorded == expected
+                // Argentic retains a SHA-256 reference for input events of
+                // at least 1 KiB. Bind it to the exact captured input bytes.
+                || (expected.len() >= 1024
+                    && recorded == format!("\"sha256:{:x}\"", Sha256::digest(expected.as_bytes())))
+        })
+    };
     let entry_matches = receipt
         .enter
         .as_ref()
@@ -121,13 +130,12 @@ fn validated_summary(
                 return Ok(false);
             }
             let matches = if let Some(event) = state.events.get(&entry.event_id) {
-                event.receipt == *entry
-                    && expected_enter.as_deref() == Some(event.event_json.as_str())
+                event.receipt == *entry && matches_enter(&event.event_json)
             } else if state.events.is_empty() && state.last_event_id.is_some() {
                 // Argentic can store event records outside the retained reducer state.
                 let event: Option<String> = row.try_get("enter_event")?;
                 let journal_receipt: Option<String> = row.try_get("enter_receipt")?;
-                expected_enter == event
+                event.as_deref().is_some_and(matches_enter)
                     && journal_receipt
                         .as_deref()
                         .map(serde_json::from_str)

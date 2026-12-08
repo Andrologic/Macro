@@ -170,6 +170,32 @@ async fn argentic_archive_launch_dispatches_the_selected_replacement_model() {
 }
 
 #[tokio::test]
+async fn declared_argentic_agent_does_not_require_mcp_configuration() {
+    let data = tempfile::tempdir().unwrap();
+    let manager = manager_for_test(data.path()).await;
+    crate::agsdl_runtime_adapter::install_argentic_config(&manager, &json!({
+        "providers": {"local": {"protocol": "chat-completions", "baseUrl": "http://127.0.0.1:1234/v1", "models": ["fixture"]}},
+        "defaultModel": "local/fixture"
+    }).to_string()).unwrap();
+    let mut document = manifest();
+    document["agents"] = json!({
+        "worker":{"harness":"argentic","permissions":"read-only"},
+        "inactive":{"harness":"argentic","permissions":"workspace","mcpServers":["unused"]},
+    });
+    document["mcpServers"] = json!({"unused":{"url":"https://example.invalid/mcp"}});
+    document["secrets"] = json!({"unused":["UNUSED_TOKEN"]});
+    let (pool, version) = archive_fixture(data.path(), document).await;
+    let prepared = preview(&manager, &pool, data.path(), version, None).await;
+    assert!(prepared.secrets.is_empty());
+    assert!(prepared.remote_mcp_setup.is_empty());
+    assert!(
+        prepared.blockers.is_empty(),
+        "{:?}",
+        serde_json::to_value(prepared.blockers).unwrap()
+    );
+}
+
+#[tokio::test]
 async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let data = tempfile::tempdir().unwrap();
     let mut document = manifest();

@@ -53,9 +53,13 @@ impl<R: tauri::Runtime> ActionPolicySource for CurrentActionPolicy030<R> {
                     )
                 })?;
             let scope = captured_scope(capture)?;
-            let current_scope = crate::agsdl_host_capture::project_scope(&workspace, &source)?;
-            if current_scope["root"] != scope["root"]
-                || current_scope["rootIdentity"] != scope["rootIdentity"]
+            let git = self.app.state::<crate::git::GitState>();
+            let task = scope["taskId"].as_str().map(|id| (id, git.inner()));
+            let current_scope =
+                crate::agsdl_host_capture::execution_scope(&workspace, &source, task)?;
+            if ["root", "rootIdentity", "taskId", "taskTarget"]
+                .iter()
+                .any(|key| current_scope[*key] != scope[*key])
             {
                 return Err(failure(
                     "CAPTURE_CHANGED",

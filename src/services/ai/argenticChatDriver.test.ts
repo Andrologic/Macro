@@ -103,3 +103,21 @@ test('the driver returns the provider failure after replying to the harness', as
   await expect(result).rejects.toBe(original);
   expect(replies).toEqual([{ kind: 'failed' }]);
 });
+
+test('the driver cancels the harness after losing its run RPC', async () => {
+  const dropped = new Error('RPC disconnected');
+  const cancelled: string[] = [];
+  let started = '';
+  const result = driveArgenticChat({
+    maxTurns: null,
+    nextTurn: async () => { throw new Error('Unexpected turn'); },
+    runTools: async () => { throw new Error('Unexpected tool call'); },
+  }, {
+    hasArgenticChatRuntime: () => true,
+    runArgenticChat: async id => { started = id; throw dropped; },
+    cancelArgenticChat: async id => { cancelled.push(id); },
+    replyToArgenticChat: async () => { throw new Error('Unexpected reply'); },
+  });
+  await expect(result).rejects.toBe(dropped);
+  expect(cancelled).toEqual([started]);
+});

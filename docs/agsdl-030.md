@@ -9,6 +9,8 @@ de lancement d’Operate. Macro charge le fichier dès la prochaine vérificatio
 Pour un lancement avec un profil non configuré, la variable
 `ARGENTIC_HARNESS_CONFIG` peut aussi désigner le chemin absolu du fichier.
 Les clés d’API éventuelles sont lues dans les variables nommées par `apiKeyEnv`.
+Configurez aussi `reviewerModel` si la politique effective demande une revue
+par un modèle.
 Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
 exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/cc40a6e8d5297b0994aa068e1580c7f694c1c09b/crates/argentic-harness/README.md#try-it)

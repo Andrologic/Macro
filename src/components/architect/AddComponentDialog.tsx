@@ -14,6 +14,11 @@ import { SpinnerIcon } from "../ui/SpinnerIcon";
 import { notify } from "../ui/toastService";
 import { ArchitectDialogShell } from "./ArchitectDialogShell";
 
+function harnessForSource(source: string) {
+  try { return defaultAgentHarness(source ? readDocument(source).contract : undefined); }
+  catch { return defaultAgentHarness(undefined); }
+}
+
 /**
  * Creates one agent, skill or tool by hand. The files are written through the same project batch
  * as every other edit; the flow is never touched, the author decides where an agent takes part.
@@ -22,11 +27,9 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
   const source = session?.source ?? "";
-  const defaultHarness = useMemo(() => {
-    try { return defaultAgentHarness(source ? readDocument(source).contract : undefined); }
-    catch { return defaultAgentHarness(undefined); }
-  }, [source]);
-  const [form, setForm] = useState<NewComponentForm>(() => ({ ...emptyNewComponent, harness: defaultHarness }));
+  const defaultHarness = useMemo(() => harnessForSource(source), [source]);
+  const [fields, setForm] = useState(emptyNewComponent);
+  const form: NewComponentForm = { ...fields, harness: defaultHarness };
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState("");
@@ -48,7 +51,7 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
       const store = useAgsdlStore.getState();
       if (!applied) {
         const current = store.sessions[agsdlSessionKey(target)];
-        const next = planNewComponent(kind, form, current.source, !!current.project);
+        const next = planNewComponent(kind, { ...form, harness: harnessForSource(current.source) }, current.source, !!current.project);
         if (current.project) {
           // AgSDL keeps an agent under its identifier only: the name the author typed is Macro's, kept beside the project.
           const typed = form.name.trim();
