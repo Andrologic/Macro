@@ -1971,6 +1971,10 @@
       "entryHintHelp": "Helps the operator write the starting message. The hint is included in version archives."
     },
     "resources": {
+      "preview": "Preview",
+      "raw": "Raw text",
+      "previewTruncated": "Preview limited to the first 100 rows.",
+      "unavailable": "This resource is unavailable.",
       "add": "Add text resources…",
       "added": "Resources added",
       "empty": "No resources in this system.",

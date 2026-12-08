@@ -10,6 +10,8 @@ Le panneau droit permet de consulter le Flow, les composants, les ressources et 
 
 Le menu du système permet d’ajouter des fichiers texte UTF-8 dans le dossier `resources/` du brouillon. La vue « Ressources » affiche les documents de ce dossier et masque les fichiers qui déclarent des composants AgSDL. Une version sauvegardée contient seulement les ressources incluses dans son archive, selon les références du système.
 
+La liste des fichiers et l’aperçu en lecture seule ont chacun leur zone de défilement. Les fichiers Markdown et les tableaux CSV ou TSV affichent un aperçu avec accès au texte brut.
+
 Les descriptions de développement logiciel, de tâches de code et de revue Git ci-dessous documentent la version antérieure de Macro. Elles servent de référence pour lire les anciens profils et maintenir les clients historiques de Macro Pilot.
 
 Le document décrit :

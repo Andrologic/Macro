@@ -1971,6 +1971,10 @@
       "entryHintHelp": "Hilft beim Verfassen der Startnachricht. Der Hinweis wird ins Versionsarchiv aufgenommen."
     },
     "resources": {
+      "preview": "Vorschau",
+      "raw": "Rohtext",
+      "previewTruncated": "Die Vorschau zeigt die ersten 100 Zeilen.",
+      "unavailable": "Diese Ressource ist nicht verfügbar.",
       "add": "Textressourcen hinzufügen…",
       "added": "Ressourcen hinzugefügt",
       "empty": "Dieses System enthält keine Ressourcen.",

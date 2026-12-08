@@ -64,7 +64,7 @@ export function ArchitectBlueprintPanel() {
       <ArchitectViewer key={key} target={target} />
       {view !== "flow" && <Dialog title={t(`agsdl.architect.views.${view}`)} onClose={closeDetails} closeOnBackdropClick
         panelClassName={cn("flex max-h-[min(76vh,640px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl",
-          view === "resources" ? "h-[min(76vh,640px)] w-[min(92vw,760px)]" : "w-[min(92vw,560px)]")}>
+          view === "resources" ? "h-[min(74vh,580px)] w-[min(92vw,840px)]" : "w-[min(92vw,560px)]")}>
         <header className="architect-panel-heading flex items-center justify-between gap-2 px-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <strong className="text-sm">{t(`agsdl.architect.views.${view}`)}</strong>

@@ -1971,6 +1971,10 @@
       "entryHintHelp": "Ayuda a redactar el mensaje inicial. La indicación se incluye en los archivos de versión."
     },
     "resources": {
+      "preview": "Vista previa",
+      "raw": "Texto sin formato",
+      "previewTruncated": "La vista previa se limita a las primeras 100 filas.",
+      "unavailable": "Este recurso no está disponible.",
       "add": "Añadir recursos de texto…",
       "added": "Recursos añadidos",
       "empty": "Este sistema no contiene recursos.",

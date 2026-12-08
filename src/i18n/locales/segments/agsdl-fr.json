@@ -1971,6 +1971,10 @@
       "entryHintHelp": "Aide la personne qui lance le système à rédiger son message de départ. L’indication est incluse dans les archives de version."
     },
     "resources": {
+      "preview": "Aperçu",
+      "raw": "Texte brut",
+      "previewTruncated": "Aperçu limité aux 100 premières lignes.",
+      "unavailable": "Cette ressource est indisponible.",
       "add": "Ajouter des ressources texte…",
       "added": "Ressources ajoutées",
       "empty": "Ce système ne contient aucune ressource.",
