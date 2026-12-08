@@ -4020,6 +4020,19 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     };
   }, [messageIndexById, scrollToMessageIndex]);
 
+  const modelControls = (
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-tour-id="chat-control-row">
+      <ModelDropdown
+        isOpen={openModelSelector === 'model'}
+        onOpenChange={(open) => setOpenModelSelector((current) => open ? 'model' : current === 'model' ? null : current)}
+      />
+      <ReasoningDropdown
+        isOpen={openModelSelector === 'reasoning'}
+        onOpenChange={(open) => setOpenModelSelector((current) => open ? 'reasoning' : current === 'reasoning' ? null : current)}
+      />
+    </div>
+  );
+
   return (
     <main
       className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background"
@@ -4569,19 +4582,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
 
-            {!activeQuestionnaire && <div className="flex items-center justify-between" data-tour-id="chat-control-row">
-              <div className="flex items-center gap-2">
-                <ModelDropdown
-                  isOpen={openModelSelector === 'model'}
-                  onOpenChange={(open) => setOpenModelSelector((current) => open ? 'model' : current === 'model' ? null : current)}
-                />
-                <ReasoningDropdown
-                  isOpen={openModelSelector === 'reasoning'}
-                  onOpenChange={(open) => setOpenModelSelector((current) => open ? 'reasoning' : current === 'reasoning' ? null : current)}
-                />
-              </div>
-
-            </div>}
+            {(!activeQuestionnaire || (activePendingToolApproval && !isSelectedConversationArchived)) && modelControls}
 
             {selectedTask && !isSelectedTaskDependencyBlocked && selectedTaskRequiresKickoff && currentMessages.length === 0 && (
               <div className="rounded-xl border border-border bg-card/70 p-3 space-y-3">
@@ -4660,6 +4661,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               <Suspense fallback={null}>
                 <QuestionnaireFooter
                   activeQuestionnaire={activeQuestionnaire}
+                  modelControls={modelControls}
                   draftText={activeQuestionnaireDraftText}
                   selectedChoice={activeQuestionnaireSelectedChoice}
                   submitValue={activeQuestionnaireSubmitValue}
