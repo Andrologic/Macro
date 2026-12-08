@@ -590,6 +590,8 @@ async fn argentic_optional_schema() -> Result<BTreeMap<String, Vec<String>>> {
     let rows = sqlx::query_as::<_, (String, String)>(
         "SELECT tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND tbl_name IN (
             'engine_flow030_interruption_clock',
+            'engine_flow030_agent_mcp_http_intents',
+            'engine_argentic_session_checkpoints',
             'engine_argentic_publication_intents',
             'engine_argentic_publication_summaries',
             'engine_argentic_usage'
@@ -6110,6 +6112,31 @@ mod catalog_backup_tests {
         let pool = crate::db::create_pool(&path).await.unwrap();
         pool.close().await;
         check_database(&path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn backup_accepts_trusted_argentic_http_and_checkpoint_journals() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("macro.db");
+        let pool = crate::db::create_pool(&path).await.unwrap();
+        let schemas = argentic_optional_schema().await.unwrap();
+        for table in [
+            "engine_flow030_agent_mcp_http_intents",
+            "engine_argentic_session_checkpoints",
+        ] {
+            for ddl in &schemas[table] {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(ddl.as_str()))
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        }
+        check_database(&path).await.unwrap();
+        sqlx::query("ALTER TABLE engine_flow030_agent_mcp_http_intents ADD COLUMN unexpected TEXT")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(check_database(&path).await.is_err());
     }
 
     #[tokio::test]

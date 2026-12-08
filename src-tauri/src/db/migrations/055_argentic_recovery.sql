@@ -36,4 +36,8 @@ CREATE TRIGGER engine_human_answer_id_immutable
 BEGIN SELECT RAISE(ABORT,'immutable human answer id'); END;
 CREATE TRIGGER engine_human_answer_id_retained
     BEFORE DELETE ON engine_human_answer_ids
+    WHEN NOT EXISTS (
+        SELECT 1 FROM operate_run_deletions
+        WHERE system_id=OLD.system_id AND invocation_id=OLD.invocation_id
+    )
 BEGIN SELECT RAISE(ABORT,'retained human answer id'); END;

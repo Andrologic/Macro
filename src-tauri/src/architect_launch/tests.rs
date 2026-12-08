@@ -631,6 +631,35 @@ async fn retained_snapshot_cleanup_obeys_both_profiles() {
     let first_scope = run_scope(&first_run.capture);
     let first_id = &first_scope.system_start_id;
     executor.wait(&first_host, first_id).await.unwrap();
+    let invocation = &first_run.capture.identity.flow_invocation_id;
+    sqlx::query("INSERT INTO engine_flow030_system_stop_requests VALUES('fixture-stop',?,?,'1','fixture','{}','{}',NULL)")
+        .bind(first_id).bind(invocation).execute(&first_pool).await.unwrap();
+    sqlx::query("INSERT INTO engine_flow030_stop_resolutions VALUES(?,?,'fixture-stop','{}')")
+        .bind(first_id)
+        .bind(invocation)
+        .execute(&first_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO engine_flow030_human_requests (system_id,invocation_id,request_id,kind,work_ids_json,payload_json,opened_ms,deadline_json) VALUES(?,?,'fixture-question','question','[]','{}','0','null')")
+        .bind(first_id).bind(invocation).execute(&first_pool).await.unwrap();
+    sqlx::query("INSERT INTO engine_flow030_human_submissions VALUES(?,?,'fixture-receipt','fixture-question','1','person','{}',1)")
+        .bind(first_id).bind(invocation).execute(&first_pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO engine_human_answer_ids VALUES(?,?,'fixture-answer',?,'fixture-receipt')",
+    )
+    .bind(first_id)
+    .bind(invocation)
+    .bind("0".repeat(64))
+    .execute(&first_pool)
+    .await
+    .unwrap();
+    assert!(
+        sqlx::query("DELETE FROM engine_human_answer_ids WHERE system_id=?")
+            .bind(first_id)
+            .execute(&first_pool)
+            .await
+            .is_err()
+    );
     let id: String = sqlx::query_scalar("SELECT retained_snapshot_id FROM architect_launch_runs")
         .fetch_one(&first_pool)
         .await
@@ -1938,6 +1967,8 @@ async fn assert_deleted(pool: &SqlitePool, id: &str) {
         "engine_start030_requests",
         "engine_flow030_events",
         "engine_flow030_clock",
+        "engine_flow030_stop_resolutions",
+        "engine_human_answer_ids",
         "operate_inbox_runs",
         "operate_inbox_threads",
         "architect_launch_runs",

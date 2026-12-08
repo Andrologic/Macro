@@ -319,6 +319,36 @@ async fn history_includes_a_steer_withdrawn_by_a_join_before_receipt() {
 }
 
 #[tokio::test]
+async fn discovery_verifies_a_detached_plan_and_enter_event() {
+    let (_temp, pool) = database().await;
+    let scope = owner("detached", "main");
+    let (plan, mut state) =
+        seed_plan(&pool, "detached", scope.clone(), "live", false, fork_plan()).await;
+    let enter = state.events.remove("start:enter").unwrap();
+    let raw = serde_json::to_string(&plan).unwrap();
+    state.plan_json = None;
+    state.plan_sha256 = Some(format!("{:x}", Sha256::digest(raw.as_bytes())));
+    state.last_event_id = Some("start:enter".into());
+    persist_state(&pool, "system-detached", &state).await;
+    assert!(list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .is_err());
+    sqlx::query("INSERT INTO engine_flow030_events VALUES('system-detached','invocation-detached','start:enter',?,?,NULL)")
+        .bind(enter.event_json)
+        .bind(serde_json::to_string(&enter.receipt).unwrap())
+        .execute(&pool).await.unwrap();
+    let detached = list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .unwrap();
+    assert_eq!(detached.runs.len(), 1);
+    assert_eq!(detached.runs[0].system_start_id, "system-detached");
+
+    state.plan_sha256 = Some("0".repeat(64));
+    persist_state(&pool, "system-detached", &state).await;
+    assert!(list_runs030(&pool, request(scope, None, 10)).await.is_err());
+}
+
+#[tokio::test]
 async fn pages_are_scoped_stable_and_keep_revoked_history() {
     let (_temp, pool) = database().await;
     let wanted = owner("project", "feature/a");
