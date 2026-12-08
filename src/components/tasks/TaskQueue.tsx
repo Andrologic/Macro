@@ -376,9 +376,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
       {details && <span id={detailsId} className="sr-only">
         {details}
       </span>}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center">
         <span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
-          className={cn('grid size-9 shrink-0 place-items-center rounded-lg',
+          className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
             waitingBadge ? waitingBadgeClass : resolvedStatus.bgColor)}>
           {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
             <Icon name={waitingBadge.icon} size={16} />
@@ -409,11 +409,16 @@ const TaskItem: React.FC<TaskItemProps> = ({
             }}
             onMouseDown={(event) => event.stopPropagation()}
             className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors',
+              'ml-2 grid size-6 shrink-0 place-items-center overflow-hidden rounded-md text-muted-foreground transition-colors',
               operateRowFocusClass,
               showMenu
                 ? 'bg-accent text-foreground'
-                : '[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-accent hover:text-foreground',
+                : [
+                    '[@media(hover:hover)]:ml-0 [@media(hover:hover)]:w-0 [@media(hover:hover)]:opacity-0',
+                    'group-hover/row:ml-2 group-hover/row:w-6 group-hover/row:opacity-100',
+                    'group-focus-within/row:ml-2 group-focus-within/row:w-6 group-focus-within/row:opacity-100',
+                    'hover:bg-accent hover:text-foreground',
+                  ],
             )}
             title={t('implement.taskActions', 'Task actions')}
             aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
