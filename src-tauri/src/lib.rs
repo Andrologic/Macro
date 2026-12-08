@@ -160,6 +160,7 @@ pub mod host_telemetry;
 pub mod ipc_contracts;
 pub mod legacy_agsdl_import;
 mod local_backup;
+mod operate_browser;
 #[cfg(target_os = "macos")]
 mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
@@ -1024,6 +1025,8 @@ pub fn run() {
             commands::goal_audit::db_apply_conversation_goal_verdict,
             commands::db_toggle_pin_conversation,
             commands::db_list_messages,
+            operate_browser::operate_browser_sync,
+            operate_browser::operate_browser_close,
             commands::agsdl_execution::architect_launch_prepare,
             commands::agsdl_execution::architect_launch_get_automatic_folder,
             commands::agsdl_execution::architect_launch_set_automatic_folder,

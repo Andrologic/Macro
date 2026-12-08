@@ -6,6 +6,8 @@
     "address": "アドレス",
     "loadPage": "ページを開く",
     "openExternal": "外部ブラウザーで開く",
+    "browserPreviewHint": "ページが空白のままの場合は、ブラウザーで開いてください。",
+    "browserLoadFailed": "このページを開けませんでした。",
     "browserEmpty": "ページを開くにはアドレスを入力してください。",
     "invalidAddress": "HTTPS アドレスまたは localhost の HTTP アドレスを入力してください。",
     "changes": "変更",

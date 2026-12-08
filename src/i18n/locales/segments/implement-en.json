@@ -6,6 +6,8 @@
     "address": "Address",
     "loadPage": "Open page",
     "openExternal": "Open in external browser",
+    "browserPreviewHint": "If the page stays blank, open it in your browser.",
+    "browserLoadFailed": "Could not open this page.",
     "browserEmpty": "Enter an address to open a page.",
     "invalidAddress": "Enter an HTTPS address or an HTTP address on localhost.",
     "changes": "Changes",

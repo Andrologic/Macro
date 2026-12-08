@@ -97,6 +97,10 @@ it('loads the normal workspace and reopens the existing chat when switching task
     };
     await submitAddress('javascript:alert(1)');
     expect(details.querySelector('iframe')).toBeNull();
+    await submitAddress('[::1]:4173');
+    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://[::1]:4173/');
+    await submitAddress('https://tauri.localhost./');
+    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://[::1]:4173/');
     await submitAddress('localhost:4173');
     const frame = details.querySelector('iframe')!;
     expect(frame.getAttribute('src')).toBe('http://localhost:4173/');

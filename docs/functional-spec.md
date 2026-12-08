@@ -415,6 +415,8 @@ Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa pr
 
 Le panneau droit redimensionnable ouvre les vues à la demande via « + ». Chaque tâche retrouve ses onglets pendant la session. « Fichiers » parcourt l’espace de travail et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » affiche les différences du dépôt ou d’un point de restauration disponible. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » regroupe les sessions de la tâche, qui continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
 
+Dans l’application de bureau, « Navigateur » charge les pages dans une vue web isolée. La démo web affiche les sites qui autorisent l’intégration et permet d’ouvrir les autres dans un onglet du navigateur.
+
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 
 Le menu d’une tâche permet de la reporter à une échéance rapide, à une date et une heure choisies, pour une durée personnalisée ou sans échéance. Une durée personnalisée peut être enregistrée comme raccourci réutilisable. La tâche indique son heure de retour dans « Reportées », où l’on peut modifier ou annuler le report. Le report est enregistré localement et laisse la tâche travailler en arrière-plan. Pendant que Macro fonctionne, une nouvelle question, une approbation, un message de l’utilisateur ou un échec peut mettre fin au report avant l’échéance.
