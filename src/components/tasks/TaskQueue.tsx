@@ -366,7 +366,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
         }
       }}
       className={cn(
-        'group/row relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+        'relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
         operateRowFocusClass,
         isSelected
           ? 'border-primary/30 bg-primary/10 text-foreground'
@@ -387,39 +387,39 @@ const TaskItem: React.FC<TaskItemProps> = ({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
             <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
-            {activityAt !== undefined && <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
-              className={cn("group-hover/row:opacity-0 group-focus-within/row:opacity-0", showMenu && "opacity-0")} />}
+            {activityAt !== undefined && <OperateElapsed at={activityAt} ms={Date.now() - activityAt} />}
           </div>
           <h3 title={taskTitle} className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-[18px] text-foreground">
             {taskTitle}
           </h3>
         </div>
+        {actions.length > 0 && (
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              const nextValue = !showMenu;
+              setMenuPosition(
+                nextValue
+                  ? getTaskMenuPosition(event.currentTarget, actions.length)
+                  : null
+              );
+              setShowMenu(nextValue);
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            className={cn(
+              'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors',
+              operateRowFocusClass,
+              showMenu ? 'bg-accent text-foreground' : 'hover:bg-accent hover:text-foreground',
+            )}
+            title={t('implement.taskActions', 'Task actions')}
+            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
+          >
+            <Icon name="more-horizontal" size={14} />
+          </button>
+        )}
       </div>
-      {actions.length > 0 && (
-        <button
-          ref={menuButtonRef}
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            const nextValue = !showMenu;
-            setMenuPosition(
-              nextValue
-                ? getTaskMenuPosition(event.currentTarget, actions.length)
-                : null
-            );
-            setShowMenu(nextValue);
-          }}
-          onMouseDown={(event) => event.stopPropagation()}
-          className={cn(
-            'absolute right-1 top-1 z-10 inline-flex size-6 items-center justify-center rounded bg-accent text-muted-foreground hover:bg-background hover:text-foreground',
-            !showMenu && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
-          )}
-          title={t('implement.taskActions', 'Task actions')}
-          aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
-        >
-          <Icon name="more-horizontal" size={12} />
-        </button>
-      )}
 
       {showMenu && menuPosition && (
           <SidebarMenu position={menuPosition} onClose={() => setShowMenu(false)} triggerRef={menuButtonRef}

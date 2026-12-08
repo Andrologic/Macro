@@ -505,7 +505,10 @@ describe('TaskQueue', () => {
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    await act(async () => { card.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click(); await flushRender(); });
+    const menuButton = card.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    await act(async () => { menuButton.click(); await flushRender(); });
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+    expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     expect(document.querySelector('[role="menu"]')!.textContent).toBe(contextActions);
     await act(async () => { container!.querySelector('aside')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await flushRender(); });
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
