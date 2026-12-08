@@ -136,6 +136,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const reset = useCallback(() => {
     setFieldInputs(new Map());
     setPreview(undefined);
+    setChecking(false);
     setConfiguration(undefined);
     setModelOverrides({});
     setConfirmedFolderToken(null);
@@ -150,6 +151,8 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       setSystemsRevision(value => value + 1);
     } else {
       setNumber(key.number);
+      setPreview(undefined);
+      setChecking(false);
     }
     setConsent(false);
     setUnavailableVersion(key);
@@ -408,7 +411,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       {noVersion && <div role="status" className="space-y-2"><p className="!m-0">{t("agsdl.launch.noVersion")}</p>{openArchitect}</div>}
       {versionMissing && <div role="alert" className="space-y-1">
         <p className="!m-0 text-red-500">{t("agsdl.launch.versionMissing", { number: requestedNumber })}</p>
-        {alwaysLatest && <button type="button" className="agsdl-link" onClick={() => {
+        {(alwaysLatest || guided) && <button type="button" className="agsdl-link" onClick={() => {
           setUnavailableVersion(undefined);
           setSystemsRevision(value => value + 1);
         }}>{t("agsdl.retry")}</button>}

@@ -680,8 +680,9 @@ it("shows a recoverable error when the check itself fails", async () => {
   expect(primary().disabled).toBe(false);
 });
 
-it("guides an unpinned launch through system, inputs, review and permission confirmation", async () => {
-  install(() => preview({ startMessageRequired: true, consentToken: "review" }));
+it("preserves guided launch inputs across navigation and renewed consent", async () => {
+  let consentToken = "review";
+  install(() => preview({ startMessageRequired: true, consentToken }));
   await show(null);
   const field = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
   expect(field.value).toBe("");
@@ -720,8 +721,62 @@ it("guides an unpinned launch through system, inputs, review and permission conf
   expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
   expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Review");
   expect(started()).toHaveLength(0);
+  startHandler = () => {
+    consentToken = "updated-review";
+    throw { code: "CONSENT_REQUIRED" };
+  };
   await click(primary());
+  await flush();
   expect(started()).toEqual([expect.objectContaining({ name: "Friday review", startMessage: "Review main", consentToken: "review" })]);
+  expect(dialog().querySelector('dl[aria-label="Launch summary"]')?.textContent).toContain("Friday review");
+  await click(primary());
+  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
+  expect(started()).toHaveLength(1);
+  startHandler = () => receipt;
+  await click(primary());
+  expect(started()[1]).toMatchObject({ name: "Friday review", startMessage: "Review main", consentToken: "updated-review" });
+});
+
+it("rechecks a restored version after it disappears at launch, without discarding entered details", async () => {
+  let release: ((value: LaunchPreview) => void) | undefined;
+  let retrying = false;
+  install(() => retrying
+    ? new Promise(resolve => { release = resolve; })
+    : preview({ startMessageRequired: true }), undefined, () => [versions[1]]);
+  startHandler = () => { throw { code: "ARCHIVE_UNAVAILABLE" }; };
+
+  await show(null);
+  const chooser = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+  await act(async () => { chooser.focus(); });
+  await click(byText("button", "Code review", document.querySelector("[data-macro-dialog-portal]")!)!);
+  await flush();
+  await click(primary());
+  await fillField(dialog().querySelector("textarea")!, "Review main");
+  await click(primary());
+  await click(primary());
+  await flush();
+
+  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("System");
+  expect(primary().disabled).toBe(true);
+  expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("Version 2 is no longer available.");
+  retrying = true;
+  const retry = byText("button", "Retry", dialog());
+  expect(retry).not.toBeNull();
+  await click(retry);
+  await flush();
+  await click(primary());
+  expect(primary().disabled).toBe(true);
+  expect(dialog().querySelector("textarea")).toBeNull();
+
+  expect(release).toBeDefined();
+  await act(async () => { release?.(preview({ startMessageRequired: true })); });
+  await flush();
+  expect(dialog().querySelector("textarea")?.value).toBe("Review main");
+  await click(primary());
+  startHandler = () => receipt;
+  await click(primary());
+  expect(started()).toHaveLength(2);
+  expect(started()[1]).toMatchObject({ version: archive, startMessage: "Review main" });
 });
 
 it("keeps the version it was opened for: no picker, the check starts at once", async () => {
@@ -808,7 +863,7 @@ it("switches to the latest version's fields before saving a following schedule",
   await view.render(<ArchitectLaunchDialog initialVersion={older} schedule={{ onSaved }} />);
   await flush();
   await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await fillField(dialog().querySelector('input[type="number"]')!, "42");
+  await fillField(dialog().querySelector('input[id$="-ticket"]')!, "42");
   expect(primary().disabled).toBe(false);
   const follow = byText("label", "Always use the latest version", dialog())!;
   await click(follow.querySelector("input"));

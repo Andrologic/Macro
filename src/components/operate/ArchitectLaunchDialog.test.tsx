@@ -249,6 +249,7 @@ it("validates launch fields before sending a typed object for the chosen version
           { key: "budget", label: "Budget", type: "number", required: true },
           { key: "publish", label: "Publish", type: "boolean", required: true },
           { key: "notes", label: "Notes", type: "text", required: false },
+          { key: "limit", label: "Limit", type: "number", required: false },
         ],
       },
     });
@@ -272,12 +273,18 @@ it("validates launch fields before sending a typed object for the chosen version
   });
   expect(submit().disabled).toBe(true);
   await fillField(field("ticket"), "Révision");
+  expect(field("limit").getAttribute("inputmode")).toBe("decimal");
+  await fillField(field("limit"), "1e");
+  expect(field("limit").getAttribute("aria-invalid")).toBe("true");
+  expect(submit().disabled).toBe(true);
+  await fillField(field("limit"), "");
   expect(submit().disabled).toBe(false);
   await act(async () => submit().click());
   expect(requests[0]).toMatchObject({
     version: archive, startMessage: null, launchValues: { ticket: "Révision", budget: 0, publish: false },
   });
   expect(requests[0].launchValues).not.toHaveProperty("notes");
+  expect(requests[0].launchValues).not.toHaveProperty("limit");
 });
 
 it("preserves the text of the free-form message for versions without fields", async () => {

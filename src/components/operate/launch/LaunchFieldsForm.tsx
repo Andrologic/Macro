@@ -36,7 +36,7 @@ export function LaunchFieldsForm({ schema, hint, values, disabled, onChange }: {
           <option value="">{t("agsdl.launch.fields.chooseBoolean")}</option>
           <option value="true">{t("agsdl.launch.fields.yes")}</option>
           <option value="false">{t("agsdl.launch.fields.no")}</option>
-        </Select> : field.type === "number" ? <Input id={id} {...props} type="number" step="any" className="!h-8 text-xs" />
+        </Select> : field.type === "number" ? <Input id={id} {...props} inputMode="decimal" className="!h-8 text-xs" />
           : <Textarea id={id} {...props} rows={1} className="!min-h-8 resize-none !py-1.5 text-xs leading-4 [field-sizing:content]" />}
         {invalid && <p role="alert" className="!m-0 text-red-500 sm:col-start-2">{t("agsdl.launch.fields.invalidValues")}</p>}
       </div>;
