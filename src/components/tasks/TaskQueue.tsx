@@ -366,7 +366,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
         }
       }}
       className={cn(
-        'relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+        'group/row relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
         operateRowFocusClass,
         isSelected
           ? 'border-primary/30 bg-primary/10 text-foreground'
@@ -411,7 +411,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
             className={cn(
               'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors',
               operateRowFocusClass,
-              showMenu ? 'bg-accent text-foreground' : 'hover:bg-accent hover:text-foreground',
+              showMenu
+                ? 'bg-accent text-foreground'
+                : '[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-accent hover:text-foreground',
             )}
             title={t('implement.taskActions', 'Task actions')}
             aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
