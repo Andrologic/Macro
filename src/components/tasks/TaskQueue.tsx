@@ -464,7 +464,8 @@ const EMPTY_PROJECT_IDS: readonly string[] = [];
 const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds = EMPTY_PROJECT_IDS }) => {
   const [executionGraphTask, setExecutionGraphTask] = useState<ImplementTask | null>(null);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const [filterMenuPosition, setFilterMenuPosition] = useState<SidebarMenuPosition | null>(null);
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  const filterPanelId = React.useId();
   const [panelMenuPosition, setPanelMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const { t } = useTranslation();
   const runtimeCapabilities = getServiceRuntimeCapabilities();
@@ -1850,19 +1851,12 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); openProjectNavigator(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"><Icon name="settings" size={12} />{t('implement.manageProjects', 'Manage projects')}</button>
       </SidebarMenu>;
 
-  const filterMenu = filterMenuPosition && <SidebarMenu position={filterMenuPosition} triggerRef={filterTriggerRef}
-    onClose={() => setFilterMenuPosition(null)} aria-label={t('implement.taskFilters', 'Task filters')} className="w-64">
-    {([
-      ['archive', t('implement.archives', 'Archives'), showArchived, setImplementShowArchived],
-      ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
-      ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
-    ] as const).map(([icon, label, checked, onChange]) => <button key={icon} role="menuitemcheckbox" aria-checked={checked} type="button"
-      onClick={event => { onChange(!checked); event.currentTarget.focus(); }}
-      className="flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-accent">
-      <Icon name={icon} size={14} className="text-muted-foreground" /><span className="flex-1">{label}</span>
-      <Icon name={checked ? 'check-square' : 'square'} size={14} className={checked ? 'text-primary' : 'text-muted-foreground'} />
-    </button>)}
-  </SidebarMenu>;
+  const closeFiltersOnEscape = (event: React.KeyboardEvent) => {
+    if (!isFilterPanelOpen || event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    setIsFilterPanelOpen(false);
+    filterTriggerRef.current?.focus();
+  };
 
   if (isWorkspaceMissing) {
     return (
@@ -1888,7 +1882,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       onContextMenu={openPanelMenu}
     >
       {panelMenu}
-      {filterMenu}
       <div className="h-12 border-b border-border flex items-center justify-between gap-2 px-4">
         {isSearchOpen ? (
           <SearchBar
@@ -1918,6 +1911,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
             className={isSearchOpen ? 'h-8 w-8' : undefined}
             onClick={() => {
               if (isSearchOpen) setSearchQuery('');
+              else setIsFilterPanelOpen(false);
               setIsSearchOpen((current) => !current);
             }}
             data-tour-id="implement-search-toggle"
@@ -1954,9 +1948,14 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
             ref={filterTriggerRef}
             icon="list-filter"
             label={t('implement.taskFilters', 'Task filters')}
-            pressed={showArchived || showBlockedTasks || !showWithoutInteraction}
-            onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setFilterMenuPosition(current => current ? null : { left: rect.right - 256, top: rect.bottom + 4 }); }}
-            aria-haspopup="menu" aria-expanded={Boolean(filterMenuPosition)}
+            className={cn(
+              (isFilterPanelOpen || projectFilter !== ALL_PROJECTS_FILTER || statusFilter !== 'all' ||
+                showArchived || showBlockedTasks || showWithoutInteraction) && 'bg-accent text-foreground'
+            )}
+            onClick={() => setIsFilterPanelOpen(open => !open)}
+            onKeyDown={closeFiltersOnEscape}
+            aria-expanded={isFilterPanelOpen}
+            aria-controls={isFilterPanelOpen ? filterPanelId : undefined}
             data-tour-id="implement-task-filters"
           />
             </>
@@ -1964,18 +1963,24 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         </div>
       </div>
 
-      <div className="px-4 py-3 border-b border-border">
-        <TaskProjectFilter
-          projects={projectFilterOptions}
-          selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
-          totalTaskCount={totalActiveTaskCount}
-          onSelect={(projectId) => {
-            setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
-          }}
-        />
+      {isFilterPanelOpen && (
+        <section
+          id={filterPanelId}
+          aria-label={t('implement.taskFilters', 'Task filters')}
+          className="shrink-0 space-y-3 border-b border-border px-4 py-3"
+          onKeyDown={closeFiltersOnEscape}
+        >
+          <TaskProjectFilter
+            projects={projectFilterOptions}
+            selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
+            totalTaskCount={totalActiveTaskCount}
+            onSelect={(projectId) => {
+              setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
+            }}
+          />
 
-        <div
-            className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-1.5"
+          <div
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-1.5"
             aria-label={t('implement.taskStatusSummary', 'Task status summary')}
           >
             {([
@@ -1990,19 +1995,40 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                 aria-pressed={statusFilter === filter}
                 title={label}
                 className={cn(
-                  'flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+                  'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
                   statusFilter === filter
                     ? 'border-primary/40 bg-primary/10 text-foreground'
                     : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
                 )}
               >
                 <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
-                <span className="min-w-0 flex-1 truncate text-[11px] font-medium">{label}</span>
+                <span className="min-w-0 flex-1 break-words text-[11px] font-medium leading-tight">{label}</span>
                 <span className="text-xs font-semibold tabular-nums">{count}</span>
               </button>
             ))}
           </div>
-      </div>
+          <div className="border-t border-border pt-2">
+            {([
+              ['archive', t('implement.archives', 'Archives'), showArchived, setImplementShowArchived],
+              ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
+              ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
+            ] as const).map(([icon, label, checked, onChange]) => (
+              <button
+                key={icon}
+                role="checkbox"
+                aria-checked={checked}
+                type="button"
+                onClick={(event) => { onChange(!checked); event.currentTarget.focus(); }}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+              >
+                <Icon name={icon} size={14} className="text-muted-foreground" />
+                <span className="flex-1">{label}</span>
+                <Icon name={checked ? 'check-square' : 'square'} size={14} className={checked ? 'text-primary' : 'text-muted-foreground'} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {executionGraphTask && (
         <React.Suspense fallback={null}>

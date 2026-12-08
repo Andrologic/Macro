@@ -623,6 +623,12 @@ describe('TaskQueue', () => {
     expect(document.body.querySelector('h2')).toBeNull();
   });
 
+  const openTaskFilters = async () => {
+    const trigger = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
+    await act(async () => { trigger.click(); await flushRender(); });
+    return trigger;
+  };
+
   it('shows actionable tasks by default and lets users toggle the three status filters', async () => {
     useViewFilterStore.setState({ implement: { ...DEFAULT_IMPLEMENT_VIEW_FILTERS }, isHydrated: true });
     seedTasks([
@@ -632,7 +638,13 @@ describe('TaskQueue', () => {
       makeTask('done', 'Completed'),
     ]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    const filters = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Task status summary"] button')];
+    expect(document.querySelector('[aria-label="Task status summary"]')).toBeNull();
+    expect(document.querySelector('[data-tour-id="implement-project-filter"]')).toBeNull();
+    const trigger = await openTaskFilters();
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!);
+    expect(panel?.querySelector('[data-tour-id="implement-project-filter"]')).toBeTruthy();
+    expect(panel?.querySelectorAll('[role="checkbox"]')).toHaveLength(3);
+    const filters = [...panel!.querySelectorAll<HTMLButtonElement>('[aria-label="Task status summary"] button')];
     expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed1', 'Snoozed0']);
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
     for (const [index, visible] of ['task:working', 'task:done'].entries()) {
@@ -642,6 +654,10 @@ describe('TaskQueue', () => {
       await act(async () => { filters[index].click(); await flushRender(); });
       expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
     }
+    await act(async () => { filters[0].click(); trigger.click(); await flushRender(); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[aria-label="Task status summary"]')).toBeNull();
+    expect(getLastVirtualListKeys()).toEqual(['task:working']);
   });
 
   it('moves a task to Snoozed and restores it when the snooze is canceled', async () => {
@@ -652,6 +668,7 @@ describe('TaskQueue', () => {
       const action = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === label)!;
       await act(async () => { action.click(); await flushRender(); });
     };
+    await openTaskFilters();
     const snoozed = document.querySelector<HTMLButtonElement>('button[title="Snoozed"]')!;
     await runMenuAction('Snooze for 1 hour');
     expect(getLastVirtualListKeys()).toEqual([]);
@@ -692,7 +709,7 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).not.toContain('task:config');
     const toggleAll = async () => {
       await act(async () => { document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click(); await flushRender(); });
-      const toggle = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Blocked tasks')!;
+      const toggle = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Blocked tasks')!;
       await act(async () => { toggle.click(); await flushRender(); document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     };
     await toggleAll();
@@ -719,16 +736,16 @@ describe('TaskQueue', () => {
     ]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:failed']);
+    await openTaskFilters();
     expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress1');
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click(); await flushRender(); });
-    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Without interaction')!;
+    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Without interaction')!;
     expect(background.getAttribute('aria-checked')).toBe('false');
     await act(async () => { background.click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toContain('task:working');
     expect(getLastVirtualListKeys()).toContain('task:done');
   });
 
-  it('combines the three filter checkboxes without closing the menu or double-counting tasks', async () => {
+  it('combines the three filter checkboxes without closing the panel or double-counting tasks', async () => {
     seedTasks([
       makeTask('ready', 'Pending', { title: 'Ready action' }),
       makeTask('working', 'InProgress', { title: 'Automatic task' }),
@@ -739,7 +756,7 @@ describe('TaskQueue', () => {
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     const trigger = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     await act(async () => { trigger.click(); await flushRender(); });
-    const option = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === label)!;
+    const option = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === label)!;
     await act(async () => { option('Without interaction').click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question']);
     expect(document.activeElement).toBe(option('Without interaction'));
@@ -861,6 +878,7 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
+    await openTaskFilters();
     const summary = document.body.querySelector('[aria-label="Task status summary"]')!;
     const filters = [...summary.querySelectorAll<HTMLButtonElement>('button')];
     expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed0', 'Snoozed0']);
@@ -896,6 +914,7 @@ describe('TaskQueue', () => {
       pendingToolApprovalByConversationId: { 'conversation-1': { toolCallId: 'call', summary: 'Approval' } } as never,
     });
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    await openTaskFilters();
     expect(document.body.querySelector('button[title="In progress"]')?.textContent).toBe('In progress1');
     expect(document.body.querySelector('[data-task-status-indicator-state="running"]')).toBeNull();
     expect(getLastVirtualListKeys().slice(0, 3)).toEqual(['task:task-1', 'task:waiting', 'task:blocked']);
@@ -1404,7 +1423,7 @@ describe('TaskQueue', () => {
     const filterToggle = document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     expect(document.querySelector('[data-tour-id="implement-archive-toggle"]')).toBeNull();
     await act(async () => { filterToggle.click(); await flushRender(); });
-    const archives = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Archives')!;
+    const archives = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Archives')!;
     expect(archives.getAttribute('aria-checked')).toBe('false');
     await act(async () => { archives.click(); await flushRender(); });
     expect(archives.getAttribute('aria-checked')).toBe('true');
@@ -1626,7 +1645,7 @@ describe('TaskQueue', () => {
     await act(async () => {
       restoredManageProjectsButton?.click();
       await flushRender();
-      expect(document.querySelectorAll('[role="menuitemcheckbox"]')).toHaveLength(3);
+      expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(3);
       container!.querySelector('aside')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushRender();
       [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === 'Manage projects')!.click();
@@ -1673,6 +1692,7 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
+    await openTaskFilters();
     const projectFilter = document.body.querySelector<HTMLButtonElement>(
       '[data-tour-id="implement-project-filter"]'
     );
@@ -2552,6 +2572,7 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
+    await openTaskFilters();
     const inProgressFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
       .find((button) => button.textContent?.includes('In progress'));
 
