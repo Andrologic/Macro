@@ -1,4 +1,4 @@
-import { expect, it } from 'bun:test';
+import { expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { modePanelLoaders } from '../../composition/workspaceViews';
@@ -7,6 +7,7 @@ import { demoProjects } from '../../demo/fixtures';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useTaskStore } from '../../stores/useTaskStore';
+import { useTerminalStore } from '../../stores/useTerminalStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
@@ -24,6 +25,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
   const tasks = useTaskStore.getState();
+  const terminal = useTerminalStore.getState();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -61,9 +63,49 @@ it('loads the normal workspace and reopens the existing chat when switching task
     await clickDetails('src/audio/player.ts+1−0');
     expect(details.textContent).toContain('await player.seek(position)');
     expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
-    await act(async () => { details.querySelectorAll<HTMLButtonElement>('[aria-pressed]')[1].click(); });
+    const tabs = details.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    expect(tabs).toHaveLength(4);
+    await act(async () => { tabs[1].click(); });
     await clickDetails('src');
     await clickDetails('audio');
+    expect(details.textContent).toContain('player.ts');
+
+    await act(async () => {
+      tabs[3].click();
+      await import('./OperateBrowserPanel');
+    });
+    const address = details.querySelector<HTMLInputElement>('input[inputmode="url"]')!;
+    const submitAddress = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set?.call(address, value);
+        address.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        address.form?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      });
+    };
+    await submitAddress('javascript:alert(1)');
+    expect(details.querySelector('iframe')).toBeNull();
+    await submitAddress('localhost:4173');
+    const frame = details.querySelector('iframe')!;
+    expect(frame.getAttribute('src')).toBe('http://localhost:4173/');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
+
+    mock.module('../../services/terminalRuntime', () => ({
+      default: { focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined },
+    }));
+    await act(async () => {
+      useAppStore.getState().setRightPanelOpen(false);
+      useTerminalStore.getState().setPanelOpen(true);
+      await import('../terminal/TerminalPanel');
+    });
+    expect(useAppStore.getState().isRightPanelOpen).toBe(true);
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(details.querySelector('[data-tour-id="terminal-panel"]')).not.toBeNull();
+    expect(conversation.querySelector('[data-tour-id="terminal-panel"]')).toBeNull();
+    await act(async () => { tabs[1].click(); });
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
+    expect(details.querySelector('iframe')).toBe(frame);
     expect(details.textContent).toContain('player.ts');
 
     await act(async () => {
@@ -82,6 +124,8 @@ it('loads the normal workspace and reopens the existing chat when switching task
     useChatStore.setState(chat);
     useAppStore.setState(app);
     useTaskStore.setState(tasks);
+    useTerminalStore.setState(terminal);
+    mock.restore();
     removeTauriRuntimeMock();
   }
 });

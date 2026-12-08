@@ -409,9 +409,9 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 Le bouton « + » et le menu du panneau ouvrent le lanceur de systèmes. Dans Operate, le lancement commence par le choix du système, de sa version et du projet éventuel. L’utilisateur renseigne ensuite les données du lancement et le nom de l’exécution, proposé à partir du blueprint et d’une référence de version saisie ou de la date. La dernière étape récapitule la configuration et présente les vérifications et les autorisations requises. Le nom et le projet choisi sont enregistrés avec l’exécution.
 
-Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat. Le terminal s’ouvre sous la conversation lorsqu’une tâche locale est associée à un projet compatible.
+Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat.
 
-Le panneau droit redimensionnable permet de parcourir les fichiers de l’espace de travail de la tâche sélectionnée et de lire les modifications d’un dépôt ou d’un point de restauration disponible. Les aperçus s’affichent dans ce panneau en lecture seule. La conversation reste visible au centre.
+Le panneau droit redimensionnable permet de parcourir les fichiers de l’espace de travail de la tâche sélectionnée et de lire les modifications d’un dépôt ou d’un point de restauration disponible. Les aperçus s’affichent à droite en lecture seule. Les onglets « Terminal » et « Navigateur » permettent d’utiliser les sessions terminal de la tâche et d’ouvrir une page web compatible avec l’affichage intégré. Quitter l’onglet « Terminal » laisse les sessions en cours. La conversation reste visible au centre.
 
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 

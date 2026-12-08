@@ -1,5 +1,11 @@
 {
   "operatePanel": {
+    "browser": "ブラウザー",
+    "address": "アドレス",
+    "loadPage": "ページを開く",
+    "openExternal": "外部ブラウザーで開く",
+    "browserEmpty": "ページを開くにはアドレスを入力してください。",
+    "invalidAddress": "HTTPS アドレスまたは localhost の HTTP アドレスを入力してください。",
     "changes": "変更",
     "label": "タスクの作業領域",
     "files": "ファイル",

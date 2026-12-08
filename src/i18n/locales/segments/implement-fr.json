@@ -1,5 +1,11 @@
 {
   "operatePanel": {
+    "browser": "Navigateur",
+    "address": "Adresse",
+    "loadPage": "Ouvrir la page",
+    "openExternal": "Ouvrir dans le navigateur externe",
+    "browserEmpty": "Saisissez une adresse pour ouvrir une page.",
+    "invalidAddress": "Saisissez une adresse HTTPS ou une adresse HTTP sur localhost.",
     "changes": "Modifications",
     "label": "Espace de travail de la tâche",
     "files": "Fichiers",
