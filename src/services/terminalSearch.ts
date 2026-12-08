@@ -1,4 +1,4 @@
-import type { Terminal } from 'xterm';
+import type { IBufferCell, IBufferLine, Terminal } from 'xterm';
 
 export type TerminalSearchDirection = 'next' | 'previous';
 
@@ -11,15 +11,6 @@ export interface TerminalSearchMatch {
 export interface TerminalSearchResult {
   matchIndex: number;
   matchCount: number;
-}
-
-interface SearchableTerminalBuffer {
-  buffer: {
-    active: {
-      length: number;
-      getLine: (index: number) => { translateToString(trimRight?: boolean): string } | undefined;
-    };
-  };
 }
 
 interface CaseFoldedText {
@@ -52,8 +43,26 @@ const foldCaseWithOriginalIndices = (value: string): CaseFoldedText => {
   };
 };
 
+function getCellOffsets(line: IBufferLine, textLength: number, reusable: IBufferCell) {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let column = 0;
+  while (column < line.length && starts.length < textLength) {
+    const cell = line.getCell(column, reusable);
+    if (!cell) break;
+    const width = cell.getWidth() || 1;
+    const units = cell.getChars().length || 1;
+    for (let offset = 0; offset < units; offset += 1) {
+      starts.push(column);
+      ends.push(column + width);
+    }
+    column += width;
+  }
+  return { starts, ends };
+}
+
 export const findTerminalSearchMatches = (
-  terminal: SearchableTerminalBuffer,
+  terminal: Pick<Terminal, 'buffer'>,
   query: string
 ): TerminalSearchMatch[] => {
   const trimmedQuery = query.trim();
@@ -63,6 +72,7 @@ export const findTerminalSearchMatches = (
   }
 
   const buffer = terminal.buffer.active;
+  const reusable = buffer.getNullCell();
   const matches: TerminalSearchMatch[] = [];
 
   for (let row = 0; row < buffer.length; row += 1) {
@@ -72,7 +82,9 @@ export const findTerminalSearchMatches = (
     }
 
     const text = line.translateToString(true);
+    if (!text.toLowerCase().includes(normalizedQuery)) continue;
     const foldedText = foldCaseWithOriginalIndices(text);
+    const cells = getCellOffsets(line, text.length, reusable);
     let searchFrom = 0;
     while (searchFrom <= foldedText.text.length - normalizedQuery.length) {
       const foldedColumn = foldedText.text.indexOf(normalizedQuery, searchFrom);
@@ -81,16 +93,16 @@ export const findTerminalSearchMatches = (
       }
 
       const foldedEnd = foldedColumn + normalizedQuery.length - 1;
-      const column = foldedText.originalStarts[foldedColumn];
-      const originalEnd = foldedText.originalEnds[foldedEnd];
-      if (column === undefined || originalEnd === undefined) {
+      const column = cells.starts[foldedText.originalStarts[foldedColumn]];
+      const end = cells.ends[foldedText.originalEnds[foldedEnd] - 1];
+      if (column === undefined || end === undefined) {
         break;
       }
 
       matches.push({
         row,
         column,
-        length: originalEnd - column,
+        length: end - column,
       });
       searchFrom = foldedColumn + Math.max(1, normalizedQuery.length);
     }

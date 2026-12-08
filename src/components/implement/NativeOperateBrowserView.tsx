@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { invoke, listen } from '../../services/tauriRuntimeBridge';
+import { closeOperateBrowser, listenToOperateBrowserPage, syncOperateBrowser } from '../../services/tauriIpc';
 import { useAppStore } from '../../stores/useAppStore';
 import { getEffectiveUiZoomScale } from '../../utils/uiZoom';
 import { hasOpenDialog } from '../ui/dialogPresence';
@@ -28,8 +28,8 @@ export default function NativeOperateBrowserView({ navigation, onPage, onError }
     let pending = false;
     let frame = 0;
     let request = Promise.resolve();
-    const listener = listen<string>(label, event => {
-      if (active) receivePage(event.payload);
+    const listener = listenToOperateBrowserPage(label, url => {
+      if (active) receivePage(url);
     }).catch(() => undefined);
 
     const schedule = () => {
@@ -51,7 +51,7 @@ export default function NativeOperateBrowserView({ navigation, onPage, onError }
       request = listener.then(async () => {
         if (!active) return;
         try {
-          await invoke('operate_browser_sync', {
+          await syncOperateBrowser({
             label, bounds,
             url: changed ? next.url : null,
             reload: changed && next.reload,
@@ -84,7 +84,7 @@ export default function NativeOperateBrowserView({ navigation, onPage, onError }
       overlays.disconnect();
       window.removeEventListener('resize', schedule);
       void listener.then(unlisten => unlisten?.());
-      void request.then(() => invoke('operate_browser_close', { label })).catch(() => undefined);
+      void request.then(() => closeOperateBrowser(label)).catch(() => undefined);
     };
   }, []);
 
