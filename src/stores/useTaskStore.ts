@@ -1979,7 +1979,7 @@ const ensureAppSync = (lifecycle?: LifecycleContext): (() => void) => {
     }
 
     if (nextState.selectedTaskId !== previousState.selectedTaskId && nextState.selectedTaskId &&
-      (!isOperateWorkspace(nextState.mode) || isWorkflowAgentTask(useTaskStore.getState().getTaskById(nextState.selectedTaskId)))) {
+      !isOperateWorkspace(nextState.mode)) {
       void scope.track(useTaskStore.getState().activateTask(nextState.selectedTaskId, scope)).catch(() => undefined);
     }
   });
@@ -3409,10 +3409,10 @@ return ({
         },
       });
 
+      const modeAfterRefresh = useAppStore.getState().mode;
       if (restoreSelection) {
         if (!isCurrentRefresh()) return;
         const { mode, selectedGroupId, selectedProjectId, standaloneProjects, projectGroups } = useAppStore.getState();
-        const operate = isOperateWorkspace(mode);
         const scopedProjectIds = getScopedProjectIds(
           { standaloneProjects, projectGroups },
           selectedGroupId,
@@ -3420,13 +3420,12 @@ return ({
         );
         const selectedTaskIdFromApp = useAppStore.getState().selectedTaskId;
         const restored = selectedTaskIdFromApp && resolveTaskReference(tasks, selectedTaskIdFromApp);
-        if (selectedTaskIdFromApp && (!restored || (operate && observeOnly && !isWorkflowAgentTask(restored)))) {
+        if (selectedTaskIdFromApp && !restored) {
           useAppStore.getState().setSelectedTask(null);
         }
 
         const selectedTaskId = useAppStore.getState().selectedTaskId;
-        if (!selectedTaskId && scopedProjectIds.length > 0 &&
-          (!observeOnly || operate)) {
+        if (!selectedTaskId && scopedProjectIds.length > 0 && !observeOnly && !isOperateWorkspace(mode)) {
           try {
             const contextKey = selectedGroupId || selectedProjectId;
             const context = contextKey ? await getLocalProjectContextState(contextKey) : null;
@@ -3437,7 +3436,7 @@ return ({
             const candidateTaskId = context?.lastTaskId;
             if (candidateTaskId) {
               const candidateTask = resolveTaskReference(tasks, candidateTaskId);
-              if (candidateTask && (!observeOnly || isWorkflowAgentTask(candidateTask)) && taskMatchesAnyProjectId(candidateTask, scopedProjectIds)) {
+              if (candidateTask && taskMatchesAnyProjectId(candidateTask, scopedProjectIds)) {
                 useAppStore.getState().setSelectedTask(candidateTaskId);
               }
             }
@@ -3464,7 +3463,7 @@ return ({
           activePlanTargetBranch: appStateAfterRestore.activePlanContext?.targetBranch ?? null,
         });
       }
-      if (activateSelectedTask && selectedTaskAfterRestore) {
+      if (activateSelectedTask && selectedTaskAfterRestore && !isOperateWorkspace(modeAfterRefresh)) {
         if (isCurrentRefresh()) {
           await get().activateTask(selectedTaskAfterRestore, lifecycle);
           lifecycle?.assertActive();
@@ -3473,7 +3472,7 @@ return ({
         }
       } else if (
         restoreSelection &&
-        useAppStore.getState().mode === 'Implement' &&
+        modeAfterRefresh === 'Implement' && !isOperateWorkspace(modeAfterRefresh) &&
         !selectedTaskAfterRestore &&
         (selectedTaskIdBeforeRefresh || tasks.length === 0)
       ) {

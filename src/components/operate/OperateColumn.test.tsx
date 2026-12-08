@@ -196,21 +196,22 @@ it('opens the exact request in the center even when a local conversation task al
     workflow_execution: { ...target.scope } });
   const before = useTaskStore.getState().tasks;
   useTaskStore.setState({ tasks: [taskOf('writer-1'), taskOf('rev-1')] as never });
-  useAppStore.getState().setSelectedTask(null);
+  useAppStore.getState().setSelectedTask(taskOf('rev-1').id);
   try {
     await mount({ runs: [target] });
     const [asking, failing] = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-open-thread]')];
     await click(asking);
     expect(useOperateInboxStore.getState().conversation).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('writer-1').id);
+    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
     openWorkflowRun030(null);
     // Its conversation stays one gesture away, in the card menu.
     await rightClick(asking.parentElement!);
     await click(menuItem(text('menu.openThread')));
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('writer-1').id);
+    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
     expect(workflowRunTargetSnapshot030()).toBeNull();
     // A thread without a request keeps opening its conversation.
     await click(failing);
+    expect(useOperateInboxStore.getState().conversation).toMatchObject({ instanceId: 'rev-1' });
     expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
   } finally {
     useTaskStore.setState({ tasks: before });

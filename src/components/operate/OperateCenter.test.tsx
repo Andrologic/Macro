@@ -5,6 +5,7 @@ import { createHumanRequestClient030 } from '../../services/agsdl/humanRequests0
 import { humanFixture030, inspectionFixture030, monitorFixture030, ready } from '../../services/agsdl/runInspection030.testSupport';
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { configureWorkflowRunAccess030, getWorkflowRunAccess030, openWorkflowRun030, projectWorkflowAgentTasks030, staleWorkflowTask, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
@@ -22,6 +23,7 @@ afterEach(() => {
   host?.remove();
   configureWorkflowRunAccess030(undefined);
   openWorkflowRun030(null);
+  useOperateInboxStore.setState({ conversation: undefined });
   useAppStore.setState(originalApp);
   useTaskStore.setState(originalTasks);
   removeTauriRuntimeMock();
@@ -64,24 +66,30 @@ async function mountInstances({ graphless = false, withInspector = false } = {})
   const plan = { id: owner.planId, projectId: owner.projectId, targetBranch: owner.branch, title: 'Sample plan' } as ArchitectPlanRecord;
   const tasks = projectWorkflowAgentTasks030(plan, inspection);
   useTaskStore.setState({ tasks });
-  useAppStore.setState({ selectedTaskId: tasks[0].id });
+  useAppStore.setState({ mode: 'Implement', selectedTaskId: tasks[0].id });
+  const openInstance = (index: number) => useOperateInboxStore.setState({
+    conversation: { scope, conversationId, instanceId: [first.id, second.id][index] },
+  });
+  openInstance(0);
 
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<>{withInspector && <WorkflowAttentionNotifications />}<OperateCenter /></>));
-  return { access, inspection, tasks, read, submit, firstRequest, secondRequest, conversationId };
+  return { access, inspection, tasks, read, submit, firstRequest, secondRequest, conversationId, openInstance };
 }
 
 const card = (id: string, parent: ParentNode = host) => parent.querySelector<HTMLElement>(`[data-human-request="${id}"]`);
 const trace = () => host.querySelector('section[aria-label="Instance exchanges"]')!;
 const button = (label: string, parent: ParentNode = host) => [...parent.querySelectorAll('button')].find(item => (item.getAttribute('aria-label') ?? item.textContent) === label)!;
 const composer = () => host.querySelector<HTMLTextAreaElement>('[data-tour-id="chat-composer"] textarea');
+const approveButton = () => button('Approve', host.querySelector('[data-tour-id="chat-footer"]')!);
 const sendButton = () => host.querySelector<HTMLButtonElement>('[data-tour-id="chat-composer"] button[type="submit"]')!;
 const requests = (parent: ParentNode = host) => [...parent.querySelectorAll<HTMLElement>('[data-human-request]')].map(item => item.dataset.humanRequest);
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
 
 async function draftMessage() {
+  await act(async () => approveButton().click());
   const message = composer()!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(message, 'A new message');
@@ -93,34 +101,42 @@ async function draftMessage() {
 }
 
 it('isolates flow exchanges and native human requests by instance before opening the run', async () => {
-  const { access, inspection, tasks, submit, firstRequest, conversationId } = await mountInstances({ withInspector: true });
+  const { access, inspection, tasks, submit, firstRequest, conversationId, openInstance } = await mountInstances({ withInspector: true });
   await act(async () => access.publish({ ...access.snapshot, history: { kind: 'error', error: { code: 'TRANSPORT', message: 'History unavailable' } } }));
   expect(trace().textContent).toContain('First mission');
   expect(trace().textContent).toContain('First final text');
   expect(trace().textContent).not.toContain('Second final text');
-  expect(composer() === null).toBe(true);
+  expect(composer()).not.toBeNull();
   expect(requests()).toEqual(['first-request']);
   expect(button('View related step 1', card('first-request')!)).toBeUndefined();
   expect(button('Refresh observations')).toBeUndefined();
-  await act(async () => button('Approve', card('first-request')!).click());
+  expect(button('Approve', card('first-request')!)).toBeUndefined();
+  expect(sendButton().disabled).toBe(true);
+  await act(async () => approveButton().click());
+  expect(submit).not.toHaveBeenCalled();
+  await act(async () => sendButton().click());
   expect(submit).toHaveBeenCalledWith({ scope: firstRequest.scope, requestId: firstRequest.id, expectedRevision: firstRequest.revision,
     answer: { kind: 'decision', decision: 'yes', comment: '' } });
   expect(workflowRunTargetSnapshot030()).toBeNull();
 
+  const surface = host.querySelector('[data-tour-id="chat-surface"]');
   await act(async () => useAppStore.setState({ selectedTaskId: tasks[1].id }));
+  expect(trace().textContent).toContain('First final text');
+  expect(host.querySelector('[data-tour-id="chat-surface"]')).toBe(surface);
+  await act(async () => openInstance(1));
   expect(trace().textContent).toContain('Second final text');
   expect(trace().textContent).not.toContain('First mission');
   expect(trace().textContent).not.toContain('First final text');
   expect(requests()).toEqual(['second-request']);
   await act(async () => button('Open run inspector').click());
-  expect(workflowRunTargetSnapshot030()).toEqual({ scope: firstRequest.scope, conversationId });
+  expect(workflowRunTargetSnapshot030()).toEqual({ scope: inspection.state.scope, conversationId });
   expect(dialog().querySelector('[aria-label="Run status"]')?.textContent).toContain(inspection.state.scope.snapshotId);
   expect(requests(dialog())).toEqual(['first-request', 'second-request', 'unlinked', 'wrong-capture']);
   expect(button('View related step 1', card('first-request', dialog())!)).toBeDefined();
 });
 
 it('keeps the reassigned request on B after navigating and remounting A', async () => {
-  const { access, read, submit, tasks, firstRequest, secondRequest } = await mountInstances({ withInspector: true });
+  const { access, read, submit, openInstance, firstRequest, secondRequest } = await mountInstances({ withInspector: true });
   const reassigned = { ...firstRequest, revision: '2', content: { kind: 'plan' as const, plan: 'Second instance revision' },
     occurrences: secondRequest.occurrences.map(link => ({ ...link, workId: firstRequest.workIds[0] })) };
   read.mockResolvedValue(reassigned);
@@ -131,9 +147,9 @@ it('keeps the reassigned request on B after navigating and remounting A', async 
   expect(requests()).toEqual([]);
   expect(host.textContent).not.toContain('Second instance revision');
 
-  await act(async () => useAppStore.setState({ selectedTaskId: tasks[1].id }));
+  await act(async () => openInstance(1));
   expect(card(firstRequest.id)?.textContent).toContain('Second instance revision');
-  expect(button('Approve', card(firstRequest.id)!).disabled).toBe(false);
+  expect(approveButton().disabled).toBe(false);
   expect(trace().textContent).toContain('Second final text');
   read.mockResolvedValue(firstRequest);
   await act(async () => button('Open run inspector').click());
@@ -141,20 +157,20 @@ it('keeps the reassigned request on B after navigating and remounting A', async 
   await act(async () => openWorkflowRun030(null));
   expect(card(firstRequest.id)?.textContent).toContain('Second instance revision');
 
-  await act(async () => useAppStore.setState({ selectedTaskId: tasks[0].id }));
+  await act(async () => openInstance(0));
   await act(async () => access.publish({ ...access.snapshot }));
   const remainingCard = card(firstRequest.id);
-  if (remainingCard) await act(async () => button('Approve', remainingCard).click());
+  expect(remainingCard).toBeNull();
   expect(submit).not.toHaveBeenCalled();
   expect(requests()).toEqual([]);
   expect(trace().textContent).toContain('First final text');
 
   await act(async () => button('Open run inspector').click());
   expect(card(firstRequest.id, dialog())?.textContent).toContain('Second instance revision');
-  expect(button('Approve', card(firstRequest.id, dialog())!).disabled).toBe(false);
+  expect(card(firstRequest.id, dialog())!.querySelector('form')).toBeNull();
 });
 
-it('opens the exact request in the inspector without a floating alert without an available history', async () => {
+it('opens the exact request in the inspector when run history is unavailable', async () => {
   const notification = spyOn(notify, 'actionRequired').mockReturnValue('test');
   try {
     const { access, firstRequest, secondRequest } = await mountInstances({ withInspector: true });
@@ -185,9 +201,9 @@ it('opens the exact request in the inspector without a floating alert without an
 });
 
 it('keeps both instance views scoped and read-only when the run becomes stale', async () => {
-  const { access, inspection, tasks, submit, firstRequest, secondRequest } = await mountInstances({ graphless: true });
+  const { access, inspection, openInstance, submit, firstRequest, secondRequest } = await mountInstances({ graphless: true });
   const message = await draftMessage();
-  expect(button('Approve', card(firstRequest.id)!).disabled).toBe(false);
+  expect(approveButton().disabled).toBe(false);
 
   await act(async () => access.publish({ ...access.snapshot, runs: { [inspection.capture.systemStartId]: {
     kind: 'stale', retained: inspection, revision: inspection.state.revision,
@@ -199,58 +215,55 @@ it('keeps both instance views scoped and read-only when the run becomes stale', 
     [0, firstRequest, 'First final text', 'Second final text'],
     [1, secondRequest, 'Second final text', 'First final text'],
   ] as const) {
-    if (index === 1) await act(async () => useAppStore.setState({ selectedTaskId: tasks[1].id }));
+    if (index === 1) await act(async () => openInstance(1));
     expect(trace().textContent).toContain(own);
     expect(trace().textContent).not.toContain(foreign);
     expect(requests()).toEqual([request.id]);
-    const approve = button('Approve', card(request.id)!);
+    const approve = approveButton();
     expect(approve.disabled).toBe(true);
     await act(async () => approve.click());
   }
   expect(submit).not.toHaveBeenCalled();
 });
 
-for (const source of ['history', 'task'] as const) {
-  it(`keeps a ready run's instance actions read-only when only its ${source} is stale`, async () => {
-    const invoke = mock(async (_command: string) => undefined);
-    installTauriRuntimeMock(invoke);
-    const { access, tasks, submit, inspection, firstRequest } = await mountInstances({ graphless: true });
-    const message = await draftMessage();
-    expect(button('Approve', card(firstRequest.id)!).disabled).toBe(false);
+it('uses run history freshness instead of task status to gate replies', async () => {
+  const invoke = mock(async (_command: string) => undefined);
+  installTauriRuntimeMock(invoke);
+  const { access, tasks, submit, inspection } = await mountInstances({ graphless: true });
+  const message = await draftMessage();
+  expect(approveButton().disabled).toBe(false);
 
-    const { history } = access.snapshot;
-    if (history.kind !== 'ready') throw new Error('Expected ready history');
-    await act(async () => {
-      if (source === 'history') access.publish({
-        ...access.snapshot,
-        history: { kind: 'stale', revision: history.revision, retained: history.value,
-          refusal: { code: 'NOT_FOUND', message: 'Discovery failed', currentRevision: null } },
-      });
-      else useTaskStore.setState({ tasks: [staleWorkflowTask(tasks[0]), tasks[1]] });
-    });
+  const { history } = access.snapshot;
+  if (history.kind !== 'ready') throw new Error('Expected ready history');
+  await act(async () => useTaskStore.setState({ tasks: [staleWorkflowTask(tasks[0]), tasks[1]] }));
+  expect(message.readOnly).toBe(false);
+  await act(async () => access.publish({
+    ...access.snapshot,
+    history: { kind: 'stale', revision: history.revision, retained: history.value,
+      refusal: { code: 'NOT_FOUND', message: 'Discovery failed', currentRevision: null } },
+  }));
 
-    expect(access.snapshot.runs[inspection.capture.systemStartId].kind).toBe('ready');
-    expect(trace().textContent).toContain('First final text');
-    expect(message.readOnly).toBe(true);
-    const approve = button('Approve', card(firstRequest.id)!);
-    const send = sendButton();
-    expect(approve.disabled).toBe(true);
-    expect(send.disabled).toBe(true);
-    await act(async () => { approve.click(); send.click(); });
-    expect(submit).not.toHaveBeenCalled();
-    expect(invoke.mock.calls.some(([command]) => command === 'execution_deliver030')).toBe(false);
+  expect(access.snapshot.runs[inspection.capture.systemStartId].kind).toBe('ready');
+  expect(trace().textContent).toContain('First final text');
+  expect(message.readOnly).toBe(true);
+  const approve = approveButton();
+  const send = sendButton();
+  expect(approve.disabled).toBe(true);
+  expect(send.disabled).toBe(true);
+  await act(async () => { approve.click(); send.click(); });
+  expect(submit).not.toHaveBeenCalled();
+  expect(invoke.mock.calls.some(([command]) => command === 'execution_deliver030')).toBe(false);
 
-    await act(async () => {
-      access.publish({ ...access.snapshot, history });
-      useTaskStore.setState({ tasks });
-    });
-    expect(approve.disabled).toBe(false);
-    expect(send.disabled).toBe(false);
+  await act(async () => {
+    access.publish({ ...access.snapshot, history });
+    useTaskStore.setState({ tasks });
   });
-}
+  expect(approve.disabled).toBe(false);
+  expect(send.disabled).toBe(false);
+});
 
 it('keeps freshly published history and run actions available when the intent read fails', async () => {
-  const { access, firstRequest } = await mountInstances({ graphless: true });
+  const { access } = await mountInstances({ graphless: true });
   const message = await draftMessage();
   const failIntent = async () => {
     access.publish({ ...access.snapshot, retainedAdmission: { kind: 'unavailable', gap: 'qualification' } });
@@ -262,6 +275,6 @@ it('keeps freshly published history and run actions available when the intent re
   expect(host.textContent).toContain('Read failed.');
   expect(trace().textContent).toContain('First final text');
   expect(message.readOnly).toBe(false);
-  expect(button('Approve', card(firstRequest.id)!).disabled).toBe(false);
+  expect(approveButton().disabled).toBe(false);
   expect(sendButton().disabled).toBe(false);
 });

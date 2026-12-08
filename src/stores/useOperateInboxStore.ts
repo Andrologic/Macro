@@ -234,19 +234,13 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
 }
 
 export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  useAppStore.getState().setSelectedTask(null);
   useOperateInboxStore.setState({ conversation: { scope: target.scope, conversationId: target.conversationId, requestId } });
 }
 
 /** Keep the exact request and agent instance in the center conversation. */
 export async function openOperateThread(thread: OperateThreadRow, target: 'primary' | 'conversation' = 'primary') {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
-  const tasks = useTaskStore.getState().tasks;
-  const taskId = workflowAgentTaskId(scope.systemStartId, instanceId);
   const atRequest = target === 'primary' && !!requestId;
-  const localTask = thread.location.kind === 'local' && tasks.some(task => task.id === taskId &&
-    task.workflow_execution && sameHumanScope030(task.workflow_execution, scope));
-  useAppStore.getState().setSelectedTask(localTask ? taskId : null);
   useOperateInboxStore.setState({ conversation: { scope, conversationId, instanceId, ...(atRequest ? { requestId } : {}) } });
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,

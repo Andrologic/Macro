@@ -1194,7 +1194,7 @@ describe('useTaskStore refreshFromPlan selection reconciliation', () => {
     expect(useTaskStore.getState().activeRepositoryPath).toBeNull();
   });
 
-  it('clears a missing selected task and reapplies chat selection when the catalog becomes empty', async () => {
+  it('clears a missing task without reapplying chat selection in Operate', async () => {
     const originalListTasks = services.listTasks;
     services.listTasks = mock(async () => ({
       tasks: [],
@@ -1228,7 +1228,7 @@ describe('useTaskStore refreshFromPlan selection reconciliation', () => {
       });
 
       expect(appStoreState.selectedTaskId).toBeNull();
-      expect(reapplySelectionForCurrentContextMock).toHaveBeenCalledTimes(1);
+      expect(reapplySelectionForCurrentContextMock).not.toHaveBeenCalled();
       expect(ensureConversationForCurrentModeMock).not.toHaveBeenCalled();
     } finally {
       services.listTasks = originalListTasks;

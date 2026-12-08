@@ -807,12 +807,10 @@ const restoreProjectContext = async (
 
   let restoredTaskId: string | null = null;
   const contextTaskId = context?.lastTaskId;
-  if (contextTaskId && (restoreLegacyTask || appState.selectedTaskId === null)) {
+  if (contextTaskId && restoreLegacyTask && !isOperateWorkspace(appState.mode)) {
     const task = taskStore.getTaskById(contextTaskId);
     if (
-      task && (isOperateWorkspace(appState.mode)
-        ? task.task_source === 'agsdl'
-        : restoreLegacyTask) &&
+      task &&
       globalProject.subProjectIds.some((projectId) =>
         taskMatchesProjectId(task, projectId),
       )
@@ -829,7 +827,7 @@ const restoreProjectContext = async (
     await useChatStore.getState().ensureConversationForCurrentMode(lifecycle);
     lifecycle?.assertActive();
     if (!isCurrent()) return;
-  } else if (restoreLegacyTask && useAppStore.getState().selectedTaskId === appState.selectedTaskId) {
+  } else if (restoreLegacyTask && !isOperateWorkspace(appState.mode) && useAppStore.getState().selectedTaskId === appState.selectedTaskId) {
     useAppStore.setState({ selectedTaskId: null });
   }
 

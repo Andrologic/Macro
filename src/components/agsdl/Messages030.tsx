@@ -8,8 +8,8 @@ import { useAgsdlTranslation } from './useAgsdlTranslation';
 import type { RunInspection030 } from '../../services/agsdl/runtimeProjection030';
 import { messagePrompt030, messageTargets030, runMessages030, sendRunMessage030 } from '../../services/agsdl/messages030';
 
-export function Messages030({ run, stale, refresh, instanceId, conversation, requests = [], notice, composer, replying }: {
-  instanceId?: string; run: RunInspection030; stale: boolean; refresh: () => void; conversation?: boolean;
+export function Messages030({ run, stale, refresh, instanceId, conversation, inspectOnly, requests = [], notice, composer, replying }: {
+  instanceId?: string; run: RunInspection030; stale: boolean; refresh: () => void; conversation?: boolean; inspectOnly?: boolean;
   requests?: readonly ConversationRequestEntry030[]; notice?: ReactNode;
   composer?: HTMLDivElement | null; replying?: boolean;
 }) {
@@ -27,7 +27,7 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, req
   const readOnly = instanceView && stale;
   const title = tr(instanceView ? 'instanceTrace' : 'title');
   const target = conversation && targets.length !== 1 ? undefined : targets.includes(agent) ? agent : targets[0];
-  const canSend = target && run.state.verdict === null && !run.state.stopping && run.state.ownerStatus === 'live';
+  const canSend = !inspectOnly && target && run.state.verdict === null && !run.state.stopping && run.state.ownerStatus === 'live';
   const sendDisabled = stale || busy || !prompt.trim();
   const send = async () => {
     if (!canSend || sendDisabled) return;
@@ -71,8 +71,9 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, req
         </div>;
       })}
       {byActivation.get(undefined)}
-      {canSend && !replying && composer && createPortal(<>
-        <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale} busy={busy} />
+      {!replying && composer && createPortal(<>
+        <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale || !canSend} busy={busy}
+          placeholder={!canSend ? t('chat.admission.readOnlyPlaceholder', { ns: 'translation' }) : undefined} />
         {error && <p role="alert" className="pt-2 text-xs">{tr('error')}</p>}
       </>, composer)}
     </section>;

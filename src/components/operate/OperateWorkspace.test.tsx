@@ -80,7 +80,7 @@ it('restores the Implement view, filters code tasks and opens the exact run and 
   expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: { systemStartId: 'run-empty' }, conversationId: scope.conversationId });
   await unfold(rows[1]);
   await act(async () => threadsOf(rows[1]).click());
-  expect(useAppStore.getState().selectedTaskId).toBe(tasks[1].id);
+  expect(useAppStore.getState().selectedTaskId).toBe(legacy.id);
   expect(access.reads).toContain('run-2');
   expect(access.reads).not.toContain('run-1');
   expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
@@ -223,7 +223,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     await unfold(secondRun);
     // The thread and its request stay together in the center.
     await act(async () => threadsOf(secondRun).click());
-    expect(useAppStore.getState().selectedTaskId).toBe(secondId);
+    expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
     expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
     openWorkflowRun030(null);
@@ -232,7 +232,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     const openThread = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
       .find(item => item.textContent === i18n.t('agsdl.inbox.menu.openThread', { ns: 'agsdl' }))!;
     await act(async () => openThread.click());
-    expect(useAppStore.getState().selectedTaskId).toBe(secondId);
+    expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
 
     failSecond = true;
@@ -409,7 +409,16 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });
     expect(host.querySelector('[data-human-request="request-portal-approval"]')).not.toBeNull();
-    expect(host.querySelector<HTMLButtonElement>('[data-chat-conversation-header] [data-tour-id="implement-terminal-toggle"]')?.disabled).toBe(true);
+    const approvalFooter = host.querySelector('[data-tour-id="chat-footer"]')!;
+    const approve = [...approvalFooter.querySelectorAll('button')].find(button => button.textContent === 'approuver')!;
+    expect(approve).toBeDefined();
+    expect(host.querySelector('[data-human-request="request-portal-approval"] button')).toBeNull();
+    expect(approvalFooter.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')?.disabled).toBe(true);
+    await act(async () => approve.click());
+    expect(approve.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[data-human-request="request-portal-approval"] [data-chat-message-role="user"]')).toBeNull();
+    await act(async () => approvalFooter.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')!.click());
+    expect(host.querySelector('[data-human-request="request-portal-approval"] [data-chat-message-role="user"]')?.textContent).toBe('approuver');
     const question = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')]
       .find(button => button.getAttribute('aria-label')?.endsWith('Portail client 2.5 · Relire les textes'))!;
     await act(async () => question.click());
@@ -432,7 +441,7 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
     await act(async () => { await portalAccess.refreshRun('demo-run-portal-running'); });
     expect([...transcript.querySelectorAll('[data-chat-message-role="user"]')].map(node => node.textContent))
       .toContain('Espace Client');
-    expect(host.querySelector('[data-tour-id="chat-composer"]') === null).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')?.disabled).toBe(true);
   } finally {
     removeTauriRuntimeMock();
   }

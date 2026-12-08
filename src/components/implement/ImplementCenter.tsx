@@ -16,10 +16,7 @@ import {
 import { useTaskStore } from '../../stores/useTaskStore';
 const TerminalPanel = React.lazy(() => import('../terminal/TerminalPanel'));
 
-export const ImplementCenter: React.FC<{
-  disableTerminal?: boolean;
-  renderConversation?: (headerActions: React.ReactNode) => React.ReactNode;
-}> = ({ disableTerminal, renderConversation }) => {
+export const ImplementCenter: React.FC = () => {
   const { t } = useTranslation();
   const panelOpen = useTerminalStore((state) => state.panelOpen);
   const panelHeight = useTerminalStore((state) => state.panelHeight);
@@ -40,8 +37,8 @@ export const ImplementCenter: React.FC<{
   const tasks = useTaskStore((state) => state.tasks);
 
   const selectedTask = React.useMemo(
-    () => disableTerminal ? null : tasks.find((task) => task.id === selectedTaskId) ?? null,
-    [disableTerminal, selectedTaskId, tasks]
+    () => tasks.find((task) => task.id === selectedTaskId) ?? null,
+    [selectedTaskId, tasks]
   );
   const manualDraftPendingInitialization = React.useMemo(
     () => isManualDraftPendingInitialization(selectedTask),
@@ -228,7 +225,7 @@ export const ImplementCenter: React.FC<{
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={cn('min-h-0 flex flex-col', panelOpen ? 'flex-1' : 'h-full')}>
-        {renderConversation ? renderConversation(terminalButton) : <ChatZone headerActions={terminalButton} />}
+        <ChatZone headerActions={terminalButton} />
       </div>
 
       {panelOpen && (
