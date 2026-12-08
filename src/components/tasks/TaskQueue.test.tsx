@@ -684,12 +684,15 @@ describe('TaskQueue', () => {
 
   it('reports a task for a custom duration starting at confirmation', async () => {
     seedTasks([makeTask('ready', 'Pending')]);
+    const activateTask = mock(async () => undefined);
+    useTaskStore.setState({ activateTask });
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     await openSnoozeMenu();
     await clickSnoozeMenuItem('Personnaliser…');
     const dialog = document.querySelector('[role="dialog"]')!;
     const mode = dialog.querySelector<HTMLSelectElement>('select')!;
     await act(async () => {
+      mode.click();
       mode.value = 'duration';
       mode.dispatchEvent(new window.Event('change', { bubbles: true }));
       await flushRender();
@@ -709,6 +712,7 @@ describe('TaskQueue', () => {
     expect(until).toBeGreaterThanOrEqual(now + 86_400_000);
     expect(until).toBeLessThanOrEqual(Date.now() + 86_400_000);
     expect(useViewFilterStore.getState().implement.snoozeShortcutMinutes).toBe(1440);
+    expect(activateTask).not.toHaveBeenCalled();
     expect(getLastVirtualListKeys()).toEqual([]);
   });
 

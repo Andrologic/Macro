@@ -344,9 +344,11 @@ const TaskItem: React.FC<TaskItemProps> = ({
       aria-label={taskTitle}
       aria-describedby={details ? detailsId : undefined}
       title={details ? `${taskTitle} · ${details}` : taskTitle}
-      onClick={onSelect}
+      onClick={(event) => {
+        if (event.currentTarget.contains(event.target as Node)) onSelect();
+      }}
       onContextMenu={event => {
-        if (!actions.length) return;
+        if (!actions.length || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault(); event.stopPropagation();
         setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
       }}
