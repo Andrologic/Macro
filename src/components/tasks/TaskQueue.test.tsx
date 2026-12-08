@@ -643,9 +643,9 @@ describe('TaskQueue', () => {
     const trigger = await openTaskFilters();
     const panel = document.getElementById(trigger.getAttribute('aria-controls')!);
     expect(panel?.querySelector('[data-tour-id="implement-project-filter"]')).toBeTruthy();
-    expect(panel?.querySelectorAll('[role="checkbox"]')).toHaveLength(3);
+    expect(panel?.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
     const filters = [...panel!.querySelectorAll<HTMLButtonElement>('[aria-label="Task status summary"] button')];
-    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed1', 'Snoozed0']);
+    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed1', 'Snoozed0', 'Archives0']);
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
     for (const [index, visible] of ['task:working', 'task:done'].entries()) {
       await act(async () => { filters[index].click(); await flushRender(); });
@@ -745,7 +745,7 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toContain('task:done');
   });
 
-  it('combines the three filter checkboxes without closing the panel or double-counting tasks', async () => {
+  it('combines display filters with the Archives button without double-counting tasks', async () => {
     seedTasks([
       makeTask('ready', 'Pending', { title: 'Ready action' }),
       makeTask('working', 'InProgress', { title: 'Automatic task' }),
@@ -761,7 +761,9 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question']);
     expect(document.activeElement).toBe(option('Without interaction'));
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => { option('Blocked tasks').click(); option('Archives').click(); await flushRender(); });
+    const archives = () => document.querySelector<HTMLButtonElement>('button[title="Archives"]')!;
+    expect(archives().textContent).toBe('Archives1');
+    await act(async () => { option('Blocked tasks').click(); archives().click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:blocked', 'task:archive']);
     expect(document.querySelector('button[title="Completed"]')!.textContent).toBe('Completed1');
     expect([...document.querySelectorAll('[data-tour-id="implement-task-card"]')].find(card => card.getAttribute('aria-label') === 'Old task')?.getAttribute('title')).toContain('Archives');
@@ -770,7 +772,7 @@ describe('TaskQueue', () => {
     await act(async () => { trigger.click(); await flushRender(); });
     expect(option('Without interaction').getAttribute('aria-checked')).toBe('false');
     expect(option('Blocked tasks').getAttribute('aria-checked')).toBe('true');
-    expect(option('Archives').getAttribute('aria-checked')).toBe('true');
+    expect(archives().getAttribute('aria-pressed')).toBe('true');
   });
 
   it.each(['fr', 'en'])('%s shows a rejected Direct restore and keeps the archived task visible', async (language) => {
@@ -881,7 +883,7 @@ describe('TaskQueue', () => {
     await openTaskFilters();
     const summary = document.body.querySelector('[aria-label="Task status summary"]')!;
     const filters = [...summary.querySelectorAll<HTMLButtonElement>('button')];
-    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed0', 'Snoozed0']);
+    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed0', 'Snoozed0', 'Archives0']);
     expect(getSectionSummaries()).toEqual([]);
     for (const title of ['Reply required task', 'Actually blocked task', 'Dependency blocked task', 'Failed task', 'Merge blocked task', 'Merge failed task', 'Legacy status task', 'Reblocked completed task']) {
       expect(document.body.textContent).toContain(title);
@@ -1423,10 +1425,10 @@ describe('TaskQueue', () => {
     const filterToggle = document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     expect(document.querySelector('[data-tour-id="implement-archive-toggle"]')).toBeNull();
     await act(async () => { filterToggle.click(); await flushRender(); });
-    const archives = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Archives')!;
-    expect(archives.getAttribute('aria-checked')).toBe('false');
+    const archives = document.querySelector<HTMLButtonElement>('button[title="Archives"]')!;
+    expect(archives.getAttribute('aria-pressed')).toBe('false');
     await act(async () => { archives.click(); await flushRender(); });
-    expect(archives.getAttribute('aria-checked')).toBe('true');
+    expect(archives.getAttribute('aria-pressed')).toBe('true');
     expect(getLastVirtualListKeys()).toEqual(['task:task-1', 'task:archived-task']);
     expect(getSectionSummaries()).toEqual([]);
     expect(document.body.textContent).toContain('Active task');
@@ -1645,7 +1647,7 @@ describe('TaskQueue', () => {
     await act(async () => {
       restoredManageProjectsButton?.click();
       await flushRender();
-      expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(3);
+      expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
       container!.querySelector('aside')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushRender();
       [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === 'Manage projects')!.click();

@@ -1164,6 +1164,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     () => queueVisibleTasks.filter((task) => !task.archived_at && (task.status !== 'Completed' || !!task.workflow_execution?.runAttention)).length,
     [queueVisibleTasks]
   );
+  const archivedTaskCount = useMemo(() => new Set(tasks.filter(task =>
+    task.archived_at && task.task_source !== 'agsdl' &&
+    (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter))
+  ).map(task => task.id)).size, [tasks, projectFilter]);
 
   const [snoozeCheckedAt, setSnoozeCheckedAt] = useState(Date.now);
   const { snoozedIds, nextSnoozeExpiry } = useMemo(() => {
@@ -1980,36 +1984,42 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           />
 
           <div
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-1.5"
+            className="grid grid-cols-2 gap-1.5"
             aria-label={t('implement.taskStatusSummary', 'Task status summary')}
           >
             {([
               ['in_progress', t('implement.queueInProgress', 'In progress'), taskLanes.in_progress.length, 'bg-sky-400'],
               ['completed', t('implement.queueCompleted', 'Completed'), taskLanes.completed.length, 'bg-emerald-500'],
               ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), snoozedTasks.length, 'bg-muted-foreground'],
-            ] as const).map(([filter, label, count, dotClassName]) => (
-              <button
-                key={filter}
-                type="button"
-                onClick={() => setImplementStatusFilter(statusFilter === filter ? 'all' : filter)}
-                aria-pressed={statusFilter === filter}
-                title={label}
-                className={cn(
-                  'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
-                  statusFilter === filter
-                    ? 'border-primary/40 bg-primary/10 text-foreground'
-                    : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
-                )}
-              >
-                <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
-                <span className="min-w-0 flex-1 break-words text-[11px] font-medium leading-tight">{label}</span>
-                <span className="text-xs font-semibold tabular-nums">{count}</span>
-              </button>
-            ))}
+              ['archives', t('implement.archives', 'Archives'), archivedTaskCount, 'bg-muted-foreground'],
+            ] as const).map(([filter, label, count, dotClassName]) => {
+              const isActive = filter === 'archives' ? showArchived : statusFilter === filter;
+              return (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => {
+                    if (filter === 'archives') setImplementShowArchived(!showArchived);
+                    else setImplementStatusFilter(isActive ? 'all' : filter);
+                  }}
+                  aria-pressed={isActive}
+                  title={label}
+                  className={cn(
+                    'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+                    isActive
+                      ? 'border-primary/40 bg-primary/10 text-foreground'
+                      : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
+                  )}
+                >
+                  <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
+                  <span className="min-w-0 flex-1 break-words text-[11px] font-medium leading-tight">{label}</span>
+                  <span className="text-xs font-semibold tabular-nums">{count}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="border-t border-border pt-2">
             {([
-              ['archive', t('implement.archives', 'Archives'), showArchived, setImplementShowArchived],
               ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
               ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
             ] as const).map(([icon, label, checked, onChange]) => (
