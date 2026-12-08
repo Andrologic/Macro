@@ -41,6 +41,14 @@ const implementCenterLoader = createModePanelLoader({
   importComponent: async () => (await import('../components/implement/ImplementCenter')).default,
 });
 
+const operateDetailsLoader = createModePanelLoader({
+  id: 'implement:right:workspace-details',
+  label: 'Workspace details',
+  mode: 'Implement',
+  panel: 'right',
+  importComponent: async () => (await import('../components/implement/OperateDetailsPanel')).default,
+});
+
 const conversationArchiveLoader = createModePanelLoader({
   id: 'chat:left:conversation-archive',
   label: 'Conversation archive',
@@ -76,6 +84,7 @@ const builtinPanels: Record<AppMode, ModePanelConfiguration> = {
   Implement: {
     left: taskQueueLoader,
     center: implementCenterLoader,
+    right: operateDetailsLoader,
   },
   Chat: {
     left: conversationArchiveLoader,

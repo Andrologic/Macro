@@ -1,6 +1,7 @@
 import { macroNativeModelEdition } from '../services/agsdl/nativeModelEdition';
 import { parseQuestionnairePayloadFromHiddenContext } from '../services/chatQuestionnaires';
 import type { ConversationMetadata } from '../types/generated/ipc';
+import type { GitReviewChangeDto, GitReviewFileDto } from '../types/generated/ipc';
 import { buildImplementTaskCatalog } from '../services/implementTaskCatalog';
 import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
@@ -77,6 +78,29 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     ['/demo/meridian/fixtures/order.json', JSON.stringify({ id: '1042', total: 89, currency: 'EUR', status: 'delivered', customer: 'Client exemple' }, null, 2)],
     ['/demo/meridian/docs/refunds.md', '# Remboursements\n\nVérifier la commande et demander la validation du responsable avant de confirmer une décision.'],
   ]);
+  const audioFile = 'src/audio/player.ts';
+  const audioContent = files.get(`/demo/luma/${audioFile}`)!;
+  const audioDiff = {
+    originalContent: audioContent.replace('  await player.seek(position);\n', ''),
+    modifiedContent: audioContent,
+    additions: 1,
+    deletions: 0,
+    hunks: [{
+      header: '@@ -1,4 +1,5 @@', oldStart: 1, oldCount: 4, newStart: 1, newCount: 5,
+      lines: audioContent.trimEnd().split('\n').map((content, index) => ({
+        type: index === 2 ? 'added' : 'context',
+        oldLineNumber: index === 2 ? null : index < 2 ? index + 1 : index,
+        newLineNumber: index + 1,
+        content,
+      })),
+    }],
+  };
+  const audioChange = {
+    ...audioDiff, path: audioFile, status: 'modified', indexContent: audioDiff.originalContent,
+    hasPendingVisibleChange: true, hasValidatedStage: false, validatedAddedLineNumbers: [],
+    validatedRemovedLineNumbers: [], isBinary: false, tooLarge: false, requiresHydration: false,
+    language: 'typescript',
+  } satisfies GitReviewChangeDto;
   const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
   let revision = 1;
   const document = (kind: ConfigDocumentKind): ConfigDocument => ({ kind, scope: { type: 'user' }, value: config.effective[kind] ?? {}, etag: String(revision), readOnly: false, invalid: false, filePath: `/demo/config/${kind}.json`, diagnostics: [] });
@@ -608,7 +632,18 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'macro_branch_push':
       case 'macro_branch_pull': return { branch: '@macro', state: 'synced', worktree_path: '/demo/.macro', is_dirty: false, has_origin: true, has_upstream: true, ahead: 0, behind: 0, conflicted_files: [], committed: false, commit_hash: null, reason: null, next_action: null, output: null, error: null };
       case 'git_merge_check': return { mergeable: true, conflictFiles: [], hasChanges: false, ahead: 0, behind: 0 };
-      case 'git_review_snapshot': return { branch: 'main', stagedPaths: [], changes: [], conflictedFiles: [], mergeInProgress: false, isClean: true };
+      case 'git_review_snapshot': {
+        const changes = args.repoPath === '/demo/luma' ? [audioChange] : [];
+        return { branch: changes.length ? 'feature/audio-playback' : 'main', stagedPaths: [], changes, conflictedFiles: [], mergeInProgress: false, isClean: changes.length === 0 };
+      }
+      case 'git_review_file': {
+        if (args.repoPath !== '/demo/luma' || args.path !== audioFile) throw new DemoUnsupportedCommand(command);
+        return {
+          ...audioChange, headExists: true, indexExists: true, worktreeExists: true,
+          headContent: audioDiff.originalContent, worktreeContent: audioContent,
+          fullDiff: audioDiff, pendingDiff: audioDiff,
+        } satisfies GitReviewFileDto;
+      }
       case 'git_status': return gitStatus();
       case 'git_branch_list': return { current: 'main', local: ['main', 'main', 'feature/audio-playback'].map(branch), remote: [] };
       case 'git_log': return [{ id: 'd3e0001', hash: 'd3e0001', short_hash: 'd3e0001', message: 'Améliorer la lecture audio', author: 'Équipe Luma', date: DEMO_DATE, parents: [] }];

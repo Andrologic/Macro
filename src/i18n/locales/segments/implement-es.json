@@ -1,4 +1,17 @@
 {
+  "operatePanel": {
+    "changes": "Cambios",
+    "label": "Espacio de trabajo de la tarea",
+    "files": "Archivos",
+    "project": "Proyecto",
+    "back": "Volver",
+    "selectTask": "Selecciona una tarea para explorar su espacio de trabajo.",
+    "noWorkspace": "Esta tarea no tiene un espacio de trabajo disponible.",
+    "noDiffWorkspace": "Esta tarea no tiene un repositorio ni un punto de restauración para comparar.",
+    "emptyFolder": "Esta carpeta está vacía.",
+    "readFailed": "No se pudo leer el espacio de trabajo. Intenta actualizarlo.",
+    "previewUnavailable": "No hay vista previa de texto para este archivo."
+  },
   "viewExecutionGraph": "Ver workflow",
   "executionGraph": "Ejecución del workflow",
   "workflowGraph": "Grafo del workflow",

@@ -1,4 +1,17 @@
 {
+  "operatePanel": {
+    "changes": "変更",
+    "label": "タスクの作業領域",
+    "files": "ファイル",
+    "project": "プロジェクト",
+    "back": "戻る",
+    "selectTask": "作業領域を表示するタスクを選択してください。",
+    "noWorkspace": "このタスクに使用可能な作業領域はありません。",
+    "noDiffWorkspace": "比較できるリポジトリまたは復元ポイントがありません。",
+    "emptyFolder": "このフォルダーは空です。",
+    "readFailed": "作業領域を読み込めませんでした。再読み込みしてください。",
+    "previewUnavailable": "このファイルのテキストプレビューは利用できません。"
+  },
   "viewExecutionGraph": "ワークフローを表示",
   "executionGraph": "ワークフローの実行",
   "workflowGraph": "ワークフローグラフ",

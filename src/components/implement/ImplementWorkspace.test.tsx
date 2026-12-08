@@ -11,12 +11,13 @@ import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-util
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
 import TaskQueue from '../tasks/TaskQueue';
+import OperateDetailsPanel from './OperateDetailsPanel';
 
 it('loads the normal workspace and reopens the existing chat when switching tasks', async () => {
   const panel = modePanelLoaders.Implement;
   expect(await panel.center?.load()).toBe(ImplementCenter);
   expect(await panel.left?.load()).toBe(TaskQueue);
-  expect(panel.right).toBeUndefined();
+  expect(await panel.right?.load()).toBe(OperateDetailsPanel);
 
   const { invoke } = createDemoRuntime(undefined, { architect: true });
   const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
@@ -34,7 +35,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
       selectedGroupId: null, selectedProjectId: 'demo-luma', selectedTaskId: 'demo-transcript' });
     await act(async () => useChatStore.getState().initialize());
     expect(useChatStore.getState().hydrationStatus).toBe('ready');
-    await act(async () => root.render(<ImplementCenter />));
+    await act(async () => root.render(<><ImplementCenter /><OperateDetailsPanel /></>));
 
     const conversation = host.querySelector('[data-chat-conversation-panel]')!;
     expect(conversation).not.toBeNull();
@@ -50,6 +51,20 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
     expect(conversation.textContent).toContain('La lecture audio doit reprendre à la dernière position.');
     expect(useChatStore.getState().selectedConversationId).toBe('demo-task-chat');
+    const details = host.querySelector('aside')!;
+    const clickDetails = async (label: string) => {
+      const button = [...details.querySelectorAll('button')].find(item => item.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      await act(async () => { button!.click(); });
+    };
+    expect(details.textContent).toContain('src/audio/player.ts');
+    await clickDetails('src/audio/player.ts+1−0');
+    expect(details.textContent).toContain('await player.seek(position)');
+    expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
+    await act(async () => { details.querySelectorAll<HTMLButtonElement>('[aria-pressed]')[1].click(); });
+    await clickDetails('src');
+    await clickDetails('audio');
+    expect(details.textContent).toContain('player.ts');
 
     await act(async () => {
       useAppStore.setState({ selectedTaskId: 'demo-transcript' });
@@ -57,6 +72,8 @@ it('loads the normal workspace and reopens the existing chat when switching task
     });
     expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
     expect(conversation.textContent).toContain('Revue produit Luma');
+    expect(details.textContent).not.toContain('player.ts');
+    expect(details.textContent).toContain('Clarifier les passages ambigus');
   } finally {
     await act(async () => root.unmount());
     host.remove();

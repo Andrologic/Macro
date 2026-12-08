@@ -1,4 +1,17 @@
 {
+  "operatePanel": {
+    "changes": "Changes",
+    "label": "Task workspace",
+    "files": "Files",
+    "project": "Project",
+    "back": "Back",
+    "selectTask": "Select a task to browse its workspace.",
+    "noWorkspace": "This task has no available workspace.",
+    "noDiffWorkspace": "There is no reviewable repository or checkpoint for this task.",
+    "emptyFolder": "This folder is empty.",
+    "readFailed": "Could not read the workspace. Try refreshing.",
+    "previewUnavailable": "No text preview available for this file."
+  },
   "viewExecutionGraph": "View workflow",
   "executionGraph": "Workflow execution",
   "workflowGraph": "Workflow graph",

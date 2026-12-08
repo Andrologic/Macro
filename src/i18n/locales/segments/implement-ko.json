@@ -1,4 +1,17 @@
 {
+  "operatePanel": {
+    "changes": "변경 사항",
+    "label": "작업 공간",
+    "files": "파일",
+    "project": "프로젝트",
+    "back": "뒤로",
+    "selectTask": "작업 공간을 탐색할 작업을 선택하세요.",
+    "noWorkspace": "이 작업에는 사용할 수 있는 작업 공간이 없습니다.",
+    "noDiffWorkspace": "비교할 저장소나 복원 지점이 없습니다.",
+    "emptyFolder": "이 폴더는 비어 있습니다.",
+    "readFailed": "작업 공간을 읽을 수 없습니다. 새로고침해 보세요.",
+    "previewUnavailable": "이 파일의 텍스트 미리 보기를 사용할 수 없습니다."
+  },
   "viewExecutionGraph": "워크플로 보기",
   "executionGraph": "워크플로 실행",
   "workflowGraph": "워크플로 그래프",

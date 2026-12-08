@@ -411,6 +411,8 @@ Le bouton « + » et le menu du panneau ouvrent le lanceur de systèmes. Dans Op
 
 Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat. Le terminal s’ouvre sous la conversation lorsqu’une tâche locale est associée à un projet compatible.
 
+Le panneau droit redimensionnable permet de parcourir les fichiers de l’espace de travail de la tâche sélectionnée et de lire les modifications d’un dépôt ou d’un point de restauration disponible. Les aperçus s’affichent dans ce panneau en lecture seule. La conversation reste visible au centre.
+
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 
 Le menu d’une tâche permet de la reporter à une échéance rapide, à une date et une heure choisies, pour une durée personnalisée ou sans échéance. Une durée personnalisée peut être enregistrée comme raccourci réutilisable. La tâche indique son heure de retour dans « Reportées », où l’on peut modifier ou annuler le report. Le report est enregistré localement et laisse la tâche travailler en arrière-plan. Pendant que Macro fonctionne, une nouvelle question, une approbation, un message de l’utilisateur ou un échec peut mettre fin au report avant l’échéance.

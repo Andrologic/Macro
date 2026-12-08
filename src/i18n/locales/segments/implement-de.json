@@ -1,4 +1,17 @@
 {
+  "operatePanel": {
+    "changes": "Änderungen",
+    "label": "Aufgabenarbeitsbereich",
+    "files": "Dateien",
+    "project": "Projekt",
+    "back": "Zurück",
+    "selectTask": "Wähle eine Aufgabe aus, um ihren Arbeitsbereich zu durchsuchen.",
+    "noWorkspace": "Für diese Aufgabe ist kein Arbeitsbereich verfügbar.",
+    "noDiffWorkspace": "Für diese Aufgabe gibt es kein Repository und keinen Wiederherstellungspunkt zum Vergleichen.",
+    "emptyFolder": "Dieser Ordner ist leer.",
+    "readFailed": "Arbeitsbereich konnte nicht gelesen werden. Aktualisiere die Ansicht.",
+    "previewUnavailable": "Für diese Datei ist keine Textvorschau verfügbar."
+  },
   "viewExecutionGraph": "Workflow anzeigen",
   "executionGraph": "Workflow-Ausführung",
   "workflowGraph": "Workflow-Graph",

@@ -1,4 +1,17 @@
 {
+  "operatePanel": {
+    "changes": "Modifications",
+    "label": "Espace de travail de la tâche",
+    "files": "Fichiers",
+    "project": "Projet",
+    "back": "Retour",
+    "selectTask": "Sélectionnez une tâche pour parcourir son espace de travail.",
+    "noWorkspace": "Aucun espace de travail disponible pour cette tâche.",
+    "noDiffWorkspace": "Cette tâche n’a pas de dépôt ni de point de restauration à comparer.",
+    "emptyFolder": "Ce dossier est vide.",
+    "readFailed": "Impossible de lire l’espace de travail. Essayez de l’actualiser.",
+    "previewUnavailable": "Aucun aperçu texte disponible pour ce fichier."
+  },
   "viewExecutionGraph": "Voir le workflow",
   "executionGraph": "Exécution du workflow",
   "workflowGraph": "Graphe du workflow",
