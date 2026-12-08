@@ -180,14 +180,11 @@ function TaskDetails({ task, tab, revision, onOpenFile }: { task: ImplementTask;
   const checkpointId = target?.checkpointId;
   const canReview = project && getProjectCapabilities(project).review && (project.gitSetupState === 'ready' || checkpointId);
   return <>
-    <div className="min-w-0 border-b border-border px-3 py-2">
-      <p className="truncate text-xs font-medium" title={task.title}>{task.title}</p>
-      {context.projectIds.length > 1
-        ? <select aria-label={t('implement.operatePanel.project')} value={projectId ?? ''} onChange={event => setProjectOverride(event.target.value)} className="mt-1 h-7 w-full min-w-0 rounded border border-border bg-background px-1 text-xs">
-          {context.projectIds.map(id => <option key={id} value={id}>{projects.find(item => item.id === id)?.name ?? id}</option>)}
-        </select>
-        : project && <p className="mt-0.5 truncate text-xs text-muted-foreground">{project.name}</p>}
-    </div>
+    {context.projectIds.length > 1 && <div className="min-w-0 border-b border-border px-3 py-2">
+      <select aria-label={t('implement.operatePanel.project')} value={projectId ?? ''} onChange={event => setProjectOverride(event.target.value)} className="h-7 w-full min-w-0 rounded-md border border-border bg-background px-2 text-xs">
+        {context.projectIds.map(id => <option key={id} value={id}>{projects.find(item => item.id === id)?.name ?? id}</option>)}
+      </select>
+    </div>}
     <div className="min-h-0 flex-1 overflow-auto">
       {!workspace && !root ? <PanelMessage>{t('common.loading')}</PanelMessage>
         : workspace?.failed ? <PanelMessage error>{t('implement.operatePanel.readFailed')}</PanelMessage>
@@ -217,6 +214,7 @@ export default function OperateDetailsPanel() {
     files: { icon: 'folder', label: t('implement.operatePanel.files') },
   } as const;
   const views = Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>;
+  const needsTask = (kind: OperateSurfaceKind) => !task && (kind === 'files' || kind === 'changes');
   const active = tabs.find(tab => tab.id === activeId);
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
   const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
@@ -248,15 +246,19 @@ export default function OperateDetailsPanel() {
   const openFile: OpenWorkspaceFile = file => open({ ...file, id: `file-${encodeURIComponent(JSON.stringify([file.root, file.path]))}`, kind: 'file' });
 
   return <aside aria-label={t('implement.operatePanel.label')} className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-      {tabs.length > 0 && <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex min-w-0 items-center gap-0.5 overflow-x-auto px-px py-1 [scrollbar-width:none]">
+    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-muted/25 px-2">
+      {tabs.length === 0 && <div className="flex min-w-0 items-center gap-2 px-2 text-sm font-medium">
+        <Icon name="layers" size={15} className="shrink-0 text-primary" />
+        <span className="truncate">{t('implement.operatePanel.label')}</span>
+      </div>}
+      {tabs.length > 0 && <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex h-full min-w-0 items-stretch overflow-x-auto px-px [scrollbar-width:none]">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeId;
           const label = tab.kind === 'file' ? tab.name
             : tab.kind === 'browser' && tab.url ? new URL(tab.url).host : options[tab.kind].label;
           const icon = tab.kind === 'file' ? 'file-code' : options[tab.kind].icon;
-          return <div key={tab.id} role="presentation" className={cn('group flex max-w-full shrink-0 items-center rounded-md border pr-0.5',
-            selected ? 'border-border bg-accent text-foreground' : 'border-transparent text-muted-foreground hover:bg-accent/60')}>
+          return <div key={tab.id} role="presentation" className={cn('group relative flex max-w-full shrink-0 items-center border-b-2 pr-1',
+            selected ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground')}>
             <button id={`${id}-${tab.id}`} type="button" role="tab" data-operate-surface={tab.kind}
               aria-selected={selected} aria-controls={`${id}-panel-${tab.id}`} title={label} tabIndex={selected ? 0 : -1}
               onClick={() => activate(tab)}
@@ -277,8 +279,8 @@ export default function OperateDetailsPanel() {
                 activate(tabs[next]);
                 focusTab(tabs[next].id);
               }}
-              className="flex max-w-36 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">
-              <Icon name={icon} size={14} className="shrink-0" />
+              className="flex max-w-36 min-w-0 items-center gap-2 rounded-md py-2 pl-2.5 pr-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary">
+              <Icon name={icon} size={14} className={cn('shrink-0', selected && 'text-primary')} />
               <span className="truncate">{label}</span>
             </button>
             <button type="button" tabIndex={selected ? 0 : -1} aria-label={t('implement.operatePanel.closeTab', { name: label })}
@@ -290,32 +292,40 @@ export default function OperateDetailsPanel() {
           </div>;
         })}
       </div>}
-      <PanelHeaderIconButton ref={addButton} icon="plus" label={t('implement.operatePanel.addTab')} aria-expanded={Boolean(menuPosition)}
+      {tabs.length > 0 && <PanelHeaderIconButton ref={addButton} icon="plus" label={t('implement.operatePanel.addTab')} aria-expanded={Boolean(menuPosition)}
         aria-haspopup="menu" className={toolbarButtonClass} onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
           setMenuPosition(position => position ? null : { left: rect.left, top: rect.bottom + 5 });
-        }} />
+        }} />}
       {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
         <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
     </div>
     {!active && <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="grid min-h-full place-items-center px-5 py-5">
-        <div className="w-full max-w-56">
-          <div className="space-y-0.5">
+        <div className="w-full max-w-64">
+          <div className="divide-y divide-border rounded-xl border border-border bg-muted/20 p-1">
             {views.map(([kind, { icon, label }]) =>
-              <button key={kind} type="button" data-operate-launcher={kind} onClick={() => openKind(kind)}
-                className={cn(entryClass, 'min-h-9 gap-2.5 text-sm')}>
-                <Icon name={icon} size={16} className="shrink-0 text-muted-foreground" />
-                <span className="truncate">{label}</span>
-              </button>)}
+              <div key={kind} className="py-0.5">
+                <button type="button" data-operate-launcher={kind} disabled={needsTask(kind)} onClick={() => openKind(kind)}
+                  title={needsTask(kind) ? t('implement.operatePanel.selectTask') : undefined}
+                  className={cn(entryClass, 'group min-h-10 gap-2.5 text-sm font-medium transition-colors disabled:text-muted-foreground disabled:hover:bg-transparent')}>
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent/70 text-muted-foreground group-enabled:group-hover:text-primary">
+                    <Icon name={icon} size={15} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <Icon name="chevron-right" size={13} className="shrink-0 text-muted-foreground group-disabled:invisible" />
+                </button>
+              </div>)}
           </div>
         </div>
       </div>
     </div>}
-    {menuPosition && <SidebarMenu position={menuPosition} triggerRef={addButton} onClose={() => setMenuPosition(null)}
+    {menuPosition && tabs.length > 0 && <SidebarMenu position={menuPosition} triggerRef={addButton} onClose={() => setMenuPosition(null)}
       aria-label={t('implement.operatePanel.addTab')} className="w-44">
       {views.map(([kind, { icon, label }]) =>
-        <button key={kind} type="button" role="menuitem" data-operate-surface={kind} className={entryClass} onClick={() => openKind(kind)}>
+        <button key={kind} type="button" role="menuitem" data-operate-surface={kind} disabled={needsTask(kind)}
+          title={needsTask(kind) ? t('implement.operatePanel.selectTask') : undefined}
+          className={cn(entryClass, 'disabled:text-muted-foreground disabled:hover:bg-transparent')} onClick={() => openKind(kind)}>
           <Icon name={icon} size={14} className="shrink-0 text-muted-foreground" />{label}
         </button>)}
     </SidebarMenu>}

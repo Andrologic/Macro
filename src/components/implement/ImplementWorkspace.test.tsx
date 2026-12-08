@@ -69,6 +69,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(getTabs()).toHaveLength(0);
     expect([...details.querySelectorAll<HTMLButtonElement>('[data-operate-launcher]')]
       .map(button => button.dataset.operateLauncher)).toEqual(['browser', 'terminal', 'changes', 'files']);
+    expect(details.querySelector('button[aria-haspopup="menu"]')).toBeNull();
     await act(async () => { details.querySelector<HTMLButtonElement>('[data-operate-launcher="changes"]')!.click(); });
     expect(details.querySelector('[data-operate-launcher]')).toBeNull();
     expect(details.textContent).toContain('src/audio/player.ts');
@@ -152,6 +153,9 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(getTabs()).toHaveLength(0);
     expect(useAppStore.getState().isRightPanelOpen).toBe(false);
     expect(useTerminalStore.getState().panelOpen).toBe(false);
+    await act(async () => useAppStore.setState({ selectedTaskId: null }));
+    expect([...details.querySelectorAll<HTMLButtonElement>('[data-operate-launcher]:disabled')]
+      .map(button => button.dataset.operateLauncher)).toEqual(['changes', 'files']);
   } finally {
     await act(async () => root.unmount());
     host.remove();
