@@ -40,7 +40,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(conversation).not.toBeNull();
     expect(conversation.textContent).toContain('Revue produit Luma');
     expect(conversation.querySelector('[data-tour-id="chat-footer"]')?.textContent).toContain('Anna');
-    expect(conversation.querySelector('[data-tour-id="implement-terminal-toggle"]')).not.toBeNull();
+    expect(conversation.querySelector('[data-tour-id="implement-terminal-toggle"]')).toBeNull();
     expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
 
     await act(async () => {
