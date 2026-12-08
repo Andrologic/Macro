@@ -200,11 +200,11 @@ interface ModeRouterProps {
  * - Prevents unnecessary re-renders with stable references
  */
 export const ModeRouter: React.FC<ModeRouterProps> = ({ panel }) => {
-  const { session, view } = useWorkspaceShell();
+  const { session, view, hasRightPanel } = useWorkspaceShell();
   const loader = view?.panels[panel];
   const fallback = panelSkeletons[panel];
 
-  if (!loader) {
+  if (!loader || (panel === 'right' && !hasRightPanel)) {
     return null;
   }
 

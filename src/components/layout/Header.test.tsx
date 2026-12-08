@@ -14,6 +14,7 @@ type AppMode = 'Chat' | 'Architect' | 'Implement';
 
 type AppStoreState = {
   mode: AppMode;
+  selectedTaskId: string | null;
   setMode: (mode: AppMode) => void;
   openSettings: () => void;
   uiZoomMode: 'auto' | 'override';
@@ -115,6 +116,7 @@ describe('Header', () => {
   beforeEach(() => {
     appState = {
       mode: 'Architect',
+      selectedTaskId: null,
       setMode: () => undefined,
       openSettings: () => undefined,
       uiZoomMode: 'auto',
@@ -168,7 +170,7 @@ describe('Header', () => {
     expect(html).not.toContain('macro-native-titlebar');
   });
 
-  it('only exposes the left-panel toggle when the current mode has that slot', async () => {
+  it('only exposes the Operate right-panel toggle when a task is selected', async () => {
     const { Header } = await loadHeader();
     const render = () => renderToStaticMarkup(
       <Header
@@ -186,6 +188,8 @@ describe('Header', () => {
     expect(render()).toContain('data-tour-id="toggle-left-panel"');
     expect(render()).toContain('Operate');
     expect(render()).not.toContain('data-tour-id="toggle-right-panel"');
+    appState.selectedTaskId = 'task-a';
+    expect(render()).toContain('data-tour-id="toggle-right-panel"');
   });
 
   it('adds and withdraws an internal view through the live registry', async () => {

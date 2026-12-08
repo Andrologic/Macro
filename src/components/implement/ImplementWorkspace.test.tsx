@@ -55,7 +55,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
     expect(conversation.textContent).toContain('La lecture audio doit reprendre à la dernière position.');
     expect(useChatStore.getState().selectedConversationId).toBe('demo-task-chat');
-    const details = host.querySelector('aside')!;
+    let details = host.querySelector('aside')!;
     const clickDetails = async (label: string) => {
       const button = [...details.querySelectorAll('button')].find(item => item.textContent?.trim() === label);
       expect(button).toBeDefined();
@@ -134,6 +134,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     });
     expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
     expect(conversation.textContent).toContain('Revue produit Luma');
+    details = host.querySelector('aside')!;
     expect(details.textContent).not.toContain('player.ts');
     expect(getTabs()).toHaveLength(0);
     expect(details.querySelector('[data-operate-launcher]')).not.toBeNull();
@@ -142,6 +143,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
       useAppStore.setState({ selectedTaskId: 'demo-audio' });
       await useChatStore.getState().ensureConversationForCurrentMode();
     });
+    details = host.querySelector('aside')!;
     expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser', 'terminal']);
     expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
     expect(getTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.operateSurface).toBe('files');
@@ -154,8 +156,11 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(useAppStore.getState().isRightPanelOpen).toBe(false);
     expect(useTerminalStore.getState().panelOpen).toBe(false);
     await act(async () => useAppStore.setState({ selectedTaskId: null }));
-    expect([...details.querySelectorAll<HTMLButtonElement>('[data-operate-launcher]:disabled')]
-      .map(button => button.dataset.operateLauncher)).toEqual(['changes', 'files']);
+    expect(host.querySelector('aside')).toBeNull();
+    await act(async () => useTerminalStore.getState().setPanelOpen(true));
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
+    expect(useAppStore.getState().isRightPanelOpen).toBe(false);
+    expect(useOperateTabsStore.getState().byTask.has('')).toBe(false);
   } finally {
     await act(async () => root.unmount());
     host.remove();

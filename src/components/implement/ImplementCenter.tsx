@@ -13,7 +13,11 @@ export const ImplementCenter: React.FC = () => {
   React.useEffect(() => {
     const openTerminalPanel = () => {
       const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = useAppStore.getState();
-      useOperateTabsStore.getState().open(selectedTaskId ?? '', { id: 'terminal', kind: 'terminal' });
+      if (!selectedTaskId) {
+        useTerminalStore.getState().setPanelOpen(false);
+        return;
+      }
+      useOperateTabsStore.getState().open(selectedTaskId, { id: 'terminal', kind: 'terminal' });
       if (!isRightPanelOpen) setRightPanelOpen(true);
     };
     if (useTerminalStore.getState().panelOpen) openTerminalPanel();
@@ -24,8 +28,8 @@ export const ImplementCenter: React.FC = () => {
     const unsubscribePanel = useAppStore.subscribe((next, previous) => {
       if (next.isRightPanelOpen === previous.isRightPanelOpen && next.selectedTaskId === previous.selectedTaskId) return;
       const terminal = useTerminalStore.getState();
-      const activeId = useOperateTabsStore.getState().byTask.get(next.selectedTaskId ?? '')?.activeId;
-      const visible = next.mode === 'Implement' && next.isRightPanelOpen && activeId === 'terminal';
+      const visible = next.mode === 'Implement' && next.isRightPanelOpen && next.selectedTaskId !== null
+        && useOperateTabsStore.getState().byTask.get(next.selectedTaskId)?.activeId === 'terminal';
       if (terminal.panelOpen !== visible) terminal.setPanelOpen(visible);
     });
     return () => { unsubscribeTerminal(); unsubscribePanel(); };

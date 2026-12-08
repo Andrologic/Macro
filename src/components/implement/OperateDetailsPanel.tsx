@@ -197,9 +197,13 @@ function TaskDetails({ task, tab, revision, onOpenFile }: { task: ImplementTask;
 }
 
 export default function OperateDetailsPanel() {
+  const taskId = useAppStore(state => state.selectedTaskId);
+  return taskId ? <TaskWorkspacePanel key={taskId} taskId={taskId} /> : null;
+}
+
+function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
   const id = useId();
-  const taskId = useAppStore(state => state.selectedTaskId) ?? '';
   const closePanel = useAppStore(state => state.setRightPanelOpen);
   const task = useTaskStore(state => state.tasks.find(item => item.id === taskId));
   const { tabs, activeId } = useOperateTabsStore(state => state.byTask.get(taskId) ?? EMPTY_OPERATE_TABS);
