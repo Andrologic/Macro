@@ -2,7 +2,7 @@
 export const TRANSFER_RESOURCES = [
   {
     "path": "bun.lock",
-    "sha256": "32ee8ffef193a0c5f1c3898d7e54f9054bbb2905bddf4903c3879a9761915183"
+    "sha256": "8af4951c89da1da46bdf4e072bb36495c8cc1ae1368c4bbc67a94a01817257ea"
   },
   {
     "path": "contracts/macro-pilot/v2/portable-chat-history/provider-validator.generated.mjs",
@@ -66,7 +66,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "package.json",
-    "sha256": "150c12a56dcca0629e8453227228f9eb419aa60574390d849bf40cde34908bb6"
+    "sha256": "12a9e27dbee22b3bfbaff6706c7004f293e435dda65adbb04e9db8839cd01802"
   },
   {
     "path": "src/domains/chat/runtimeState.ts",
@@ -464,5 +464,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "fc3c7d7667553fc7c83a8340143c0f1d79009b523b015080d3756f64fa18e753"
+  "preparation_set_sha256": "3ecd112ac2c9275a7ee00c57d862891d9f872d62c7196c24264e5b597759062d"
 } as const;
