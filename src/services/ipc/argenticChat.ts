@@ -1,4 +1,4 @@
-import { Channel } from '@tauri-apps/api/core';
+import { Channel, isTauri } from '@tauri-apps/api/core';
 import { invoke, isBrowserRuntimeBridgeEnabled, listen } from '../tauriRuntimeBridge';
 
 export type ChatHarnessRequest = { sequence: number } & (
@@ -11,9 +11,7 @@ export type ChatHarnessReply =
   | { kind: 'tool'; text: string; stop: boolean }
   | { kind: 'failed' };
 
-export const hasArgenticChatRuntime = () =>
-  isBrowserRuntimeBridgeEnabled() || (typeof window !== 'undefined' &&
-    typeof (window as Window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke === 'function');
+export const hasArgenticChatRuntime = () => isTauri() || isBrowserRuntimeBridgeEnabled();
 
 export async function runArgenticChat(
   runId: string,

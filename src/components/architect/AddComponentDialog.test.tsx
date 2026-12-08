@@ -72,7 +72,7 @@ it("writes the agent file and declares it in the manifest through one project ba
   expect(batches).toHaveLength(1);
   const [agent, declaration] = batches[0].files;
   expect(agent).toMatchObject({ kind: "write", path: "agents/relecteur-securite.json" });
-  expect(JSON.parse((agent as { text: string }).text)).toEqual({ harness: "codex", permissions: "read-only", description: "Reviews the change", instructions: "Report what is missing." });
+  expect(JSON.parse((agent as { text: string }).text)).toEqual({ harness: "argentic", permissions: "read-only", description: "Reviews the change", instructions: "Report what is missing." });
   expect(declaration).toMatchObject({ kind: "write", path: "agsdl.json" });
   const written = JSON.parse((declaration as { text: string }).text);
   expect(written.agents["relecteur-securite"]).toEqual({ file: "agents/relecteur-securite.json" });
@@ -153,5 +153,5 @@ it("declares the agent inline when the draft has no project files", async () => 
   await click(submit());
   await flush();
   expect(documents).toHaveLength(1);
-  expect(JSON.parse(documents[0]).agents.rapporteur).toEqual({ harness: "codex", permissions: "read-only" });
+  expect(JSON.parse(documents[0]).agents.rapporteur).toEqual({ harness: "argentic", permissions: "read-only" });
 });
