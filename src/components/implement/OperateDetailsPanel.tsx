@@ -376,11 +376,11 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         <div className="w-full max-w-64">
           <div className="divide-y divide-border rounded-xl border border-border bg-muted/20 p-1">
             {views.map(([kind, { icon, label }]) =>
-              <div key={kind} className="py-0.5">
+              <div key={kind} className="py-0.5 first:pt-0 last:pb-0">
                 <button type="button" data-operate-launcher={kind} disabled={Boolean(unavailable[kind])} onClick={() => openKind(kind)}
                   title={unavailable[kind]}
-                  className={cn(entryClass, 'group min-h-10 gap-2.5 text-sm font-medium transition-colors disabled:text-muted-foreground disabled:hover:bg-transparent')}>
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent/70 text-muted-foreground group-enabled:group-hover:text-primary">
+                  className={cn(entryClass, 'group h-10 gap-3 rounded-[11px] py-0 pl-1.5 pr-2 text-sm font-medium transition-colors disabled:text-muted-foreground disabled:hover:bg-transparent')}>
+                  <span className="grid size-7 shrink-0 place-items-center rounded-[5px] bg-accent/70 text-muted-foreground group-enabled:group-hover:text-primary">
                     <Icon name={icon} size={15} />
                   </span>
                   <span className="min-w-0 flex-1 truncate">{label}</span>
