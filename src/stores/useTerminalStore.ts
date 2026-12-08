@@ -14,10 +14,15 @@ import { loadPreference, PREF_KEYS, savePreference } from '../services/preferenc
 import { resolveProjectExecutionContext } from '../services/projectExecutionContext';
 import { getPlanExecutionModesByProjectId } from '../services/planExecutionModes';
 import { buildTerminalDisplayMetadata } from '../services/terminalDisplayMetadata';
+import type { TerminalLifecyclePort } from '../services/terminalLifecycle';
+import { isManualDraftPendingInitialization } from '../services/manualDraftInitialization';
 import { useAppStore } from './useAppStore';
 import { useChatStore } from './useChatStore';
 import { useTaskStore } from './useTaskStore';
 
+const DEFAULT_PANEL_HEIGHT = 280;
+const MIN_PANEL_HEIGHT = 180;
+const MAX_PANEL_HEIGHT = 520;
 const DB_READY_RETRIES = 30;
 const DB_READY_DELAY_MS = 200;
 
@@ -45,6 +50,12 @@ export interface TerminalTab {
   updatedAt: string;
 }
 
+interface ManualTerminalContext extends TerminalTaskScope {
+  cwd: string;
+  projectLabel: string | null;
+  taskLabel: string | null;
+}
+
 type TaskWithTargets = Task & { execution_targets?: TaskExecutionTarget[] };
 
 interface TerminalVisibilityState {
@@ -57,6 +68,16 @@ interface TerminalVisibilityState {
 }
 
 interface TerminalStore extends TerminalVisibilityState {
+  panelHeight: number;
+  setPanelHeight: (height: number) => void;
+  setLifecyclePort: (port: TerminalLifecyclePort) => void;
+  rememberManualProjectForTask: (taskId: string, projectId: string) => void;
+  openManualTabForProject: (params: { projectId: string; groupId?: string | null }) => Promise<TerminalTab>;
+  createManualTab: (params: { projectId: string; groupId?: string | null }) => Promise<TerminalTab>;
+  reconnectTab: (tabId: string) => Promise<TerminalTab>;
+  writeInput: (tabId: string, input: string) => Promise<void>;
+  resizeTab: (tabId: string, cols: number, rows: number) => Promise<void>;
+  clearTab: (tabId: string) => Promise<TerminalTab>;
   initialized: boolean;
   initializing: boolean;
   sessions: Record<string, tauriIpc.TerminalSessionDto>;
@@ -126,6 +147,9 @@ interface TerminalStore extends TerminalVisibilityState {
 }
 
 
+
+const clampPanelHeight = (height: number): number =>
+  Math.max(MIN_PANEL_HEIGHT, Math.min(MAX_PANEL_HEIGHT, Math.round(height)));
 
 const mapTabDto = (
   dto: tauriIpc.TerminalTabDto,
@@ -244,6 +268,15 @@ const getCurrentSelectedTask = (): TaskWithTargets | null => {
   return (
     taskState.tasks.find((task) => task.id === appState.selectedTaskId) as TaskWithTargets | undefined
   ) ?? null;
+};
+
+const getManualTerminalUnavailableMessage = (): string => {
+  const selectedTask = getCurrentSelectedTask();
+  if (isManualDraftPendingInitialization(selectedTask)) {
+    return 'Send a first message to name this feature and initialize its terminal.';
+  }
+
+  return 'Select a task before opening a terminal.';
 };
 
 const resolveSupportedTerminalProject = (projectId: string): { projectId: string; project: Project } => {
@@ -430,6 +463,78 @@ const resolveCurrentTerminalScope = (
   });
 };
 
+const resolveManualTerminalContext = (params: {
+  projectId: string;
+  groupId?: string | null;
+  lastManualProjectIdByTaskId?: LastManualProjectIdByTaskId | null;
+}): ManualTerminalContext | null => {
+  const appState = useAppStore.getState();
+  const taskState = useTaskStore.getState();
+  const chatState = useChatStore.getState();
+  const selectedTask = getCurrentSelectedTask();
+  const scope = resolveSelectedTaskTerminalScope({
+    standaloneProjects: appState.standaloneProjects,
+    projectGroups: appState.projectGroups,
+    selectedGroupId: params.groupId?.trim() || appState.selectedGroupId,
+    selectedProjectId: params.projectId,
+    selectedTask,
+    lastManualProjectIdByTaskId: params.lastManualProjectIdByTaskId,
+  });
+
+  if (!scope?.scopedProjectIds.includes(params.projectId)) {
+    return null;
+  }
+
+  const targetProjectId = params.projectId;
+  const allProjects = [
+    ...(appState.standaloneProjects ?? []),
+    ...appState.projectGroups.flatMap((group) => group.projects),
+  ];
+  const targetProject = allProjects.find((project) => project.id === targetProjectId) ?? null;
+  if (!targetProject) {
+    return null;
+  }
+
+  const resolvedContext = resolveProjectExecutionContext({
+    mode: appState.mode,
+    projects: allProjects,
+    projectGroups: appState.projectGroups,
+    tasks: taskState.tasks,
+    conversations: chatState.conversations,
+    conversationId: chatState.selectedConversationId,
+    selectedGroupId: scope.groupId,
+    selectedProjectId: targetProjectId,
+    selectedTaskId: scope.taskId,
+    activeRepositoryPath: taskState.activeRepositoryPath,
+    workspacePathOverridesByProjectId: taskState.activeWorkspacePathOverridesByProjectId,
+    branchWorktrees: taskState.branchWorktrees,
+    architectExecutionModesByProjectId: appState.activeArchitectPlanId
+      ? getPlanExecutionModesByProjectId(
+          appState.planNodes,
+          appState.activePlanContext?.executionModesByProjectId,
+        )
+      : undefined,
+  });
+  const cwd =
+    resolvedContext.workspacePathsByProjectId[targetProjectId] ||
+    resolvedContext.workspacePath ||
+    targetProject.path;
+
+  if (!cwd) {
+    return null;
+  }
+
+  const projectLabel = resolveProjectLabelFromProject(targetProject);
+  const taskLabel = resolvePromptTaskLabel(selectedTask, chatState.conversations);
+  return {
+    ...scope,
+    projectId: targetProjectId,
+    cwd,
+    projectLabel,
+    taskLabel,
+  };
+};
+
 const getScopeKeyForTab = (tab: Pick<TerminalTab, 'taskId' | 'projectId'>): string | null =>
   tab.taskId ? getTerminalScopeKey(tab.taskId, tab.projectId) : null;
 
@@ -546,6 +651,8 @@ const computeHiddenCountForScope = (
 };
 
 export const createTerminalStore = () => create<TerminalStore>((set, get) => {
+  let lifecyclePort: TerminalLifecyclePort | undefined;
+  let manualSelectionRevision = 0;
   let runtimeEpoch = 0;
   let runtimeActive = true;
   let acquisitionScope = createLifecycleScope();
@@ -694,6 +801,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
   };
 
   const finalizeClosedTab = (tabId: string) => {
+    lifecyclePort?.disposeTab(tabId);
     if (closedTabs.has(tabId)) return;
     closedTabs.add(tabId);
     blockedTabs.add(tabId);
@@ -892,7 +1000,28 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
     }
   };
 
+  const persistLastManualProjectSelection = (taskId: string, projectId: string) => {
+    const nextValue = {
+      ...get().lastManualProjectIdByTaskId,
+      [taskId]: projectId,
+    };
+    set({
+      lastManualProjectIdByTaskId: nextValue,
+      hiddenTerminalTabCount: computeCurrentHiddenCount({
+        tabs: get().tabs,
+        tabOrder: get().tabOrder,
+        panelOpen: get().panelOpen,
+        activeTabId: get().activeTabId,
+        activeTabIdByScope: get().activeTabIdByScope,
+        lastManualProjectIdByTaskId: nextValue,
+      }),
+    });
+    void acquisitionScope.track(savePreference(PREF_KEYS.TERMINAL_LAST_MANUAL_PROJECT_BY_TASK, nextValue)).catch(() => undefined);
+  };
+
   return {
+    panelHeight: DEFAULT_PANEL_HEIGHT,
+    setLifecyclePort: port => { lifecyclePort = port; },
     initialized: false,
     initializing: false,
     sessions: {},
@@ -986,6 +1115,8 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
     stopRuntime: () => {
       if (!runtimeActive) return stopPromise;
       runtimeActive = false;
+      lifecyclePort?.disposeAll();
+      manualSelectionRevision += 1;
       const stoppingScope = acquisitionScope;
       try { stoppingScope.stop(); }
       catch (error) { console.warn('Terminal acquisition cleanup failed:', error); }
@@ -1034,11 +1165,12 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
         set({ initializing: true });
         initialTerminalEvents = [];
         try {
-          const [savedActiveTabId, savedLastManualProjects] = await Promise.all([
+          const [savedActiveTabId, savedLastManualProjects, savedHeight] = await Promise.all([
             loadPreference<string | null>(PREF_KEYS.TERMINAL_ACTIVE_TAB_ID),
             loadPreference<LastManualProjectIdByTaskId | null>(
               PREF_KEYS.TERMINAL_LAST_MANUAL_PROJECT_BY_TASK
             ),
+            loadPreference<number>(PREF_KEYS.TERMINAL_PANEL_HEIGHT),
           ]);
           assertCurrent(current);
           const lastManualProjectIdByTaskId = normalizeLastManualProjectIdByTaskId(
@@ -1085,7 +1217,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
           const queuedEvents = initialTerminalEvents;
           initialTerminalEvents = null;
           queuedEvents?.forEach((dispatch) => dispatch());
-          set({ initialized: true, initializing: false });
+          set({ initialized: true, initializing: false, panelHeight: clampPanelHeight(savedHeight ?? DEFAULT_PANEL_HEIGHT) });
           if (options?.syncDisplayMetadata !== false) await get().syncTerminalDisplayMetadata();
           assertCurrent(current);
         } catch (error) {
@@ -1100,6 +1232,12 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
       });
 
       return initializePromise;
+    },
+
+    setPanelHeight: (height) => {
+      const nextHeight = clampPanelHeight(height);
+      set({ panelHeight: nextHeight });
+      void acquisitionScope.track(savePreference(PREF_KEYS.TERMINAL_PANEL_HEIGHT, nextHeight)).catch(() => undefined);
     },
 
     setPanelOpen: (open) => {
@@ -1209,6 +1347,75 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
         },
         scope ?? get().getSelectedTaskTerminalScope()
       ),
+
+    rememberManualProjectForTask: (taskId, projectId) => {
+      manualSelectionRevision += 1;
+      persistLastManualProjectSelection(taskId, projectId);
+    },
+
+    openManualTabForProject: async ({ projectId, groupId }) => {
+      const current = captureRuntime();
+      const taskId = useAppStore.getState().selectedTaskId;
+      const selectionRevision = ++manualSelectionRevision;
+      await get().initialize();
+      assertCurrent(current);
+      if (taskId !== useAppStore.getState().selectedTaskId || isManualDraftPendingInitialization(getCurrentSelectedTask())) {
+        throw new Error(getManualTerminalUnavailableMessage());
+      }
+
+      resolveSupportedTerminalProject(projectId);
+
+      const context = resolveManualTerminalContext({
+        projectId,
+        groupId,
+        lastManualProjectIdByTaskId: get().lastManualProjectIdByTaskId,
+      });
+
+      if (!context) {
+        throw new Error(getManualTerminalUnavailableMessage());
+      }
+
+      const key = JSON.stringify(['manual', context.taskId, context.projectId]);
+      let pending = openingTabs.get(key);
+      if (!pending) {
+        pending = (async () => {
+          const siblingTabs = get()
+            .getTabsForTask(context.taskId)
+            .filter((tab) => tab.kind === 'manual' && tab.projectId === context.projectId);
+          const instanceIndex = siblingTabs.length + 1;
+          const displayMetadata = buildTerminalDisplayMetadata({
+            projectLabel: context.projectLabel,
+            taskLabel: context.taskLabel,
+            instanceIndex,
+          });
+
+          const dto = await acquisitionScope.track(tauriIpc.terminalCreateTab({
+            kind: 'manual',
+            projectId: context.projectId,
+            cwd: context.cwd,
+            title: displayMetadata.title,
+            taskId: context.taskId,
+            promptContext: displayMetadata.promptContext,
+          }));
+          const tab = mapTabDto(dto, get().tabs[dto.id]);
+          if (!current() || blockedTabs.has(dto.id)) return tab;
+          upsertTab(tab, {});
+          return tab;
+        })().finally(() => {
+          if (openingTabs.get(key) === pending) openingTabs.delete(key);
+        });
+        openingTabs.set(key, pending);
+      }
+      const tab = await pending;
+      if (current() && !blockedTabs.has(tab.id) && selectionRevision === manualSelectionRevision &&
+        taskId === useAppStore.getState().selectedTaskId) {
+        upsertTab(tab, { activate: true, openPanel: true });
+        persistLastManualProjectSelection(context.taskId, context.projectId);
+      }
+      return tab;
+    },
+
+    createManualTab: params => get().openManualTabForProject(params),
 
     ensureTaskTab: async ({ taskId, projectId, cwd, title, reveal, promptContext }) => {
       const current = captureRuntime();
@@ -1372,6 +1579,51 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
           syncTabMetadataLocally(mapTabDto(dto, currentTab));
         }
       }
+    },
+
+    reconnectTab: async (tabId) => {
+      const current = captureRuntime();
+      assertCurrent(current, tabId);
+      const existingTab = get().tabs[tabId];
+      if (existingTab?.taskId) {
+        await get().syncTerminalDisplayMetadata({ taskId: existingTab.taskId });
+      }
+      assertCurrent(current, tabId);
+      const dto = await acquisitionScope.track(tauriIpc.terminalReconnectTab(tabId));
+      const tab = mapTabDto(dto, get().tabs[tabId]);
+      if (!current() || blockedTabs.has(tabId)) return tab;
+      upsertTab(tab, {});
+      return tab;
+    },
+
+    writeInput: async (tabId, input) => {
+      assertCurrent(captureRuntime(), tabId);
+      await acquisitionScope.track(tauriIpc.terminalWriteInput({ tabId, input }));
+    },
+
+    resizeTab: async (tabId, cols, rows) => {
+      assertCurrent(captureRuntime(), tabId);
+      await acquisitionScope.track(tauriIpc.terminalResize({
+        tabId,
+        cols,
+        rows,
+      }));
+    },
+
+    clearTab: async (tabId) => {
+      const current = captureRuntime();
+      assertCurrent(current, tabId);
+      const dto = await acquisitionScope.track(tauriIpc.terminalClearTab(tabId));
+      const tab = mapTabDto(dto, get().tabs[tabId]);
+      if (!current() || blockedTabs.has(tabId)) return tab;
+      upsertTab(
+        {
+          ...tab,
+          hasUnreadOutput: false,
+        },
+        {}
+      );
+      return tab;
     },
 
     closeTab: (tabId) => {

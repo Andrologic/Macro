@@ -37,7 +37,7 @@ const operateCenterLoader = createModePanelLoader({
   label: 'Operate',
   mode: 'Implement',
   panel: 'center',
-  importComponent: async () => demoJourney ? (await import('../components/chat/ChatZone')).default : (await import('../components/operate/OperateCenter')).default,
+  importComponent: async () => demoJourney ? (await import('../components/implement/ImplementCenter')).default : (await import('../components/operate/OperateCenter')).default,
 });
 
 const conversationArchiveLoader = createModePanelLoader({

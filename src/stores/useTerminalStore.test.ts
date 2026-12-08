@@ -711,6 +711,20 @@ describe('useTerminalStore', () => {
     expect(useTerminalStore.getState().tabs.created).toBeDefined();
   });
 
+  it('opens the manual terminal in the selected task workspace', async () => {
+    const { useTerminalStore } = await loadTerminalStore();
+    const tab = await useTerminalStore.getState().createManualTab({ projectId: 'project-2', groupId: 'group-1' });
+    expect(terminalCreateTabMock).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'manual', projectId: 'project-2', taskId: 'task-1', cwd: 'C:/repos/api/.macro/worktrees/task-1',
+    }));
+    expect(useTerminalStore.getState()).toMatchObject({ panelOpen: true, activeTabId: tab.id });
+
+    appStoreState.selectedTaskId = 'task-2';
+    await expect(useTerminalStore.getState().createManualTab({ projectId: 'project-1', groupId: 'group-1' }))
+      .rejects.toThrow();
+    expect(terminalCreateTabMock).toHaveBeenCalledTimes(1);
+  });
+
   it('deduplicates concurrent task tab creation and reuses the live tab', async () => {
     const { useTerminalStore } = await loadTerminalStore();
     await useTerminalStore.getState().initialize();

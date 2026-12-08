@@ -9,7 +9,7 @@ import { useAgsdlTranslation } from './useAgsdlTranslation';
 
 type ConversationRequests = NonNullable<HumanRequests030Props['conversation']>;
 
-export function WorkflowConversation030({ run, title, instanceId, requestId, stale, readFailed, refresh, openRun, renderHumans }: {
+export function WorkflowConversation030({ run, title, instanceId, requestId, stale, readFailed, refresh, openRun, headerActions, renderHumans }: {
   run: RunInspection030;
   title: string;
   instanceId?: string;
@@ -18,6 +18,7 @@ export function WorkflowConversation030({ run, title, instanceId, requestId, sta
   readFailed: boolean;
   refresh: () => void;
   openRun: () => void;
+  headerActions?: ReactNode;
   renderHumans: (chat: ConversationRequests) => ReactNode;
 }) {
   const { t } = useAgsdlTranslation();
@@ -38,8 +39,9 @@ export function WorkflowConversation030({ run, title, instanceId, requestId, sta
           <ChatWorkflowBadge icon="workflow" label={t('agsdl.run030.openRunInspector')} onClick={openRun} />
           <h1 className="truncate text-sm font-medium text-foreground" title={title}>{title}</h1>
         </div>
+        <div className="flex shrink-0 items-center gap-2">{headerActions}</div>
       </ChatHeader>
-      <ChatTranscript className="flex-1 px-4 pb-4 pt-8 md:px-12">
+      <ChatTranscript className="flex-1 px-12 pt-8 pb-4">
         <div className="mx-auto max-w-4xl">
           {readFailed && <p role="alert" className="mb-3 text-xs text-muted-foreground">{t('agsdl.run030.readFailed')}</p>}
           {renderHumans({
@@ -52,8 +54,8 @@ export function WorkflowConversation030({ run, title, instanceId, requestId, sta
           })}
         </div>
       </ChatTranscript>
-      <ChatFooter className="shrink-0 px-4 [&:has(>div:empty)]:hidden md:px-12">
-        <div ref={setComposer} className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-2" />
+      <ChatFooter className="shrink-0 px-3 [&:has(>div:empty)]:hidden">
+        <div ref={setComposer} className="w-full max-w-3xl mx-auto space-y-3" />
       </ChatFooter>
     </ChatConversationPanel>
   </ChatSurface>;

@@ -15,9 +15,10 @@ import { sameHumanScope030 } from "../../services/agsdl/humanRequests030";
 import type { RunHumanOccurrence030, RunHumanRequest030 } from "../../types/agsdlRunUi030";
 
 /** Shared dedicated view. An exact notification target never falls back to another run. */
-export function WorkflowRunView030({ bundle, currentSource, target, initialInstanceId, initialRunId, taskStale, onSelection, canvas, controls, projectPicker, onExpand, expanded, conversation }: {
+export function WorkflowRunView030({ bundle, currentSource, target, initialInstanceId, initialRunId, taskStale, onSelection, canvas, controls, projectPicker, onExpand, expanded, conversation, headerActions }: {
   expanded?: boolean; canvas?: ReactNode; controls?: ReactNode; projectPicker?: ReactNode; onExpand?: () => void;
   conversation?: boolean;
+  headerActions?: ReactNode;
   bundle: WorkflowRunAccess030; currentSource?: string; target?: WorkflowRunTarget030; initialInstanceId?: string; initialRunId?: string; taskStale?: boolean; onSelection?: (id: string | undefined, active: boolean, viewingRun: boolean) => void;
 }) {
   const { t } = useAgsdlTranslation();
@@ -135,7 +136,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     {conversation && target && exact && inspection && openRun ? <WorkflowConversation030 key={JSON.stringify([target.scope, initialInstanceId])}
       run={inspection} instanceId={initialInstanceId} requestId={target?.requestId} readFailed={!!bundle.catalogError || failedRead === targetRunId}
       title={instance?.agent || runName || bundle.systemLabel || t("agsdl.run030.monitor")}
-      stale={stale || registration?.location?.kind === "remote"} refresh={refreshConversation} openRun={openRun}
+      stale={stale || registration?.location?.kind === "remote"} refresh={refreshConversation} openRun={openRun} headerActions={headerActions}
       renderHumans={chat => humans(inspection, false, stale, openRun, instanceActivations, chat)}
     /> : !conversation && exact ? <ExecutionMonitor030 key={target ? JSON.stringify(target) : `${access.scopeKey}:${initialRunId ?? ""}`} access={access}
       taskStale={taskStale}

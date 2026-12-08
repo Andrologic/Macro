@@ -415,6 +415,7 @@ it('shows the interactive Operate sections for the seeded demo', async () => {
       scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });
     expect(host.querySelector('[data-human-request="request-portal-approval"]')).not.toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('[data-chat-conversation-header] [data-tour-id="implement-terminal-toggle"]')?.disabled).toBe(true);
     const question = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')]
       .find(button => button.getAttribute('aria-label')?.endsWith('Portail client 2.5 · Relire les textes'))!;
     await act(async () => question.click());
