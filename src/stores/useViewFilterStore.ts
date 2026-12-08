@@ -23,6 +23,7 @@ const jsonEqual = (left: unknown, right: unknown): boolean =>
 type FilterField =
   | 'implementProjectId'
   | 'implementStatus'
+  | 'implementSnoozes'
   | 'implementShowArchived'
   | 'implementShowBlockedTasks'
   | 'implementShowWithoutInteraction'
@@ -32,6 +33,7 @@ type FilterField =
 const mutationVersions: Record<FilterField, number> = {
   implementProjectId: 0,
   implementStatus: 0,
+  implementSnoozes: 0,
   implementShowArchived: 0,
   implementShowBlockedTasks: 0,
   implementShowWithoutInteraction: 0,
@@ -50,6 +52,7 @@ interface ViewFilterStore {
   hydrate: (context?: LifecycleContext) => Promise<void>;
   setImplementProjectFilter: (projectId: string) => void;
   setImplementStatusFilter: (status: TaskQueueStatusFilter) => void;
+  setImplementTaskSnooze: (taskId: string, until: number | null) => void;
   setImplementShowArchived: (showArchived: boolean) => void;
   setImplementShowBlockedTasks: (showBlockedTasks: boolean) => void;
   setImplementShowWithoutInteraction: (showWithoutInteraction: boolean) => void;
@@ -156,6 +159,9 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
 
           set((state) => ({
             implement: {
+              ...(mutationVersions.implementSnoozes === versions.implementSnoozes
+                ? implement.snoozedUntilByTaskId && { snoozedUntilByTaskId: implement.snoozedUntilByTaskId }
+                : state.implement.snoozedUntilByTaskId && { snoozedUntilByTaskId: state.implement.snoozedUntilByTaskId }),
               version: 1,
               projectId:
                 mutationVersions.implementProjectId === versions.implementProjectId
@@ -190,6 +196,7 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
           if (
             mutationVersions.implementProjectId !== versions.implementProjectId ||
             mutationVersions.implementStatus !== versions.implementStatus ||
+            mutationVersions.implementSnoozes !== versions.implementSnoozes ||
             mutationVersions.implementShowArchived !== versions.implementShowArchived ||
             mutationVersions.implementShowBlockedTasks !== versions.implementShowBlockedTasks ||
             mutationVersions.implementShowWithoutInteraction !== versions.implementShowWithoutInteraction ||
@@ -229,6 +236,12 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
       updateImplement(['implementStatus'], (current) =>
         normalizeImplementViewFilters({ ...current, status }));
     },
+    setImplementTaskSnooze: (taskId, until) => updateImplement(['implementSnoozes'], (current) => {
+      const snoozes = { ...current.snoozedUntilByTaskId };
+      if (until === null) delete snoozes[taskId];
+      else snoozes[taskId] = until;
+      return normalizeImplementViewFilters({ ...current, snoozedUntilByTaskId: snoozes });
+    }),
     setImplementShowArchived: (showArchived) => {
       updateImplement(
         ['implementShowArchived'],
@@ -245,7 +258,10 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
     ),
     resetImplementFilters: () => updateImplement(
       ['implementProjectId', 'implementStatus', 'implementShowArchived', 'implementShowBlockedTasks', 'implementShowWithoutInteraction'],
-      () => ({ ...DEFAULT_IMPLEMENT_VIEW_FILTERS }),
+      ({ snoozedUntilByTaskId }) => ({
+        ...DEFAULT_IMPLEMENT_VIEW_FILTERS,
+        ...(snoozedUntilByTaskId && { snoozedUntilByTaskId }),
+      }),
     ),
     setArchitectShowArchived: (showArchived) => {
       updateArchitect({ version: 1, showArchived });

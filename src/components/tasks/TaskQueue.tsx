@@ -1,6 +1,6 @@
 import { demoWorkflowJourney } from '../../services/operateWorkspace';
 import { visibleTaskQueueTasks } from '../../services/taskQueueVisibility';
-import { groupTaskQueueLanes, TASK_QUEUE_LANES, type TaskQueueLane } from '../../services/taskQueueLanes';
+import { groupTaskQueueLanes, TASK_QUEUE_LANES } from '../../services/taskQueueLanes';
 import { getPlanFinalizationTaskDisplayTitle } from '../../services/planFinalization';
 import { getWorktreeDiagnosticTargets, type WorktreeDiagnosticTarget } from '../../services/worktreeDiagnostics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -214,7 +214,9 @@ type TaskActionKey =
   | 'archive'
   | 'cleanup_worktree'
   | 'restore'
-  | 'reopen';
+  | 'reopen'
+  | 'snooze'
+  | 'unsnooze';
 
 interface TaskActionDescriptor {
   key: TaskActionKey;
@@ -627,9 +629,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const startingReviewsRef = useRef(new Set<string>());
   const {
-    implement: { projectId: projectFilter, status: statusFilter, showArchived, showBlockedTasks, showWithoutInteraction },
+    implement: { projectId: projectFilter, status: statusFilter, showArchived, showBlockedTasks, showWithoutInteraction, snoozedUntilByTaskId },
     setImplementProjectFilter,
     setImplementStatusFilter,
+    setImplementTaskSnooze,
     setImplementShowArchived,
     setImplementShowBlockedTasks,
     setImplementShowWithoutInteraction,
@@ -638,6 +641,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     implement: state.implement,
     setImplementProjectFilter: state.setImplementProjectFilter,
     setImplementStatusFilter: state.setImplementStatusFilter,
+    setImplementTaskSnooze: state.setImplementTaskSnooze,
     setImplementShowArchived: state.setImplementShowArchived,
     setImplementShowBlockedTasks: state.setImplementShowBlockedTasks,
     setImplementShowWithoutInteraction: state.setImplementShowWithoutInteraction,
@@ -1133,16 +1137,19 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     return { byConversation, byTask };
   }, [conversations]);
 
-  const queueVisibleTasks = useMemo(() => {
+  const { queueVisibleTasks, statusFilterTasks } = useMemo(() => {
     const conversationTasks = tasks.filter(task => task.task_source !== 'agsdl');
-    const visible = visibleTaskQueueTasks(conversationTasks, {
-      showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
+    const visibleTasks = (includeBackground: boolean) => visibleTaskQueueTasks(conversationTasks, {
+      showBlockedTasks, showWithoutInteraction: includeBackground, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
     });
-    if (!demoWorkflowJourney) return visible;
-    const visibleIds = new Set(visible.map(task => task.id));
-    const completedDemoRunTasks = conversationTasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
-      (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed')));
-    return [...visible, ...completedDemoRunTasks];
+    const queueVisibleTasks = visibleTasks(showWithoutInteraction);
+    const statusFilterTasks = showWithoutInteraction ? queueVisibleTasks : visibleTasks(true);
+    if (demoWorkflowJourney) {
+      const visibleIds = new Set(queueVisibleTasks.map(task => task.id));
+      queueVisibleTasks.push(...conversationTasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
+        (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed'))));
+    }
+    return { queueVisibleTasks, statusFilterTasks };
   }, [tasks, selectedTaskId, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
 
   const projectFilterOptions = useMemo<TaskProjectFilterOption[]>(
@@ -1198,10 +1205,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
 
   const projectFilteredTasks = useMemo(() => {
     if (projectFilter === ALL_PROJECTS_FILTER) {
-      return queueVisibleTasks;
+      return statusFilterTasks;
     }
-    return queueVisibleTasks.filter((task) => taskMatchesProjectId(task, projectFilter));
-  }, [projectFilter, queueVisibleTasks]);
+    return statusFilterTasks.filter((task) => taskMatchesProjectId(task, projectFilter));
+  }, [projectFilter, statusFilterTasks]);
   const taskQueueStatusGroupById = useMemo(
     () => new Map(
       projectFilteredTasks.map((task) => [
@@ -1227,14 +1234,38 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     [queueVisibleTasks]
   );
 
-  const taskLanes = useMemo(() => groupTaskQueueLanes(projectFilteredTasks, taskQueueStatusGroupById, true), [projectFilteredTasks, taskQueueStatusGroupById]);
-  const laneByTaskId = useMemo(() => new Map(Object.entries(taskLanes).flatMap(([lane, items]) => items.map(task => [task.id, lane as TaskQueueLane] as const))), [taskLanes]);
-  const statusCounts = useMemo(() => ({ ready: taskLanes.ready.length, in_progress: taskLanes.in_progress.length, waiting: taskLanes.waiting.length, completed: taskLanes.completed.length }), [taskLanes]);
+  const [snoozeCheckedAt, setSnoozeCheckedAt] = useState(Date.now);
+  const { snoozedIds, nextSnoozeExpiry } = useMemo(() => {
+    const snoozedIds = new Set<string>();
+    let nextSnoozeExpiry = Infinity;
+    for (const task of tasks) {
+      const until = snoozedUntilByTaskId?.[task.id] ?? 0;
+      if (until <= snoozeCheckedAt || task.archived_at || task.draft || task.status === 'Completed' || task.task_source === 'agsdl') continue;
+      snoozedIds.add(task.id);
+      nextSnoozeExpiry = Math.min(nextSnoozeExpiry, until);
+    }
+    return { snoozedIds, nextSnoozeExpiry };
+  }, [tasks, snoozedUntilByTaskId, snoozeCheckedAt]);
+  useEffect(() => {
+    if (!Number.isFinite(nextSnoozeExpiry)) return;
+    const delay = Math.min(2_147_483_647, Math.max(0, nextSnoozeExpiry - Date.now()));
+    const timer = window.setTimeout(() => setSnoozeCheckedAt(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextSnoozeExpiry, snoozeCheckedAt]);
+
+  const snoozedTasks = useMemo(() => [...new Map(tasks.filter(task =>
+    snoozedIds.has(task.id) && (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter))
+  ).map(task => [task.id, task])).values()], [tasks, snoozedIds, projectFilter]);
+  const taskLanes = useMemo(() => groupTaskQueueLanes(
+    projectFilteredTasks.filter(task => !snoozedIds.has(task.id)), taskQueueStatusGroupById, true
+  ), [projectFilteredTasks, snoozedIds, taskQueueStatusGroupById]);
 
   const filteredTasks = useMemo(() => {
-    if (statusFilter === 'all') return projectFilteredTasks;
-    return projectFilteredTasks.filter(task => laneByTaskId.get(task.id) === statusFilter);
-  }, [projectFilteredTasks, statusFilter, laneByTaskId]);
+    if (statusFilter === 'snoozed') return snoozedTasks;
+    if (statusFilter !== 'all') return taskLanes[statusFilter];
+    return queueVisibleTasks.filter(task => !snoozedIds.has(task.id) &&
+      (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter)));
+  }, [queueVisibleTasks, projectFilter, statusFilter, snoozedIds, snoozedTasks, taskLanes]);
 
   const getTaskPlanLabel = (task: ImplementTask): string => {
     if (task.task_source === 'standalone') {
@@ -1456,6 +1487,11 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     const actions: TaskActionDescriptor[] = [
       { key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' },
     ];
+    if (!archived && !task.draft && task.status !== 'Completed') {
+      actions.push(snoozedIds.has(task.id)
+        ? { key: 'unsnooze', label: t('agsdl.inbox.cancelTaskSnooze', 'Cancel snooze', { ns: 'agsdl' }), icon: 'clock' }
+        : { key: 'snooze', label: t('agsdl.inbox.snoozeTaskForHour', 'Snooze for 1 hour', { ns: 'agsdl' }), icon: 'clock', disabled: !filtersHydrated });
+    }
     if (capabilities.canRename) actions.push({
       key: 'rename',
       label: t('common.rename', 'Rename'),
@@ -1539,6 +1575,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   };
 
   const handleTaskAction = async (task: ImplementTask, action: TaskActionKey) => {
+    if (action === 'snooze' || action === 'unsnooze') {
+      setImplementTaskSnooze(task.id, action === 'snooze' ? Date.now() + 60 * 60 * 1000 : null);
+      return;
+    }
     if (action === 'execution_graph') { setExecutionGraphTask(task); return; }
     if (action === 'start_review') {
       if (startingReviewsRef.current.has(task.id)) return;
@@ -2116,14 +2156,13 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         />
 
         <div
-            className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1.5"
+            className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-1.5"
             aria-label={t('implement.taskStatusSummary', 'Task status summary')}
           >
             {([
-              ['ready', t('implement.queueToLaunch', 'To launch'), statusCounts.ready, 'bg-muted-foreground'],
-              ['waiting', t('implement.queueWaiting', 'Waiting'), statusCounts.waiting, 'bg-amber-400'],
-              ['in_progress', t('implement.queueInProgress', 'In progress'), statusCounts.in_progress, 'bg-sky-400'],
-              ['completed', t('implement.queueCompleted', 'Completed'), statusCounts.completed, 'bg-emerald-500'],
+              ['in_progress', t('implement.queueInProgress', 'In progress'), taskLanes.in_progress.length, 'bg-sky-400'],
+              ['completed', t('implement.queueCompleted', 'Completed'), taskLanes.completed.length, 'bg-emerald-500'],
+              ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), snoozedTasks.length, 'bg-muted-foreground'],
             ] as const).map(([filter, label, count, dotClassName]) => (
               <button
                 key={filter}

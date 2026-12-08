@@ -1351,6 +1351,9 @@
   "inbox": {
     "attention": "처리 필요",
     "active": "진행 중",
+    "snoozedTasks": "미룬 작업",
+    "snoozeTaskForHour": "1시간 미루기",
+    "cancelTaskSnooze": "미루기 취소",
     "snoozed": "미룬 항목",
     "finished": "종료됨",
     "scheduled": "예약됨",

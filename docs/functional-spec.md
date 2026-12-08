@@ -411,6 +411,8 @@ Au lancement d’un blueprint, l’utilisateur peut associer l’exécution à u
 
 Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat. Le terminal s’ouvre sous la conversation lorsqu’une tâche locale est associée à un projet compatible.
 
+La liste affiche par défaut les tâches à traiter. Les filtres « En cours », « Terminées » et « Reportées » permettent de consulter ces groupes séparément. Le menu d’une tâche permet de la reporter d’une heure ou d’annuler son report. Le report est enregistré localement et prend fin automatiquement.
+
 Les exécutions natives AgSDL s’ouvrent dans l’inspecteur. La vue d’une exécution ne remplace pas le chat de la tâche. Un ancien profil enregistré sous `Implement` rouvre Operate.
 
 #### Contrat historique du mode Implement

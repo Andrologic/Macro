@@ -1351,6 +1351,9 @@
   "inbox": {
     "attention": "Needs attention",
     "active": "In progress",
+    "snoozedTasks": "Snoozed",
+    "snoozeTaskForHour": "Snooze for 1 hour",
+    "cancelTaskSnooze": "Cancel snooze",
     "snoozed": "Snoozed",
     "finished": "Finished",
     "scheduled": "Scheduled",

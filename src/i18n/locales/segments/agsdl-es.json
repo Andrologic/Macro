@@ -1351,6 +1351,9 @@
   "inbox": {
     "attention": "Pendientes",
     "active": "En curso",
+    "snoozedTasks": "Pospuestas",
+    "snoozeTaskForHour": "Posponer una hora",
+    "cancelTaskSnooze": "Cancelar el aplazamiento",
     "snoozed": "Pospuestos",
     "finished": "Finalizados",
     "scheduled": "Programados",

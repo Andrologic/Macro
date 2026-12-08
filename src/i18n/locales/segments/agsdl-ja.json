@@ -1351,6 +1351,9 @@
   "inbox": {
     "attention": "対応が必要",
     "active": "実行中",
+    "snoozedTasks": "保留中",
+    "snoozeTaskForHour": "1 時間保留する",
+    "cancelTaskSnooze": "保留を解除する",
     "snoozed": "保留中",
     "finished": "終了済み",
     "scheduled": "スケジュール済み",

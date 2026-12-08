@@ -1351,6 +1351,9 @@
   "inbox": {
     "attention": "Handlungsbedarf",
     "active": "In Bearbeitung",
+    "snoozedTasks": "Zurückgestellt",
+    "snoozeTaskForHour": "Um eine Stunde zurückstellen",
+    "cancelTaskSnooze": "Zurückstellung aufheben",
     "snoozed": "Zurückgestellt",
     "finished": "Abgeschlossen",
     "scheduled": "Geplant",

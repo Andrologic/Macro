@@ -622,65 +622,60 @@ describe('TaskQueue', () => {
     expect(document.body.querySelector('h2')).toBeNull();
   });
 
-  it('lets users clear a status filter from the compact status controls', async () => {
-    useViewFilterStore.getState().setImplementShowBlockedTasks(true);
+  it('shows actionable tasks by default and lets users toggle the three status filters', async () => {
+    useViewFilterStore.setState({ implement: { ...DEFAULT_IMPLEMENT_VIEW_FILTERS }, isHydrated: true });
     seedTasks([
-      makeTask('ready-task', 'Pending', { title: 'Ready task' }),
-      makeTask('blocked-task', 'Blocked', { title: 'Blocked task', is_ready: false }),
-    ]);
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const readyFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('To launch'));
-
-    await act(async () => {
-      readyFilter?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    expect(readyFilter?.getAttribute('aria-pressed')).toBe('true');
-    expect(document.body.textContent).toContain('Ready task');
-    expect(document.body.textContent).not.toContain('Blocked task');
-
-    await act(async () => {
-      readyFilter?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    expect(readyFilter?.getAttribute('aria-pressed')).toBe('false');
-    expect(document.body.textContent).toContain('Ready task');
-    expect(document.body.textContent).toContain('Blocked task');
-  });
-
-  it('uses the same ready group for the summary, order and filter', async () => {
-    seedTasks([
-      makeTask('ready', 'Pending', { title: 'Ready item' }),
-      makeTask('working', 'InProgress', { title: 'Working item' }),
-      makeTask('waiting', 'AwaitingResponse', { title: 'Waiting item' }),
-      makeTask('reviewing', 'InReview', { title: 'Reviewing item' }),
-      makeTask('done', 'Completed', { title: 'Completed item' }),
+      makeTask('ready', 'Pending'),
+      makeTask('working', 'InProgress'),
+      makeTask('waiting', 'AwaitingResponse'),
+      makeTask('done', 'Completed'),
     ]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    expect(getSectionSummaries()).toEqual([]);
-    expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting', 'task:working', 'task:reviewing', 'task:done']);
-    const statusControls = document.body.querySelector('[aria-label="Task status summary"]');
-    expect(Array.from(statusControls?.querySelectorAll('button') ?? []).map(button => button.title)).toEqual(['To launch', 'Waiting', 'In progress', 'Completed']);
-    const readyFilter = document.body.querySelector<HTMLButtonElement>('button[title="To launch"]');
-    expect(readyFilter?.textContent?.replace(/\s/g, '')).toBe('Tolaunch1');
-    expect(document.body.textContent).toContain('Working item');
-    expect(document.body.textContent).toContain('Waiting item');
-    await act(async () => { readyFilter?.click(); await flushRender(); });
-    expect(getSectionSummaries()).toEqual([]);
-    expect(document.body.textContent).not.toContain('Working item');
-    expect(document.body.textContent).not.toContain('Waiting item');
-    expect(document.body.textContent).not.toContain('Reviewing item');
+    const filters = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Task status summary"] button')];
+    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed1', 'Snoozed0']);
+    expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
+    for (const [index, visible] of ['task:working', 'task:done'].entries()) {
+      await act(async () => { filters[index].click(); await flushRender(); });
+      expect(getLastVirtualListKeys()).toEqual([visible]);
+      expect(filters[index].getAttribute('aria-pressed')).toBe('true');
+      await act(async () => { filters[index].click(); await flushRender(); });
+      expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
+    }
   });
 
-  it('filters blocked tasks, preserves requests and failures, and updates counters without duplicates', async () => {
+  it('moves a task to Snoozed and restores it when the snooze is canceled', async () => {
+    seedTasks([makeTask('ready', 'Pending')]);
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    const runMenuAction = async (label: string) => {
+      await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Task actions"]')!.click(); await flushRender(); });
+      const action = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === label)!;
+      await act(async () => { action.click(); await flushRender(); });
+    };
+    const snoozed = document.querySelector<HTMLButtonElement>('button[title="Snoozed"]')!;
+    await runMenuAction('Snooze for 1 hour');
+    expect(getLastVirtualListKeys()).toEqual([]);
+    expect(snoozed.textContent).toBe('Snoozed1');
+    await act(async () => { snoozed.click(); await flushRender(); });
+    expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+    await runMenuAction('Cancel snooze');
+    expect(snoozed.textContent).toBe('Snoozed0');
+    await act(async () => { snoozed.click(); await flushRender(); });
+    expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+  });
+
+  it('returns a snoozed task to the default list when its deadline passes', async () => {
+    seedTasks([makeTask('ready', 'Pending')]);
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    await act(async () => {
+      useViewFilterStore.getState().setImplementTaskSnooze('ready', Date.now() + 200);
+      await flushRender();
+    });
+    expect(getLastVirtualListKeys()).toEqual([]);
+    await act(async () => { await Bun.sleep(250); });
+    expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+  });
+
+  it('filters blocked tasks and preserves requests and failures without duplicates', async () => {
     const dependent = makeTask('later', 'Blocked', { title: 'Later task', is_blocked: true, blocked_by_task_ids: ['task-1'], dependencies: ['task-1'] });
     seedTasks([
       makeTask('task-1', 'InProgress', { title: 'Active task' }), dependent, dependent,
@@ -694,8 +689,6 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toContain('task:question');
     expect(getLastVirtualListKeys()).toContain('task:failed');
     expect(getLastVirtualListKeys()).not.toContain('task:config');
-    const waiting = () => document.querySelector<HTMLButtonElement>('button[title="Waiting"]')!;
-    expect(waiting().textContent).toBe('Waiting2');
     const toggleAll = async () => {
       await act(async () => { document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click(); await flushRender(); });
       const toggle = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Blocked tasks')!;
@@ -703,20 +696,15 @@ describe('TaskQueue', () => {
     };
     await toggleAll();
     expect(getLastVirtualListKeys().filter(key => key === 'task:later')).toHaveLength(1);
-    expect(waiting().textContent).toBe('Waiting4');
     expect(useTaskStore.getState().tasks.find(task => task.id === 'later')?.status).toBe('Blocked');
-    await act(async () => { waiting().click(); await flushRender(); });
     await toggleAll();
     expect(getLastVirtualListKeys()).not.toContain('task:later');
     expect(getLastVirtualListKeys()).toContain('task:question');
-    expect(waiting().textContent).toBe('Waiting2');
     await act(async () => {
-      waiting().click();
       useTaskStore.setState({ tasks: useTaskStore.getState().tasks.map(task => task.id === 'later' ? { ...task, status: 'Pending', is_blocked: false, blocked_by_task_ids: [] } : task) });
       await flushRender();
     });
     expect(getLastVirtualListKeys()).toContain('task:later');
-    expect(document.querySelector<HTMLButtonElement>('button[title="To launch"]')!.textContent).toBe('To launch1');
   });
 
   it('defaults to actionable tasks while leaving background activity available in the filter', async () => {
@@ -730,7 +718,7 @@ describe('TaskQueue', () => {
     ]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:failed']);
-    expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress0');
+    expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress1');
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click(); await flushRender(); });
     const background = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Without interaction')!;
     expect(background.getAttribute('aria-checked')).toBe('false');
@@ -757,7 +745,6 @@ describe('TaskQueue', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     await act(async () => { option('Blocked tasks').click(); option('Archives').click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:blocked', 'task:archive']);
-    expect(document.querySelector('button[title="Waiting"]')!.textContent).toBe('Waiting2');
     expect(document.querySelector('button[title="Completed"]')!.textContent).toBe('Completed1');
     expect([...document.querySelectorAll('[data-tour-id="implement-task-card"]')].find(card => card.getAttribute('aria-label') === 'Old task')?.getAttribute('title')).toContain('Archives');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
@@ -766,22 +753,6 @@ describe('TaskQueue', () => {
     expect(option('Without interaction').getAttribute('aria-checked')).toBe('false');
     expect(option('Blocked tasks').getAttribute('aria-checked')).toBe('true');
     expect(option('Archives').getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('excludes drafts and archives from the ready counter and filter', async () => {
-    seedTasks([
-      makeTask('ready', 'Pending', { title: 'Ready item' }),
-      makeTask('draft', 'Pending', { title: 'Draft item', draft: true, standalone_kind: 'manual_feature' }),
-      makeTask('archived', 'Pending', { title: 'Archived item', archived_at: '2026-01-01' }),
-    ]);
-    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    const readyFilter = document.body.querySelector<HTMLButtonElement>('button[title="To launch"]');
-    expect(readyFilter?.textContent).toBe('To launch1');
-    expect(getSectionSummaries()).toEqual([]);
-    await act(async () => { readyFilter?.click(); await flushRender(); });
-    expect(getSectionSummaries()).toEqual([]);
-    expect(document.body.textContent).not.toContain('Draft item');
-    expect(document.body.textContent).not.toContain('Archived item');
   });
 
   it.each(['fr', 'en'])('%s shows a rejected Direct restore and keeps the archived task visible', async (language) => {
@@ -813,7 +784,7 @@ describe('TaskQueue', () => {
     expect(useTaskStore.getState().tasks[0].archived_at).toBe('2026-01-01');
   });
 
-  it('filters reply-required, blocked and failed tasks through Waiting while preserving their reasons', async () => {
+  it('shows reply-required, blocked and failed tasks by default with their reasons', async () => {
     useViewFilterStore.getState().setImplementShowBlockedTasks(true);
     seedTasks([
       makeTask('waiting-task', 'AwaitingResponse', { title: 'Reply required task' }),
@@ -891,15 +862,12 @@ describe('TaskQueue', () => {
 
     const summary = document.body.querySelector('[aria-label="Task status summary"]')!;
     const filters = [...summary.querySelectorAll<HTMLButtonElement>('button')];
-    expect(filters).toHaveLength(4);
-    expect(filters.map(button => button.textContent)).toEqual(['To launch0', 'Waiting8', 'In progress1', 'Completed0']);
+    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed0', 'Snoozed0']);
     expect(getSectionSummaries()).toEqual([]);
-    const waitingFilter = summary.querySelector<HTMLButtonElement>('[title="Waiting"]')!;
-    await act(async () => { waitingFilter.click(); await flushRender(); });
     for (const title of ['Reply required task', 'Actually blocked task', 'Dependency blocked task', 'Failed task', 'Merge blocked task', 'Merge failed task', 'Legacy status task', 'Reblocked completed task']) {
       expect(document.body.textContent).toContain(title);
     }
-    expect(document.body.textContent).not.toContain('Active task');
+    expect(document.body.textContent).toContain('Active task');
     const cards = [...document.body.querySelectorAll('[data-tour-id="implement-task-card"]')];
     expect(cards.find(card => card.getAttribute('aria-label') === 'Failed task')?.getAttribute('title')).toContain('Failed');
     expect(cards.find(card => card.getAttribute('aria-label') === 'Actually blocked task')?.getAttribute('title')).toContain('Blocked');
@@ -927,15 +895,9 @@ describe('TaskQueue', () => {
       pendingToolApprovalByConversationId: { 'conversation-1': { toolCallId: 'call', summary: 'Approval' } } as never,
     });
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    const attentionFilter = document.body.querySelector<HTMLButtonElement>('button[title="Waiting"]');
-    expect(attentionFilter?.textContent).toBe('Waiting3');
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting3');
     expect(document.body.querySelector('button[title="In progress"]')?.textContent).toBe('In progress1');
     expect(document.body.querySelector('[data-task-status-indicator-state="running"]')).toBeNull();
-    await act(async () => { attentionFilter?.click(); await flushRender(); });
-    expect(attentionFilter?.getAttribute('aria-pressed')).toBe('true');
-    expect(getLastVirtualListKeys()).toEqual(['task:task-1', 'task:waiting', 'task:blocked']);
-    expect(document.body.querySelectorAll('[role="button"][tabindex="0"]').length).toBe(3);
+    expect(getLastVirtualListKeys().slice(0, 3)).toEqual(['task:task-1', 'task:waiting', 'task:blocked']);
     expect(document.body.textContent).toContain('Next: open the approval request');
     await act(async () => { (getTaskCard() as HTMLElement)?.click(); await flushRender(); });
     expect(activateTask).toHaveBeenCalledWith('task-1');
@@ -946,10 +908,8 @@ describe('TaskQueue', () => {
         task.id === 'review' ? { ...task, status: 'Completed' } : task) });
       await flushRender();
     });
-    expect(getLastVirtualListKeys()).toEqual(['task:waiting', 'task:blocked']);
-    expect(attentionFilter?.textContent).toBe('Waiting2');
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
-    await act(async () => { attentionFilter?.click(); await flushRender(); });
+    expect(getLastVirtualListKeys()).toContain('task:waiting');
+    expect(getLastVirtualListKeys()).toContain('task:blocked');
     expect(document.body.querySelector('[data-task-status-indicator-state="running"]')).not.toBeNull();
   });
 
@@ -972,32 +932,27 @@ describe('TaskQueue', () => {
       useChatStore.setState({ messagesByConversationId: { 'conversation-1': [question] } });
       await flushRender();
     });
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting1');
     await act(async () => {
       useChatStore.setState({ messagesByConversationId: { 'conversation-1': [question, { ...message, id: 'reply', role: 'user' }] } });
       await flushRender();
     });
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting0');
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting0');
     expect(document.body.querySelector('[data-task-status-indicator-state="awaiting_response"]')).toBeNull();
     expect(document.body.querySelector('[data-task-status-indicator-state="idle_prompt"]')).not.toBeNull();
   });
 
-  it('keeps the attention filter combined with project, search and archive navigation', async () => {
+  it('combines project, search and archive filters for tasks awaiting a reply', async () => {
     seedTasks([
       makeTask('first', 'AwaitingResponse', { title: 'Alpha review' }),
       makeTask('second', 'AwaitingResponse', { title: 'Beta review', project_id: 'project-2', project_ids: ['project-2'] }),
       makeTask('archived', 'AwaitingResponse', { title: 'Archived review', archived_at: 'today' }),
     ]);
     useAppStore.setState({ standaloneProjects: [makeProject('project-2', '/tmp/project-2', 'Project Two')] });
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     await act(async () => {
       useViewFilterStore.getState().setImplementProjectFilter('project-2');
       await flushRender();
     });
     expect(getLastVirtualListKeys()).toEqual(['task:second']);
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
     await act(async () => {
       useViewFilterStore.getState().setImplementProjectFilter('__all_projects__');
       useViewFilterStore.getState().setImplementShowArchived(true);
@@ -1017,7 +972,6 @@ describe('TaskQueue', () => {
       await flushRender();
     });
     expect(getLastVirtualListKeys()).toEqual(['task:second']);
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
   });
 
   it('shows the review action for one and multiple repositories', async () => {
@@ -1058,13 +1012,6 @@ describe('TaskQueue', () => {
 
     await act(async () => {
       root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const readyFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('To launch'));
-    await act(async () => {
-      readyFilter?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
       await flushRender();
     });
 
@@ -2604,12 +2551,9 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    const needsReplyFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('Waiting'));
     const inProgressFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
       .find((button) => button.textContent?.includes('In progress'));
 
-    expect(needsReplyFilter?.textContent).toContain('0');
     expect(inProgressFilter?.textContent).toContain('1');
     expect(
       document.body.querySelector('[data-task-status-indicator-state="running"]')
@@ -2969,7 +2913,7 @@ describe('TaskQueue', () => {
     expect(useTaskStore.getState().tasks[0].task_source).toBe('plan_finalization');
   });
 
-  it('renders the synthetic plan finalization task in the operational status summary', async () => {
+  it('renders the synthetic plan finalization task in the default list', async () => {
     seedTasks([
       makeTask('architect-complete-1', 'Completed', {
         title: 'Architect task',
@@ -3005,9 +2949,6 @@ describe('TaskQueue', () => {
     });
 
     expect(document.body.textContent).not.toContain('Plan ready for validation');
-    expect(
-      document.body.querySelector('[aria-label="Task status summary"]')?.textContent
-    ).toContain('To launch1');
     expect(getTaskCardDetails()).toContain('Plan finalization');
     expect(
       document.body.querySelector('[data-task-status-indicator-state="plan_finalization"]')

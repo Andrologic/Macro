@@ -1351,6 +1351,9 @@
   "inbox": {
     "attention": "À traiter",
     "active": "En cours",
+    "snoozedTasks": "Reportées",
+    "snoozeTaskForHour": "Reporter d’une heure",
+    "cancelTaskSnooze": "Annuler le report",
     "snoozed": "Reportés",
     "finished": "Terminés",
     "scheduled": "Programmés",
