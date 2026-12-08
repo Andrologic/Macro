@@ -16,7 +16,7 @@ import {
 import { controlExecution030, deleteExecution030, stopExecution030, updateOperateInbox } from '../services/tauriIpc';
 import {
   openWorkflowRun030, refreshArchiveRunAccess, subscribeWorkflowRunAccess030, workflowAgentTaskId,
-  workflowRunAccessSnapshot030, workflowRunTargetSnapshot030, type WorkflowRunRegistration030, type WorkflowRunTarget030,
+  workflowRunAccessSnapshot030, workflowRunTargetSnapshot030, type WorkflowRunRegistration030,
 } from '../services/workflowAgentTasks';
 import { instanceOperatorState030, runOperatorAction030, threadOperatorAction030, type ObservedOperatorAction030 } from '../services/agsdl/operator030';
 import type { RunOperatorAction030 } from '../services/ipc/agsdlExecution030';
@@ -24,7 +24,6 @@ import { useAppStore } from './useAppStore';
 import { useTaskStore } from './useTaskStore';
 
 interface OperateInboxState {
-  conversation?: WorkflowRunTarget030;
   runs: readonly OperateRunInput[];
   filter: OperateInboxFilter;
   hiddenAgents?: HiddenOperateAgents;
@@ -234,14 +233,12 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
 }
 
 export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  useOperateInboxStore.setState({ conversation: { scope: target.scope, conversationId: target.conversationId, requestId } });
+  openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, requestId });
 }
 
-/** Keep the exact request and agent instance in the center conversation. */
-export async function openOperateThread(thread: OperateThreadRow, target: 'primary' | 'conversation' = 'primary') {
+export async function inspectOperateThread(thread: OperateThreadRow) {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
-  const atRequest = target === 'primary' && !!requestId;
-  useOperateInboxStore.setState({ conversation: { scope, conversationId, instanceId, ...(atRequest ? { requestId } : {}) } });
+  openWorkflowRun030({ scope, conversationId, instanceId, requestId });
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,
       untilMs: facts.snoozeUntilMs, snoozedAtActivity: facts.snoozedAtActivity });
@@ -320,7 +317,6 @@ export async function deleteOperateRun(run: OperateRunRow): Promise<void> {
       const selected = workflowRunTargetSnapshot030();
       if (selected && sameHumanScope030(selected.scope, run.scope)) openWorkflowRun030(null);
       useOperateInboxStore.setState(state => ({
-        conversation: state.conversation && sameHumanScope030(state.conversation.scope, run.scope) ? undefined : state.conversation,
         runs: state.runs.filter(item => item.location.kind !== 'local' || runCaptureKey030(item.scope) !== runCaptureKey030(run.scope)),
       }));
       await access?.refreshHistory().catch(() => {});

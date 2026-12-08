@@ -377,8 +377,8 @@ export const registerImplementSelectionScenarios = (
         expect(useChatStore.getState().selectedConversationId).toBeNull();
         expect(useChatStore.getState().selectedConversationIdsByMode.Implement).toBeNull();
 
-        expect(await useChatStore.getState().ensureConversationForCurrentMode()).toBeNull();
-        const { id: recreatedId } = await useChatStore.getState().createConversation('Task', 'task-1', 'project-1');
+        const recreatedId = await useChatStore.getState().ensureConversationForCurrentMode();
+        expect(await useChatStore.getState().ensureConversationForCurrentMode()).toBe(recreatedId);
 
         expect(recreatedId).toMatch(/^conv-conversation-session-1773920000000-/);
         expect(useChatStore.getState().conversations).toHaveLength(1);

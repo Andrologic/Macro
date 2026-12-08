@@ -83,6 +83,10 @@ const questionnaires: Array<{ taskId: string; questions: QuestionStep[] }> = [
     { id: 'first-name', prompt: 'À 04:12, comment s’écrit le prénom de la personne qui présente le prototype audio ?\nExtrait transcrit · « Je donne la parole à Ana pour le prototype audio. »', choices: ['Anna', 'Ana', 'Je ne sais pas'], free_text_placeholder: 'Autre orthographe…' },
     { id: 'second-name', prompt: 'À 11:38, quel prénom faut-il retenir pour la personne qui relit le compte rendu ?', choices: ['Maël', 'Gaël', 'Je ne sais pas'], free_text_placeholder: 'Autre orthographe…' },
   ] },
+  { taskId: 'demo-client-brief', questions: [
+    { id: 'recipient', prompt: 'À qui s’adresse la réponse ?', choices: ['Client existant', 'Nouveau contact', 'Équipe interne'], free_text_placeholder: 'Préciser le destinataire…' },
+    { id: 'delivery', prompt: 'Quel délai pouvons-nous annoncer ?', choices: ['Aujourd’hui', 'Deux jours ouvrés', 'À confirmer'], free_text_placeholder: 'Indiquer un autre délai…' },
+  ] },
   { taskId: 'demo-writer-direction', questions: [
     { id: 'angle', prompt: 'Quel angle donner au dossier ?', choices: ['Exemples techniques', 'Usages métier', 'Les deux à parts égales'], free_text_placeholder: 'Préciser l’angle…' },
   ] },

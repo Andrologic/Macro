@@ -409,9 +409,9 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 Au lancement d’un blueprint, l’utilisateur peut associer l’exécution à un projet Macro. Le lanceur propose un nom modifiable à partir du blueprint et d’une référence de version saisie ou de la date. Le nom et le projet choisi sont enregistrés avec l’exécution.
 
-Operate découvre les exécutions et leurs instances d’agents. Dans « À traiter », la carte affiche le nom du projet au-dessus du nom de l’exécution. Le badge indique son état. Le nom de l’étape ou de l’agent est disponible dans l’infobulle. Les demandes avec échéance passent en premier, suivies des autres demandes, des échecs et des résultats à lire. Sélectionner une carte ouvre le fil de son agent ou de son exécution dans le chat central. Une sélection ou un changement d’état de tâche ne change pas le fil affiché. Les questions et les demandes de décision apparaissent comme des messages. Pour décider, l’utilisateur choisit une réponse dans le composeur et l’envoie, avec un commentaire facultatif. Plusieurs demandes du même fil donnent une seule carte. Ces demandes sont signalées dans « À traiter ». Une exécution qui attend une réponse l’indique à part de sa pause. L’icône du workflow dans l’en-tête du chat ouvre le graphe, les commandes d’exécution et les détails techniques dans l’inspecteur.
+Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat. Le terminal s’ouvre sous la conversation lorsqu’une tâche locale est associée à un projet compatible.
 
-Lorsqu’une lecture devient périmée, les derniers échanges disponibles restent consultables et les actions de réponse sont désactivées. Un ancien profil enregistré sous `Implement` rouvre Operate. Les tâches de code de ce profil restent inactives au démarrage.
+Les exécutions natives AgSDL s’ouvrent dans l’inspecteur. La vue d’une exécution ne remplace pas le chat de la tâche. Un ancien profil enregistré sous `Implement` rouvre Operate.
 
 #### Contrat historique du mode Implement
 

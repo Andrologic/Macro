@@ -8,7 +8,7 @@ import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { OperateRunFacts } from '../../types/generated/ipc';
 import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
-import { controlOperateRun, useOperateInboxStore } from '../../stores/useOperateInboxStore';
+import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
 import { OperateColumn } from './OperateNavigator';
 import { OPERATE_EXPANSION_STORAGE_KEY } from './useOperateExpansion';
@@ -25,7 +25,6 @@ afterEach(() => {
   host?.remove();
   document.querySelectorAll('[role="menu"], [role="dialog"]').forEach(node => node.remove());
   openWorkflowRun030(null);
-  useOperateInboxStore.setState({ conversation: undefined });
   removeTauriRuntimeMock();
   window.localStorage.clear();
 });
@@ -151,17 +150,12 @@ it('shows the execution and project names on a question card, with the task avai
   expect(row.querySelectorAll('button')).toHaveLength(2); // main + actions
 
   await click(main);
-  expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: { systemStartId: 'run-a' }, instanceId: 'writer-1', requestId: question.id });
+  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' }, instanceId: 'writer-1', requestId: question.id });
   openWorkflowRun030(null);
   await rightClick(row);
   await click(menuItem(text('menu.openRun')));
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' } });
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('instanceId');
-  openWorkflowRun030(null);
-  await rightClick(row);
-  await click(menuItem(text('menu.openThread')));
-  expect(useOperateInboxStore.getState().conversation).toMatchObject({ instanceId: 'writer-1' });
-  expect(useOperateInboxStore.getState().conversation).not.toHaveProperty('requestId');
 });
 
 it('keeps task and agent names in the tooltips for requests from the same execution', async () => {
@@ -187,7 +181,7 @@ it('keeps task and agent names in the tooltips for requests from the same execut
   expect(contexts.some(content => content.includes('Veille'))).toBe(true);
 });
 
-it('opens the exact request in the center even when a local conversation task already exists', async () => {
+it('inspects an exact request without selecting a task', async () => {
   const { useTaskStore } = await import('../../stores/useTaskStore');
   const { workflowAgentTaskId } = await import('../../services/workflowAgentTasks');
   const { useAppStore } = await import('../../stores/useAppStore');
@@ -201,17 +195,11 @@ it('opens the exact request in the center even when a local conversation task al
     await mount({ runs: [target] });
     const [asking, failing] = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-open-thread]')];
     await click(asking);
-    expect(useOperateInboxStore.getState().conversation).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
     expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
     openWorkflowRun030(null);
-    // Its conversation stays one gesture away, in the card menu.
-    await rightClick(asking.parentElement!);
-    await click(menuItem(text('menu.openThread')));
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
-    expect(workflowRunTargetSnapshot030()).toBeNull();
-    // A thread without a request keeps opening its conversation.
     await click(failing);
-    expect(useOperateInboxStore.getState().conversation).toMatchObject({ instanceId: 'rev-1' });
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'rev-1' });
     expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
   } finally {
     useTaskStore.setState({ tasks: before });
@@ -279,7 +267,7 @@ it('shows a snoozed request with its return time and warns when its deadline com
   expect(row.textContent).toContain(text('deadlineBeforeReturn'));
   expect(row.textContent).toContain('Approver');
   await click(row.querySelector('[data-operate-open-thread]'));
-  expect(useOperateInboxStore.getState().conversation).toMatchObject({ instanceId: 'ap-1', requestId: soon.id });
+  expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'ap-1', requestId: soon.id });
 });
 
 it('marks a finished run as read from its menu and shows the unread dot only in history', async () => {

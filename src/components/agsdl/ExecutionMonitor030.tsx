@@ -22,7 +22,6 @@ export interface ExecutionMonitorProps030 {
   readonly exactInitialRun?: boolean;
   readonly initialInstanceId?: string;
   readonly taskStale?: boolean;
-  readonly inspectOnly?: boolean;
   readonly onSelection?: (id: string | undefined, active: boolean, viewingRun: boolean) => void;
   readonly currentSource?: string;
   readonly renderGraph?: (bridge: RunGraphBridge030) => ReactNode;
@@ -40,7 +39,7 @@ function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot
 export function ExecutionMonitor030(props: ExecutionMonitorProps030) {
   return <ScopedMonitor030 key={props.access.scopeKey} {...props} />;
 }
-function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, inspectOnly, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
+function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
   const { t } = useAgsdlTranslation();
   const tr = (key: string) => t(`agsdl.run030.${key}`);
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access]);
@@ -151,7 +150,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     {stale && <p role="status">{tr('stale')}</p>}
     {inspection && state && initialInstance ? <>
       {renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))}
-      <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection} stale={stale || operate?.local === false} inspectOnly={inspectOnly} refresh={refresh} />
+      <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
       <details open={instanceDetailsOpen} onToggle={event => {
         if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
       }}><summary>{tr('instanceActivity')}</summary>
@@ -213,7 +212,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
         <ExactContent label={tr('capturedSource')} value={inspection.capture.authoredSource} />
         {currentSource !== undefined && <ExactContent label={tr('currentDocument')} value={currentSource} />}
       </details>
-      <Messages030 key={identity} run={inspection} stale={stale || operate?.local === false} inspectOnly={inspectOnly} refresh={refresh} />
+      <Messages030 key={identity} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
       {inspectorProps && (exactInitialRun && awaitingHuman
         ? <details open={selection.occurrence ? true : undefined} className="agsdl-run-details rounded-md border border-border px-3 py-2">
           <DisclosureSummary>{t('agsdl.graph')}</DisclosureSummary>

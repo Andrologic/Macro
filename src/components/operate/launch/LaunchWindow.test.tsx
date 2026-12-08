@@ -3,7 +3,6 @@ import { act } from "react";
 import { ARCHIVE_RUN_PROJECT, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from "../../../services/ipc/architectLaunch";
 import { workflowRunTargetSnapshot030 } from "../../../services/workflowAgentTasks";
 import { createDemoRuntime } from "../../../demo/runtime";
-import { useOperateInboxStore } from "../../../stores/useOperateInboxStore";
 import { useAppStore } from "../../../stores/useAppStore";
 import { useArchitectLaunchStore } from "../../../stores/useArchitectLaunchStore";
 import { byText, click, createHost, fillField, flush, installNative, removeNative } from "../../architect/architectLibrary.testSupport";
@@ -75,7 +74,6 @@ afterEach(() => {
   removeNative();
   actionRequired.mockRestore();
   useArchitectLaunchStore.setState(initialLaunch);
-  useOperateInboxStore.setState({ conversation: undefined });
 });
 
 it("names the system in the title and summarizes version, place and moment on one line", async () => {
@@ -612,8 +610,7 @@ it("announces the launch with an action, and opens nothing by itself", async () 
   expect(options.actions?.map(action => action.label)).toEqual(["View run"]);
   expect(workflowRunTargetSnapshot030()).toBeNull();
   await act(async () => { void options.actions?.[0].onClick?.(); });
-  expect(workflowRunTargetSnapshot030()).toBeNull();
-  expect(useOperateInboxStore.getState().conversation?.scope.systemStartId).toBe("run-1");
+  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
 });
 
 it("shows a launch failure in the window, keeps the input and lets the person try again", async () => {

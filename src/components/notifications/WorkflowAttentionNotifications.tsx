@@ -16,7 +16,7 @@ import {
   type WorkflowAttentionEvent,
 } from '../../services/workflowAttentionEvents';
 import { getScopedProjectIds } from '../../services/globalProjects';
-import { demoWorkflowJourney, isOperateWorkspace } from '../../services/operateWorkspace';
+import { demoWorkflowJourney } from '../../services/operateWorkspace';
 import { initializeDesktopNotifications, isAppForeground } from '../../services/desktopNotifications';
 import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
 import type { WorkflowNotificationNavigation } from '../../services/workflowNotificationNavigation';
@@ -220,7 +220,6 @@ export const subscribeToWorkflowAttentionNotifications = (
 
 export const WorkflowAttentionNotifications = () => {
   const { t } = useTranslation();
-  const inspectOnly = useAppStore(state => isOperateWorkspace(state.mode));
   const { t: runT } = useAgsdlTranslation();
   const registrations = useSyncExternalStore(subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, workflowRunAccessSnapshot030);
   const opening = useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunOpenSequence030, workflowRunOpenSequence030);
@@ -239,6 +238,6 @@ export const WorkflowAttentionNotifications = () => {
   return target ? <Dialog title={runT('agsdl.shell030.executions')} onClose={() => openWorkflowRun030(null)} closeOnBackdropClick
     panelClassName="flex h-[min(90vh,960px)] w-[min(94vw,1000px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
     <header className="flex items-center justify-between border-b border-border p-3 text-sm"><h2>{runT('agsdl.shell030.executions')}</h2><button type="button" onClick={() => openWorkflowRun030(null)}>{runT('agsdl.shell030.close')}</button></header>
-    {bundle ? <WorkflowRunView030 key={opening} bundle={bundle} target={target} initialInstanceId={target.instanceId} inspectOnly={inspectOnly} /> : <p role="status" className="p-3 text-xs">{runT('agsdl.shell030.unavailable')}</p>}
+    {bundle ? <WorkflowRunView030 key={opening} bundle={bundle} target={target} initialInstanceId={target.instanceId} /> : <p role="status" className="p-3 text-xs">{runT('agsdl.shell030.unavailable')}</p>}
   </Dialog> : null;
 };

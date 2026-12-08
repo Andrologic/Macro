@@ -1,7 +1,4 @@
-import { useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { ChatTurn } from '../chat/ChatTurn';
-import { ChatTextComposer } from '../chat/ChatTextComposer';
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RunAttestedHumanAnswer030, RunHumanOccurrence030, RunHumanRequest030, RunRead030 } from '../../types/agsdlRunUi030';
 import {
   humanDuration030, humanRemainingMs030, humanRequestKey030, mcpApprovalLabel030, nativeCommandSummary030, nativeMcpSummary030, runHumanView030,
@@ -11,24 +8,12 @@ import { DisclosureSummary } from './DisclosureSummary';
 import { ExecutionHumanRequest, type ExecutionHumanAnswer } from './ExecutionHumanRequest';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-export interface ConversationRequestEntry030 {
-  request: RunHumanRequest030;
-  content: ReactNode;
-}
-
 export interface HumanRequests030Props {
   requests: RunRead030<readonly RunHumanRequest030[]>;
   client: HumanRequestClient030;
   captureKey?: string;
   readOnly?: boolean;
-  inspectOnly?: boolean;
   pendingOnly?: boolean;
-  conversation?: {
-    composer: HTMLDivElement | null;
-    requestId?: string;
-    onRequestSelect: (id: string) => void;
-    renderTranscript: (entries: readonly ConversationRequestEntry030[], notice?: ReactNode, replying?: boolean) => ReactNode;
-  };
   onOpenOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
   onRequestUpdated?: () => void;
   showRequest?: (request: RunHumanRequest030) => boolean;
@@ -68,12 +53,11 @@ function McpApprovalArguments({ mcp, pending }: {
   </>;
 }
 
-function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, onOpenOccurrence, showOccurrence, onRequestUpdated, conversation }: {
-  request: RunHumanRequest030; client: HumanRequestClient030; captureKey?: string; fresh: boolean; inspectOnly?: boolean;
+function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurrence, showOccurrence, onRequestUpdated }: {
+  request: RunHumanRequest030; client: HumanRequestClient030; captureKey?: string; fresh: boolean;
   onOpenOccurrence: HumanRequests030Props['onOpenOccurrence'];
   showOccurrence: HumanRequests030Props['showOccurrence'];
   onRequestUpdated: HumanRequests030Props['onRequestUpdated'];
-  conversation?: HumanRequests030Props['conversation'];
 }) {
   const { t } = useAgsdlTranslation();
   const headingId = useId();
@@ -96,7 +80,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
   const mcp = useMemo(() => actionJson === null ? null : nativeMcpSummary030(actionJson), [actionJson]);
   const command = useMemo(() => actionJson === null || mcp ? null : nativeCommandSummary030(actionJson), [actionJson, mcp]);
   const qualified = content.kind !== 'unclassified' && (content.kind !== 'question' || content.answerContract.kind === 'available');
-  const editable = !inspectOnly && request.state.kind === 'open' && fresh && !readFailed && !revisionStale && !blocked && !storageUnavailable && qualified && !busy;
+  const editable = request.state.kind === 'open' && fresh && !readFailed && !revisionStale && !blocked && !storageUnavailable && qualified && !busy;
   const open = editable && !storageFailed;
   const view = mcp && content.kind === 'actionApproval'
     ? { kind: 'actionApproval' as const, title: mcpApprovalLabel030(content.title), message: '' }
@@ -134,10 +118,14 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
   const remaining = clock ? humanRemainingMs030(clock) : null;
   const refreshNeeded = !fresh || readFailed || revisionStale || blocked;
   const refreshButton = <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>;
-  const sendNotice = storageFailed || storageUnavailable ? t('agsdl.human030.storageFailed')
-    : blocked || outcome?.kind === 'uncertain' ? t('agsdl.human030.sendUncertain')
-    : outcome?.kind === 'refused' ? outcome.refusal.message : undefined;
-  const actionDetails = <>
+  return <article tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h3 id={headingId} className="break-words text-sm font-semibold">{view.title}</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="status" className={state.kind === 'open' ? 'rounded bg-primary/10 px-2 py-0.5 font-medium text-primary' : 'text-muted-foreground'}>{t(`agsdl.human030.state.${state.kind}`)}</p>
+        {refreshNeeded && refreshButton}
+      </div>
+    </header>
     {command && <div className="space-y-2" data-native-command-summary>
       <p>{t('agsdl.human030.nativeCommandHint')}</p>
       <dl className="space-y-1 [overflow-wrap:anywhere]">
@@ -152,74 +140,10 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       <dt className="text-muted-foreground">{t('agsdl.human030.mcpArguments')}</dt>
       <dd><McpApprovalArguments key={`${request.revision}:${state.kind}`} mcp={mcp} pending={state.kind === 'open'} /></dd>
     </dl>}
-  </>;
-  if (conversation) {
-    const active = request.state.kind === 'open' && request.id === conversation.requestId;
-    const isQuestion = view.kind === 'question';
-    const choices = view.kind === 'approval' ? view.choices : isQuestion ? [] : [
-      { value: 'yes', label: t('agsdl.human030.approve') }, { value: 'no', label: t('agsdl.human030.reject') },
-    ];
-    const choice = choices.find(option => option.value === draft.choice);
-    const submit = () => {
-      if (isQuestion) { void send({ kind: 'question', answer: draft.text }); return; }
-      if (!choice) return;
-      if (view.kind === 'approval') void send({ kind: 'approval', choice: choice.value, comment: draft.text });
-      else if (view.kind === 'plan') void send({ kind: 'plan', approve: choice.value === 'yes', comment: draft.text });
-      else void send({ kind: 'decision', decision: choice.value === 'yes' ? 'yes' : 'no', comment: draft.text });
-    };
-    const recorded = answer?.answer;
-    const reply = recorded?.kind === 'question' ? recorded.answerJson
-      : recorded && [recorded.kind === 'approval' ? recorded.choice
-        : t(recorded.decision === 'yes' ? 'agsdl.human030.approve' : 'agsdl.human030.reject'), recorded.comment].filter(Boolean).join('\n\n');
-    return <article tabIndex={-1} data-human-request={request.id} className="space-y-4 focus:outline-none">
-      <ChatTurn role="assistant" content={isQuestion ? view.message : view.title}>
-        {view.description && <p className="mt-1 whitespace-pre-wrap">{view.description}</p>}
-        {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
-        {view.kind === 'actionApproval' && <div className="mt-2 text-xs">
-          {actionDetails}
-          {!command && !mcp && <details>
-            <DisclosureSummary>{t('agsdl.human030.actionDetails')}</DisclosureSummary>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{view.message}</pre>
-          </details>}
-        </div>}
-        {!active && qualified && request.state.kind === 'open' && <button type="button" className="mt-2 text-xs text-primary hover:underline"
-          onClick={() => conversation.onRequestSelect(request.id)}>{t('agsdl.inbox.action.answer')}</button>}
-        {!qualified && <p role="status" className="text-xs text-muted-foreground">
-          {t(isQuestion ? 'agsdl.human030.questionUnavailable' : 'agsdl.human030.purposeUnavailable')}
-        </p>}
-      </ChatTurn>
-      {reply !== undefined && <ChatTurn role="user" content={reply} />}
-      {active && conversation.composer && createPortal(
-        <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
-          disabled={!editable} sendDisabled={!open || (!isQuestion && !choice)} busy={busy}
-          allowEmpty={!isQuestion && !!choice} placeholder={isQuestion ? undefined : t('agsdl.human030.comment')}>
-          {!isQuestion && <div role="group" aria-label={t('agsdl.human030.choice')} className="mb-1 flex flex-wrap items-center gap-2">
-            {choices.map(option => <button key={option.value} type="button" disabled={!editable}
-              aria-pressed={choice?.value === option.value}
-              className="min-h-8 rounded-md border border-border px-3 text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10 disabled:opacity-50"
-              onClick={() => saveDraft({ ...draft, choice: choice?.value === option.value ? null : option.value })}>{option.label}</button>)}
-          </div>}
-          {refreshNeeded && refreshButton}
-          {sendNotice && <p role="alert">{sendNotice}</p>}
-        </ChatTextComposer>, conversation.composer)}
-    </article>;
-  }
-  return <article tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id={headingId} className="break-words text-sm font-semibold">{view.title}</h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <p role="status" className={state.kind === 'open' ? 'rounded bg-primary/10 px-2 py-0.5 font-medium text-primary' : 'text-muted-foreground'}>{t(`agsdl.human030.state.${state.kind}`)}</p>
-        {refreshNeeded && refreshButton}
-      </div>
-    </header>
-    {actionDetails}
-    {inspectOnly && (view.kind === 'actionApproval' && !command && !mcp
-      ? <details><DisclosureSummary>{t('agsdl.human030.actionDetails')}</DisclosureSummary><pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{view.message}</pre></details>
-      : view.kind !== 'actionApproval' && <p className="whitespace-pre-wrap">{view.description || view.message}</p>)}
-    {!inspectOnly && state.kind !== "open" && <details><summary>{t("agsdl.human030.draftHint")}</summary>
+    {state.kind !== "open" && <details><summary>{t("agsdl.human030.draftHint")}</summary>
       <ExecutionHumanRequest request={view} labels={{ choice: t("agsdl.human030.choice"), comment: t("agsdl.human030.comment"), answer: t("agsdl.human030.answer"), submit: t("agsdl.human030.submit"), approve: t("agsdl.human030.approve"), reject: t("agsdl.human030.reject"), failed: t("agsdl.human030.sendUncertain") }} open={false} onAnswer={send} draft={draft} titleInHeader />
     </details>}
-    {!inspectOnly && state.kind === "open" && <ExecutionHumanRequest request={view} labels={{ choice: t('agsdl.human030.choice'), comment: t('agsdl.human030.comment'), answer: t('agsdl.human030.answer'),
+    {state.kind === "open" && <ExecutionHumanRequest request={view} labels={{ choice: t('agsdl.human030.choice'), comment: t('agsdl.human030.comment'), answer: t('agsdl.human030.answer'),
       submit: t('agsdl.human030.submit'), approve: t('agsdl.human030.approve'), reject: t('agsdl.human030.reject'), failed: t('agsdl.human030.sendUncertain'),
       messageDetails: content.kind === 'flowChoice' ? t('agsdl.human030.messageDetails') : content.kind === 'actionApproval' && !mcp ? t('agsdl.human030.actionDetails')
         : view.kind === 'plan' && view.message.length > 480 ? t('agsdl.human030.planDetails')
@@ -238,7 +162,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
     {state.kind === 'open' && !storageUnavailable && (blocked || outcome?.kind === 'uncertain') && <p role="alert">{t('agsdl.human030.sendUncertain')}</p>}
     {(storageFailed || storageUnavailable) && <p role="alert">{t('agsdl.human030.storageFailed')}</p>}
     {(!fresh || readFailed || revisionStale) && <p role="alert">{t('agsdl.human030.stale')}</p>}
-    {!conversation && <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
+    <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
     {!refreshNeeded && refreshButton}
     {request.occurrences.map((occurrence, index) => {
       if (showOccurrence && !showOccurrence(occurrence)) return null;
@@ -269,26 +193,23 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
         </p>)}
       </>}
     </div>
-    </details>}
+    </details>
   </article>;
 }
 
 /** Receives only a complete typed read. Retained stale requests remain readable
  * but cannot be answered. The execution store and IPC stay outside this view. */
-export function HumanRequests030({ requests, client, captureKey, readOnly, inspectOnly, pendingOnly, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated, conversation }: HumanRequests030Props) {
+export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated }: HumanRequests030Props) {
   const { t } = useAgsdlTranslation();
   useSyncExternalStore(client.subscribeReadbacks, client.readbackVersion, client.readbackVersion);
   const items = requests.kind === 'ready' ? requests.value : requests.kind === 'loading' || requests.kind === 'stale' ? requests.retained : null;
   const visible = items?.map(request => client.currentRequest(request, captureKey)).filter(request =>
     (!pendingOnly || request.state.kind === 'open') && (!showRequest || showRequest(request)));
   if (pendingOnly && !visible?.length) return null;
-  const pending = visible?.filter(request => request.state.kind === 'open');
-  const replyTo = pending?.find(request => request.id === conversation?.requestId) ?? pending?.[0];
-  const chat = conversation && { ...conversation, requestId: replyTo?.id };
   const entries = (visible ?? []).map(request => ({ request, content:
     <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey}
-      fresh={!readOnly && requests.kind === 'ready'} inspectOnly={inspectOnly} onOpenOccurrence={onOpenOccurrence}
-      showOccurrence={showOccurrence} onRequestUpdated={onRequestUpdated} conversation={chat} />,
+      fresh={!readOnly && requests.kind === 'ready'} onOpenOccurrence={onOpenOccurrence}
+      showOccurrence={showOccurrence} onRequestUpdated={onRequestUpdated} />,
   }));
   const availability = <>
     {requests.kind === 'error' && <p role="alert">{t('agsdl.run030.readFailed')}</p>}
@@ -296,7 +217,6 @@ export function HumanRequests030({ requests, client, captureKey, readOnly, inspe
     {requests.kind === 'loading' && <p role="status">{t('agsdl.human030.loading')}</p>}
     {(readOnly || requests.kind === 'stale') && <p role="alert">{t('agsdl.human030.stale')}</p>}
   </>;
-  if (conversation) return conversation.renderTranscript(entries, availability, !!replyTo);
   return <section className="min-w-0 space-y-2 text-xs" aria-label={t('agsdl.human030.title')}>
     <h2 className="font-medium">{t('agsdl.human030.title')}</h2>
     {availability}

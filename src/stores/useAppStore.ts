@@ -1,6 +1,6 @@
 import { confirmedBlueprintDraft, useArchitectLibraryStore } from "./useArchitectLibraryStore";
 import { architectLibrary } from "../services/ipc/architectLibrary";
-import { demoWorkflowJourney, isOperateWorkspace } from '../services/operateWorkspace';
+import { demoWorkflowJourney } from '../services/operateWorkspace';
 import { resolveTaskReference, taskReferenceMatches } from "../services/durableIdentity";
 import { type LifecycleContext } from '../services/lifecycleScope';
 import type { SettingsTab } from '../domains/shell/settings';
@@ -807,10 +807,10 @@ const restoreProjectContext = async (
 
   let restoredTaskId: string | null = null;
   const contextTaskId = context?.lastTaskId;
-  if (contextTaskId && restoreLegacyTask && !isOperateWorkspace(appState.mode)) {
+  if (contextTaskId && restoreLegacyTask) {
     const task = taskStore.getTaskById(contextTaskId);
     if (
-      task &&
+      task && task.task_source !== 'agsdl' &&
       globalProject.subProjectIds.some((projectId) =>
         taskMatchesProjectId(task, projectId),
       )
@@ -827,7 +827,7 @@ const restoreProjectContext = async (
     await useChatStore.getState().ensureConversationForCurrentMode(lifecycle);
     lifecycle?.assertActive();
     if (!isCurrent()) return;
-  } else if (restoreLegacyTask && !isOperateWorkspace(appState.mode) && useAppStore.getState().selectedTaskId === appState.selectedTaskId) {
+  } else if (restoreLegacyTask && useAppStore.getState().selectedTaskId === appState.selectedTaskId) {
     useAppStore.setState({ selectedTaskId: null });
   }
 

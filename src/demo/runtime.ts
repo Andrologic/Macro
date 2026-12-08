@@ -1,4 +1,6 @@
 import { macroNativeModelEdition } from '../services/agsdl/nativeModelEdition';
+import { parseQuestionnairePayloadFromHiddenContext } from '../services/chatQuestionnaires';
+import type { ConversationMetadata } from '../types/generated/ipc';
 import { buildImplementTaskCatalog } from '../services/implementTaskCatalog';
 import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
@@ -30,6 +32,9 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   conversations.unshift(...structuredClone(demoConversations));
   const messages = library?.messages ?? [];
   messages.unshift(...structuredClone(demoMessages));
+  const readRevisions = new Map(conversations.map(conversation => [conversation.id,
+    messages.filter(message => message.conversation_id === conversation.id && message.role === 'assistant').length,
+  ]));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string }>();
@@ -411,8 +416,37 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         return { planId: p?.id, targetBranch: 'main', replicaScopeKey: `project:${p?.projectId}`, replicaProjectId: p?.projectId, transcriptRevision: null, messageCount: 2, messages: messages.filter(m => m.conversation_id === p?.conversationId).map(m => ({ ...m, createdAt: m.created_at })) };
       }
       case 'db_list_conversations': return conversations;
+      case 'db_conversation_import_archives':
+        if (Array.isArray(args.ids) && args.ids.length === 0) return;
+        throw new DemoUnsupportedCommand(command);
+      case 'db_conversation_metadata': return conversations.map(conversation => {
+        const thread = messages.filter(message => message.conversation_id === conversation.id);
+        const replies = thread.filter(message => message.role === 'assistant');
+        const lastReply = replies.at(-1);
+        const lastMessage = thread.at(-1);
+        return {
+          conversation_id: conversation.id, revision: replies.length, archived: false,
+          response_revision: replies.length, read_revision: readRevisions.get(conversation.id) ?? 0,
+          pending_tool: false, provider_failed: false,
+          question_message_id: lastMessage?.role === 'assistant' && parseQuestionnairePayloadFromHiddenContext(lastMessage.hidden_context ?? undefined)
+            ? lastMessage.id : null,
+          preview_message_id: lastReply?.id ?? null,
+        } satisfies ConversationMetadata;
+      });
+      case 'db_conversation_response_version': {
+        const message = messages.find(item => item.id === args.messageId && item.role === 'assistant');
+        return message ? messages.filter(item => item.conversation_id === message.conversation_id && item.role === 'assistant').indexOf(message) + 1 : 0;
+      }
+      case 'db_conversation_acknowledge': {
+        const conversationId = string(args.conversationId);
+        const observed = Array.isArray(args.observed) ? args.observed.filter((item): item is number => typeof item === 'number') : [];
+        readRevisions.set(conversationId, Math.max(readRevisions.get(conversationId) ?? 0, ...observed));
+        return;
+      }
+
       case 'db_get_chat_snapshot': return { conversations, messages };
       case 'db_get_chat_bootstrap_snapshot': return { conversations, messages_by_conversation_id: Object.fromEntries(conversations.map(c => [c.id, messages.filter(m => m.conversation_id === c.id)])) };
+      case 'db_list_messages_bounded':
       case 'db_list_messages': return messages.filter(m => m.conversation_id === args.conversationId);
       case 'db_get_conversation': return conversations.find(c => c.id === args.id) ?? null;
       case 'db_create_conversation': {
@@ -510,6 +544,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'db_complete_tool_invocation': return object(args.input);
       case 'db_mark_tool_invocation_unknown': return object(args.identity);
+      case 'db_pilot_message_images':
       case 'db_list_tool_invocations':
       case 'db_list_recoverable_goal_audits': return [];
       case 'db_list_provider_configs': return [demoProvider];

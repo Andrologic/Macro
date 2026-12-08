@@ -1206,12 +1206,13 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   }), [tasks, conversations, requestSignature, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId]);
 
   const queueVisibleTasks = useMemo(() => {
-    const visible = visibleTaskQueueTasks(tasks, {
+    const conversationTasks = tasks.filter(task => task.task_source !== 'agsdl');
+    const visible = visibleTaskQueueTasks(conversationTasks, {
       showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
     });
     if (!demoWorkflowJourney) return visible;
     const visibleIds = new Set(visible.map(task => task.id));
-    const completedDemoRunTasks = tasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
+    const completedDemoRunTasks = conversationTasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
       (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed')));
     return [...visible, ...completedDemoRunTasks];
   }, [tasks, selectedTaskId, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
@@ -2305,7 +2306,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       showRunTaskCommands={!demoWorkflowJourney && row.task.task_source !== 'agsdl' && !isPlanFinalizationTask(row.task)}
                       runTaskCommandsTitle={getRunTaskCommandsTitle(row.task)}
                       onSelect={() => {
-                        if (row.task.task_source === 'agsdl') { setExecutionGraphTask(row.task); return; }
                         const attention = attentionByTaskId.get(row.task.id);
                         void activateTask(row.task.id).then(async () => {
                           if (attention?.conversationId &&

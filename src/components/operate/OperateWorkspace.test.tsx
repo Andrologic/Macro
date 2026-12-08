@@ -1,17 +1,17 @@
 import { afterEach, expect, it, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createWorkspaceSession, workspaceDefinitions } from '../../domains/shell/workspace';
-import { resolveWorkspaceView } from '../../composition/workspaceViews';
-import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, projectWorkflowAgentTasks030, refreshArchiveRunAccess, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
 import { inspectionFixture030, monitorFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
+import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanReadAccess030';
+import { memoryDraftStorage030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { createRunInspectionAccess030 } from '../../services/agsdl/runAccess030';
 import { WorkflowAttentionNotifications } from '../notifications/WorkflowAttentionNotifications';
 import { notify } from '../ui/toastService';
-import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import i18n from '../../i18n';
+import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
 import { services } from '../../services';
@@ -19,11 +19,8 @@ import { defaultDesign } from '../../services/agsdl/design';
 import { buildImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import { createLoadImplementTaskCatalog } from '../../services/loadImplementTaskCatalog';
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
-import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
-import { createDemoRuntime } from '../../demo/runtime';
-import OperateCenter from './OperateCenter';
 import OperateNavigator from './OperateNavigator';
 
 let root: Root | undefined;
@@ -40,50 +37,8 @@ afterEach(() => {
   window.localStorage.clear();
   configureWorkflowRunAccess030(undefined);
   openWorkflowRun030(null);
-  useOperateInboxStore.setState({ conversation: undefined });
   useAppStore.setState(originalApp);
   useTaskStore.setState(originalTasks);
-});
-
-it('restores the Implement view, filters code tasks and opens the exact run and agent', async () => {
-  const first = inspectionFixture030('run-1');
-  const second = inspectionFixture030('run-2');
-  const empty = inspectionFixture030('run-empty');
-  const emptyRun = { ...empty, state: { ...empty.state, instances: [] } };
-  const owner = first.capture.source.owner;
-  const scope = { owner, conversationId: 'design-conversation' };
-  const access = monitorFixture030(first, second, emptyRun);
-  configureWorkflowRunAccess030(() => ({ access }));
-  getWorkflowRunAccess030(scope);
-  const plan = { id: owner.planId, targetBranch: owner.branch, projectId: owner.projectId, title: 'Review system', status: 'draft' } as ArchitectPlanRecord;
-  const tasks = [first, second].flatMap(run => projectWorkflowAgentTasks030(plan, run));
-  const legacy = { ...tasks[0], id: 'legacy', title: 'Legacy development task', task_source: 'standalone' as const, workflow_execution: undefined };
-  useTaskStore.setState({ tasks: [legacy, ...tasks] });
-  const project = { id: owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number];
-  useAppStore.setState({ mode: 'Implement', selectedTaskId: legacy.id, standaloneProjects: [project], projectGroups: [] });
-  const session = createWorkspaceSession(workspaceDefinitions.Implement, {
-    agentType: 'build', taskId: legacy.id, projectId: project.id, groupId: null, conversationId: null, planId: null,
-  });
-  const view = resolveWorkspaceView(session, 'view.implement');
-  expect(view?.label).toBe('Operate');
-  expect(view?.panels.right).toBeUndefined();
-  expect(await view!.panels.left!.load()).toBe(OperateNavigator);
-  expect(await view!.panels.center!.load()).toBe(OperateCenter);
-
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<><OperateNavigator /><OperateCenter /></>));
-  expect(runRows().some(row => row.textContent?.includes(legacy.title))).toBe(false);
-  const rows = runRows();
-  expect(rows).toHaveLength(3);
-  const emptyRow = rows.find(row => !row.querySelector(':scope > button[aria-expanded]'))!;
-  await act(async () => runTitle(emptyRow).click());
-  expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: { systemStartId: 'run-empty' }, conversationId: scope.conversationId });
-  await unfold(rows[1]);
-  await act(async () => threadsOf(rows[1]).click());
-  expect(useAppStore.getState().selectedTaskId).toBe(legacy.id);
-  expect(access.reads).toContain('run-2');
-  expect(access.reads).not.toContain('run-1');
-  expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
 });
 
 it('discovers two runs and a later human request while Operate stays mounted', async () => {
@@ -130,6 +85,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   };
   configureWorkflowRunAccess030(candidate => ({
     access: createRunInspectionAccess030({ owner: candidate.owner, conversationId: candidate.conversationId! }, transport),
+    humanClientForRun: run => createReadOnlyHumanRequestClient030(run.state.scope, memoryDraftStorage030(), transport),
   }));
   const loadCatalog = createLoadImplementTaskCatalog({
     getAppState: () => useAppStore.getState(),
@@ -177,7 +133,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await act(async () => {
       useAppStore.setState({ mode: 'Implement' });
-      root!.render(<><OperateNavigator /><OperateCenter /><WorkflowAttentionNotifications /></>);
+      root!.render(<><OperateNavigator /><WorkflowAttentionNotifications /></>);
     });
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith({ persistedOnly: true });
@@ -219,21 +175,14 @@ it('discovers two runs and a later human request while Operate stays mounted', a
 
     const secondRun = runRows()[1];
     await act(async () => runTitle(secondRun).click());
-    expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
     await unfold(secondRun);
-    // The thread and its request stay together in the center.
+    // The inspector keeps the request attached to its exact instance.
     await act(async () => threadsOf(secondRun).click());
     expect(useAppStore.getState().selectedTaskId).toBeNull();
-    expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
-    expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
-    openWorkflowRun030(null);
-    // Its conversation remains reachable from the row menu.
-    await act(async () => { threadsOf(secondRun).parentElement!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
-    const openThread = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-      .find(item => item.textContent === i18n.t('agsdl.inbox.menu.openThread', { ns: 'agsdl' }))!;
-    await act(async () => openThread.click());
-    expect(useAppStore.getState().selectedTaskId).toBeNull();
-    expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
+    expect(document.body.querySelector('[role="dialog"] [data-human-request="human-second"]')).not.toBeNull();
+    await act(async () => openWorkflowRun030(null));
 
     failSecond = true;
     await tick();
@@ -369,79 +318,11 @@ it('loads archive run threads from an empty registry without opening the graph',
     expect(thread.textContent).toContain('worker');
     expect(workflowRunTargetSnapshot030()).toBeNull();
     await act(async () => thread.click());
-    expect(useOperateInboxStore.getState().conversation).toMatchObject({
+    expect(workflowRunTargetSnapshot030()).toMatchObject({
       scope: { systemStartId: 'archive-run', source: { owner } },
       conversationId: owner.planId,
       instanceId: 'native-instance',
     });
-  } finally {
-    removeTauriRuntimeMock();
-  }
-});
-
-it('shows the interactive Operate sections for the seeded demo', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
-  installTauriRuntimeMock(invoke);
-  configureProductionWorkflowRunAccess030();
-  try {
-    host = document.createElement('div');
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => root!.render(<><OperateNavigator /><OperateCenter /></>));
-    await act(async () => { await refreshArchiveRunAccess({ poll: true }); });
-    for (const [section, label] of [
-      ['attention', 'Portail client 2.4'], ['active', 'Portail client 2.5'],
-      ['snoozed', 'Lancement mobile'], ['finished', 'Catalogue accessoires'], ['scheduled', 'Contrôle du catalogue'],
-    ]) {
-      const row = host.querySelector(`[data-operate-section="${section}"]`)!;
-      const toggle = row.querySelector<HTMLButtonElement>('h3 button[aria-expanded="false"]');
-      if (toggle) await act(async () => toggle.click());
-      expect(row.textContent).toContain(label);
-    }
-    // The card shows the execution name and retains the approval step in its tooltip.
-    const approval = [...host.querySelectorAll<HTMLElement>('[data-operate-section="attention"] [data-operate-row]')]
-      .find(row => row.querySelector('[data-operate-title]')?.textContent === 'Portail client 2.4')!;
-    const openApproval = approval.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
-    expect(openApproval.title).toContain('Valider le bilan');
-    expect(openApproval.getAttribute('aria-label')).toBe(`${i18n.t('agsdl.inbox.action.review', { ns: 'agsdl' })} · Portail client 2.4 · Valider le bilan`);
-    await act(async () => openApproval.click());
-    expect(useOperateInboxStore.getState().conversation).toMatchObject({
-      scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
-    });
-    expect(host.querySelector('[data-human-request="request-portal-approval"]')).not.toBeNull();
-    const approvalFooter = host.querySelector('[data-tour-id="chat-footer"]')!;
-    const approve = [...approvalFooter.querySelectorAll('button')].find(button => button.textContent === 'approuver')!;
-    expect(approve).toBeDefined();
-    expect(host.querySelector('[data-human-request="request-portal-approval"] button')).toBeNull();
-    expect(approvalFooter.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')?.disabled).toBe(true);
-    await act(async () => approve.click());
-    expect(approve.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelector('[data-human-request="request-portal-approval"] [data-chat-message-role="user"]')).toBeNull();
-    await act(async () => approvalFooter.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')!.click());
-    expect(host.querySelector('[data-human-request="request-portal-approval"] [data-chat-message-role="user"]')?.textContent).toBe('approuver');
-    const question = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')]
-      .find(button => button.getAttribute('aria-label')?.endsWith('Portail client 2.5 · Relire les textes'))!;
-    await act(async () => question.click());
-    const portalAccess = workflowRunAccessSnapshot030().find(entry => entry.scope.owner.planId === 'portal-review')!.access;
-    await act(async () => { await Promise.all([portalAccess.refreshHistory(), portalAccess.refreshRun('demo-run-portal-running')]); });
-    expect(host.querySelector('[data-human-request="request-portal-approval"]')).toBeNull();
-    const transcript = host.querySelector('[data-tour-id="chat-transcript"]')!;
-    expect(transcript.textContent).toContain('Relis les textes de navigation');
-    expect(host.textContent).toContain('Quel nom affiche-t-on dans le menu');
-    expect(host.textContent).not.toContain('Le parcours de connexion avec un code temporaire');
-    expect(workflowRunTargetSnapshot030()).toBeNull();
-    const composer = host.querySelector<HTMLTextAreaElement>('[data-tour-id="chat-footer"] [data-tour-id="chat-composer"] textarea')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, 'Espace Client');
-      composer.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const send = host.querySelector<HTMLButtonElement>('[data-tour-id="chat-composer"] button[type="submit"]')!;
-    expect(send.disabled).toBe(false);
-    await act(async () => send.click());
-    await act(async () => { await portalAccess.refreshRun('demo-run-portal-running'); });
-    expect([...transcript.querySelectorAll('[data-chat-message-role="user"]')].map(node => node.textContent))
-      .toContain('Espace Client');
-    expect(host.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')?.disabled).toBe(true);
   } finally {
     removeTauriRuntimeMock();
   }

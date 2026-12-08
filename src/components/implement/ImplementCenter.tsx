@@ -14,10 +14,14 @@ import {
   resolveProjectWorkspaceState,
 } from '../../services/projectWorkspaceState';
 import { useTaskStore } from '../../stores/useTaskStore';
+import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
+
+const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunchDialog'));
 const TerminalPanel = React.lazy(() => import('../terminal/TerminalPanel'));
 
 export const ImplementCenter: React.FC = () => {
   const { t } = useTranslation();
+  const launch = useArchitectLaunchStore(state => state.window);
   const panelOpen = useTerminalStore((state) => state.panelOpen);
   const panelHeight = useTerminalStore((state) => state.panelHeight);
   const tabs = useTerminalStore((state) => state.tabs);
@@ -228,6 +232,11 @@ export const ImplementCenter: React.FC = () => {
         <ChatZone headerActions={terminalButton} />
       </div>
 
+      {launch && (
+        <React.Suspense fallback={null}>
+          <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
+        </React.Suspense>
+      )}
       {panelOpen && (
         <>
           <PanelResizer
