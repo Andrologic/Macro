@@ -160,11 +160,11 @@ pub mod host_telemetry;
 pub mod ipc_contracts;
 pub mod legacy_agsdl_import;
 mod local_backup;
-mod operate_browser;
 #[cfg(target_os = "macos")]
 mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
 mod macos_window_menu;
+mod operate_browser;
 mod secrets;
 mod speech;
 mod state_manager;

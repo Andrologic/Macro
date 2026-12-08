@@ -2142,7 +2142,9 @@ pub(crate) fn guard_profile_commands<R: tauri::Runtime>(
     move |invoke| {
         let webview = invoke.message.webview();
         if crate::operate_browser::is_browser_view(webview.label()) {
-            invoke.resolver.reject("Operate browser views have no Macro IPC access");
+            invoke
+                .resolver
+                .reject("Operate browser views have no Macro IPC access");
             return true;
         }
         if webview

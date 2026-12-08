@@ -1,8 +1,8 @@
 import { useChatStore } from '../stores/useChatStore';
 import { useTaskStore } from '../stores/useTaskStore';
 import { useViewFilterStore } from '../stores/useViewFilterStore';
-import { detectNewConversationAttentionEvents, hasChatAttentionStateChanged } from './conversationAttention';
-import { resolveTaskReference } from './durableIdentity';
+import { detectNewConversationAttentionEvents, hasChatAttentionStateChanged } from '../services/conversationAttention';
+import { resolveTaskReference } from '../services/durableIdentity';
 
 export function subscribeToTaskSnoozeWake(): () => void {
   const unsubscribeChat = useChatStore.subscribe((next, previous) => {

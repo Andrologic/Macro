@@ -251,7 +251,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
-    void import("./services/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
+    void import("./composition/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
       if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
     });
     const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };

@@ -717,7 +717,7 @@ describe('TaskQueue', () => {
   });
 
   it('wakes snoozed tasks when a request arrives, the user sends a message, or the task fails', async () => {
-    const { subscribeToTaskSnoozeWake } = await import('../../services/taskSnoozeWake');
+    const { subscribeToTaskSnoozeWake } = await import('../../composition/taskSnoozeWake');
     seedStores('Pending');
     useChatStore.setState(state => ({
       hydrationStatus: 'ready',
