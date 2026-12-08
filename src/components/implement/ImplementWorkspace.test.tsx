@@ -31,7 +31,11 @@ it('loads the normal workspace and reopens the existing chat when switching task
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
-  installTauriRuntimeMock(invoke);
+  let workspaceMissing = false;
+  installTauriRuntimeMock((command, args) => {
+    if (command === 'fs_stat' && workspaceMissing) return Promise.reject(new Error('Workspace directory missing'));
+    return invoke(command, args);
+  });
 
   try {
     useTaskStore.setState({ tasks: catalog.tasks });
@@ -159,6 +163,25 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(getTabs()).toHaveLength(0);
     expect(useAppStore.getState().isRightPanelOpen).toBe(false);
     expect(useTerminalStore.getState().panelOpen).toBe(false);
+    const disabledKinds = (selector: string, key: 'operateLauncher' | 'operateSurface') =>
+      [...document.querySelectorAll<HTMLButtonElement>(selector)].map(button => button.dataset[key]);
+    await act(async () => useAppStore.setState({
+      standaloneProjects: demoProjects.map(project => ({ ...project, isReadOnly: true })),
+    }));
+    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['terminal']);
+    workspaceMissing = true;
+    await act(async () => useAppStore.setState({ standaloneProjects: demoProjects }));
+    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['terminal', 'changes', 'files']);
+    await act(async () => useAppStore.setState({
+      standaloneProjects: demoProjects.map(project => ({ ...project, isReadOnly: true })),
+    }));
+    await act(async () => useTerminalStore.getState().setPanelOpen(true));
+    expect(useAppStore.getState().isRightPanelOpen).toBe(false);
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
+    expect(getTabs()).toHaveLength(0);
+    await act(async () => details.querySelector<HTMLButtonElement>('[data-operate-launcher="browser"]')!.click());
+    await act(async () => details.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    expect(disabledKinds('[role="menuitem"][data-operate-surface]:disabled', 'operateSurface')).toEqual(['terminal', 'changes', 'files']);
     await act(async () => useAppStore.setState({ selectedTaskId: null }));
     expect(host.querySelector('aside')).toBeNull();
     await act(async () => useTerminalStore.getState().setPanelOpen(true));

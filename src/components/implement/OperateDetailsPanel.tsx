@@ -1,11 +1,14 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { getAllProjects } from '../../services/globalProjects';
 import { getProjectCapabilities } from '../../services/projectCapabilities';
 import { getFileChangesExecutionTargets } from '../../services/fileChangesReviewScope';
+import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
+import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
 import { resolvePreparedTaskWorktreePath } from '../../services/preparedTaskWorktrees';
 import { resolveProjectExecutionContext } from '../../services/projectExecutionContext';
-import { directReviewFile, directReviewSnapshot, fsListDir, fsReadFileWithOptions, gitReviewFile, gitReviewSnapshot, gitWorktreeInspect, isTauriAvailable } from '../../services/tauriIpc';
+import { directReviewFile, directReviewSnapshot, fsListDir, fsReadFileWithOptions, fsStat, gitReviewFile, gitReviewSnapshot, gitWorktreeInspect, isTauriAvailable } from '../../services/tauriIpc';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore, type ImplementTask } from '../../stores/useTaskStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
@@ -23,7 +26,7 @@ const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
 type WorkspaceTab = 'changes' | 'files';
 type ReadResult<T> = { value: T; failed?: false } | { failed: true };
 
-function useWorkspaceRead<T>(request: () => Promise<T>, revision: number) {
+function useWorkspaceRead<T>(request: () => Promise<T>, revision: number, keepPreviousRevision = false) {
   const [result, setResult] = useState<{ request: typeof request; revision: number; read: ReadResult<T> }>();
   useEffect(() => {
     let current = true;
@@ -35,9 +38,17 @@ function useWorkspaceRead<T>(request: () => Promise<T>, revision: number) {
     return () => { current = false; };
   }, [request, revision]);
 
-  return result?.request === request && result.revision === revision ? result.read : undefined;
+  return result?.request === request && (keepPreviousRevision || result.revision === revision) ? result.read : undefined;
 }
 
+async function isWorkspaceDirectory(path: string, writable = false) {
+  try {
+    const stats = await fsStat(path, { workspacePath: path });
+    return stats.kind === 'directory' && (!writable || !stats.is_readonly);
+  } catch {
+    return false;
+  }
+}
 function PanelMessage({ children, error = false }: { children: ReactNode; error?: boolean }) {
   return <p role={error ? 'alert' : 'status'} className="px-4 py-5 text-xs leading-relaxed text-muted-foreground">{children}</p>;
 }
@@ -157,41 +168,70 @@ function ChangePreview({ change, root, taskId, checkpointId, revision }: {
   return <UnifiedChanges hunks={file.value.isBinary || file.value.tooLarge ? [] : file.value.fullDiff.hunks} />;
 }
 
-function TaskDetails({ task, tab, revision, onOpenFile }: { task: ImplementTask; tab: WorkspaceTab; revision: number; onOpenFile: OpenWorkspaceFile }) {
-  const { t } = useTranslation();
+type WorkspaceProject = {
+  id: string;
+  name: string;
+  root: string;
+  checkpointId?: string;
+  canReview: boolean;
+};
+
+function useTaskWorkspaceProjects(task: ImplementTask | undefined, revision: number) {
   const standaloneProjects = useAppStore(state => state.standaloneProjects);
   const projectGroups = useAppStore(state => state.projectGroups);
   const branchWorktrees = useTaskStore(state => state.branchWorktrees);
-  const projects = useMemo(() => getAllProjects(projectGroups, standaloneProjects), [projectGroups, standaloneProjects]);
-  const context = useMemo(() => resolveProjectExecutionContext({
-    mode: 'Implement', projects, projectGroups, tasks: [task], selectedTaskId: task.id, branchWorktrees,
-  }), [projects, projectGroups, task, branchWorktrees]);
+  const workspacePathOverridesByProjectId = useTaskStore(state => state.activeWorkspacePathOverridesByProjectId);
+  const read = useMemo(() => async () => {
+    if (!task || !isTauriAvailable()) return [];
+    const projects = getAllProjects(projectGroups, standaloneProjects);
+    const context = resolveProjectExecutionContext({
+      mode: 'Implement', projects, projectGroups, tasks: [task], selectedTaskId: task.id,
+      branchWorktrees, workspacePathOverridesByProjectId,
+    });
+    const targets = getFileChangesExecutionTargets(task);
+    const projectIds = context.focusedProjectId
+      ? [context.focusedProjectId, ...context.projectIds.filter(id => id !== context.focusedProjectId)]
+      : context.projectIds;
+    const workspaces = await Promise.all(projectIds.map(async (id): Promise<WorkspaceProject | null> => {
+      const project = projects.find(item => item.id === id);
+      const target = targets.find(item => item.projectId === id);
+      try {
+        const root = context.workspacePathsByProjectId[id] ?? (target && await resolvePreparedTaskWorktreePath({
+          target, branchWorktrees, getProjectById: () => project,
+          tauri: { isTauriAvailable, gitWorktreeInspect: args => gitWorktreeInspect({ ...args, readOnly: true }) },
+        }));
+        if (!root || !(await isWorkspaceDirectory(root))) return null;
+        const checkpointId = target?.checkpointId;
+        return {
+          id, root, name: project?.name ?? id, checkpointId,
+          canReview: Boolean(project && getProjectCapabilities(project).review && (project.gitSetupState === 'ready' || checkpointId)),
+        };
+      } catch {
+        return null;
+      }
+    }));
+    return workspaces.filter(workspace => workspace !== null);
+  }, [branchWorktrees, projectGroups, standaloneProjects, task, workspacePathOverridesByProjectId]);
+  return useWorkspaceRead(read, revision, true);
+}
+
+function TaskDetails({ taskId, projects, tab, revision, onOpenFile }: {
+  taskId: string; projects: WorkspaceProject[]; tab: WorkspaceTab; revision: number; onOpenFile: OpenWorkspaceFile;
+}) {
+  const { t } = useTranslation();
   const [projectOverride, setProjectOverride] = useState<string | null>(null);
-  const projectId = projectOverride && context.projectIds.includes(projectOverride) ? projectOverride : context.focusedProjectId;
-  const project = projects.find(item => item.id === projectId);
-  const cachedRoot = projectId ? context.workspacePathsByProjectId[projectId] : undefined;
-  const target = useMemo(() => getFileChangesExecutionTargets(task).find(item => item.projectId === projectId), [task, projectId]);
-  const resolveRoot = useMemo(() => () => cachedRoot || !target ? Promise.resolve(cachedRoot ?? null) : resolvePreparedTaskWorktreePath({
-    target, branchWorktrees, getProjectById: () => project,
-    tauri: { isTauriAvailable, gitWorktreeInspect: args => gitWorktreeInspect({ ...args, readOnly: true }) },
-  }), [cachedRoot, target, branchWorktrees, project]);
-  const workspace = useWorkspaceRead(resolveRoot, revision);
-  const root = cachedRoot ?? (workspace && !workspace.failed ? workspace.value : null);
-  const checkpointId = target?.checkpointId;
-  const canReview = project && getProjectCapabilities(project).review && (project.gitSetupState === 'ready' || checkpointId);
+  const project = projects.find(item => item.id === projectOverride) ?? projects[0];
+  if (!project) return <PanelMessage>{t(tab === 'files' ? 'implement.operatePanel.noWorkspace' : 'implement.operatePanel.noDiffWorkspace')}</PanelMessage>;
+  const { root, checkpointId } = project;
   return <>
-    {context.projectIds.length > 1 && <div className="min-w-0 border-b border-border px-3 py-2">
-      <select aria-label={t('implement.operatePanel.project')} value={projectId ?? ''} onChange={event => setProjectOverride(event.target.value)} className="h-7 w-full min-w-0 rounded-md border border-border bg-background px-2 text-xs">
-        {context.projectIds.map(id => <option key={id} value={id}>{projects.find(item => item.id === id)?.name ?? id}</option>)}
+    {projects.length > 1 && <div className="min-w-0 border-b border-border px-3 py-2">
+      <select aria-label={t('implement.operatePanel.project')} value={project.id} onChange={event => setProjectOverride(event.target.value)} className="h-7 w-full min-w-0 rounded-md border border-border bg-background px-2 text-xs">
+        {projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
     </div>}
     <div className="min-h-0 flex-1 overflow-auto">
-      {!workspace && !root ? <PanelMessage>{t('common.loading')}</PanelMessage>
-        : workspace?.failed ? <PanelMessage error>{t('implement.operatePanel.readFailed')}</PanelMessage>
-        : !root ? <PanelMessage>{t('implement.operatePanel.noWorkspace')}</PanelMessage>
-        : tab === 'files' ? <WorkspaceFiles key={root} root={root} revision={revision} onOpenFile={onOpenFile} />
-          : canReview ? <WorkspaceChanges key={root} root={root} taskId={task.id} checkpointId={checkpointId} revision={revision} />
-            : <PanelMessage>{t('implement.operatePanel.noDiffWorkspace')}</PanelMessage>}
+      {tab === 'files' ? <WorkspaceFiles key={root} root={root} revision={revision} onOpenFile={onOpenFile} />
+        : <WorkspaceChanges key={root} root={root} taskId={taskId} checkpointId={checkpointId} revision={revision} />}
     </div>
   </>;
 }
@@ -209,6 +249,33 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   const { tabs, activeId } = useOperateTabsStore(state => state.byTask.get(taskId) ?? EMPTY_OPERATE_TABS);
   const setTerminalOpen = useTerminalStore(state => state.setPanelOpen);
   const [revision, setRevision] = useState(0);
+  const workspaceRead = useTaskWorkspaceProjects(task, revision);
+  const workspaceProjects = workspaceRead && !workspaceRead.failed ? workspaceRead.value : [];
+  const reviewProjects = workspaceProjects.filter(project => project.canReview);
+  const terminalSelection = useAppStore(useShallow(state => ({
+    standaloneProjects: state.standaloneProjects,
+    projectGroups: state.projectGroups,
+    selectedGroupId: state.selectedGroupId,
+    selectedProjectId: state.selectedProjectId,
+  })));
+  const checkTerminal = useMemo(() => async () => {
+    if (!isTauriAvailable()) return false;
+    const projects = getWritableTaskTerminalProjects({ ...terminalSelection, selectedTask: task });
+    const available = await Promise.all(projects.map(project => isWorkspaceDirectory(project.path, true)));
+    return available.some(Boolean);
+  }, [terminalSelection, task]);
+  const terminalRead = useWorkspaceRead(checkTerminal, revision, true);
+  const canOpenTerminal = Boolean(terminalRead && !terminalRead.failed && terminalRead.value);
+  const terminalUnavailable = !terminalRead ? t('common.loading') : isManualDraftPendingInitialization(task)
+    ? t('terminal.manualDraftBlockedDescription') : t('terminal.noTerminalForSubProject');
+  const workspaceUnavailable = (key: 'noWorkspace' | 'noDiffWorkspace') =>
+    workspaceRead ? t(`implement.operatePanel.${key}`) : t('common.loading');
+  const unavailable = {
+    browser: undefined,
+    terminal: canOpenTerminal ? undefined : terminalUnavailable,
+    changes: reviewProjects.length ? undefined : workspaceUnavailable('noDiffWorkspace'),
+    files: workspaceProjects.length ? undefined : workspaceUnavailable('noWorkspace'),
+  };
   const [menuPosition, setMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const options = {
@@ -218,7 +285,6 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
     files: { icon: 'folder', label: t('implement.operatePanel.files') },
   } as const;
   const views = Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>;
-  const needsTask = (kind: OperateSurfaceKind) => !task && (kind === 'files' || kind === 'changes');
   const active = tabs.find(tab => tab.id === activeId);
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
   const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
@@ -229,18 +295,19 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
     focusTab(surface.id);
   };
   const openKind = (kind: OperateSurfaceKind) => {
+    if (unavailable[kind]) return;
     if (kind === 'browser') open({ id: `browser-${crypto.randomUUID()}`, kind });
     else open({ id: kind, kind });
   };
   const activate = (tab: OperateSurface) => {
     useOperateTabsStore.getState().activate(taskId, tab.id);
-    setTerminalOpen(tab.kind === 'terminal');
+    setTerminalOpen(tab.kind === 'terminal' && canOpenTerminal);
   };
   const closeTab = (tabId: string) => {
     const store = useOperateTabsStore.getState();
     store.close(taskId, tabId);
     const group = useOperateTabsStore.getState().byTask.get(taskId);
-    setTerminalOpen(group?.tabs.find(tab => tab.id === group.activeId)?.kind === 'terminal');
+    setTerminalOpen(canOpenTerminal && group?.tabs.find(tab => tab.id === group.activeId)?.kind === 'terminal');
     if (group?.activeId) focusTab(group.activeId);
     else {
       closePanel(false);
@@ -310,8 +377,8 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
           <div className="divide-y divide-border rounded-xl border border-border bg-muted/20 p-1">
             {views.map(([kind, { icon, label }]) =>
               <div key={kind} className="py-0.5">
-                <button type="button" data-operate-launcher={kind} disabled={needsTask(kind)} onClick={() => openKind(kind)}
-                  title={needsTask(kind) ? t('implement.operatePanel.selectTask') : undefined}
+                <button type="button" data-operate-launcher={kind} disabled={Boolean(unavailable[kind])} onClick={() => openKind(kind)}
+                  title={unavailable[kind]}
                   className={cn(entryClass, 'group min-h-10 gap-2.5 text-sm font-medium transition-colors disabled:text-muted-foreground disabled:hover:bg-transparent')}>
                   <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent/70 text-muted-foreground group-enabled:group-hover:text-primary">
                     <Icon name={icon} size={15} />
@@ -327,21 +394,24 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
     {menuPosition && tabs.length > 0 && <SidebarMenu position={menuPosition} triggerRef={addButton} onClose={() => setMenuPosition(null)}
       aria-label={t('implement.operatePanel.addTab')} className="w-44">
       {views.map(([kind, { icon, label }]) =>
-        <button key={kind} type="button" role="menuitem" data-operate-surface={kind} disabled={needsTask(kind)}
-          title={needsTask(kind) ? t('implement.operatePanel.selectTask') : undefined}
+        <button key={kind} type="button" role="menuitem" data-operate-surface={kind} disabled={Boolean(unavailable[kind])}
+          title={unavailable[kind]}
           className={cn(entryClass, 'disabled:text-muted-foreground disabled:hover:bg-transparent')} onClick={() => openKind(kind)}>
           <Icon name={icon} size={14} className="shrink-0 text-muted-foreground" />{label}
         </button>)}
     </SidebarMenu>}
     {tabs.map(tab => <div key={`${taskId}:${tab.id}`} role="tabpanel" id={`${id}-panel-${tab.id}`} aria-labelledby={`${id}-${tab.id}`}
       className={cn('min-h-0 flex-1', tab.id === activeId ? 'flex flex-col' : 'hidden')}>
-      {(tab.kind === 'files' || tab.kind === 'changes') && (task
-        ? <TaskDetails key={task.id} task={task} tab={tab.kind} revision={revision} onOpenFile={openFile} />
-        : <PanelMessage>{t('implement.operatePanel.selectTask')}</PanelMessage>)}
+      {(tab.kind === 'files' || tab.kind === 'changes') && (workspaceRead
+        ? <TaskDetails taskId={taskId} projects={tab.kind === 'files' ? workspaceProjects : reviewProjects}
+            tab={tab.kind} revision={revision} onOpenFile={openFile} />
+        : loading)}
       {tab.kind === 'file' && <div className="min-h-0 flex-1 overflow-auto">
         <WorkspaceFilePreview root={tab.root} path={tab.path} revision={revision} />
       </div>}
-      {tab.kind === 'terminal' && tab.id === activeId && <Suspense fallback={loading}><TerminalPanel className="border-t-0" /></Suspense>}
+      {tab.kind === 'terminal' && tab.id === activeId && (canOpenTerminal
+        ? <Suspense fallback={loading}><TerminalPanel className="border-t-0" /></Suspense>
+        : <PanelMessage>{terminalUnavailable}</PanelMessage>)}
       {tab.kind === 'browser' && <Suspense fallback={loading}>
         <BrowserPanel initialUrl={tab.url} onNavigate={url => useOperateTabsStore.getState().navigate(taskId, tab.id, url)} />
       </Suspense>}

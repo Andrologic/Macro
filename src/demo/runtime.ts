@@ -690,7 +690,18 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'fs_exists': return files.has(fileKey(args)) || listFiles(string(args.path)).length > 0;
       case 'fs_list_dir': return listFiles(string(args.path));
-      case 'fs_stat': return { path: args.path, is_file: files.has(fileKey(args)), is_dir: !files.has(fileKey(args)), size: files.get(fileKey(args))?.length ?? 0, modified: DEMO_DATE };
+      case 'fs_stat': {
+        const path = string(args.path);
+        const content = files.get(fileKey(args));
+        if (content === undefined && !projects.some(project => project.path === path) && !listFiles(path).length) {
+          throw new Error('Demo path does not exist');
+        }
+        return {
+          path, name: path.split('/').at(-1), kind: content === undefined ? 'directory' : 'file',
+          size: content?.length ?? 0, modified: DEMO_DATE, permissions: content === undefined ? '0755' : '0644',
+          is_readonly: false,
+        };
+      }
       case 'mcp_list_servers':
       case 'mcp_list_tools': return [];
       case 'terminal_list':

@@ -413,7 +413,7 @@ Chaque lancement manuel crée par défaut un sous-dossier dans « Documents/Macr
 
 Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat.
 
-Le panneau droit redimensionnable ouvre les vues à la demande via « + ». Chaque tâche retrouve ses onglets pendant la session. « Fichiers » parcourt l’espace de travail et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » affiche les différences du dépôt ou d’un point de restauration disponible. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » regroupe les sessions de la tâche, qui continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
+Quand une tâche est sélectionnée, le panneau droit redimensionnable ouvre les vues à la demande. Chaque tâche retrouve ses onglets pendant la session. « Fichiers » s’active si un dossier de travail est accessible et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » nécessite aussi un dépôt ou un point de restauration exploitable. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » s’active si la tâche peut utiliser le terminal et dispose d’un dossier de projet accessible en écriture. Les sessions continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
 
 Dans l’application de bureau, « Navigateur » charge les pages dans une vue web isolée. La démo web affiche les sites qui autorisent l’intégration et permet d’ouvrir les autres dans un onglet du navigateur.
 

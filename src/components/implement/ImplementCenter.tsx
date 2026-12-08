@@ -4,6 +4,9 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
+import { useTaskStore } from '../../stores/useTaskStore';
+import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
+import { isTauriAvailable } from '../../services/tauriIpc';
 
 const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunchDialog'));
 
@@ -12,8 +15,10 @@ export const ImplementCenter: React.FC = () => {
 
   React.useEffect(() => {
     const openTerminalPanel = () => {
-      const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = useAppStore.getState();
-      if (!selectedTaskId) {
+      const app = useAppStore.getState();
+      const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = app;
+      const selectedTask = useTaskStore.getState().tasks.find(task => task.id === selectedTaskId);
+      if (!selectedTaskId || !isTauriAvailable() || !getWritableTaskTerminalProjects({ ...app, selectedTask }).length) {
         useTerminalStore.getState().setPanelOpen(false);
         return;
       }
