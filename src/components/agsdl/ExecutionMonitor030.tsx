@@ -1,6 +1,3 @@
-import { ChatFooter, ChatHeader, ChatTranscript, chatHeaderIconClass } from '../chat/ChatLayout';
-import { Icon } from '../ui/Icon';
-import { cn } from '../../utils/cn';
 import { Messages030 } from './Messages030';
 import { RunOperatorControls030 } from './RunOperatorControls030';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -13,9 +10,6 @@ import { RunInspector030, ExactContent, knownPhase, type RunGraphBridge030 } fro
 import { RuntimeProjectionView030, type RuntimeSelection030 } from './RuntimeProjectionView030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 import { DisclosureSummary } from './DisclosureSummary';
-import type { ConversationRequestEntry030, HumanRequests030Props } from './HumanRequests030';
-import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
-import { workflowHumanInstances030 } from '../../services/operateInboxModel';
 
 export interface ExecutionMonitorProps030 {
   readonly canvas?: ReactNode;
@@ -27,15 +21,13 @@ export interface ExecutionMonitorProps030 {
   /** Keep the requested run selected even when it is absent from history. */
   readonly exactInitialRun?: boolean;
   readonly initialInstanceId?: string;
-  readonly conversation?: boolean;
-  readonly requestId?: string;
   readonly taskStale?: boolean;
   readonly onSelection?: (id: string | undefined, active: boolean, viewingRun: boolean) => void;
   readonly currentSource?: string;
   readonly renderGraph?: (bridge: RunGraphBridge030) => ReactNode;
   /** Observation only, never a scheduler. Zero disables periodic readback. */
   readonly refreshIntervalMs?: number;
-  readonly renderHumans?: (inspection: RunInspection030, pendingOnly: boolean, readOnly: boolean, openOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void, instanceActivationIds?: ReadonlySet<string>, chat?: HumanRequests030Props['conversation']) => ReactNode;
+  readonly renderHumans?: (inspection: RunInspection030, pendingOnly: boolean, readOnly: boolean, openOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void, instanceActivationIds?: ReadonlySet<string>) => ReactNode;
   readonly openRun?: () => void;
   readonly systemLabel?: string;
   readonly runLabel?: string;
@@ -47,7 +39,7 @@ function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot
 export function ExecutionMonitor030(props: ExecutionMonitorProps030) {
   return <ScopedMonitor030 key={props.access.scopeKey} {...props} />;
 }
-function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, conversation, requestId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
+function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
   const { t } = useAgsdlTranslation();
   const tr = (key: string) => t(`agsdl.run030.${key}`);
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access]);
@@ -113,9 +105,7 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
   const instanceOccurrences = initialInstance && state?.occurrences.kind === 'ready' && state.occurrences.revision === state.revision
     ? state.occurrences.value.filter(item => item.activation.instanceId === initialInstance.id && runCaptureKey030(item.scope) === identity)
     : undefined;
-  const [instanceDetailsOpen, setInstanceDetailsOpen] = useState(!conversation);
-  const [composer, setComposer] = useState<HTMLDivElement | null>(null);
-  const [questionSelection, setQuestionSelection] = useState<{ requested?: string; selected: string }>();
+  const [instanceDetailsOpen, setInstanceDetailsOpen] = useState(true);
   const openOccurrence = (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => {
     if (!inspection || runCaptureKey030(activation.scope) !== identity) return;
     const candidates = initialInstanceId ? instanceOccurrences : occurrences;
@@ -127,7 +117,6 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
       setInstanceDetailsOpen(true);
       return;
     }
-    if (conversation) { openRun?.(); return; }
     choose({ occurrence: runOccurrenceKey030(occurrence), step: undefined });
     setDesign(false);
     setDrawerOpen(true);
@@ -143,97 +132,36 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
   const historyPanel = <RunHistory030 history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => { setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />;
   const runControls = operate && inspection && !design ? <RunOperatorControls030 key={identity} run={inspection} stale={stale}
     local={operate.local} conversationId={operate.conversationId} /> : undefined;
-  const instanceActivationIds = instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id));
-  const questions = conversation && inspection && state ? (retainedRunValue030(state.humans) ?? []).filter(request =>
-    request.state.kind === 'open' && request.content.kind === 'question' && sameHumanScope030(request.scope, state.scope) &&
-    (initialInstanceId ? workflowHumanInstances030(inspection, request).has(initialInstanceId)
-      : workflowHumanInstances030(inspection, request).size === 0)) : [];
-  const preferredQuestion = questionSelection?.requested === requestId ? questionSelection?.selected ?? requestId : requestId;
-  const questionId = questions.find(question => question.id === preferredQuestion)?.id ?? questions[0]?.id;
-  const renderTranscript = (entries: readonly ConversationRequestEntry030[] = [], notice?: ReactNode) =>
-    inspection && <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId}
-      run={inspection} stale={stale || operate?.local === false} refresh={refresh} conversation
-      composer={composer} replying={!!questionId} requests={entries} notice={notice} />;
-  const chat = conversation ? { composer, questionId, renderTranscript, onQuestionSelect: (id: string) => {
-    setQuestionSelection({ requested: requestId, selected: id });
-  } } : undefined;
-  if (initialInstanceId || conversation) {
-    const operatorControls = initialInstance ? operate && inspection && <RunOperatorControls030 key={identity}
-      run={inspection} instance={initialInstance} stale={stale} local={operate.local} conversationId={operate.conversationId} /> : runControls;
-    const instanceActivity = initialInstance && state && (instanceOccurrences ? <RuntimeProjectionView030
-      page={{ scope: state.scope, revision: state.revision, flowInvocationId: state.flowInvocationId, stopping: state.stopping, verdict: state.verdict,
-        total: String(1 + instanceOccurrences.length), nextPage: null,
-        items: [{ kind: 'instance', value: initialInstance }, ...instanceOccurrences.map(item => ({ kind: 'activation' as const, value: item.activation }))] }}
-      labels={runtimeLabels} selected={selection.runtime} select={runtime => choose({ runtime })} /> : <p>{tr('incomplete')}</p>);
-    const content = <>
-      {readFailed && <p role="alert" className={conversation ? 'mb-3 text-xs text-muted-foreground' : undefined}>{tr('readFailed')}</p>}
-      {stale && <p role="status" className={conversation ? 'mb-3 text-xs text-muted-foreground' : undefined}>{tr('stale')}</p>}
-      {inspection && state && (!initialInstanceId || initialInstance) ? <>
-        {chat ? renderHumans?.(inspection, false, stale, openOccurrence, instanceActivationIds, chat) ?? renderTranscript() : <>
-          {renderHumans?.(inspection, false, stale, openOccurrence, instanceActivationIds)}
-          <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId}
-            run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
-        </>}
-        {conversation ? instanceDetailsOpen && initialInstance && <section aria-label={tr('instanceActivity')} className="mt-4 border-t border-border pt-3 text-xs">
-          {instanceActivity}
-        </section> : initialInstance && <details open={instanceDetailsOpen} onToggle={event => {
-          if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
-        }}><summary>{tr('instanceActivity')}</summary>{instanceActivity}</details>}
-      </> : <p role="status" className={conversation ? 'text-sm text-muted-foreground' : undefined}>{tr(readState?.kind === 'loading' ? 'loading' : 'unavailable')}</p>}
-    </>;
-    const label = tr(initialInstanceId ? 'instance' : 'monitor');
-    if (conversation) {
-      const title = initialInstanceId ? initialInstance?.agent ?? label : runLabel || systemLabel || label;
-      const subtitle = initialInstanceId ? [runLabel, systemLabel].filter(Boolean).join(' · ') : runLabel && systemLabel;
-      const actionClass = 'shrink-0 rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground';
-      return <section aria-label={label} data-tour-id="chat-surface" data-chat-conversation-panel
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        <ChatHeader className="h-14 shrink-0 gap-2 border-b border-border/50">
-          <div className="flex min-w-0 items-center gap-3">
-            {openRun ? <button type="button" aria-label={tr('openRunInspector')} title={tr('openRunInspector')} aria-haspopup="dialog"
-              className={cn(chatHeaderIconClass, 'transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50')} onClick={openRun}>
-              <Icon name="workflow" size={14} className="text-primary" />
-            </button> : <div className={chatHeaderIconClass}><Icon name="workflow" size={14} className="text-primary" /></div>}
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-medium text-foreground" title={title}>{title}</h1>
-              {subtitle && <div className="mt-0.5 truncate text-xs text-muted-foreground" title={subtitle}>{subtitle}</div>}
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 text-xs">
-            {operatorControls}
-            {initialInstance && <button type="button" className={actionClass} aria-label={tr('instanceActivity')} title={tr('instanceActivity')}
-              aria-expanded={instanceDetailsOpen} onClick={() => setInstanceDetailsOpen(open => !open)}>
-              <Icon name="list-todo" size={14} />
-            </button>}
-            <button type="button" className={actionClass} aria-label={tr('refresh')} title={tr('refresh')} onClick={refresh}>
-              <Icon name="refresh-cw" size={14} />
-            </button>
-          </div>
-        </ChatHeader>
-        <ChatTranscript className="flex-1 px-4 pb-4 pt-8 md:px-12">
-          <div className="mx-auto max-w-4xl">{content}</div>
-        </ChatTranscript>
-        <ChatFooter className="shrink-0 px-4 [&:has(>div:empty)]:hidden md:px-12">
-          <div ref={setComposer} className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-2" />
-        </ChatFooter>
-      </section>;
-    }
-    return <section aria-label={label} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          {initialInstanceId && contextLabel && <p className="break-words text-muted-foreground">{contextLabel}</p>}
-          <h2 className="break-words text-sm font-semibold">{initialInstanceId ? initialInstance?.agent ?? tr('instance') : contextLabel || tr('monitor')}</h2>
-          {initialInstance?.selectorName && <p className="break-words text-muted-foreground">{initialInstance.selectorName}</p>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {operatorControls}
-          <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={refresh}>{tr('refresh')}</button>
-          {openRun && <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={openRun}>{tr('openRunInspector')}</button>}
-        </div>
-      </header>
-      {content}
-    </section>;
-  }
+  if (initialInstanceId) return <section aria-label={tr('instance')} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground">
+    <header className="flex flex-wrap items-start justify-between gap-2">
+      <div className="min-w-0">
+        {contextLabel && <p className="break-words text-muted-foreground">{contextLabel}</p>}
+        <h2 className="break-words text-sm font-semibold">{initialInstance?.agent ?? tr('instance')}</h2>
+        {initialInstance?.selectorName && <p className="break-words text-muted-foreground">{initialInstance.selectorName}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {operate && inspection && initialInstance && <RunOperatorControls030 key={identity} run={inspection} instance={initialInstance} stale={stale}
+          local={operate.local} conversationId={operate.conversationId} />}
+        <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={refresh}>{tr('refresh')}</button>
+        {openRun && <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={openRun}>{tr('openRunInspector')}</button>}
+      </div>
+    </header>
+    {readFailed && <p role="alert">{tr('readFailed')}</p>}
+    {stale && <p role="status">{tr('stale')}</p>}
+    {inspection && state && initialInstance ? <>
+      {renderHumans?.(inspection, false, stale, openOccurrence, instanceOccurrences && new Set(instanceOccurrences.map(item => item.activation.id)))}
+      <Messages030 key={JSON.stringify([identity, initialInstanceId])} instanceId={initialInstanceId} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
+      <details open={instanceDetailsOpen} onToggle={event => {
+        if (event.target === event.currentTarget) setInstanceDetailsOpen(event.currentTarget.open);
+      }}><summary>{tr('instanceActivity')}</summary>
+        {instanceOccurrences ? <RuntimeProjectionView030
+          page={{ scope: state.scope, revision: state.revision, flowInvocationId: state.flowInvocationId, stopping: state.stopping, verdict: state.verdict,
+            total: String(1 + instanceOccurrences.length), nextPage: null,
+            items: [{ kind: 'instance', value: initialInstance }, ...instanceOccurrences.map(item => ({ kind: 'activation' as const, value: item.activation }))] }}
+          labels={runtimeLabels} selected={selection.runtime} select={runtime => choose({ runtime })} /> : <p>{tr('incomplete')}</p>}
+      </details>
+    </> : <p role="status">{tr(readState?.kind === 'loading' ? 'loading' : 'unavailable')}</p>}
+  </section>;
   return <section aria-label={tr('monitor')} className={canvasMode ? 'agsdl-canvas-shell' : 'min-h-0 min-w-0 flex-1 overflow-auto text-xs text-foreground'}>
     {canvasMode && <>
       {design || !inspectorProps ? canvas : <RunInspector030 {...inspectorProps} graphOnly renderGraph={value => <div className="agsdl-captured-graph" onDoubleClick={() => setDrawerOpen(true)}>{renderGraph?.({ ...value, inspect: () => setDrawerOpen(true) })}</div>} />}

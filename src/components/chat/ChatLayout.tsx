@@ -1,9 +1,24 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../../utils/cn';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 
 export const chatUserBubbleClass = 'bg-muted/80 border border-border/50';
 export const chatHeaderIconClass = 'h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0';
+
+export function ChatSurface(props: ComponentProps<'main'>) {
+  return <main {...props} className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background" data-tour-id="chat-surface" />;
+}
+
+export function ChatConversationPanel(props: ComponentProps<'div'>) {
+  return <div {...props} className="flex-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-chat-conversation-panel />;
+}
+
+export function ChatWorkflowBadge({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} aria-label={label} title={label} aria-haspopup="dialog"
+    className={cn(chatHeaderIconClass, 'transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50')}>
+    <Icon name={icon} size={14} className="text-primary" />
+  </button>;
+}
 
 export function ChatHeader({ className, ...props }: ComponentProps<'header'>) {
   return <header {...props} className={cn('flex items-center justify-between px-4 bg-card/30', className)}

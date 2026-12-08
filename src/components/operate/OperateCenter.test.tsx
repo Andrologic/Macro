@@ -90,6 +90,7 @@ async function draftMessage() {
     message.dispatchEvent(new Event('input', { bubbles: true }));
   });
   expect(sendButton().disabled).toBe(false);
+  expect(message.closest('[data-tour-id="chat-footer"]')?.querySelector('select')).toBeNull();
   return message;
 }
 
@@ -101,8 +102,8 @@ it('isolates flow exchanges and native human requests by instance before opening
   expect(trace().textContent).not.toContain('Second final text');
   expect(composer() === null).toBe(true);
   expect(requests()).toEqual(['first-request']);
-  await act(async () => button('View related step 1', card('first-request')!).click());
-  expect(host.querySelector('button[aria-pressed=true]')?.textContent).toContain('first-step');
+  expect(button('View related step 1', card('first-request')!)).toBeUndefined();
+  expect(button('Refresh observations')).toBeUndefined();
   await act(async () => button('Approve', card('first-request')!).click());
   expect(submit).toHaveBeenCalledWith({ scope: firstRequest.scope, requestId: firstRequest.id, expectedRevision: firstRequest.revision,
     answer: { kind: 'decision', decision: 'yes', comment: '' } });
@@ -117,6 +118,7 @@ it('isolates flow exchanges and native human requests by instance before opening
   expect(workflowRunTargetSnapshot030()).toEqual({ scope: firstRequest.scope, conversationId });
   expect(dialog().querySelector('[aria-label="Run status"]')?.textContent).toContain(inspection.state.scope.snapshotId);
   expect(requests(dialog())).toEqual(['first-request', 'second-request', 'unlinked', 'wrong-capture']);
+  expect(button('View related step 1', card('first-request', dialog())!)).toBeDefined();
 });
 
 it('keeps the reassigned request on B after navigating and remounting A', async () => {
@@ -124,7 +126,9 @@ it('keeps the reassigned request on B after navigating and remounting A', async 
   const reassigned = { ...firstRequest, revision: '2', content: { kind: 'plan' as const, plan: 'Second instance revision' },
     occurrences: secondRequest.occurrences.map(link => ({ ...link, workId: firstRequest.workIds[0] })) };
   read.mockResolvedValue(reassigned);
-  await act(async () => button('Read current status', card(firstRequest.id)!).click());
+  await act(async () => button('Open run inspector').click());
+  await act(async () => button('Read current status', card(firstRequest.id, dialog())!).click());
+  await act(async () => openWorkflowRun030(null));
   expect(read).toHaveBeenCalledWith({ scope: firstRequest.scope, requestId: firstRequest.id });
   expect(requests()).toEqual([]);
   expect(host.textContent).not.toContain('Second instance revision');
@@ -134,7 +138,9 @@ it('keeps the reassigned request on B after navigating and remounting A', async 
   expect(button('Approve', card(firstRequest.id)!).disabled).toBe(false);
   expect(trace().textContent).toContain('Second final text');
   read.mockResolvedValue(firstRequest);
-  await act(async () => button('Read current status', card(firstRequest.id)!).click());
+  await act(async () => button('Open run inspector').click());
+  await act(async () => button('Read current status', card(firstRequest.id, dialog())!).click());
+  await act(async () => openWorkflowRun030(null));
   expect(card(firstRequest.id)?.textContent).toContain('Second instance revision');
 
   await act(async () => useAppStore.setState({ selectedTaskId: tasks[0].id }));
@@ -202,7 +208,6 @@ it('keeps both instance views scoped and read-only when the run becomes stale', 
     expect(requests()).toEqual([request.id]);
     const approve = button('Approve', card(request.id)!);
     expect(approve.disabled).toBe(true);
-    expect(button('View related step 1', card(request.id)!).disabled).toBe(true);
     await act(async () => approve.click());
   }
   expect(submit).not.toHaveBeenCalled();
@@ -256,7 +261,7 @@ it('keeps freshly published history and run actions available when the intent re
   };
   access.onHistory = failIntent;
   access.onRun = failIntent;
-  await act(async () => button('Refresh observations').click());
+  await act(async () => window.dispatchEvent(new Event('focus')));
   expect(host.textContent).toContain('Read failed.');
   expect(trace().textContent).toContain('First final text');
   expect(message.readOnly).toBe(false);

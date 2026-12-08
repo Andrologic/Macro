@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { retainedRunValue030 } from '../../services/agsdl/runtimeProjection030';
@@ -7,10 +7,12 @@ import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
+const ChatZone = lazy(() => import('../chat/ChatZone'));
+
 export default function OperateCenter() {
   const { t } = useAgsdlTranslation();
   const selected = useAppStore(state => state.selectedTaskId);
-  const task = useTaskStore(state => state.tasks.find(item => item.id === selected && isWorkflowAgentTask(item)));
+  const task = useTaskStore(state => state.tasks.find(item => item.id === selected));
   const registrations = useSyncExternalStore(subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030);
   const conversation = useOperateInboxStore(state => state.conversation);
   const owner = conversation?.scope.source.owner;
@@ -28,7 +30,7 @@ export default function OperateCenter() {
     try { getWorkflowRunAccess030({ owner: conversation.scope.source.owner, conversationId: conversation.conversationId }); }
     catch { /* The center reports unavailable access. */ }
   }, [conversation, conversationBundle, matches.length]);
-  const ref = task?.workflow_execution;
+  const ref = isWorkflowAgentTask(task) ? task?.workflow_execution : undefined;
   const conversationTaskStale = !!ref?.stale && !!conversation &&
     ref.systemStartId === conversation.scope.systemStartId && ref.agentInstanceId === conversation.instanceId &&
     sameWorkflowSource030(ref.source, conversation.scope.source);
@@ -47,5 +49,6 @@ export default function OperateCenter() {
   if (bundle && task && ref) return <WorkflowRunView030 key={task.id} bundle={bundle} conversation
     target={{ scope: { systemStartId: ref.systemStartId, source: ref.source }, conversationId: bundle.scope.conversationId }}
     initialInstanceId={ref.agentInstanceId} taskStale={ref.stale} />;
+  if (task && !ref) return <Suspense fallback={null}><ChatZone /></Suspense>;
   return <p role="status" className="m-auto p-4 text-sm text-muted-foreground">{t(ref ? 'agsdl.shell030.exactUnavailable' : 'agsdl.run030.selectRun')}</p>;
 }

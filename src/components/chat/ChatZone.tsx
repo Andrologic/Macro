@@ -68,7 +68,7 @@ import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { ChatComposerFrame, ChatFooter, ChatHeader, ChatMessageBubble, ChatSendButton, ChatTranscript, chatHeaderIconClass, chatUserBubbleClass } from './ChatLayout';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatWorkflowBadge, ChatFooter, ChatHeader, ChatMessageBubble, ChatSendButton, ChatTranscript, chatHeaderIconClass, chatUserBubbleClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -4020,29 +4020,14 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [messageIndexById, scrollToMessageIndex]);
 
   return (
-    <main
-      className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background"
-      data-tour-id="chat-surface"
-    >
-      {/* Main Chat Area */}
-      <div
-        className="flex-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
-        data-chat-conversation-panel
-      >
+    <ChatSurface>
+      <ChatConversationPanel>
         {/* Header */}
         <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
           <div className="flex items-center gap-3 min-w-0">
             {mode === 'Implement' && selectedTask ? (
-              <button
-                type="button"
-                onClick={() => setExecutionGraphTask(selectedTask)}
-                aria-label={t('implement.viewExecutionGraph', 'View workflow')}
-                title={t('implement.viewExecutionGraph', 'View workflow')}
-                aria-haspopup="dialog"
-                className={cn(chatHeaderIconClass, "transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50")}
-              >
-                <Icon name={modeHeader.icon} size={14} className="text-primary" />
-              </button>
+              <ChatWorkflowBadge icon={modeHeader.icon} onClick={() => setExecutionGraphTask(selectedTask)}
+                label={t('implement.viewExecutionGraph', 'View workflow')} />
             ) : (
               <div className={chatHeaderIconClass}>
                 <Icon name={modeHeader.icon} size={14} className="text-primary" />
@@ -4886,7 +4871,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             )}
           </div>
         </ChatFooter>
-      </div>
+      </ChatConversationPanel>
 
       {pendingReplayConfirmation && (
         <Suspense fallback={null}>
@@ -4963,7 +4948,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             />
           </Suspense>
         )}
-    </main>
+    </ChatSurface>
   );
 };
 

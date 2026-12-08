@@ -183,10 +183,6 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
     return <article ref={card} tabIndex={-1} data-human-request={request.id} className="space-y-4 focus:outline-none">
       <ChatTurn role="assistant" content={content.title}>
         {content.description && <p className="whitespace-pre-wrap">{content.description}</p>}
-        {content.messageJson && <details className="mt-2 text-xs text-muted-foreground">
-          <DisclosureSummary>{t('agsdl.human030.messageDetails')}</DisclosureSummary>
-          <pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content.messageJson}</pre>
-        </details>}
         {state.kind === 'open' && <div className="mt-3 flex flex-wrap items-center gap-2">
           {content.choices.map(value => <button key={value} type="button" disabled={!open}
             className="min-h-8 rounded-md border border-border px-3 text-xs hover:bg-accent disabled:opacity-50"
@@ -247,7 +243,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
     {state.kind === 'open' && !storageUnavailable && (blocked || outcome?.kind === 'uncertain') && <p role="alert">{t('agsdl.human030.sendUncertain')}</p>}
     {(storageFailed || storageUnavailable) && <p role="alert">{t('agsdl.human030.storageFailed')}</p>}
     {(!fresh || readFailed || revisionStale) && <p role="alert">{t('agsdl.human030.stale')}</p>}
-    <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
+    {!conversation && <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
     {!refreshNeeded && refreshButton}
     {request.occurrences.map((occurrence, index) => {
       if (showOccurrence && !showOccurrence(occurrence)) return null;
@@ -278,7 +274,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
         </p>)}
       </>}
     </div>
-    </details>
+    </details>}
   </article>;
 }
 

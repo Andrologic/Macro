@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChatComposerFrame, ChatSendButton } from './ChatLayout';
+import { ComposerTextarea } from './composer/ComposerTextarea';
 import { isPrimaryComposerSubmitKey } from './composer/composerSubmitKey';
 
 export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabled, busy, children }: {
@@ -12,9 +13,8 @@ export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabl
   return <form className="space-y-2" onSubmit={event => { event.preventDefault(); if (canSend) onSend(); }}>
     {children && <div className="text-xs text-muted-foreground">{children}</div>}
     <ChatComposerFrame className="border-border bg-card/80" aria-busy={busy || undefined}>
-      <textarea aria-label={t('chat.messageComposer')} rows={1} placeholder={t('chat.typeMessage')}
-        data-shortcut-chat-input="true"
-        className="composer-input-text [field-sizing:content] block min-h-8 max-h-[120px] w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent text-foreground outline-none placeholder:text-muted-foreground read-only:opacity-50"
+      <ComposerTextarea aria-label={t('chat.messageComposer')} rows={1} placeholder={t('chat.typeMessage')}
+        className="flex-1 [field-sizing:content] placeholder:text-muted-foreground read-only:opacity-50"
         value={value} readOnly={disabled || busy} onChange={event => onChange(event.target.value)}
         onKeyDown={event => {
           if (event.key !== 'Enter' || !isPrimaryComposerSubmitKey(event)) return;

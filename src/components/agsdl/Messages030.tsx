@@ -26,7 +26,7 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, req
   const instanceView = instanceId !== undefined;
   const readOnly = instanceView && stale;
   const title = tr(instanceView ? 'instanceTrace' : 'title');
-  const target = targets.includes(agent) ? agent : targets[0];
+  const target = conversation && targets.length !== 1 ? undefined : targets.includes(agent) ? agent : targets[0];
   const canSend = target && run.state.verdict === null && !run.state.stopping && run.state.ownerStatus === 'live';
   const sendDisabled = stale || busy || !prompt.trim();
   const send = async () => {
@@ -72,12 +72,7 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, req
       })}
       {byActivation.get(undefined)}
       {canSend && !replying && composer && createPortal(<>
-        <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale} busy={busy}>
-          {!instanceView && targets.length > 1 && <label>{tr('agent')}<select className="ml-2 rounded bg-background p-1" value={target} disabled={stale}
-            onChange={event => setAgent(event.target.value)}>{targets.map(name => <option key={name}>{name}</option>)}</select></label>}
-          <select aria-label={tr('delivery')} className="rounded bg-background p-1" value={mode} disabled={stale}
-            onChange={event => setMode(event.target.value as 'queue' | 'steer')}><option value="steer">{tr('steer')}</option><option value="queue">{tr('queue')}</option></select>
-        </ChatTextComposer>
+        <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale} busy={busy} />
         {error && <p role="alert" className="pt-2 text-xs">{tr('error')}</p>}
       </>, composer)}
     </section>;

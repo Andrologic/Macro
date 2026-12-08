@@ -72,7 +72,7 @@ it('restores the Implement view, filters code tasks and opens the exact run and 
 
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root!.render(<><OperateNavigator /><OperateCenter /></>));
-  expect(host.textContent).not.toContain(legacy.title);
+  expect(runRows().some(row => row.textContent?.includes(legacy.title))).toBe(false);
   const rows = runRows();
   expect(rows).toHaveLength(3);
   const emptyRow = rows.find(row => !row.querySelector(':scope > button[aria-expanded]'))!;
@@ -83,7 +83,7 @@ it('restores the Implement view, filters code tasks and opens the exact run and 
   expect(useAppStore.getState().selectedTaskId).toBe(tasks[1].id);
   expect(access.reads).toContain('run-2');
   expect(access.reads).not.toContain('run-1');
-  expect(host.querySelector('section[aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
+  expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
 });
 
 it('discovers two runs and a later human request while Operate stays mounted', async () => {
@@ -230,7 +230,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     await act(async () => threadsOf(secondRun).click());
     expect(useAppStore.getState().selectedTaskId).toBe(secondId);
     expect(useOperateInboxStore.getState().conversation).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
-    expect(host.querySelector('section[aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
+    expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
     openWorkflowRun030(null);
     // Its conversation remains reachable from the row menu.
     await act(async () => { threadsOf(secondRun).parentElement!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
@@ -238,7 +238,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
       .find(item => item.textContent === i18n.t('agsdl.inbox.menu.openThread', { ns: 'agsdl' }))!;
     await act(async () => openThread.click());
     expect(useAppStore.getState().selectedTaskId).toBe(secondId);
-    expect(host.querySelector('section[aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
+    expect(host.querySelector('[role="region"][aria-label="Agent instance"] [data-chat-conversation-header] h1')?.textContent).toBe('worker');
 
     failSecond = true;
     await tick();
