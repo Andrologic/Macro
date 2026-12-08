@@ -4,12 +4,13 @@ import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { Dialog } from "../ui/Dialog";
 
 /** The shared frame of Architect's dialogs: same header, scrolling body and footer as the component cards. */
-export function ArchitectDialogShell({ title, subtitle, locked = false, wide = false, footer, children, onClose }: {
+export function ArchitectDialogShell({ title, subtitle, locked = false, wide = false, bodyClassName = "space-y-3", footer, children, onClose }: {
   title: string;
   subtitle?: ReactNode;
   /** An operation is running: closing is refused until it ends. */
   locked?: boolean;
   wide?: boolean;
+  bodyClassName?: string;
   footer: ReactNode;
   children: ReactNode;
   onClose: () => void;
@@ -24,7 +25,7 @@ export function ArchitectDialogShell({ title, subtitle, locked = false, wide = f
       </div>
       <button type="button" className="agsdl-icon-button" disabled={locked} onClick={onClose} aria-label={t("agsdl.close")}><X size={16} /></button>
     </header>
-    <div className="agsdl-inspector-body space-y-3 text-xs">{children}</div>
+    <div className={`agsdl-inspector-body text-xs ${bodyClassName}`}>{children}</div>
     <footer>{footer}</footer>
   </Dialog>;
 }

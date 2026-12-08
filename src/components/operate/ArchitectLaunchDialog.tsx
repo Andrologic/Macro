@@ -359,15 +359,19 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     onClick={() => { close(); useAppStore.getState().setMode("Architect"); }}>{t("agsdl.launch.openArchitect")}</Button>;
 
   return <ArchitectDialogShell title={title} subtitle={subtitle} locked={busy} onClose={close}
-    footer={<>
-      <span className="mr-auto self-center text-[11px] text-muted-foreground" role="status">{!consent && statusText}</span>
-      <button type="button" disabled={busy} onClick={goBack}>
-        {t(canGoBack ? "agsdl.launch.back" : "agsdl.cancel")}
-      </button>
-      <button type="button" className="agsdl-action-button is-primary" disabled={!canProceed} title={consent ? undefined : statusText} onClick={proceed}>
-        {busy && <SpinnerIcon size={12} />}{primary}
-      </button>
-    </>}>
+    bodyClassName={guided ? "flex flex-col gap-3" : undefined}
+    footer={<div className={guided ? "flex w-full flex-wrap items-center gap-x-3 gap-y-2" : "contents"}>
+      <span className={`mr-auto self-center text-[11px] text-muted-foreground ${guided ? "basis-36 empty:basis-0" : ""}`}
+        role="status">{!consent && statusText}</span>
+      <div className={guided ? "ml-auto flex shrink-0 items-stretch gap-2" : "contents"}>
+        <button type="button" disabled={busy} onClick={goBack}>
+          {t(canGoBack ? "agsdl.launch.back" : "agsdl.cancel")}
+        </button>
+        <button type="button" className="agsdl-action-button is-primary" disabled={!canProceed} title={consent ? undefined : statusText} onClick={proceed}>
+          {busy && <SpinnerIcon size={12} />}{primary}
+        </button>
+      </div>
+    </div>}>
     {guided && <>
       <span className="sr-only" aria-live="polite">{!consent && stages.find(([id]) => id === step)?.[1]}</span>
       <ol className="!m-0 grid list-none grid-cols-3 gap-3 !p-0 text-[11px]">
@@ -391,7 +395,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       {showContext && showSystemPicker && <div className={`space-y-1 ${blueprintId ? "" : "min-h-52"}`}>
         <span className="block font-medium">{t("agsdl.launch.system")}</span>
         <GroupCombobox projectGroups={launchable} selectedGroupId={blueprintId || null} placeholder={t("agsdl.launch.chooseSystem")}
-          ariaLabel={t("agsdl.launch.system")} inputClassName={comboboxClass}
+          ariaLabel={t("agsdl.launch.system")} inputClassName={guided ? `${comboboxClass} !h-8` : comboboxClass}
           noneLabel={null} emptyLabel={t("agsdl.launch.noSystemMatch")} optionIcon="layout-template"
           onSelect={id => {
             if (busy || (id ?? "") === blueprintId) return;
@@ -417,7 +421,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       {selected && version && (showContext || showInputs) && <div className="space-y-2">
         {showContext && projects.size > 0 && <label className="block space-y-1">
           <span className="block font-medium">{t("agsdl.shell030.project")}</span>
-          <Select className={selectClass} value={projects.has(projectId) ? projectId : ""} disabled={busy}
+          <Select className={guided ? `${selectClass} !h-8` : selectClass} value={projects.has(projectId) ? projectId : ""} disabled={busy}
             onChange={event => setProjectId(event.target.value)}>
             <option value="">{t("agsdl.launch.withoutProject")}</option>
             {[...projects].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -425,7 +429,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         </label>}
         {showInputs && !schedule && <label className="block space-y-1">
           <span className="block font-medium">{t("agsdl.launch.runName")}</span>
-          <Input className="!h-7 text-xs" maxLength={120} value={runName} placeholder={suggestedName} disabled={busy}
+          <Input className={guided ? "!h-8 text-xs" : "!h-7 text-xs"} maxLength={120} value={runName} placeholder={suggestedName} disabled={busy}
             onChange={event => setName(event.target.value)} />
         </label>}
       </div>}
@@ -439,7 +443,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           placeholder={current.runInputSchema ? undefined : current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")} onChange={event => setMessage(event.target.value)}
           onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); proceed(); } }} />
       </div>}
-      {showContext && version && selected && <LaunchSummary scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}
+      {showContext && version && selected && <LaunchSummary compact={guided} scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}
         folderMode={current?.workingFolderMode ?? "perExecution"} folder={current?.configuration.workingFolder ?? null}
         checking={(!current && !problem) || checking} disabled={busy}
         onVersion={value => { setNumber(value); reset(); }} onChooseFolder={() => void chooseFolder()}>

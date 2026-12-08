@@ -10,7 +10,8 @@ import { baseName, selectClass } from "./launchModel";
 /**
  * "Version · place · moment" on one line, with the details one click away.
  */
-export function LaunchSummary({ versions, versionNumber, note, folder, folderMode, checking, disabled, onVersion, onChooseFolder, children, scheduled = false }: {
+export function LaunchSummary({ versions, versionNumber, note, folder, folderMode, checking, disabled, onVersion, onChooseFolder, children, scheduled = false, compact = false }: {
+  compact?: boolean;
   scheduled?: boolean;
   versions: readonly BlueprintVersionSummary[];
   versionNumber: number;
@@ -37,14 +38,14 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
   return <section aria-label={t("agsdl.launch.summary")} className="rounded-md border border-border">
     <button type="button" className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-xs" aria-expanded={open} aria-controls={panel}
       onClick={() => setOpen(value => !value)}>
-      <span className="min-w-0 flex-1 truncate">
+      <span className={`min-w-0 flex-1 ${compact ? "break-words" : "truncate"}`}>
         {checking && <SpinnerIcon size={12} className="mr-1.5 inline align-[-2px]" />}
         {segments.map((segment, index) => <span key={index}>
           {index > 0 && <span className="text-muted-foreground"> · </span>}
           <span className={segment.warn ? "text-amber-500" : undefined}>{segment.text}</span>
         </span>)}
       </span>
-      <span className="shrink-0 text-muted-foreground">{t("agsdl.launch.summarySettings")}</span>
+      <span className="shrink-0 text-muted-foreground">{t(compact ? "agsdl.launch.edit" : "agsdl.launch.summarySettings")}</span>
       <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
     </button>
     {open && <div id={panel} className="space-y-3 border-t border-border px-3 py-3">
