@@ -1352,7 +1352,6 @@
     "attention": "Needs attention",
     "active": "In progress",
     "snoozedTasks": "Snoozed",
-    "snoozeTaskForHour": "Snooze for 1 hour",
     "cancelTaskSnooze": "Cancel snooze",
     "snoozed": "Snoozed",
     "finished": "Finished",
@@ -1442,6 +1441,10 @@
       "terminate": "Terminate…"
     },
     "snoozeMenu": {
+      "shortcut": "In {{duration}} (shortcut)",
+      "removeShortcut": "Remove shortcut",
+      "customTask": "Custom…",
+      "indefinite": "Indefinitely",
       "title": "Snooze this thread",
       "hour": "In 1 hour",
       "beforeDeadline": "Until {{time}} (before it expires)",
@@ -1453,6 +1456,14 @@
       "deadlineWarn": "Goes past the response deadline ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Save this duration as a shortcut",
+      "mode": "Snooze by",
+      "dateMode": "Date and time",
+      "durationMode": "Duration",
+      "unit": "Unit",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days",
       "title": "Snooze until",
       "date": "Day",
       "time": "Time",

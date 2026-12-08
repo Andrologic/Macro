@@ -649,25 +649,96 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toEqual(['task:working']);
   });
 
-  it('moves a task to Snoozed and restores it when the snooze is canceled', async () => {
+  const clickSnoozeMenuItem = async (label: string) => {
+    const action = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === label)!;
+    await act(async () => { action.click(); await flushRender(); });
+  };
+
+  const openSnoozeMenu = async (label = 'Snooze…') => {
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Task actions"]')!.click(); await flushRender(); });
+    await clickSnoozeMenuItem(label);
+  };
+
+  it('reports a task with a preset, changes the report, and wakes it manually', async () => {
     seedTasks([makeTask('ready', 'Pending')]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    const runMenuAction = async (label: string) => {
-      await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Task actions"]')!.click(); await flushRender(); });
-      const action = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === label)!;
-      await act(async () => { action.click(); await flushRender(); });
-    };
     await openTaskFilters();
     const snoozed = document.querySelector<HTMLButtonElement>('button[title="Snoozed"]')!;
-    await runMenuAction('Snooze for 1 hour');
+    await openSnoozeMenu();
+    await clickSnoozeMenuItem('Dans 1 heure');
     expect(getLastVirtualListKeys()).toEqual([]);
     expect(snoozed.textContent).toBe('Snoozed1');
     await act(async () => { snoozed.click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready']);
-    await runMenuAction('Cancel snooze');
+    expect(getTaskCard()?.textContent).toContain('Revient');
+
+    await openSnoozeMenu('Change snooze…');
+    await clickSnoozeMenuItem('Sans échéance');
+    expect(getTaskCard()?.textContent).toContain('Sans échéance');
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Task actions"]')!.click(); await flushRender(); });
+    await clickSnoozeMenuItem('Cancel snooze');
     expect(snoozed.textContent).toBe('Snoozed0');
     await act(async () => { snoozed.click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+  });
+
+  it('reports a task for a custom duration starting at confirmation', async () => {
+    seedTasks([makeTask('ready', 'Pending')]);
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    await openSnoozeMenu();
+    await clickSnoozeMenuItem('Personnaliser…');
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const mode = dialog.querySelector<HTMLSelectElement>('select')!;
+    await act(async () => {
+      mode.value = 'duration';
+      mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+      await flushRender();
+    });
+    const unit = dialog.querySelectorAll<HTMLSelectElement>('select')[1]!;
+    await act(async () => {
+      unit.value = 'days';
+      unit.dispatchEvent(new window.Event('change', { bubbles: true }));
+      dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      await flushRender();
+    });
+
+    const now = Date.now();
+    const confirm = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Reporter')!;
+    await act(async () => { confirm.click(); await flushRender(); });
+    const until = useViewFilterStore.getState().implement.snoozedUntilByTaskId?.ready ?? 0;
+    expect(until).toBeGreaterThanOrEqual(now + 86_400_000);
+    expect(until).toBeLessThanOrEqual(Date.now() + 86_400_000);
+    expect(useViewFilterStore.getState().implement.snoozeShortcutMinutes).toBe(1440);
+    expect(getLastVirtualListKeys()).toEqual([]);
+  });
+
+  it('wakes snoozed tasks when a request arrives, the user sends a message, or the task fails', async () => {
+    const { subscribeToTaskSnoozeWake } = await import('../../services/taskSnoozeWake');
+    seedStores('Pending');
+    useChatStore.setState(state => ({
+      hydrationStatus: 'ready',
+      conversations: state.conversations.map(conversation => ({ ...conversation, scope_mode: 'Implement' })),
+      messageLoadStatusByConversationId: { 'conversation-1': 'ready' },
+    }));
+    const unsubscribe = subscribeToTaskSnoozeWake();
+    try {
+      const snooze = () => useViewFilterStore.getState().setImplementTaskSnooze('task-1', Date.now() + 60_000);
+      snooze();
+      useChatStore.setState({ pendingToolApprovalByConversationId: {
+        'conversation-1': { toolCallId: 'confirmation', summary: 'Confirm' },
+      } as never });
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toBeUndefined();
+      snooze();
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId?.['task-1']).toBeDefined();
+      const message = { id: 'user-reply', task_id: 'task-1', conversation_id: 'conversation-1', role: 'user' as const, content: 'Continue', timestamp: new Date().toISOString() };
+      useChatStore.setState({ messagesByConversationId: { 'conversation-1': [message] } });
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toBeUndefined();
+      snooze();
+      useTaskStore.setState({ tasks: useTaskStore.getState().tasks.map(task => ({ ...task, status: 'Failed' })) });
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('returns a snoozed task to the default list when its deadline passes', async () => {

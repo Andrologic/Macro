@@ -1352,7 +1352,6 @@
     "attention": "対応が必要",
     "active": "実行中",
     "snoozedTasks": "保留中",
-    "snoozeTaskForHour": "1 時間保留する",
     "cancelTaskSnooze": "保留を解除する",
     "snoozed": "保留中",
     "finished": "終了済み",
@@ -1442,6 +1441,10 @@
       "terminate": "終了する…"
     },
     "snoozeMenu": {
+      "shortcut": "{{duration}}後（ショートカット）",
+      "removeShortcut": "ショートカットを削除",
+      "customTask": "カスタム…",
+      "indefinite": "無期限",
       "title": "このスレッドを後で対応",
       "hour": "1 時間後",
       "beforeDeadline": "{{time}} まで（期限前）",
@@ -1453,6 +1456,14 @@
       "deadlineWarn": "回答期限 ({{time}}) を過ぎます。"
     },
     "snoozeDialog": {
+      "saveShortcut": "この期間をショートカットに保存",
+      "mode": "保留方法",
+      "dateMode": "日時",
+      "durationMode": "期間",
+      "unit": "単位",
+      "minutes": "分",
+      "hours": "時間",
+      "days": "日",
       "title": "保留の終了日時",
       "date": "日付",
       "time": "時刻",

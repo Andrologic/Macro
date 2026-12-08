@@ -1352,7 +1352,6 @@
     "attention": "Pendientes",
     "active": "En curso",
     "snoozedTasks": "Pospuestas",
-    "snoozeTaskForHour": "Posponer una hora",
     "cancelTaskSnooze": "Cancelar el aplazamiento",
     "snoozed": "Pospuestos",
     "finished": "Finalizados",
@@ -1442,6 +1441,10 @@
       "terminate": "Finalizar…"
     },
     "snoozeMenu": {
+      "shortcut": "En {{duration}} (atajo)",
+      "removeShortcut": "Quitar el atajo",
+      "customTask": "Personalizar…",
+      "indefinite": "Indefinidamente",
       "title": "Posponer este hilo",
       "hour": "En 1 hora",
       "beforeDeadline": "Hasta las {{time}} (antes de que venza)",
@@ -1453,6 +1456,14 @@
       "deadlineWarn": "Supera el plazo de respuesta ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Guardar esta duración como atajo",
+      "mode": "Tipo de aplazamiento",
+      "dateMode": "Fecha y hora",
+      "durationMode": "Duración",
+      "unit": "Unidad",
+      "minutes": "Minutos",
+      "hours": "Horas",
+      "days": "Días",
       "title": "Posponer hasta",
       "date": "Día",
       "time": "Hora",

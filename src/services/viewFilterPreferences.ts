@@ -1,3 +1,4 @@
+export const INDEFINITE_TASK_SNOOZE = -1;
 export const ALL_PROJECTS_FILTER = '__all_projects__';
 export const TASK_QUEUE_STATUS_FILTERS = ['all', 'in_progress', 'completed', 'snoozed'] as const;
 
@@ -11,6 +12,7 @@ export interface ImplementViewFilters {
   showBlockedTasks: boolean;
   showWithoutInteraction: boolean;
   snoozedUntilByTaskId?: Record<string, number>;
+  snoozeShortcutMinutes?: number;
 }
 
 export interface ArchivedViewFilter {
@@ -51,7 +53,8 @@ export const normalizeImplementViewFilters = (value: unknown): ImplementViewFilt
 
   const snoozes = isRecord(value.snoozedUntilByTaskId)
     ? Object.entries(value.snoozedUntilByTaskId).filter((entry): entry is [string, number] =>
-      typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] > Date.now())
+      typeof entry[1] === 'number' && (entry[1] === INDEFINITE_TASK_SNOOZE ||
+        (entry[1] > Date.now() && entry[1] <= 8.64e15)))
     : [];
   return {
     version: 1,
@@ -64,6 +67,9 @@ export const normalizeImplementViewFilters = (value: unknown): ImplementViewFilt
     showBlockedTasks: typeof value.showBlockedTasks === 'boolean' ? value.showBlockedTasks : value.showAllTasks === true,
     showWithoutInteraction: typeof value.showWithoutInteraction === 'boolean' ? value.showWithoutInteraction : DEFAULT_IMPLEMENT_VIEW_FILTERS.showWithoutInteraction,
     ...(snoozes.length > 0 && { snoozedUntilByTaskId: Object.fromEntries(snoozes) }),
+    ...(typeof value.snoozeShortcutMinutes === 'number' && Number.isSafeInteger(value.snoozeShortcutMinutes) &&
+      value.snoozeShortcutMinutes > 0 && Date.now() + value.snoozeShortcutMinutes * 60_000 <= 8.64e15 &&
+      { snoozeShortcutMinutes: value.snoozeShortcutMinutes }),
   };
 };
 

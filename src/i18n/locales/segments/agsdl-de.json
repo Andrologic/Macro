@@ -1352,7 +1352,6 @@
     "attention": "Handlungsbedarf",
     "active": "In Bearbeitung",
     "snoozedTasks": "Zurückgestellt",
-    "snoozeTaskForHour": "Um eine Stunde zurückstellen",
     "cancelTaskSnooze": "Zurückstellung aufheben",
     "snoozed": "Zurückgestellt",
     "finished": "Abgeschlossen",
@@ -1442,6 +1441,10 @@
       "terminate": "Beenden…"
     },
     "snoozeMenu": {
+      "shortcut": "In {{duration}} (Schnellauswahl)",
+      "removeShortcut": "Schnellauswahl entfernen",
+      "customTask": "Anpassen…",
+      "indefinite": "Unbefristet",
       "title": "Diesen Thread zurückstellen",
       "hour": "In 1 Stunde",
       "beforeDeadline": "Bis {{time}} (vor Ablauf)",
@@ -1453,6 +1456,14 @@
       "deadlineWarn": "Überschreitet die Antwortfrist ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Diese Dauer als Schnellauswahl speichern",
+      "mode": "Art der Zurückstellung",
+      "dateMode": "Datum und Uhrzeit",
+      "durationMode": "Dauer",
+      "unit": "Einheit",
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage",
       "title": "Zurückstellen bis",
       "date": "Tag",
       "time": "Uhrzeit",

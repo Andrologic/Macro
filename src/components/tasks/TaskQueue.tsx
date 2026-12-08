@@ -19,6 +19,7 @@ import {
 } from '../../stores/useTaskStore';
 import {
   ALL_PROJECTS_FILTER,
+  INDEFINITE_TASK_SNOOZE,
   resolveAvailableProjectFilter,
 } from '../../services/viewFilterPreferences';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
@@ -57,6 +58,8 @@ import {
 import { SidebarMenu, sidebarMenuPosition, isSidebarTextInput, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { Icon, IconName } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
+import { OperateSnoozeDialog, OperateSnoozeMenu } from '../operate/OperateSnooze';
+import { formatDate } from '../../i18n/format';
 import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
 import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
@@ -203,6 +206,10 @@ interface TaskItemProps {
   isSelected: boolean;
   project?: Pick<Project, 'name'> | null;
   activityAt?: number;
+  snoozedUntil?: number;
+  onSnooze: (until: number) => void;
+  snoozeShortcutMinutes?: number;
+  onChangeSnoozeShortcut: (minutes: number | null) => void;
   planLabel: string;
   isAssistantRunning: boolean;
   attention?: TaskQueueAttention;
@@ -219,6 +226,10 @@ const TaskItem: React.FC<TaskItemProps> = ({
   isSelected,
   project,
   activityAt,
+  snoozedUntil,
+  onSnooze,
+  snoozeShortcutMinutes,
+  onChangeSnoozeShortcut,
   planLabel,
   isAssistantRunning,
   attention,
@@ -228,9 +239,11 @@ const TaskItem: React.FC<TaskItemProps> = ({
   onAction,
 }) => {
   const { t } = useTranslation();
-  const { t: tAgsdl } = useAgsdlTranslation();
+  const { t: tAgsdl, i18n } = useAgsdlTranslation();
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState<TaskMenuPosition | null>(null);
+  const [snoozeMenu, setSnoozeMenu] = useState<TaskMenuPosition | null>(null);
+  const [showSnoozeDialog, setShowSnoozeDialog] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const projectName = project?.name.trim();
   const status = isAssistantRunning
@@ -303,8 +316,14 @@ const TaskItem: React.FC<TaskItemProps> = ({
     ? operateReasonPresentation[needsApproval ? 'approval' : 'question']
     : null;
   const waitingBadgeClass = needsApproval ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
+  const wakeLabel = snoozedUntil === undefined ? null
+    : snoozedUntil === INDEFINITE_TASK_SNOOZE ? tAgsdl('agsdl.inbox.snoozeMenu.indefinite')
+      : tAgsdl('agsdl.inbox.returns', {
+        time: formatDate(snoozedUntil, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, i18n.resolvedLanguage),
+      });
   const details = [
     projectName,
+    wakeLabel,
     task.task_source === 'architect' && planLabel,
     task.task_source === 'plan_finalization' && t('implement.planFinalizationBadge', 'Plan finalization'),
     task.archived_at && t('implement.archives', 'Archives'),
@@ -313,6 +332,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
     task.description,
   ].filter(Boolean).join(' · ');
   const detailsId = React.useId();
+  const actionsOpen = showMenu || snoozeMenu !== null || showSnoozeDialog;
+  const timeClassName = cn('max-w-[50%] truncate', actions.length > 0 && 'group-hover/row:hidden group-focus-within/row:hidden', actionsOpen && 'hidden');
 
   return (
     <div
@@ -358,9 +379,9 @@ const TaskItem: React.FC<TaskItemProps> = ({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
             <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
-            {activityAt !== undefined && (
+            {wakeLabel ? <span className={cn('shrink-0 text-[10px]', timeClassName)} title={wakeLabel}>{wakeLabel}</span> : activityAt !== undefined && (
               <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
-                className={cn('max-w-[50%] truncate', actions.length > 0 && 'group-hover/row:hidden group-focus-within/row:hidden', showMenu && 'hidden')} />
+                className={timeClassName} />
             )}
           </div>
           <h3 title={taskTitle} className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-foreground">
@@ -373,6 +394,10 @@ const TaskItem: React.FC<TaskItemProps> = ({
             type="button"
             onClick={(event) => {
               event.stopPropagation();
+              if (snoozeMenu) {
+                setSnoozeMenu(null);
+                return;
+              }
               const nextValue = !showMenu;
               setMenuPosition(
                 nextValue
@@ -385,7 +410,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
             className={cn(
               'ml-2 grid size-6 shrink-0 place-items-center overflow-hidden rounded-md text-muted-foreground transition-colors',
               operateRowFocusClass,
-              showMenu
+              actionsOpen
                 ? 'bg-accent text-foreground'
                 : [
                     '[@media(hover:hover)]:ml-0 [@media(hover:hover)]:w-0 [@media(hover:hover)]:opacity-0',
@@ -395,7 +420,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
                   ],
             )}
             title={t('implement.taskActions', 'Task actions')}
-            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
+            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu || snoozeMenu !== null}
           >
             <Icon name="more-vertical" size={14} />
           </button>
@@ -417,7 +442,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
                     return;
                   }
                   setShowMenu(false);
-                  onAction(action.key);
+                  if (action.key === 'snooze') setSnoozeMenu(menuPosition);
+                  else onAction(action.key);
                 }}
                 disabled={action.disabled}
                 title={action.title}
@@ -435,6 +461,17 @@ const TaskItem: React.FC<TaskItemProps> = ({
             ))}
           </SidebarMenu>
         )}
+      {snoozeMenu && (
+        <OperateSnoozeMenu position={snoozeMenu} triggerRef={menuButtonRef}
+          onClose={() => setSnoozeMenu(null)} onCustom={() => setShowSnoozeDialog(true)}
+          onSnooze={onSnooze} onIndefinite={() => onSnooze(INDEFINITE_TASK_SNOOZE)}
+          shortcutMinutes={snoozeShortcutMinutes} onRemoveShortcut={() => onChangeSnoozeShortcut(null)} />
+      )}
+      {showSnoozeDialog && (
+        <OperateSnoozeDialog onSaveShortcut={onChangeSnoozeShortcut} returnFocusRef={menuButtonRef}
+          initialUntil={snoozedUntil === INDEFINITE_TASK_SNOOZE ? undefined : snoozedUntil}
+          onClose={() => setShowSnoozeDialog(false)} onSnooze={onSnooze} />
+      )}
     </div>
   );
 };
@@ -529,10 +566,11 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const startingReviewsRef = useRef(new Set<string>());
   const {
-    implement: { projectId: projectFilter, status: statusFilter, showArchived, showBlockedTasks, showWithoutInteraction, snoozedUntilByTaskId },
+    implement: { projectId: projectFilter, status: statusFilter, showArchived, showBlockedTasks, showWithoutInteraction, snoozedUntilByTaskId, snoozeShortcutMinutes },
     setImplementProjectFilter,
     setImplementStatusFilter,
     setImplementTaskSnooze,
+    setImplementSnoozeShortcut,
     setImplementShowArchived,
     setImplementShowBlockedTasks,
     setImplementShowWithoutInteraction,
@@ -542,6 +580,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     setImplementProjectFilter: state.setImplementProjectFilter,
     setImplementStatusFilter: state.setImplementStatusFilter,
     setImplementTaskSnooze: state.setImplementTaskSnooze,
+    setImplementSnoozeShortcut: state.setImplementSnoozeShortcut,
     setImplementShowArchived: state.setImplementShowArchived,
     setImplementShowBlockedTasks: state.setImplementShowBlockedTasks,
     setImplementShowWithoutInteraction: state.setImplementShowWithoutInteraction,
@@ -859,9 +898,9 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     let nextSnoozeExpiry = Infinity;
     for (const task of tasks) {
       const until = snoozedUntilByTaskId?.[task.id] ?? 0;
-      if (until <= snoozeCheckedAt || task.archived_at || task.draft || task.status === 'Completed' || task.task_source === 'agsdl') continue;
+      if ((until !== INDEFINITE_TASK_SNOOZE && until <= snoozeCheckedAt) || task.archived_at || task.draft || task.status === 'Completed' || task.task_source === 'agsdl') continue;
       snoozedIds.add(task.id);
-      nextSnoozeExpiry = Math.min(nextSnoozeExpiry, until);
+      if (until !== INDEFINITE_TASK_SNOOZE) nextSnoozeExpiry = Math.min(nextSnoozeExpiry, until);
     }
     return { snoozedIds, nextSnoozeExpiry };
   }, [tasks, snoozedUntilByTaskId, snoozeCheckedAt]);
@@ -923,9 +962,18 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       { key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' },
     ];
     if (!archived && !task.draft && task.status !== 'Completed') {
-      actions.push(snoozedIds.has(task.id)
-        ? { key: 'unsnooze', label: t('agsdl.inbox.cancelTaskSnooze', 'Cancel snooze', { ns: 'agsdl' }), icon: 'clock' }
-        : { key: 'snooze', label: t('agsdl.inbox.snoozeTaskForHour', 'Snooze for 1 hour', { ns: 'agsdl' }), icon: 'clock', disabled: !filtersHydrated });
+      const isSnoozed = snoozedIds.has(task.id);
+      actions.push({
+        key: 'snooze',
+        label: isSnoozed
+          ? t('agsdl.inbox.menu.editSnooze', 'Change snooze…', { ns: 'agsdl' })
+          : t('agsdl.inbox.menu.snooze', 'Snooze…', { ns: 'agsdl' }),
+        icon: 'clock',
+        disabled: !filtersHydrated,
+      });
+      if (isSnoozed) actions.push({
+        key: 'unsnooze', label: t('agsdl.inbox.cancelTaskSnooze', 'Cancel snooze', { ns: 'agsdl' }), icon: 'clock',
+      });
     }
     if (capabilities.canRename) actions.push({
       key: 'rename',
@@ -1002,8 +1050,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   };
 
   const handleTaskAction = async (task: ImplementTask, action: TaskActionKey) => {
-    if (action === 'snooze' || action === 'unsnooze') {
-      setImplementTaskSnooze(task.id, action === 'snooze' ? Date.now() + 60 * 60 * 1000 : null);
+    if (action === 'unsnooze') {
+      setImplementTaskSnooze(task.id, null);
       return;
     }
     if (action === 'execution_graph') { setExecutionGraphTask(task); return; }
@@ -1696,6 +1744,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       isSelected={selectedTaskId === row.task.id}
                       project={getProjectById(row.task.project_id) ?? null}
                       activityAt={taskChatActivity.byConversation.get(row.task.conversation_id ?? '') ?? taskChatActivity.byTask.get(row.task.id)}
+                      snoozedUntil={snoozedIds.has(row.task.id) ? snoozedUntilByTaskId?.[row.task.id] : undefined}
+                      onSnooze={until => setImplementTaskSnooze(row.task.id, until)}
+                      snoozeShortcutMinutes={snoozeShortcutMinutes}
+                      onChangeSnoozeShortcut={setImplementSnoozeShortcut}
                       planLabel={getTaskPlanLabel(row.task)}
                       isAssistantRunning={runningTaskIds.has(row.task.id)}
                       onSelect={() => {

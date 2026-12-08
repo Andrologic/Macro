@@ -250,6 +250,16 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   }, [bootstrapRetryKey, application]);
 
   useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void import("./services/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
+      if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
+    });
+    const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
+    return application?.own(stop) ?? stop;
+  }, [application]);
+
+  useEffect(() => {
     if (!isBrowserRuntimeBridgeEnabled()) return;
 
     const handleSessionReplaced = () => {

@@ -9,6 +9,7 @@ import {
   DEFAULT_ARCHITECT_VIEW_FILTERS,
   DEFAULT_CHAT_VIEW_FILTERS,
   DEFAULT_IMPLEMENT_VIEW_FILTERS,
+  INDEFINITE_TASK_SNOOZE,
   type ArchivedViewFilter,
   type ImplementViewFilters,
   normalizeArchivedViewFilter,
@@ -115,12 +116,15 @@ describe('useViewFilterStore', () => {
     await useViewFilterStore.getState().hydrate();
     const until = Date.now() + 60_000;
     useViewFilterStore.getState().setImplementTaskSnooze('task', until);
+    useViewFilterStore.getState().setImplementTaskSnooze('indefinite', INDEFINITE_TASK_SNOOZE);
     useViewFilterStore.getState().setImplementTaskSnooze('expired', Date.now() - 1);
+    useViewFilterStore.getState().setImplementSnoozeShortcut(180);
     useViewFilterStore.getState().resetImplementFilters();
     await waitForViewFilterPersistence();
     resetInMemoryStore();
     await useViewFilterStore.getState().hydrate();
-    expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toEqual({ task: until });
+    expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toEqual({ task: until, indefinite: INDEFINITE_TASK_SNOOZE });
+    expect(useViewFilterStore.getState().implement.snoozeShortcutMinutes).toBe(180);
   });
 
   it('remembers independent visibility filters and resets them with the other filters', async () => {

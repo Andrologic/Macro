@@ -3,7 +3,7 @@ import {
   operateSnoozeDeadlineWarning, type OperateAttentionRow, type OperateThreadRow,
 } from '../../services/operateInboxModel';
 import {
-  controlOperateRun, markOperateRunOpened, openOperateRun, inspectOperateThread,
+  controlOperateRun, markOperateRunOpened, openOperateRun, inspectOperateThread, snoozeOperateThread,
 } from '../../stores/useOperateInboxStore';
 import { openWorkflowRun030 } from '../../services/workflowAgentTasks';
 import { notify } from '../ui/toastService';
@@ -93,9 +93,9 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
             {t(variant === 'snoozed' ? 'agsdl.inbox.menu.editSnooze' : 'agsdl.inbox.menu.snooze')}</OperateMenuItem>
         </>}
       </>} />
-    {snoozeMenu && <OperateSnoozeMenu thread={thread} position={snoozeMenu} onClose={() => setSnoozeMenu(null)}
+    {snoozeMenu && <OperateSnoozeMenu deadline={thread.responseDeadlineMs} onSnooze={until => snoozeOperateThread(thread, until)} position={snoozeMenu} onClose={() => setSnoozeMenu(null)}
       onCustom={() => setSnoozeDialog(true)} />}
-    {snoozeDialog && <OperateSnoozeDialog thread={thread} returnFocusRef={openRef} onClose={() => setSnoozeDialog(false)} />}
+    {snoozeDialog && <OperateSnoozeDialog deadline={thread.responseDeadlineMs} onSnooze={until => snoozeOperateThread(thread, until)} returnFocusRef={openRef} onClose={() => setSnoozeDialog(false)} />}
   </>;
 }
 

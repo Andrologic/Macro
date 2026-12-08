@@ -1352,7 +1352,6 @@
     "attention": "À traiter",
     "active": "En cours",
     "snoozedTasks": "Reportées",
-    "snoozeTaskForHour": "Reporter d’une heure",
     "cancelTaskSnooze": "Annuler le report",
     "snoozed": "Reportés",
     "finished": "Terminés",
@@ -1442,6 +1441,10 @@
       "terminate": "Terminer…"
     },
     "snoozeMenu": {
+      "shortcut": "Dans {{duration}} (raccourci)",
+      "removeShortcut": "Supprimer le raccourci",
+      "customTask": "Personnaliser…",
+      "indefinite": "Sans échéance",
       "title": "Reporter ce thread",
       "hour": "Dans 1 heure",
       "beforeDeadline": "Jusqu’à {{time}} (avant l’expiration)",
@@ -1453,6 +1456,14 @@
       "deadlineWarn": "Dépasse le délai de réponse ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Enregistrer cette durée comme raccourci",
+      "mode": "Type de report",
+      "dateMode": "Date et heure",
+      "durationMode": "Durée",
+      "unit": "Unité",
+      "minutes": "minutes",
+      "hours": "heures",
+      "days": "jours",
       "title": "Reporter jusqu’à",
       "date": "Jour",
       "time": "Heure",

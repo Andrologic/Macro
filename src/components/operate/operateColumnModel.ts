@@ -135,9 +135,12 @@ export function operateSnoozeOptions(nowMs: number, deadlineMs: number | null): 
 
 const pad = (value: number) => String(value).padStart(2, '0');
 /** Default of the custom date dialog: tomorrow 09:00, as `type="date"` / `type="time"` values. */
-export function defaultOperateSnoozeInput(nowMs: number): { date: string; time: string } {
-  const tomorrow = new Date(atLocalTime(new Date(nowMs), 1, 9));
-  return { date: `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`, time: '09:00' };
+export function defaultOperateSnoozeInput(nowMs: number, initialUntil?: number): { date: string; time: string } {
+  const local = new Date(initialUntil ?? atLocalTime(new Date(nowMs), 1, 9));
+  return {
+    date: `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`,
+    time: `${pad(local.getHours())}:${pad(local.getMinutes())}`,
+  };
 }
 /** `NaN` when either field is empty or malformed. */
 export function parseOperateSnoozeInput(date: string, time: string): number {

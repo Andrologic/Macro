@@ -1352,7 +1352,6 @@
     "attention": "처리 필요",
     "active": "진행 중",
     "snoozedTasks": "미룬 작업",
-    "snoozeTaskForHour": "1시간 미루기",
     "cancelTaskSnooze": "미루기 취소",
     "snoozed": "미룬 항목",
     "finished": "종료됨",
@@ -1442,6 +1441,10 @@
       "terminate": "종료…"
     },
     "snoozeMenu": {
+      "shortcut": "{{duration}} 후 (바로가기)",
+      "removeShortcut": "바로가기 삭제",
+      "customTask": "사용자 지정…",
+      "indefinite": "기한 없음",
       "title": "이 스레드 나중에 처리",
       "hour": "1시간 후",
       "beforeDeadline": "{{time}}까지(만료 전)",
@@ -1453,6 +1456,14 @@
       "deadlineWarn": "응답 기한({{time}})을 넘깁니다."
     },
     "snoozeDialog": {
+      "saveShortcut": "이 기간을 바로가기로 저장",
+      "mode": "미루기 방식",
+      "dateMode": "날짜 및 시간",
+      "durationMode": "기간",
+      "unit": "단위",
+      "minutes": "분",
+      "hours": "시간",
+      "days": "일",
       "title": "미룰 날짜와 시간",
       "date": "날짜",
       "time": "시간",
