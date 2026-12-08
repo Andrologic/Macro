@@ -898,7 +898,13 @@ fn requirements(
     configuration: &LaunchConfiguration,
 ) -> Result<(Vec<Blocker>, mcp::LaunchMcp)> {
     let document = serde_json::from_str(input.archive.source().authored_json())?;
-    let report = argentic_runtime::api::qualify_product(&document, None, Some(ceiling))?;
+    let harnesses = crate::agsdl_runtime_adapter::harnesses_for(&document)?;
+    let report = argentic_runtime::api::qualify_product_with_harnesses(
+        &document,
+        None,
+        Some(ceiling),
+        &harnesses,
+    )?;
     let mut blockers = Vec::new();
     let mut launch_mcp = mcp::LaunchMcp {
         agents: mcp::agent_access(&document, preview, ceiling, root, &report.mcp_servers)?,
@@ -978,7 +984,13 @@ fn requirements(
                     blockers.push(blocker);
                     continue;
                 }
-                if !local_mcp_supported {
+                let argentic_equipment = !direct
+                    && !qualified.agent_equipment.is_empty()
+                    && qualified.agent_equipment.iter().all(|agent| {
+                        document["agents"][agent]["harness"]
+                            == crate::agsdl_runtime_adapter::ARGENTIC
+                    });
+                if !local_mcp_supported && !argentic_equipment {
                     blockers.push(Blocker::new("mcpIsolationUnavailable", id));
                     continue;
                 }
@@ -997,7 +1009,7 @@ fn requirements(
             .insert(id.clone(), server.required_secrets.clone());
     }
     for (id, agent) in &preview.agents {
-        if agent.usage == Usage::Reachable && agent.harness != "codex" {
+        if agent.usage == Usage::Reachable && harnesses.get(&agent.harness).is_none() {
             blockers.push(Blocker::new("unsupportedHarness", id));
         }
     }
@@ -1013,11 +1025,13 @@ fn model_blockers(
 ) -> Vec<Blocker> {
     let mut blockers = Vec::new();
     for id in overrides.keys() {
-        if !preview
-            .agents
-            .get(id)
-            .is_some_and(|agent| agent.usage == Usage::Reachable && agent.harness == "codex")
-        {
+        if !preview.agents.get(id).is_some_and(|agent| {
+            agent.usage == Usage::Reachable
+                && matches!(
+                    agent.harness.as_str(),
+                    "codex" | crate::agsdl_runtime_adapter::ARGENTIC
+                )
+        }) {
             blockers.push(Blocker::new("modelUnavailable", id));
         }
     }
@@ -1037,12 +1051,8 @@ fn model_blockers(
             )
         };
         let available = observed.models.iter().any(|model| {
-            name.map_or(model["isDefault"] == true, |name| model["name"] == name)
-                && effort.is_none_or(|effort| {
-                    model["efforts"]
-                        .as_array()
-                        .is_some_and(|efforts| efforts.iter().any(|value| value == effort))
-                })
+            name.map_or(model.is_default == Some(true), |name| model.name == name)
+                && effort.is_none_or(|effort| model.efforts.iter().any(|value| value == effort))
         });
         if !available {
             blockers.push(Blocker::new("modelUnavailable", id));
@@ -1210,7 +1220,7 @@ async fn prepare_with_consent(
                 available_models = observed
                     .models
                     .iter()
-                    .filter_map(|model| model["name"].as_str().map(str::to_owned))
+                    .map(|model| model.name.clone())
                     .collect();
             }
             Err(error) => blockers.push(Blocker::codex(error.code)),

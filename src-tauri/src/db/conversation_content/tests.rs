@@ -1099,6 +1099,7 @@ async fn native_runtime_diagnostic_is_current_schema_wal_normal_fk() {
             .chain([
                 crate::db::operate_inbox::DELETE_SCHEMA_VERSION,
                 crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION,
+                crate::db::ARGENTIC_SCHEMA_VERSION,
             ])
             .collect::<Vec<_>>()
     );

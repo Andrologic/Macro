@@ -2057,7 +2057,7 @@ la migration du journal sans assouplir le contrôle des objets SQLite existants.
 
 `streamingChat.ts` conserve la façade publique, les estimateurs synchrones et
 l'annulation. Au premier envoi, il charge `streamingChatExecution.ts`, qui
-choisit le transport et conserve la boucle existante. Avant cette attente,
+choisit le transport du fournisseur. Avant cette attente,
 la façade capture les options, les callbacks et le mode de raisonnement résolu
 (y compris son absence), puis réserve les ressources dans le registre unique
 `streamResources`. L'annulation interrompt cette attente même sans signal
@@ -2070,11 +2070,15 @@ le plus récent occupe la clé du registre. Un ancien appel ne réinscrit jamais
 sa clé et ne nettoie jamais les ressources de son successeur. Les callbacks de
 compatibilité fournisseur sont injectés par la façade ; l'exécution différée
 ne relit pas le store pour choisir le mode de raisonnement. Les
-types métier purs sont dans `services/ai/contracts.ts`. `toolCallingLoop.ts`
-possède les tours, le rejeu, le compactage inter-tours, le steering, les limites
-et les interruptions. `nativeAdapter.ts` et `chatCompletionsAdapter.ts` lui
-fournissent un tour et sa projection dans le format du fournisseur. Les codecs
-Responses, Chat Completions et Copilot gardent leurs représentations propres.
+types métier purs sont dans `services/ai/contracts.ts`. Sur le bureau,
+`ai/argentic_chat.rs` utilise la boucle d’Argentic pour enchaîner les tours et
+les lots d’outils. Le pont IPC est lié à une webview et à un envoi. Chaque
+demande accepte une réponse corrélée à sa séquence. `toolCallingLoop.ts` fournit
+les callbacks de génération et de dispatch. Il conserve le rejeu, la projection
+du contexte fournisseur, la compaction entre deux tours et la livraison des
+instructions en cours d’envoi. `nativeAdapter.ts` et
+`chatCompletionsAdapter.ts` fournissent les tours. Les codecs Responses,
+Chat Completions et Copilot gardent leurs représentations propres.
 
 `toolCallRunner.ts` applique la validation Macro, l'allowlist et l'ordre du lot
 séquentiel, puis délègue les effets au callback métier du Chat. Une chaîne vide

@@ -685,61 +685,6 @@ test('native diagnostic exceptions cannot replace an outstanding tool receipt or
   await cancelStream('diagnostic-owner');
 });
 
-test('resident attempt registration precedes physical dispatch and its receipt precedes visible publication', async () => {
-  const registration = deferred<'registered'>();
-  const stopped = deferred<void>();
-  const events: string[] = [];
-  cancelGate = () => stopped.promise;
-  const pending = turn({ providerType: 'openai', providerId: 'fixture', nativeExecution: {
-    beforeRequest: async id => { events.push(`register:${id}`); return registration.promise; },
-    requestEnded: async id => { expect(id).toBe(requestId); events.push('ended'); },
-    visibleMessage: async (id, text) => { expect(id).toBe(requestId); expect(text).toBe('Original'); events.push('visible'); },
-  } });
-  await waitFor(() => events.length === 1);
-  expect(requestId).toBe('');
-  registration.resolve('registered');
-  await started;
-  expect(events[0]).toBe(`register:${requestId}`);
-  emit('ai:done', { request_id: requestId, output_text: 'Original', tool_calls: [] });
-  await waitFor(() => cancelCount > 0);
-  expect(events).toHaveLength(1);
-  stopped.resolve();
-  await pending;
-  expect(events.slice(1)).toEqual(['ended', 'visible']);
-});
-
-test('a recovered duplicate provider effect never authorizes a new native dispatch', async () => {
-  const ended = mock(async () => {});
-  await expect(turn({ nativeExecution: {
-    beforeRequest: async () => 'duplicate', requestEnded: ended, visibleMessage: async () => {},
-  } })).rejects.toThrow('cannot be redispatched');
-  expect(requestId).toBe('');
-  expect(ended).not.toHaveBeenCalled();
-});
-
-test('resident dispatch receives the exact request envelope acknowledged at registration', async () => {
-  let captured: import('../ipc/ai').AiStreamChatInput | undefined;
-  const dispatch = mock(async (envelope: import('../ipc/ai').AiStreamChatInput) => {
-    if (!captured) throw new Error('Registration envelope missing');
-    expect(envelope).toBe(captured);
-    expect(envelope.messages[0].content).toBe('9007199254740993');
-    expect(envelope).toHaveProperty('providerAdmission', { kind: 'utility' });
-    await ipc.aiStreamChat(envelope as Parameters<typeof ipc.aiStreamChat>[0]);
-  });
-  const pending = turn({ providerType: 'openai', providerId: 'fixture', messages: [{ role: 'user', content: '9007199254740993' }], nativeExecution: {
-    beforeRequest: async (id, envelope) => {
-      expect(envelope?.requestId).toBe(id);
-      captured = envelope;
-      return 'registered';
-    },
-    dispatch, requestEnded: async () => {}, visibleMessage: async () => {},
-  } });
-  await started;
-  emit('ai:done', { request_id: requestId, output_text: 'Done', tool_calls: [] });
-  await pending;
-  expect(dispatch).toHaveBeenCalledTimes(1);
-});
-
 test('ordinary native Chat keeps assistant and tool continuation annotations on the next turn', async () => {
   const { createNativeAdapter } = await import('./nativeAdapter');
   const { runToolCallingLoop } = await import('./toolCallingLoop');
@@ -766,21 +711,16 @@ test('ordinary native Chat keeps assistant and tool continuation annotations on 
   expect(tool.provider_input_items).toEqual([{ type: 'function_call_output', call_id: 'ordinary-read', output: 'Read result' }]);
 });
 
-test('resident visible message keeps exact provider content without structured reasoning', async () => {
-  const visible: string[] = [];
+test('native provider result keeps exact provider content without structured reasoning', async () => {
   const exact = '  OK FLOW MACRO\n\n';
-  const pending = turn({ providerType: 'openai', providerId: 'macro-ai', nativeExecution: {
-    beforeRequest: async () => 'registered', requestEnded: async () => {},
-    visibleMessage: async (_id, text) => { visible.push(text); },
-  } });
+  const pending = turn({ providerType: 'openai', providerId: 'macro-ai' });
   await started;
   for (const delta of ['<think>', 'Plan ok.\n', '</think>', '  OK FLOW', ' MACRO\n\n']) emit('ai:stream', { request_id: requestId, delta });
   emit('ai:done', { request_id: requestId, output_text: `<think>Plan ok.\n</think>${exact}`, visible_text: exact,
     reasoning_summary: 'Plan ok.\n', tool_calls: [] });
   const result = await pending;
-  // Chat presentation is unchanged; the AgSDL collector receives only visible bytes.
   expect(result.content).toBe(`<think>Plan ok.\n</think>${exact}`);
-  expect(visible).toEqual([exact]);
+  expect(result.visibleText).toBe(exact);
 });
 
 test('Codex retains its result until the confirmed steer handoff has been recorded', async () => {

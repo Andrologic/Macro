@@ -48,6 +48,11 @@ fn main() {
             ("compile/host.rs", "fn encode("),
             ("compile/configuration.rs", "fn json(value:"),
             ("graph/mod.rs", "fn immediate_dominators("),
+            (
+                "route.rs",
+                "fn from_native(value: &native::Value) -> c::Result<Self> {",
+            ),
+            ("route.rs", "snapshot_json: String,"),
             ("work/mod.rs", "mod controller;"),
             ("work/mod.rs", "mod journal;"),
         ] {
@@ -59,8 +64,8 @@ fn main() {
             output.join("argentic_editor_core.rs"),
             format!(
                 "#[path = {source:?}]\nmod argentic_core;\n\
-                 pub(crate) use argentic_core::{{calculation, compile, exact, graph, native, native_json, reader, resource, run_input, validate, valueschema, \
-                 is_json_media, supports_run_input, uses_040_flow, validate_document_json, SourceBudget, AGSDL_040, AGSDL_050, RUN_INPUT_PROTOTYPE, GRAPH_LIMIT_CODE, MAX_COMPILED_GRAPH_JSON_BYTES, \
+                 pub(crate) use argentic_core::{{calculation, compile, durable_json, exact, graph, native, native_json, reader, resource, run_input, validate, valueschema, \
+                 is_json_media, parse_source_json, supports_run_input, uses_040_flow, validate_document_json, SourceBudget, AGSDL_040, AGSDL_050, RUN_INPUT_PROTOTYPE, GRAPH_LIMIT_CODE, MAX_COMPILED_GRAPH_JSON_BYTES, \
                  MAX_HUMAN_CLOCK_JOURNAL_BYTES, MAX_SOURCE_BYTES, MAX_SOURCE_JSON_DEPTH, MAX_SOURCE_WORK}};\n"
             ),
         ).expect("write editor parity module");

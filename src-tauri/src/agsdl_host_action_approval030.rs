@@ -68,9 +68,20 @@ impl<R: tauri::Runtime> ActionPolicySource for CurrentActionPolicy030<R> {
                 source.project.user_read_only || source.project.is_read_only,
                 &project.tools,
             )?;
-            let allowed =
-                policy_allows(ceiling.permissions(), &current_permissions, &scope, payload)?;
-            Ok(ActionPolicyLease::new(allowed, (source, ceiling, project)))
+            let decision = argentic_decision(
+                payload,
+                &scope,
+                ceiling.permissions(),
+                &project.agsdl_host_permissions,
+                &current_permissions,
+            )?;
+            let allowed = match &decision {
+                Some(decision) => decision.allowed,
+                None => {
+                    policy_allows(ceiling.permissions(), &current_permissions, &scope, payload)?
+                }
+            };
+            Ok(action_lease(allowed, (source, ceiling, project), decision))
         })
     }
 }
@@ -89,8 +100,8 @@ impl ActionPolicySource for ArchiveActionPolicy030 {
         payload: &'a Value,
     ) -> PolicyFuture<'a, ActionPolicyLease> {
         Box::pin(async move {
-            let (allowed, guards) = self.lock_decision(capture, payload).await?;
-            Ok(ActionPolicyLease::new(allowed, guards))
+            let (allowed, guards, decision) = self.lock_decision(capture, payload).await?;
+            Ok(action_lease(allowed, guards, decision))
         })
     }
 }
@@ -100,7 +111,7 @@ impl ArchiveActionPolicy030 {
         &self,
         capture: &StartCapture030,
         payload: &Value,
-    ) -> Result<(bool, impl Send + Sync + 'static)> {
+    ) -> Result<(bool, impl Send + Sync + 'static, Option<ArgenticDecision>)> {
         use crate::architect_launch::{current_run_folder, start::scope_for, BRANCH, PROJECT_ID};
         let owner = &capture.source.owner;
         if owner.project_id != PROJECT_ID || owner.branch != BRANCH {
@@ -157,17 +168,124 @@ impl ArchiveActionPolicy030 {
                     server,
                     tool,
                 )?;
-            return Ok((allowed, (ceiling, project)));
+            return Ok((allowed, (ceiling, project), None));
         }
         let current = crate::agsdl_host_tools::permissions("Implement", false, &project.tools)?;
+        if let Some(decision) = argentic_decision(
+            payload,
+            &scope,
+            ceiling.permissions(),
+            &project.agsdl_host_permissions,
+            &current,
+        )? {
+            return Ok((decision.allowed, (ceiling, project), Some(decision)));
+        }
         let path = write_target(payload)?;
         let in_scope = path != folder
             && path.starts_with(&folder)
             && path.is_file()
             && path.canonicalize().is_ok_and(|actual| actual == path);
         let allowed = in_scope && policy_allows(ceiling.permissions(), &current, &scope, payload)?;
-        Ok((allowed, (ceiling, project)))
+        Ok((allowed, (ceiling, project), None))
     }
+}
+
+pub(crate) struct ArgenticDecision {
+    allowed: bool,
+    ceiling: crate::agsdl_permissions::NormalizedPolicy,
+    read_only: bool,
+}
+
+fn action_lease(
+    allowed: bool,
+    guard: impl Send + Sync + 'static,
+    decision: Option<ArgenticDecision>,
+) -> ActionPolicyLease {
+    let lease = ActionPolicyLease::new(allowed, guard);
+    match decision {
+        Some(decision) => lease.with_argentic_policy(decision.ceiling, decision.read_only),
+        None => lease,
+    }
+}
+
+fn argentic_decision(
+    payload: &Value,
+    scope: &Value,
+    ceiling: &crate::agsdl_permissions::RequestedPermissions,
+    project: &crate::agsdl_permissions::RequestedPermissions,
+    tools: &Value,
+) -> Result<Option<ArgenticDecision>> {
+    use crate::agsdl_permissions::*;
+    use argentic_harness::tools::ApprovalSource;
+    let native = &payload["nativeRequest"];
+    if native["method"] != "argentic/tool/requestApproval" {
+        return Ok(None);
+    }
+    let requests: Vec<ActionRequest> = serde_json::from_value(native["params"]["actions"].clone())?;
+    let proofs = payload
+        .get("approvalProofs")
+        .cloned()
+        .map(serde_json::from_value::<Vec<Option<ApprovalSource>>>)
+        .transpose()?;
+    let root = scope["root"]
+        .as_str()
+        .ok_or_else(|| failure("CORRELATION", "approval", "Native root is absent"))?;
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| failure("PERMISSION", "approval", "Native home is absent"))?;
+    let normalize = |policy: &RequestedPermissions| {
+        normalize_requested(
+            policy.clone(),
+            PathContext {
+                workspace: root.into(),
+                home: home.clone(),
+            },
+        )
+        .map_err(|_| {
+            failure(
+                "PERMISSION",
+                "approval",
+                "Approved policy cannot be normalized",
+            )
+        })
+    };
+    let ceiling = normalize(ceiling)?;
+    let project = normalize(project)?;
+    let person_required =
+        [ceiling.reviewer(), project.reviewer()].contains(&Some(Reviewer::Person));
+    let read_only = crate::core::tool_policy::agsdl_native_read_only(tools);
+    let allowed = !requests.is_empty()
+        && proofs
+            .as_ref()
+            .is_none_or(|proofs| proofs.len() == requests.len())
+        && !(payload["reviewer"] == "model" && person_required)
+        && requests.iter().enumerate().all(|(index, request)| {
+            let action = request.action();
+            matches!(
+                action,
+                Action::Read | Action::Write | Action::Shell | Action::Network | Action::Delegate
+            ) && (!read_only || action != Action::Write)
+                && [&ceiling, &project].iter().all(|policy| {
+                    evaluate_requested(policy, request).is_ok_and(|effect| match &proofs {
+                        Some(proofs) => {
+                            let approved_by = proofs[index];
+                            (approved_by != Some(ApprovalSource::Model) || !person_required)
+                                && match effect {
+                                    Effect::Allow => true,
+                                    Effect::Ask => approved_by.is_some(),
+                                    Effect::Deny => false,
+                                }
+                        }
+                        None => effect != Effect::Deny,
+                    })
+                })
+        });
+    Ok(Some(ArgenticDecision {
+        allowed,
+        ceiling,
+        read_only,
+    }))
 }
 
 fn captured_scope(capture: &StartCapture030) -> Result<Value> {

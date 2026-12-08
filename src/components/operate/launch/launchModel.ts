@@ -111,6 +111,7 @@ export function failureText(failure: unknown, t: TFunction): { message: string; 
     return { message: reservedMcpSecretText(t, diagnostic?.source?.path, diagnostic?.source?.pointer), technical: code };
   }
   if (code === "INVALID_LAUNCH_VALUES") return { message: t("agsdl.launch.fields.invalidValues", { ns: "agsdl" }), technical: code };
+  if (code === "ARGENTIC_PROVIDER_CONFIG") return { message: t("agsdl.launch.argenticConfigRequired", { ns: "agsdl" }), technical: code };
   if (code === "INPUT_INVALID") return { message: t("agsdl.launch.fields.invalidValues", { ns: "agsdl" }), technical: [code, diagnostic?.pointer].filter(Boolean).join(" ") };
   if (code === "INVALID_LAUNCH_FIELDS") return { message: t("agsdl.launch.fields.invalidDefinition", { ns: "agsdl" }), technical: code };
   const invalid = ["GRAPH_LIMIT", "INPUT_LIMIT", "ARCHIVE_LAYOUT", "ARCHIVE_LIMIT", "ARCHIVE_INTEGRITY"].includes(code);

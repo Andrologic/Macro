@@ -50,7 +50,7 @@ describe("new component plan", () => {
     expect(plan.id).toBe("relecteur");
     expect(plan.files).toEqual([{ kind: "write", path: "agents/relecteur.json", text: expect.stringContaining('"permissions": "read-only"') }]);
     const file = JSON.parse((plan.files[0] as { text: string }).text);
-    expect(file).toEqual({ harness: "codex", permissions: "read-only", description: "Relit le travail", instructions: "Signale ce qui manque." });
+    expect(file).toEqual({ harness: "argentic", permissions: "read-only", description: "Relit le travail", instructions: "Signale ce qui manque." });
     const next = JSON.parse(applyChanges(blank, plan.changes));
     expect(next.agents).toEqual({ relecteur: { file: "agents/relecteur.json" } });
     expect(next.flow).toBeUndefined();
@@ -63,7 +63,7 @@ describe("new component plan", () => {
   it("declares an agent inline for a document without project files", () => {
     const plan = planNewComponent("agent", form({ name: "Rapporteur" }), blank, false);
     expect(plan.files).toEqual([]);
-    expect(JSON.parse(applyChanges(blank, plan.changes)).agents).toEqual({ rapporteur: { harness: "codex", permissions: "read-only" } });
+    expect(JSON.parse(applyChanges(blank, plan.changes)).agents).toEqual({ rapporteur: { harness: "argentic", permissions: "read-only" } });
   });
   it("writes a skill with the header harnesses read", () => {
     const plan = planNewComponent("skill", form({ name: "Style", description: "Écrire\nsobrement", instructions: "Phrases courtes." }), blank, true);

@@ -157,6 +157,7 @@
       "deliveryBearer": "{{name}} se envía como token Bearer.",
       "otherToolsLabel": "Cualquier otra herramienta"
     },
+    "argenticConfigRequired": "Indica el archivo de configuración de proveedores de Argentic en ARGENTIC_HARNESS_CONFIG y reinicia Macro.",
     "blocker": {
       "mcpPrivateNetworkRequired": "«{{subject}}» está en una red local. Ponga «Direcciones permitidas» más arriba en «Red local» para conectar.",
       "mcpAddressScopeMismatch": "«Direcciones permitidas» más arriba no coincide con la dirección de «{{subject}}». Elija la que corresponda: internet, red local o este equipo.",

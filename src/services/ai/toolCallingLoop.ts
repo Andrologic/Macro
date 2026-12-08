@@ -2,11 +2,12 @@ import { StreamStopUnconfirmedError, preserveStreamStopError, withStreamCleanup 
 import type { ProviderTurnState } from '../../types';
 import { ARCHITECT_POST_TOOL_RETRY_SYSTEM_PROMPT } from '../../domains/chat/prompts';
 import { getMacroToolRegistryEntry, type JsonSchema } from '../../shared/macroToolRegistry';
+import { driveArgenticChat } from './argenticChatDriver';
 import { normalizeChatMaxTurns } from '../chatTurnLimits';
 import type { GenerationAttempt, StreamMessage, StreamingChatOptions, StreamingTurnResult, ToolCall, ToolResult, StreamCompletionReason } from './contracts';
 import { createStreamAccumulator } from './streamAccumulator';
 import { cloneStreamMessage, cloneProviderInputItems } from './jsonValues';
-import { buildNativeAliasedTools, buildNativePublicationTool, collectAllowedTools, NATIVE_PUBLICATION_TOOL_ID } from './toolDefinitions';
+import { collectAllowedTools } from './toolDefinitions';
 import { modelAllowedToolIds, MCP_DISCOVERY_DEFINITIONS } from '../mcp/toolDiscovery';
 import { runToolBatch } from './toolCallRunner';
 import { getValidToolCalls } from './toolCallProtocol';
@@ -50,8 +51,8 @@ export async function runToolCallingLoop(
   accumulator: StreamAccumulator,
 ) {
   const originalAllowedTools = new Set(options.allowedToolIds ?? []);
-  let allowedTools = new Set(modelAllowedToolIds(options.allowedToolIds ?? [], options.mcpTools ?? []));
-  let tools = collectAllowedTools({
+  const allowedTools = new Set(modelAllowedToolIds(options.allowedToolIds ?? [], options.mcpTools ?? []));
+  const tools = collectAllowedTools({
     allowedTools: originalAllowedTools,
     architectProject: options.architectProject,
     enableWebSearch: options.enableWebSearch ?? true,
@@ -62,27 +63,7 @@ export async function runToolCallingLoop(
     runnableSkillToolIds: options.runnableSkillToolIds,
   });
   const schemas = new Map<string, JsonSchema>();
-  const aliases = options.nativeExecution?.toolAliases;
-  if (aliases !== undefined) {
-    if (options.executionPolicy !== 'native-serial' || !options.onRawToolCall) {
-      throw new Error('Tool aliases require the native execution profile and exact argument collector.');
-    }
-    const captured = buildNativeAliasedTools(aliases, originalAllowedTools);
-    allowedTools = captured.names;
-    tools = captured.tools;
-    for (const [name, schema] of captured.schemas) schemas.set(name, schema);
-  }
-  if (options.nativeExecution?.publication) {
-    if (options.executionPolicy !== 'native-serial' || !options.onRawToolCall) {
-      throw new Error('Publication requires the native execution profile and exact argument collector.');
-    }
-    if (allowedTools.has(NATIVE_PUBLICATION_TOOL_ID)) {
-      throw new Error('Publication identity collides with a captured tool.');
-    }
-    allowedTools.add(NATIVE_PUBLICATION_TOOL_ID);
-    tools.push(buildNativePublicationTool(options.nativeExecution.publication.choices));
-  }
-  for (const name of aliases === undefined ? allowedTools : []) {
+  for (const name of allowedTools) {
     const entry = getMacroToolRegistryEntry(name);
     if (entry) schemas.set(name, entry.parameters);
   }
@@ -92,13 +73,7 @@ export async function runToolCallingLoop(
   let messages = [...options.messages];
   const transcript: unknown[] = [];
   let providerTurnState: ProviderTurnState | undefined;
-  const nativeSerial = options.executionPolicy === 'native-serial';
-  if (nativeSerial && options.maxTurns !== undefined &&
-      (typeof options.maxTurns !== 'number' || !Number.isSafeInteger(options.maxTurns) || options.maxTurns < 1)) {
-    throw new Error('Native execution requires a positive integer turn limit.');
-  }
-  // Captured AgSDL budgets are not Chat preferences and must not be clamped.
-  const maxTurns = nativeSerial ? options.maxTurns ?? null : normalizeChatMaxTurns(options.maxTurns);
+  const maxTurns = normalizeChatMaxTurns(options.maxTurns);
   let turnCount = 0;
   let guidedRetryCount = 0;
   let architectRetryCount = 0;
@@ -130,10 +105,15 @@ export async function runToolCallingLoop(
     turnCount += 1;
     return true;
   };
-  return withStreamCleanup(async () => {
-  try {
+  let final: ReturnType<typeof complete> | undefined;
+  let dispatchTools: (() => Promise<string>) | undefined;
+  const finish = (reason?: StreamCompletionReason) => {
+    final = complete(reason);
+    return { text: '', calls: [] };
+  };
+  const nextTurn = async (): Promise<{ text: string; calls: ToolCall[] }> => {
     while (maxTurns === null || turnCount < maxTurns) {
-      if (options.signal?.aborted || options.isRequestCurrent?.() === false) return complete();
+      if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
       const recovering = recoveryCause !== null;
       const bufferOutput = enforceGuidedRetry || recovering;
       let streamedContent = '';
@@ -149,11 +129,11 @@ export async function runToolCallingLoop(
       });
       if (turnCount > 0) {
         const pending = await options.preparePendingSteers?.(requestId) ?? [];
-        if (options.signal?.aborted || options.isRequestCurrent?.() === false) return complete();
+        if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
         messages.push(...pending.map(cloneStreamMessage));
       }
       options.onGenerationAttemptProgress?.(interruptedAttempt());
-      if (options.signal?.aborted || options.isRequestCurrent?.() === false) return complete();
+      if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
       let turn: Awaited<ReturnType<ToolCallingAdapter['streamTurn']>>;
       try {
         turn = await adapter.streamTurn({
@@ -181,12 +161,12 @@ export async function runToolCallingLoop(
       }
       if (options.signal?.aborted) {
         await recordAttempt(interruptedAttempt());
-        return complete();
+        return finish();
       }
       if ('stopped' in turn) {
         await recordAttempt(interruptedAttempt());
         accumulator.appendSystemChunk(turn.stopped, true);
-        return complete();
+        return finish();
       }
       await options.onSteerRequestEnded?.(requestId);
       const result = turn.result;
@@ -247,19 +227,19 @@ export async function runToolCallingLoop(
         messages.push({
           role: 'assistant', content: replayContent,
           ...(calls.length ? { tool_calls: calls } : {}),
-          ...(options.executionPolicy !== 'native-serial' && requestProjection.items.length ? { provider_input_items: requestProjection.items } : {}),
-          ...(options.executionPolicy !== 'native-serial' && requestProjection.state ? { provider_turn_state: requestProjection.state } : {}),
+          ...(requestProjection.items.length ? { provider_input_items: requestProjection.items } : {}),
+          ...(requestProjection.state ? { provider_turn_state: requestProjection.state } : {}),
         });
       }
       if (!calls.length) {
-        if (admissionUnresolved) return complete('admission_unresolved');
+        if (admissionUnresolved) return finish('admission_unresolved');
         if (incomplete && !recovering) {
           recoveryCause = result.completionReason === 'length' ? 'length' : 'incomplete';
           messages.push({ role: 'system', content: INCOMPLETE_RECOVERY_PROMPT });
           continue;
         }
-        if (incomplete) return complete(result.completionReason);
-        if (recoveryAttemptedTool) return complete('incomplete');
+        if (incomplete) return finish(result.completionReason);
+        if (recoveryAttemptedTool) return finish('incomplete');
         // Keep native steering precedence while HTTP keeps its post-tool retry first.
         if (adapter.kind === 'native' && consumeSteers()) continue;
         const diagnostic = {
@@ -279,51 +259,76 @@ export async function runToolCallingLoop(
         }
         if (adapter.kind === 'generic' && consumeSteers()) continue;
         adapter.assertTerminal?.(content, calls);
-        return complete(recoveryCause ? recoveredCompletionReason(recoveryCause) : result.completionReason);
+        return finish(recoveryCause ? recoveredCompletionReason(recoveryCause) : result.completionReason);
       }
-      const completedCalls: ToolCall[] = [];
-      const completedItems: unknown[] = [];
-      const { toolResults, interruptResolution } = await runToolBatch({
-        calls, messages, options, allowedTools, schemas, accumulator,
-        batchId: `${adapter.kind}-turn-${turnCount}`, usedToolNames,
-        onCompletedResult: (toolResult) => {
-          completedCalls.push(calls.find(call => call.id === toolResult.tool_call_id)!);
-          const item = adapter.projectTool(toolResult, calls);
-          completedItems.push(item);
-          const progress = turn.projectAssistant(replayContent, completedCalls, recovering, incomplete);
-          providerTurnState = progress.state ?? providerTurnState;
-          transcript.splice(transcriptStart, transcript.length - transcriptStart, ...progress.items, ...completedItems);
-          accumulator.setProviderContext({ providerInputItems: transcript, providerTurnState });
-          messages.push({ role: 'tool', content: toolResult.content,
-            tool_call_id: toolResult.tool_call_id,
-            ...(options.executionPolicy !== 'native-serial' ? { provider_input_items: [item] } : {}) });
-        },
-      });
-      if (interruptResolution) {
-        accumulator.replaceVisibleContent(interruptResolution.visibleContent);
-        return complete();
-      }
-      if (toolResults.length) {
-        if (options.onBeforeFollowUpRequest) {
-          const compacted = await options.onBeforeFollowUpRequest({
-            reason: 'tool_results', messages: messages.map(cloneStreamMessage),
-            turnCount, toolResultCount: toolResults.length,
-          });
-          const next = Array.isArray(compacted) ? compacted : compacted?.messages;
-          if (Array.isArray(next)) messages = next.map(cloneStreamMessage);
+      dispatchTools = async () => {
+        const completedCalls: ToolCall[] = [];
+        const completedItems: unknown[] = [];
+        const { toolResults, interruptResolution } = await runToolBatch({
+          calls, messages, options, allowedTools, schemas, accumulator,
+          batchId: `${adapter.kind}-turn-${turnCount}`, usedToolNames,
+          onCompletedResult: (toolResult) => {
+            completedCalls.push(calls.find(call => call.id === toolResult.tool_call_id)!);
+            const item = adapter.projectTool(toolResult, calls);
+            completedItems.push(item);
+            const progress = turn.projectAssistant(replayContent, completedCalls, recovering, incomplete);
+            providerTurnState = progress.state ?? providerTurnState;
+            transcript.splice(transcriptStart, transcript.length - transcriptStart, ...progress.items, ...completedItems);
+            accumulator.setProviderContext({ providerInputItems: transcript, providerTurnState });
+            messages.push({ role: 'tool', content: toolResult.content,
+              tool_call_id: toolResult.tool_call_id,
+              provider_input_items: [item] });
+          },
+        });
+        if (interruptResolution) {
+          accumulator.replaceVisibleContent(interruptResolution.visibleContent);
+          finish();
+          return "";
         }
-        adapter.afterToolResults(messages, toolResults);
-      }
-      turnCount += 1;
-      if (maxTurns !== null && toolResults.length && turnCount >= maxTurns) {
+        if (toolResults.length) {
+          if (options.onBeforeFollowUpRequest) {
+            const compacted = await options.onBeforeFollowUpRequest({
+              reason: 'tool_results', messages: messages.map(cloneStreamMessage),
+              turnCount, toolResultCount: toolResults.length,
+            });
+            const next = Array.isArray(compacted) ? compacted : compacted?.messages;
+            if (Array.isArray(next)) messages = next.map(cloneStreamMessage);
+          }
+          adapter.afterToolResults(messages, toolResults);
+        }
+        turnCount += 1;
+        if (maxTurns !== null && toolResults.length && turnCount >= maxTurns) {
+          accumulator.settleRunningToolTracesUnknown();
+          finish('tool_turn_limit');
+        }
+        return JSON.stringify(toolResults.map(result => result.content));
+      };
+      return { text: replayContent, calls };
+    }
+    return finish();
+  };
+  const runTools = async () => {
+    if (options.signal?.aborted || options.isRequestCurrent?.() === false) {
+      finish();
+      return { text: '', stop: true };
+    }
+    const dispatch = dispatchTools;
+    dispatchTools = undefined;
+    if (!dispatch) throw new Error('Argentic requested tools without a completed provider turn.');
+    const text = await dispatch();
+    return { text, stop: final !== undefined };
+  };
+  return withStreamCleanup(async () => {
+    try {
+      const outcome = await driveArgenticChat({ maxTurns, nextTurn, runTools, signal: options.signal });
+      if (outcome === 'turnLimit' && !final) {
         accumulator.settleRunningToolTracesUnknown();
         return complete('tool_turn_limit');
       }
+      return final ?? complete();
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return complete();
+      throw error;
     }
-    return complete();
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return complete();
-    throw error;
-  }
   }, () => options.onExecutionMessages?.(messages.map(cloneStreamMessage)));
 }

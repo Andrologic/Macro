@@ -1215,6 +1215,7 @@ async fn real_codex_asks_before_dispatching_archive_mcp_tool() {
     host.submit_person(
         &pool,
         api::HumanSubmission {
+            answer_id: None,
             scope: scope.clone(),
             request_id: pending.id,
             expected_revision: pending.revision,

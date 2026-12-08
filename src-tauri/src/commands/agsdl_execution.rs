@@ -852,7 +852,9 @@ pub async fn execution_submit_human030(
         let state = app.state::<DbPool>();
         let host = app.state::<crate::agsdl_host::HostState>();
         let pool = pool(&state).await?;
-        host.submit_person(&pool, input).await
+        host.submit_person(&pool, input)
+            .await
+            .map(|result| result.receipt)
     })
     .await
     .map_err(|_| {

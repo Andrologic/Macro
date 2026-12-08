@@ -1,10 +1,12 @@
 //! Canonical, effect-free input capture for the resident compiler.
 use crate::agsdl_host::HostState;
 use crate::agsdl_host_catalogue::{self, ModelCapture};
+use crate::agsdl_runtime_adapter::{harnesses_for, observe_argentic};
 use crate::config::ConfigManager;
 use crate::db::agsdl_execution::{dto::*, failure, Result};
 use crate::db::exact_json;
 use crate::workspace::architect::{lock_execution_source_owner, LockedExecutionSource};
+use argentic_runtime::harness::HarnessRegistry030;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -78,6 +80,7 @@ pub(crate) struct CompilationCapture {
     pub call_permissions_json: String,
     pub call_scope_json: String,
     pub(crate) permission_notice030: bool,
+    pub(crate) harnesses: HarnessRegistry030,
     pub(crate) archive_host_permissions: Option<crate::agsdl_permissions::RequestedPermissions>,
 }
 
@@ -254,11 +257,35 @@ pub(crate) async fn observation(
     host_permissions: &crate::agsdl_permissions::RequestedPermissions,
     task: Option<(&str, &crate::git::GitState)>,
 ) -> Result<(Value, Option<String>, Option<String>)> {
+    let harnesses = harnesses_for(&exact_json::value(&source.source)?)?;
+    observation_with_harnesses(
+        manager,
+        workspace,
+        source,
+        catalogue,
+        tools,
+        host_permissions,
+        task,
+        &harnesses,
+    )
+    .await
+}
+
+pub(crate) async fn observation_with_harnesses(
+    manager: &ConfigManager,
+    workspace: &Path,
+    source: &LockedExecutionSource,
+    catalogue: &ModelCapture,
+    tools: &Value,
+    host_permissions: &crate::agsdl_permissions::RequestedPermissions,
+    task: Option<(&str, &crate::git::GitState)>,
+    native_harnesses: &HarnessRegistry030,
+) -> Result<(Value, Option<String>, Option<String>)> {
     let scope = execution_scope(workspace, source, task)?;
     let project = &source.project;
     let document = exact_json::value(&source.source).unwrap_or(Value::Null);
     // Report unsupported product features before attempting Codex account discovery.
-    if let Some(diagnostic) = product_slice030(&source.source, None) {
+    if let Some(diagnostic) = product_diagnostic(&document, None, None, native_harnesses) {
         return Err(failure(
             &diagnostic.code,
             &diagnostic.pointer,
@@ -380,7 +407,7 @@ pub(crate) async fn observation(
                 });
             if used {
                 if let Some(observation) = argentic_runtime::api::observe_harness(name).await {
-                    harnesses.push(observation);
+                    harnesses.push(serde_json::to_value(observation)?);
                 }
             }
         }
@@ -398,6 +425,28 @@ pub(crate) async fn observation(
                 json!([{"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"},{"name":"call.command","support":"native","evidenceJson":"{\"transport\":\"confined-local\"}"},{"name":"call.mcp","support":"native","evidenceJson":"{\"transport\":\"confined-stdio\"}"}])
             } else { json!([]) }
         });
+        let context = manager
+            .engine_context()
+            .with_harnesses(native_harnesses.clone());
+        observe_argentic(
+            &context,
+            &document,
+            &source.revision.source_sha256,
+            &scope,
+            project.user_read_only || project.is_read_only,
+            &mut registry,
+        )
+        .await?;
+        if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && !uses_codex030
+            && native_harnesses
+                .get(crate::agsdl_runtime_adapter::ARGENTIC)
+                .is_some()
+        {
+            registry["hostCapabilities"].as_array_mut().expect("host capabilities").push(
+                json!({"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"}),
+            );
+        }
         let digest = Sha256::digest(serde_json::to_vec(&(&observation, &registry))?);
         registry["version"] = json!(format!("sha256:{digest:x}"));
         // These are transport-only inputs, not part of the captured registry.
@@ -485,7 +534,8 @@ pub(crate) async fn compile_input(
         .lock_execution_tools(&locked.revision.owner.project_id)
         .await
         .map_err(|_| failure("PERMISSION", "policy", "Project tool policy is unavailable"))?;
-    let (mut registry, account, claude_account) = observation(
+    let harnesses = harnesses_for(&exact_json::value(&locked.source)?)?;
+    let (mut registry, account, claude_account) = observation_with_harnesses(
         manager,
         workspace,
         &locked,
@@ -493,6 +543,7 @@ pub(crate) async fn compile_input(
         &policy.tools,
         &policy.agsdl_host_permissions,
         task,
+        &harnesses,
     )
     .await?;
     native_catalogue.codex_account_digest = account;
@@ -514,10 +565,11 @@ pub(crate) async fn compile_input(
     drop(policy);
     drop(locked);
     let receipt = host
-        .compile_document(
+        .compile_document_json_with_harnesses(
             source.clone(),
             authored_source.clone(),
             registry_json.clone(),
+            &harnesses,
         )
         .await?;
     Ok(CompilationCapture {
@@ -526,11 +578,12 @@ pub(crate) async fn compile_input(
         native_registry_json: registry_json,
         display_cards_json,
         native_catalogue,
-        result: serde_json::from_str(&receipt.result_json)?,
+        result: serde_json::to_value(receipt.report)?,
         generation: receipt.generation,
         call_permissions_json,
         call_scope_json,
         permission_notice030,
+        harnesses,
         archive_host_permissions: None,
     })
 }
@@ -566,6 +619,30 @@ pub(crate) fn product_slice030(
     })
 }
 
+fn product_diagnostic(
+    authored: &Value,
+    compiled: Option<&str>,
+    ceiling: Option<&crate::agsdl_permissions::RequestedPermissions>,
+    harnesses: &HarnessRegistry030,
+) -> Option<PreflightDiagnostic> {
+    match argentic_runtime::api::qualify_product_with_harnesses(
+        authored, compiled, ceiling, harnesses,
+    ) {
+        Ok(report) => report
+            .blocking_diagnostic()
+            .map(|diagnostic| PreflightDiagnostic {
+                code: diagnostic.code.clone(),
+                pointer: diagnostic.pointer.clone(),
+                message: diagnostic.message.clone(),
+            }),
+        Err(error) => Some(PreflightDiagnostic {
+            code: error.code,
+            pointer: error.pointer,
+            message: error.message,
+        }),
+    }
+}
+
 impl CompilationCapture {
     /// Called only under the fresh metadata lock.
     /// This prepares data; the host still authenticates content and authority.
@@ -582,31 +659,6 @@ impl CompilationCapture {
             request,
             generation,
         )
-    }
-
-    fn product_diagnostic(
-        &self,
-        authored: &Value,
-        compiled: Option<&str>,
-    ) -> Option<PreflightDiagnostic> {
-        match argentic_runtime::api::qualify_product(
-            authored,
-            compiled,
-            self.archive_host_permissions.as_ref(),
-        ) {
-            Ok(report) => report
-                .blocking_diagnostic()
-                .map(|diagnostic| PreflightDiagnostic {
-                    code: diagnostic.code.clone(),
-                    pointer: diagnostic.pointer.clone(),
-                    message: diagnostic.message.clone(),
-                }),
-            Err(error) => Some(PreflightDiagnostic {
-                code: error.code,
-                pointer: error.pointer,
-                message: error.message,
-            }),
-        }
     }
 
     pub(crate) fn start_material030_checked(
@@ -752,7 +804,12 @@ impl CompilationCapture {
         {
             return Err(refuse());
         }
-        if let Some(diagnostic) = self.product_diagnostic(&authored, Some(plan_json)) {
+        if let Some(diagnostic) = product_diagnostic(
+            &authored,
+            Some(plan_json),
+            self.archive_host_permissions.as_ref(),
+            &self.harnesses,
+        ) {
             return Err(failure(
                 &diagnostic.code,
                 &diagnostic.pointer,
@@ -958,9 +1015,11 @@ impl CompilationCapture {
             exact_json::value(&self.authored_source)
                 .ok()
                 .and_then(|authored| {
-                    self.product_diagnostic(
+                    product_diagnostic(
                         &authored,
                         self.result.get("compiledPlanJson").and_then(Value::as_str),
+                        self.archive_host_permissions.as_ref(),
+                        &self.harnesses,
                     )
                 });
         let product_supported = product_diagnostic.is_none();
@@ -1378,6 +1437,7 @@ mod start_material030_tests {
                 call_permissions_json: json!({"mode":"Implement"}).to_string(),
                 call_scope_json: json!({"root":"/synthetic"}).to_string(),
                 permission_notice030: false,
+                harnesses: HarnessRegistry030::with_codex(),
                 archive_host_permissions: None,
                 native_registry_json: ticket.to_string(),
             },

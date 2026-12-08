@@ -112,15 +112,6 @@ impl StartAuthority030 for Start<'_> {
     }
     async fn capture(&self, request: &EngineStartRequest) -> Result<StartCapture030> {
         self.session.ensure_live()?;
-        let source = self.source(request).await?;
-        if let Some(diagnostic) = capture::product_slice030(&source.source, None) {
-            return Err(failure(
-                &diagnostic.code,
-                &diagnostic.pointer,
-                &diagnostic.message,
-            ));
-        }
-        drop(source);
         let compiled = Arc::new(
             capture::compile_input(
                 self.host,
@@ -302,18 +293,19 @@ pub(crate) async fn start_linked<R: tauri::Runtime>(
                 let ai = app
                     .try_state::<crate::ai::AiState>()
                     .ok_or_else(unavailable)?;
-                let expected_capture = authority
+                let (compiled, expected_capture) = authority
                     .captured
                     .lock()
                     .map_err(|_| unavailable())?
                     .as_ref()
                     .ok_or_else(unavailable)?
-                    .1
                     .clone();
                 session
                     .attach_committed_start(
                         pool,
-                        manager.engine_context(),
+                        manager
+                            .engine_context()
+                            .with_harnesses(compiled.harnesses.clone()),
                         ai.stream_tasks.clone(),
                         &result.receipt.identity,
                         &expected_capture,

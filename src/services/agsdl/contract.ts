@@ -18,3 +18,7 @@ export function uses040Flow(contract: unknown): contract is Exclude<FlowDocument
 export function supportsRunInput(contract: unknown): contract is typeof AGSDL_CONTRACT | typeof LEGACY_RUN_INPUT_CONTRACT {
   return contract === AGSDL_CONTRACT || contract === LEGACY_RUN_INPUT_CONTRACT;
 }
+
+export function defaultAgentHarness(contract: unknown): "argentic" | "codex" {
+  return uses040Flow(contract) ? "argentic" : "codex";
+}

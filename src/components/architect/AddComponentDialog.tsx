@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { defaultAgentHarness } from "../../services/agsdl/contract";
+import { readDocument } from "../../services/agsdl/document";
 import { localProjectEdit, projectSettings } from "../../stores/agsdl/projectEdits";
 import {
   componentId, emptyNewComponent, planNewComponent, usedComponentIds, validateNewComponent,
@@ -19,7 +21,12 @@ import { ArchitectDialogShell } from "./ArchitectDialogShell";
 export function AddComponentDialog({ kind, target, onClose }: { kind: NewComponentKind; target: BlueprintDocumentTarget; onClose: () => void }) {
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
-  const [form, setForm] = useState<NewComponentForm>(emptyNewComponent);
+  const source = session?.source ?? "";
+  const defaultHarness = useMemo(() => {
+    try { return defaultAgentHarness(source ? readDocument(source).contract : undefined); }
+    catch { return defaultAgentHarness(undefined); }
+  }, [source]);
+  const [form, setForm] = useState<NewComponentForm>(() => ({ ...emptyNewComponent, harness: defaultHarness }));
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState("");
@@ -105,7 +112,8 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
       {kind === "agent" && <details className="agsdl-details">
         <DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
         <label className="agsdl-edit-field">{t("agsdl.architect.add.field.harness")}
-          <select value={form.harness} disabled={disabled} onChange={event => set({ harness: event.target.value === "claude-code" ? "claude-code" : "codex" })}>
+          <select value={form.harness} disabled={disabled} onChange={event => set({ harness: event.target.value as NewComponentForm["harness"] })}>
+            {defaultHarness === "argentic" && <option value="argentic">Argentic</option>}
             <option value="codex">Codex</option>
             <option value="claude-code">Claude Code</option>
           </select>

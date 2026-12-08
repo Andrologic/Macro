@@ -84,7 +84,13 @@ pub(crate) async fn launch_occurrence(
     };
     let run_name = name.map(str::to_owned).unwrap_or_else(default_name);
     let mut configuration = request.configuration;
-    let context = runtime.manager.engine_context();
+    let authored = input.archive.source().authored_json();
+    let document = argentic_core::durable_json::value(authored)?;
+    let harnesses = crate::agsdl_runtime_adapter::harnesses_for(&document)?;
+    let context = runtime
+        .manager
+        .engine_context()
+        .with_harnesses(harnesses.clone());
     let folder = resolve_launch_folder(
         input.settings.working_folder_mode,
         configuration.working_folder.as_deref(),
@@ -256,8 +262,6 @@ pub(crate) async fn launch_occurrence(
         .as_str()
         .ok_or_else(|| launch_failure("CORRELATION", "projectSnapshot"))?;
     resources::seal_snapshot(retained.resource_root(), &folder)?;
-    let authored = input.archive.source().authored_json();
-    let document: Value = serde_json::from_str(authored)?;
     let native_catalogue = crate::agsdl_host_catalogue::ModelCapture {
         catalogue: crate::agsdl_host_catalogue::NativeModelCatalogue {
             revision: "native-codex".into(),
@@ -271,6 +275,7 @@ pub(crate) async fn launch_occurrence(
         claude_account_digest: None,
     };
     let registry = registry(
+        &context,
         &document,
         &engine_request,
         scope.clone(),
@@ -278,13 +283,15 @@ pub(crate) async fn launch_occurrence(
         observed.as_ref(),
         &request.model_overrides,
     )
+    .await
     .map_err(|error| input.archive.source().locate_error(error))?;
     let compiled = runtime
         .host
-        .compile_document(
+        .compile_document_json_with_harnesses(
             engine_request.source.clone(),
             authored.to_owned(),
             registry.to_string(),
+            &harnesses,
         )
         .await
         .map_err(|error| input.archive.source().locate_error(error))?;
@@ -294,11 +301,12 @@ pub(crate) async fn launch_occurrence(
         native_registry_json: registry.to_string(),
         display_cards_json: "[]".into(),
         native_catalogue,
-        result: serde_json::from_str(&compiled.result_json)?,
+        result: serde_json::to_value(compiled.report)?,
         generation: compiled.generation,
         call_permissions_json: call_permissions.to_string(),
         call_scope_json: scope.to_string(),
         permission_notice030: false,
+        harnesses: harnesses.clone(),
         archive_host_permissions: Some(host_permissions),
     };
     let preflight = material.public();
@@ -375,6 +383,7 @@ pub(crate) async fn launch_occurrence(
                 runtime
                     .manager
                     .engine_context_with_mcp_ceiling(mcp_ceiling)
+                    .with_harnesses(harnesses)
                     .with_mcp_secrets(provide_secrets)
                     .with_mcp_http(mcp::authorizer(input.source_revision(), launch_mcp.remote)),
                 runtime.tasks.clone(),
@@ -454,7 +463,8 @@ pub(super) async fn observe_codex(
     Err(launch_failure(&status.code, "codex"))
 }
 
-fn registry(
+async fn registry(
+    context: &argentic_runtime::host::HostContext,
     document: &Value,
     request: &EngineStartRequest,
     scope: Value,
@@ -470,8 +480,16 @@ fn registry(
         (Vec::new(), Vec::new())
     };
     let mut capabilities = Vec::new();
-    if LOCAL_MCP_SUPPORTED {
+    if LOCAL_MCP_SUPPORTED
+        || (observed.is_none()
+            && context
+                .harnesses()
+                .get(crate::agsdl_runtime_adapter::ARGENTIC)
+                .is_some())
+    {
         capabilities.push(json!({"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"}));
+    }
+    if LOCAL_MCP_SUPPORTED {
         capabilities.push(json!({"name":"call.command","support":"native","evidenceJson":"{\"transport\":\"confined-local\"}"}));
     }
     let has_remote = document["mcpServers"]
@@ -490,6 +508,15 @@ fn registry(
         "harnesses":harnesses, "agents":agents,
         "hostCapabilities":capabilities,
     });
+    crate::agsdl_runtime_adapter::observe_argentic(
+        context,
+        document,
+        &request.source.source_sha256,
+        &scope,
+        crate::core::tool_policy::agsdl_native_read_only(call_permissions),
+        &mut registry,
+    )
+    .await?;
     argentic_runtime::capture::apply_model_overrides(&mut registry, model_overrides)?;
     let digest = Sha256::digest(serde_json::to_vec(&(&registry, &scope, call_permissions))?);
     registry["version"] = json!(format!("sha256:{digest:x}"));
