@@ -109,9 +109,9 @@ export async function runToolCallingLoop(
   let dispatchTools: (() => Promise<string>) | undefined;
   const finish = (reason?: StreamCompletionReason) => {
     final = complete(reason);
-    return { text: '', calls: [] };
+    return [];
   };
-  const nextTurn = async (): Promise<{ text: string; calls: ToolCall[] }> => {
+  const nextTurn = async (reminders: readonly string[]): Promise<ToolCall[]> => {
     while (maxTurns === null || turnCount < maxTurns) {
       if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
       const recovering = recoveryCause !== null;
@@ -136,8 +136,9 @@ export async function runToolCallingLoop(
       if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
       let turn: Awaited<ReturnType<ToolCallingAdapter['streamTurn']>>;
       try {
+        const reminderMessages = reminders.map((content): StreamMessage => ({ role: 'system', content }));
         turn = await adapter.streamTurn({
-          messages, tools: recovering ? [] : tools, turnCount, recovering,
+          messages: reminderMessages.length ? [...messages, ...reminderMessages] : messages, tools: recovering ? [] : tools, turnCount, recovering,
           onRetry: async () => {
             const previousAttempt = interruptedAttempt();
             await recordAttempt({ ...previousAttempt, status: previousAttempt.rawText ? previousAttempt.status : 'abandoned' });
@@ -303,7 +304,7 @@ export async function runToolCallingLoop(
         }
         return JSON.stringify(toolResults.map(result => result.content));
       };
-      return { text: replayContent, calls };
+      return calls;
     }
     return finish();
   };
@@ -321,9 +322,10 @@ export async function runToolCallingLoop(
   return withStreamCleanup(async () => {
     try {
       const outcome = await driveArgenticChat({ maxTurns, nextTurn, runTools, signal: options.signal });
-      if (outcome === 'turnLimit' && !final) {
+      if (outcome !== 'complete' && !final) {
         accumulator.settleRunningToolTracesUnknown();
-        return complete('tool_turn_limit');
+        const reason = { turnLimit: 'tool_turn_limit', toolLoop: 'tool_loop', tokenLimit: 'length', turnTimeout: 'incomplete' } as const;
+        return complete(reason[outcome]);
       }
       return final ?? complete();
     } catch (error) {

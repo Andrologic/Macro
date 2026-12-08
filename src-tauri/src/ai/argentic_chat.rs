@@ -6,7 +6,8 @@ use argentic_harness::{
     config::Settings,
     policy::ReadPolicy,
     providers::{
-        Chunk, Finish, Provider, ProviderError, ProviderStream, Request, ToolCall, ToolDefinition,
+        Chunk, Finish, Message, Provider, ProviderError, ProviderStream, Request, ToolCall,
+        ToolDefinition, Usage,
     },
     r#loop::{Failure, Harness, Work},
     tools::{Extensions, Page, Registry, ToolOutput},
@@ -15,6 +16,7 @@ use async_trait::async_trait;
 use futures::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{hash_map::Entry, HashMap},
     sync::{
@@ -28,14 +30,14 @@ use tokio_util::sync::CancellationToken;
 
 const HOST_TOOL: &str = "macro_chat_tool";
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum RequestKind {
-    Turn,
+    Turn { reminders: Vec<String> },
     Tools,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct ChatRequest {
     sequence: u32,
     #[serde(flatten)]
@@ -45,13 +47,54 @@ pub(crate) struct ChatRequest {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum ChatReply {
-    Turn { text: String, calls: Vec<ToolCall> },
+    Turn { calls: Vec<ToolCall> },
     Tool { text: String, stop: bool },
     Failed,
 }
 
 #[derive(Default, Clone)]
 pub(crate) struct ChatRuns(Arc<Mutex<HashMap<(String, uuid::Uuid), Arc<ChatPort>>>>);
+
+impl ChatRuns {
+    pub(crate) fn cancel_webview(&self, label: &str) {
+        if let Ok(active) = self.0.lock() {
+            for ((owner, _), port) in active.iter() {
+                if owner == label {
+                    port.cancel.cancel();
+                }
+            }
+        }
+    }
+
+    async fn run(
+        &self,
+        key: (String, uuid::Uuid),
+        max_turns: Option<u32>,
+        send: impl Fn(ChatRequest) -> Result<(), String> + Send + Sync + 'static,
+    ) -> CommandResult<&'static str> {
+        let port = Arc::new(ChatPort {
+            send: Box::new(send),
+            pending: Mutex::default(),
+            sequence: AtomicU32::new(1),
+            cancel: CancellationToken::new(),
+        });
+        {
+            let mut active = self
+                .0
+                .lock()
+                .map_err(|error| command_error(error.to_string()))?;
+            match active.entry(key.clone()) {
+                Entry::Vacant(slot) => slot.insert(port.clone()),
+                Entry::Occupied(_) => return Err(command_error("Chat run is already active")),
+            };
+        }
+        let _lease = RunLease {
+            runs: self.clone(),
+            key,
+        };
+        run_chat(port, max_turns).await.map_err(command_error)
+    }
+}
 
 struct RunLease {
     runs: ChatRuns,
@@ -127,11 +170,21 @@ impl ChatPort {
 impl Provider for ChatPort {
     async fn stream(
         &self,
-        _: Request<'_>,
+        request: Request<'_>,
         cancel: CancellationToken,
     ) -> Result<ProviderStream, ProviderError> {
-        let ChatReply::Turn { text, calls } = self
-            .request(RequestKind::Turn, &cancel)
+        // Macro supplies the real history. This request contains just the
+        // shadow tool exchange and the harness's recovery reminders.
+        let reminders = request
+            .messages
+            .iter()
+            .filter_map(|message| match message {
+                Message::User(text) | Message::System(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        let ChatReply::Turn { calls } = self
+            .request(RequestKind::Turn { reminders }, &cancel)
             .await
             .map_err(ProviderError::Transport)?
         else {
@@ -142,11 +195,11 @@ impl Provider for ChatPort {
         } else {
             Finish::ToolCalls
         };
-        let mut chunks = vec![Ok(Chunk::Text(text))];
+        let mut chunks = Vec::new();
         if !calls.is_empty() {
             let calls: Vec<_> = calls
                 .iter()
-                .map(|call| json!({"name": call.name, "arguments": call.arguments}))
+                .map(|call| json!({"name": call.name, "argumentsSha256": format!("{:x}", Sha256::digest(call.arguments.as_bytes()))}))
                 .collect();
             // The provider generates a batch, and Macro checks the whole batch
             // before dispatch. Argentic handles repetition and the next turn.
@@ -158,7 +211,13 @@ impl Provider for ChatPort {
         }
         chunks.push(Ok(Chunk::End {
             finish,
-            usage: None,
+            usage: Some(Usage {
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cache_read_tokens: 0,
+                cache_creation_tokens: 0,
+                reasoning_tokens: None,
+            }),
         }));
         Ok(stream::iter(chunks).boxed())
     }
@@ -179,8 +238,10 @@ impl Extensions for ChatPort {
         if stop {
             self.cancel.cancel();
         }
+        // The real tool result is already part of Macro's provider history.
+        let fingerprint = format!("{:x}", Sha256::digest(text.as_bytes()));
         output
-            .one_shot(&text, &call.id)
+            .one_shot(&fingerprint, &call.id)
             .map_err(|error| error.to_string())
     }
 }
@@ -201,6 +262,10 @@ async fn run_chat(port: Arc<ChatPort>, max_turns: Option<u32>) -> Result<&'stati
         &json!({
             "maxTurns": max_turns.unwrap_or(u32::MAX),
             "maxProviderRequests": max_turns.unwrap_or(u32::MAX),
+            // These are bookkeeping exchanges. Macro owns provider limits,
+            // context and timeout, and cancels this port via the same signal.
+            "maxOutputTokens": 1,
+            "maxTurnMs": u32::MAX,
             "compaction": { "enabled": false },
         }),
         &json!({}),
@@ -223,6 +288,9 @@ async fn run_chat(port: Arc<ChatPort>, max_turns: Option<u32>) -> Result<&'stati
     match report.outcome {
         Ok(_) | Err(Failure::Cancelled) => Ok("complete"),
         Err(Failure::TurnLimit | Failure::Provider(ProviderError::RequestLimit)) => Ok("turnLimit"),
+        Err(Failure::ToolLoop) => Ok("toolLoop"),
+        Err(Failure::TokenLimit | Failure::HistoryLimit) => Ok("tokenLimit"),
+        Err(Failure::Provider(ProviderError::TurnTimeout)) => Ok("turnTimeout"),
         Err(error) => Err(error.to_string()),
     }
 }
@@ -235,26 +303,45 @@ pub(crate) async fn ai_run_argentic_chat(
     max_turns: Option<u32>,
     channel: Channel<ChatRequest>,
 ) -> CommandResult<&'static str> {
-    let key = (window.label().to_owned(), run_id);
-    let port = Arc::new(ChatPort {
-        send: Box::new(move |request| channel.send(request).map_err(|error| error.to_string())),
-        pending: Mutex::default(),
-        sequence: AtomicU32::new(1),
-        cancel: CancellationToken::new(),
-    });
-    let runs = state.argentic_chat.clone();
-    {
-        let mut active = runs
-            .0
-            .lock()
-            .map_err(|error| command_error(error.to_string()))?;
-        match active.entry(key.clone()) {
-            Entry::Vacant(slot) => slot.insert(port.clone()),
-            Entry::Occupied(_) => return Err(command_error("Chat run is already active")),
-        };
+    state
+        .argentic_chat
+        .run(
+            (window.label().to_owned(), run_id),
+            max_turns,
+            move |request| channel.send(request).map_err(|error| error.to_string()),
+        )
+        .await
+}
+
+#[cfg(all(debug_assertions, feature = "browser-runtime-debug"))]
+#[tauri::command]
+pub(crate) async fn ai_run_argentic_chat_browser(
+    window: Webview,
+    state: State<'_, AiState>,
+    run_id: uuid::Uuid,
+    max_turns: Option<u32>,
+) -> CommandResult<&'static str> {
+    use tauri::Emitter;
+
+    #[derive(Serialize, Clone)]
+    #[serde(rename_all = "camelCase")]
+    struct BrowserRequest {
+        run_id: uuid::Uuid,
+        request: ChatRequest,
     }
-    let _lease = RunLease { runs, key };
-    run_chat(port, max_turns).await.map_err(command_error)
+
+    state
+        .argentic_chat
+        .run(
+            (window.label().to_owned(), run_id),
+            max_turns,
+            move |request| {
+                window
+                    .emit("ai:argentic-chat", BrowserRequest { run_id, request })
+                    .map_err(|error| error.to_string())
+            },
+        )
+        .await
 }
 
 #[tauri::command]
@@ -300,6 +387,71 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn argentic_chat_stops_with_turn_limit_or_repeated_tools() {
+        for (limit, expected) in [(Some(1), "turnLimit"), (None, "toolLoop")] {
+            let (send, mut receive) = mpsc::unbounded_channel();
+            let runs = ChatRuns::default();
+            let id = uuid::Uuid::new_v4();
+            let key = ("test".to_owned(), id);
+            let loop_run = runs.run(key.clone(), limit, move |request| {
+                send.send(request).map_err(|error| error.to_string())
+            });
+            let respond = async {
+                while let Some(request) = receive.recv().await {
+                    let reply = match request.request {
+                        RequestKind::Turn { .. } => ChatReply::Turn {
+                            calls: vec![ToolCall {
+                                id: request.sequence.to_string(),
+                                name: "read".to_owned(),
+                                arguments: "{}".to_owned(),
+                            }],
+                        },
+                        RequestKind::Tools => ChatReply::Tool {
+                            text: "same result".to_owned(),
+                            stop: false,
+                        },
+                    };
+                    if let Some(port) = runs.0.lock().unwrap().get(&key) {
+                        port.reply(request.sequence, reply).unwrap();
+                    }
+                }
+            };
+            let (outcome, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                tokio::join!(loop_run, respond)
+            })
+            .await
+            .expect("Argentic finishes the bounded or repeating chat");
+            assert_eq!(outcome.unwrap(), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn closing_the_webview_stops_chat_and_retires_its_pending_reply() {
+        let (send, mut receive) = mpsc::unbounded_channel();
+        let runs = ChatRuns::default();
+        let key = ("test".to_owned(), uuid::Uuid::new_v4());
+        let loop_run = runs.run(key.clone(), None, move |request| {
+            send.send(request).map_err(|error| error.to_string())
+        });
+        let close = async {
+            let request = receive.recv().await.unwrap();
+            let port = runs.0.lock().unwrap()[&key].clone();
+            runs.cancel_webview("unrelated");
+            assert!(!port.cancel.is_cancelled());
+            runs.cancel_webview("test");
+            port.reply(request.sequence, ChatReply::Turn { calls: vec![] })
+                .unwrap();
+        };
+        let (outcome, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(loop_run, close)
+        })
+        .await
+        .expect("webview closure terminates a pending turn");
+        assert_eq!(outcome.unwrap(), "complete");
+        assert!(runs.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn argentic_drives_chat_through_a_tool_batch_and_follow_up() {
         let (send, mut receive) = mpsc::unbounded_channel();
         let port = Arc::new(ChatPort {
@@ -311,11 +463,10 @@ mod tests {
         let run = run_chat(port.clone(), Some(2));
         let respond = async {
             let turn = receive.recv().await.unwrap();
-            assert!(matches!(turn.request, RequestKind::Turn));
+            assert!(matches!(turn.request, RequestKind::Turn { .. }));
             port.reply(
                 turn.sequence,
                 ChatReply::Turn {
-                    text: "".into(),
                     calls: vec![ToolCall {
                         id: "read-0".into(),
                         name: "read".into(),
@@ -335,15 +486,9 @@ mod tests {
             )
             .unwrap();
             let turn = receive.recv().await.unwrap();
-            assert!(matches!(turn.request, RequestKind::Turn));
-            port.reply(
-                turn.sequence,
-                ChatReply::Turn {
-                    text: "done".into(),
-                    calls: vec![],
-                },
-            )
-            .unwrap();
+            assert!(matches!(turn.request, RequestKind::Turn { .. }));
+            port.reply(turn.sequence, ChatReply::Turn { calls: vec![] })
+                .unwrap();
         };
         let (outcome, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             tokio::join!(run, respond)

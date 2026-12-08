@@ -225,6 +225,7 @@ fn install_browser_runtime_event_relays(app: &tauri::AppHandle) {
         "ai:copilot-auth-error",
         "ai:timeline",
         "ai:stream",
+        "ai:argentic-chat",
         "ai:tool-trace",
         "ai:tool-request",
         "ai:done",
@@ -1161,6 +1162,8 @@ pub fn run() {
             commands::chat_admission::chat_admission_http_read,
             commands::chat_admission::chat_admission_http_finish,
             ai::argentic_chat::ai_run_argentic_chat,
+            #[cfg(all(debug_assertions, feature = "browser-runtime-debug"))]
+            ai::argentic_chat::ai_run_argentic_chat_browser,
             ai::argentic_chat::ai_reply_argentic_chat,
             ai::argentic_chat::ai_cancel_argentic_chat,
             commands::ai::ai_stream_chat,

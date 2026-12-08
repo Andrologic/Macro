@@ -1,18 +1,21 @@
-import { cancelArgenticChat, hasArgenticChatRuntime, replyToArgenticChat, runArgenticChat, type ChatHarnessReply, type ChatHarnessRequest } from '../ipc/argenticChat';
+import * as runtime from '../ipc/argenticChat';
+import type { ChatHarnessOutcome, ChatHarnessReply, ChatHarnessRequest } from '../ipc/argenticChat';
 import type { ToolCall } from './contracts';
 
 interface ChatPorts {
   maxTurns: number | null;
-  nextTurn(): Promise<{ text: string; calls: ToolCall[] }>;
+  nextTurn(reminders: readonly string[]): Promise<ToolCall[]>;
   runTools(): Promise<{ text: string; stop: boolean }>;
   signal?: AbortSignal;
 }
 
-export async function driveArgenticChat(ports: ChatPorts): Promise<'complete' | 'turnLimit'> {
-  if (!hasArgenticChatRuntime()) {
+type ChatRuntime = Pick<typeof runtime, 'hasArgenticChatRuntime' | 'runArgenticChat' | 'replyToArgenticChat' | 'cancelArgenticChat'>;
+
+export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = runtime): Promise<ChatHarnessOutcome> {
+  if (!ipc.hasArgenticChatRuntime()) {
     // The browser-only demo uses the same host callbacks without a Tauri process.
     while (!ports.signal?.aborted) {
-      if (!(await ports.nextTurn()).calls.length) break;
+      if (!(await ports.nextTurn([])).length) break;
       if ((await ports.runTools()).stop) break;
     }
     return 'complete';
@@ -22,7 +25,7 @@ export async function driveArgenticChat(ports: ChatPorts): Promise<'complete' | 
   let running = true;
   let active: Promise<void> = Promise.resolve();
   let failure: unknown;
-  const cancel = () => cancelArgenticChat(runId).catch(error => { failure ??= error; });
+  const cancel = () => ipc.cancelArgenticChat(runId).catch(error => { failure ??= error; });
   const reply = async (request: ChatHarnessRequest) => {
     if (!running) return;
     let result: ChatHarnessReply;
@@ -32,8 +35,8 @@ export async function driveArgenticChat(ports: ChatPorts): Promise<'complete' | 
         return;
       }
       if (request.kind === 'turn') {
-        const { text, calls } = await ports.nextTurn();
-        result = { kind: 'turn', text, calls: calls.map(({ id, function: call }) => ({ id, ...call })) };
+        const calls = await ports.nextTurn(request.reminders);
+        result = { kind: 'turn', calls: calls.map(({ id, function: call }) => ({ id, ...call })) };
       } else {
         result = { kind: 'tool', ...(await ports.runTools()) };
       }
@@ -41,8 +44,9 @@ export async function driveArgenticChat(ports: ChatPorts): Promise<'complete' | 
       failure ??= error;
       result = { kind: 'failed' };
     }
+    if (!running || ports.signal?.aborted) return;
     try {
-      await replyToArgenticChat(runId, request.sequence, result);
+      await ipc.replyToArgenticChat(runId, request.sequence, result);
     } catch (error) {
       failure ??= error;
       await cancel();
@@ -50,9 +54,9 @@ export async function driveArgenticChat(ports: ChatPorts): Promise<'complete' | 
   };
   const onAbort = () => { void cancel(); };
   ports.signal?.addEventListener('abort', onAbort, { once: true });
-  let outcome: 'complete' | 'turnLimit';
+  let outcome: ChatHarnessOutcome;
   try {
-    outcome = await runArgenticChat(runId, ports.maxTurns, request => {
+    outcome = await ipc.runArgenticChat(runId, ports.maxTurns, request => {
       active = active.then(() => reply(request));
     });
   } catch (error) {

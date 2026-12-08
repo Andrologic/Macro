@@ -33,6 +33,9 @@ pub(crate) async fn chat_admission_close_browser(
 
 /// Native lifecycle owns this task even when no JavaScript waiter survives.
 pub(crate) fn retire_browser_from_native(app: &tauri::AppHandle, caller: &str) {
+    if let Some(ai) = app.try_state::<crate::ai::AiState>() {
+        ai.argentic_chat.cancel_webview(caller);
+    }
     let Some(runtime) = app.try_state::<ChatAdmissionRuntime>() else {
         return;
     };

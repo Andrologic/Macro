@@ -373,6 +373,11 @@ const getAssistantCompletionNotice = (
   t: ReturnType<typeof useTranslation>['t']
 ): { title: string; description: string } | null => {
   switch (completionReason) {
+    case 'tool_loop':
+      return {
+        title: t('chat.toolLoopNoticeTitle'),
+        description: t('chat.toolLoopNoticeDescription'),
+      };
     case 'tool_turn_limit':
       return {
         title: t('chat.toolTurnLimitNoticeTitle', 'Tool turn limit reached'),
