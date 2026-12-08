@@ -4154,9 +4154,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         <div
           ref={scrollContainerRef}
           className={cn(
-            "min-h-0 overflow-y-auto",
+            "min-h-0 flex-1 overflow-y-auto",
             (isConversationPending || !isArchitectLibrarySelectionMissing) && "px-12 pt-8 pb-4",
-            (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
             ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
           )}
           style={{

@@ -46,6 +46,7 @@ export const registerQuestionnaireApprovalScenarios = (
     });
 
     expect(requireContainer().textContent).toContain('Which scope should I use?');
+    expect(requireContainer().querySelector('[data-tour-id="chat-transcript"]')?.classList.contains('flex-1')).toBe(true);
     const footer = requireContainer().querySelector('[data-testid="questionnaire-footer"]');
     const choiceList = requireContainer().querySelector('[data-testid="questionnaire-choice-list"]');
     const stepPanel = requireContainer().querySelector('[data-testid="questionnaire-step-panel"]');
