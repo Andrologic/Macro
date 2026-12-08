@@ -67,7 +67,10 @@ it('loads the normal workspace and reopens the existing chat when switching task
       await act(async () => { document.querySelector<HTMLButtonElement>(`[role="menuitem"][data-operate-surface="${kind}"]`)!.click(); });
     };
     expect(getTabs()).toHaveLength(0);
-    await openTab('changes');
+    expect([...details.querySelectorAll<HTMLButtonElement>('[data-operate-launcher]')]
+      .map(button => button.dataset.operateLauncher)).toEqual(['browser', 'terminal', 'changes', 'files']);
+    await act(async () => { details.querySelector<HTMLButtonElement>('[data-operate-launcher="changes"]')!.click(); });
+    expect(details.querySelector('[data-operate-launcher]')).toBeNull();
     expect(details.textContent).toContain('src/audio/player.ts');
     await clickDetails('src/audio/player.ts+1−0');
     expect(details.textContent).toContain('await player.seek(position)');
@@ -132,6 +135,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(conversation.textContent).toContain('Revue produit Luma');
     expect(details.textContent).not.toContain('player.ts');
     expect(getTabs()).toHaveLength(0);
+    expect(details.querySelector('[data-operate-launcher]')).not.toBeNull();
     expect(details.querySelector('iframe')).toBeNull();
     await act(async () => {
       useAppStore.setState({ selectedTaskId: 'demo-audio' });
@@ -140,6 +144,14 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser', 'terminal']);
     expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
     expect(getTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.operateSurface).toBe('files');
+    for (const tab of getTabs()) {
+      await act(async () => {
+        tab.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+      });
+    }
+    expect(getTabs()).toHaveLength(0);
+    expect(useAppStore.getState().isRightPanelOpen).toBe(false);
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
   } finally {
     await act(async () => root.unmount());
     host.remove();

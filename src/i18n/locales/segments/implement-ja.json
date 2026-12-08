@@ -2,7 +2,6 @@
   "operatePanel": {
     "addTab": "タブを開く",
     "closeTab": "{{name}} を閉じる",
-    "emptyTabs": "＋でビューを開きます。",
     "browser": "ブラウザー",
     "address": "アドレス",
     "loadPage": "ページを開く",

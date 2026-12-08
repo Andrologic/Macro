@@ -2,7 +2,6 @@
   "operatePanel": {
     "addTab": "Open a tab",
     "closeTab": "Close {{name}}",
-    "emptyTabs": "Use + to open a view.",
     "browser": "Browser",
     "address": "Address",
     "loadPage": "Open page",

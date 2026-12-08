@@ -43,6 +43,7 @@ function PanelMessage({ children, error = false }: { children: ReactNode; error?
 }
 
 const entryClass = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary';
+const toolbarButtonClass = 'border-transparent bg-transparent hover:bg-accent focus-visible:ring-1 focus-visible:ring-primary';
 
 type OpenWorkspaceFile = (file: { root: string; path: string; name: string }) => void;
 
@@ -210,11 +211,12 @@ export default function OperateDetailsPanel() {
   const [menuPosition, setMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const options = {
+    browser: { icon: 'globe', label: t('implement.operatePanel.browser') },
+    terminal: { icon: 'terminal', label: t('terminal.title') },
     changes: { icon: 'git-compare', label: t('implement.operatePanel.changes') },
     files: { icon: 'folder', label: t('implement.operatePanel.files') },
-    terminal: { icon: 'terminal', label: t('terminal.title') },
-    browser: { icon: 'globe', label: t('implement.operatePanel.browser') },
   } as const;
+  const views = Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>;
   const active = tabs.find(tab => tab.id === activeId);
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
   const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
@@ -238,23 +240,29 @@ export default function OperateDetailsPanel() {
     const group = useOperateTabsStore.getState().byTask.get(taskId);
     setTerminalOpen(group?.tabs.find(tab => tab.id === group.activeId)?.kind === 'terminal');
     if (group?.activeId) focusTab(group.activeId);
-    else closePanel(false);
+    else {
+      closePanel(false);
+      document.querySelector<HTMLButtonElement>('[data-tour-id="toggle-right-panel"]')?.focus();
+    }
   };
   const openFile: OpenWorkspaceFile = file => open({ ...file, id: `file-${encodeURIComponent(JSON.stringify([file.root, file.path]))}`, kind: 'file' });
 
   return <aside aria-label={t('implement.operatePanel.label')} className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
     <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-      <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+      {tabs.length > 0 && <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex min-w-0 items-center gap-0.5 overflow-x-auto px-px py-1 [scrollbar-width:none]">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeId;
           const label = tab.kind === 'file' ? tab.name
             : tab.kind === 'browser' && tab.url ? new URL(tab.url).host : options[tab.kind].label;
           const icon = tab.kind === 'file' ? 'file-code' : options[tab.kind].icon;
-          return <div key={tab.id} role="presentation" className={cn('group flex min-w-0 shrink-0 items-center rounded-md pr-0.5',
-            selected ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60')}>
+          return <div key={tab.id} role="presentation" className={cn('group flex max-w-full shrink-0 items-center rounded-md border pr-0.5',
+            selected ? 'border-border bg-accent text-foreground' : 'border-transparent text-muted-foreground hover:bg-accent/60')}>
             <button id={`${id}-${tab.id}`} type="button" role="tab" data-operate-surface={tab.kind}
               aria-selected={selected} aria-controls={`${id}-panel-${tab.id}`} title={label} tabIndex={selected ? 0 : -1}
               onClick={() => activate(tab)}
+              onAuxClick={event => {
+                if (event.button === 1) closeTab(tab.id);
+              }}
               onKeyDown={event => {
                 if (event.key === 'Delete') {
                   event.preventDefault();
@@ -275,25 +283,39 @@ export default function OperateDetailsPanel() {
             </button>
             <button type="button" tabIndex={selected ? 0 : -1} aria-label={t('implement.operatePanel.closeTab', { name: label })}
               onClick={() => closeTab(tab.id)}
-              className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">
-              <Icon name="x" size={11} />
+              className={cn('grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary',
+                !selected && '[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}>
+              <Icon name="x" size={12} />
             </button>
           </div>;
         })}
-      </div>
-      {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
-        <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
+      </div>}
       <PanelHeaderIconButton ref={addButton} icon="plus" label={t('implement.operatePanel.addTab')} aria-expanded={Boolean(menuPosition)}
-        aria-haspopup="menu" onClick={event => {
+        aria-haspopup="menu" className={toolbarButtonClass} onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
-          setMenuPosition(position => position ? null : { left: rect.right, top: rect.bottom + 5, alignRight: true });
+          setMenuPosition(position => position ? null : { left: rect.left, top: rect.bottom + 5 });
         }} />
-      <PanelHeaderIconButton icon="panel-right-close" label={t('header.toggleRightPanel')} onClick={() => { setMenuPosition(null); closePanel(false); }} />
+      {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
+        <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
     </div>
-    {!active && <PanelMessage>{t('implement.operatePanel.emptyTabs')}</PanelMessage>}
+    {!active && <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="grid min-h-full place-items-center px-5 py-5">
+        <div className="w-full max-w-56">
+          <h2 className="mb-2 px-2 text-sm font-medium">{t('implement.operatePanel.addTab')}</h2>
+          <div className="space-y-0.5">
+            {views.map(([kind, { icon, label }]) =>
+              <button key={kind} type="button" data-operate-launcher={kind} onClick={() => openKind(kind)}
+                className={cn(entryClass, 'min-h-9 gap-2.5 text-sm')}>
+                <Icon name={icon} size={16} className="shrink-0 text-muted-foreground" />
+                <span className="truncate">{label}</span>
+              </button>)}
+          </div>
+        </div>
+      </div>
+    </div>}
     {menuPosition && <SidebarMenu position={menuPosition} triggerRef={addButton} onClose={() => setMenuPosition(null)}
       aria-label={t('implement.operatePanel.addTab')} className="w-44">
-      {(Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>).map(([kind, { icon, label }]) =>
+      {views.map(([kind, { icon, label }]) =>
         <button key={kind} type="button" role="menuitem" data-operate-surface={kind} className={entryClass} onClick={() => openKind(kind)}>
           <Icon name={icon} size={14} className="shrink-0 text-muted-foreground" />{label}
         </button>)}
