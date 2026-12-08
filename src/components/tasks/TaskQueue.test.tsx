@@ -494,6 +494,7 @@ describe('TaskQueue', () => {
     seedTasks([makeTask('task-1', 'InProgress'), makeTask('task-2', 'Pending', { title: 'Other task' })]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     const card = [...document.querySelectorAll<HTMLElement>('[data-tour-id="implement-task-card"]')].find(item => item.textContent?.includes('Other task'))!;
+    expect(Array.from(card.querySelectorAll('button'), button => button.title)).toEqual(['Task actions']);
     const event = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 140 });
     await act(async () => { card.dispatchEvent(event); await flushRender(); });
     expect(event.defaultPrevented).toBe(true);

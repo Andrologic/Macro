@@ -21,7 +21,6 @@ interface TaskProjectCommandsModalProps {
   projectGroupName: string;
   projects: TaskProjectCommandModalProject[];
   isSubmitting?: boolean;
-  requireRunCommand?: boolean;
   onClose: () => void;
   onSave: (
     projects: Array<{
@@ -40,7 +39,6 @@ export const TaskProjectCommandsModal: React.FC<TaskProjectCommandsModalProps> =
   projectGroupName,
   projects,
   isSubmitting = false,
-  requireRunCommand = false,
   onClose,
   onSave,
 }) => {
@@ -54,16 +52,10 @@ export const TaskProjectCommandsModal: React.FC<TaskProjectCommandsModalProps> =
   }, [isOpen, projects]);
 
   const hasMissingCommand = useMemo(
-    () =>
-      requireRunCommand
-        ? drafts.some((project) => project.requiredForTask && !project.command.trim())
-        : drafts.some(
-            (project) =>
-              project.requiredForTask &&
-              !project.command.trim() &&
-              !project.worktreeSetupCommand.trim()
-          ),
-    [drafts, requireRunCommand]
+    () => drafts.some((project) =>
+      project.requiredForTask && !project.command.trim() && !project.worktreeSetupCommand.trim()
+    ),
+    [drafts]
   );
 
   if (!isOpen) {
@@ -212,15 +204,10 @@ export const TaskProjectCommandsModal: React.FC<TaskProjectCommandsModalProps> =
         <footer className="flex shrink-0 flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
             {hasMissingCommand
-              ? requireRunCommand
-                ? t(
-                    'implement.taskCommandsModalRunIncomplete',
-                    'Renseigne une commande de run pour chaque projet requis avant de sauvegarder.'
-                  )
-                : t(
-                    'implement.taskCommandsModalIncomplete',
-                    'Renseigne une commande ou un setup pour chaque projet avant de sauvegarder.'
-                  )
+              ? t(
+                  'implement.taskCommandsModalIncomplete',
+                  'Renseigne une commande ou un setup pour chaque projet avant de sauvegarder.'
+                )
               : t(
                   'implement.taskCommandsModalReady',
                   'Les commandes seront exécutées dans le worktree de la tâche pour chaque projet concerné.'

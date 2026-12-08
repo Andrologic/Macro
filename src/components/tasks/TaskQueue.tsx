@@ -49,7 +49,6 @@ import {
   loadTaskProjectCommandRegistry,
   saveTaskProjectCommandDrafts,
 } from '../../services/taskProjectCommands';
-import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
 import {
   resolveRunningTaskIds,
   resolveTaskQueueStatusGroup,
@@ -62,7 +61,6 @@ import {
 } from '../../services/taskMergeWorkflowPresentation';
 import { SidebarMenu, sidebarMenuPosition, isSidebarTextInput, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { Icon, IconName } from '../ui/Icon';
-import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
 import { operateReasonPresentation } from '../operate/operateColumnModel';
@@ -238,13 +236,7 @@ interface TaskItemProps {
   isAssistantRunning: boolean;
   attention?: TaskQueueAttention;
   hasResolvedUserRequest?: boolean;
-  taskCommandRunStatus: 'running' | 'cancelling' | null;
-  canRunTaskCommands: boolean;
-  showRunTaskCommands: boolean;
-  runTaskCommandsTitle?: string;
   onSelect: () => void;
-  onRunTaskCommands: () => void;
-  onCancelTaskCommands: () => void;
   actions: TaskActionDescriptor[];
   onAction: (action: TaskActionKey) => void;
 }
@@ -260,13 +252,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   isAssistantRunning,
   attention,
   hasResolvedUserRequest,
-  taskCommandRunStatus,
-  canRunTaskCommands,
-  showRunTaskCommands,
-  runTaskCommandsTitle,
   onSelect,
-  onRunTaskCommands,
-  onCancelTaskCommands,
   actions,
   onAction,
 }) => {
@@ -402,86 +388,38 @@ const TaskItem: React.FC<TaskItemProps> = ({
           <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
             <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
             {activityAt !== undefined && <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
-              className={cn("group-hover/row:opacity-0 group-focus-within/row:opacity-0", (showMenu || taskCommandRunStatus) && "opacity-0")} />}
+              className={cn("group-hover/row:opacity-0 group-focus-within/row:opacity-0", showMenu && "opacity-0")} />}
           </div>
           <h3 title={taskTitle} className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-[18px] text-foreground">
             {taskTitle}
           </h3>
         </div>
       </div>
-      <div className={cn('absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded bg-accent',
-        !showMenu && !taskCommandRunStatus && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100')}>
-        {actions.length > 0 && (
-          <button
-            ref={menuButtonRef}
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              const nextValue = !showMenu;
-              setMenuPosition(
-                nextValue
-                  ? getTaskMenuPosition(event.currentTarget, actions.length)
-                  : null
-              );
-              setShowMenu(nextValue);
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            className="order-last inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
-            title={t('implement.taskActions', 'Task actions')}
-            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
-          >
-            <Icon name="more-horizontal" size={12} />
-          </button>
-        )}
-
-        {taskCommandRunStatus ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onCancelTaskCommands();
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            disabled={taskCommandRunStatus === 'cancelling'}
-            className={cn(
-              'inline-flex size-6 shrink-0 items-center justify-center rounded transition-colors',
-              taskCommandRunStatus === 'cancelling'
-                ? 'cursor-not-allowed text-muted-foreground'
-                : 'text-amber-500 hover:bg-accent/70'
-            )}
-            title={
-              taskCommandRunStatus === 'cancelling'
-                ? t('implement.taskCommandCancelling', 'Cancelling...')
-                : t('implement.cancelTaskCommands', 'Cancel run')
-            }
-          >
-            {taskCommandRunStatus === 'cancelling' ? (
-              <SpinnerIcon size={13} />
-            ) : (
-              <Icon name="x" size={13} />
-            )}
-          </button>
-        ) : showRunTaskCommands ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onRunTaskCommands();
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            disabled={!canRunTaskCommands}
-            className={cn(
-              'inline-flex size-6 shrink-0 items-center justify-center rounded transition-colors',
-              canRunTaskCommands
-                ? 'text-emerald-500 hover:bg-accent/70'
-                : 'cursor-not-allowed text-muted-foreground/50'
-            )}
-            title={runTaskCommandsTitle || t('implement.runTaskCommands', 'Run commands')}
-          >
-            <Icon name="play" size={13} />
-          </button>
-        ) : null}
-      </div>
+      {actions.length > 0 && (
+        <button
+          ref={menuButtonRef}
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            const nextValue = !showMenu;
+            setMenuPosition(
+              nextValue
+                ? getTaskMenuPosition(event.currentTarget, actions.length)
+                : null
+            );
+            setShowMenu(nextValue);
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+          className={cn(
+            'absolute right-1 top-1 z-10 inline-flex size-6 items-center justify-center rounded bg-accent text-muted-foreground hover:bg-background hover:text-foreground',
+            !showMenu && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100'
+          )}
+          title={t('implement.taskActions', 'Task actions')}
+          aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
+        >
+          <Icon name="more-horizontal" size={12} />
+        </button>
+      )}
 
       {showMenu && menuPosition && (
           <SidebarMenu position={menuPosition} onClose={() => setShowMenu(false)} triggerRef={menuButtonRef}
@@ -590,12 +528,9 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     restoreTask,
     deleteTask,
     reopenTask,
-    taskCommandRuns,
     mergeWorkflowRuntimeByTaskId,
     archivedTaskCleanupByTaskId,
     cleanupArchivedTask,
-    runTaskCommands,
-    cancelTaskCommands,
     refreshFromPlan,
     missingBaseBranchIssue,
     taskError,
@@ -613,12 +548,9 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     restoreTask: state.restoreTask,
     deleteTask: state.deleteTask,
     reopenTask: state.reopenTask,
-    taskCommandRuns: state.taskCommandRuns,
     mergeWorkflowRuntimeByTaskId: state.mergeWorkflowRuntimeByTaskId,
     archivedTaskCleanupByTaskId: state.archivedTaskCleanupByTaskId,
     cleanupArchivedTask: state.cleanupArchivedTask,
-    runTaskCommands: state.runTaskCommands,
-    cancelTaskCommands: state.cancelTaskCommands,
     refreshFromPlan: state.refreshFromPlan,
     missingBaseBranchIssue: state.missingBaseBranchIssue,
     taskError: state.lastError,
@@ -654,9 +586,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   const [renameTarget, setRenameTarget] = useState<ImplementTask | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{ task: ImplementTask; action: 'archive' | 'delete' } | null>(null);
   const [taskCommandModal, setTaskCommandModal] = useState<{
-    taskId: string;
     groupName: string;
-    autoRunAfterSave: boolean;
     projects: Array<{
       projectId: string;
       projectName: string;
@@ -1286,48 +1216,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     return Array.from(new Set(ids));
   };
 
-  const canRunTaskCommandsForTask = (task: ImplementTask): boolean =>
-    task.task_source !== 'agsdl' &&
-    !isPlanFinalizationTask(task) &&
-    !taskCommandsDisabled &&
-    !isManualDraftPendingInitialization(task) &&
-    !task.draft &&
-    !task.archived_at &&
-    getTaskCommandProjectIds(task).length > 0;
-
-  const getRunTaskCommandsTitle = (task: ImplementTask): string => {
-    if (taskCommandsDisabled) {
-      return taskCommandsDisabledTitle;
-    }
-
-    if (isManualDraftPendingInitialization(task)) {
-      return t(
-        'implement.taskCommandsManualDraftUnsupported',
-        'No worktree is available until this feature is initialized from the first message.'
-      );
-    }
-
-    if (task.draft) {
-      return t(
-        'implement.taskCommandsDraftUnsupported',
-        'Commands are unavailable while this task is still a draft.'
-      );
-    }
-
-    if (task.archived_at) {
-      return t(
-        'implement.taskCommandsArchivedUnsupported',
-        'Commands are unavailable for archived tasks.'
-      );
-    }
-
-    if (!canRunTaskCommandsForTask(task)) {
-      return t('implement.taskCommandNoProjects', 'No repository is available for this task.');
-    }
-
-    return t('implement.runTaskCommands', 'Run commands');
-  };
-
   const buildTaskCommandModalState = async (task: ImplementTask) => {
     const executionTask = retargetTaskForCurrentScope(task);
     const taskProjectIds = getTaskCommandProjectIds(executionTask);
@@ -1344,9 +1232,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     );
 
     return {
-      taskId: executionTask.id,
       groupName: taskGroup?.name || t('project.projectSettings', 'Paramètres du projet'),
-      requiredProjectIds: taskProjectIds,
       projects: modalProjectsSource.map((project) => ({
         projectId: project.id,
         projectName: project.name,
@@ -1380,76 +1266,9 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       }
 
       setTaskCommandModal({
-        taskId: modalState.taskId,
         groupName: modalState.groupName,
-        autoRunAfterSave: false,
         projects: modalState.projects,
       });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('common.error', 'An error occurred');
-      notify.error(message);
-    }
-  };
-
-  const handleRunTaskCommands = async (task: ImplementTask) => {
-    if (taskCommandsDisabled) {
-      notify.error(taskCommandsDisabledTitle);
-      return;
-    }
-
-    try {
-      const modalState = await buildTaskCommandModalState(task);
-      const requiredProjects = modalState.projects.filter((project) =>
-        modalState.requiredProjectIds.includes(project.projectId)
-      );
-      if (requiredProjects.some((project) => !project.command.trim())) {
-        setTaskCommandModal({
-          taskId: modalState.taskId,
-          groupName: modalState.groupName,
-          autoRunAfterSave: true,
-          projects: modalState.projects,
-        });
-        return;
-      }
-
-      const result = await runTaskCommands(task.id);
-      if (!result) {
-        return;
-      }
-
-      if (result.status === 'completed') {
-        notify.success(
-          t('implement.taskCommandRunSuccess', 'Commands completed'),
-          {
-            description: t(
-              'implement.taskCommandRunSuccessDescription',
-              '{{count}} projects executed successfully.',
-              { count: result.completedCount }
-            ),
-            category: 'task_run_completed',
-          }
-        );
-        return;
-      }
-
-      notify.info(
-        t('implement.taskCommandRunCancelled', 'Run cancelled'),
-        {
-          description: result.currentProjectName
-            ? t(
-                'implement.taskCommandRunCancelledDescription',
-                'Execution stopped while processing {{project}}.',
-                { project: result.currentProjectName }
-              )
-            : t(
-                'implement.taskCommandRunCancelledGeneric',
-                'Execution was cancelled.'
-              ),
-        }
-      );
     } catch (error) {
       const message =
         error instanceof Error
@@ -2259,10 +2078,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       activityAt={taskChatActivity.byConversation.get(row.task.conversation_id ?? '') ?? taskChatActivity.byTask.get(row.task.id)}
                       planLabel={getTaskPlanLabel(row.task)}
                       isAssistantRunning={runningTaskIds.has(row.task.id)}
-                      taskCommandRunStatus={demoWorkflowJourney ? null : taskCommandRuns[row.task.id]?.status ?? null}
-                      canRunTaskCommands={canRunTaskCommandsForTask(row.task)}
-                      showRunTaskCommands={!demoWorkflowJourney && row.task.task_source !== 'agsdl' && !isPlanFinalizationTask(row.task)}
-                      runTaskCommandsTitle={getRunTaskCommandsTitle(row.task)}
                       onSelect={() => {
                         const attention = attentionByTaskId.get(row.task.id);
                         void activateTask(row.task.id).then(async () => {
@@ -2273,8 +2088,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                           }
                         });
                       }}
-                      onRunTaskCommands={() => void handleRunTaskCommands(row.task)}
-                      onCancelTaskCommands={() => void cancelTaskCommands(row.task.id)}
                       actions={buildTaskActions(row.task)}
                       onAction={(action) => void handleTaskAction(row.task, action)}
                     />
@@ -2302,7 +2115,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
             projectGroupName={taskCommandModal.groupName}
             projects={taskCommandModal.projects}
             isSubmitting={isSavingTaskCommands}
-            requireRunCommand={taskCommandModal.autoRunAfterSave}
             onClose={() => {
               if (!isSavingTaskCommands) {
                 setTaskCommandModal(null);
@@ -2313,9 +2125,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                 setIsSavingTaskCommands(true);
                 try {
                   await saveTaskProjectCommandDrafts(projects);
-                  const autoRunTaskId = taskCommandModal.autoRunAfterSave
-                    ? taskCommandModal.taskId
-                    : null;
                   setTaskCommandModal(null);
                   notify.success(
                     t('project.projectSettings', 'Paramètres du projet'),
@@ -2326,13 +2135,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       ),
                     }
                   );
-
-                  if (autoRunTaskId) {
-                    const nextTask = tasks.find((task) => task.id === autoRunTaskId);
-                    if (nextTask) {
-                      await handleRunTaskCommands(nextTask);
-                    }
-                  }
                 } catch (error) {
                   const message =
                     error instanceof Error
