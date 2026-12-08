@@ -364,6 +364,13 @@ async fn discovery_verifies_a_detached_plan_and_enter_event() {
         .await
         .unwrap();
     assert_eq!(inline.runs.len(), 1);
+    let mut invalid = state.clone();
+    invalid.events.get_mut("start:enter").unwrap().event_json =
+        format!("\"sha256:{}\"", "0".repeat(64));
+    persist_state(&pool, "system-detached", &invalid).await;
+    assert!(list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .is_err());
     let enter = state.events.remove("start:enter").unwrap();
     let raw = serde_json::to_string(&plan).unwrap();
     state.plan_json = None;

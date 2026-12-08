@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
+import { act } from "react";
 import type { BlueprintDraft, ProjectBatch, ProjectView } from "../../services/ipc/architectLibrary";
 import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore, type BlueprintDocumentTarget } from "../../stores/useAgsdlStore";
@@ -83,6 +84,23 @@ it("writes the agent file and declares it in the manifest through one project ba
   expect(success).toHaveBeenCalledTimes(1);
   expect(String(success.mock.calls[0][0])).toContain("Relecteur sécurité");
   expect(closed).toBe(1);
+});
+
+it("keeps the explicit harness selected in advanced settings", async () => {
+  await mount("agent", projectDraft());
+  await fillField(field(0), "reviewer");
+  await click(document.querySelector('[role="dialog"] details summary'));
+  const picker = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+  expect(picker.value).toBe("argentic");
+  await act(async () => {
+    picker.value = "codex";
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(picker.value).toBe("codex");
+  await click(submit());
+  await flush();
+  const file = batches[0].files[0] as { text: string };
+  expect(JSON.parse(file.text).harness).toBe("codex");
 });
 
 it("keeps no separate name when the typed name is already its identifier", async () => {
