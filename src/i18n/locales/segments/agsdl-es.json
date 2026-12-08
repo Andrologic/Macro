@@ -208,6 +208,10 @@
       "full": "Acceso completo"
     },
     "titleNamed": "Ejecutar «{{name}}»",
+    "wizard": {
+      "details": "Datos de ejecución",
+      "review": "Revisión"
+    },
     "step2": "Paso 2 de 2",
     "messagePlaceholder": "Diga al sistema qué debe hacer…",
     "authorHint": "Indicación del autor: {{hint}}",

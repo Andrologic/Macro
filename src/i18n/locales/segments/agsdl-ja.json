@@ -208,6 +208,10 @@
       "full": "フルアクセス"
     },
     "titleNamed": "「{{name}}」を起動",
+    "wizard": {
+      "details": "実行データ",
+      "review": "確認"
+    },
     "step2": "ステップ 2 / 2",
     "messagePlaceholder": "システムにやってほしいことを入力してください…",
     "authorHint": "作成者からのヒント：{{hint}}",

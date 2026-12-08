@@ -680,8 +680,8 @@ it("shows a recoverable error when the check itself fails", async () => {
   expect(primary().disabled).toBe(false);
 });
 
-it("opens with no system chosen when it was not opened for a version, and starts nothing until one is picked", async () => {
-  install(() => preview());
+it("guides an unpinned launch through system, inputs, review and permission confirmation", async () => {
+  install(() => preview({ startMessageRequired: true, consentToken: "review" }));
   await show(null);
   const field = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
   expect(field.value).toBe("");
@@ -700,6 +700,28 @@ it("opens with no system chosen when it was not opened for a version, and starts
   await flush();
   expect(calls.filter(call => call.command === "architect_launch_prepare")).toHaveLength(1);
   expect(primary().disabled).toBe(false);
+  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("System");
+  expect(dialog().querySelector("textarea")).toBeNull();
+  await click(primary());
+  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Run details");
+  expect(primary().disabled).toBe(true);
+  expect(started()).toHaveLength(0);
+  await fillField(dialog().querySelector<HTMLInputElement>("input")!, "Friday review");
+  await fillField(dialog().querySelector("textarea")!, "Review main");
+  await click(primary());
+  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Review");
+  expect(dialog().querySelector('dl[aria-label="Launch summary"]')?.textContent).toContain("Friday review");
+  expect(started()).toHaveLength(0);
+  await click(byText("button", "Back", dialog()));
+  expect(dialog().querySelector<HTMLInputElement>("input")?.value).toBe("Friday review");
+  expect(dialog().querySelector("textarea")?.value).toBe("Review main");
+  await click(primary());
+  await click(primary());
+  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
+  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Review");
+  expect(started()).toHaveLength(0);
+  await click(primary());
+  expect(started()).toEqual([expect.objectContaining({ name: "Friday review", startMessage: "Review main", consentToken: "review" })]);
 });
 
 it("keeps the version it was opened for: no picker, the check starts at once", async () => {

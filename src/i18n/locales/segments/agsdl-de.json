@@ -208,6 +208,10 @@
       "full": "Uneingeschränkter Zugriff"
     },
     "titleNamed": "„{{name}}“ starten",
+    "wizard": {
+      "details": "Ausführungsdaten",
+      "review": "Prüfung"
+    },
     "step2": "Schritt 2 von 2",
     "messagePlaceholder": "Sagen Sie dem System, was es tun soll …",
     "authorHint": "Hinweis des Autors: {{hint}}",

@@ -208,6 +208,10 @@
       "full": "전체 액세스"
     },
     "titleNamed": "“{{name}}” 실행",
+    "wizard": {
+      "details": "실행 데이터",
+      "review": "검토"
+    },
     "step2": "2/2단계",
     "messagePlaceholder": "시스템이 해야 할 일을 입력하세요…",
     "authorHint": "작성자의 안내: {{hint}}",

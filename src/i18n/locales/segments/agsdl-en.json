@@ -208,6 +208,10 @@
       "full": "Full access"
     },
     "titleNamed": "Launch “{{name}}”",
+    "wizard": {
+      "details": "Run details",
+      "review": "Review"
+    },
     "step2": "Step 2 of 2",
     "messagePlaceholder": "Tell the system what to do…",
     "authorHint": "Author’s hint: {{hint}}",

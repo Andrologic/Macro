@@ -208,6 +208,10 @@
       "full": "Accès complet"
     },
     "titleNamed": "Lancer « {{name}} »",
+    "wizard": {
+      "details": "Données",
+      "review": "Validation"
+    },
     "step2": "Étape 2 sur 2",
     "messagePlaceholder": "Dites au système ce qu’il doit faire…",
     "authorHint": "Indication de l’auteur : {{hint}}",

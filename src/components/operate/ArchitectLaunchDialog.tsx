@@ -89,6 +89,8 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const { t, i18n } = useAgsdlTranslation();
   const closeLaunch = useArchitectLaunchStore(state => state.close);
   const close = onClose ?? closeLaunch;
+  const guided = !initialVersion && !schedule;
+  const [step, setStep] = useState<"system" | "details" | "review">("system");
   const existing = schedule?.existing;
   const [scheduleFields, setScheduleFields] = useState(() => ({
     ...initialScheduleFields, policy: existing?.policy ?? initialScheduleFields.policy,
@@ -151,7 +153,8 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     }
     setConsent(false);
     setUnavailableVersion(key);
-  }, [alwaysLatest, reset]);
+    if (guided) setStep("system");
+  }, [alwaysLatest, guided, reset]);
 
   useEffect(() => {
     let active = true;
@@ -198,9 +201,14 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const timing = schedule && !existing ? toScheduleTiming(scheduleFields, Date.now()) : null;
   const timingMissing = !!schedule && !existing && !timing;
   const ready = settled && !busy && !messageMissing && launchValues !== null && !timingMissing;
+  const choosingSystem = guided && step === "system";
+  const enteringDetails = guided && step === "details";
+  const checkingLaunch = guided && step === "review";
+  const inputsReady = !!current && !checking && launchValues !== null && !messageMissing;
+  const canProceed = choosingSystem ? !!version : enteringDetails ? inputsReady : ready;
   const choosing = !!systems && !blueprintId;
   const reason = busy ? undefined : choosing ? t("agsdl.launch.chooseSystemReason") : !current && problem ? t("agsdl.launch.recheckReason") : !current || checking ? t("agsdl.launch.checkingReason")
-    : pending ? t("agsdl.launch.remaining", { count: pending }) : launchValues === null ? t("agsdl.launch.fields.invalidValues") : messageMissing ? t("agsdl.launch.messageRequired")
+    : pending && !enteringDetails ? t("agsdl.launch.remaining", { count: pending }) : launchValues === null ? t("agsdl.launch.fields.invalidValues") : messageMissing ? t("agsdl.launch.messageRequired")
     : timingMissing ? t("agsdl.schedule.invalidTiming") : undefined;
   const replaced = Object.keys(modelOverrides).filter(agent => !current?.blockers.some(blocker => blocker.code === "modelUnavailable" && blocker.subject === agent));
 
@@ -302,18 +310,30 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       setBusy(false);
     }
   };
-  /** The first press moves to the permission step when one is needed; the second one launches. */
   const proceed = () => {
+    if (!canProceed) return;
+    if (choosingSystem) { setStep("details"); return; }
+    if (enteringDetails) { setStep("review"); return; }
     if (!ready || !current) return;
     if (!consent && current.consentToken) setConsent(true);
     else void start();
   };
+  const canGoBack = consent || (guided && step !== "system");
+  const goBack = () => {
+    if (consent) setConsent(false);
+    else if (checkingLaunch) setStep("details");
+    else if (enteringDetails) setStep("system");
+    else close();
+  };
+  const showContext = !guided || choosingSystem;
+  const showInputs = !guided || enteringDetails;
+  const showChecks = !guided || checkingLaunch;
 
   const versionLabel = version && t("agsdl.library.version", { number: version.number });
   const title = consent ? t("agsdl.launch.permissions")
     : schedule ? t(existing ? "agsdl.schedule.configure" : "agsdl.schedule.create")
     : initialVersion && selected ? t("agsdl.launch.titleNamed", { name: selected.name }) : t("agsdl.launch.title");
-  const subtitle = consent ? `${t("agsdl.launch.step2")} · ${[selected?.name, versionLabel, t("agsdl.inbox.local")].filter(Boolean).join(" · ")}`
+  const subtitle = consent ? [!guided && t("agsdl.launch.step2"), selected?.name, versionLabel, t("agsdl.inbox.local")].filter(Boolean).join(" · ")
     : schedule && selected ? [selected.name, projects.get(projectId)].filter(Boolean).join(" · ") : undefined;
   const nothingToLaunch = !!systems && !systems.some(system => system.versions.length > 0) && !initialVersion;
   const showSystemPicker = !!systems && !nothingToLaunch && (!initialVersion || !selected);
@@ -321,22 +341,42 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   /** Only systems with a saved version can be started: the others would be dead ends in the list. */
   const launchable = (systems ?? []).filter(system => system.versions.length > 0).map(({ id, name }) => ({ id, name }));
   const primary = t(busy ? schedule ? "agsdl.schedule.saving" : "agsdl.launch.starting"
-    : !consent && current?.consentToken ? "agsdl.launch.continue"
+    : choosingSystem || enteringDetails || (!consent && current?.consentToken) ? "agsdl.launch.continue"
     : schedule ? "agsdl.schedule.save" : consent ? "agsdl.launch.approve" : "agsdl.launch.start");
+  const statusText = choosingSystem && version ? undefined : reason;
+  const stages = [
+    ["system", t("agsdl.launch.system")],
+    ["details", t("agsdl.launch.wizard.details")],
+    ["review", t("agsdl.launch.wizard.review")],
+  ] as const;
+  const replacedModels = current && replaced.length > 0 && <div className="space-y-2">
+    <p className="!m-0 text-muted-foreground">{t("agsdl.launch.replacedModels")}</p>
+    {replaced.map(agent => <ModelRow key={agent} agent={agent} resolved availableModels={current.availableModels}
+      overrides={modelOverrides} disabled={busy || checking} onOverride={override} />)}
+  </div>;
 
   const openArchitect = <Button size="sm" variant="secondary" className="!h-7 !px-3 !py-0 text-xs"
     onClick={() => { close(); useAppStore.getState().setMode("Architect"); }}>{t("agsdl.launch.openArchitect")}</Button>;
 
   return <ArchitectDialogShell title={title} subtitle={subtitle} locked={busy} onClose={close}
     footer={<>
-      <span className="mr-auto self-center text-[11px] text-muted-foreground" role="status">{!consent && reason}</span>
-      <button type="button" disabled={busy} onClick={consent ? () => setConsent(false) : close}>
-        {t(consent ? "agsdl.launch.back" : "agsdl.cancel")}
+      <span className="mr-auto self-center text-[11px] text-muted-foreground" role="status">{!consent && statusText}</span>
+      <button type="button" disabled={busy} onClick={goBack}>
+        {t(canGoBack ? "agsdl.launch.back" : "agsdl.cancel")}
       </button>
-      <button type="button" className="agsdl-action-button is-primary" disabled={!ready} title={consent ? undefined : reason} onClick={proceed}>
+      <button type="button" className="agsdl-action-button is-primary" disabled={!canProceed} title={consent ? undefined : statusText} onClick={proceed}>
         {busy && <SpinnerIcon size={12} />}{primary}
       </button>
     </>}>
+    {guided && <>
+      <span className="sr-only" aria-live="polite">{!consent && stages.find(([id]) => id === step)?.[1]}</span>
+      <ol className="!m-0 grid list-none grid-cols-3 gap-3 !p-0 text-[11px]">
+        {stages.map(([id, label]) => <li key={id} aria-current={step === id ? "step" : undefined}
+          className="border-b-2 border-border pb-2 text-muted-foreground aria-[current=step]:border-primary aria-[current=step]:font-semibold aria-[current=step]:text-foreground">
+          {label}
+        </li>)}
+      </ol>
+    </>}
     {systemsFailed && <p role="alert" className="!m-0 text-red-500">{t("agsdl.launch.systemsFailed")}{" "}
       <button type="button" className="agsdl-link" onClick={() => setSystemsRevision(value => value + 1)}>{t("agsdl.retry")}</button></p>}
     {!systems && !systemsFailed && <div role="status" className="space-y-2">
@@ -348,12 +388,18 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     </div>}
     {!consent && <>
       {/* Until a system is chosen the list opens below the field, with room to read it. */}
-      {showSystemPicker && <div className={`space-y-1 ${blueprintId ? "" : "min-h-52"}`}>
+      {showContext && showSystemPicker && <div className={`space-y-1 ${blueprintId ? "" : "min-h-52"}`}>
         <span className="block font-medium">{t("agsdl.launch.system")}</span>
         <GroupCombobox projectGroups={launchable} selectedGroupId={blueprintId || null} placeholder={t("agsdl.launch.chooseSystem")}
           ariaLabel={t("agsdl.launch.system")} inputClassName={comboboxClass}
           noneLabel={null} emptyLabel={t("agsdl.launch.noSystemMatch")} optionIcon="layout-template"
-          onSelect={id => { if (busy) return; setBlueprintId(id ?? ""); setNumber(undefined); reset(); }} />
+          onSelect={id => {
+            if (busy || (id ?? "") === blueprintId) return;
+            setBlueprintId(id ?? "");
+            setNumber(undefined);
+            if (guided) { setName(undefined); setMessage(""); }
+            reset();
+          }} />
       </div>}
       {noVersion && <div role="status" className="space-y-2"><p className="!m-0">{t("agsdl.launch.noVersion")}</p>{openArchitect}</div>}
       {versionMissing && <div role="alert" className="space-y-1">
@@ -368,8 +414,8 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           {usable.map(option => <option key={option.number} value={option.number}>{t("agsdl.library.version", { number: option.number })}</option>)}
         </Select>}
       </div>}
-      {selected && version && <div className="space-y-2">
-        {projects.size > 0 && <label className="block space-y-1">
+      {selected && version && (showContext || showInputs) && <div className="space-y-2">
+        {showContext && projects.size > 0 && <label className="block space-y-1">
           <span className="block font-medium">{t("agsdl.shell030.project")}</span>
           <Select className={selectClass} value={projects.has(projectId) ? projectId : ""} disabled={busy}
             onChange={event => setProjectId(event.target.value)}>
@@ -377,15 +423,15 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
             {[...projects].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </Select>
         </label>}
-        {!schedule && <label className="block space-y-1">
+        {showInputs && !schedule && <label className="block space-y-1">
           <span className="block font-medium">{t("agsdl.launch.runName")}</span>
           <Input className="!h-7 text-xs" maxLength={120} value={runName} placeholder={suggestedName} disabled={busy}
             onChange={event => setName(event.target.value)} />
         </label>}
       </div>}
-      {fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
+      {showInputs && fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
         onChange={(key, value) => setFieldInputs(previous => new Map(previous).set(key, value))} />}
-      {!fields && current?.startMessageRequired && <div className="space-y-1">
+      {showInputs && !fields && current?.startMessageRequired && <div className="space-y-1">
         <label htmlFor="launch-start-message" className="block font-medium">{t(current.runInputSchema ? "agsdl.launch.jsonInput" : "agsdl.launch.message")}</label>
         {current.startMessageHint && <p className="!m-0 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
           {t("agsdl.launch.authorHint", { hint: current.startMessageHint })}</p>}
@@ -393,30 +439,43 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           placeholder={current.runInputSchema ? undefined : current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")} onChange={event => setMessage(event.target.value)}
           onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); proceed(); } }} />
       </div>}
-      {version && selected && <LaunchSummary scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}
+      {showContext && version && selected && <LaunchSummary scheduled={!!schedule} versions={alwaysLatest ? [version] : usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}
         folderMode={current?.workingFolderMode ?? "perExecution"} folder={current?.configuration.workingFolder ?? null}
         checking={(!current && !problem) || checking} disabled={busy}
         onVersion={value => { setNumber(value); reset(); }} onChooseFolder={() => void chooseFolder()}>
-        {replaced.length > 0 && current && <div className="space-y-2">
-          <p className="!m-0 text-muted-foreground">{t("agsdl.launch.replacedModels")}</p>
-          {replaced.map(agent => <ModelRow key={agent} agent={agent} resolved availableModels={current.availableModels}
-            overrides={modelOverrides} disabled={busy} onOverride={override} />)}
-        </div>}
+        {!guided && replacedModels}
       </LaunchSummary>}
+      {checkingLaunch && selected && version && (
+        <dl aria-label={t("agsdl.launch.summary")}
+          className="!m-0 grid gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/25 px-3 py-3 sm:grid-cols-2">
+          {[
+            [t("agsdl.launch.runName"), runName.trim() || suggestedName],
+            [t("agsdl.launch.system"), [selected.name, versionLabel].join(" · ")],
+            [t("agsdl.shell030.project"), projects.get(projectId) ?? t("agsdl.launch.withoutProject")],
+            [t("agsdl.launch.where"), [t("agsdl.inbox.local"), current?.configuration.workingFolder].filter(Boolean).join(" · ")],
+          ].map(([label, value]) => <div key={label} className="min-w-0 space-y-1">
+            <dt className="text-[11px] text-muted-foreground">{label}</dt>
+            <dd className="!m-0 break-words font-medium">{value}</dd>
+          </div>)}
+        </dl>
+      )}
       {schedule && (current || (alwaysLatest && versionMissing)) && <LaunchScheduleFields value={scheduleFields} onChange={changeScheduleFields}
         editing={!!existing} sharedFolder={current?.workingFolderMode === "atLaunch"} disabled={busy} />}
       {version && !current && !problem && <div role="status" className="space-y-2"><Skeleton className="h-8" /></div>}
-      {current && <LaunchReach preview={current} />}
-      {current && <LaunchMcpSettings preview={current} disabled={busy || checking} onChange={setMcpSettings} />}
-      {current && <LaunchChecklist preview={current} overrides={modelOverrides} folderConfirmed={folderConfirmed} disabled={busy} checking={checking}
-        onOverride={override} onChooseFolder={() => void chooseFolder()}
-        onConfirmFolder={confirmed => setConfirmedFolderToken(confirmed ? current.folderReuseToken : null)}
-        onSecretSaved={secret => { setNotice(t("agsdl.launch.secretSaved", { name: secret.name })); setChecking(true); setRevision(value => value + 1); }}
-        onOpenGuide={url => void openExternalUrl(url).catch(() => setProblem({ message: t("agsdl.launch.failed"), technical: "", recheck: false }))}
-        onRecheck={recheck} />}
-      {current && <LaunchMcpNotes preview={current} />}
-      {current && <LaunchMcpDetails preview={current} />}
-      {notice && <p role="status" className="!m-0 text-[11px] text-emerald-500">{notice}</p>}
+      {showChecks && current && <>
+        <LaunchReach preview={current} />
+        <LaunchMcpSettings preview={current} disabled={busy || checking} onChange={setMcpSettings} />
+        <LaunchChecklist preview={current} overrides={modelOverrides} folderConfirmed={folderConfirmed} disabled={busy} checking={checking}
+          onOverride={override} onChooseFolder={() => void chooseFolder()}
+          onConfirmFolder={confirmed => setConfirmedFolderToken(confirmed ? current.folderReuseToken : null)}
+          onSecretSaved={secret => { setNotice(t("agsdl.launch.secretSaved", { name: secret.name })); setChecking(true); setRevision(value => value + 1); }}
+          onOpenGuide={url => void openExternalUrl(url).catch(() => setProblem({ message: t("agsdl.launch.failed"), technical: "", recheck: false }))}
+          onRecheck={recheck} />
+        {guided && replacedModels}
+        <LaunchMcpNotes preview={current} />
+        <LaunchMcpDetails preview={current} />
+        {notice && <p role="status" className="!m-0 text-[11px] text-emerald-500">{notice}</p>}
+      </>}
     </>}
     {consent && current && <LaunchConsent preview={current} />}
     {problem && <div role="alert" className="space-y-1 rounded-md border border-red-500/40 bg-red-500/5 px-3 py-2">
