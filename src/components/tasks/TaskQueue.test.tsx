@@ -135,7 +135,7 @@ const loadTaskQueueModules = async () => {
   openProjectInExternalApp.mockResolvedValue(undefined);
   mock.module('../../services/projectOpeners', () => ({ openProjectInExternalApp }));
   mock.module('../agsdl/useAgsdlTranslation', () => ({
-    useAgsdlTranslation: () => ({ t: frenchTranslator.getFixedT('fr', 'agsdl') }),
+    useAgsdlTranslation: () => ({ t: frenchTranslator.getFixedT('fr', 'agsdl'), i18n: frenchTranslator }),
   }));
   registerVirtualListMock();
   mock.module('../ui/toastService', () => ({
@@ -405,34 +405,18 @@ describe('TaskQueue', () => {
       count: heading.parentElement?.querySelector('span')?.textContent?.trim(),
     }));
 
-  const getTaskCardFooter = () =>
-    document.body.querySelector('[data-task-card-footer="true"]');
-
   const getTaskCard = () =>
     document.body.querySelector('[role="button"][tabindex="0"]');
 
   const getTaskCardProgressLabel = () =>
     document.body.querySelector('[data-task-card-progress-label="true"]');
 
-  const getTaskCardNextAction = () =>
-    document.body.querySelector('[data-task-card-next-action="true"]');
-
-  const getTaskContextBadges = () =>
-    Array.from(document.body.querySelectorAll('[data-task-context-badge]')).map((badge) => ({
-      key: badge.getAttribute('data-task-context-badge'),
-      text: badge.textContent?.replace(/\s+/g, ' ').trim(),
-    }));
-
-  const getTaskContextBadgeIconIdentity = (key: string) => {
-    const badge = document.body.querySelector(`[data-task-context-badge="${key}"]`);
-    const icon = Array.from(badge?.children ?? []).find((child) =>
-      ['svg', 'span'].includes(child.tagName.toLowerCase())
-    );
-    return {
-      dataIcon: icon?.getAttribute('data-icon') ?? '',
-      className: icon?.getAttribute('class') ?? '',
-    };
+  const getTaskCardDetails = () => {
+    const id = getTaskCard()?.getAttribute('aria-describedby');
+    return id ? document.getElementById(id)?.textContent?.trim() : undefined;
   };
+
+  const getTaskCardProject = () => getTaskCard()?.querySelector('[data-task-card-project]')?.textContent?.trim();
 
   beforeEach(async () => {
     frenchFinalization = false;
@@ -775,7 +759,7 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:blocked', 'task:archive']);
     expect(document.querySelector('button[title="Waiting"]')!.textContent).toBe('Waiting2');
     expect(document.querySelector('button[title="Completed"]')!.textContent).toBe('Completed1');
-    expect(document.querySelector('[data-task-context-badge="archived"]')).not.toBeNull();
+    expect([...document.querySelectorAll('[data-tour-id="implement-task-card"]')].find(card => card.getAttribute('aria-label') === 'Old task')?.getAttribute('title')).toContain('Archives');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.activeElement).toBe(trigger);
     await act(async () => { trigger.click(); await flushRender(); });
@@ -916,12 +900,10 @@ describe('TaskQueue', () => {
       expect(document.body.textContent).toContain(title);
     }
     expect(document.body.textContent).not.toContain('Active task');
-    const reasons = [...document.body.querySelectorAll('[data-task-card-waiting-reason]')].map(element => element.textContent);
-    expect(reasons).toContain('Failed');
-    expect(reasons).toContain('Blocked');
-    for (const card of document.body.querySelectorAll('[data-tour-id="implement-task-card"]')) {
-      expect(card.querySelectorAll('p')).toHaveLength(1);
-    }
+    const cards = [...document.body.querySelectorAll('[data-tour-id="implement-task-card"]')];
+    expect(cards.find(card => card.getAttribute('aria-label') === 'Failed task')?.getAttribute('title')).toContain('Failed');
+    expect(cards.find(card => card.getAttribute('aria-label') === 'Actually blocked task')?.getAttribute('title')).toContain('Blocked');
+    expect(cards.every(card => card.querySelectorAll('p').length === 0)).toBe(true);
     await act(async () => { summary.querySelector<HTMLButtonElement>('[title="In progress"]')!.click(); await flushRender(); });
     expect(document.body.textContent).toContain('Active task');
     expect(document.body.textContent).not.toContain('Failed task');
@@ -1049,14 +1031,14 @@ describe('TaskQueue', () => {
         root?.render(<TaskQueueComponent />);
         await flushRender();
       });
-      expect(getTaskCardNextAction()?.textContent).toBe('Next: open the review');
+      expect(getTaskCardDetails()).toContain('Next: open the review');
     }
   });
 
   it('describes finalization for plans', async () => {
     seedTasks([makeTask('finalize', 'InReview', { task_source: 'plan_finalization' })]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    expect(getTaskCardNextAction()?.textContent).toBe('Next: finalize the plan');
+    expect(getTaskCardDetails()).toContain('Next: finalize the plan');
   });
 
   it('searches within the active task filters and activates the selected result', async () => {
@@ -2578,7 +2560,7 @@ describe('TaskQueue', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('renders a pulsing dot for awaiting response tasks without streaming', async () => {
+  it('renders the compact question badge for awaiting response tasks', async () => {
     seedStores('AwaitingResponse');
 
     await act(async () => {
@@ -2593,14 +2575,10 @@ describe('TaskQueue', () => {
 
     expect(indicator).not.toBeNull();
     expect(indicator?.getAttribute('data-task-status-indicator-layout')).toBe('card');
-    expect(indicator?.getAttribute('data-task-status-indicator-pulse')).toBe('awaiting_response');
-    expect(indicator?.querySelectorAll('.task-status-awaiting-response__wave').length).toBe(1);
-    expect(indicator?.className).toContain('text-amber-500');
-    expect(taskCard?.className).not.toContain('bg-blue-500/5');
-    expect(taskCard?.className).not.toContain('bg-amber-500/5');
-    expect(taskCard?.querySelectorAll('p')).toHaveLength(1);
-    expect(taskCard?.querySelector('p')?.className).toContain('text-amber-500');
-    expect(taskCard?.querySelector('p')?.getAttribute('title')).toBe(taskCard?.querySelector('p')?.textContent?.trim());
+    expect(indicator?.closest('[data-operate-status]')?.getAttribute('data-task-card-badge')).toBe('message-circle-question');
+    expect(indicator?.closest('[data-operate-status]')?.className).toContain('bg-blue-500/10');
+    expect(taskCard?.querySelector('p')).toBeNull();
+    expect(getTaskCardDetails()).toContain('Next: answer the pending request');
   });
 
   it('renders a spinner only for the streamed task', async () => {
@@ -2788,7 +2766,7 @@ describe('TaskQueue', () => {
     ).not.toBeNull();
   });
 
-  it('renders the architect plan badge in the task footer', async () => {
+  it('shows the project above the task and keeps the plan in its details', async () => {
     seedTasks([
       makeTask('architect-1', 'Pending', {
         title: 'Architect task',
@@ -2821,93 +2799,10 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskCardFooter()).not.toBeNull();
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Project One' },
-      { key: 'plan', text: 'Checkout refresh' },
-    ]);
-    const projectBadge = document.body.querySelector('[data-task-context-badge="project"]');
-    expect(projectBadge?.getAttribute('title')).toBe('Project One');
-    const projectIcon = getTaskContextBadgeIconIdentity('project');
-    expect(`${projectIcon.dataIcon} ${projectIcon.className}`).toContain('folder-git-2');
-    const icon = getTaskContextBadgeIconIdentity('plan');
-    expect(`${icon.dataIcon} ${icon.className}`).toContain('flag');
-    expect(icon.className).not.toContain('border');
-    expect(icon.className).not.toContain('rounded-full');
-    expect(icon.className).not.toContain('bg-');
-  });
-
-  it('renders hotfix plan badges with the hotfix icon', async () => {
-    seedTasks([
-      makeTask('architect-hotfix', 'Pending', {
-        title: 'Architect hotfix task',
-        task_source: 'architect',
-        plan_id: 'plan-hotfix',
-        plan_title: 'Hotfix plan',
-      }),
-    ]);
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      planSummaries: [
-        {
-          id: 'plan-hotfix',
-          slug: 'plan-hotfix',
-          title: 'Hotfix plan',
-          label: 'Production patch',
-          planKind: 'hotfix',
-          status: 'in_progress',
-          targetBranch: 'develop',
-          projectIds: ['project-1'],
-          taskCount: 1,
-          completedTaskCount: 0,
-          activeTaskCount: 1,
-        },
-      ] as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const icon = getTaskContextBadgeIconIdentity('plan');
-    expect(`${icon.dataIcon} ${icon.className}`).toContain('zap');
-  });
-
-  it('falls back to the feature icon when the plan kind is missing', async () => {
-    seedTasks([
-      makeTask('architect-feature', 'Pending', {
-        title: 'Architect feature task',
-        task_source: 'architect',
-        plan_id: 'plan-feature',
-        plan_title: 'Feature plan',
-      }),
-    ]);
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      planSummaries: [
-        {
-          id: 'plan-feature',
-          slug: 'plan-feature',
-          title: 'Feature plan',
-          label: 'Checkout refresh',
-          status: 'in_progress',
-          targetBranch: 'develop',
-          projectIds: ['project-1'],
-          taskCount: 1,
-          completedTaskCount: 0,
-          activeTaskCount: 1,
-        },
-      ] as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const icon = getTaskContextBadgeIconIdentity('plan');
-    expect(`${icon.dataIcon} ${icon.className}`).toContain('sparkles');
+    expect(getTaskCardProject()).toBe('Project One');
+    expect(getTaskCardDetails()).toContain('Checkout refresh');
+    expect(getTaskCard()?.querySelector('[data-operate-status]')?.className).toContain('size-9');
+    expect(getTaskCard()?.querySelector('[data-task-card-footer]')).toBeNull();
   });
 
   it.each(['direct', 'feature', 'bugfix', 'hotfix', null])('omits the inherited task classification %s from cards', async (taskKind) => {
@@ -2923,14 +2818,10 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskCardFooter()).not.toBeNull();
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Project One' },
-    ]);
-    expect(document.body.querySelector('[data-task-context-badge="plan"]')).toBeNull();
+    expect(getTaskCardProject()).toBe('Project One');
   });
 
-  it('omits the project badge when the primary project no longer exists', async () => {
+  it('omits the project name when the primary project no longer exists', async () => {
     seedTasks([
       makeTask('orphaned-project', 'Pending', {
         title: 'Task with a removed project',
@@ -2944,11 +2835,11 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(document.body.querySelector('[data-task-context-badge="project"]')).toBeNull();
-    expect(getTaskContextBadges()).toEqual([]);
+    expect(getTaskCardProject()).toBe('');
+    expect(getTaskCard()?.querySelector('h3')?.textContent).toBe('Task with a removed project');
   });
 
-  it('shows only the primary project badge for a multi-project task', async () => {
+  it('shows only the primary project for a multi-project task', async () => {
     seedTasks([
       makeTask('multi-project', 'Pending', {
         title: 'Multi-project task',
@@ -2987,9 +2878,7 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Primary Project' },
-    ]);
+    expect(getTaskCardProject()).toBe('Primary Project');
     expect(document.body.textContent).not.toContain('Secondary Project');
   });
 
@@ -3058,8 +2947,8 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskCardNextAction()?.textContent).toContain('Next: unblock task dependencies');
-    expect(getTaskCardNextAction()?.textContent).not.toContain('answer the pending request');
+    expect(getTaskCardDetails()).toContain('Next: unblock task dependencies');
+    expect(getTaskCardDetails()).not.toContain('answer the pending request');
   });
 
   it('displays the finalization card in French while retaining its task identity and technical title', async () => {
@@ -3119,14 +3008,13 @@ describe('TaskQueue', () => {
     expect(
       document.body.querySelector('[aria-label="Task status summary"]')?.textContent
     ).toContain('To launch1');
-    expect(document.body.querySelector('[data-task-context-badge="plan_finalization"]')?.textContent)
-      .toContain('Plan finalization');
+    expect(getTaskCardDetails()).toContain('Plan finalization');
     expect(
       document.body.querySelector('[data-task-status-indicator-state="plan_finalization"]')
     ).not.toBeNull();
   });
 
-  it('keeps the footer visible for standalone draft tasks even without a description', async () => {
+  it('keeps drafts without a description identifiable in the compact card', async () => {
     seedTasks([
       makeTask('draft-standalone-1', 'Pending', {
         title: 'Draft standalone task',
@@ -3147,16 +3035,11 @@ describe('TaskQueue', () => {
     const taskCard = getTaskCard();
 
     expect(taskCard?.querySelector('p')).toBeNull();
-    expect(taskCard?.getAttribute('data-task-card-variant')).toBe('compact-draft');
-    expect(taskCard?.className).toContain('h-[76px]');
-    expect(getTaskCardFooter()).not.toBeNull();
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Project One' },
-      { key: 'draft', text: 'Draft' },
-    ]);
+    expect(getTaskCardProject()).toBe('Project One');
+    expect(getTaskCardDetails()).toContain('Draft');
   });
 
-  it('keeps the default card height for drafts that include a description', async () => {
+  it('keeps a draft description in its card details', async () => {
     seedTasks([
       makeTask('draft-standalone-1', 'Pending', {
         title: 'Draft standalone task',
@@ -3175,12 +3058,9 @@ describe('TaskQueue', () => {
     });
 
     const taskCard = getTaskCard();
-    const description = taskCard?.querySelector('p');
-
-    expect(taskCard?.getAttribute('data-task-card-variant')).toBe('default');
-    expect(taskCard?.className).toContain('h-[96px]');
-    expect(description?.textContent).toBe('Describe the feature before kickoff');
-    expect(description?.title).toBe('Describe the feature before kickoff');
+    expect(taskCard?.querySelector('p')).toBeNull();
+    expect(taskCard?.getAttribute('title')).toContain('Describe the feature before kickoff');
+    expect(getTaskCardDetails()).toContain('Describe the feature before kickoff');
     expect(taskCard?.querySelector('h3')?.title).toBe('Draft standalone task');
   });
 
@@ -3257,8 +3137,8 @@ describe('TaskQueue', () => {
       document.body.querySelector('[data-task-status-indicator-state="merge_partial"]')
     ).not.toBeNull();
     expect(getTaskCardProgressLabel()).toBeNull();
-    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(1);
-    expect(getTaskCardNextAction()?.textContent).toBe(
+    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(0);
+    expect(getTaskCardDetails()).toContain(
       'Next: resolve remaining merge blockers'
     );
   });
@@ -3290,8 +3170,8 @@ describe('TaskQueue', () => {
       document.body.querySelector('[data-task-status-indicator-state="merge_partial"]')
     ).not.toBeNull();
     expect(getTaskCardProgressLabel()).toBeNull();
-    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(1);
-    expect(getTaskCardNextAction()?.textContent).toBe(
+    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(0);
+    expect(getTaskCardDetails()).toContain(
       'Next: continue merge for remaining repositories'
     );
   });

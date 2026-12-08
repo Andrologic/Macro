@@ -30,11 +30,6 @@ import {
   repairArchitectPlanMetadata,
 } from '../../services/architectPlanService';
 import {
-  getArchitectPlanKind,
-  type ArchitectPlanKind,
-} from '../../services/architectPlanKinds';
-import { getPlanKindIconName } from '../../services/planKindPresentation';
-import {
   isPlanFinalizationTask,
   taskMatchesProjectId,
 } from '../../services/implementTaskCatalog';
@@ -69,7 +64,8 @@ import { SidebarMenu, sidebarMenuPosition, isSidebarTextInput, type SidebarMenuP
 import { Icon, IconName } from '../ui/Icon';
 import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
-import { ProjectIcon } from '../project/ProjectIcon';
+import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
+import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
 import { notify } from '../ui/toastService';
 import { TaskStatusIndicator } from './TaskStatusIndicator';
@@ -229,30 +225,14 @@ interface TaskActionDescriptor {
   destructive?: boolean;
 }
 
-type TaskContextBadgeTone = 'default' | 'draft';
-
-interface TaskContextBadgeDescriptor {
-  key: 'project' | 'plan' | 'plan_finalization' | 'standalone' | 'draft' | 'archived';
-  label: string;
-  icon?: IconName;
-  project?: Pick<Project, 'id' | 'path'>;
-  tone?: TaskContextBadgeTone;
-  title?: string;
-}
-
-const taskContextBadgeToneClassName: Record<TaskContextBadgeTone, string> = {
-  default: 'border-border/70 bg-background/40 text-muted-foreground',
-  draft: 'border-amber-500/20 bg-amber-500/10 text-amber-500',
-};
-
 interface TaskItemProps {
   task: ImplementTask;
   mergeWorkflowRuntime?: MergeWorkflowRuntimeState | null;
   multiRepoPresentation?: MultiRepoTaskPresentation | null;
   isSelected: boolean;
-  project?: Pick<Project, 'id' | 'name' | 'path'> | null;
+  project?: Pick<Project, 'name'> | null;
+  activityAt?: number;
   planLabel: string;
-  planKind?: ArchitectPlanKind | null;
   isAssistantRunning: boolean;
   attention?: TaskQueueAttention;
   hasResolvedUserRequest?: boolean;
@@ -273,8 +253,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
   multiRepoPresentation,
   isSelected,
   project,
+  activityAt,
   planLabel,
-  planKind,
   isAssistantRunning,
   attention,
   hasResolvedUserRequest,
@@ -293,45 +273,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState<TaskMenuPosition | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const trimmedPlanLabel = planLabel.trim();
-  const contextBadges: TaskContextBadgeDescriptor[] = [];
-  const trimmedProjectName = project?.name.trim() ?? '';
-  if (project && trimmedProjectName.length > 0) {
-    contextBadges.push({
-      key: 'project',
-      label: trimmedProjectName,
-      project,
-      title: trimmedProjectName,
-    });
-  }
-  if (task.task_source === 'architect' && trimmedPlanLabel.length > 0) {
-    contextBadges.push({
-      key: 'plan',
-      label: trimmedPlanLabel,
-      icon: getPlanKindIconName(planKind ?? 'feature'),
-    });
-  }
-  if (task.task_source === 'plan_finalization') {
-    contextBadges.push({
-      key: 'plan_finalization',
-      label: t('implement.planFinalizationBadge', 'Plan finalization'),
-      icon: 'git-merge',
-    });
-  }
-  if (task.archived_at) {
-    contextBadges.push({ key: 'archived', label: t('implement.archives', 'Archives'), icon: 'archive' });
-  }
-  if (task.draft) {
-    contextBadges.push({
-      key: 'draft',
-      label: t('common.draft', 'Draft'),
-      tone: 'draft',
-    });
-  }
-  const isCompactDraftFeatureCard =
-    task.draft &&
-    task.standalone_kind === 'manual_feature' &&
-    task.description.trim().length === 0;
+  const projectName = project?.name.trim();
   const status = isAssistantRunning
     ? { color: 'text-sky-400', bgColor: 'bg-sky-400/10' }
     : statusConfig[task.status] || statusConfig.Pending;
@@ -393,20 +335,35 @@ const TaskItem: React.FC<TaskItemProps> = ({
     : null;
   const nextAction = runAttentionLabel || pendingRequestLabel || reviewNextAction;
   const instruction = nextAction || waitingReason;
-  const secondaryText = demoWorkflowJourney && task.id === 'demo-transcript' && instruction
-    ? 'Répondre à la question'
-    : instruction || task.description;
   const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
     ? 'Bilan des installateurs 1.7.2'
     : getPlanFinalizationTaskDisplayTitle(task, t);
+
+  const needsApproval = attention?.kind === 'approval';
+  const waitingBadge = indicatorState === 'awaiting_response'
+    ? operateReasonPresentation[needsApproval ? 'approval' : 'question']
+    : null;
+  const waitingBadgeClass = needsApproval ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
+  const details = [
+    projectName,
+    task.task_source === 'architect' && planLabel,
+    task.task_source === 'plan_finalization' && t('implement.planFinalizationBadge', 'Plan finalization'),
+    task.archived_at && t('implement.archives', 'Archives'),
+    task.draft && t('common.draft', 'Draft'),
+    instruction,
+    task.description,
+  ].filter(Boolean).join(' · ');
+  const detailsId = React.useId();
 
   return (
     <div
       role="button"
       tabIndex={0}
-      data-task-card-variant={isCompactDraftFeatureCard ? 'compact-draft' : 'default'}
       data-tour-id="implement-task-card"
       aria-pressed={isSelected}
+      aria-label={taskTitle}
+      aria-describedby={details ? detailsId : undefined}
+      title={details ? `${taskTitle} · ${details}` : taskTitle}
       onClick={onSelect}
       onContextMenu={event => {
         if (!actions.length) return;
@@ -421,14 +378,37 @@ const TaskItem: React.FC<TaskItemProps> = ({
         }
       }}
       className={cn(
-        'relative w-full overflow-visible rounded-xl border text-left transition-all duration-200 group cursor-pointer',
-        isCompactDraftFeatureCard ? 'h-[76px]' : 'h-[96px]',
+        'group/row relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+        operateRowFocusClass,
         isSelected
-          ? 'border-primary/30 bg-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
-          : 'border-border/70 bg-card/70 hover:border-primary/20 hover:bg-accent/30'
+          ? 'border-primary/30 bg-primary/10 text-foreground'
+          : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60',
       )}
     >
-      <div className={cn('grid h-full min-w-0 grid-cols-1 gap-y-1 p-1.5', isCompactDraftFeatureCard ? 'grid-rows-[auto,auto]' : 'grid-rows-[auto,1fr,auto]')}>
+      {details && <span id={detailsId} className="sr-only">
+        {details}
+      </span>}
+      <div className="flex min-w-0 items-center gap-2">
+        <span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
+          className={cn('grid size-9 shrink-0 place-items-center rounded-lg',
+            waitingBadge ? waitingBadgeClass : resolvedStatus.bgColor)}>
+          {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
+            <Icon name={waitingBadge.icon} size={16} />
+          </span> : <TaskStatusIndicator state={indicatorState} layout="card" size={16} className={resolvedStatus.color} />}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+            <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
+            {activityAt !== undefined && <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
+              className={cn("group-hover/row:opacity-0 group-focus-within/row:opacity-0", (showMenu || taskCommandRunStatus) && "opacity-0")} />}
+          </div>
+          <h3 title={taskTitle} className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-[18px] text-foreground">
+            {taskTitle}
+          </h3>
+        </div>
+      </div>
+      <div className={cn('absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded bg-accent',
+        !showMenu && !taskCommandRunStatus && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100')}>
         {actions.length > 0 && (
           <button
             ref={menuButtonRef}
@@ -444,126 +424,61 @@ const TaskItem: React.FC<TaskItemProps> = ({
               setShowMenu(nextValue);
             }}
             onMouseDown={(event) => event.stopPropagation()}
-            className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="order-last inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
             title={t('implement.taskActions', 'Task actions')}
             aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
           >
-            <Icon name="more-vertical" size={13} />
+            <Icon name="more-horizontal" size={12} />
           </button>
         )}
 
-        <div className="flex items-center gap-2.5">
-          <div className="relative shrink-0 group/lock">
-            <div className={cn('flex h-7 w-7 items-center justify-center rounded-lg', resolvedStatus.bgColor)}>
-              <TaskStatusIndicator
-                state={indicatorState}
-                layout="card"
-                size={14}
-                dotSize={8}
-                className={resolvedStatus.color}
-              />
-            </div>
-            {task.is_blocked && lockTooltip && (
-              <div className="pointer-events-none absolute left-0 top-9 z-20 hidden min-w-56 max-w-72 rounded-md border border-orange-500/30 bg-popover px-2 py-1.5 text-xs text-orange-300 shadow-lg group-hover/lock:block">
-                {lockTooltip}
-              </div>
+        {taskCommandRunStatus ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onCancelTaskCommands();
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            disabled={taskCommandRunStatus === 'cancelling'}
+            className={cn(
+              'inline-flex size-6 shrink-0 items-center justify-center rounded transition-colors',
+              taskCommandRunStatus === 'cancelling'
+                ? 'cursor-not-allowed text-muted-foreground'
+                : 'text-amber-500 hover:bg-accent/70'
             )}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <h3 title={taskTitle} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              {taskTitle}
-            </h3>
-          </div>
-        </div>
-
-        {!isCompactDraftFeatureCard && (
-          <div className="flex min-h-0 items-center overflow-hidden">
-            {secondaryText && (
-              <p
-                data-task-card-next-action={nextAction ? 'true' : undefined}
-                data-task-card-waiting-reason={!nextAction && waitingReason ? 'true' : undefined}
-                title={secondaryText}
-                className={cn('min-w-0 flex-1 truncate text-xs leading-4', instruction ? 'text-amber-500' : 'text-muted-foreground')}
-              >
-                {secondaryText}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div data-task-card-footer="true" className="flex h-7 min-w-0 items-center gap-1.5">
-          <div
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
+            title={
+              taskCommandRunStatus === 'cancelling'
+                ? t('implement.taskCommandCancelling', 'Cancelling...')
+                : t('implement.cancelTaskCommands', 'Cancel run')
+            }
           >
-            {contextBadges.map((badge) => (
-              <span
-                key={badge.key}
-                data-task-context-badge={badge.key}
-                title={badge.title}
-                className={cn(
-                  'inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                  taskContextBadgeToneClassName[badge.tone ?? 'default']
-                )}
-              >
-                {badge.project ? (
-                  <ProjectIcon project={badge.project} size={10} className="text-current" />
-                ) : badge.icon ? (
-                  <Icon name={badge.icon} size={10} className="shrink-0 text-current" />
-                ) : null}
-                <span className="truncate">{badge.label}</span>
-              </span>
-            ))}
-          </div>
-
-          {taskCommandRunStatus ? (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onCancelTaskCommands();
-              }}
-              onMouseDown={(event) => event.stopPropagation()}
-              disabled={taskCommandRunStatus === 'cancelling'}
-              className={cn(
-                'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors',
-                taskCommandRunStatus === 'cancelling'
-                  ? 'cursor-not-allowed text-muted-foreground'
-                  : 'text-amber-500 hover:bg-accent/70'
-              )}
-              title={
-                taskCommandRunStatus === 'cancelling'
-                  ? t('implement.taskCommandCancelling', 'Cancelling...')
-                  : t('implement.cancelTaskCommands', 'Cancel run')
-              }
-            >
-              {taskCommandRunStatus === 'cancelling' ? (
-                <SpinnerIcon size={13} />
-              ) : (
-                <Icon name="x" size={13} />
-              )}
-            </button>
-          ) : showRunTaskCommands ? (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onRunTaskCommands();
-              }}
-              onMouseDown={(event) => event.stopPropagation()}
-              disabled={!canRunTaskCommands}
-              className={cn(
-                'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors',
-                canRunTaskCommands
-                  ? 'text-emerald-500 hover:bg-accent/70'
-                  : 'cursor-not-allowed text-muted-foreground/50'
-              )}
-              title={runTaskCommandsTitle || t('implement.runTaskCommands', 'Run commands')}
-            >
-              <Icon name="play" size={13} />
-            </button>
-          ) : null}
-        </div>
+            {taskCommandRunStatus === 'cancelling' ? (
+              <SpinnerIcon size={13} />
+            ) : (
+              <Icon name="x" size={13} />
+            )}
+          </button>
+        ) : showRunTaskCommands ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onRunTaskCommands();
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            disabled={!canRunTaskCommands}
+            className={cn(
+              'inline-flex size-6 shrink-0 items-center justify-center rounded transition-colors',
+              canRunTaskCommands
+                ? 'text-emerald-500 hover:bg-accent/70'
+                : 'cursor-not-allowed text-muted-foreground/50'
+            )}
+            title={runTaskCommandsTitle || t('implement.runTaskCommands', 'Run commands')}
+          >
+            <Icon name="play" size={13} />
+          </button>
+        ) : null}
       </div>
 
       {showMenu && menuPosition && (
@@ -1205,6 +1120,19 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     questionnaireDraftsByConversationId: {}, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId,
   }), [tasks, conversations, requestSignature, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId]);
 
+  const taskChatActivity = useMemo(() => {
+    const byConversation = new Map<string, number>();
+    const byTask = new Map<string, number>();
+    for (const chat of conversations) {
+      if (chat.scope_mode !== 'Implement' || !chat.task_id) continue;
+      const at = Date.parse(chat.updated_at);
+      if (!Number.isFinite(at)) continue;
+      byConversation.set(chat.id, at);
+      byTask.set(chat.task_id, Math.max(at, byTask.get(chat.task_id) ?? at));
+    }
+    return { byConversation, byTask };
+  }, [conversations]);
+
   const queueVisibleTasks = useMemo(() => {
     const conversationTasks = tasks.filter(task => task.task_source !== 'agsdl');
     const visible = visibleTaskQueueTasks(conversationTasks, {
@@ -1250,15 +1178,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       ])
     );
   }, [availablePlanSummaries]);
-  const planKindsById = useMemo(() => {
-    return new Map(
-      availablePlanSummaries.map((plan) => [
-        plan.id,
-        getArchitectPlanKind(plan),
-      ])
-    );
-  }, [availablePlanSummaries]);
-
   useEffect(() => {
     if (!filtersHydrated || isAppLoading || appLoadError) return;
     const availableFilter = resolveAvailableProjectFilter(
@@ -1845,7 +1764,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   } = useVirtualList({
     items: taskListRows,
     getItemKey: getTaskListRowKey,
-    estimateSize: 96,
+    estimateSize: 54,
     overscan: 8,
     dynamicHeight: true,
     gap: 8,
@@ -2298,8 +2217,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       hasResolvedUserRequest={resolvedWaitTaskIds.has(row.task.id)}
                       isSelected={selectedTaskId === row.task.id}
                       project={getProjectById(row.task.project_id) ?? null}
+                      activityAt={taskChatActivity.byConversation.get(row.task.conversation_id ?? '') ?? taskChatActivity.byTask.get(row.task.id)}
                       planLabel={getTaskPlanLabel(row.task)}
-                      planKind={planKindsById.get(row.task.plan_id) ?? null}
                       isAssistantRunning={runningTaskIds.has(row.task.id)}
                       taskCommandRunStatus={demoWorkflowJourney ? null : taskCommandRuns[row.task.id]?.status ?? null}
                       canRunTaskCommands={canRunTaskCommandsForTask(row.task)}
