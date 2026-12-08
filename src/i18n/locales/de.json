@@ -3223,8 +3223,6 @@
   },
   "terminal": {
     "title": "Terminal",
-    "openOnLaunch": "Terminal beim Start öffnen",
-    "openOnLaunchDescription": "Beim Aufgabenstart automatisch ein Terminal öffnen.",
     "chooseProject": "Projekt wählen",
     "currentProject": "Aktuelles Projekt",
     "manualDraftUnavailable": "Manueller Entwurf nicht verfügbar",

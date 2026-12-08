@@ -501,6 +501,7 @@ describe('TaskQueue', () => {
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
     const contextActions = document.querySelector('[role="menu"]')!.textContent;
+    expect(contextActions).not.toMatch(/Project settings|Paramètres du projet/);
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });

@@ -3223,8 +3223,6 @@
   },
   "terminal": {
     "title": "터미널",
-    "openOnLaunch": "시작 시 터미널 열기",
-    "openOnLaunchDescription": "작업이 시작되면 자동으로 터미널을 엽니다.",
     "chooseProject": "프로젝트 선택",
     "currentProject": "현재 프로젝트",
     "manualDraftUnavailable": "수동 초안 사용 불가",

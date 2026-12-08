@@ -45,11 +45,6 @@ import {
   getTaskRepositoryDescriptors,
 } from '../../services/implementMultiRepoSummary';
 import {
-  getTaskProjectCommand,
-  loadTaskProjectCommandRegistry,
-  saveTaskProjectCommandDrafts,
-} from '../../services/taskProjectCommands';
-import {
   resolveRunningTaskIds,
   resolveTaskQueueStatusGroup,
   resolveTaskStatusIndicatorState,
@@ -106,11 +101,6 @@ const WorktreeDiagnosticsDialog = React.lazy(() => import('./WorktreeDiagnostics
 const ConfirmPromptModal = React.lazy(() =>
   import('../ui/ConfirmPromptModal').then((module) => ({
     default: module.ConfirmPromptModal,
-  })),
-);
-const TaskProjectCommandsModal = React.lazy(() =>
-  import('./TaskProjectCommandsModal').then((module) => ({
-    default: module.TaskProjectCommandsModal,
   })),
 );
 const DemoBlueprintLaunchDialog = React.lazy(() => import('../../demo/DemoBlueprintLaunchDialog'));
@@ -206,7 +196,6 @@ type TaskActionKey =
   | 'execution_graph'
   | 'start_review'
   | 'worktree_diagnostic'
-  | 'project_settings'
   | 'rename'
   | 'delete'
   | 'archive'
@@ -596,23 +585,9 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   const [createTaskError, setCreateTaskError] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<ImplementTask | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{ task: ImplementTask; action: 'archive' | 'delete' } | null>(null);
-  const [taskCommandModal, setTaskCommandModal] = useState<{
-    groupName: string;
-    projects: Array<{
-      projectId: string;
-      projectName: string;
-      projectPath: string;
-      command: string;
-      worktreeSetupCommand: string;
-      openTerminalOnRun: boolean;
-      requiredForTask: boolean;
-    }>;
-  } | null>(null);
-  const [isSavingTaskCommands, setIsSavingTaskCommands] = useState(false);
   const projectManagementDisabled = !runtimeCapabilities.projectMutation;
   const taskMutationDisabled = !runtimeCapabilities.taskMutation;
   const taskExecutionDisabled = !runtimeCapabilities.implementExecution;
-  const taskCommandsDisabled = !runtimeCapabilities.taskProjectCommands;
   const taskMutationDisabledTitle = t(
     'implement.remoteTaskMutationUnavailable',
     'Task management actions are unavailable in remote mode.'
@@ -621,11 +596,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     'implement.remoteExecutionUnavailable',
     'Implementation actions are unavailable in remote mode.'
   );
-  const taskCommandsDisabledTitle = t(
-    'implement.remoteTaskCommandsUnavailable',
-    'Project commands are unavailable in remote mode.'
-  );
-
   const handleCreateManualFeature = async ({
     projectId,
     taskKind,
@@ -1220,79 +1190,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     return planPrimaryNamesById.get(task.plan_id) || task.plan_title || standalonePlanLabel;
   };
 
-  const getTaskCommandProjectIds = (task: ImplementTask): string[] => {
-    const executionTask = retargetTaskForCurrentScope(task);
-    const ids = [
-      ...(executionTask.execution_targets?.map((target) => target.projectId) || []),
-      ...(executionTask.project_ids || []),
-      executionTask.project_id,
-    ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
-
-    return Array.from(new Set(ids));
-  };
-
-  const buildTaskCommandModalState = async (task: ImplementTask) => {
-    const executionTask = retargetTaskForCurrentScope(task);
-    const taskProjectIds = getTaskCommandProjectIds(executionTask);
-    const taskGroup =
-      getProjectGroupByProjectId(projectGroups, executionTask.project_id) ||
-      getProjectGroupByProjectId(projectGroups, taskProjectIds[0] || null);
-    const modalProjectsSource =
-      taskGroup?.projects ||
-      taskProjectIds
-        .map((projectId) => getProjectById(projectId))
-        .filter((project): project is NonNullable<ReturnType<typeof getProjectById>> => Boolean(project));
-    const registry = await loadTaskProjectCommandRegistry(
-      modalProjectsSource.map((project) => project.id),
-    );
-
-    return {
-      groupName: taskGroup?.name || t('project.projectSettings', 'Paramètres du projet'),
-      projects: modalProjectsSource.map((project) => ({
-        projectId: project.id,
-        projectName: project.name,
-        projectPath: project.path,
-        command: getTaskProjectCommand(registry, project.path)?.command || '',
-        worktreeSetupCommand:
-          getTaskProjectCommand(registry, project.path)?.worktreeSetupCommand || '',
-        openTerminalOnRun:
-          getTaskProjectCommand(registry, project.path)?.openTerminalOnRun ?? true,
-        requiredForTask: taskProjectIds.includes(project.id),
-      })),
-    };
-  };
-
-  const openTaskCommandModal = async (task: ImplementTask) => {
-    if (taskCommandsDisabled) {
-      notify.error(taskCommandsDisabledTitle);
-      return;
-    }
-
-    try {
-      const modalState = await buildTaskCommandModalState(task);
-      if (modalState.projects.length === 0) {
-        notify.error(
-          t(
-            'implement.taskCommandNoProjects',
-            'No repository is available for this task.'
-          )
-        );
-        return;
-      }
-
-      setTaskCommandModal({
-        groupName: modalState.groupName,
-        projects: modalState.projects,
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('common.error', 'An error occurred');
-      notify.error(message);
-    }
-  };
-
   const getStartReviewDisabledReason = (
     task: ImplementTask,
     busy = runningTaskIds.has(task.id) || attentionByTaskId.get(task.id)?.kind === 'approval',
@@ -1369,14 +1266,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       });
     }
 
-    actions.push({
-      key: 'project_settings',
-      label: t('project.projectSettings', 'Paramètres du projet'),
-      icon: 'settings',
-      disabled: taskCommandsDisabled,
-      title: taskCommandsDisabled ? taskCommandsDisabledTitle : undefined,
-    });
-
     if (getWorktreeDiagnosticTargets(task, getProjectById).length > 0) {
       actions.push({ key: 'worktree_diagnostic', label: t('implement.worktreeDiagnostic.title'), icon: 'folder-git-2' });
     }
@@ -1447,18 +1336,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       setDiagnostic({ task, entries: getWorktreeDiagnosticTargets(task, getProjectById) });
       return;
     }
-    if (action === 'project_settings' && taskCommandsDisabled) {
-      notify.error(taskCommandsDisabledTitle);
-      return;
-    }
-
-    if (action !== 'project_settings' && taskMutationDisabled) {
+    if (taskMutationDisabled) {
       notify.error(taskMutationDisabledTitle);
-      return;
-    }
-
-    if (action === 'project_settings') {
-      await openTaskCommandModal(task);
       return;
     }
     if (action === 'rename') {
@@ -2154,48 +2033,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           />
         </React.Suspense>
       )}
-      {taskCommandModal && (
-        <React.Suspense fallback={null}>
-          <TaskProjectCommandsModal
-            isOpen
-            projectGroupName={taskCommandModal.groupName}
-            projects={taskCommandModal.projects}
-            isSubmitting={isSavingTaskCommands}
-            onClose={() => {
-              if (!isSavingTaskCommands) {
-                setTaskCommandModal(null);
-              }
-            }}
-            onSave={(projects) => {
-              void (async () => {
-                setIsSavingTaskCommands(true);
-                try {
-                  await saveTaskProjectCommandDrafts(projects);
-                  setTaskCommandModal(null);
-                  notify.success(
-                    t('project.projectSettings', 'Paramètres du projet'),
-                    {
-                      description: t(
-                        'implement.taskCommandsSaved',
-                        'Commands saved successfully.'
-                      ),
-                    }
-                  );
-                } catch (error) {
-                  const message =
-                    error instanceof Error
-                      ? error.message
-                      : t('common.error', 'An error occurred');
-                  notify.error(message);
-                } finally {
-                  setIsSavingTaskCommands(false);
-                }
-              })();
-            }}
-          />
-        </React.Suspense>
-      )}
-
       {renameTarget && (
         <React.Suspense fallback={null}>
           <ConfirmPromptModal
