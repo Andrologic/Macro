@@ -301,7 +301,6 @@ export default function OperateDetailsPanel() {
     {!active && <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="grid min-h-full place-items-center px-5 py-5">
         <div className="w-full max-w-56">
-          <h2 className="mb-2 px-2 text-sm font-medium">{t('implement.operatePanel.addTab')}</h2>
           <div className="space-y-0.5">
             {views.map(([kind, { icon, label }]) =>
               <button key={kind} type="button" data-operate-launcher={kind} onClick={() => openKind(kind)}
