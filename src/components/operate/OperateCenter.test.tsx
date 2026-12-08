@@ -1,8 +1,7 @@
 import { afterEach, expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createHumanRequestClient030, humanRequestKey030 } from '../../services/agsdl/humanRequests030';
-import { notifiedHumanRequests030 } from '../../services/agsdl/humanAttention030';
+import { createHumanRequestClient030 } from '../../services/agsdl/humanRequests030';
 import { humanFixture030, inspectionFixture030, monitorFixture030, ready } from '../../services/agsdl/runInspection030.testSupport';
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { configureWorkflowRunAccess030, getWorkflowRunAccess030, openWorkflowRun030, projectWorkflowAgentTasks030, staleWorkflowTask, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
@@ -21,7 +20,6 @@ const originalTasks = useTaskStore.getState();
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
-  notifiedHumanRequests030.clear();
   configureWorkflowRunAccess030(undefined);
   openWorkflowRun030(null);
   useAppStore.setState(originalApp);
@@ -156,15 +154,14 @@ it('keeps the reassigned request on B after navigating and remounting A', async 
   expect(button('Approve', card(firstRequest.id, dialog())!).disabled).toBe(false);
 });
 
-it('keeps a notification focused on its exact request without an available history', async () => {
+it('opens the exact request in the inspector without a floating alert without an available history', async () => {
   const notification = spyOn(notify, 'actionRequired').mockReturnValue('test');
   try {
     const { access, firstRequest, secondRequest } = await mountInstances({ withInspector: true });
-    const action = notification.mock.calls.find(([, options]) => options?.notificationKey === `human030:${humanRequestKey030(secondRequest)}`)?.[1]?.actions?.[0];
-    expect(action).toBeDefined();
-
+    expect(notification).not.toHaveBeenCalled();
+    const target = { scope: secondRequest.scope, requestId: secondRequest.id };
     await act(async () => access.publish({ ...access.snapshot, history: { kind: 'error', error: { code: 'TRANSPORT', message: 'History unavailable' } } }));
-    await act(async () => action!.onClick());
+    await act(async () => openWorkflowRun030(target));
     await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
     expect(requests(dialog())).toContain(firstRequest.id);
     expect((document.activeElement as HTMLElement).dataset.humanRequest).toBe(secondRequest.id);
@@ -179,7 +176,7 @@ it('keeps a notification focused on its exact request without an available histo
     const otherButton = dialog().querySelector<HTMLButtonElement>('[data-run-id="other-run"] button')!;
     await act(async () => otherButton.click());
     expect(otherButton.getAttribute('aria-pressed')).toBe('true');
-    await act(async () => action!.onClick());
+    await act(async () => openWorkflowRun030(target));
     await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
     expect(dialog().textContent).not.toContain('A different run with the same request ID');
     expect(requests(dialog())).toContain(firstRequest.id);

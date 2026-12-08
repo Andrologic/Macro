@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
-import { notifiedHumanRequests030 } from '../../services/agsdl/humanAttention030';
 import { notify } from '../ui/toastService';
 import { HumanRequests030, type HumanRequests030Props } from './HumanRequests030';
 import { createHumanRequestClient030 } from '../../services/agsdl/humanRequests030';
@@ -16,13 +15,12 @@ let transport: ReturnType<typeof humanTransportDouble030>;
 let props: HumanRequests030Props;
 const opened: unknown[] = [];
 beforeEach(async () => {
-  notifiedHumanRequests030.clear();
   await i18n.changeLanguage('fr');
   notification = spyOn(notify, 'actionRequired').mockReturnValue('test');
   transport = humanTransportDouble030(); opened.length = 0;
   props = { requests: { kind: 'ready', revision: '0', value: [humanFixture030()] },
     client: createHumanRequestClient030({ ...transport, storage: memoryDraftStorage030() }),
-    onOpenRequest: target => { opened.push(target); }, onOpenOccurrence: value => { opened.push(value); } };
+    onOpenOccurrence: value => { opened.push(value); } };
 });
 afterEach(async () => { await act(async () => root?.unmount()); host?.remove(); root = undefined; notification.mockRestore(); await i18n.changeLanguage('en'); });
 async function render(requests: RunRead030<readonly RunHumanRequest030[]> = props.requests) {
@@ -43,19 +41,15 @@ async function choose(index: string) {
 }
 async function submit() { await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); }
 
-it('shows exact captured data, all flow choices, observed budgets and exact notification/occurrence targets', async () => {
+it('shows exact captured data, all flow choices, observed budgets and exact occurrence targets without alerts', async () => {
   await render();
   const request = humanFixture030();
   expect(host.textContent).toContain(request.content.kind === 'flowChoice' ? request.content.messageJson : 'bad fixture');
   expect(host.querySelectorAll('option')).toHaveLength(4);
   expect(host.textContent).toContain('0:50'); expect(host.textContent).toContain('1:55');
-  expect(notification).toHaveBeenCalledTimes(1);
-  const options = notification.mock.calls[0][1];
-  expect(options.actions).toHaveLength(1);
-  await options.actions[0].onClick();
-  expect(opened[0]).toEqual({ scope: request.scope, requestId: request.id });
+  expect(notification).not.toHaveBeenCalled();
   await act(async () => host.querySelector<HTMLButtonElement>('article details p button')!.click());
-  expect(opened[1]).toEqual(occurrence030);
+  expect(opened[0]).toEqual(occurrence030);
   expect(occurrence030.activationId).not.toBe(request.workIds[0]);
 });
 it('retains drafts through conflict, revised props and remount, then shows a delivered negative choice', async () => {

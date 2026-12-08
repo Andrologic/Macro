@@ -1261,8 +1261,6 @@
     "approve": "Genehmigen",
     "reject": "Ablehnen",
     "refresh": "Aktuellen Stand lesen",
-    "notification": "Ihre Antwort wird benötigt",
-    "openRequest": "Anfrage öffnen",
     "openOccurrence": "Zugehörigen Schritt {{number}} öffnen",
     "occurrenceUnavailable": "Zugehöriger Schritt {{number}}: nicht verfügbar",
     "recordedAnswer": "Gespeicherte Antwort",
@@ -1684,9 +1682,6 @@
     "humanUnavailable": "Menschliche Antworten sind noch nicht verbunden.",
     "exactUnavailable": "Die angeforderte Ausführung ist nicht verfügbar. Es wurde keine andere geöffnet.",
     "requestUnavailable": "Die Anfrage ist in dieser Ausführung nicht mehr verfügbar.",
-    "attention": "Ihre Antwort wird benötigt",
-    "attentionBody": "Eine Ausführung wartet auf Ihre Antwort.",
-    "openRequest": "Anfrage öffnen",
     "close": "Schließen"
   },
   "messages030": {

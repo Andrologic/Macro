@@ -1,4 +1,3 @@
-import { claimHumanAttention030, notifiedHumanRequests030, subscribeRunHumanRequests030 } from '../../services/agsdl/humanAttention030';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -26,36 +25,9 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import { Dialog } from '../ui/Dialog';
 import { getWorkflowRunAccess030, subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030,
-  subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030, workflowRunOpenSequence030, openWorkflowRun030, type WorkflowRunRegistration030 } from '../../services/workflowAgentTasks';
-import { humanRequestKey030, sameHumanScope030 } from '../../services/agsdl/humanRequests030';
-import { isOperateRequestSnoozed } from '../../services/operateInboxModel';
+  subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030, workflowRunOpenSequence030, openWorkflowRun030 } from '../../services/workflowAgentTasks';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { retainedRunValue030 } from '../../services/agsdl/runtimeProjection030';
-import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
-
-export function emitRunAttentionNotification030(request: RunHumanRequest030, t: TFunction, conversationId?: string): void {
-  if (!claimHumanAttention030(request)) return;
-  const target = { scope: request.scope, requestId: request.id, ...(conversationId ? { conversationId } : {}) };
-  notify.actionRequired(t('agsdl.shell030.attention', { ns: 'agsdl' }), {
-    description: t('agsdl.shell030.attentionBody', { ns: 'agsdl' }),
-    notificationKey: `human030:${humanRequestKey030(request)}`,
-    category: 'task_attention_required',
-    actions: [{ label: t('agsdl.shell030.openRequest', { ns: 'agsdl' }), onClick: () => { useNotificationCenterStore.getState().setCenterOpen(false); openWorkflowRun030(target); } }],
-  });
-}
-export function subscribeRunAttention030(registrations: readonly WorkflowRunRegistration030[], t: TFunction) {
-  return subscribeRunHumanRequests030(registrations, (request, conversationId, inspection) => {
-    const snoozed = isOperateRequestSnoozed(inspection, request);
-    if (request.state.kind === 'open' && !snoozed) {
-      emitRunAttentionNotification030(request, t, conversationId);
-      return;
-    }
-    if (snoozed) notifiedHumanRequests030.delete(humanRequestKey030(request));
-    const center = useNotificationCenterStore.getState();
-    const item = center.items.find(item => item.id === `human030:${humanRequestKey030(request)}`);
-    if (item?.sessionToastId != null) notify.dismiss(item.sessionToastId);
-    if (item) center.removeItem(item.id);
-  });
-}
 
 const getAttentionContext = () => {
   const appState = useAppStore.getState();
@@ -253,7 +225,6 @@ export const WorkflowAttentionNotifications = () => {
   const opening = useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunOpenSequence030, workflowRunOpenSequence030);
   const target = workflowRunTargetSnapshot030();
   useEffect(() => subscribeToWorkflowAttentionNotifications(t), [t]);
-  useEffect(() => subscribeRunAttention030(registrations, runT), [registrations, runT]);
   const owner = target?.scope.source.owner;
   const candidates = target && owner ? registrations.filter(({ scope }) => scope.owner.projectId === owner.projectId &&
     scope.owner.planId === owner.planId && scope.owner.branch === owner.branch &&

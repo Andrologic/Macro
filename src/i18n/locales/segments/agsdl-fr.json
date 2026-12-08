@@ -1261,8 +1261,6 @@
     "approve": "Approuver",
     "reject": "Refuser",
     "refresh": "Actualiser l’état",
-    "notification": "Votre réponse est attendue",
-    "openRequest": "Ouvrir la demande",
     "openOccurrence": "Voir l’étape liée {{number}}",
     "occurrenceUnavailable": "Étape liée {{number}} : non disponible",
     "recordedAnswer": "Réponse enregistrée",
@@ -1684,9 +1682,6 @@
     "humanUnavailable": "Les réponses humaines ne sont pas encore raccordées.",
     "exactUnavailable": "L’exécution demandée n’est pas disponible. Aucune autre exécution n’a été ouverte.",
     "requestUnavailable": "La demande recherchée n’est plus disponible dans cette exécution.",
-    "attention": "Votre réponse est attendue",
-    "attentionBody": "Une exécution attend votre réponse.",
-    "openRequest": "Ouvrir la demande",
     "close": "Fermer"
   },
   "messages030": {

@@ -1261,8 +1261,6 @@
     "approve": "承認",
     "reject": "拒否",
     "refresh": "最新の状態を確認",
-    "notification": "回答をお願いします",
-    "openRequest": "依頼を開く",
     "openOccurrence": "関連するステップ {{number}} を表示",
     "occurrenceUnavailable": "関連するステップ {{number}}：利用不可",
     "recordedAnswer": "記録された回答",
@@ -1684,9 +1682,6 @@
     "humanUnavailable": "回答機能はまだ接続されていません。",
     "exactUnavailable": "指定の実行は利用できません。他の実行は開いていません。",
     "requestUnavailable": "この実行では指定の依頼を利用できません。",
-    "attention": "回答が必要です",
-    "attentionBody": "実行が回答を待っています。",
-    "openRequest": "依頼を開く",
     "close": "閉じる"
   },
   "messages030": {

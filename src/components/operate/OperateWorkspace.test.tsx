@@ -8,7 +8,7 @@ import { inspectionFixture030, monitorFixture030 } from '../../services/agsdl/ru
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { createRunInspectionAccess030 } from '../../services/agsdl/runAccess030';
-import { subscribeRunAttention030 } from '../notifications/WorkflowAttentionNotifications';
+import { WorkflowAttentionNotifications } from '../notifications/WorkflowAttentionNotifications';
 import { notify } from '../ui/toastService';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import i18n from '../../i18n';
@@ -173,12 +173,11 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   useTaskStore.setState({ tasks: [], isLoading: false });
   const stop = useTaskStore.getState().startAppSync();
   const attention = spyOn(notify, 'actionRequired').mockReturnValue('synthetic-attention');
-  let stopAttention: (() => void) | undefined;
   try {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await act(async () => {
       useAppStore.setState({ mode: 'Implement' });
-      root!.render(<><OperateNavigator /><OperateCenter /></>);
+      root!.render(<><OperateNavigator /><OperateCenter /><WorkflowAttentionNotifications /></>);
     });
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith({ persistedOnly: true });
@@ -190,7 +189,6 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(runRows()).toHaveLength(1);
     expect(useTaskStore.getState().tasks.map(task => task.id)).toEqual([workflowAgentTaskId('first', 'native-instance')]);
     const registry = workflowRunAccessSnapshot030();
-    stopAttention = subscribeRunAttention030(registry, i18n.getFixedT('en', 'agsdl'));
 
     runs.push(second);
     await tick();
@@ -215,11 +213,8 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(useTaskStore.getState().getTaskById(firstId)?.workflow_execution?.interactionRequired).toBe(false);
     expect(useTaskStore.getState().getTaskById(secondId)?.workflow_execution?.interactionRequired).toBe(true);
     expect(useTaskStore.getState().getTaskById(workflowAgentTaskId('second', 'other-instance'))).toBeDefined();
-    expect(attention).toHaveBeenCalledTimes(1);
-    const actions = attention.mock.calls[0]?.[1].actions;
-    expect(actions).toHaveLength(1);
-    await act(async () => { await actions![0].onClick(); });
-    expect(workflowRunTargetSnapshot030()).toEqual({ scope: humanScope, requestId: human.id, conversationId: scope.conversationId });
+    expect(attention).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-operate-section="attention"] [data-operate-open-thread]')).not.toBeNull();
     expect(calls.filter(call => call === 'discovery')).toHaveLength(3);
 
     const secondRun = runRows()[1];
@@ -250,7 +245,6 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     await act(async () => useAppStore.setState({ mode: 'Chat' }));
     expect(clearSpy).toHaveBeenCalledWith(pendingTimer);
   } finally {
-    stopAttention?.();
     stop();
     await useTaskStore.getState().drainAppSync();
     scheduleSpy.mockRestore();

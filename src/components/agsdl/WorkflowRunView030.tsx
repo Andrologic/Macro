@@ -5,7 +5,7 @@ import { ExecutionMonitor030 } from "./ExecutionMonitor030";
 import { WorkflowConversation030 } from "./WorkflowConversation030";
 import { HumanRequests030, type HumanRequests030Props } from "./HumanRequests030";
 import { markOperateRunOpened, useOperateInboxStore } from "../../stores/useOperateInboxStore";
-import { isOperateRequestSnoozed, workflowHumanInstances030 } from "../../services/operateInboxModel";
+import { workflowHumanInstances030 } from "../../services/operateInboxModel";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, openWorkflowRun030,
   type WorkflowRunAccess030, type WorkflowRunTarget030 } from "../../services/workflowAgentTasks";
@@ -102,15 +102,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       ? <>
         {missingLinks && !chat && <p role="status">{t('agsdl.run030.instanceRequestLinksUnavailable')}</p>}
         <HumanRequests030 key={captureKey} requests={requests} client={humanClient} captureKey={captureKey} readOnly={readOnly} pendingOnly={pendingOnly}
-          suppressNotification={request => isOperateRequestSnoozed(run, request)}
           onRequestUpdated={() => { void access.refreshRun(run.state.scope.systemStartId).catch(() => {}); }}
-          onOpenRequest={request => {
-            if (chat) {
-              useOperateInboxStore.setState({ conversation: {
-                scope: runScope, conversationId: registration?.scope.conversationId, instanceId: initialInstanceId, requestId: request.requestId,
-              } });
-            } else openWorkflowRun030({ ...request, conversationId: registration?.scope.conversationId });
-          }}
           onOpenOccurrence={activation => openOccurrence?.(activation)} showRequest={showRequest} showOccurrence={initialInstanceId ? belongsToInstance : undefined}
           conversation={chat} />
       </>

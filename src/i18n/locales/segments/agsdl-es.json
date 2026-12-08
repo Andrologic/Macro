@@ -1261,8 +1261,6 @@
     "approve": "Aprobar",
     "reject": "Rechazar",
     "refresh": "Actualizar estado",
-    "notification": "Se necesita tu respuesta",
-    "openRequest": "Abrir solicitud",
     "openOccurrence": "Ver el paso asociado {{number}}",
     "occurrenceUnavailable": "Paso asociado {{number}}: no disponible",
     "recordedAnswer": "Respuesta registrada",
@@ -1684,9 +1682,6 @@
     "humanUnavailable": "Las respuestas humanas aún no están conectadas.",
     "exactUnavailable": "La ejecución solicitada no está disponible. No se abrió otra ejecución.",
     "requestUnavailable": "La solicitud ya no está disponible en esta ejecución.",
-    "attention": "Se necesita su respuesta",
-    "attentionBody": "Una ejecución espera su respuesta.",
-    "openRequest": "Abrir solicitud",
     "close": "Cerrar"
   },
   "messages030": {

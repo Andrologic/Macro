@@ -1261,8 +1261,6 @@
     "approve": "Approve",
     "reject": "Decline",
     "refresh": "Read current status",
-    "notification": "Your response is needed",
-    "openRequest": "Open request",
     "openOccurrence": "View related step {{number}}",
     "occurrenceUnavailable": "Related step {{number}}: not available",
     "recordedAnswer": "Recorded response",
@@ -1684,9 +1682,6 @@
     "humanUnavailable": "Human responses are not connected yet.",
     "exactUnavailable": "The requested execution is not available. No other execution was opened.",
     "requestUnavailable": "The requested question is no longer available in this execution.",
-    "attention": "Your answer is needed",
-    "attentionBody": "An execution is waiting for your answer.",
-    "openRequest": "Open request",
     "close": "Close"
   },
   "messages030": {
