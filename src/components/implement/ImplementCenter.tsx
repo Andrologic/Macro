@@ -3,6 +3,7 @@ import ChatZone from '../chat/ChatZone';
 import { useAppStore } from '../../stores/useAppStore';
 import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
+import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 
 const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunchDialog'));
 
@@ -10,16 +11,22 @@ export const ImplementCenter: React.FC = () => {
   const launch = useArchitectLaunchStore(state => state.window);
 
   React.useEffect(() => {
-    const openTerminalPanel = () => useAppStore.getState().setRightPanelOpen(true);
+    const openTerminalPanel = () => {
+      const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = useAppStore.getState();
+      useOperateTabsStore.getState().open(selectedTaskId ?? '', { id: 'terminal', kind: 'terminal' });
+      if (!isRightPanelOpen) setRightPanelOpen(true);
+    };
     if (useTerminalStore.getState().panelOpen) openTerminalPanel();
 
     const unsubscribeTerminal = useTerminalStore.subscribe((next, previous) => {
       if (next.panelOpen && !previous.panelOpen) openTerminalPanel();
     });
     const unsubscribePanel = useAppStore.subscribe((next, previous) => {
-      if (!next.isRightPanelOpen && previous.isRightPanelOpen && useTerminalStore.getState().panelOpen) {
-        useTerminalStore.getState().setPanelOpen(false);
-      }
+      if (next.isRightPanelOpen === previous.isRightPanelOpen && next.selectedTaskId === previous.selectedTaskId) return;
+      const terminal = useTerminalStore.getState();
+      const activeId = useOperateTabsStore.getState().byTask.get(next.selectedTaskId ?? '')?.activeId;
+      const visible = next.mode === 'Implement' && next.isRightPanelOpen && activeId === 'terminal';
+      if (terminal.panelOpen !== visible) terminal.setPanelOpen(visible);
     });
     return () => { unsubscribeTerminal(); unsubscribePanel(); };
   }, []);

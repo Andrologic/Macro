@@ -1,5 +1,8 @@
 {
   "operatePanel": {
+    "addTab": "Ouvrir un onglet",
+    "closeTab": "Fermer {{name}}",
+    "emptyTabs": "Utilisez + pour ouvrir une vue.",
     "browser": "Navigateur",
     "address": "Adresse",
     "loadPage": "Ouvrir la page",

@@ -19,10 +19,10 @@ function parseBrowserAddress(value: string) {
   }
 }
 
-export default function OperateBrowserPanel() {
+export default function OperateBrowserPanel({ initialUrl, onNavigate }: { initialUrl?: string; onNavigate: (url: string) => void }) {
   const { t } = useTranslation();
-  const [address, setAddress] = useState('');
-  const [page, setPage] = useState<string | null>(null);
+  const [address, setAddress] = useState(initialUrl ?? '');
+  const [page, setPage] = useState<string | null>(initialUrl ?? null);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +37,7 @@ export default function OperateBrowserPanel() {
       setError(null);
       setAddress(url);
       setPage(url);
+      onNavigate(url);
       setRevision(value => value + 1);
     }}>
       <Input type="text" inputMode="url" aria-label={t('implement.operatePanel.address')}

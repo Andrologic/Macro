@@ -8,6 +8,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
+import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
@@ -26,6 +27,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
   const chat = useChatStore.getState();
   const tasks = useTaskStore.getState();
   const terminal = useTerminalStore.getState();
+  const operateTabs = useOperateTabsStore.getState();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -59,21 +61,26 @@ it('loads the normal workspace and reopens the existing chat when switching task
       expect(button).toBeDefined();
       await act(async () => { button!.click(); });
     };
+    const getTabs = () => [...details.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const openTab = async (kind: string) => {
+      await act(async () => { details.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click(); });
+      await act(async () => { document.querySelector<HTMLButtonElement>(`[role="menuitem"][data-operate-surface="${kind}"]`)!.click(); });
+    };
+    expect(getTabs()).toHaveLength(0);
+    await openTab('changes');
     expect(details.textContent).toContain('src/audio/player.ts');
     await clickDetails('src/audio/player.ts+1−0');
     expect(details.textContent).toContain('await player.seek(position)');
     expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
-    const tabs = details.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    expect(tabs).toHaveLength(4);
-    await act(async () => { tabs[1].click(); });
+    await openTab('files');
     await clickDetails('src');
     await clickDetails('audio');
-    expect(details.textContent).toContain('player.ts');
+    await clickDetails('player.ts');
+    expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file']);
+    expect(getTabs().at(-1)?.getAttribute('aria-selected')).toBe('true');
 
-    await act(async () => {
-      tabs[3].click();
-      await import('./OperateBrowserPanel');
-    });
+    await act(async () => { await import('./OperateBrowserPanel'); });
+    await openTab('browser');
     const address = details.querySelector<HTMLInputElement>('input[inputmode="url"]')!;
     const submitAddress = async (value: string) => {
       await act(async () => {
@@ -91,6 +98,15 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(frame.getAttribute('src')).toBe('http://localhost:4173/');
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
 
+    await openTab('browser');
+    expect(getTabs().filter(tab => tab.dataset.operateSurface === 'browser')).toHaveLength(2);
+    const newBrowser = getTabs().at(-1)!;
+    await act(async () => {
+      newBrowser.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    });
+    expect(getTabs().at(-1)?.textContent).toBe('localhost:4173');
+    expect(details.querySelector('iframe')).toBe(frame);
+
     mock.module('../../services/terminalRuntime', () => ({
       default: { focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined },
     }));
@@ -100,10 +116,10 @@ it('loads the normal workspace and reopens the existing chat when switching task
       await import('../terminal/TerminalPanel');
     });
     expect(useAppStore.getState().isRightPanelOpen).toBe(true);
-    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(getTabs().find(tab => tab.dataset.operateSurface === 'terminal')?.getAttribute('aria-selected')).toBe('true');
     expect(details.querySelector('[data-tour-id="terminal-panel"]')).not.toBeNull();
     expect(conversation.querySelector('[data-tour-id="terminal-panel"]')).toBeNull();
-    await act(async () => { tabs[1].click(); });
+    await act(async () => { getTabs().find(tab => tab.dataset.operateSurface === 'files')!.click(); });
     expect(useTerminalStore.getState().panelOpen).toBe(false);
     expect(details.querySelector('iframe')).toBe(frame);
     expect(details.textContent).toContain('player.ts');
@@ -115,7 +131,15 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
     expect(conversation.textContent).toContain('Revue produit Luma');
     expect(details.textContent).not.toContain('player.ts');
-    expect(details.textContent).toContain('Clarifier les passages ambigus');
+    expect(getTabs()).toHaveLength(0);
+    expect(details.querySelector('iframe')).toBeNull();
+    await act(async () => {
+      useAppStore.setState({ selectedTaskId: 'demo-audio' });
+      await useChatStore.getState().ensureConversationForCurrentMode();
+    });
+    expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser', 'terminal']);
+    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
+    expect(getTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.operateSurface).toBe('files');
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -125,6 +149,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     useAppStore.setState(app);
     useTaskStore.setState(tasks);
     useTerminalStore.setState(terminal);
+    useOperateTabsStore.setState(operateTabs);
     mock.restore();
     removeTauriRuntimeMock();
   }

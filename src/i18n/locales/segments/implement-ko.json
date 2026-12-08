@@ -1,5 +1,8 @@
 {
   "operatePanel": {
+    "addTab": "탭 열기",
+    "closeTab": "{{name}} 닫기",
+    "emptyTabs": "+로 보기를 여세요.",
     "browser": "브라우저",
     "address": "주소",
     "loadPage": "페이지 열기",

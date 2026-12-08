@@ -411,7 +411,7 @@ Le bouton « + » et le menu du panneau ouvrent le lanceur de systèmes. Dans Op
 
 Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat.
 
-Le panneau droit redimensionnable permet de parcourir les fichiers de l’espace de travail de la tâche sélectionnée et de lire les modifications d’un dépôt ou d’un point de restauration disponible. Les aperçus s’affichent à droite en lecture seule. Les onglets « Terminal » et « Navigateur » permettent d’utiliser les sessions terminal de la tâche et d’ouvrir une page web compatible avec l’affichage intégré. Quitter l’onglet « Terminal » laisse les sessions en cours. La conversation reste visible au centre.
+Le panneau droit redimensionnable ouvre les vues à la demande via « + ». Chaque tâche retrouve ses onglets pendant la session. « Fichiers » parcourt l’espace de travail et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » affiche les différences du dépôt ou d’un point de restauration disponible. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » regroupe les sessions de la tâche, qui continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
 
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 

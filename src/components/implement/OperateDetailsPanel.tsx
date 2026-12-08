@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getAllProjects } from '../../services/globalProjects';
 import { getProjectCapabilities } from '../../services/projectCapabilities';
@@ -9,17 +9,18 @@ import { directReviewFile, directReviewSnapshot, fsListDir, fsReadFileWithOption
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore, type ImplementTask } from '../../stores/useTaskStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
+import { EMPTY_OPERATE_TABS, useOperateTabsStore, type OperateSurface, type OperateSurfaceKind } from '../../stores/useOperateTabsStore';
 import type { GitReviewChangeDto, GitReviewDiffHunkDto } from '../../types/generated/ipc';
 import { cn } from '../../utils/cn';
 import { CodeViewer } from '../ui/CodeViewer';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
+import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 
 const TerminalPanel = lazy(() => import('../terminal/TerminalPanel'));
 const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
 
 type WorkspaceTab = 'changes' | 'files';
-type PanelTab = WorkspaceTab | 'terminal' | 'browser';
 type ReadResult<T> = { value: T; failed?: false } | { failed: true };
 
 function useWorkspaceRead<T>(request: () => Promise<T>, revision: number) {
@@ -43,25 +44,23 @@ function PanelMessage({ children, error = false }: { children: ReactNode; error?
 
 const entryClass = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary';
 
-function WorkspaceFiles({ root, revision }: { root: string; revision: number }) {
+type OpenWorkspaceFile = (file: { root: string; path: string; name: string }) => void;
+
+function WorkspaceFiles({ root, revision, onOpenFile }: { root: string; revision: number; onOpenFile: OpenWorkspaceFile }) {
   const { t } = useTranslation();
   const [directories, setDirectories] = useState([{ path: root, name: '' }]);
-  const [selected, setSelected] = useState<{ path: string; name: string } | null>(null);
   const directory = directories[directories.length - 1];
   const list = useMemo(() => () => fsListDir({ path: directory.path, workspacePath: root, allowOutsideWorkspace: false }), [directory.path, root]);
   const entries = useWorkspaceRead(list, revision);
-  const label = selected?.name ?? directories.slice(1).map(item => item.name).join(' / ');
+  const label = directories.slice(1).map(item => item.name).join(' / ');
   return <>
     {label && <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
       <PanelHeaderIconButton icon="arrow-left" label={t('implement.operatePanel.back')} onClick={() => {
-        if (selected) setSelected(null);
-        else setDirectories(current => current.slice(0, -1));
+        setDirectories(current => current.slice(0, -1));
       }} />
       <span className="truncate text-xs font-medium" title={label}>{label}</span>
     </div>}
-    {selected
-      ? <WorkspaceFilePreview root={root} path={selected.path} revision={revision} />
-      : !entries ? <PanelMessage>{t('common.loading')}</PanelMessage>
+    {!entries ? <PanelMessage>{t('common.loading')}</PanelMessage>
         : entries.failed ? <PanelMessage error>{t('implement.operatePanel.readFailed')}</PanelMessage>
           : entries.value.length === 0 ? <PanelMessage>{t('implement.operatePanel.emptyFolder')}</PanelMessage>
             : <ul className="p-2">
@@ -69,7 +68,7 @@ function WorkspaceFiles({ root, revision }: { root: string; revision: number }) 
                 <li key={entry.path}>
                   <button type="button" className={entryClass} title={entry.name} onClick={() => {
                     if (entry.kind === 'directory') setDirectories(current => [...current, entry]);
-                    else setSelected(entry);
+                    else onOpenFile({ root, path: entry.path, name: entry.name });
                   }}>
                     <Icon name={entry.kind === 'directory' ? 'folder' : 'file-code'} size={15} className="shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{entry.name}</span>
@@ -157,7 +156,7 @@ function ChangePreview({ change, root, taskId, checkpointId, revision }: {
   return <UnifiedChanges hunks={file.value.isBinary || file.value.tooLarge ? [] : file.value.fullDiff.hunks} />;
 }
 
-function TaskDetails({ task, tab, revision }: { task: ImplementTask; tab: WorkspaceTab; revision: number }) {
+function TaskDetails({ task, tab, revision, onOpenFile }: { task: ImplementTask; tab: WorkspaceTab; revision: number; onOpenFile: OpenWorkspaceFile }) {
   const { t } = useTranslation();
   const standaloneProjects = useAppStore(state => state.standaloneProjects);
   const projectGroups = useAppStore(state => state.projectGroups);
@@ -192,7 +191,7 @@ function TaskDetails({ task, tab, revision }: { task: ImplementTask; tab: Worksp
       {!workspace && !root ? <PanelMessage>{t('common.loading')}</PanelMessage>
         : workspace?.failed ? <PanelMessage error>{t('implement.operatePanel.readFailed')}</PanelMessage>
         : !root ? <PanelMessage>{t('implement.operatePanel.noWorkspace')}</PanelMessage>
-        : tab === 'files' ? <WorkspaceFiles key={root} root={root} revision={revision} />
+        : tab === 'files' ? <WorkspaceFiles key={root} root={root} revision={revision} onOpenFile={onOpenFile} />
           : canReview ? <WorkspaceChanges key={root} root={root} taskId={task.id} checkpointId={checkpointId} revision={revision} />
             : <PanelMessage>{t('implement.operatePanel.noDiffWorkspace')}</PanelMessage>}
     </div>
@@ -202,64 +201,115 @@ function TaskDetails({ task, tab, revision }: { task: ImplementTask; tab: Worksp
 export default function OperateDetailsPanel() {
   const { t } = useTranslation();
   const id = useId();
-  const selectedTaskId = useAppStore(state => state.selectedTaskId);
-  const close = useAppStore(state => state.setRightPanelOpen);
-  const task = useTaskStore(state => state.tasks.find(item => item.id === selectedTaskId));
-  const terminalOpen = useTerminalStore(state => state.panelOpen);
+  const taskId = useAppStore(state => state.selectedTaskId) ?? '';
+  const closePanel = useAppStore(state => state.setRightPanelOpen);
+  const task = useTaskStore(state => state.tasks.find(item => item.id === taskId));
+  const { tabs, activeId } = useOperateTabsStore(state => state.byTask.get(taskId) ?? EMPTY_OPERATE_TABS);
   const setTerminalOpen = useTerminalStore(state => state.setPanelOpen);
-  const [selectedTab, setSelectedTab] = useState<PanelTab>('changes');
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('changes');
-  const [browserOpened, setBrowserOpened] = useState(false);
   const [revision, setRevision] = useState(0);
-  const tab = terminalOpen ? 'terminal' : selectedTab;
-  const showWorkspace = tab === 'changes' || tab === 'files';
-  const tabs = [
-    { id: 'changes', icon: 'git-compare', label: t('implement.operatePanel.changes') },
-    { id: 'files', icon: 'folder', label: t('implement.operatePanel.files') },
-    { id: 'terminal', icon: 'terminal', label: t('terminal.title') },
-    { id: 'browser', icon: 'globe', label: t('implement.operatePanel.browser') },
-  ] as const;
-  const selectTab = (next: PanelTab) => {
-    setSelectedTab(next);
-    if (next === 'changes' || next === 'files') setWorkspaceTab(next);
-    if (next === 'browser') setBrowserOpened(true);
-    setTerminalOpen(next === 'terminal');
-  };
+  const [menuPosition, setMenuPosition] = useState<SidebarMenuPosition | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const options = {
+    changes: { icon: 'git-compare', label: t('implement.operatePanel.changes') },
+    files: { icon: 'folder', label: t('implement.operatePanel.files') },
+    terminal: { icon: 'terminal', label: t('terminal.title') },
+    browser: { icon: 'globe', label: t('implement.operatePanel.browser') },
+  } as const;
+  const active = tabs.find(tab => tab.id === activeId);
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
+  const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
+  const open = (surface: OperateSurface) => {
+    useOperateTabsStore.getState().open(taskId, surface);
+    setTerminalOpen(surface.kind === 'terminal');
+    setMenuPosition(null);
+    focusTab(surface.id);
+  };
+  const openKind = (kind: OperateSurfaceKind) => {
+    if (kind === 'browser') open({ id: `browser-${crypto.randomUUID()}`, kind });
+    else open({ id: kind, kind });
+  };
+  const activate = (tab: OperateSurface) => {
+    useOperateTabsStore.getState().activate(taskId, tab.id);
+    setTerminalOpen(tab.kind === 'terminal');
+  };
+  const closeTab = (tabId: string) => {
+    const store = useOperateTabsStore.getState();
+    store.close(taskId, tabId);
+    const group = useOperateTabsStore.getState().byTask.get(taskId);
+    setTerminalOpen(group?.tabs.find(tab => tab.id === group.activeId)?.kind === 'terminal');
+    if (group?.activeId) focusTab(group.activeId);
+    else closePanel(false);
+  };
+  const openFile: OpenWorkspaceFile = file => open({ ...file, id: `file-${encodeURIComponent(JSON.stringify([file.root, file.path]))}`, kind: 'file' });
 
   return <aside aria-label={t('implement.operatePanel.label')} className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
     <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-      <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-        {tabs.map(({ id: tabId, icon, label }, index) => <button key={tabId} id={`${id}-${tabId}`} type="button" role="tab"
-          aria-selected={tab === tabId} aria-controls={`${id}-panel-${tabId}`} title={label} tabIndex={tab === tabId ? 0 : -1}
-          onClick={() => selectTab(tabId)}
-          onKeyDown={event => {
-            const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
-              : offset ? (index + offset + tabs.length) % tabs.length : null;
-            if (next === null) return;
-            event.preventDefault();
-            selectTab(tabs[next].id);
-            event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-          }}
-          className={cn('flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary',
-            tab === tabId ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60')}>
-          <Icon name={icon} size={14} className="shrink-0" />
-          <span>{label}</span>
-        </button>)}
+      <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+        {tabs.map((tab, index) => {
+          const selected = tab.id === activeId;
+          const label = tab.kind === 'file' ? tab.name
+            : tab.kind === 'browser' && tab.url ? new URL(tab.url).host : options[tab.kind].label;
+          const icon = tab.kind === 'file' ? 'file-code' : options[tab.kind].icon;
+          return <div key={tab.id} role="presentation" className={cn('group flex min-w-0 shrink-0 items-center rounded-md pr-0.5',
+            selected ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60')}>
+            <button id={`${id}-${tab.id}`} type="button" role="tab" data-operate-surface={tab.kind}
+              aria-selected={selected} aria-controls={`${id}-panel-${tab.id}`} title={label} tabIndex={selected ? 0 : -1}
+              onClick={() => activate(tab)}
+              onKeyDown={event => {
+                if (event.key === 'Delete') {
+                  event.preventDefault();
+                  closeTab(tab.id);
+                  return;
+                }
+                const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                  : offset ? (index + offset + tabs.length) % tabs.length : null;
+                if (next === null) return;
+                event.preventDefault();
+                activate(tabs[next]);
+                focusTab(tabs[next].id);
+              }}
+              className="flex max-w-36 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">
+              <Icon name={icon} size={14} className="shrink-0" />
+              <span className="truncate">{label}</span>
+            </button>
+            <button type="button" tabIndex={selected ? 0 : -1} aria-label={t('implement.operatePanel.closeTab', { name: label })}
+              onClick={() => closeTab(tab.id)}
+              className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">
+              <Icon name="x" size={11} />
+            </button>
+          </div>;
+        })}
       </div>
-      <div className="flex shrink-0 gap-1">
-        {showWorkspace && <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} disabled={!task} onClick={() => setRevision(current => current + 1)} />}
-        <PanelHeaderIconButton icon="x" label={t('common.close')} onClick={() => { setTerminalOpen(false); close(false); }} />
-      </div>
+      {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
+        <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
+      <PanelHeaderIconButton ref={addButton} icon="plus" label={t('implement.operatePanel.addTab')} aria-expanded={Boolean(menuPosition)}
+        aria-haspopup="menu" onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenuPosition(position => position ? null : { left: rect.right, top: rect.bottom + 5, alignRight: true });
+        }} />
+      <PanelHeaderIconButton icon="panel-right-close" label={t('header.toggleRightPanel')} onClick={() => { setMenuPosition(null); closePanel(false); }} />
     </div>
-    {tabs.map(({ id: panel }) => <div key={panel} role="tabpanel" id={`${id}-panel-${panel}`} aria-labelledby={`${id}-${panel}`}
-      className={cn('min-h-0 flex-1', tab === panel ? 'flex flex-col' : 'hidden')}>
-      {panel === workspaceTab && (task
-        ? <TaskDetails key={task.id} task={task} tab={workspaceTab} revision={revision} />
+    {!active && <PanelMessage>{t('implement.operatePanel.emptyTabs')}</PanelMessage>}
+    {menuPosition && <SidebarMenu position={menuPosition} triggerRef={addButton} onClose={() => setMenuPosition(null)}
+      aria-label={t('implement.operatePanel.addTab')} className="w-44">
+      {(Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>).map(([kind, { icon, label }]) =>
+        <button key={kind} type="button" role="menuitem" data-operate-surface={kind} className={entryClass} onClick={() => openKind(kind)}>
+          <Icon name={icon} size={14} className="shrink-0 text-muted-foreground" />{label}
+        </button>)}
+    </SidebarMenu>}
+    {tabs.map(tab => <div key={`${taskId}:${tab.id}`} role="tabpanel" id={`${id}-panel-${tab.id}`} aria-labelledby={`${id}-${tab.id}`}
+      className={cn('min-h-0 flex-1', tab.id === activeId ? 'flex flex-col' : 'hidden')}>
+      {(tab.kind === 'files' || tab.kind === 'changes') && (task
+        ? <TaskDetails key={task.id} task={task} tab={tab.kind} revision={revision} onOpenFile={openFile} />
         : <PanelMessage>{t('implement.operatePanel.selectTask')}</PanelMessage>)}
-      {panel === 'terminal' && tab === panel && <Suspense fallback={loading}><TerminalPanel className="border-t-0" /></Suspense>}
-      {panel === 'browser' && browserOpened && <Suspense fallback={loading}><BrowserPanel /></Suspense>}
+      {tab.kind === 'file' && <div className="min-h-0 flex-1 overflow-auto">
+        <WorkspaceFilePreview root={tab.root} path={tab.path} revision={revision} />
+      </div>}
+      {tab.kind === 'terminal' && tab.id === activeId && <Suspense fallback={loading}><TerminalPanel className="border-t-0" /></Suspense>}
+      {tab.kind === 'browser' && <Suspense fallback={loading}>
+        <BrowserPanel initialUrl={tab.url} onNavigate={url => useOperateTabsStore.getState().navigate(taskId, tab.id, url)} />
+      </Suspense>}
     </div>)}
   </aside>;
 }
