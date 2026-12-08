@@ -4020,6 +4020,19 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     };
   }, [messageIndexById, scrollToMessageIndex]);
 
+  const modelControls = (
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-tour-id="chat-control-row">
+      <ModelDropdown
+        isOpen={openModelSelector === 'model'}
+        onOpenChange={(open) => setOpenModelSelector((current) => open ? 'model' : current === 'model' ? null : current)}
+      />
+      <ReasoningDropdown
+        isOpen={openModelSelector === 'reasoning'}
+        onOpenChange={(open) => setOpenModelSelector((current) => open ? 'reasoning' : current === 'reasoning' ? null : current)}
+      />
+    </div>
+  );
+
   return (
     <main
       className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background"
@@ -4154,9 +4167,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         <div
           ref={scrollContainerRef}
           className={cn(
-            "min-h-0 overflow-y-auto",
+            "min-h-0 flex-1 overflow-y-auto",
             (isConversationPending || !isArchitectLibrarySelectionMissing) && "px-12 pt-8 pb-4",
-            (activeQuestionnaire && !activePendingToolApproval && transcriptItems.length <= 3) ? "flex-initial" : "flex-1",
             ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
           )}
           style={{
@@ -4494,8 +4506,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <footer className={cn("bg-card/30 py-3", activeQuestionnaire || mode === 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
-          <div className={cn("mx-auto flex w-full flex-col gap-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire || mode === 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
+        <footer className={cn("bg-card/30 py-3", activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
+          <div className={cn("mx-auto flex w-full flex-col gap-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire && mode !== 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4570,19 +4582,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
 
-            {!activeQuestionnaire && <div className="flex items-center justify-between" data-tour-id="chat-control-row">
-              <div className="flex items-center gap-2">
-                <ModelDropdown
-                  isOpen={openModelSelector === 'model'}
-                  onOpenChange={(open) => setOpenModelSelector((current) => open ? 'model' : current === 'model' ? null : current)}
-                />
-                <ReasoningDropdown
-                  isOpen={openModelSelector === 'reasoning'}
-                  onOpenChange={(open) => setOpenModelSelector((current) => open ? 'reasoning' : current === 'reasoning' ? null : current)}
-                />
-              </div>
-
-            </div>}
+            {(!activeQuestionnaire || (activePendingToolApproval && !isSelectedConversationArchived)) && modelControls}
 
             {selectedTask && !isSelectedTaskDependencyBlocked && selectedTaskRequiresKickoff && currentMessages.length === 0 && (
               <div className="rounded-xl border border-border bg-card/70 p-3 space-y-3">
@@ -4661,6 +4661,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               <Suspense fallback={null}>
                 <QuestionnaireFooter
                   activeQuestionnaire={activeQuestionnaire}
+                  modelControls={modelControls}
                   draftText={activeQuestionnaireDraftText}
                   selectedChoice={activeQuestionnaireSelectedChoice}
                   submitValue={activeQuestionnaireSubmitValue}

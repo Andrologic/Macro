@@ -8,6 +8,7 @@ import { Input } from '../ui/Input';
 
 interface QuestionnaireFooterProps {
   activeQuestionnaire: ConversationQuestionnaireState;
+  modelControls: React.ReactNode;
   draftText: string;
   selectedChoice: string;
   submitValue: string;
@@ -26,6 +27,7 @@ interface QuestionnaireFooterProps {
 
 export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   activeQuestionnaire,
+  modelControls,
   draftText,
   selectedChoice,
   submitValue,
@@ -69,8 +71,8 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                   data-testid="questionnaire-step-nav-prev"
                   onClick={() => onStepChange(activeQuestionnaire.currentStepIndex - 1)}
                   disabled={isBusySending || !hasPreviousStep}
-                  title={t('chat.questionnairePreviousStep', 'Question precedente')}
-                  aria-label={t('chat.questionnairePreviousStep', 'Question precedente')}
+                  title={t('chat.questionnairePreviousStep', 'Question précédente')}
+                  aria-label={t('chat.questionnairePreviousStep', 'Question précédente')}
                   className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/75 transition-colors hover:bg-accent/45 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-25"
                 >
                   <Icon name="chevron-left" size={12} />
@@ -171,12 +173,15 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
             }
             aria-label={freeTextLabel ? undefined : activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
             disabled={isBusySending}
-            className={cn('h-9 min-w-36 border-border/70 bg-background/60', answerHint ? 'flex-1' : 'w-full max-w-xs')}
+            className={cn('h-9 w-full border-border/70 bg-background/60', answerHint && 'min-w-36 flex-1')}
           />
           {answerHint && <Button type="button" size="sm" onClick={() => void onSubmit()}
             disabled={isBusySending || !submitValue.trim()} className="h-9 shrink-0 disabled:border disabled:border-border disabled:bg-muted disabled:text-foreground/75 disabled:opacity-100">Valider la saisie</Button>}
         </div>
-        {(!answerHint || activeQuestionnaire.mode === 'editing_response') && <div className="flex flex-wrap gap-2 border-t border-border pt-2.5">
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+        {modelControls}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {activeQuestionnaire.mode === 'editing_response' && (
             <Button
               type="button"
@@ -199,7 +204,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               ? t('chat.questionnaireSubmit', 'Envoyer')
               : t('chat.questionnaireNext', 'Suivant')}
           </Button>}
-        </div>}
+        </div>
       </div>
     </div>
   );

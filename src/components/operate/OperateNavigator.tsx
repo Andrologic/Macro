@@ -50,7 +50,7 @@ function Section({ id, label, count, expanded, onToggle, children }: {
         {count > 0 && <span className="text-[10px] tabular-nums text-muted-foreground">{count}</span>}
       </button>
     </h3>
-    {expanded && <div id={bodyId} className="mt-0.5 space-y-0.5">{children}</div>}
+    {expanded && <div id={bodyId} className="mt-0.5 space-y-1">{children}</div>}
   </section>;
 }
 
@@ -102,7 +102,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
     expanded={runOpen(run.key)} onToggle={() => toggle(operateRunExpansionId(run.key))} />;
 
   const renderSchedule = (schedule: ScheduledLaunch, attention = false) => onEditSchedule && onRefreshSchedules &&
-    <OperateScheduleRow key={schedule.id} schedule={schedule} attention={attention} open={onEditSchedule} refresh={onRefreshSchedules} />;
+    <OperateScheduleRow key={schedule.id} schedule={schedule} attention={attention} nowMs={nowMs} open={onEditSchedule} refresh={onRefreshSchedules} />;
 
   const scheduleSection = <Section id="scheduled" label={t('agsdl.inbox.scheduled')} count={sections.scheduled.length}
     expanded={open('scheduled')} onToggle={() => toggle(operateSectionExpansionId('scheduled'))}>
@@ -167,7 +167,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
         onRemove={() => setFilter({ ...filter, showHidden: false })} />}
     </div>}
 
-    <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
+    <div tabIndex={0} className="operate-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
       {readFailed && <div role="alert" className="mx-1 mb-2 rounded-md bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">{t('agsdl.run030.readFailed')}</div>}
       {loading && !runs.length && !sections.scheduled.length
         ? <div role="status" aria-label={t('agsdl.run030.loading')} className="space-y-1.5 px-1">
@@ -187,11 +187,11 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
             </div>
             : <div className="space-y-3">
               {(sections.attention.length > 0 || !searching) && <section aria-labelledby="operate-section-attention-title" data-operate-section="attention">
-                <h3 id="operate-section-attention-title" className="flex h-7 items-center gap-1.5 px-1.5 text-[11px] font-medium text-muted-foreground">
+                <h3 id="operate-section-attention-title" className="flex h-7 items-center gap-2 px-1.5 text-xs font-semibold text-foreground">
                   <span className="min-w-0 truncate">{t('agsdl.inbox.attention')}</span>
                   {sections.attention.length > 0 && <Badge variant="warning" size="sm" className="bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-500">{sections.attention.length}</Badge>}
                 </h3>
-                <div className="mt-0.5 space-y-0.5">
+                <div className="mt-1 space-y-1.5">
                   {sections.attention.length === 0 && <p className={mutedLine}>{t('agsdl.inbox.nothingWaiting')}</p>}
                   {sections.attention.map(item => item.kind === 'thread'
                     ? <OperateThreadRowView key={item.key} thread={item} variant="attention" />

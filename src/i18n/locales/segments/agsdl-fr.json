@@ -208,6 +208,10 @@
       "full": "Accès complet"
     },
     "titleNamed": "Lancer « {{name}} »",
+    "wizard": {
+      "details": "Données",
+      "review": "Validation"
+    },
     "step2": "Étape 2 sur 2",
     "messagePlaceholder": "Dites au système ce qu’il doit faire…",
     "authorHint": "Indication de l’auteur : {{hint}}",
@@ -221,8 +225,15 @@
     "summary": "Résumé du lancement",
     "where": "Où",
     "when": "Quand",
-    "runNamePlaceholder": "Exécution du {{date}}",
+    "withoutProject": "Sans projet",
     "folder": "Dossier de travail",
+    "automaticFolder": "Dossier automatique",
+    "automaticFolderHelp": "Macro crée un sous-dossier à chaque lancement manuel.",
+    "useAutomaticFolder": "Utiliser le dossier automatique",
+    "automaticFolderSettings": "Dossiers de lancement des systèmes",
+    "restoreDefaultFolder": "Rétablir le dossier par défaut",
+    "workingFolderUnavailable": "Macro ne peut pas accéder au dossier de travail. Choisissez un autre dossier ou vérifiez ses permissions.",
+    "automaticFolderError": "Impossible de charger ou de modifier le dossier automatique.",
     "folderNone": "Aucun dossier choisi",
     "secretNeeded": "L’outil « {{server}} » a besoin de « {{name}} ».",
     "secretValue": "Valeur de {{name}}",
@@ -1261,8 +1272,6 @@
     "approve": "Approuver",
     "reject": "Refuser",
     "refresh": "Actualiser l’état",
-    "notification": "Votre réponse est attendue",
-    "openRequest": "Ouvrir la demande",
     "openOccurrence": "Voir l’étape liée {{number}}",
     "occurrenceUnavailable": "Étape liée {{number}} : non disponible",
     "recordedAnswer": "Réponse enregistrée",
@@ -1353,6 +1362,8 @@
   "inbox": {
     "attention": "À traiter",
     "active": "En cours",
+    "snoozedTasks": "Reportées",
+    "cancelTaskSnooze": "Annuler le report",
     "snoozed": "Reportés",
     "finished": "Terminés",
     "scheduled": "Programmés",
@@ -1403,6 +1414,8 @@
     "justNow": "à l’instant",
     "unread": "Non lu",
     "returns": "Revient {{time}}",
+    "deadline": "avant {{time}}",
+    "deadlineBeforeReturn": "Échéance avant le retour",
     "onMachine": "sur {{machine}}",
     "rowActions": "Actions pour {{name}}",
     "threadState": {
@@ -1416,6 +1429,19 @@
       "activity": "nouvelle activité",
       "snoozeElapsed": "report terminé"
     },
+    "action": {
+      "answer": "Répondre",
+      "review": "Examiner",
+      "viewResult": "Voir le résultat",
+      "viewError": "Voir l’erreur",
+      "open": "Ouvrir"
+    },
+    "untitled": {
+      "question": "Question en attente de réponse",
+      "approval": "Approbation demandée"
+    },
+    "waiting_one": "{{count}} demande en attente",
+    "waiting_other": "{{count}} demandes en attente",
     "menu": {
       "deleteRun": "Supprimer…",
       "openThread": "Ouvrir le thread",
@@ -1426,6 +1452,11 @@
       "terminate": "Terminer…"
     },
     "snoozeMenu": {
+      "taskTitle": "Reporter la tâche",
+      "shortcut": "Dans {{duration}} (raccourci)",
+      "removeShortcut": "Supprimer le raccourci",
+      "customTask": "Personnaliser…",
+      "indefinite": "Sans échéance",
       "title": "Reporter ce thread",
       "hour": "Dans 1 heure",
       "beforeDeadline": "Jusqu’à {{time}} (avant l’expiration)",
@@ -1437,6 +1468,14 @@
       "deadlineWarn": "Dépasse le délai de réponse ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Enregistrer cette durée comme raccourci",
+      "mode": "Type de report",
+      "dateMode": "Date et heure",
+      "durationMode": "Durée",
+      "unit": "Unité",
+      "minutes": "minutes",
+      "hours": "heures",
+      "days": "jours",
       "title": "Reporter jusqu’à",
       "date": "Jour",
       "time": "Heure",
@@ -1518,7 +1557,7 @@
     "noContent": "Aucun contenu enregistré",
     "refresh": "Actualiser les observations",
     "readFailed": "Échec de lecture. Les observations précédentes peuvent être périmées.",
-    "selectRun": "Sélectionnez une instance d’agent pour consulter son exécution.",
+    "selectRun": "Ouvrez une conversation depuis « Exécutions ».",
     "selectionPending": "La sélection initiale attend l’historique complet et les attentes humaines attestées. Vous pouvez choisir une exécution.",
     "summary": "État de l’exécution",
     "stopLabel": "Arrêt du système",
@@ -1669,9 +1708,6 @@
     "humanUnavailable": "Les réponses humaines ne sont pas encore raccordées.",
     "exactUnavailable": "L’exécution demandée n’est pas disponible. Aucune autre exécution n’a été ouverte.",
     "requestUnavailable": "La demande recherchée n’est plus disponible dans cette exécution.",
-    "attention": "Votre réponse est attendue",
-    "attentionBody": "Une exécution attend votre réponse.",
-    "openRequest": "Ouvrir la demande",
     "close": "Fermer"
   },
   "messages030": {
@@ -1935,6 +1971,10 @@
       "entryHintHelp": "Aide la personne qui lance le système à rédiger son message de départ. L’indication est incluse dans les archives de version."
     },
     "resources": {
+      "preview": "Aperçu",
+      "raw": "Texte brut",
+      "previewTruncated": "Aperçu limité aux 100 premières lignes.",
+      "unavailable": "Cette ressource est indisponible.",
       "add": "Ajouter des ressources texte…",
       "added": "Ressources ajoutées",
       "empty": "Ce système ne contient aucune ressource.",

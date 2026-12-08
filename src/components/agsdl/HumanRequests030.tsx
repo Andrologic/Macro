@@ -1,11 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RunAttestedHumanAnswer030, RunHumanOccurrence030, RunHumanRequest030, RunRead030 } from '../../types/agsdlRunUi030';
 import {
   humanDuration030, humanRemainingMs030, humanRequestKey030, mcpApprovalLabel030, nativeCommandSummary030, nativeMcpSummary030, runHumanView030,
-  type HumanFormDraft030, type HumanRequestClient030, type HumanSendOutcome030, type ReadHuman030,
+  type HumanFormDraft030, type HumanRequestClient030, type HumanSendOutcome030,
 } from '../../services/agsdl/humanRequests030';
-import { claimHumanAttention030 } from '../../services/agsdl/humanAttention030';
-import { notify } from '../ui/toastService';
 import { DisclosureSummary } from './DisclosureSummary';
 import { ExecutionHumanRequest, type ExecutionHumanAnswer } from './ExecutionHumanRequest';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
@@ -16,10 +14,7 @@ export interface HumanRequests030Props {
   captureKey?: string;
   readOnly?: boolean;
   pendingOnly?: boolean;
-  /** Navigate to this exact scope/request, including from the notification centre. */
-  onOpenRequest: (target: Parameters<ReadHuman030>[0]) => void | Promise<void>;
   onOpenOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
-  suppressNotification?: (request: RunHumanRequest030) => boolean;
   onRequestUpdated?: () => void;
   showRequest?: (request: RunHumanRequest030) => boolean;
   showOccurrence?: (occurrence: RunHumanOccurrence030) => boolean;
@@ -58,17 +53,14 @@ function McpApprovalArguments({ mcp, pending }: {
   </>;
 }
 
-function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest, onOpenOccurrence, showOccurrence, suppressNotification, onRequestUpdated }: {
+function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurrence, showOccurrence, onRequestUpdated }: {
   request: RunHumanRequest030; client: HumanRequestClient030; captureKey?: string; fresh: boolean;
-  onOpenRequest: HumanRequests030Props['onOpenRequest'];
   onOpenOccurrence: HumanRequests030Props['onOpenOccurrence'];
   showOccurrence: HumanRequests030Props['showOccurrence'];
-  suppressNotification: HumanRequests030Props['suppressNotification'];
   onRequestUpdated: HumanRequests030Props['onRequestUpdated'];
 }) {
   const { t } = useAgsdlTranslation();
   const headingId = useId();
-  const card = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState<HumanFormDraft030>(() => {
     try { return client.loadDraft(request) ?? { choice: null, text: '' }; }
     catch { return { choice: null, text: '' }; }
@@ -93,20 +85,6 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
   const view = mcp && content.kind === 'actionApproval'
     ? { kind: 'actionApproval' as const, title: mcpApprovalLabel030(content.title), message: '' }
     : runHumanView030(request, { plan: t('agsdl.human030.plan'), question: t('agsdl.human030.question'), unknown: t('agsdl.human030.unknown') });
-
-  useEffect(() => {
-    if (!fresh || request.state.kind !== 'open' || !qualified || suppressNotification?.(request)) return;
-    if (!claimHumanAttention030(request)) return;
-    notify.actionRequired(t('agsdl.human030.notification'), {
-      description: view.title,
-      notificationKey: `human030:${humanRequestKey030(request)}`,
-      actions: [{ label: t('agsdl.human030.openRequest'), onClick: async () => {
-        await onOpenRequest({ scope: request.scope, requestId: request.id });
-        card.current?.focus();
-        card.current?.scrollIntoView?.({ block: 'nearest' });
-      } }],
-    });
-  }, [fresh, request, qualified, view.title, onOpenRequest, t, suppressNotification]);
 
   const saveDraft = (next: HumanFormDraft030) => {
     setDraft(next);
@@ -140,7 +118,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
   const remaining = clock ? humanRemainingMs030(clock) : null;
   const refreshNeeded = !fresh || readFailed || revisionStale || blocked;
   const refreshButton = <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>;
-  return <article ref={card} tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
+  return <article tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h3 id={headingId} className="break-words text-sm font-semibold">{view.title}</h3>
       <div className="flex flex-wrap items-center gap-2">
@@ -221,20 +199,28 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenRequest
 
 /** Receives only a complete typed read. Retained stale requests remain readable
  * but cannot be answered. The execution store and IPC stay outside this view. */
-export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenRequest, onOpenOccurrence, showRequest, showOccurrence, suppressNotification, onRequestUpdated }: HumanRequests030Props) {
+export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated }: HumanRequests030Props) {
   const { t } = useAgsdlTranslation();
   useSyncExternalStore(client.subscribeReadbacks, client.readbackVersion, client.readbackVersion);
   const items = requests.kind === 'ready' ? requests.value : requests.kind === 'loading' || requests.kind === 'stale' ? requests.retained : null;
   const visible = items?.map(request => client.currentRequest(request, captureKey)).filter(request =>
     (!pendingOnly || request.state.kind === 'open') && (!showRequest || showRequest(request)));
   if (pendingOnly && !visible?.length) return null;
-  return <section className="min-w-0 space-y-2 text-xs" aria-label={t('agsdl.human030.title')}>
-    <h2 className="font-medium">{t('agsdl.human030.title')}</h2>
+  const entries = (visible ?? []).map(request => ({ request, content:
+    <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey}
+      fresh={!readOnly && requests.kind === 'ready'} onOpenOccurrence={onOpenOccurrence}
+      showOccurrence={showOccurrence} onRequestUpdated={onRequestUpdated} />,
+  }));
+  const availability = <>
     {requests.kind === 'error' && <p role="alert">{t('agsdl.run030.readFailed')}</p>}
     {requests.kind === 'unavailable' && <p>{t('agsdl.human030.unavailable')}</p>}
     {requests.kind === 'loading' && <p role="status">{t('agsdl.human030.loading')}</p>}
     {(readOnly || requests.kind === 'stale') && <p role="alert">{t('agsdl.human030.stale')}</p>}
+  </>;
+  return <section className="min-w-0 space-y-2 text-xs" aria-label={t('agsdl.human030.title')}>
+    <h2 className="font-medium">{t('agsdl.human030.title')}</h2>
+    {availability}
     {requests.kind === 'ready' && visible?.length === 0 && <p>{t('agsdl.human030.empty')}</p>}
-    {visible?.map(request => <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey} fresh={!readOnly && requests.kind === 'ready'} onOpenRequest={onOpenRequest} onOpenOccurrence={onOpenOccurrence} showOccurrence={showOccurrence} suppressNotification={suppressNotification} onRequestUpdated={onRequestUpdated} />)}
+    {entries.map(entry => entry.content)}
   </section>;
 }

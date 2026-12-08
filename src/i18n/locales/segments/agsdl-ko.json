@@ -208,6 +208,10 @@
       "full": "전체 액세스"
     },
     "titleNamed": "“{{name}}” 실행",
+    "wizard": {
+      "details": "실행 데이터",
+      "review": "검토"
+    },
     "step2": "2/2단계",
     "messagePlaceholder": "시스템이 해야 할 일을 입력하세요…",
     "authorHint": "작성자의 안내: {{hint}}",
@@ -221,8 +225,15 @@
     "summary": "실행 요약",
     "where": "위치",
     "when": "시점",
-    "runNamePlaceholder": "{{date}} 실행",
+    "withoutProject": "프로젝트 없음",
     "folder": "작업 폴더",
+    "automaticFolder": "자동 대상 폴더",
+    "automaticFolderHelp": "Macro는 수동으로 실행할 때마다 하위 폴더를 만듭니다.",
+    "useAutomaticFolder": "자동 대상 폴더 사용",
+    "automaticFolderSettings": "시스템 실행 폴더",
+    "restoreDefaultFolder": "기본 폴더 복원",
+    "workingFolderUnavailable": "Macro가 작업 폴더에 접근하지 못했습니다. 다른 폴더를 선택하거나 권한을 확인하세요.",
+    "automaticFolderError": "자동 대상 폴더를 불러오거나 변경하지 못했습니다.",
     "folderNone": "선택한 폴더 없음",
     "secretNeeded": "도구 “{{server}}”에 “{{name}}”이(가) 필요합니다.",
     "secretValue": "{{name}} 값",
@@ -1261,8 +1272,6 @@
     "approve": "승인",
     "reject": "거절",
     "refresh": "현재 상태 확인",
-    "notification": "응답이 필요합니다",
-    "openRequest": "요청 열기",
     "openOccurrence": "연결된 단계 {{number}} 보기",
     "occurrenceUnavailable": "연결된 단계 {{number}}: 사용할 수 없음",
     "recordedAnswer": "기록된 답변",
@@ -1353,6 +1362,8 @@
   "inbox": {
     "attention": "처리 필요",
     "active": "진행 중",
+    "snoozedTasks": "미룬 작업",
+    "cancelTaskSnooze": "미루기 취소",
     "snoozed": "미룬 항목",
     "finished": "종료됨",
     "scheduled": "예약됨",
@@ -1403,6 +1414,8 @@
     "justNow": "방금",
     "unread": "읽지 않음",
     "returns": "{{time}}에 복귀",
+    "deadline": "{{time}}까지",
+    "deadlineBeforeReturn": "다시 표시되기 전에 기한이 지납니다",
     "onMachine": "{{machine}}에서",
     "rowActions": "{{name}} 작업",
     "threadState": {
@@ -1416,6 +1429,19 @@
       "activity": "새 활동",
       "snoozeElapsed": "미룬 기간 종료"
     },
+    "action": {
+      "answer": "답변하기",
+      "review": "검토하기",
+      "viewResult": "결과 보기",
+      "viewError": "오류 보기",
+      "open": "열기"
+    },
+    "untitled": {
+      "question": "답변 대기 중인 질문",
+      "approval": "승인 요청"
+    },
+    "waiting_one": "대기 중인 요청 {{count}}건",
+    "waiting_other": "대기 중인 요청 {{count}}건",
     "menu": {
       "deleteRun": "삭제…",
       "openThread": "스레드 열기",
@@ -1426,6 +1452,11 @@
       "terminate": "종료…"
     },
     "snoozeMenu": {
+      "taskTitle": "작업 미루기",
+      "shortcut": "{{duration}} 후 (바로가기)",
+      "removeShortcut": "바로가기 삭제",
+      "customTask": "사용자 지정…",
+      "indefinite": "기한 없음",
       "title": "이 스레드 나중에 처리",
       "hour": "1시간 후",
       "beforeDeadline": "{{time}}까지(만료 전)",
@@ -1437,6 +1468,14 @@
       "deadlineWarn": "응답 기한({{time}})을 넘깁니다."
     },
     "snoozeDialog": {
+      "saveShortcut": "이 기간을 바로가기로 저장",
+      "mode": "미루기 방식",
+      "dateMode": "날짜 및 시간",
+      "durationMode": "기간",
+      "unit": "단위",
+      "minutes": "분",
+      "hours": "시간",
+      "days": "일",
       "title": "미룰 날짜와 시간",
       "date": "날짜",
       "time": "시간",
@@ -1518,7 +1557,7 @@
     "noContent": "기록된 내용 없음",
     "refresh": "관측 새로 고침",
     "readFailed": "읽기에 실패했습니다. 이전 관측이 오래되었을 수 있습니다.",
-    "selectRun": "실행을 확인하려면 에이전트 인스턴스를 선택하세요.",
+    "selectRun": "실행 목록에서 대화를 여세요.",
     "selectionPending": "초기 선택에는 전체 기록과 확인된 사람의 응답 대기 정보가 필요합니다. 실행을 직접 선택할 수 있습니다.",
     "summary": "실행 상태",
     "stopLabel": "시스템 중지",
@@ -1669,9 +1708,6 @@
     "humanUnavailable": "응답 기능이 아직 연결되지 않았습니다.",
     "exactUnavailable": "요청한 실행을 사용할 수 없습니다. 다른 실행은 열지 않았습니다.",
     "requestUnavailable": "이 실행에서 요청을 더 이상 사용할 수 없습니다.",
-    "attention": "응답이 필요합니다",
-    "attentionBody": "실행이 응답을 기다리고 있습니다.",
-    "openRequest": "요청 열기",
     "close": "닫기"
   },
   "messages030": {
@@ -1935,6 +1971,10 @@
       "entryHintHelp": "시작 메시지 작성을 돕습니다. 힌트는 버전 아카이브에 포함됩니다."
     },
     "resources": {
+      "preview": "미리보기",
+      "raw": "일반 텍스트",
+      "previewTruncated": "처음 100개 행만 표시합니다.",
+      "unavailable": "이 리소스를 사용할 수 없습니다.",
       "add": "텍스트 리소스 추가…",
       "added": "리소스가 추가되었습니다",
       "empty": "이 시스템에 리소스가 없습니다.",

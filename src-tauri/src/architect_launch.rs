@@ -154,6 +154,8 @@ fn library_error(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LaunchConfiguration {
     pub working_folder: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub remote_mcp: mcp::RemoteConfigurations,
 }
@@ -170,6 +172,8 @@ pub(crate) struct LaunchPreview {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) run_input_schema: Option<Value>,
     working_folder_mode: WorkingFolderMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    automatic_working_folder: Option<PathBuf>,
     configuration: LaunchConfiguration,
     folder_reuse_token: Option<String>,
     blockers: Vec<Blocker>,
@@ -497,21 +501,24 @@ pub(crate) struct RunRecord {
     system_start_id: String,
     version: VersionKey,
     run_name: Option<String>,
+    project_id: Option<String>,
 }
 
 pub(crate) async fn run_systems(pool: &SqlitePool) -> Result<Vec<RunRecord>> {
     if !schema_ready(pool).await? {
         return Ok(Vec::new());
     }
-    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(
-        "SELECT launch.blueprint_id, blueprint.name, launch.system_id, launch.number, launch.run_name
+    type RunRow = (String, String, String, i64, Option<String>, Option<String>);
+    let rows: Vec<RunRow> = sqlx::query_as(
+        "SELECT launch.blueprint_id, blueprint.name, launch.system_id, launch.number, launch.run_name,
+                json_extract(launch.configuration_json, '$.projectId')
          FROM architect_launch_runs launch JOIN architect_blueprints blueprint ON blueprint.id=launch.blueprint_id
          ORDER BY blueprint.name, launch.blueprint_id, launch.system_id",
     ).fetch_all(pool).await?;
     Ok(rows
         .into_iter()
         .map(
-            |(id, system_label, system_start_id, number, run_name)| RunRecord {
+            |(id, system_label, system_start_id, number, run_name, project_id)| RunRecord {
                 owner: owner(&id),
                 system_label,
                 system_start_id,
@@ -520,6 +527,7 @@ pub(crate) async fn run_systems(pool: &SqlitePool) -> Result<Vec<RunRecord>> {
                     number,
                 },
                 run_name,
+                project_id,
             },
         )
         .collect())
@@ -687,18 +695,88 @@ async fn saved_configuration(
         .unwrap_or_default())
 }
 
-fn chosen_folder(folder: &Path, app_data: &Path, host_root: &Path) -> Option<PathBuf> {
+pub(crate) fn chosen_folder(folder: &Path, app_data: &Path, host_root: &Path) -> Option<PathBuf> {
     if !folder.is_absolute() {
         return None;
     }
     let folder = folder.canonicalize().ok()?;
+    outside_private_storage(&folder, app_data, host_root)?;
+    folder.is_dir().then_some(folder)
+}
+
+fn outside_private_storage(folder: &Path, app_data: &Path, host_root: &Path) -> Option<()> {
     for private in [app_data, host_root] {
         let private = private.canonicalize().ok()?;
-        if folder.starts_with(&private) || private.starts_with(&folder) {
+        if folder.starts_with(&private) || private.starts_with(folder) {
             return None;
         }
     }
-    folder.is_dir().then_some(folder)
+    Some(())
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AutomaticFolder<'a> {
+    pub path: &'a Path,
+    pub create_default: bool,
+}
+
+fn automatic_folder(
+    folder: AutomaticFolder<'_>,
+    app_data: &Path,
+    host_root: &Path,
+) -> Option<PathBuf> {
+    let root = folder.path;
+    if !folder.create_default {
+        return chosen_folder(root, app_data, host_root);
+    }
+    if !root.is_absolute()
+        || root
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    for ancestor in root.ancestors() {
+        match std::fs::symlink_metadata(ancestor) {
+            Ok(_) => {
+                let base = ancestor.canonicalize().ok()?;
+                if !base.is_dir() {
+                    return None;
+                }
+                let folder = base.join(root.strip_prefix(ancestor).ok()?);
+                outside_private_storage(&folder, app_data, host_root)?;
+                return Some(folder);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+enum LaunchFolder {
+    Managed(Option<(PathBuf, bool)>),
+    Selected(PathBuf),
+}
+
+fn resolve_launch_folder(
+    mode: WorkingFolderMode,
+    selected: Option<&Path>,
+    automatic_root: Option<AutomaticFolder<'_>>,
+    app_data: &Path,
+    host_root: &Path,
+) -> Option<LaunchFolder> {
+    match (automatic_root, selected, mode) {
+        (Some(root), None, _) => Some(LaunchFolder::Managed(Some((
+            automatic_folder(root, app_data, host_root)?,
+            root.create_default,
+        )))),
+        (None, _, WorkingFolderMode::PerExecution) => Some(LaunchFolder::Managed(None)),
+        (_, Some(folder), _) => {
+            chosen_folder(folder, app_data, host_root).map(LaunchFolder::Selected)
+        }
+        _ => None,
+    }
 }
 
 fn folder_reuse_token(scope: &Value) -> Result<String> {
@@ -1015,11 +1093,38 @@ pub(crate) async fn prepare(
     configuration: Option<LaunchConfiguration>,
     model_overrides: BTreeMap<String, ModelOverride>,
 ) -> Result<LaunchPreview> {
-    Ok(
-        prepare_with_consent(manager, pool, app_data, key, configuration, model_overrides)
-            .await?
-            .0,
+    prepare_with_automatic_root(
+        manager,
+        pool,
+        app_data,
+        key,
+        configuration,
+        model_overrides,
+        None,
     )
+    .await
+}
+
+pub(crate) async fn prepare_with_automatic_root(
+    manager: &ConfigManager,
+    pool: &SqlitePool,
+    app_data: &Path,
+    key: VersionKey,
+    configuration: Option<LaunchConfiguration>,
+    model_overrides: BTreeMap<String, ModelOverride>,
+    automatic_root: Option<AutomaticFolder<'_>>,
+) -> Result<LaunchPreview> {
+    Ok(prepare_with_consent(
+        manager,
+        pool,
+        app_data,
+        key,
+        configuration,
+        model_overrides,
+        automatic_root,
+    )
+    .await?
+    .0)
 }
 
 async fn prepare_with_consent(
@@ -1029,12 +1134,20 @@ async fn prepare_with_consent(
     key: VersionKey,
     configuration: Option<LaunchConfiguration>,
     model_overrides: BTreeMap<String, ModelOverride>,
+    automatic_root: Option<AutomaticFolder<'_>>,
 ) -> Result<(LaunchPreview, Permissions, String)> {
     let input = VersionInput::read(pool, &Storage::new(app_data), key).await?;
     let permissions_preview = input.preview()?;
     let mut configuration = match configuration {
         Some(configuration) => configuration,
-        None => saved_configuration(&mut *pool.acquire().await?, &input.key.blueprint_id).await?,
+        None => {
+            let mut saved =
+                saved_configuration(&mut *pool.acquire().await?, &input.key.blueprint_id).await?;
+            if automatic_root.is_some() {
+                saved.working_folder = None;
+            }
+            saved
+        }
     };
     let ceiling = manager
         .lock_agsdl_host_permissions()
@@ -1060,22 +1173,24 @@ async fn prepare_with_consent(
     drop(policy);
     drop(ceiling);
     let mut reuse_token = None;
-    if input.settings.working_folder_mode == WorkingFolderMode::AtLaunch {
-        let folder = configuration
-            .working_folder
-            .as_deref()
-            .and_then(|path| chosen_folder(path, app_data, manager.root()));
-        if let Some(folder) = folder {
+    let automatic_working_folder =
+        automatic_root.and_then(|root| automatic_folder(root, app_data, manager.root()));
+    match resolve_launch_folder(
+        input.settings.working_folder_mode,
+        configuration.working_folder.as_deref(),
+        automatic_root,
+        app_data,
+        manager.root(),
+    ) {
+        Some(LaunchFolder::Selected(folder)) => {
             let scope = start::scope_for(&folder, &owner(&input.key.blueprint_id))?;
             if folder_in_use(&mut *pool.acquire().await?, &scope, None).await? {
                 reuse_token = Some(folder_reuse_token(&scope)?);
             }
             configuration.working_folder = Some(folder);
-        } else {
-            blockers.push(Blocker::new("workingFolderRequired", ""));
         }
-    } else {
-        configuration.working_folder = None;
+        Some(LaunchFolder::Managed(_)) => configuration.working_folder = None,
+        None => blockers.push(Blocker::new("workingFolderRequired", "")),
     }
     let mut available_models = Vec::new();
     if needs_codex(&permissions_preview) {
@@ -1121,6 +1236,7 @@ async fn prepare_with_consent(
             version: input.key,
             start_message_hint: input.settings.entry_message_hint,
             working_folder_mode: input.settings.working_folder_mode,
+            automatic_working_folder,
             configuration,
             folder_reuse_token: reuse_token,
             blockers,

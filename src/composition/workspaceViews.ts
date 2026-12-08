@@ -24,20 +24,29 @@ const architectProjectNavigatorLoader = createModePanelLoader({
     demoJourney ? (await import('../demo/DemoArchitectNavigator')).default : (await import('../components/architect/ArchitectLibraryNavigator')).default,
 });
 
-const operateNavigatorLoader = createModePanelLoader({
-  id: 'operate:left:instances',
-  label: 'Agent instances',
+const taskQueueLoader = createModePanelLoader({
+  id: 'implement:left:task-queue',
+  label: 'Task queue',
   mode: 'Implement',
   panel: 'left',
-  importComponent: async () => demoJourney ? (await import('../demo/DemoTaskQueue')).default : (await import('../components/operate/OperateNavigator')).default,
+  importComponent: async () => demoJourney || (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect')
+    ? (await import('../demo/DemoTaskQueue')).default : (await import('../components/tasks/TaskQueue')).default,
 });
 
-const operateCenterLoader = createModePanelLoader({
-  id: 'operate:center:workspace',
-  label: 'Operate',
+const implementCenterLoader = createModePanelLoader({
+  id: 'implement:center:workspace',
+  label: 'Implement workspace',
   mode: 'Implement',
   panel: 'center',
-  importComponent: async () => demoJourney ? (await import('../components/chat/ChatZone')).default : (await import('../components/operate/OperateCenter')).default,
+  importComponent: async () => (await import('../components/implement/ImplementCenter')).default,
+});
+
+const operateDetailsLoader = createModePanelLoader({
+  id: 'implement:right:workspace-details',
+  label: 'Workspace details',
+  mode: 'Implement',
+  panel: 'right',
+  importComponent: async () => (await import('../components/implement/OperateDetailsPanel')).default,
 });
 
 const conversationArchiveLoader = createModePanelLoader({
@@ -73,8 +82,9 @@ const builtinPanels: Record<AppMode, ModePanelConfiguration> = {
     right: strategyGraphLoader,
   },
   Implement: {
-    left: operateNavigatorLoader,
-    center: operateCenterLoader,
+    left: taskQueueLoader,
+    center: implementCenterLoader,
+    right: operateDetailsLoader,
   },
   Chat: {
     left: conversationArchiveLoader,

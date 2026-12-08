@@ -1,6 +1,6 @@
 import { confirmedBlueprintDraft, useArchitectLibraryStore } from "./useArchitectLibraryStore";
 import { architectLibrary } from "../services/ipc/architectLibrary";
-import { demoWorkflowJourney, isOperateWorkspace } from '../services/operateWorkspace';
+import { demoWorkflowJourney } from '../services/operateWorkspace';
 import { resolveTaskReference, taskReferenceMatches } from "../services/durableIdentity";
 import { type LifecycleContext } from '../services/lifecycleScope';
 import type { SettingsTab } from '../domains/shell/settings';
@@ -807,12 +807,10 @@ const restoreProjectContext = async (
 
   let restoredTaskId: string | null = null;
   const contextTaskId = context?.lastTaskId;
-  if (contextTaskId && (restoreLegacyTask || appState.selectedTaskId === null)) {
+  if (contextTaskId && restoreLegacyTask) {
     const task = taskStore.getTaskById(contextTaskId);
     if (
-      task && (isOperateWorkspace(appState.mode)
-        ? task.task_source === 'agsdl'
-        : restoreLegacyTask) &&
+      task && task.task_source !== 'agsdl' &&
       globalProject.subProjectIds.some((projectId) =>
         taskMatchesProjectId(task, projectId),
       )

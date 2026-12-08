@@ -46,11 +46,15 @@ export const registerQuestionnaireApprovalScenarios = (
     });
 
     expect(requireContainer().textContent).toContain('Which scope should I use?');
+    expect(requireContainer().querySelector('[data-tour-id="chat-transcript"]')?.classList.contains('flex-1')).toBe(true);
     const footer = requireContainer().querySelector('[data-testid="questionnaire-footer"]');
     const choiceList = requireContainer().querySelector('[data-testid="questionnaire-choice-list"]');
     const stepPanel = requireContainer().querySelector('[data-testid="questionnaire-step-panel"]');
     expect(footer?.textContent).toContain('Question');
     expect(footer?.textContent).not.toContain('Need one blocking decision.');
+    const modelControls = footer?.querySelector('[data-tour-id="chat-control-row"]');
+    expect(modelControls?.querySelector('[data-testid="model-dropdown"]')).toBeTruthy();
+    expect(modelControls?.querySelector('[data-testid="reasoning-dropdown"]')).toBeTruthy();
     expect(Array.from(choiceList?.querySelectorAll('button') ?? [], choice => choice.textContent))
       .toEqual(['Minimal', 'Balanced', 'Large']);
     expect(stepPanel?.className).toContain('questionnaire-step-enter');

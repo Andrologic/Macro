@@ -475,6 +475,16 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   ]) {
     await openDetails(label);
     expect(dialog().textContent).toContain(content);
+    if (label === "Resources") {
+      expect([...dialog().querySelectorAll('th')].map(cell => cell.textContent)).toEqual(["sku", "libelle", "prix"]);
+      expect(dialog().querySelectorAll("tbody tr")).toHaveLength(3);
+      await click(byText("button", "Raw text", dialog()));
+      expect(dialog().querySelector("pre")?.textContent).toContain("MUG-01,Tasse grès,12.00");
+      await click(byText("button", "criteres.md", dialog()));
+      await flush();
+      expect(dialog().querySelector("article h1")?.textContent).toBe("Critères qualité");
+      expect(dialog().querySelector("nav [aria-current]")?.textContent).toBe("criteres.md");
+    }
     await closeDetails();
   }
 

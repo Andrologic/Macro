@@ -208,6 +208,10 @@
       "full": "Uneingeschränkter Zugriff"
     },
     "titleNamed": "„{{name}}“ starten",
+    "wizard": {
+      "details": "Ausführungsdaten",
+      "review": "Prüfung"
+    },
     "step2": "Schritt 2 von 2",
     "messagePlaceholder": "Sagen Sie dem System, was es tun soll …",
     "authorHint": "Hinweis des Autors: {{hint}}",
@@ -221,8 +225,15 @@
     "summary": "Zusammenfassung des Starts",
     "where": "Wo",
     "when": "Wann",
-    "runNamePlaceholder": "Ausführung vom {{date}}",
+    "withoutProject": "Ohne Projekt",
     "folder": "Arbeitsordner",
+    "automaticFolder": "Automatischer Ordner",
+    "automaticFolderHelp": "Macro erstellt für jeden manuellen Start einen Unterordner.",
+    "useAutomaticFolder": "Automatischen Ordner verwenden",
+    "automaticFolderSettings": "Ordner für Systemstarts",
+    "restoreDefaultFolder": "Standardordner wiederherstellen",
+    "workingFolderUnavailable": "Macro konnte nicht auf den Arbeitsordner zugreifen. Wähle einen anderen Ordner oder prüfe die Berechtigungen.",
+    "automaticFolderError": "Der automatische Ordner konnte nicht geladen oder geändert werden.",
     "folderNone": "Kein Ordner gewählt",
     "secretNeeded": "Das Werkzeug „{{server}}“ benötigt „{{name}}“.",
     "secretValue": "Wert von {{name}}",
@@ -1261,8 +1272,6 @@
     "approve": "Genehmigen",
     "reject": "Ablehnen",
     "refresh": "Aktuellen Stand lesen",
-    "notification": "Ihre Antwort wird benötigt",
-    "openRequest": "Anfrage öffnen",
     "openOccurrence": "Zugehörigen Schritt {{number}} öffnen",
     "occurrenceUnavailable": "Zugehöriger Schritt {{number}}: nicht verfügbar",
     "recordedAnswer": "Gespeicherte Antwort",
@@ -1353,6 +1362,8 @@
   "inbox": {
     "attention": "Handlungsbedarf",
     "active": "In Bearbeitung",
+    "snoozedTasks": "Zurückgestellt",
+    "cancelTaskSnooze": "Zurückstellung aufheben",
     "snoozed": "Zurückgestellt",
     "finished": "Abgeschlossen",
     "scheduled": "Geplant",
@@ -1403,6 +1414,8 @@
     "justNow": "gerade eben",
     "unread": "Ungelesen",
     "returns": "Kehrt {{time}} zurück",
+    "deadline": "bis {{time}}",
+    "deadlineBeforeReturn": "Die Frist endet vor der Rückkehr",
     "onMachine": "auf {{machine}}",
     "rowActions": "Aktionen für {{name}}",
     "threadState": {
@@ -1416,6 +1429,19 @@
       "activity": "neue Aktivität",
       "snoozeElapsed": "Zurückstellung abgelaufen"
     },
+    "action": {
+      "answer": "Antworten",
+      "review": "Prüfen",
+      "viewResult": "Ergebnis ansehen",
+      "viewError": "Fehler ansehen",
+      "open": "Öffnen"
+    },
+    "untitled": {
+      "question": "Frage wartet auf Antwort",
+      "approval": "Freigabe angefordert"
+    },
+    "waiting_one": "{{count}} Anfrage wartet",
+    "waiting_other": "{{count}} Anfragen warten",
     "menu": {
       "deleteRun": "Löschen…",
       "openThread": "Thread öffnen",
@@ -1426,6 +1452,11 @@
       "terminate": "Beenden…"
     },
     "snoozeMenu": {
+      "taskTitle": "Aufgabe zurückstellen",
+      "shortcut": "In {{duration}} (Schnellauswahl)",
+      "removeShortcut": "Schnellauswahl entfernen",
+      "customTask": "Anpassen…",
+      "indefinite": "Unbefristet",
       "title": "Diesen Thread zurückstellen",
       "hour": "In 1 Stunde",
       "beforeDeadline": "Bis {{time}} (vor Ablauf)",
@@ -1437,6 +1468,14 @@
       "deadlineWarn": "Überschreitet die Antwortfrist ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Diese Dauer als Schnellauswahl speichern",
+      "mode": "Art der Zurückstellung",
+      "dateMode": "Datum und Uhrzeit",
+      "durationMode": "Dauer",
+      "unit": "Einheit",
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage",
       "title": "Zurückstellen bis",
       "date": "Tag",
       "time": "Uhrzeit",
@@ -1518,7 +1557,7 @@
     "noContent": "Kein Inhalt erfasst",
     "refresh": "Beobachtungen aktualisieren",
     "readFailed": "Lesen fehlgeschlagen. Bisherige Beobachtungen können veraltet sein.",
-    "selectRun": "Wählen Sie eine Agenteninstanz aus, um ihren Lauf zu prüfen.",
+    "selectRun": "Öffnen Sie eine Unterhaltung unter „Ausführungen“.",
     "selectionPending": "Die erste Auswahl wartet auf den vollständigen Verlauf und belegte menschliche Wartezeiten. Sie können eine Ausführung wählen.",
     "summary": "Ausführungsstatus",
     "stopLabel": "Systemstopp",
@@ -1669,9 +1708,6 @@
     "humanUnavailable": "Menschliche Antworten sind noch nicht verbunden.",
     "exactUnavailable": "Die angeforderte Ausführung ist nicht verfügbar. Es wurde keine andere geöffnet.",
     "requestUnavailable": "Die Anfrage ist in dieser Ausführung nicht mehr verfügbar.",
-    "attention": "Ihre Antwort wird benötigt",
-    "attentionBody": "Eine Ausführung wartet auf Ihre Antwort.",
-    "openRequest": "Anfrage öffnen",
     "close": "Schließen"
   },
   "messages030": {
@@ -1935,6 +1971,10 @@
       "entryHintHelp": "Hilft beim Verfassen der Startnachricht. Der Hinweis wird ins Versionsarchiv aufgenommen."
     },
     "resources": {
+      "preview": "Vorschau",
+      "raw": "Rohtext",
+      "previewTruncated": "Die Vorschau zeigt die ersten 100 Zeilen.",
+      "unavailable": "Diese Ressource ist nicht verfügbar.",
       "add": "Textressourcen hinzufügen…",
       "added": "Ressourcen hinzugefügt",
       "empty": "Dieses System enthält keine Ressourcen.",

@@ -6,6 +6,7 @@ import { useConversationArchiveStore } from './stores/useConversationArchiveStor
 
 type AppStoreState = {
   mode: 'Chat' | 'Architect' | 'Implement';
+  selectedTaskId: string | null;
   isLeftPanelOpen: boolean;
   isRightPanelOpen: boolean;
   setLeftPanelOpen: (open: boolean) => void;
@@ -189,6 +190,7 @@ describe('App layout containment', () => {
     });
     appState = {
       mode: 'Chat',
+      selectedTaskId: null,
       isLeftPanelOpen: true,
       isRightPanelOpen: true,
       setLeftPanelOpen: () => undefined,
@@ -289,6 +291,23 @@ describe('App layout containment', () => {
 
     expect(container.querySelector('[data-testid="panel-left"]')).toBeNull();
     expect(hydrateArchivedConversationIdsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('only reserves space for the Operate right panel while a task is selected', async () => {
+    appState.mode = 'Implement';
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => { root?.render(<App />); });
+    expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(1);
+
+    appState.selectedTaskId = 'task-a';
+    await act(async () => { root?.render(<App />); });
+    expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(2);
   });
 
   it('renders the Architect project navigator with both panel resizers', async () => {

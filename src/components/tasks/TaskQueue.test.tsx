@@ -1,7 +1,6 @@
 import { afterEach,beforeEach,describe,expect,it,mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
-import { services } from '../../services';
 import {
 DEFAULT_IMPLEMENT_VIEW_FILTERS,
 } from '../../services/viewFilterPreferences';
@@ -135,7 +134,7 @@ const loadTaskQueueModules = async () => {
   openProjectInExternalApp.mockResolvedValue(undefined);
   mock.module('../../services/projectOpeners', () => ({ openProjectInExternalApp }));
   mock.module('../agsdl/useAgsdlTranslation', () => ({
-    useAgsdlTranslation: () => ({ t: frenchTranslator.getFixedT('fr', 'agsdl') }),
+    useAgsdlTranslation: () => ({ t: frenchTranslator.getFixedT('fr', 'agsdl'), i18n: frenchTranslator }),
   }));
   registerVirtualListMock();
   mock.module('../ui/toastService', () => ({
@@ -202,20 +201,6 @@ const waitForCreateDialog = async () => {
   }
   throw new Error('Task dialog did not render within 2 seconds');
 };
-
-const makeGitFlowSettings = (
-  baseBranch: string,
-  mainBranch: string,
-): ProjectGitFlowSettings => ({
-  baseBranch,
-  mainBranch,
-  planBranchTemplate: 'plan/{planSlug}',
-  featureBranchTemplate: 'feature/{planSlug}/{featureSlug}',
-  standaloneFeatureBranchTemplate: 'feature/{featureSlug}',
-  releaseBranchTemplate: 'release/{releaseSlug}',
-  hotfixBranchTemplate: 'hotfix/{hotfixSlug}',
-  bugfixBranchTemplate: 'bugfix/{bugfixSlug}',
-});
 
 const makeProject = (
   id: string,
@@ -405,34 +390,18 @@ describe('TaskQueue', () => {
       count: heading.parentElement?.querySelector('span')?.textContent?.trim(),
     }));
 
-  const getTaskCardFooter = () =>
-    document.body.querySelector('[data-task-card-footer="true"]');
-
   const getTaskCard = () =>
     document.body.querySelector('[role="button"][tabindex="0"]');
 
   const getTaskCardProgressLabel = () =>
     document.body.querySelector('[data-task-card-progress-label="true"]');
 
-  const getTaskCardNextAction = () =>
-    document.body.querySelector('[data-task-card-next-action="true"]');
-
-  const getTaskContextBadges = () =>
-    Array.from(document.body.querySelectorAll('[data-task-context-badge]')).map((badge) => ({
-      key: badge.getAttribute('data-task-context-badge'),
-      text: badge.textContent?.replace(/\s+/g, ' ').trim(),
-    }));
-
-  const getTaskContextBadgeIconIdentity = (key: string) => {
-    const badge = document.body.querySelector(`[data-task-context-badge="${key}"]`);
-    const icon = Array.from(badge?.children ?? []).find((child) =>
-      ['svg', 'span'].includes(child.tagName.toLowerCase())
-    );
-    return {
-      dataIcon: icon?.getAttribute('data-icon') ?? '',
-      className: icon?.getAttribute('class') ?? '',
-    };
+  const getTaskCardDetails = () => {
+    const id = getTaskCard()?.getAttribute('aria-describedby');
+    return id ? document.getElementById(id)?.textContent?.trim() : undefined;
   };
+
+  const getTaskCardProject = () => getTaskCard()?.querySelector('[data-task-card-project]')?.textContent?.trim();
 
   beforeEach(async () => {
     frenchFinalization = false;
@@ -510,17 +479,22 @@ describe('TaskQueue', () => {
     seedTasks([makeTask('task-1', 'InProgress'), makeTask('task-2', 'Pending', { title: 'Other task' })]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     const card = [...document.querySelectorAll<HTMLElement>('[data-tour-id="implement-task-card"]')].find(item => item.textContent?.includes('Other task'))!;
+    expect(Array.from(card.querySelectorAll('button'), button => button.title)).toEqual(['Task actions']);
     const event = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 140 });
     await act(async () => { card.dispatchEvent(event); await flushRender(); });
     expect(event.defaultPrevented).toBe(true);
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
     const contextActions = document.querySelector('[role="menu"]')!.textContent;
+    expect(contextActions).not.toMatch(/Project settings|Paramètres du projet/);
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    await act(async () => { card.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click(); await flushRender(); });
+    const menuButton = card.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    await act(async () => { menuButton.click(); await flushRender(); });
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+    expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     expect(document.querySelector('[role="menu"]')!.textContent).toBe(contextActions);
     await act(async () => { container!.querySelector('aside')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await flushRender(); });
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
@@ -638,65 +612,152 @@ describe('TaskQueue', () => {
     expect(document.body.querySelector('h2')).toBeNull();
   });
 
-  it('lets users clear a status filter from the compact status controls', async () => {
-    useViewFilterStore.getState().setImplementShowBlockedTasks(true);
+  const openTaskFilters = async () => {
+    const trigger = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
+    await act(async () => { trigger.click(); await flushRender(); });
+    return trigger;
+  };
+
+  it('shows actionable tasks by default and lets users toggle the three status filters', async () => {
+    useViewFilterStore.setState({ implement: { ...DEFAULT_IMPLEMENT_VIEW_FILTERS }, isHydrated: true });
     seedTasks([
-      makeTask('ready-task', 'Pending', { title: 'Ready task' }),
-      makeTask('blocked-task', 'Blocked', { title: 'Blocked task', is_ready: false }),
-    ]);
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const readyFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('To launch'));
-
-    await act(async () => {
-      readyFilter?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    expect(readyFilter?.getAttribute('aria-pressed')).toBe('true');
-    expect(document.body.textContent).toContain('Ready task');
-    expect(document.body.textContent).not.toContain('Blocked task');
-
-    await act(async () => {
-      readyFilter?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    expect(readyFilter?.getAttribute('aria-pressed')).toBe('false');
-    expect(document.body.textContent).toContain('Ready task');
-    expect(document.body.textContent).toContain('Blocked task');
-  });
-
-  it('uses the same ready group for the summary, order and filter', async () => {
-    seedTasks([
-      makeTask('ready', 'Pending', { title: 'Ready item' }),
-      makeTask('working', 'InProgress', { title: 'Working item' }),
-      makeTask('waiting', 'AwaitingResponse', { title: 'Waiting item' }),
-      makeTask('reviewing', 'InReview', { title: 'Reviewing item' }),
-      makeTask('done', 'Completed', { title: 'Completed item' }),
+      makeTask('ready', 'Pending'),
+      makeTask('working', 'InProgress'),
+      makeTask('waiting', 'AwaitingResponse'),
+      makeTask('done', 'Completed'),
     ]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    expect(getSectionSummaries()).toEqual([]);
-    expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting', 'task:working', 'task:reviewing', 'task:done']);
-    const statusControls = document.body.querySelector('[aria-label="Task status summary"]');
-    expect(Array.from(statusControls?.querySelectorAll('button') ?? []).map(button => button.title)).toEqual(['To launch', 'Waiting', 'In progress', 'Completed']);
-    const readyFilter = document.body.querySelector<HTMLButtonElement>('button[title="To launch"]');
-    expect(readyFilter?.textContent?.replace(/\s/g, '')).toBe('Tolaunch1');
-    expect(document.body.textContent).toContain('Working item');
-    expect(document.body.textContent).toContain('Waiting item');
-    await act(async () => { readyFilter?.click(); await flushRender(); });
-    expect(getSectionSummaries()).toEqual([]);
-    expect(document.body.textContent).not.toContain('Working item');
-    expect(document.body.textContent).not.toContain('Waiting item');
-    expect(document.body.textContent).not.toContain('Reviewing item');
+    expect(document.querySelector('[aria-label="Task status summary"]')).toBeNull();
+    expect(document.querySelector('[data-tour-id="implement-project-filter"]')).toBeNull();
+    const trigger = await openTaskFilters();
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!);
+    expect(panel?.querySelector('[data-tour-id="implement-project-filter"]')).toBeTruthy();
+    expect(panel?.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
+    const filters = [...panel!.querySelectorAll<HTMLButtonElement>('[aria-label="Task status summary"] button')];
+    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed1', 'Snoozed0', 'Archives0']);
+    expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
+    for (const [index, visible] of ['task:working', 'task:done'].entries()) {
+      await act(async () => { filters[index].click(); await flushRender(); });
+      expect(getLastVirtualListKeys()).toEqual([visible]);
+      expect(filters[index].getAttribute('aria-pressed')).toBe('true');
+      await act(async () => { filters[index].click(); await flushRender(); });
+      expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:waiting']);
+    }
+    await act(async () => { filters[0].click(); trigger.click(); await flushRender(); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[aria-label="Task status summary"]')).toBeNull();
+    expect(getLastVirtualListKeys()).toEqual(['task:working']);
   });
 
-  it('filters blocked tasks, preserves requests and failures, and updates counters without duplicates', async () => {
+  const clickSnoozeMenuItem = async (label: string) => {
+    const action = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === label)!;
+    await act(async () => { action.click(); await flushRender(); });
+  };
+
+  const openSnoozeMenu = async (label = 'Snooze…') => {
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Task actions"]')!.click(); await flushRender(); });
+    await clickSnoozeMenuItem(label);
+  };
+
+  it('reports a task with a preset, changes the report, and wakes it manually', async () => {
+    seedTasks([makeTask('ready', 'Pending')]);
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    await openTaskFilters();
+    const snoozed = document.querySelector<HTMLButtonElement>('button[title="Snoozed"]')!;
+    await openSnoozeMenu();
+    await clickSnoozeMenuItem('Dans 1 heure');
+    expect(getLastVirtualListKeys()).toEqual([]);
+    expect(snoozed.textContent).toBe('Snoozed1');
+    await act(async () => { snoozed.click(); await flushRender(); });
+    expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+    expect(getTaskCard()?.textContent).toContain('Revient');
+
+    await openSnoozeMenu('Change snooze…');
+    await clickSnoozeMenuItem('Sans échéance');
+    expect(getTaskCard()?.textContent).toContain('Sans échéance');
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Task actions"]')!.click(); await flushRender(); });
+    await clickSnoozeMenuItem('Cancel snooze');
+    expect(snoozed.textContent).toBe('Snoozed0');
+    await act(async () => { snoozed.click(); await flushRender(); });
+    expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+  });
+
+  it('reports a task for a custom duration starting at confirmation', async () => {
+    seedTasks([makeTask('ready', 'Pending')]);
+    const activateTask = mock(async () => undefined);
+    useTaskStore.setState({ activateTask });
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    await openSnoozeMenu();
+    await clickSnoozeMenuItem('Personnaliser…');
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const mode = dialog.querySelector<HTMLSelectElement>('select')!;
+    await act(async () => {
+      mode.click();
+      mode.value = 'duration';
+      mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+      await flushRender();
+    });
+    const unit = dialog.querySelectorAll<HTMLSelectElement>('select')[1]!;
+    await act(async () => {
+      unit.value = 'days';
+      unit.dispatchEvent(new window.Event('change', { bubbles: true }));
+      dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      await flushRender();
+    });
+
+    const now = Date.now();
+    const confirm = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Reporter')!;
+    await act(async () => { confirm.click(); await flushRender(); });
+    const until = useViewFilterStore.getState().implement.snoozedUntilByTaskId?.ready ?? 0;
+    expect(until).toBeGreaterThanOrEqual(now + 86_400_000);
+    expect(until).toBeLessThanOrEqual(Date.now() + 86_400_000);
+    expect(useViewFilterStore.getState().implement.snoozeShortcutMinutes).toBe(1440);
+    expect(activateTask).not.toHaveBeenCalled();
+    expect(getLastVirtualListKeys()).toEqual([]);
+  });
+
+  it('wakes snoozed tasks when a request arrives, the user sends a message, or the task fails', async () => {
+    const { subscribeToTaskSnoozeWake } = await import('../../composition/taskSnoozeWake');
+    seedStores('Pending');
+    useChatStore.setState(state => ({
+      hydrationStatus: 'ready',
+      conversations: state.conversations.map(conversation => ({ ...conversation, scope_mode: 'Implement' })),
+      messageLoadStatusByConversationId: { 'conversation-1': 'ready' },
+    }));
+    const unsubscribe = subscribeToTaskSnoozeWake();
+    try {
+      const snooze = () => useViewFilterStore.getState().setImplementTaskSnooze('task-1', Date.now() + 60_000);
+      snooze();
+      useChatStore.setState({ pendingToolApprovalByConversationId: {
+        'conversation-1': { toolCallId: 'confirmation', summary: 'Confirm' },
+      } as never });
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toBeUndefined();
+      snooze();
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId?.['task-1']).toBeDefined();
+      const message = { id: 'user-reply', task_id: 'task-1', conversation_id: 'conversation-1', role: 'user' as const, content: 'Continue', timestamp: new Date().toISOString() };
+      useChatStore.setState({ messagesByConversationId: { 'conversation-1': [message] } });
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toBeUndefined();
+      snooze();
+      useTaskStore.setState({ tasks: useTaskStore.getState().tasks.map(task => ({ ...task, status: 'Failed' })) });
+      expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('returns a snoozed task to the default list when its deadline passes', async () => {
+    seedTasks([makeTask('ready', 'Pending')]);
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
+    await act(async () => {
+      useViewFilterStore.getState().setImplementTaskSnooze('ready', Date.now() + 200);
+      await flushRender();
+    });
+    expect(getLastVirtualListKeys()).toEqual([]);
+    await act(async () => { await Bun.sleep(250); });
+    expect(getLastVirtualListKeys()).toEqual(['task:ready']);
+  });
+
+  it('filters blocked tasks and preserves requests and failures without duplicates', async () => {
     const dependent = makeTask('later', 'Blocked', { title: 'Later task', is_blocked: true, blocked_by_task_ids: ['task-1'], dependencies: ['task-1'] });
     seedTasks([
       makeTask('task-1', 'InProgress', { title: 'Active task' }), dependent, dependent,
@@ -710,29 +771,22 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toContain('task:question');
     expect(getLastVirtualListKeys()).toContain('task:failed');
     expect(getLastVirtualListKeys()).not.toContain('task:config');
-    const waiting = () => document.querySelector<HTMLButtonElement>('button[title="Waiting"]')!;
-    expect(waiting().textContent).toBe('Waiting2');
     const toggleAll = async () => {
       await act(async () => { document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click(); await flushRender(); });
-      const toggle = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Blocked tasks')!;
+      const toggle = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Blocked tasks')!;
       await act(async () => { toggle.click(); await flushRender(); document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     };
     await toggleAll();
     expect(getLastVirtualListKeys().filter(key => key === 'task:later')).toHaveLength(1);
-    expect(waiting().textContent).toBe('Waiting4');
     expect(useTaskStore.getState().tasks.find(task => task.id === 'later')?.status).toBe('Blocked');
-    await act(async () => { waiting().click(); await flushRender(); });
     await toggleAll();
     expect(getLastVirtualListKeys()).not.toContain('task:later');
     expect(getLastVirtualListKeys()).toContain('task:question');
-    expect(waiting().textContent).toBe('Waiting2');
     await act(async () => {
-      waiting().click();
       useTaskStore.setState({ tasks: useTaskStore.getState().tasks.map(task => task.id === 'later' ? { ...task, status: 'Pending', is_blocked: false, blocked_by_task_ids: [] } : task) });
       await flushRender();
     });
     expect(getLastVirtualListKeys()).toContain('task:later');
-    expect(document.querySelector<HTMLButtonElement>('button[title="To launch"]')!.textContent).toBe('To launch1');
   });
 
   it('defaults to actionable tasks while leaving background activity available in the filter', async () => {
@@ -746,16 +800,16 @@ describe('TaskQueue', () => {
     ]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:failed']);
-    expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress0');
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click(); await flushRender(); });
-    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Without interaction')!;
+    await openTaskFilters();
+    expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress1');
+    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Without interaction')!;
     expect(background.getAttribute('aria-checked')).toBe('false');
     await act(async () => { background.click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toContain('task:working');
     expect(getLastVirtualListKeys()).toContain('task:done');
   });
 
-  it('combines the three filter checkboxes without closing the menu or double-counting tasks', async () => {
+  it('combines display filters with the Archives button without double-counting tasks', async () => {
     seedTasks([
       makeTask('ready', 'Pending', { title: 'Ready action' }),
       makeTask('working', 'InProgress', { title: 'Automatic task' }),
@@ -766,38 +820,23 @@ describe('TaskQueue', () => {
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     const trigger = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     await act(async () => { trigger.click(); await flushRender(); });
-    const option = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === label)!;
+    const option = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === label)!;
     await act(async () => { option('Without interaction').click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question']);
     expect(document.activeElement).toBe(option('Without interaction'));
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => { option('Blocked tasks').click(); option('Archives').click(); await flushRender(); });
+    const archives = () => document.querySelector<HTMLButtonElement>('button[title="Archives"]')!;
+    expect(archives().textContent).toBe('Archives1');
+    await act(async () => { option('Blocked tasks').click(); archives().click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:blocked', 'task:archive']);
-    expect(document.querySelector('button[title="Waiting"]')!.textContent).toBe('Waiting2');
     expect(document.querySelector('button[title="Completed"]')!.textContent).toBe('Completed1');
-    expect(document.querySelector('[data-task-context-badge="archived"]')).not.toBeNull();
+    expect([...document.querySelectorAll('[data-tour-id="implement-task-card"]')].find(card => card.getAttribute('aria-label') === 'Old task')?.getAttribute('title')).toContain('Archives');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.activeElement).toBe(trigger);
     await act(async () => { trigger.click(); await flushRender(); });
     expect(option('Without interaction').getAttribute('aria-checked')).toBe('false');
     expect(option('Blocked tasks').getAttribute('aria-checked')).toBe('true');
-    expect(option('Archives').getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('excludes drafts and archives from the ready counter and filter', async () => {
-    seedTasks([
-      makeTask('ready', 'Pending', { title: 'Ready item' }),
-      makeTask('draft', 'Pending', { title: 'Draft item', draft: true, standalone_kind: 'manual_feature' }),
-      makeTask('archived', 'Pending', { title: 'Archived item', archived_at: '2026-01-01' }),
-    ]);
-    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    const readyFilter = document.body.querySelector<HTMLButtonElement>('button[title="To launch"]');
-    expect(readyFilter?.textContent).toBe('To launch1');
-    expect(getSectionSummaries()).toEqual([]);
-    await act(async () => { readyFilter?.click(); await flushRender(); });
-    expect(getSectionSummaries()).toEqual([]);
-    expect(document.body.textContent).not.toContain('Draft item');
-    expect(document.body.textContent).not.toContain('Archived item');
+    expect(archives().getAttribute('aria-pressed')).toBe('true');
   });
 
   it.each(['fr', 'en'])('%s shows a rejected Direct restore and keeps the archived task visible', async (language) => {
@@ -829,7 +868,7 @@ describe('TaskQueue', () => {
     expect(useTaskStore.getState().tasks[0].archived_at).toBe('2026-01-01');
   });
 
-  it('filters reply-required, blocked and failed tasks through Waiting while preserving their reasons', async () => {
+  it('shows reply-required, blocked and failed tasks by default with their reasons', async () => {
     useViewFilterStore.getState().setImplementShowBlockedTasks(true);
     seedTasks([
       makeTask('waiting-task', 'AwaitingResponse', { title: 'Reply required task' }),
@@ -905,23 +944,19 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
+    await openTaskFilters();
     const summary = document.body.querySelector('[aria-label="Task status summary"]')!;
     const filters = [...summary.querySelectorAll<HTMLButtonElement>('button')];
-    expect(filters).toHaveLength(4);
-    expect(filters.map(button => button.textContent)).toEqual(['To launch0', 'Waiting8', 'In progress1', 'Completed0']);
+    expect(filters.map(button => button.textContent)).toEqual(['In progress1', 'Completed0', 'Snoozed0', 'Archives0']);
     expect(getSectionSummaries()).toEqual([]);
-    const waitingFilter = summary.querySelector<HTMLButtonElement>('[title="Waiting"]')!;
-    await act(async () => { waitingFilter.click(); await flushRender(); });
     for (const title of ['Reply required task', 'Actually blocked task', 'Dependency blocked task', 'Failed task', 'Merge blocked task', 'Merge failed task', 'Legacy status task', 'Reblocked completed task']) {
       expect(document.body.textContent).toContain(title);
     }
-    expect(document.body.textContent).not.toContain('Active task');
-    const reasons = [...document.body.querySelectorAll('[data-task-card-waiting-reason]')].map(element => element.textContent);
-    expect(reasons).toContain('Failed');
-    expect(reasons).toContain('Blocked');
-    for (const card of document.body.querySelectorAll('[data-tour-id="implement-task-card"]')) {
-      expect(card.querySelectorAll('p')).toHaveLength(1);
-    }
+    expect(document.body.textContent).toContain('Active task');
+    const cards = [...document.body.querySelectorAll('[data-tour-id="implement-task-card"]')];
+    expect(cards.find(card => card.getAttribute('aria-label') === 'Failed task')?.getAttribute('title')).toContain('Failed');
+    expect(cards.find(card => card.getAttribute('aria-label') === 'Actually blocked task')?.getAttribute('title')).toContain('Blocked');
+    expect(cards.every(card => card.querySelectorAll('p').length === 0)).toBe(true);
     await act(async () => { summary.querySelector<HTMLButtonElement>('[title="In progress"]')!.click(); await flushRender(); });
     expect(document.body.textContent).toContain('Active task');
     expect(document.body.textContent).not.toContain('Failed task');
@@ -945,15 +980,10 @@ describe('TaskQueue', () => {
       pendingToolApprovalByConversationId: { 'conversation-1': { toolCallId: 'call', summary: 'Approval' } } as never,
     });
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    const attentionFilter = document.body.querySelector<HTMLButtonElement>('button[title="Waiting"]');
-    expect(attentionFilter?.textContent).toBe('Waiting3');
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting3');
+    await openTaskFilters();
     expect(document.body.querySelector('button[title="In progress"]')?.textContent).toBe('In progress1');
     expect(document.body.querySelector('[data-task-status-indicator-state="running"]')).toBeNull();
-    await act(async () => { attentionFilter?.click(); await flushRender(); });
-    expect(attentionFilter?.getAttribute('aria-pressed')).toBe('true');
-    expect(getLastVirtualListKeys()).toEqual(['task:task-1', 'task:waiting', 'task:blocked']);
-    expect(document.body.querySelectorAll('[role="button"][tabindex="0"]').length).toBe(3);
+    expect(getLastVirtualListKeys().slice(0, 3)).toEqual(['task:task-1', 'task:waiting', 'task:blocked']);
     expect(document.body.textContent).toContain('Next: open the approval request');
     await act(async () => { (getTaskCard() as HTMLElement)?.click(); await flushRender(); });
     expect(activateTask).toHaveBeenCalledWith('task-1');
@@ -964,10 +994,8 @@ describe('TaskQueue', () => {
         task.id === 'review' ? { ...task, status: 'Completed' } : task) });
       await flushRender();
     });
-    expect(getLastVirtualListKeys()).toEqual(['task:waiting', 'task:blocked']);
-    expect(attentionFilter?.textContent).toBe('Waiting2');
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
-    await act(async () => { attentionFilter?.click(); await flushRender(); });
+    expect(getLastVirtualListKeys()).toContain('task:waiting');
+    expect(getLastVirtualListKeys()).toContain('task:blocked');
     expect(document.body.querySelector('[data-task-status-indicator-state="running"]')).not.toBeNull();
   });
 
@@ -990,32 +1018,27 @@ describe('TaskQueue', () => {
       useChatStore.setState({ messagesByConversationId: { 'conversation-1': [question] } });
       await flushRender();
     });
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting1');
     await act(async () => {
       useChatStore.setState({ messagesByConversationId: { 'conversation-1': [question, { ...message, id: 'reply', role: 'user' }] } });
       await flushRender();
     });
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting0');
-    expect(document.body.querySelector('button[title="Waiting"]')?.textContent).toBe('Waiting0');
     expect(document.body.querySelector('[data-task-status-indicator-state="awaiting_response"]')).toBeNull();
     expect(document.body.querySelector('[data-task-status-indicator-state="idle_prompt"]')).not.toBeNull();
   });
 
-  it('keeps the attention filter combined with project, search and archive navigation', async () => {
+  it('combines project, search and archive filters for tasks awaiting a reply', async () => {
     seedTasks([
       makeTask('first', 'AwaitingResponse', { title: 'Alpha review' }),
       makeTask('second', 'AwaitingResponse', { title: 'Beta review', project_id: 'project-2', project_ids: ['project-2'] }),
       makeTask('archived', 'AwaitingResponse', { title: 'Archived review', archived_at: 'today' }),
     ]);
     useAppStore.setState({ standaloneProjects: [makeProject('project-2', '/tmp/project-2', 'Project Two')] });
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     await act(async () => {
       useViewFilterStore.getState().setImplementProjectFilter('project-2');
       await flushRender();
     });
     expect(getLastVirtualListKeys()).toEqual(['task:second']);
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
     await act(async () => {
       useViewFilterStore.getState().setImplementProjectFilter('__all_projects__');
       useViewFilterStore.getState().setImplementShowArchived(true);
@@ -1035,7 +1058,6 @@ describe('TaskQueue', () => {
       await flushRender();
     });
     expect(getLastVirtualListKeys()).toEqual(['task:second']);
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
   });
 
   it('shows the review action for one and multiple repositories', async () => {
@@ -1049,14 +1071,14 @@ describe('TaskQueue', () => {
         root?.render(<TaskQueueComponent />);
         await flushRender();
       });
-      expect(getTaskCardNextAction()?.textContent).toBe('Next: open the review');
+      expect(getTaskCardDetails()).toContain('Next: open the review');
     }
   });
 
   it('describes finalization for plans', async () => {
     seedTasks([makeTask('finalize', 'InReview', { task_source: 'plan_finalization' })]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    expect(getTaskCardNextAction()?.textContent).toBe('Next: finalize the plan');
+    expect(getTaskCardDetails()).toContain('Next: finalize the plan');
   });
 
   it('searches within the active task filters and activates the selected result', async () => {
@@ -1076,13 +1098,6 @@ describe('TaskQueue', () => {
 
     await act(async () => {
       root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const readyFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('To launch'));
-    await act(async () => {
-      readyFilter?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
       await flushRender();
     });
 
@@ -1474,10 +1489,10 @@ describe('TaskQueue', () => {
     const filterToggle = document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     expect(document.querySelector('[data-tour-id="implement-archive-toggle"]')).toBeNull();
     await act(async () => { filterToggle.click(); await flushRender(); });
-    const archives = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(button => button.textContent === 'Archives')!;
-    expect(archives.getAttribute('aria-checked')).toBe('false');
+    const archives = document.querySelector<HTMLButtonElement>('button[title="Archives"]')!;
+    expect(archives.getAttribute('aria-pressed')).toBe('false');
     await act(async () => { archives.click(); await flushRender(); });
-    expect(archives.getAttribute('aria-checked')).toBe('true');
+    expect(archives.getAttribute('aria-pressed')).toBe('true');
     expect(getLastVirtualListKeys()).toEqual(['task:task-1', 'task:archived-task']);
     expect(getSectionSummaries()).toEqual([]);
     expect(document.body.textContent).toContain('Active task');
@@ -1696,7 +1711,7 @@ describe('TaskQueue', () => {
     await act(async () => {
       restoredManageProjectsButton?.click();
       await flushRender();
-      expect(document.querySelectorAll('[role="menuitemcheckbox"]')).toHaveLength(3);
+      expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
       container!.querySelector('aside')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushRender();
       [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === 'Manage projects')!.click();
@@ -1743,6 +1758,7 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
+    await openTaskFilters();
     const projectFilter = document.body.querySelector<HTMLButtonElement>(
       '[data-tour-id="implement-project-filter"]'
     );
@@ -1824,761 +1840,52 @@ describe('TaskQueue', () => {
       .toBe(DEFAULT_IMPLEMENT_VIEW_FILTERS.projectId);
   });
 
-  it('requires an explicit project when creating from the all-projects view', async () => {
-    seedTasks([makeTask('task-1', 'Pending')]);
-    const createConversation = mock(async () => ({ id: 'conversation-created' }));
-    const selectConversation = mock(async () => true);
-    const createManualFeatureDraft = mock(async (_params: { taskId: string }) => undefined);
-    const activateTask = mock(async () => undefined);
-    useChatStore.setState({
-      ...useChatStore.getState(),
-      createConversation: createConversation as never,
-      selectConversation: selectConversation as never,
-    });
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      createManualFeatureDraft: createManualFeatureDraft as never,
-      activateTask: activateTask as never,
-    });
-    useAppStore.setState({
-      ...useAppStore.getState(),
-      projectGroups: [
-        {
-          id: 'group-1',
-          name: 'Project Group',
-          isOpen: true,
-          projects: [
-            makeProject('project-1', '/tmp/project-1', 'Project One'),
-            makeProject(
-              'project-2',
-              '/tmp/project-2',
-              'Project Two',
-              makeGitFlowSettings('integration', 'production'),
-            ),
-          ],
-        },
-      ] as never,
-    });
+  it.each([true, false])('opens the system launcher from the + button with projects available=%s', async (hasProjects) => {
+    seedTasks(hasProjects ? [makeTask('task-1', 'Pending')] : []);
+    const setMode = mock(() => undefined);
+    useAppStore.setState({ setMode });
+    if (!hasProjects) {
+      useAppStore.setState({ standaloneProjects: [], projectGroups: [], selectedProjectId: null, selectedGroupId: null });
+    }
+    const { useArchitectLaunchStore } = await import('../../stores/useArchitectLaunchStore');
+    useArchitectLaunchStore.getState().close();
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
 
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-
-    const createButton = document.body.querySelector<HTMLButtonElement>(
-      '[data-tour-id="implement-create-task"]'
-    );
-    expect(createButton).not.toBeNull();
-    await act(async () => {
-      createButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-
-    const dialog = await waitForCreateDialog();
-    const confirmButton = Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') || []
-    ).find((button) => button.textContent?.includes('Create task'));
-    expect(dialog?.textContent ?? '').toContain('Target project');
-    expect(dialog?.querySelector('textarea')).toBeNull();
-    expect(dialog?.textContent ?? '').not.toContain('Task type');
-    expect(dialog?.textContent ?? '').not.toContain('Starting point');
-    expect(dialog?.textContent ?? '').not.toContain('New work');
-    expect(dialog?.textContent ?? '').not.toContain('Resume work');
-    expect(confirmButton?.disabled).toBe(true);
-    expect(dialog?.querySelector('[aria-pressed="true"]')).toBeNull();
-
-    const projectTwoButton = Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') || []
-    ).find((button) => button.textContent?.includes('Project Two'));
-    await act(async () => {
-      projectTwoButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    const bugfixButton = Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') || []
-    ).find((button) => button.textContent?.trim() === 'Bugfix');
-    await act(async () => {
-      bugfixButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    expect(projectTwoButton?.getAttribute('aria-pressed')).toBe('true');
-    expect(bugfixButton?.getAttribute('aria-pressed')).toBe('true');
-    expect(confirmButton?.disabled).toBe(false);
-
-    await act(async () => {
-      confirmButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    expect(createConversation).toHaveBeenCalledWith(
-      'New bugfix',
-      expect.stringContaining('manual-feature-'),
-      'project-2',
-      'group-1'
-    );
-    expect(createManualFeatureDraft).toHaveBeenCalledWith({
-      taskId: expect.stringContaining('manual-feature-'),
-      conversationId: 'conversation-created',
-      groupId: 'group-1',
-      projectIds: ['project-2'],
-      contextProjectIds: [],
-      baseBranch: 'integration',
-      title: 'New bugfix',
-      description: '',
-      taskKind: 'bugfix',
-      existingBranchName: null,
-      baseCommitHash: null,
-    });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('creates directly for a selected project without Git', async () => {
-    const directProject = {
-      ...makeProject('project-folder', '/tmp/project-folder', 'Folder project'),
-      directEdit: true,
-      gitSetupState: 'not_git' as const,
-    };
-    seedTasks([]);
-    const createConversation = mock(async () => ({ id: 'conversation-created' }));
-    const selectConversation = mock(async () => true);
-    const createManualFeatureDraft = mock(async () => undefined);
-    const activateTask = mock(async () => undefined);
-    useChatStore.setState({
-      ...useChatStore.getState(),
-      createConversation: createConversation as never,
-      selectConversation: selectConversation as never,
-    });
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      createManualFeatureDraft: createManualFeatureDraft as never,
-      activateTask: activateTask as never,
-    });
-    useAppStore.setState({
-      ...useAppStore.getState(),
-      projectGroups: [{
-        id: 'group-folder',
-        name: 'Folder group',
-        isOpen: true,
-        projects: [directProject],
-      }] as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>(
-        '[data-tour-id="implement-create-task"]'
-      )?.click();
-      await flushRender();
-    });
-
-    const dialog = await waitForCreateDialog();
-    const findDialogButton = (text: string) => Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? []
-    ).find((button) => button.textContent?.includes(text));
-    await act(async () => {
-      findDialogButton('Folder project')?.click();
-      await flushRender();
-    });
-
-    const confirmButton = findDialogButton('Create task');
-    expect(dialog?.textContent ?? '').not.toContain('Task type');
-    expect(dialog?.textContent ?? '').not.toContain('Starting point');
-    expect(confirmButton?.disabled).toBe(false);
-
-    await act(async () => {
-      confirmButton?.click();
-      confirmButton?.click();
-      await flushRender();
-    });
-
-    expect(createConversation).toHaveBeenCalledTimes(1);
-    expect(createManualFeatureDraft).toHaveBeenCalledTimes(1);
-    expect(createManualFeatureDraft).toHaveBeenCalledWith({
-      taskId: expect.stringContaining('manual-feature-'),
-      conversationId: 'conversation-created',
-      groupId: 'group-folder',
-      projectIds: ['project-folder'],
-      contextProjectIds: [],
-      baseBranch: 'direct',
-      title: 'New direct task',
-      description: '',
-      taskKind: 'direct',
-      existingBranchName: 'direct',
-      baseCommitHash: null,
-    });
-    expect(activateTask).toHaveBeenCalledWith(expect.stringContaining('manual-feature-'));
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it.each(['feature', 'direct'] as const)('keeps a newly created %s and its conversation through the real task refresh', async (taskKind) => {
-    const persistedTasks: Array<ReturnType<typeof makeTask>> = [];
-    const persistedConversations: Array<Record<string, unknown>> = [];
-    let concurrentRefresh: Promise<void> | null = null;
-    let holdStaleRead = false;
-    let releaseStaleRead!: () => void;
-    const staleReadReleased = new Promise<void>((resolve) => { releaseStaleRead = resolve; });
-    let reportStaleReadStarted!: () => void;
-    const staleReadStarted = new Promise<void>((resolve) => { reportStaleReadStarted = resolve; });
-    let leaseHeld = false;
-    let leaseCounter = 0;
-    const leaseWaiters: Array<() => void> = [];
-    const originalListTasks = services.listTasks;
-    services.listTasks = mock(async () => {
-      if (holdStaleRead) {
-        holdStaleRead = false;
-        reportStaleReadStarted();
-        await staleReadReleased;
-        return { tasks: [], plans: [], hasStandaloneTasks: false, source: 'empty' as const };
-      }
-      if (persistedTasks.length > 0 && !concurrentRefresh) {
-        concurrentRefresh = useTaskStore.getState().refreshFromPlan({
-          restoreSelection: false, activateSelectedTask: false,
-        });
-      }
-      return {
-        tasks: [...persistedTasks] as never, plans: [], hasStandaloneTasks: persistedTasks.length > 0,
-        source: persistedTasks.length > 0 ? 'mixed' as const : 'empty' as const,
-      };
-    }) as typeof services.listTasks;
-    installTauriRuntimeMock(mock(async (command, payload) => {
-      const key = String(payload?.key ?? '');
-      if (command === 'db_get_app_setting') {
-        const value = taskQueueAppSettings.get(key);
-        return value === undefined ? null : { key, value_json: value, updated_at: '2026-08-30T00:00:00Z' };
-      }
-      if (command === 'db_compare_and_swap_app_setting') {
-        if ((taskQueueAppSettings.get(key) ?? null) !== (payload?.expectedValueJson ?? null)) return { applied: false };
-        taskQueueAppSettings.set(key, String(payload?.valueJson ?? ''));
-        return { applied: true };
-      }
-      if (command === 'workspace_acquire_task_lifecycle_lock') {
-        if (leaseHeld) await new Promise<void>((resolve) => leaseWaiters.push(resolve));
-        leaseHeld = true;
-        leaseCounter += 1;
-        return `test-lease-${leaseCounter}`;
-      }
-      if (command === 'workspace_release_task_lifecycle_lock') {
-        leaseHeld = false;
-        leaseWaiters.shift()?.();
-        return undefined;
-      }
-      if (command === 'db_create_conversation') {
-        // A refresh can finish while the new task is still only a journal entry.
-        await useTaskStore.getState().refreshFromPlan({ activateSelectedTask: false });
-        expect(useAppStore.getState().selectedTaskId).toBeNull();
-        const conversation = {
-          id: 'created-conversation', title: payload?.title, description: '',
-          scope_mode: 'Implement', task_id: payload?.taskId,
-          group_id: payload?.groupId, project_id: payload?.projectId,
-          provider_id: null, model_id: null, reasoning_effort: null,
-          last_message: '', message_count: 0, updated_at: '2026-08-30T00:00:00Z', is_pinned: false,
-        };
-        persistedConversations.push(conversation);
-        return conversation;
-      }
-      if (command === 'git_status') return { branch: 'develop', is_clean: true, head_commit: { id: 'abc' } };
-      if (command === 'git_task_start_points') return { worktrees: [], branches: [] };
-      if (command === 'db_list_conversations') return [...persistedConversations];
-      if (command === 'db_list_conversation_citations') return [];
-      if (command === 'workspace_create_manual_feature_draft') {
-        persistedTasks.push(makeTask(String(payload?.taskId), 'Pending', {
-          task_source: 'standalone', standalone_kind: 'manual_feature', draft: true,
-          conversation_id: payload?.conversationId, task_kind: taskKind, title: `New ${taskKind}`,
-          assigned_branch: '', branch_name: '', execution_targets: [],
-        }));
-        return {};
-      }
-      if (command === 'workspace_delete_manual_feature_draft') {
-        const index = persistedTasks.findIndex((task) => task.id === payload?.taskId);
-        if (index >= 0) persistedTasks.splice(index, 1);
-        return true;
-      }
-      return undefined;
-    }));
-    seedTasks([]);
-    useAppStore.setState({
-      selectedTaskId: null,
-      mode: 'Implement',
-      projectGroups: [{
-        id: 'group-1', name: 'Project Group', isOpen: true,
-        projects: [{
-          ...makeProject('project-1', '/tmp/project-1', 'Project One', makeGitFlowSettings('develop', 'main')),
-          gitSetupState: 'ready',
-        }],
-      }] as never,
-    });
     try {
-      await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-      holdStaleRead = true;
-      const staleRefresh = useTaskStore.getState().refreshFromPlan({
-        restoreSelection: false, activateSelectedTask: false,
-      });
-      await staleReadStarted;
-      await act(async () => {
-        document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-create-task"]')?.click();
-        await flushRender();
-      });
-      const dialog = await waitForCreateDialog();
-      const findButton = (label: string) => Array.from(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])
-        .find((button) => button.textContent?.includes(label));
-      await act(async () => { findButton('Project One')?.click(); await flushRender(); });
-      await act(async () => { findButton(taskKind === 'direct' ? 'Direct' : 'Feature')?.click(); await flushRender(); });
-      expect({ disabled: findButton('Create task')?.disabled, dialog: dialog?.textContent }).toEqual({ disabled: false, dialog: expect.any(String) });
-      await act(async () => { findButton('Create task')?.click(); await flushRender(); });
-      expect(notifyMock.error.mock.calls).toEqual([]);
-      expect(concurrentRefresh).not.toBeNull();
-      await concurrentRefresh;
-      releaseStaleRead();
-      await staleRefresh;
-      expect(notifyMock.error.mock.calls).toEqual([]);
-      expect(persistedTasks).toHaveLength(1);
-      expect(useTaskStore.getState().getTaskById(persistedTasks[0].id)).toBeDefined();
-      expect(useChatStore.getState().selectedConversationId).toBe('created-conversation');
-      expect(useAppStore.getState().selectedTaskId).toBe(persistedTasks[0].id);
-      expect(persistedConversations).toHaveLength(1);
-      expect(JSON.parse(taskQueueAppSettings.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([]);
-      expect(notifyMock.error).not.toHaveBeenCalled();
+      const button = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-launch-system"]')!;
+      expect(button.title).toBe('Launch a system');
+      expect(button.disabled).toBe(false);
+      expect(document.querySelector('[data-tour-id="implement-create-task"]')).toBeNull();
+      await act(async () => { button.click(); await flushRender(); });
+      expect(useArchitectLaunchStore.getState().window).toEqual({ version: undefined });
+      expect(setMode).toHaveBeenCalledWith('Implement');
     } finally {
-      releaseStaleRead();
-      services.listTasks = originalListTasks;
+      useArchitectLaunchStore.getState().close();
     }
   });
 
-  it('preserves the conversation while ambiguous draft cleanup remains durable and unconfirmed', async () => {
-    const directProject = {
-      ...makeProject('project-folder', '/tmp/project-folder', 'Folder project'),
-      directEdit: true,
-      gitSetupState: 'not_git' as const,
-    };
-    seedTasks([]);
-    const appSettings = new Map<string, string>();
-    installTauriRuntimeMock(mock(async (command, payload) => {
-      const key = String(payload?.key ?? '');
-      if (command === 'db_get_app_setting') {
-        const value = appSettings.get(key);
-        return value === undefined
-          ? null
-          : { key, value_json: value, updated_at: '2026-08-30T00:00:00Z' };
-      }
-      if (command === 'db_set_app_setting') {
-        const valueJson = String(payload?.valueJson ?? '');
-        appSettings.set(key, valueJson);
-        return { key, value_json: valueJson, updated_at: '2026-08-30T00:00:00Z' };
-      }
-      if (command === 'db_compare_and_swap_app_setting') {
-        const expectedValueJson = payload?.expectedValueJson ?? null;
-        if ((appSettings.get(key) ?? null) !== expectedValueJson) return { applied: false };
-        appSettings.set(key, String(payload?.valueJson ?? ''));
-        return { applied: true };
-      }
-      return undefined;
-    }));
-    const createConversation = mock(async () => ({ id: 'conversation-created' }));
-    const selectConversation = mock(async () => true);
-    const deleteConversation = mock(async () => undefined);
-    const createManualFeatureDraft = mock(async (_params: { taskId: string }) => {
-      throw new Error('injected transport failure after draft persistence');
-    });
-    const activateTask = mock(async () => undefined);
-    const deleteManualFeatureDraft = mock(async () => {
-      throw new Error('injected durable draft cleanup failure');
-    });
-    useChatStore.setState({
-      ...useChatStore.getState(),
-      createConversation: createConversation as never,
-      selectConversation: selectConversation as never,
-      deleteConversation: deleteConversation as never,
-    });
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      createManualFeatureDraft: createManualFeatureDraft as never,
-      activateTask: activateTask as never,
-      deleteManualFeatureDraft: deleteManualFeatureDraft as never,
-    });
-    useAppStore.setState({
-      ...useAppStore.getState(),
-      projectGroups: [{
-        id: 'group-folder',
-        name: 'Folder group',
-        isOpen: true,
-        projects: [directProject],
-      }] as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>(
-        '[data-tour-id="implement-create-task"]'
-      )?.click();
-      await flushRender();
-    });
-    const dialog = await waitForCreateDialog();
-    const findDialogButton = (text: string) => Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? []
-    ).find((button) => button.textContent?.includes(text));
-    await act(async () => {
-      findDialogButton('Folder project')?.click();
-      await flushRender();
-    });
-    await act(async () => {
-      findDialogButton('Create task')?.click();
-      await flushRender();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    const taskId = createManualFeatureDraft.mock.calls[0]?.[0]?.taskId;
-    expect(taskId).toEqual(expect.stringContaining('manual-feature-'));
-    expect(deleteManualFeatureDraft).toHaveBeenCalledWith(taskId, undefined);
-    expect(deleteConversation).not.toHaveBeenCalled();
-    expect(JSON.parse(appSettings.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([
-      expect.objectContaining({
-        taskId,
-        conversationId: 'conversation-created',
-        phase: 'task_deleting',
-        draft: true,
-        executionTargets: [],
-        lastError: expect.stringContaining('injected durable draft cleanup failure'),
-      }),
-    ]);
-    expect(notifyMock.error.mock.calls.some(([, options]) =>
-      String(options?.description ?? '').includes('injected durable draft cleanup failure')
-    )).toBe(true);
-    expect(notifyMock.error.mock.calls.at(-1)?.[0])
-      .toContain('injected transport failure after draft persistence');
-  });
-
-  it('keeps the journal readable when the creation commit write fails', async () => {
-    seedTasks([]);
-    let failCommitWrite = true;
-    installTauriRuntimeMock(mock(async (command, payload) => {
-      const key = String(payload?.key ?? '');
-      if (command === 'db_get_app_setting') {
-        const value = taskQueueAppSettings.get(key);
-        return value === undefined ? null : { key, value_json: value, updated_at: '2026-08-30T00:00:00Z' };
-      }
-      if (command === 'db_compare_and_swap_app_setting') {
-        if (key === 'pendingLinkedTaskDeletions:v1' &&
-          String(payload?.valueJson ?? '').includes('"creationCommitted":true') && failCommitWrite) {
-          failCommitWrite = false;
-          throw new Error('injected commit write failure');
-        }
-        if ((taskQueueAppSettings.get(key) ?? null) !== (payload?.expectedValueJson ?? null)) return { applied: false };
-        taskQueueAppSettings.set(key, String(payload?.valueJson ?? ''));
-        return { applied: true };
-      }
-      return undefined;
-    }));
-    const createConversation = mock(async () => ({ id: 'conversation-created' }));
-    const createManualFeatureDraft = mock(async () => undefined);
-    const activateTask = mock(async () => undefined);
-    const selectConversation = mock(async () => true);
-    const deleteManualFeatureDraft = mock(async () => { throw new Error('injected cleanup failure'); });
-    useChatStore.setState({ ...useChatStore.getState(), createConversation: createConversation as never,
-      selectConversation: selectConversation as never });
-    useTaskStore.setState({ ...useTaskStore.getState(), createManualFeatureDraft: createManualFeatureDraft as never,
-      activateTask: activateTask as never, deleteManualFeatureDraft: deleteManualFeatureDraft as never });
-    useAppStore.setState({ ...useAppStore.getState(), projectGroups: [{
-      id: 'group-folder', name: 'Folder group', isOpen: true,
-      projects: [{ ...makeProject('project-folder', '/tmp/project-folder', 'Folder project'), directEdit: true,
-        gitSetupState: 'not_git' as const }],
-    }] as never });
-    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-create-task"]')?.click();
-      await flushRender();
-    });
-    const dialog = await waitForCreateDialog();
-    const findButton = (text: string) => Array.from(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])
-      .find((button) => button.textContent?.includes(text));
-    await act(async () => { findButton('Folder project')?.click(); await flushRender(); });
-    await act(async () => { findButton('Create task')?.click(); await flushRender(); });
-    expect(notifyMock.error.mock.calls.at(-1)?.[0]).toContain('injected commit write failure');
-    const pending = JSON.parse(taskQueueAppSettings.get('pendingLinkedTaskDeletions:v1') ?? '[]');
-    expect(pending).toEqual([expect.objectContaining({ phase: 'task_deleting' })]);
-    expect(pending[0].creationCommitted).toBeUndefined();
-  });
-
-  it.each(['direct', 'feature'] as const)('keeps %s creation choices and a durable error after selection fails', async (kind) => {
-    seedTasks([]);
-    useAppStore.setState({ projectGroups: [{ id: 'group-1', name: 'Project Group', isOpen: true,
-      projects: [{ ...makeProject('project-1', '/tmp/project-1', 'Project One', makeGitFlowSettings('develop', 'main')),
-        gitSetupState: 'ready' }],
-    }] as never });
-    installTauriRuntimeMock(mock(async (command, payload) => {
-      if (command === 'git_status') return { branch: 'develop', is_clean: true, head_commit: { id: 'abc' } };
-      if (command === 'git_task_start_points') return { worktrees: [], branches: [] };
-      const key = String(payload?.key ?? '');
-      if (command === 'db_get_app_setting') {
-        const value = taskQueueAppSettings.get(key);
-        return value === undefined ? null : { key, value_json: value, updated_at: '2026-01-01' };
-      }
-      if (command === 'db_compare_and_swap_app_setting') {
-        if ((taskQueueAppSettings.get(key) ?? null) !== (payload?.expectedValueJson ?? null)) return { applied: false };
-        taskQueueAppSettings.set(key, String(payload?.valueJson ?? ''));
-        return { applied: true };
-      }
-      return undefined;
-    }));
-    const createManualFeatureDraft = mock(async () => undefined);
-    const deleteManualFeatureDraft = mock(async () => undefined);
-    useTaskStore.setState({ createManualFeatureDraft: createManualFeatureDraft as never,
-      deleteManualFeatureDraft: deleteManualFeatureDraft as never, activateTask: mock(async () => undefined) as never });
-    useChatStore.setState({ createConversation: mock(async () => ({ id: 'new-conversation' })) as never,
-      selectConversation: mock(async () => false) as never, deleteConversation: mock(async () => undefined) as never });
-    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-create-task"]')?.click();
-      await flushRender();
-    });
-    const dialog = await waitForCreateDialog();
-    const button = (text: string) => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
-      .find((item) => item.textContent?.includes(text));
-    await act(async () => { button('Project One')?.click(); await flushRender(); });
-    await act(async () => { button(kind === 'direct' ? 'Direct' : 'Feature')?.click(); await flushRender(); });
-    expect(button('Create task')?.disabled).toBe(false);
-    await act(async () => { button('Create task')?.click(); await flushRender(); });
-    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Impossible de sélectionner');
-    expect(button('Project One')?.getAttribute('aria-pressed')).toBe('true');
-    expect(button(kind === 'direct' ? 'Direct' : 'Feature')?.getAttribute('aria-pressed')).toBe('true');
-    expect(button('Create task')?.disabled).toBe(false);
-    expect(deleteManualFeatureDraft).toHaveBeenCalledTimes(1);
-    await act(async () => { useTaskStore.setState({ lastError: null }); await flushRender(); });
-    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Impossible de sélectionner');
-  });
-
-  it.each(['fr', 'en'])('%s retries locked creation in the same dialogue with its Direct choices', async (language) => {
-    frenchTaskErrors = language === 'fr';
-    let locked = true;
-    seedTasks([]);
-    useAppStore.setState({ projectGroups: [{ id: 'group-1', name: 'Project Group', isOpen: true,
-      projects: [{ ...makeProject('project-1', '/tmp/project-1', 'Project One', makeGitFlowSettings('develop', 'main')),
-        gitSetupState: 'ready' }],
-    }] as never });
-    installTauriRuntimeMock(mock(async (command, payload) => {
-      if (command === 'git_status') return { branch: 'develop', is_clean: true, head_commit: { id: 'abc' } };
-      if (command === 'git_task_start_points') return { worktrees: [], branches: [] };
-      const key = String(payload?.key ?? '');
-      if (command === 'db_get_app_setting') {
-        const value = taskQueueAppSettings.get(key);
-        return value === undefined ? null : { key, value_json: value, updated_at: '2026-01-01' };
-      }
-      if (command === 'db_compare_and_swap_app_setting') {
-        if ((taskQueueAppSettings.get(key) ?? null) !== (payload?.expectedValueJson ?? null)) return { applied: false };
-        taskQueueAppSettings.set(key, String(payload?.valueJson ?? ''));
-        return { applied: true };
-      }
-      return undefined;
-    }));
-    const createManualFeatureDraft = mock(async () => undefined);
-    const deleteManualFeatureDraft = mock(async () => undefined);
-    useTaskStore.setState({ createManualFeatureDraft: createManualFeatureDraft as never,
-      deleteManualFeatureDraft: deleteManualFeatureDraft as never, activateTask: mock(async () => undefined) as never });
-    useChatStore.setState({ createConversation: mock(async () => {
-      if (locked) throw new Error('Database is locked');
-      return { id: 'new-conversation' };
-    }) as never,
-      selectConversation: mock(async () => true) as never, deleteConversation: mock(async () => undefined) as never });
-    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="implement-create-task"]')?.click();
-      await flushRender();
-    });
-    const dialog = await waitForCreateDialog();
-    const button = (text: string) => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
-      .find((item) => item.textContent?.includes(text));
-    await act(async () => { button('Project One')?.click(); await flushRender(); });
-    await act(async () => { button('Direct')?.click(); await flushRender(); });
-    expect(button('Create task')?.disabled).toBe(false);
-    await act(async () => { button('Create task')?.click(); await flushRender(); });
-    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(language === 'fr' ? 'La base de données est verrouillée. Réessayez.' : 'The database is locked. Try again.');
-    expect(button('Project One')?.getAttribute('aria-pressed')).toBe('true');
-    expect(button('Direct')?.getAttribute('aria-pressed')).toBe('true');
-    expect(button('Create task')?.disabled).toBe(false);
-    expect(deleteManualFeatureDraft).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"]')).toBe(dialog);
-    await act(async () => { useTaskStore.setState({ lastError: null }); await flushRender(); });
-    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(language === 'fr' ? 'La base de données est verrouillée. Réessayez.' : 'The database is locked. Try again.');
-    locked = false;
-    await act(async () => { button('Create task')?.click(); await flushRender(); });
-    expect(createManualFeatureDraft).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('opens task creation for a direct project without loading Git start points', async () => {
-    const invokedCommands: string[] = [];
-    installTauriRuntimeMock(mock(async (command) => {
-      invokedCommands.push(command);
-      return undefined;
-    }));
+  it('offers the same launcher from the task panel menu', async () => {
     seedTasks([makeTask('task-1', 'Pending')]);
-    useAppStore.setState({
-      ...useAppStore.getState(),
-      projectGroups: [{
-        id: 'group-1',
-        name: 'Project Group',
-        isOpen: true,
-        projects: [{
-          ...makeProject('project-direct', '/tmp/project-direct', 'Direct Project'),
-          directEdit: true,
-          gitSetupState: 'not_git',
-          isReadOnly: false,
-        }],
-      }] as never,
-    });
+    useAppStore.setState({ setMode: mock(() => undefined) });
+    const { useArchitectLaunchStore } = await import('../../stores/useArchitectLaunchStore');
+    useArchitectLaunchStore.getState().close();
+    await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
 
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>(
-        '[data-tour-id="implement-create-task"]',
-      )?.click();
-      await flushRender();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-
-    const dialog = document.body.querySelector('[role="dialog"]');
-    const directProjectButton = Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') || [],
-    ).find((button) => button.textContent?.includes('Direct Project'));
-    await act(async () => {
-      directProjectButton?.click();
-      await flushRender();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-
-    expect(directProjectButton?.getAttribute('aria-pressed')).toBe('true');
-    expect(invokedCommands).not.toContain('git_task_start_points');
+    try {
+      await act(async () => {
+        container!.querySelector('aside')!.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await flushRender();
+      });
+      const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+      expect(items.map(item => item.textContent?.trim())).toEqual(['Launch a system', 'Manage projects']);
+      await act(async () => { items[0].click(); await flushRender(); });
+      expect(useArchitectLaunchStore.getState().window).toEqual({ version: undefined });
+    } finally {
+      useArchitectLaunchStore.getState().close();
+    }
   });
 
-  it('creates and activates a task on the branch of a selected existing worktree', async () => {
-    const gitTaskStartPoints = {
-      worktrees: [{
-        name: 'editor-worktree',
-        path: '/tmp/editor-worktree',
-        branchName: 'feature/from-editor',
-        isDirty: true,
-      }],
-      branches: [],
-    };
-    installTauriRuntimeMock(mock(async (command, payload) => {
-      if (command === 'git_task_start_points') {
-        return gitTaskStartPoints;
-      }
-      if (command === 'git_status') {
-        return {
-          branch: 'main',
-          head: 'abc123',
-          is_clean: true,
-          ahead: 0,
-          behind: 0,
-          staged: 0,
-          unstaged: 0,
-          untracked: 0,
-        };
-      }
-      if (command === 'db_get_app_setting') {
-        const key = String(payload?.key ?? '');
-        const value = taskQueueAppSettings.get(key);
-        return value === undefined
-          ? null
-          : {
-              key,
-              value_json: value,
-              updated_at: '2026-08-30T00:00:00Z',
-            };
-      }
-      if (command === 'db_compare_and_swap_app_setting') {
-        const key = String(payload?.key ?? '');
-        const expectedValueJson = payload?.expectedValueJson ?? null;
-        if ((taskQueueAppSettings.get(key) ?? null) !== expectedValueJson) return { applied: false };
-        taskQueueAppSettings.set(key, String(payload?.valueJson ?? ''));
-        return { applied: true };
-      }
-      return undefined;
-    }));
-    seedTasks([makeTask('task-1', 'Pending')]);
-    useAppStore.setState({ selectedProjectId: 'project-1' });
-
-    const createConversation = mock(async () => ({ id: 'conversation-created' }));
-    const selectConversation = mock(async () => true);
-    const createManualFeatureDraft = mock(async () => undefined);
-    const activateTask = mock(async () => undefined);
-    useChatStore.setState({
-      ...useChatStore.getState(),
-      createConversation: createConversation as never,
-      selectConversation: selectConversation as never,
-    });
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      createManualFeatureDraft: createManualFeatureDraft as never,
-      activateTask: activateTask as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-    const createButton = document.body.querySelector<HTMLButtonElement>(
-      '[data-tour-id="implement-create-task"]'
-    );
-    await act(async () => {
-      createButton?.click();
-      await flushRender();
-    });
-
-    const dialog = await waitForCreateDialog();
-    const findDialogButton = (text: string) => Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? []
-    ).find((button) => button.textContent?.includes(text));
-    await act(async () => {
-      findDialogButton('Project One')?.click();
-      await flushRender();
-    });
-    await act(async () => {
-      findDialogButton('Resume work')?.click();
-      await flushRender();
-    });
-    await act(async () => {
-      findDialogButton('feature/from-editor')?.click();
-      findDialogButton('Feature')?.click();
-      await flushRender();
-    });
-    await act(async () => {
-      findDialogButton('Create task')?.click();
-      await flushRender();
-    });
-
-    expect(createManualFeatureDraft).toHaveBeenCalledWith({
-      taskId: expect.stringContaining('manual-feature-'),
-      conversationId: 'conversation-created',
-      groupId: 'group-1',
-      projectIds: ['project-1'],
-      contextProjectIds: [],
-      baseBranch: 'main',
-      title: 'New feature',
-      description: '',
-      taskKind: 'feature',
-      existingBranchName: 'feature/from-editor',
-      baseCommitHash: null,
-    });
-    expect(activateTask).toHaveBeenCalledWith(expect.stringContaining('manual-feature-'));
-    expect(selectConversation).toHaveBeenCalledWith('conversation-created');
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('renders a pulsing dot for awaiting response tasks without streaming', async () => {
+  it('renders the compact question badge for awaiting response tasks', async () => {
     seedStores('AwaitingResponse');
 
     await act(async () => {
@@ -2593,14 +1900,10 @@ describe('TaskQueue', () => {
 
     expect(indicator).not.toBeNull();
     expect(indicator?.getAttribute('data-task-status-indicator-layout')).toBe('card');
-    expect(indicator?.getAttribute('data-task-status-indicator-pulse')).toBe('awaiting_response');
-    expect(indicator?.querySelectorAll('.task-status-awaiting-response__wave').length).toBe(1);
-    expect(indicator?.className).toContain('text-amber-500');
-    expect(taskCard?.className).not.toContain('bg-blue-500/5');
-    expect(taskCard?.className).not.toContain('bg-amber-500/5');
-    expect(taskCard?.querySelectorAll('p')).toHaveLength(1);
-    expect(taskCard?.querySelector('p')?.className).toContain('text-amber-500');
-    expect(taskCard?.querySelector('p')?.getAttribute('title')).toBe(taskCard?.querySelector('p')?.textContent?.trim());
+    expect(indicator?.closest('[data-operate-status]')?.getAttribute('data-task-card-badge')).toBe('message-circle-question');
+    expect(indicator?.closest('[data-operate-status]')?.className).toContain('bg-blue-500/10');
+    expect(taskCard?.querySelector('p')).toBeNull();
+    expect(getTaskCardDetails()).toContain('Next: answer the pending request');
   });
 
   it('renders a spinner only for the streamed task', async () => {
@@ -2626,12 +1929,10 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    const needsReplyFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('Waiting'));
+    await openTaskFilters();
     const inProgressFilter = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
       .find((button) => button.textContent?.includes('In progress'));
 
-    expect(needsReplyFilter?.textContent).toContain('0');
     expect(inProgressFilter?.textContent).toContain('1');
     expect(
       document.body.querySelector('[data-task-status-indicator-state="running"]')
@@ -2788,7 +2089,7 @@ describe('TaskQueue', () => {
     ).not.toBeNull();
   });
 
-  it('renders the architect plan badge in the task footer', async () => {
+  it('shows the project above the task and keeps the plan in its details', async () => {
     seedTasks([
       makeTask('architect-1', 'Pending', {
         title: 'Architect task',
@@ -2821,93 +2122,10 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskCardFooter()).not.toBeNull();
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Project One' },
-      { key: 'plan', text: 'Checkout refresh' },
-    ]);
-    const projectBadge = document.body.querySelector('[data-task-context-badge="project"]');
-    expect(projectBadge?.getAttribute('title')).toBe('Project One');
-    const projectIcon = getTaskContextBadgeIconIdentity('project');
-    expect(`${projectIcon.dataIcon} ${projectIcon.className}`).toContain('folder-git-2');
-    const icon = getTaskContextBadgeIconIdentity('plan');
-    expect(`${icon.dataIcon} ${icon.className}`).toContain('flag');
-    expect(icon.className).not.toContain('border');
-    expect(icon.className).not.toContain('rounded-full');
-    expect(icon.className).not.toContain('bg-');
-  });
-
-  it('renders hotfix plan badges with the hotfix icon', async () => {
-    seedTasks([
-      makeTask('architect-hotfix', 'Pending', {
-        title: 'Architect hotfix task',
-        task_source: 'architect',
-        plan_id: 'plan-hotfix',
-        plan_title: 'Hotfix plan',
-      }),
-    ]);
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      planSummaries: [
-        {
-          id: 'plan-hotfix',
-          slug: 'plan-hotfix',
-          title: 'Hotfix plan',
-          label: 'Production patch',
-          planKind: 'hotfix',
-          status: 'in_progress',
-          targetBranch: 'develop',
-          projectIds: ['project-1'],
-          taskCount: 1,
-          completedTaskCount: 0,
-          activeTaskCount: 1,
-        },
-      ] as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const icon = getTaskContextBadgeIconIdentity('plan');
-    expect(`${icon.dataIcon} ${icon.className}`).toContain('zap');
-  });
-
-  it('falls back to the feature icon when the plan kind is missing', async () => {
-    seedTasks([
-      makeTask('architect-feature', 'Pending', {
-        title: 'Architect feature task',
-        task_source: 'architect',
-        plan_id: 'plan-feature',
-        plan_title: 'Feature plan',
-      }),
-    ]);
-    useTaskStore.setState({
-      ...useTaskStore.getState(),
-      planSummaries: [
-        {
-          id: 'plan-feature',
-          slug: 'plan-feature',
-          title: 'Feature plan',
-          label: 'Checkout refresh',
-          status: 'in_progress',
-          targetBranch: 'develop',
-          projectIds: ['project-1'],
-          taskCount: 1,
-          completedTaskCount: 0,
-          activeTaskCount: 1,
-        },
-      ] as never,
-    });
-
-    await act(async () => {
-      root?.render(<TaskQueueComponent />);
-      await flushRender();
-    });
-
-    const icon = getTaskContextBadgeIconIdentity('plan');
-    expect(`${icon.dataIcon} ${icon.className}`).toContain('sparkles');
+    expect(getTaskCardProject()).toBe('Project One');
+    expect(getTaskCardDetails()).toContain('Checkout refresh');
+    expect(getTaskCard()?.querySelector('[data-operate-status]')?.className).toContain('size-9');
+    expect(getTaskCard()?.querySelector('[data-task-card-footer]')).toBeNull();
   });
 
   it.each(['direct', 'feature', 'bugfix', 'hotfix', null])('omits the inherited task classification %s from cards', async (taskKind) => {
@@ -2923,14 +2141,10 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskCardFooter()).not.toBeNull();
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Project One' },
-    ]);
-    expect(document.body.querySelector('[data-task-context-badge="plan"]')).toBeNull();
+    expect(getTaskCardProject()).toBe('Project One');
   });
 
-  it('omits the project badge when the primary project no longer exists', async () => {
+  it('omits the project name when the primary project no longer exists', async () => {
     seedTasks([
       makeTask('orphaned-project', 'Pending', {
         title: 'Task with a removed project',
@@ -2944,11 +2158,11 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(document.body.querySelector('[data-task-context-badge="project"]')).toBeNull();
-    expect(getTaskContextBadges()).toEqual([]);
+    expect(getTaskCardProject()).toBe('');
+    expect(getTaskCard()?.querySelector('h3')?.textContent).toBe('Task with a removed project');
   });
 
-  it('shows only the primary project badge for a multi-project task', async () => {
+  it('shows only the primary project for a multi-project task', async () => {
     seedTasks([
       makeTask('multi-project', 'Pending', {
         title: 'Multi-project task',
@@ -2987,9 +2201,7 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Primary Project' },
-    ]);
+    expect(getTaskCardProject()).toBe('Primary Project');
     expect(document.body.textContent).not.toContain('Secondary Project');
   });
 
@@ -3058,8 +2270,8 @@ describe('TaskQueue', () => {
       await flushRender();
     });
 
-    expect(getTaskCardNextAction()?.textContent).toContain('Next: unblock task dependencies');
-    expect(getTaskCardNextAction()?.textContent).not.toContain('answer the pending request');
+    expect(getTaskCardDetails()).toContain('Next: unblock task dependencies');
+    expect(getTaskCardDetails()).not.toContain('answer the pending request');
   });
 
   it('displays the finalization card in French while retaining its task identity and technical title', async () => {
@@ -3080,7 +2292,7 @@ describe('TaskQueue', () => {
     expect(useTaskStore.getState().tasks[0].task_source).toBe('plan_finalization');
   });
 
-  it('renders the synthetic plan finalization task in the operational status summary', async () => {
+  it('renders the synthetic plan finalization task in the default list', async () => {
     seedTasks([
       makeTask('architect-complete-1', 'Completed', {
         title: 'Architect task',
@@ -3116,17 +2328,13 @@ describe('TaskQueue', () => {
     });
 
     expect(document.body.textContent).not.toContain('Plan ready for validation');
-    expect(
-      document.body.querySelector('[aria-label="Task status summary"]')?.textContent
-    ).toContain('To launch1');
-    expect(document.body.querySelector('[data-task-context-badge="plan_finalization"]')?.textContent)
-      .toContain('Plan finalization');
+    expect(getTaskCardDetails()).toContain('Plan finalization');
     expect(
       document.body.querySelector('[data-task-status-indicator-state="plan_finalization"]')
     ).not.toBeNull();
   });
 
-  it('keeps the footer visible for standalone draft tasks even without a description', async () => {
+  it('keeps drafts without a description identifiable in the compact card', async () => {
     seedTasks([
       makeTask('draft-standalone-1', 'Pending', {
         title: 'Draft standalone task',
@@ -3147,16 +2355,11 @@ describe('TaskQueue', () => {
     const taskCard = getTaskCard();
 
     expect(taskCard?.querySelector('p')).toBeNull();
-    expect(taskCard?.getAttribute('data-task-card-variant')).toBe('compact-draft');
-    expect(taskCard?.className).toContain('h-[76px]');
-    expect(getTaskCardFooter()).not.toBeNull();
-    expect(getTaskContextBadges()).toEqual([
-      { key: 'project', text: 'Project One' },
-      { key: 'draft', text: 'Draft' },
-    ]);
+    expect(getTaskCardProject()).toBe('Project One');
+    expect(getTaskCardDetails()).toContain('Draft');
   });
 
-  it('keeps the default card height for drafts that include a description', async () => {
+  it('keeps a draft description in its card details', async () => {
     seedTasks([
       makeTask('draft-standalone-1', 'Pending', {
         title: 'Draft standalone task',
@@ -3175,12 +2378,9 @@ describe('TaskQueue', () => {
     });
 
     const taskCard = getTaskCard();
-    const description = taskCard?.querySelector('p');
-
-    expect(taskCard?.getAttribute('data-task-card-variant')).toBe('default');
-    expect(taskCard?.className).toContain('h-[96px]');
-    expect(description?.textContent).toBe('Describe the feature before kickoff');
-    expect(description?.title).toBe('Describe the feature before kickoff');
+    expect(taskCard?.querySelector('p')).toBeNull();
+    expect(taskCard?.getAttribute('title')).toContain('Describe the feature before kickoff');
+    expect(getTaskCardDetails()).toContain('Describe the feature before kickoff');
     expect(taskCard?.querySelector('h3')?.title).toBe('Draft standalone task');
   });
 
@@ -3257,8 +2457,8 @@ describe('TaskQueue', () => {
       document.body.querySelector('[data-task-status-indicator-state="merge_partial"]')
     ).not.toBeNull();
     expect(getTaskCardProgressLabel()).toBeNull();
-    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(1);
-    expect(getTaskCardNextAction()?.textContent).toBe(
+    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(0);
+    expect(getTaskCardDetails()).toContain(
       'Next: resolve remaining merge blockers'
     );
   });
@@ -3290,8 +2490,8 @@ describe('TaskQueue', () => {
       document.body.querySelector('[data-task-status-indicator-state="merge_partial"]')
     ).not.toBeNull();
     expect(getTaskCardProgressLabel()).toBeNull();
-    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(1);
-    expect(getTaskCardNextAction()?.textContent).toBe(
+    expect(getTaskCard()?.querySelectorAll('p')).toHaveLength(0);
+    expect(getTaskCardDetails()).toContain(
       'Next: continue merge for remaining repositories'
     );
   });

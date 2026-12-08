@@ -3,8 +3,9 @@ import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
 import type { OperateInboxAction } from '../types/generated/ipc';
-import { retainedRunValue030 } from '../services/agsdl/runtimeProjection030';
-import { runCaptureKey030 } from '../services/agsdl/runGraphProjection030';
+import { retainedRunValue030, type RunInspection030 } from '../services/agsdl/runtimeProjection030';
+import { projectRunGraph030, runCaptureKey030, runStepLabels030 } from '../services/agsdl/runGraphProjection030';
+import { projectStaticSemantics030 } from '../services/agsdl/staticSemantics030';
 import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
 import type { SystemStartId } from '../services/agsdlExecution/contracts';
 import {
@@ -38,8 +39,35 @@ export const useOperateInboxStore = create<OperateInboxState>(set => ({
   setHiddenAgents: hiddenAgents => set({ hiddenAgents }),
 }));
 
+function requestStepLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
+  const { scope, occurrences, revision } = inspection.state;
+  if (!requests.length || occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
+  try {
+    const source = inspection.capture.authoredSource;
+    const semantics = projectStaticSemantics030(source, undefined, true);
+    const stepLabels = runStepLabels030(source, semantics);
+    const visits = new Map(projectRunGraph030(scope, semantics, occurrences.value).map(visit => [visit.activationId, visit.staticOccurrenceId]));
+    const captureKey = runCaptureKey030(scope);
+    const labels = new Map<string, string>();
+    for (const request of requests) {
+      const stepIds = new Set(request.occurrences.map(({ activation }) =>
+        activation.kind === 'available' && runCaptureKey030(activation.scope) === captureKey
+          ? visits.get(activation.activationId) : undefined));
+      const stepId = stepIds.size === 1 ? [...stepIds][0] : undefined;
+      const label = stepId && stepLabels.get(stepId);
+      if (label) labels.set(request.id, label);
+    }
+    return labels;
+  } catch {
+    // The execution name is available even when its captured source cannot be read.
+    return undefined;
+  }
+}
+
 function readRunInputs(
-  registration: WorkflowRunRegistration030, taskLabels: ReadonlyMap<string, string | null>,
+  registration: WorkflowRunRegistration030,
+  tasksById: ReadonlyMap<string, { title: string; plan_title: string | null }>,
+  projects: ReadonlyMap<string, string>,
 ): OperateRunInput[] {
   const snapshot = registration.access.getSnapshot();
   const entries = new Map(retainedRunValue030(snapshot.history)?.map(entry => [entry.scope.systemStartId, entry]));
@@ -58,8 +86,9 @@ function readRunInputs(
     const requestsByInstance = new Map<string, RunHumanRequest030[]>();
     const unlinkedRequests: RunHumanRequest030[] = [];
     const knownInstances = new Set(state?.instances.map(instance => instance.id));
-    for (const request of retainedRunValue030(latest.humans) ?? []) {
-      if (request.state.kind !== 'open' || !sameHumanScope030(request.scope, scope)) continue;
+    const openRequests = (retainedRunValue030(latest.humans) ?? [])
+      .filter(request => request.state.kind === 'open' && sameHumanScope030(request.scope, scope));
+    for (const request of openRequests) {
       const ids = inspection ? [...workflowHumanInstances030(inspection, request)].filter(id => knownInstances.has(id)) : [];
       if (!ids.length) unlinkedRequests.push(request);
       for (const id of ids) {
@@ -68,19 +97,23 @@ function readRunInputs(
       }
     }
     const systemLabel = registration.systemLabel ?? (state?.instances[0]
-      ? taskLabels.get(workflowAgentTaskId(id, state.instances[0].id)) : undefined) ?? scope.source.owner.planId;
+      ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? scope.source.owner.planId;
+    const archiveRun = registration.archiveRuns?.get(id);
+    const projectLabel = projects.get(archiveRun?.projectId ?? scope.source.owner.projectId);
     const failures = new Set(facts?.failedInstanceIds);
     return [{
       scope, conversationId: registration.scope.conversationId,
       location: registration.location ?? { kind: 'local' },
-      systemLabel, runName: registration.archiveRuns?.get(id)?.runName ?? undefined,
+      systemLabel, projectLabel, runName: archiveRun?.runName ?? undefined,
       status: operateRunStatus(verdict, physicalPending, stopping ?? false, facts?.stoppedByUser ?? false, paused),
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
       unlinkedRequests,
+      requestTaskLabels: inspection ? requestStepLabels(inspection, openRequests) : undefined,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
         agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,
+        taskLabel: tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
         reason: inspection && instanceOperatorState030(inspection, instance)
           ? 'interrupted' : failures.has(instance.id) ? 'error' : undefined,
         operatorAction: inspection ? threadOperatorAction030(inspection, instance) : undefined,
@@ -113,12 +146,12 @@ export function subscribeOperateInbox(): () => void {
   let active = true;
   const publish = () => {
     const { standaloneProjects, projectGroups } = useAppStore.getState();
-    const projects = new Set([...standaloneProjects, ...projectGroups.flatMap(group => group.projects)].map(project => project.id));
     const tasks = useTaskStore.getState();
-    const taskLabels = new Map(tasks.tasks.filter(task => task.workflow_execution).map(task => [task.id, task.plan_title]));
+    const tasksById = new Map(tasks.tasks.filter(task => task.workflow_execution).map(task => [task.id, task]));
+    const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects].map(project => [project.id, project.name]));
     const registrations = workflowRunAccessSnapshot030().filter(item => projects.has(item.scope.owner.projectId) ||
       item.scope.owner.projectId === ARCHIVE_RUN_PROJECT || item.location?.kind === 'remote');
-    const runs = registrations.flatMap(item => readRunInputs(item, taskLabels));
+    const runs = registrations.flatMap(item => readRunInputs(item, tasksById, projects));
     const currentIds = new Set(runs.map(run => run.scope.systemStartId));
     for (const id of hiddenByExecution.keys()) {
       if (!currentIds.has(id)) hiddenByExecution.delete(id);
@@ -200,19 +233,12 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
 }
 
 export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, ...(requestId ? { requestId } : {}) });
+  openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, requestId });
 }
 
-export async function openOperateThread(thread: OperateThreadRow) {
+export async function inspectOperateThread(thread: OperateThreadRow) {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
-  const tasks = useTaskStore.getState().tasks;
-  const taskId = workflowAgentTaskId(scope.systemStartId, instanceId);
-  if (thread.location.kind === 'local' && tasks.some(task => task.id === taskId &&
-    task.workflow_execution && sameHumanScope030(task.workflow_execution, scope))) {
-    useAppStore.getState().setSelectedTask(taskId);
-  } else {
-    openWorkflowRun030({ scope, conversationId, instanceId, ...(requestId ? { requestId } : {}) });
-  }
+  openWorkflowRun030({ scope, conversationId, instanceId, requestId });
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,
       untilMs: facts.snoozeUntilMs, snoozedAtActivity: facts.snoozedAtActivity });

@@ -54,7 +54,7 @@ argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "
 libsqlite3-sys = "=0.40.0"
 keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }
 tempfile = "3"
-tauri = { version = "=2.12.5", features = ["macos-private-api", "image-png"] }
+tauri = { version = "=2.12.5", features = ["macos-private-api", "image-png", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-http = { version = "=2.5.9", path = "vendor/tauri-plugin-http" }
 tauri-plugin-dialog = "=2.6.0"

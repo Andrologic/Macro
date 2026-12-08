@@ -54,6 +54,7 @@ const pressEnter = (input: HTMLInputElement) => {
 
 const loadGeneralView = async () => {
   mock.restore();
+  mock.module('./LaunchFolderSettings', () => ({ LaunchFolderSettings: () => null }));
 
   mock.module('react-i18next', () => ({
     useTranslation: () => ({

@@ -208,6 +208,10 @@
       "full": "フルアクセス"
     },
     "titleNamed": "「{{name}}」を起動",
+    "wizard": {
+      "details": "実行データ",
+      "review": "確認"
+    },
     "step2": "ステップ 2 / 2",
     "messagePlaceholder": "システムにやってほしいことを入力してください…",
     "authorHint": "作成者からのヒント：{{hint}}",
@@ -221,8 +225,15 @@
     "summary": "起動の概要",
     "where": "場所",
     "when": "タイミング",
-    "runNamePlaceholder": "{{date}} の実行",
+    "withoutProject": "プロジェクトなし",
     "folder": "作業フォルダー",
+    "automaticFolder": "自動作成先フォルダー",
+    "automaticFolderHelp": "Macro は手動起動のたびにサブフォルダーを作成します。",
+    "useAutomaticFolder": "自動作成先を使う",
+    "automaticFolderSettings": "システム起動用のフォルダー",
+    "restoreDefaultFolder": "既定のフォルダーに戻す",
+    "workingFolderUnavailable": "Macro は作業フォルダーにアクセスできませんでした。別のフォルダーを選ぶか、アクセス権を確認してください。",
+    "automaticFolderError": "自動作成先を読み込むか変更できませんでした。",
     "folderNone": "フォルダー未選択",
     "secretNeeded": "ツール「{{server}}」には「{{name}}」が必要です。",
     "secretValue": "{{name}} の値",
@@ -1261,8 +1272,6 @@
     "approve": "承認",
     "reject": "拒否",
     "refresh": "最新の状態を確認",
-    "notification": "回答をお願いします",
-    "openRequest": "依頼を開く",
     "openOccurrence": "関連するステップ {{number}} を表示",
     "occurrenceUnavailable": "関連するステップ {{number}}：利用不可",
     "recordedAnswer": "記録された回答",
@@ -1353,6 +1362,8 @@
   "inbox": {
     "attention": "対応が必要",
     "active": "実行中",
+    "snoozedTasks": "保留中",
+    "cancelTaskSnooze": "保留を解除する",
     "snoozed": "保留中",
     "finished": "終了済み",
     "scheduled": "スケジュール済み",
@@ -1403,6 +1414,8 @@
     "justNow": "たった今",
     "unread": "未読",
     "returns": "{{time}} に戻る",
+    "deadline": "{{time}} まで",
+    "deadlineBeforeReturn": "再表示の前に期限が来ます",
     "onMachine": "{{machine}} 上",
     "rowActions": "{{name}} の操作",
     "threadState": {
@@ -1416,6 +1429,19 @@
       "activity": "新しいアクティビティ",
       "snoozeElapsed": "保留期間終了"
     },
+    "action": {
+      "answer": "回答する",
+      "review": "確認する",
+      "viewResult": "結果を見る",
+      "viewError": "エラーを見る",
+      "open": "開く"
+    },
+    "untitled": {
+      "question": "回答待ちの質問",
+      "approval": "承認の依頼"
+    },
+    "waiting_one": "{{count}} 件の依頼が待機中",
+    "waiting_other": "{{count}} 件の依頼が待機中",
     "menu": {
       "deleteRun": "削除…",
       "openThread": "スレッドを開く",
@@ -1426,6 +1452,11 @@
       "terminate": "終了する…"
     },
     "snoozeMenu": {
+      "taskTitle": "タスクを保留",
+      "shortcut": "{{duration}}後（ショートカット）",
+      "removeShortcut": "ショートカットを削除",
+      "customTask": "カスタム…",
+      "indefinite": "無期限",
       "title": "このスレッドを後で対応",
       "hour": "1 時間後",
       "beforeDeadline": "{{time}} まで（期限前）",
@@ -1437,6 +1468,14 @@
       "deadlineWarn": "回答期限 ({{time}}) を過ぎます。"
     },
     "snoozeDialog": {
+      "saveShortcut": "この期間をショートカットに保存",
+      "mode": "保留方法",
+      "dateMode": "日時",
+      "durationMode": "期間",
+      "unit": "単位",
+      "minutes": "分",
+      "hours": "時間",
+      "days": "日",
       "title": "保留の終了日時",
       "date": "日付",
       "time": "時刻",
@@ -1518,7 +1557,7 @@
     "noContent": "内容の記録なし",
     "refresh": "観測を更新",
     "readFailed": "読み込みに失敗しました。前の観測は古い可能性があります。",
-    "selectRun": "エージェントのインスタンスを選択して実行を確認します。",
+    "selectRun": "「実行」から会話を開いてください。",
     "selectionPending": "初期選択には履歴全体と人の応答待ちの確認が必要です。実行を手動で選べます。",
     "summary": "実行状態",
     "stopLabel": "システム停止",
@@ -1669,9 +1708,6 @@
     "humanUnavailable": "回答機能はまだ接続されていません。",
     "exactUnavailable": "指定の実行は利用できません。他の実行は開いていません。",
     "requestUnavailable": "この実行では指定の依頼を利用できません。",
-    "attention": "回答が必要です",
-    "attentionBody": "実行が回答を待っています。",
-    "openRequest": "依頼を開く",
     "close": "閉じる"
   },
   "messages030": {
@@ -1935,6 +1971,10 @@
       "entryHintHelp": "開始メッセージの作成を助けます。ヒントはバージョンアーカイブに含まれます。"
     },
     "resources": {
+      "preview": "プレビュー",
+      "raw": "プレーンテキスト",
+      "previewTruncated": "最初の100行のみ表示しています。",
+      "unavailable": "このリソースは利用できません。",
       "add": "テキストリソースを追加…",
       "added": "リソースを追加しました",
       "empty": "このシステムにはリソースがありません。",

@@ -3223,8 +3223,6 @@
   },
   "terminal": {
     "title": "ターミナル",
-    "openOnLaunch": "起動時にターミナルを開く",
-    "openOnLaunchDescription": "タスク開始時にターミナルを自動的に開きます。",
     "chooseProject": "プロジェクトを選択",
     "currentProject": "現在のプロジェクト",
     "manualDraftUnavailable": "手動の下書きは利用できません",

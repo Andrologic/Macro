@@ -2,10 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import {
   getTaskProjectCommand,
   loadTaskProjectCommandRegistry,
-  mergeTaskProjectCommandRegistry,
   normalizeTaskProjectCommandPath,
   resolveTaskProjectCommandRegistry,
-  saveTaskProjectCommandDrafts,
 } from './taskProjectCommands';
 import type { ConfigSnapshot } from '../types/generated/config';
 
@@ -69,82 +67,24 @@ describe('taskProjectCommands', () => {
     expect(normalizeTaskProjectCommandPath('C:\\dev\\api\\')).toBe('C:/dev/api');
   });
 
-  it('merges commands by normalized project path', () => {
-    const registry = mergeTaskProjectCommandRegistry(
-      {
-        version: 2,
-        commandsByProjectPath: {},
-      },
-      [
-        {
-          projectId: 'api',
-          projectName: 'API',
-          projectPath: 'C:\\dev\\api\\',
-          command: 'bun test',
-          worktreeSetupCommand: '',
-          openTerminalOnRun: true,
-        },
-      ]
-    );
+  it('reads setup-only commands using normalized project paths', () => {
+    const snapshot = configSnapshot();
+    const tools = snapshot.projectEffective.api.tools as {
+      projectCommands: Record<string, unknown>;
+    };
+    tools.projectCommands['C:/dev/api'] = {
+      projectId: 'api',
+      projectName: 'API',
+      projectPath: 'C:/dev/api/',
+      worktreeSetupCommand: ' bun install ',
+    };
 
-    expect(getTaskProjectCommand(registry, 'C:/dev/api')?.command).toBe('bun test');
-    expect(getTaskProjectCommand(registry, 'C:\\dev\\api\\')?.projectName).toBe('API');
-    expect(getTaskProjectCommand(registry, 'C:/dev/api')?.openTerminalOnRun).toBe(true);
-  });
-
-  it('removes a command entry when the draft is saved empty', () => {
-    const registry = mergeTaskProjectCommandRegistry(
-      {
-        version: 2,
-        commandsByProjectPath: {
-          'C:/dev/api': {
-            projectId: 'api',
-            projectName: 'API',
-            projectPath: 'C:/dev/api',
-            command: 'bun test',
-            worktreeSetupCommand: '',
-            openTerminalOnRun: true,
-            updatedAt: '2026-03-24T00:00:00.000Z',
-          },
-        },
-      },
-      [
-        {
-          projectId: 'api',
-          projectName: 'API',
-          projectPath: 'C:/dev/api',
-          command: '   ',
-          worktreeSetupCommand: '   ',
-          openTerminalOnRun: true,
-        },
-      ]
-    );
-
-    expect(getTaskProjectCommand(registry, 'C:/dev/api')).toBeNull();
-  });
-
-  it('keeps an entry when only the worktree setup command is configured', () => {
-    const registry = mergeTaskProjectCommandRegistry(
-      {
-        version: 2,
-        commandsByProjectPath: {},
-      },
-      [
-        {
-          projectId: 'api',
-          projectName: 'API',
-          projectPath: 'C:/dev/api',
-          command: '   ',
-          worktreeSetupCommand: 'bun install',
-          openTerminalOnRun: true,
-        },
-      ]
-    );
-
-    const entry = getTaskProjectCommand(registry, 'C:/dev/api');
-    expect(entry?.command).toBe('');
-    expect(entry?.worktreeSetupCommand).toBe('bun install');
-    expect(registry.version).toBe(3);
+    const registry = resolveTaskProjectCommandRegistry(snapshot, ['api']);
+    expect(getTaskProjectCommand(registry, 'C:/dev/api/')).toMatchObject({
+      command: '',
+      worktreeSetupCommand: 'bun install',
+      openTerminalOnRun: true,
+    });
   });
 
   it('resolves commands from the requested project effective snapshot only', () => {
@@ -166,55 +106,5 @@ describe('taskProjectCommands', () => {
 
     expect(requestedScopes).toEqual([['api']]);
     expect(getTaskProjectCommand(registry, 'C:/dev/api')?.command).toBe('bun test:api');
-  });
-
-  it('preserves another project command saved after the scoped snapshot was loaded', async () => {
-    const patches: Array<{ kind: string; key: string; value: unknown }> = [];
-    const snapshot = configSnapshot();
-    const effectiveTools = snapshot.effective.tools as {
-      projectCommands: Record<string, unknown>;
-    };
-    delete effectiveTools.projectCommands['C:/dev/worker'];
-
-    const saved = await saveTaskProjectCommandDrafts(
-      [
-        {
-          projectId: 'api',
-          projectName: 'API',
-          projectPath: 'C:/dev/api',
-          command: 'bun test:api:updated',
-          worktreeSetupCommand: '',
-          openTerminalOnRun: true,
-        },
-      ],
-      {
-        snapshotLoader: async () => snapshot,
-        updater: async (kind, key, updateValue) => {
-          const value = updateValue({
-            'C:/dev/worker': {
-              projectId: 'worker',
-              projectName: 'Worker',
-              projectPath: 'C:/dev/worker',
-              command: 'bun test:worker',
-              worktreeSetupCommand: '',
-              openTerminalOnRun: false,
-              updatedAt: '2026-03-24T00:00:00.000Z',
-            },
-          });
-          patches.push({ kind, key, value });
-          return {} as never;
-        },
-      },
-    );
-
-    expect(getTaskProjectCommand(saved, 'C:/dev/api')?.command).toBe('bun test:api:updated');
-    expect(getTaskProjectCommand(saved, 'C:/dev/worker')?.command).toBe('bun test:worker');
-    expect(patches).toEqual([
-      {
-        kind: 'tools',
-        key: 'projectCommands',
-        value: saved.commandsByProjectPath,
-      },
-    ]);
   });
 });

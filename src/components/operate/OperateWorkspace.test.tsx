@@ -1,17 +1,17 @@
 import { afterEach, expect, it, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createWorkspaceSession, workspaceDefinitions } from '../../domains/shell/workspace';
-import { resolveWorkspaceView } from '../../composition/workspaceViews';
-import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, projectWorkflowAgentTasks030, refreshArchiveRunAccess, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
 import { inspectionFixture030, monitorFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
+import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanReadAccess030';
+import { memoryDraftStorage030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { createRunInspectionAccess030 } from '../../services/agsdl/runAccess030';
-import { subscribeRunAttention030 } from '../notifications/WorkflowAttentionNotifications';
+import { WorkflowAttentionNotifications } from '../notifications/WorkflowAttentionNotifications';
 import { notify } from '../ui/toastService';
-import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import i18n from '../../i18n';
+import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
 import { services } from '../../services';
@@ -21,8 +21,6 @@ import { createLoadImplementTaskCatalog } from '../../services/loadImplementTask
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
-import { createDemoRuntime } from '../../demo/runtime';
-import OperateCenter from './OperateCenter';
 import OperateNavigator from './OperateNavigator';
 
 let root: Root | undefined;
@@ -41,47 +39,6 @@ afterEach(() => {
   openWorkflowRun030(null);
   useAppStore.setState(originalApp);
   useTaskStore.setState(originalTasks);
-});
-
-it('restores the Implement view, filters code tasks and opens the exact run and agent', async () => {
-  const first = inspectionFixture030('run-1');
-  const second = inspectionFixture030('run-2');
-  const empty = inspectionFixture030('run-empty');
-  const emptyRun = { ...empty, state: { ...empty.state, instances: [] } };
-  const owner = first.capture.source.owner;
-  const scope = { owner, conversationId: 'design-conversation' };
-  const access = monitorFixture030(first, second, emptyRun);
-  configureWorkflowRunAccess030(() => ({ access }));
-  getWorkflowRunAccess030(scope);
-  const plan = { id: owner.planId, targetBranch: owner.branch, projectId: owner.projectId, title: 'Review system', status: 'draft' } as ArchitectPlanRecord;
-  const tasks = [first, second].flatMap(run => projectWorkflowAgentTasks030(plan, run));
-  const legacy = { ...tasks[0], id: 'legacy', title: 'Legacy development task', task_source: 'standalone' as const, workflow_execution: undefined };
-  useTaskStore.setState({ tasks: [legacy, ...tasks] });
-  const project = { id: owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number];
-  useAppStore.setState({ mode: 'Implement', selectedTaskId: legacy.id, standaloneProjects: [project], projectGroups: [] });
-  const session = createWorkspaceSession(workspaceDefinitions.Implement, {
-    agentType: 'build', taskId: legacy.id, projectId: project.id, groupId: null, conversationId: null, planId: null,
-  });
-  const view = resolveWorkspaceView(session, 'view.implement');
-  expect(view?.label).toBe('Operate');
-  expect(view?.panels.right).toBeUndefined();
-  expect(await view!.panels.left!.load()).toBe(OperateNavigator);
-  expect(await view!.panels.center!.load()).toBe(OperateCenter);
-
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<><OperateNavigator /><OperateCenter /></>));
-  expect(host.textContent).not.toContain(legacy.title);
-  const rows = runRows();
-  expect(rows).toHaveLength(3);
-  const emptyRow = rows.find(row => !row.querySelector(':scope > button[aria-expanded]'))!;
-  await act(async () => runTitle(emptyRow).click());
-  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-empty' }, conversationId: scope.conversationId });
-  await unfold(rows[1]);
-  await act(async () => threadsOf(rows[1]).click());
-  expect(useAppStore.getState().selectedTaskId).toBe(tasks[1].id);
-  expect(access.reads).toContain('run-2');
-  expect(access.reads).not.toContain('run-1');
-  expect(host.querySelector('details[open] button[aria-pressed=true]')?.textContent).toContain('worker');
 });
 
 it('discovers two runs and a later human request while Operate stays mounted', async () => {
@@ -128,6 +85,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   };
   configureWorkflowRunAccess030(candidate => ({
     access: createRunInspectionAccess030({ owner: candidate.owner, conversationId: candidate.conversationId! }, transport),
+    humanClientForRun: run => createReadOnlyHumanRequestClient030(run.state.scope, memoryDraftStorage030(), transport),
   }));
   const loadCatalog = createLoadImplementTaskCatalog({
     getAppState: () => useAppStore.getState(),
@@ -171,12 +129,11 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   useTaskStore.setState({ tasks: [], isLoading: false });
   const stop = useTaskStore.getState().startAppSync();
   const attention = spyOn(notify, 'actionRequired').mockReturnValue('synthetic-attention');
-  let stopAttention: (() => void) | undefined;
   try {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await act(async () => {
       useAppStore.setState({ mode: 'Implement' });
-      root!.render(<><OperateNavigator /><OperateCenter /></>);
+      root!.render(<><OperateNavigator /><WorkflowAttentionNotifications /></>);
     });
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith({ persistedOnly: true });
@@ -188,7 +145,6 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(runRows()).toHaveLength(1);
     expect(useTaskStore.getState().tasks.map(task => task.id)).toEqual([workflowAgentTaskId('first', 'native-instance')]);
     const registry = workflowRunAccessSnapshot030();
-    stopAttention = subscribeRunAttention030(registry, i18n.getFixedT('en', 'agsdl'));
 
     runs.push(second);
     await tick();
@@ -213,20 +169,20 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(useTaskStore.getState().getTaskById(firstId)?.workflow_execution?.interactionRequired).toBe(false);
     expect(useTaskStore.getState().getTaskById(secondId)?.workflow_execution?.interactionRequired).toBe(true);
     expect(useTaskStore.getState().getTaskById(workflowAgentTaskId('second', 'other-instance'))).toBeDefined();
-    expect(attention).toHaveBeenCalledTimes(1);
-    const actions = attention.mock.calls[0]?.[1].actions;
-    expect(actions).toHaveLength(1);
-    await act(async () => { await actions![0].onClick(); });
-    expect(workflowRunTargetSnapshot030()).toEqual({ scope: humanScope, requestId: human.id, conversationId: scope.conversationId });
+    expect(attention).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-operate-section="attention"] [data-operate-open-thread]')).not.toBeNull();
     expect(calls.filter(call => call === 'discovery')).toHaveLength(3);
 
     const secondRun = runRows()[1];
     await act(async () => runTitle(secondRun).click());
-    expect(workflowRunTargetSnapshot030()).toEqual({ scope: second.scope, conversationId: scope.conversationId });
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
     await unfold(secondRun);
+    // The inspector keeps the request attached to its exact instance.
     await act(async () => threadsOf(secondRun).click());
-    expect(useAppStore.getState().selectedTaskId).toBe(secondId);
-    expect(host.querySelector('details[open] button[aria-pressed=true]')?.textContent).toContain('worker');
+    expect(useAppStore.getState().selectedTaskId).toBeNull();
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
+    expect(document.body.querySelector('[role="dialog"] [data-human-request="human-second"]')).not.toBeNull();
+    await act(async () => openWorkflowRun030(null));
 
     failSecond = true;
     await tick();
@@ -238,7 +194,6 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     await act(async () => useAppStore.setState({ mode: 'Chat' }));
     expect(clearSpy).toHaveBeenCalledWith(pendingTimer);
   } finally {
-    stopAttention?.();
     stop();
     await useTaskStore.getState().drainAppSync();
     scheduleSpy.mockRestore();
@@ -354,7 +309,8 @@ it('loads archive run threads from an empty registry without opening the graph',
     await act(async () => root!.render(<OperateNavigator />));
     await act(async () => { await catalogueLoaded; });
     expect(calls).toContain('runtime');
-    expect(host.textContent).toContain('Archive system · Morning run');
+    expect(host.textContent).toContain('Archive system');
+    expect(host.textContent).toContain('Morning run');
     const [row] = runRows();
     expect(row.closest('[data-operate-section="active"]')).not.toBeNull();
     await unfold(row);
@@ -366,36 +322,6 @@ it('loads archive run threads from an empty registry without opening the graph',
       scope: { systemStartId: 'archive-run', source: { owner } },
       conversationId: owner.planId,
       instanceId: 'native-instance',
-    });
-  } finally {
-    removeTauriRuntimeMock();
-  }
-});
-
-it('shows the interactive Operate sections for the seeded demo', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
-  installTauriRuntimeMock(invoke);
-  configureProductionWorkflowRunAccess030();
-  try {
-    host = document.createElement('div');
-    document.body.append(host);
-    root = createRoot(host);
-    await act(async () => root!.render(<OperateNavigator />));
-    await act(async () => { await refreshArchiveRunAccess({ poll: true }); });
-    for (const [section, label] of [
-      ['attention', 'Accord attendu'], ['active', 'Contrôles en parallèle'],
-      ['snoozed', 'Rappel reporté'], ['finished', 'Fichier illisible'], ['scheduled', 'Contrôle du catalogue'],
-    ]) {
-      const row = host.querySelector(`[data-operate-section="${section}"]`)!;
-      const toggle = row.querySelector<HTMLButtonElement>('h3 button[aria-expanded="false"]');
-      if (toggle) await act(async () => toggle.click());
-      expect(row.textContent).toContain(label);
-    }
-    const approval = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-section="attention"] button')]
-      .find(button => button.textContent?.includes('Accord attendu'))!;
-    await act(async () => approval.click());
-    expect(workflowRunTargetSnapshot030()).toMatchObject({
-      scope: { systemStartId: 'demo-run-portal-approval' }, requestId: 'request-portal-approval',
     });
   } finally {
     removeTauriRuntimeMock();

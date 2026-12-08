@@ -1194,7 +1194,7 @@ describe('useTaskStore refreshFromPlan selection reconciliation', () => {
     expect(useTaskStore.getState().activeRepositoryPath).toBeNull();
   });
 
-  it('clears a missing selected task and reapplies chat selection when the catalog becomes empty', async () => {
+  it('clears a missing task and reapplies task chat selection', async () => {
     const originalListTasks = services.listTasks;
     services.listTasks = mock(async () => ({
       tasks: [],

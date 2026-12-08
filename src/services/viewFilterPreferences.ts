@@ -1,6 +1,6 @@
-import { TASK_QUEUE_LANES } from './taskQueueLanes';
+export const INDEFINITE_TASK_SNOOZE = -1;
 export const ALL_PROJECTS_FILTER = '__all_projects__';
-export const TASK_QUEUE_STATUS_FILTERS = ['all', ...TASK_QUEUE_LANES] as const;
+export const TASK_QUEUE_STATUS_FILTERS = ['all', 'in_progress', 'completed', 'snoozed'] as const;
 
 export type TaskQueueStatusFilter = (typeof TASK_QUEUE_STATUS_FILTERS)[number];
 
@@ -11,6 +11,8 @@ export interface ImplementViewFilters {
   showArchived: boolean;
   showBlockedTasks: boolean;
   showWithoutInteraction: boolean;
+  snoozedUntilByTaskId?: Record<string, number>;
+  snoozeShortcutMinutes?: number;
 }
 
 export interface ArchivedViewFilter {
@@ -49,16 +51,25 @@ export const normalizeImplementViewFilters = (value: unknown): ImplementViewFilt
     return { ...DEFAULT_IMPLEMENT_VIEW_FILTERS };
   }
 
+  const snoozes = isRecord(value.snoozedUntilByTaskId)
+    ? Object.entries(value.snoozedUntilByTaskId).filter((entry): entry is [string, number] =>
+      typeof entry[1] === 'number' && (entry[1] === INDEFINITE_TASK_SNOOZE ||
+        (entry[1] > Date.now() && entry[1] <= 8.64e15)))
+    : [];
   return {
     version: 1,
     projectId:
       typeof value.projectId === 'string' && value.projectId.trim().length > 0
         ? value.projectId
         : ALL_PROJECTS_FILTER,
-    status: isTaskQueueStatusFilter(value.status) ? value.status : ['attention', 'blocked', 'failed', 'other'].includes(String(value.status)) ? 'waiting' : 'all',
+    status: isTaskQueueStatusFilter(value.status) ? value.status : 'all',
     showArchived: typeof value.showArchived === 'boolean' ? value.showArchived : false,
     showBlockedTasks: typeof value.showBlockedTasks === 'boolean' ? value.showBlockedTasks : value.showAllTasks === true,
     showWithoutInteraction: typeof value.showWithoutInteraction === 'boolean' ? value.showWithoutInteraction : DEFAULT_IMPLEMENT_VIEW_FILTERS.showWithoutInteraction,
+    ...(snoozes.length > 0 && { snoozedUntilByTaskId: Object.fromEntries(snoozes) }),
+    ...(typeof value.snoozeShortcutMinutes === 'number' && Number.isSafeInteger(value.snoozeShortcutMinutes) &&
+      value.snoozeShortcutMinutes > 0 && Date.now() + value.snoozeShortcutMinutes * 60_000 <= 8.64e15 &&
+      { snoozeShortcutMinutes: value.snoozeShortcutMinutes }),
   };
 };
 

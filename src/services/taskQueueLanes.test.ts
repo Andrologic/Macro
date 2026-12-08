@@ -40,9 +40,9 @@ test('counts partition unique non-draft unarchived tasks without overlapping att
   expect(includingArchives.completed.map(task => task.id)).toEqual(['done', 'archive']);
   expect(Object.values(includingArchives).flat()).toHaveLength(7);
 });
-test('legacy persisted filters converge onto Waiting and the completed filter survives hydration', () => {
-  for (const status of ['attention', 'blocked', 'failed', 'other']) {
-    expect(normalizeImplementViewFilters({ version: 1, status }).status).toBe('waiting');
+test('removed status filters reset to the default and Completed survives hydration', () => {
+  for (const status of ['ready', 'waiting', 'attention', 'blocked', 'failed', 'other']) {
+    expect(normalizeImplementViewFilters({ version: 1, status }).status).toBe('all');
   }
   expect(normalizeImplementViewFilters({ version: 1, status: 'completed' }).status).toBe('completed');
 });

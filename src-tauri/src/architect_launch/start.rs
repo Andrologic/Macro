@@ -49,17 +49,19 @@ pub(crate) fn scope_for(folder: &Path, owner: &EngineSourceOwner) -> Result<Valu
     }))
 }
 
+#[cfg(test)]
 pub(crate) async fn launch(
     runtime: Runtime<'_>,
     request: LaunchRequest,
 ) -> Result<RetainedStart030> {
-    launch_occurrence(runtime, request, None).await
+    launch_occurrence(runtime, request, None, None).await
 }
 
 pub(crate) async fn launch_occurrence(
     runtime: Runtime<'_>,
     request: LaunchRequest,
     occurrence: Option<schedule::Occurrence>,
+    automatic_root: Option<AutomaticFolder<'_>>,
 ) -> Result<RetainedStart030> {
     let input = VersionInput::read(
         runtime.pool,
@@ -68,21 +70,35 @@ pub(crate) async fn launch_occurrence(
     )
     .await?;
     let preview = input.preview()?;
-    let mut configuration = request.configuration;
-    let owns_folder = input.settings.working_folder_mode == WorkingFolderMode::PerExecution;
-    let context = runtime.manager.engine_context();
-    let chosen = if owns_folder {
-        configuration.working_folder = None;
-        None
-    } else {
-        let path = configuration
-            .working_folder
-            .as_deref()
-            .and_then(|path| chosen_folder(path, runtime.app_data, context.root()))
-            .ok_or_else(|| launch_failure("workingFolderRequired", "workingFolder"))?;
-        configuration.working_folder = Some(path.clone());
-        Some(path)
+    let name = request
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let default_name = || {
+        let date = chrono::Local::now().format("%Y-%m-%d %H:%M %:z");
+        match preview.title.as_deref() {
+            Some(title) => format!("{title} · {date}"),
+            None => date.to_string(),
+        }
     };
+    let run_name = name.map(str::to_owned).unwrap_or_else(default_name);
+    let mut configuration = request.configuration;
+    let context = runtime.manager.engine_context();
+    let folder = resolve_launch_folder(
+        input.settings.working_folder_mode,
+        configuration.working_folder.as_deref(),
+        automatic_root,
+        runtime.app_data,
+        context.root(),
+    )
+    .ok_or_else(|| launch_failure("workingFolderRequired", "workingFolder"))?;
+    let owns_folder = matches!(folder, LaunchFolder::Managed(_));
+    let (managed_root, chosen) = match folder {
+        LaunchFolder::Managed(root) => (root, None),
+        LaunchFolder::Selected(folder) => (None, Some(folder)),
+    };
+    configuration.working_folder.clone_from(&chosen);
 
     let source = input.source_revision();
     let entry = if let Some(schema) = input.run_input_schema(&preview)? {
@@ -200,15 +216,29 @@ pub(crate) async fn launch_occurrence(
     let session = runtime.host.begin_start().await?;
     let resources = resources::launch_lease(context.root()).await?;
     let database = resources::database_owner(runtime.pool, context.root()).await?;
-    let private_folder = owns_folder
-        .then(|| resources::new_working_folder(runtime.app_data, &database.key))
+    let generated_folder = owns_folder
+        .then(|| match managed_root {
+            Some((root, create_default)) => {
+                let unavailable = || launch_failure("WORKING_FOLDER_UNAVAILABLE", "workingFolder");
+                if create_default {
+                    fs::create_dir_all(&root).map_err(|_| unavailable())?;
+                }
+                let root = chosen_folder(&root, runtime.app_data, context.root())
+                    .ok_or_else(unavailable)?;
+                tempfile::Builder::new()
+                    .prefix("run-")
+                    .tempdir_in(root)
+                    .map_err(|_| unavailable())
+            }
+            None => resources::new_working_folder(runtime.app_data, &database.key),
+        })
         .transpose()?;
     let (folder, root_scope) = match (chosen, chosen_scope) {
         (Some(folder), Some(scope)) => (folder, scope),
         _ => {
-            let folder = private_folder
+            let folder = generated_folder
                 .as_ref()
-                .expect("private folder created")
+                .expect("generated folder created")
                 .path()
                 .to_owned();
             let scope = scope_for(&folder, &engine_request.source.owner)?;
@@ -317,6 +347,7 @@ pub(crate) async fn launch_occurrence(
         root_scope,
         folder: &folder,
         owns_folder,
+        remember_working_folder: automatic_root.is_none(),
         folder_reuse_token: request.folder_reuse_token,
         snapshot,
         configuration,
@@ -324,16 +355,12 @@ pub(crate) async fn launch_occurrence(
         machine,
         token: request.consent_token,
         occurrence,
-        name: request
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty()),
+        name: &run_name,
     };
-    // After commit the persisted run owns the directory. Startup reclaims it
-    // if the process exits after keep() and before the transaction commits.
-    if let Some(private_folder) = private_folder {
-        let _ = private_folder.keep();
+    // Keep the directory before commit so a committed run can always use it.
+    // Startup reclamation only covers the internal working-folders root.
+    if let Some(generated_folder) = generated_folder {
+        let _ = generated_folder.keep();
     }
     let started = start030::start(runtime.pool, &engine_request, &authority).await;
     drop(resources);
@@ -479,6 +506,7 @@ struct ArchiveStart<'a> {
     root_scope: Value,
     folder: &'a Path,
     owns_folder: bool,
+    remember_working_folder: bool,
     folder_reuse_token: Option<String>,
     snapshot: &'a str,
     configuration: LaunchConfiguration,
@@ -486,7 +514,7 @@ struct ArchiveStart<'a> {
     machine: String,
     token: Option<String>,
     occurrence: Option<schedule::Occurrence>,
-    name: Option<&'a str>,
+    name: &'a str,
 }
 
 impl Authority030 for ArchiveStart<'_> {
@@ -609,9 +637,11 @@ impl StartAuthority030 for ArchiveStart<'_> {
             occurrence.link(db, id, key).await?;
         } else {
             let mut saved = saved_configuration(db, &key.blueprint_id).await?;
-            saved
-                .working_folder
-                .clone_from(&self.configuration.working_folder);
+            if self.remember_working_folder {
+                saved
+                    .working_folder
+                    .clone_from(&self.configuration.working_folder);
+            }
             for (server, endpoints) in &self.configuration.remote_mcp {
                 let saved = saved.remote_mcp.entry(server.clone()).or_default();
                 for (url, settings) in endpoints {

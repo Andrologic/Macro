@@ -10,6 +10,8 @@ Le panneau droit permet de consulter le Flow, les composants, les ressources et 
 
 Le menu du système permet d’ajouter des fichiers texte UTF-8 dans le dossier `resources/` du brouillon. La vue « Ressources » affiche les documents de ce dossier et masque les fichiers qui déclarent des composants AgSDL. Une version sauvegardée contient seulement les ressources incluses dans son archive, selon les références du système.
 
+La liste des fichiers et l’aperçu en lecture seule ont chacun leur zone de défilement. Les fichiers Markdown et les tableaux CSV ou TSV affichent un aperçu avec accès au texte brut.
+
 Les descriptions de développement logiciel, de tâches de code et de revue Git ci-dessous documentent la version antérieure de Macro. Elles servent de référence pour lire les anciens profils et maintenir les clients historiques de Macro Pilot.
 
 Le document décrit :
@@ -407,9 +409,21 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 ### 7.2 Mode Operate
 
-Operate découvre les exécutions du projet et leurs instances d’agents. Deux exécutions issues du même blueprint restent distinctes. Sélectionner une instance affiche les échanges que le moteur a enregistrés pour elle. L’inspecteur donne accès au graphe de l’exécution et à ses demandes humaines.
+Le bouton « + » et le menu du panneau ouvrent le lanceur de systèmes. Dans Operate, le lancement commence par le choix du système, de sa version et du projet éventuel. L’utilisateur renseigne ensuite les données du lancement et le nom de l’exécution, proposé à partir du blueprint et d’une référence de version saisie ou de la date. La dernière étape récapitule la configuration et présente les vérifications et les autorisations requises. Le nom et le projet choisi sont enregistrés avec l’exécution.
 
-Lorsqu’une lecture devient périmée, les derniers échanges disponibles restent consultables et les actions de réponse sont désactivées. Un ancien profil enregistré sous `Implement` rouvre Operate. Les tâches de code de ce profil restent inactives au démarrage.
+Chaque lancement manuel crée par défaut un sous-dossier dans « Documents/Macro ». Les paramètres généraux permettent de modifier le dossier parent. Depuis le récapitulatif du lancement, l’utilisateur peut choisir un autre dossier pour cette exécution.
+
+Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat.
+
+Quand une tâche est sélectionnée, le panneau droit redimensionnable ouvre les vues à la demande. Chaque tâche retrouve ses onglets pendant la session. « Fichiers » s’active si un dossier de travail est accessible et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » nécessite aussi un dépôt ou un point de restauration exploitable. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » s’active si la tâche peut utiliser le terminal et dispose d’un dossier de projet accessible en écriture. Les sessions continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
+
+Dans l’application de bureau, « Navigateur » charge les pages dans une vue web isolée. La démo web affiche les sites qui autorisent l’intégration et permet d’ouvrir les autres dans un onglet du navigateur.
+
+La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
+
+Le menu d’une tâche permet de la reporter à une échéance rapide, à une date et une heure choisies, pour une durée personnalisée ou sans échéance. Une durée personnalisée peut être enregistrée comme raccourci réutilisable. La tâche indique son heure de retour dans « Reportées », où l’on peut modifier ou annuler le report. Le report est enregistré localement et laisse la tâche travailler en arrière-plan. Pendant que Macro fonctionne, une nouvelle question, une approbation, un message de l’utilisateur ou un échec peut mettre fin au report avant l’échéance.
+
+Les exécutions natives AgSDL s’ouvrent dans l’inspecteur. La vue d’une exécution ne remplace pas le chat de la tâche. Un ancien profil enregistré sous `Implement` rouvre Operate.
 
 #### Contrat historique du mode Implement
 

@@ -2,17 +2,17 @@
   "hello": {
     "version": "macro-connect-codec-1",
     "profile": "bootstrap",
-    "source_set_sha256": "2a8eb5363cfc49088ca19a551d7aa6d6fa3e2464bb453cb52f740b7a5192cb41",
+    "source_set_sha256": "3a034638f2659bdf6ad12e2ffb9212912aae4df71ec91f30380a48af870a51ba",
     "content_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
     "decision_resource_set_sha256": "6133c2d9ee204a175ae6c176b9c266d4378879c1637936ebd81e85daf4d0b97a",
     "transit_resource_set_sha256": "af166fc797c2ea4decf4dc7137eff70363783ff9b3069277b00480e71e1e219e",
     "authority_resource_set_sha256": "3d82d4b9909789ab0f8dc5f0ba06c751da56b1c0396613a2b29e2407302ab052",
-    "a1_resource_set_sha256": "57f1f9846fc2a01057ee450fc62e01da0b23417c13dda34d1b29e1459b3655ac"
+    "a1_resource_set_sha256": "f37f772d6c1320ed23fa4e05612dffd63774f371c4930ef243e1fb7c52683f03"
   },
   "resources": [
     {
       "path": "bun.lock",
-      "sha256": "32ee8ffef193a0c5f1c3898d7e54f9054bbb2905bddf4903c3879a9761915183"
+      "sha256": "8af4951c89da1da46bdf4e072bb36495c8cc1ae1368c4bbc67a94a01817257ea"
     },
     {
       "path": "contracts/macro-pilot/v2/strict-json.mjs",
@@ -84,7 +84,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "150c12a56dcca0629e8453227228f9eb419aa60574390d849bf40cde34908bb6"
+      "sha256": "12a9e27dbee22b3bfbaff6706c7004f293e435dda65adbb04e9db8839cd01802"
     },
     {
       "path": "src/services/macroPilot/protocol.ts",

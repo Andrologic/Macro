@@ -74,7 +74,7 @@ export function Header({
   onToggleLeft,
   onToggleRight,
 }: HeaderProps) {
-  const { view, navigation, selectView } = useWorkspaceShell();
+  const { view, hasRightPanel, navigation, selectView } = useWorkspaceShell();
   const openSettings = useAppStore((state) => state.openSettings);
   const uiZoomMode = useAppStore((state) => state.uiZoomMode);
   const uiZoomLevel = useAppStore((state) => state.uiZoomLevel);
@@ -357,7 +357,7 @@ export function Header({
                 />
               </button>
             )}
-            {view?.panels.right && <button
+            {hasRightPanel && <button
               onClick={onToggleRight}
               className="macro-titlebar-action hidden rounded-md p-1.5 transition-colors hover:bg-accent sm:block"
               title={t('header.toggleRightPanel')}

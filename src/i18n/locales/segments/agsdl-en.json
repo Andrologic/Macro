@@ -208,6 +208,10 @@
       "full": "Full access"
     },
     "titleNamed": "Launch “{{name}}”",
+    "wizard": {
+      "details": "Run details",
+      "review": "Review"
+    },
     "step2": "Step 2 of 2",
     "messagePlaceholder": "Tell the system what to do…",
     "authorHint": "Author’s hint: {{hint}}",
@@ -221,8 +225,15 @@
     "summary": "Launch summary",
     "where": "Where",
     "when": "When",
-    "runNamePlaceholder": "Run of {{date}}",
+    "withoutProject": "No project",
     "folder": "Working folder",
+    "automaticFolder": "Automatic folder",
+    "automaticFolderHelp": "Macro creates a subfolder for each manual launch.",
+    "useAutomaticFolder": "Use automatic folder",
+    "automaticFolderSettings": "System launch folders",
+    "restoreDefaultFolder": "Restore default folder",
+    "workingFolderUnavailable": "Macro could not access the working folder. Choose another folder or check its permissions.",
+    "automaticFolderError": "Could not load or change the automatic folder.",
     "folderNone": "No folder chosen",
     "secretNeeded": "The tool “{{server}}” needs “{{name}}”.",
     "secretValue": "Value of {{name}}",
@@ -1261,8 +1272,6 @@
     "approve": "Approve",
     "reject": "Decline",
     "refresh": "Read current status",
-    "notification": "Your response is needed",
-    "openRequest": "Open request",
     "openOccurrence": "View related step {{number}}",
     "occurrenceUnavailable": "Related step {{number}}: not available",
     "recordedAnswer": "Recorded response",
@@ -1353,6 +1362,8 @@
   "inbox": {
     "attention": "Needs attention",
     "active": "In progress",
+    "snoozedTasks": "Snoozed",
+    "cancelTaskSnooze": "Cancel snooze",
     "snoozed": "Snoozed",
     "finished": "Finished",
     "scheduled": "Scheduled",
@@ -1403,6 +1414,8 @@
     "justNow": "just now",
     "unread": "Unread",
     "returns": "Returns {{time}}",
+    "deadline": "before {{time}}",
+    "deadlineBeforeReturn": "Deadline before it returns",
     "onMachine": "on {{machine}}",
     "rowActions": "Actions for {{name}}",
     "threadState": {
@@ -1416,6 +1429,19 @@
       "activity": "new activity",
       "snoozeElapsed": "snooze ended"
     },
+    "action": {
+      "answer": "Answer",
+      "review": "Review",
+      "viewResult": "View result",
+      "viewError": "View error",
+      "open": "Open"
+    },
+    "untitled": {
+      "question": "Question awaiting an answer",
+      "approval": "Approval requested"
+    },
+    "waiting_one": "{{count}} request waiting",
+    "waiting_other": "{{count}} requests waiting",
     "menu": {
       "deleteRun": "Delete…",
       "openThread": "Open thread",
@@ -1426,6 +1452,11 @@
       "terminate": "Terminate…"
     },
     "snoozeMenu": {
+      "taskTitle": "Snooze task",
+      "shortcut": "In {{duration}} (shortcut)",
+      "removeShortcut": "Remove shortcut",
+      "customTask": "Custom…",
+      "indefinite": "Indefinitely",
       "title": "Snooze this thread",
       "hour": "In 1 hour",
       "beforeDeadline": "Until {{time}} (before it expires)",
@@ -1437,6 +1468,14 @@
       "deadlineWarn": "Goes past the response deadline ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Save this duration as a shortcut",
+      "mode": "Snooze by",
+      "dateMode": "Date and time",
+      "durationMode": "Duration",
+      "unit": "Unit",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days",
       "title": "Snooze until",
       "date": "Day",
       "time": "Time",
@@ -1518,7 +1557,7 @@
     "noContent": "No content recorded",
     "refresh": "Refresh observations",
     "readFailed": "Read failed. Previous observations may be out of date.",
-    "selectRun": "Select an agent instance to inspect its run.",
+    "selectRun": "Open a conversation from Executions.",
     "selectionPending": "Initial selection awaits complete history and human-wait evidence. You can choose a run.",
     "summary": "Run status",
     "stopLabel": "System stop",
@@ -1669,9 +1708,6 @@
     "humanUnavailable": "Human responses are not connected yet.",
     "exactUnavailable": "The requested execution is not available. No other execution was opened.",
     "requestUnavailable": "The requested question is no longer available in this execution.",
-    "attention": "Your answer is needed",
-    "attentionBody": "An execution is waiting for your answer.",
-    "openRequest": "Open request",
     "close": "Close"
   },
   "messages030": {
@@ -1935,6 +1971,10 @@
       "entryHintHelp": "Helps the operator write the starting message. The hint is included in version archives."
     },
     "resources": {
+      "preview": "Preview",
+      "raw": "Raw text",
+      "previewTruncated": "Preview limited to the first 100 rows.",
+      "unavailable": "This resource is unavailable.",
       "add": "Add text resources…",
       "added": "Resources added",
       "empty": "No resources in this system.",

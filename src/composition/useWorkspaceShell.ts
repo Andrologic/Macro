@@ -22,6 +22,8 @@ export function useWorkspaceShell() {
   const input: WorkspaceSessionInput = { ...selection, planId: demoWorkflowJourney ? selection.planId : blueprintId, conversationId };
   const session = createWorkspaceSession(workspaceDefinitions[selection.mode], input);
   const view = resolveWorkspaceView(session, sessions[session.id]?.selectedViewId);
+  const hasRightPanel = Boolean(view?.panels.right)
+    && (selection.mode !== 'Implement' || session.scope.kind === 'task');
   const navigation = Object.values(workspaceDefinitions).flatMap((definition) => {
     const candidateSession = createWorkspaceSession(definition, input);
     return workspaceViews.list(candidateSession)
@@ -30,7 +32,7 @@ export function useWorkspaceShell() {
   });
 
 
-  return { session, view, navigation, selectView: selectWorkspaceView };
+  return { session, view, hasRightPanel, navigation, selectView: selectWorkspaceView };
 }
 
 /** Resolve again at dispatch time so a stale UI closure cannot select another session. */

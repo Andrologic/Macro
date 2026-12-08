@@ -3,31 +3,59 @@ import { useId, useState, type ReactNode } from "react";
 import type { BlueprintVersionSummary } from "../../../services/ipc/architectLibrary";
 import { useAgsdlTranslation } from "../../agsdl/useAgsdlTranslation";
 import { Button } from "../../ui/Button";
-import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { SpinnerIcon } from "../../ui/SpinnerIcon";
 import { baseName, selectClass } from "./launchModel";
 
+interface FolderControls {
+  selectedFolder: string | null;
+  automaticFolder?: string;
+  disabled?: boolean;
+  onChooseFolder: () => void;
+  onUseAutomatic?: () => void;
+}
+
+export function LaunchFolderField({ selectedFolder, automaticFolder, disabled, onChooseFolder, onUseAutomatic }: FolderControls) {
+  const { t } = useAgsdlTranslation();
+  return <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+    <div className="min-w-0 flex-1 basis-44 space-y-1">
+      <p className="!m-0 text-[11px] text-muted-foreground">
+        {t(!selectedFolder && automaticFolder ? "agsdl.launch.automaticFolder" : "agsdl.launch.folder")}
+      </p>
+      <p className="!m-0 break-all font-mono text-[11px]">
+        {selectedFolder ?? automaticFolder ?? t("agsdl.launch.folderNone")}
+      </p>
+      {!selectedFolder && automaticFolder && <p className="!m-0 text-[11px] text-muted-foreground">{t("agsdl.launch.automaticFolderHelp")}</p>}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      {selectedFolder && onUseAutomatic && <Button size="sm" variant="ghost" disabled={disabled} onClick={onUseAutomatic}>
+        {t("agsdl.launch.useAutomaticFolder")}
+      </Button>}
+      <Button size="sm" variant="secondary" disabled={disabled} onClick={onChooseFolder}>
+        {t("agsdl.launch.chooseFolder")}
+      </Button>
+    </div>
+  </div>;
+}
+
 /**
  * "Version · place · moment" on one line, with the details one click away.
  */
-export function LaunchSummary({ versions, versionNumber, note, folder, folderMode, checking, disabled, runName, onRunName, onVersion, onChooseFolder, children, scheduled = false }: {
+export function LaunchSummary({ versions, versionNumber, note, showFolder, folderControls, checking, disabled, onVersion, children, scheduled = false, compact = false }: {
+  compact?: boolean;
   scheduled?: boolean;
   versions: readonly BlueprintVersionSummary[];
   versionNumber: number;
   note: string | null;
-  folderMode: "perExecution" | "atLaunch";
-  folder: string | null;
+  showFolder: boolean;
+  folderControls: FolderControls;
   checking: boolean;
   disabled?: boolean;
-  runName: string;
-  onRunName: (name: string) => void;
   onVersion: (number: number) => void;
-  onChooseFolder: () => void;
   /** Settings that depend on what the check found, such as replaced models. */
   children?: ReactNode;
 }) {
-  const { t, i18n } = useAgsdlTranslation();
+  const { t } = useAgsdlTranslation();
   const [open, setOpen] = useState(false);
   const panel = useId();
   const latest = Math.max(...versions.map(version => version.number));
@@ -36,21 +64,19 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
     { text: versionNumber === latest ? label : t("agsdl.launch.olderVersion", { version: label }), warn: versionNumber !== latest },
     ...(!scheduled ? [{ text: t("agsdl.inbox.local") }, { text: t("agsdl.launch.now") }] : []),
   ];
-  if (folderMode === "atLaunch") segments.push(folder ? { text: baseName(folder) } : { text: t("agsdl.launch.folderNone"), warn: true });
-  const placeholder = t("agsdl.launch.runNamePlaceholder", {
-    date: new Date().toLocaleString(i18n.resolvedLanguage, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-  });
+  const folder = folderControls.selectedFolder ?? folderControls.automaticFolder;
+  if (showFolder) segments.push(folder ? { text: baseName(folder) } : { text: t("agsdl.launch.folderNone"), warn: true });
   return <section aria-label={t("agsdl.launch.summary")} className="rounded-md border border-border">
     <button type="button" className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-xs" aria-expanded={open} aria-controls={panel}
       onClick={() => setOpen(value => !value)}>
-      <span className="min-w-0 flex-1 truncate">
+      <span className={`min-w-0 flex-1 ${compact ? "break-words" : "truncate"}`}>
         {checking && <SpinnerIcon size={12} className="mr-1.5 inline align-[-2px]" />}
         {segments.map((segment, index) => <span key={index}>
           {index > 0 && <span className="text-muted-foreground"> · </span>}
           <span className={segment.warn ? "text-amber-500" : undefined}>{segment.text}</span>
         </span>)}
       </span>
-      <span className="shrink-0 text-muted-foreground">{t("agsdl.launch.summarySettings")}</span>
+      <span className="shrink-0 text-muted-foreground">{t(compact ? "agsdl.launch.edit" : "agsdl.launch.summarySettings")}</span>
       <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
     </button>
     {open && <div id={panel} className="space-y-3 border-t border-border px-3 py-3">
@@ -68,20 +94,7 @@ export function LaunchSummary({ versions, versionNumber, note, folder, folderMod
         <dt className="text-muted-foreground">{t("agsdl.launch.where")}</dt><dd className="!m-0">{t("agsdl.inbox.local")}</dd>
         <dt className="text-muted-foreground">{t("agsdl.launch.when")}</dt><dd className="!m-0">{t(scheduled ? "agsdl.inbox.scheduled" : "agsdl.launch.now")}</dd>
       </dl>
-      {!scheduled && <label className="block space-y-1">
-        <span className="text-muted-foreground">{t("agsdl.launch.runName")}</span>
-        <Input className="!h-7 text-xs" maxLength={120} value={runName} placeholder={placeholder} disabled={disabled}
-          onChange={event => onRunName(event.target.value)} />
-      </label>}
-      {folderMode === "atLaunch" && <div className="space-y-1">
-        <p className="!m-0 text-muted-foreground">{t("agsdl.launch.folder")}</p>
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 break-all font-mono text-[11px]">{folder ?? t("agsdl.launch.folderNone")}</span>
-          <Button size="sm" variant="secondary" className="!h-7 !px-3 !py-0 text-xs" disabled={disabled} onClick={onChooseFolder}>
-            {t("agsdl.launch.chooseFolder")}
-          </Button>
-        </div>
-      </div>}
+      {showFolder && <LaunchFolderField {...folderControls} />}
       {children}
     </div>}
   </section>;

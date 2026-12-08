@@ -3,7 +3,7 @@ import { agsdlSessionKey, useAgsdlStore } from "./useAgsdlStore";
 import { architectLibrary } from "../services/ipc/architectLibrary";
 import { isAgsdlChatContextCurrent, resolveAgsdlSelectionPath } from "./agsdl/selectionRevision";
 import { MACRO_AI_DEFAULT_MODEL_ID, MACRO_AI_PROVIDER_ID } from "../config/macroAi";
-import { demoWorkflowJourney, isOperateWorkspace } from '../services/operateWorkspace';
+import { demoWorkflowJourney } from '../services/operateWorkspace';
 import {
   getConversationFallbackTitle,
   getConversationFallbackDescription,
@@ -14,7 +14,7 @@ import {
   buildManualFeatureFallbackMetadata,
 } from "./chat/chatMetadataTransforms";
 import { assertRuntimeSelectionDestination, isAgsdlReference } from "../services/agsdl/runtimeSelection";
-import { assertLegacyTaskOwnership } from '../services/workflowTaskOwnership';
+import { assertLegacyTaskOwnership, isWorkflowTaskOwned } from '../services/workflowTaskOwnership';
 import { hasMultipleAgsdlContexts, persistableContextRefs, rebindAgsdlContextRefs, submissionHiddenContext } from "../services/chat/composerSubmission";
 import { agsdlContextForModel } from "../services/agsdl/chatContextPayload";
 import { prepareChatMessages, isStandaloneImplementTask, sanitizeAssistantContentForModel, isFileContextRef, getFileRefPath, getImageContextMetadata, type ChatMessagePreparationPorts } from "../services/chatMessagePreparation";
@@ -9894,6 +9894,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const linkedTask = effectiveTaskId
       ? useTaskStore.getState().getTaskById(effectiveTaskId)
       : undefined;
+    if (mode === "Implement") assertLegacyTaskOwnership(linkedTask, effectiveTaskId ?? undefined);
     const resolvedTitle =
       mode === "Implement" && linkedTask?.title
         ? `Task - ${linkedTask.title}`
@@ -11332,7 +11333,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     if (mode !== "Architect" || !appState.activeArchitectPlanId) {
       clearPendingArchitectConversationsExcept();
     }
-    if (isOperateWorkspace(mode)) return modeFallback(getSelectedConflictInspection());
 
     if (mode === "Architect" && appState.activeArchitectPlanId) {
       const architectResolutionStartedAt = Date.now();
@@ -11539,6 +11539,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
           throw error;
         }
       }
+    }
+
+    if (mode === "Implement" && selectedTaskId &&
+      isWorkflowTaskOwned(useTaskStore.getState().getTaskById(selectedTaskId), selectedTaskId)) {
+      return modeFallback(getSelectedConflictInspection());
     }
 
     const selectedInspection = getSelectedConflictInspection();

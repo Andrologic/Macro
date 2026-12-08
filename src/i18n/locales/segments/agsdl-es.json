@@ -208,6 +208,10 @@
       "full": "Acceso completo"
     },
     "titleNamed": "Ejecutar «{{name}}»",
+    "wizard": {
+      "details": "Datos de ejecución",
+      "review": "Revisión"
+    },
     "step2": "Paso 2 de 2",
     "messagePlaceholder": "Diga al sistema qué debe hacer…",
     "authorHint": "Indicación del autor: {{hint}}",
@@ -221,8 +225,15 @@
     "summary": "Resumen de la ejecución",
     "where": "Dónde",
     "when": "Cuándo",
-    "runNamePlaceholder": "Ejecución del {{date}}",
+    "withoutProject": "Sin proyecto",
     "folder": "Carpeta de trabajo",
+    "automaticFolder": "Carpeta automática",
+    "automaticFolderHelp": "Macro crea una subcarpeta para cada inicio manual.",
+    "useAutomaticFolder": "Usar la carpeta automática",
+    "automaticFolderSettings": "Carpetas de inicio de sistemas",
+    "restoreDefaultFolder": "Restaurar la carpeta predeterminada",
+    "workingFolderUnavailable": "Macro no ha podido acceder a la carpeta de trabajo. Elige otra carpeta o comprueba sus permisos.",
+    "automaticFolderError": "No se ha podido cargar o cambiar la carpeta automática.",
     "folderNone": "Ninguna carpeta elegida",
     "secretNeeded": "La herramienta «{{server}}» necesita «{{name}}».",
     "secretValue": "Valor de {{name}}",
@@ -1261,8 +1272,6 @@
     "approve": "Aprobar",
     "reject": "Rechazar",
     "refresh": "Actualizar estado",
-    "notification": "Se necesita tu respuesta",
-    "openRequest": "Abrir solicitud",
     "openOccurrence": "Ver el paso asociado {{number}}",
     "occurrenceUnavailable": "Paso asociado {{number}}: no disponible",
     "recordedAnswer": "Respuesta registrada",
@@ -1353,6 +1362,8 @@
   "inbox": {
     "attention": "Pendientes",
     "active": "En curso",
+    "snoozedTasks": "Pospuestas",
+    "cancelTaskSnooze": "Cancelar el aplazamiento",
     "snoozed": "Pospuestos",
     "finished": "Finalizados",
     "scheduled": "Programados",
@@ -1403,6 +1414,8 @@
     "justNow": "ahora",
     "unread": "Sin leer",
     "returns": "Vuelve {{time}}",
+    "deadline": "antes de {{time}}",
+    "deadlineBeforeReturn": "Vence antes de que vuelva",
     "onMachine": "en {{machine}}",
     "rowActions": "Acciones de {{name}}",
     "threadState": {
@@ -1416,6 +1429,19 @@
       "activity": "actividad nueva",
       "snoozeElapsed": "aplazamiento vencido"
     },
+    "action": {
+      "answer": "Responder",
+      "review": "Revisar",
+      "viewResult": "Ver el resultado",
+      "viewError": "Ver el error",
+      "open": "Abrir"
+    },
+    "untitled": {
+      "question": "Pregunta pendiente de respuesta",
+      "approval": "Aprobación solicitada"
+    },
+    "waiting_one": "{{count}} solicitud en espera",
+    "waiting_other": "{{count}} solicitudes en espera",
     "menu": {
       "deleteRun": "Eliminar…",
       "openThread": "Abrir hilo",
@@ -1426,6 +1452,11 @@
       "terminate": "Finalizar…"
     },
     "snoozeMenu": {
+      "taskTitle": "Posponer la tarea",
+      "shortcut": "En {{duration}} (atajo)",
+      "removeShortcut": "Quitar el atajo",
+      "customTask": "Personalizar…",
+      "indefinite": "Indefinidamente",
       "title": "Posponer este hilo",
       "hour": "En 1 hora",
       "beforeDeadline": "Hasta las {{time}} (antes de que venza)",
@@ -1437,6 +1468,14 @@
       "deadlineWarn": "Supera el plazo de respuesta ({{time}})."
     },
     "snoozeDialog": {
+      "saveShortcut": "Guardar esta duración como atajo",
+      "mode": "Tipo de aplazamiento",
+      "dateMode": "Fecha y hora",
+      "durationMode": "Duración",
+      "unit": "Unidad",
+      "minutes": "Minutos",
+      "hours": "Horas",
+      "days": "Días",
       "title": "Posponer hasta",
       "date": "Día",
       "time": "Hora",
@@ -1518,7 +1557,7 @@
     "noContent": "No hay contenido registrado",
     "refresh": "Actualizar observaciones",
     "readFailed": "Error de lectura. Las observaciones anteriores pueden estar desactualizadas.",
-    "selectRun": "Selecciona una instancia de agente para consultar su ejecución.",
+    "selectRun": "Abre una conversación desde «Ejecuciones».",
     "selectionPending": "La selección inicial espera el historial completo y las esperas humanas verificadas. Puede elegir una ejecución.",
     "summary": "Estado de ejecución",
     "stopLabel": "Parada del sistema",
@@ -1669,9 +1708,6 @@
     "humanUnavailable": "Las respuestas humanas aún no están conectadas.",
     "exactUnavailable": "La ejecución solicitada no está disponible. No se abrió otra ejecución.",
     "requestUnavailable": "La solicitud ya no está disponible en esta ejecución.",
-    "attention": "Se necesita su respuesta",
-    "attentionBody": "Una ejecución espera su respuesta.",
-    "openRequest": "Abrir solicitud",
     "close": "Cerrar"
   },
   "messages030": {
@@ -1935,6 +1971,10 @@
       "entryHintHelp": "Ayuda a redactar el mensaje inicial. La indicación se incluye en los archivos de versión."
     },
     "resources": {
+      "preview": "Vista previa",
+      "raw": "Texto sin formato",
+      "previewTruncated": "La vista previa se limita a las primeras 100 filas.",
+      "unavailable": "Este recurso no está disponible.",
       "add": "Añadir recursos de texto…",
       "added": "Recursos añadidos",
       "empty": "Este sistema no contiene recursos.",

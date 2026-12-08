@@ -3,7 +3,7 @@ import { showMainWindow } from './services/tauriWindow';
 import { startGitCacheComposition } from './composition/gitCacheComposition';
 import { getPageLifecycleSignal } from './utils/pageLifecycle';
 import { createApplicationStartup, type ApplicationStartup } from './services/applicationStartup';
-import { useTerminalStore } from './stores/useTerminalStore';
+import { createTerminalComposition } from './composition/terminalComposition';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import { startNotificationComposition } from './composition/notificationComposition';
 import { startPlansComposition } from './composition/plansComposition';
@@ -119,7 +119,8 @@ const application = createApplicationStartup({
       ports.own(startPlansComposition());
       owner.own(startNotificationComposition());
       owner.own(startGitCacheComposition());
-      owner.own(() => { void owner.track(useTerminalStore.getState().stopRuntime()); });
+      const terminal = createTerminalComposition();
+      owner.own(() => { void owner.track(terminal.stop()); });
       owner.own(() => { void owner.track(stopConfigRuntime()); });
       owner.own(() => macroWindow.__MACRO_REACT_ROOT__?.render(null));
       const stopOnPageHide = () => {

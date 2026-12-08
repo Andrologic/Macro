@@ -229,9 +229,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       state.closeProjectNavigator,
     ]),
   );
-  const { view: workspaceView } = useWorkspaceShell();
+  const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
-  const hasRightPanel = Boolean(workspaceView?.panels.right);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
   const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
   const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
@@ -248,6 +247,16 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
     void (application?.track(filters) ?? filters);
   }, [bootstrapRetryKey, application]);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void import("./composition/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
+      if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
+    });
+    const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
+    return application?.own(stop) ?? stop;
+  }, [application]);
 
   useEffect(() => {
     if (!isBrowserRuntimeBridgeEnabled()) return;
@@ -312,7 +321,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         }
       } else if (width < 1024 && lastWidth >= 1024) {
         // Entering tablet (640px - 1024px): if both open, collapse left and remember it
-        if (isLeftOpen && isRightOpen) {
+        if (isLeftOpen && hasRightPanel && isRightOpen) {
           autoCollapseRef.current.left = true;
           setLeftOpen(false);
         }
@@ -344,7 +353,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
   const handleToggleLeft = () => {
@@ -353,7 +362,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.left = false; // Manually toggled, clear memory
 
     // If opening left in tablet mode, toggle right to auto-collapse
-    if (nextState && window.innerWidth < 1024 && isRightOpen) {
+    if (nextState && window.innerWidth < 1024 && hasRightPanel && isRightOpen) {
       autoCollapseRef.current.right = true;
       setRightOpen(false);
     }

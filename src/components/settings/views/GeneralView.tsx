@@ -24,6 +24,7 @@ import { ToolSecuritySettingsSection } from './ToolSecuritySettingsSection';
 import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { notify } from '../../ui/toastService';
 import { UpdateChannelSettings } from './UpdateChannelSettings';
+import { LaunchFolderSettings } from './LaunchFolderSettings';
 
 export const GeneralView: React.FC = () => {
     const { t, i18n } = useTranslation();
@@ -347,6 +348,7 @@ export const GeneralView: React.FC = () => {
                     </div>
                 </div>
             </section>
+            <LaunchFolderSettings />
             <BackupSettingsSection />
         </div>
     );

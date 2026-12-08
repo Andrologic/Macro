@@ -107,7 +107,7 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
   disabled?: boolean;
   checking?: boolean;
   onOverride: (agent: string, model: string) => void;
-  onChooseFolder: () => void;
+  onChooseFolder?: () => void;
   onConfirmFolder: (confirmed: boolean) => void;
   onSecretSaved: (secret: LaunchSecret) => void;
   onOpenGuide: (url: string) => void;
@@ -130,7 +130,7 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
         {view.kind === "folder" && <div className="space-y-1">
           <p className="!m-0 flex items-start gap-2"><Icon name="folder" size={13} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span>{t("agsdl.launch.folderRequired")}</span></p>
-          <div className="pl-5"><Button size="sm" variant="secondary" className={compact} disabled={disabled} onClick={onChooseFolder}>{t("agsdl.launch.chooseFolder")}</Button></div>
+          {onChooseFolder && <div className="pl-5"><Button size="sm" variant="secondary" className={compact} disabled={disabled || checking} onClick={onChooseFolder}>{t("agsdl.launch.chooseFolder")}</Button></div>}
         </div>}
         {view.kind === "codex" && <CodexBlockerRow view={view} onOpenGuide={onOpenGuide} />}
         {view.kind === "mcpRemote" && <RemoteMcpBlocker server={view.server} technical={view.technical} textKey={view.textKey}

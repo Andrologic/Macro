@@ -9,6 +9,7 @@ import {
   DEFAULT_ARCHITECT_VIEW_FILTERS,
   DEFAULT_CHAT_VIEW_FILTERS,
   DEFAULT_IMPLEMENT_VIEW_FILTERS,
+  INDEFINITE_TASK_SNOOZE,
   type ArchivedViewFilter,
   type ImplementViewFilters,
   normalizeArchivedViewFilter,
@@ -86,7 +87,7 @@ describe('useViewFilterStore', () => {
       implement: {
         version: 1,
         projectId: 'project-2',
-        status: 'waiting',
+        status: 'all',
         showArchived: true,
         showBlockedTasks: false, showWithoutInteraction: false,
       },
@@ -96,19 +97,34 @@ describe('useViewFilterStore', () => {
     });
   });
 
-  it('persists waiting with project and archive filters across restart', async () => {
+  it('persists Completed with project and archive filters across restart', async () => {
     await useViewFilterStore.getState().hydrate();
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
+    useViewFilterStore.getState().setImplementStatusFilter('completed');
     useViewFilterStore.getState().setImplementProjectFilter('project-2');
     useViewFilterStore.getState().setImplementShowArchived(true);
     await waitForViewFilterPersistence();
     resetInMemoryStore();
     await useViewFilterStore.getState().hydrate();
     expect(useViewFilterStore.getState().implement).toEqual({
-      version: 1, projectId: 'project-2', status: 'waiting', showArchived: true, showBlockedTasks: false, showWithoutInteraction: false,
+      version: 1, projectId: 'project-2', status: 'completed', showArchived: true, showBlockedTasks: false, showWithoutInteraction: false,
     });
     useViewFilterStore.getState().setImplementShowArchived(false);
-    expect(useViewFilterStore.getState().implement.status).toBe('waiting');
+    expect(useViewFilterStore.getState().implement.status).toBe('completed');
+  });
+
+  it('preserves future snoozes across reloads and filter resets', async () => {
+    await useViewFilterStore.getState().hydrate();
+    const until = Date.now() + 60_000;
+    useViewFilterStore.getState().setImplementTaskSnooze('task', until);
+    useViewFilterStore.getState().setImplementTaskSnooze('indefinite', INDEFINITE_TASK_SNOOZE);
+    useViewFilterStore.getState().setImplementTaskSnooze('expired', Date.now() - 1);
+    useViewFilterStore.getState().setImplementSnoozeShortcut(180);
+    useViewFilterStore.getState().resetImplementFilters();
+    await waitForViewFilterPersistence();
+    resetInMemoryStore();
+    await useViewFilterStore.getState().hydrate();
+    expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toEqual({ task: until, indefinite: INDEFINITE_TASK_SNOOZE });
+    expect(useViewFilterStore.getState().implement.snoozeShortcutMinutes).toBe(180);
   });
 
   it('remembers independent visibility filters and resets them with the other filters', async () => {
@@ -116,11 +132,11 @@ describe('useViewFilterStore', () => {
     expect(useViewFilterStore.getState().implement.showBlockedTasks).toBe(false);
     useViewFilterStore.getState().setImplementShowBlockedTasks(true);
     useViewFilterStore.getState().setImplementShowWithoutInteraction(true);
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
+    useViewFilterStore.getState().setImplementStatusFilter('completed');
     await waitForViewFilterPersistence();
     resetInMemoryStore();
     await useViewFilterStore.getState().hydrate();
-    expect(useViewFilterStore.getState().implement).toMatchObject({ showBlockedTasks: true, showWithoutInteraction: true, status: 'waiting' });
+    expect(useViewFilterStore.getState().implement).toMatchObject({ showBlockedTasks: true, showWithoutInteraction: true, status: 'completed' });
     useViewFilterStore.getState().resetImplementFilters();
     await waitForViewFilterPersistence();
     expect(useViewFilterStore.getState().implement).toEqual(DEFAULT_IMPLEMENT_VIEW_FILTERS);
@@ -149,7 +165,7 @@ describe('useViewFilterStore', () => {
     expect(normalizeImplementViewFilters({
       version: 0,
       projectId: 'project-2',
-      status: 'waiting',
+      status: 'completed',
       showArchived: true,
       showBlockedTasks: false, showWithoutInteraction: false,
     })).toEqual(DEFAULT_IMPLEMENT_VIEW_FILTERS);
@@ -216,7 +232,7 @@ describe('useViewFilterStore', () => {
     resetInMemoryStore();
     const hydration = useViewFilterStore.getState().hydrate();
     await Promise.resolve();
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
+    useViewFilterStore.getState().setImplementStatusFilter('completed');
     useViewFilterStore.getState().setImplementShowBlockedTasks(true);
     useViewFilterStore.getState().setImplementShowWithoutInteraction(true);
     resolveSnapshot({
@@ -225,7 +241,7 @@ describe('useViewFilterStore', () => {
         [PREF_KEYS.IMPLEMENT_VIEW_FILTERS]: {
           version: 1,
           projectId: 'project-2',
-          status: 'waiting',
+          status: 'completed',
           showArchived: true,
         },
       },
@@ -236,7 +252,7 @@ describe('useViewFilterStore', () => {
     expect(useViewFilterStore.getState().implement).toEqual({
       version: 1,
       projectId: 'project-2',
-      status: 'waiting',
+      status: 'completed',
       showArchived: true,
       showBlockedTasks: true, showWithoutInteraction: true,
     });
@@ -245,7 +261,7 @@ describe('useViewFilterStore', () => {
       value: {
         version: 1,
         projectId: 'project-2',
-        status: 'waiting',
+        status: 'completed',
         showArchived: true,
         showBlockedTasks: true, showWithoutInteraction: true,
       },
@@ -266,7 +282,7 @@ describe('useViewFilterStore', () => {
             [PREF_KEYS.IMPLEMENT_VIEW_FILTERS]: {
               version: 1,
               projectId: 'project-2',
-              status: 'waiting',
+              status: 'completed',
               showArchived: true,
             },
           },
@@ -278,20 +294,20 @@ describe('useViewFilterStore', () => {
       implement: {
         version: 1,
         projectId: 'project-2',
-        status: 'waiting',
+        status: 'completed',
         showArchived: true,
         showBlockedTasks: false, showWithoutInteraction: false,
       },
       isHydrated: true,
     });
 
-    useViewFilterStore.getState().setImplementStatusFilter('ready');
+    useViewFilterStore.getState().setImplementStatusFilter('snoozed');
     await useViewFilterStore.getState().hydrate();
 
     expect(useViewFilterStore.getState().implement).toEqual({
       version: 1,
       projectId: 'project-2',
-      status: 'ready',
+      status: 'snoozed',
       showArchived: true,
       showBlockedTasks: false, showWithoutInteraction: false,
     });
@@ -311,7 +327,7 @@ describe('useViewFilterStore', () => {
       if (command === 'state_get_snapshot') {
         if (failRead) throw new Error('temporary read failure');
         return { schemaVersion: 1, values: {
-          [PREF_KEYS.IMPLEMENT_VIEW_FILTERS]: { version: 1, projectId: 'project-persisted', status: 'waiting', showArchived: true },
+          [PREF_KEYS.IMPLEMENT_VIEW_FILTERS]: { version: 1, projectId: 'project-persisted', status: 'completed', showArchived: true },
           [PREF_KEYS.ARCHITECT_VIEW_FILTERS]: { version: 1, showArchived: true },
           [PREF_KEYS.CHAT_VIEW_FILTERS]: { version: 1, showArchived: true },
         } };
@@ -324,7 +340,7 @@ describe('useViewFilterStore', () => {
     }));
     await useViewFilterStore.getState().hydrate();
     expect(useViewFilterStore.getState().isHydrated).toBe(false);
-    useViewFilterStore.getState().setImplementStatusFilter('ready');
+    useViewFilterStore.getState().setImplementStatusFilter('snoozed');
     await waitForViewFilterPersistence();
     expect(writes).toHaveLength(0);
     failRead = false;
@@ -332,7 +348,7 @@ describe('useViewFilterStore', () => {
     await waitForViewFilterPersistence();
     expect(useViewFilterStore.getState()).toMatchObject({
       isHydrated: true,
-      implement: { version: 1, projectId: 'project-persisted', status: 'ready', showArchived: true },
+      implement: { version: 1, projectId: 'project-persisted', status: 'snoozed', showArchived: true },
       architect: { version: 1, showArchived: true },
       chat: { version: 1, showArchived: true },
     });
@@ -348,7 +364,7 @@ describe('useViewFilterStore', () => {
 
   it('persists reset values for every mode', async () => {
     useViewFilterStore.getState().setImplementProjectFilter('project-2');
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
+    useViewFilterStore.getState().setImplementStatusFilter('completed');
     useViewFilterStore.getState().setImplementShowArchived(true);
     useViewFilterStore.getState().setArchitectShowArchived(true);
     useViewFilterStore.getState().setChatShowArchived(true);
@@ -367,8 +383,8 @@ describe('useViewFilterStore', () => {
   });
 
   it('serializes rapid writes and leaves the latest value durable', async () => {
-    useViewFilterStore.getState().setImplementStatusFilter('ready');
-    useViewFilterStore.getState().setImplementStatusFilter('waiting');
+    useViewFilterStore.getState().setImplementStatusFilter('snoozed');
+    useViewFilterStore.getState().setImplementStatusFilter('completed');
     useViewFilterStore.getState().setImplementStatusFilter('in_progress');
     await waitForViewFilterPersistence();
 

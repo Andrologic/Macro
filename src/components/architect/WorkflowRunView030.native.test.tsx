@@ -8,15 +8,13 @@ import { RunInspectionDouble030 } from '../../services/agsdl/runInspection030.te
 import { createHumanRequestClient030 } from '../../services/agsdl/humanRequests030';
 import { humanFixture030, memoryDraftStorage030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanReadAccess030';
-import { notifiedHumanRequests030 } from '../../services/agsdl/humanAttention030';
-import { subscribeRunAttention030 } from '../notifications/WorkflowAttentionNotifications';
 import { notify } from '../ui/toastService';
 import i18n from '../../i18n';
 import type { RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
 
 let root: Root | undefined; let host: HTMLDivElement;
 let notification: ReturnType<typeof spyOn<typeof notify,'actionRequired'>>;
-beforeEach(() => { notifiedHumanRequests030.clear(); notification=spyOn(notify,'actionRequired').mockReturnValue('test'); });
+beforeEach(() => { notification=spyOn(notify,'actionRequired').mockReturnValue('test'); });
 afterEach(async()=>{ await act(async()=>root?.unmount()); root=undefined;host?.remove();notification.mockRestore(); });
 async function observedNativeRun() {
   const f=await nativeAgentRunFixture030(); const {transport,scope}=nativeTransportFor030(f);
@@ -63,13 +61,12 @@ it('disables retained human forms and emits no attention when the enclosing nati
   expect(notification).not.toHaveBeenCalled();
   expect(host.textContent).toContain(i18n.t('agsdl.human030.stale',{ns:'agsdl'}));
 });
-it('shares attention deduplication through remount and never refocuses a request on reader publication during typing',async()=>{
+it('keeps typing focus on reader publication and stays quiet on remount',async()=>{
   const {f,request,inspection,observed,client}=await qualifiedRetainedRequest();
-  const stop = subscribeRunAttention030([{scope:{owner:f.capture.source.owner,conversationId:'design-conversation'},access:observed}],i18n.getFixedT('en','agsdl'));
   const target={scope:request.scope,requestId:request.id,conversationId:'design-conversation'};
   await mount(observed,client,target);
   await act(async()=>{await new Promise(resolve=>requestAnimationFrame(resolve));});
-  expect(notification).toHaveBeenCalledTimes(1);
+  expect(notification).not.toHaveBeenCalled();
   const field=host.querySelector('textarea')!;field.focus();
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(field,'Draft');field.dispatchEvent(new Event('input',{bubbles:true}));});
   await act(async()=>observed.publish({...observed.snapshot,runs:{[f.capture.systemStartId]:{kind:'ready',revision:inspection.state.revision,value:{...inspection}}}}));
@@ -77,8 +74,7 @@ it('shares attention deduplication through remount and never refocuses a request
   expect(document.activeElement).toBe(field); expect(field.value).toBe('Draft');
   await act(async()=>root!.unmount());root=undefined;host.remove();
   await mount(observed,client,target);
-  expect(notification).toHaveBeenCalledTimes(1);
-  stop();
+  expect(notification).not.toHaveBeenCalled();
 });
 
 it('shows an intent read failure alongside independently read 030 and historical tasks',async()=>{

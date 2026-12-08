@@ -1,4 +1,7 @@
 import { macroNativeModelEdition } from '../services/agsdl/nativeModelEdition';
+import { parseQuestionnairePayloadFromHiddenContext } from '../services/chatQuestionnaires';
+import type { ConversationMetadata } from '../types/generated/ipc';
+import type { GitReviewChangeDto, GitReviewFileDto } from '../types/generated/ipc';
 import { buildImplementTaskCatalog } from '../services/implementTaskCatalog';
 import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
@@ -30,6 +33,9 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   conversations.unshift(...structuredClone(demoConversations));
   const messages = library?.messages ?? [];
   messages.unshift(...structuredClone(demoMessages));
+  const readRevisions = new Map(conversations.map(conversation => [conversation.id,
+    messages.filter(message => message.conversation_id === conversation.id && message.role === 'assistant').length,
+  ]));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string }>();
@@ -72,6 +78,29 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     ['/demo/meridian/fixtures/order.json', JSON.stringify({ id: '1042', total: 89, currency: 'EUR', status: 'delivered', customer: 'Client exemple' }, null, 2)],
     ['/demo/meridian/docs/refunds.md', '# Remboursements\n\nVérifier la commande et demander la validation du responsable avant de confirmer une décision.'],
   ]);
+  const audioFile = 'src/audio/player.ts';
+  const audioContent = files.get(`/demo/luma/${audioFile}`)!;
+  const audioDiff = {
+    originalContent: audioContent.replace('  await player.seek(position);\n', ''),
+    modifiedContent: audioContent,
+    additions: 1,
+    deletions: 0,
+    hunks: [{
+      header: '@@ -1,4 +1,5 @@', oldStart: 1, oldCount: 4, newStart: 1, newCount: 5,
+      lines: audioContent.trimEnd().split('\n').map((content, index) => ({
+        type: index === 2 ? 'added' : 'context',
+        oldLineNumber: index === 2 ? null : index < 2 ? index + 1 : index,
+        newLineNumber: index + 1,
+        content,
+      })),
+    }],
+  };
+  const audioChange = {
+    ...audioDiff, path: audioFile, status: 'modified', indexContent: audioDiff.originalContent,
+    hasPendingVisibleChange: true, hasValidatedStage: false, validatedAddedLineNumbers: [],
+    validatedRemovedLineNumbers: [], isBinary: false, tooLarge: false, requiresHydration: false,
+    language: 'typescript',
+  } satisfies GitReviewChangeDto;
   const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
   let revision = 1;
   const document = (kind: ConfigDocumentKind): ConfigDocument => ({ kind, scope: { type: 'user' }, value: config.effective[kind] ?? {}, etag: String(revision), readOnly: false, invalid: false, filePath: `/demo/config/${kind}.json`, diagnostics: [] });
@@ -102,6 +131,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     if (operate) {
       switch (command) {
         case 'architect_launch_prepare':
+        case 'architect_launch_get_automatic_folder':
+        case 'architect_launch_set_automatic_folder':
         case 'architect_launch_start':
         case 'architect_schedule_save':
         case 'architect_schedule_action':
@@ -411,8 +442,37 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         return { planId: p?.id, targetBranch: 'main', replicaScopeKey: `project:${p?.projectId}`, replicaProjectId: p?.projectId, transcriptRevision: null, messageCount: 2, messages: messages.filter(m => m.conversation_id === p?.conversationId).map(m => ({ ...m, createdAt: m.created_at })) };
       }
       case 'db_list_conversations': return conversations;
+      case 'db_conversation_import_archives':
+        if (Array.isArray(args.ids) && args.ids.length === 0) return;
+        throw new DemoUnsupportedCommand(command);
+      case 'db_conversation_metadata': return conversations.map(conversation => {
+        const thread = messages.filter(message => message.conversation_id === conversation.id);
+        const replies = thread.filter(message => message.role === 'assistant');
+        const lastReply = replies.at(-1);
+        const lastMessage = thread.at(-1);
+        return {
+          conversation_id: conversation.id, revision: replies.length, archived: false,
+          response_revision: replies.length, read_revision: readRevisions.get(conversation.id) ?? 0,
+          pending_tool: false, provider_failed: false,
+          question_message_id: lastMessage?.role === 'assistant' && parseQuestionnairePayloadFromHiddenContext(lastMessage.hidden_context ?? undefined)
+            ? lastMessage.id : null,
+          preview_message_id: lastReply?.id ?? null,
+        } satisfies ConversationMetadata;
+      });
+      case 'db_conversation_response_version': {
+        const message = messages.find(item => item.id === args.messageId && item.role === 'assistant');
+        return message ? messages.filter(item => item.conversation_id === message.conversation_id && item.role === 'assistant').indexOf(message) + 1 : 0;
+      }
+      case 'db_conversation_acknowledge': {
+        const conversationId = string(args.conversationId);
+        const observed = Array.isArray(args.observed) ? args.observed.filter((item): item is number => typeof item === 'number') : [];
+        readRevisions.set(conversationId, Math.max(readRevisions.get(conversationId) ?? 0, ...observed));
+        return;
+      }
+
       case 'db_get_chat_snapshot': return { conversations, messages };
       case 'db_get_chat_bootstrap_snapshot': return { conversations, messages_by_conversation_id: Object.fromEntries(conversations.map(c => [c.id, messages.filter(m => m.conversation_id === c.id)])) };
+      case 'db_list_messages_bounded':
       case 'db_list_messages': return messages.filter(m => m.conversation_id === args.conversationId);
       case 'db_get_conversation': return conversations.find(c => c.id === args.id) ?? null;
       case 'db_create_conversation': {
@@ -510,6 +570,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'db_complete_tool_invocation': return object(args.input);
       case 'db_mark_tool_invocation_unknown': return object(args.identity);
+      case 'db_pilot_message_images':
       case 'db_list_tool_invocations':
       case 'db_list_recoverable_goal_audits': return [];
       case 'db_list_provider_configs': return [demoProvider];
@@ -573,7 +634,18 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'macro_branch_push':
       case 'macro_branch_pull': return { branch: '@macro', state: 'synced', worktree_path: '/demo/.macro', is_dirty: false, has_origin: true, has_upstream: true, ahead: 0, behind: 0, conflicted_files: [], committed: false, commit_hash: null, reason: null, next_action: null, output: null, error: null };
       case 'git_merge_check': return { mergeable: true, conflictFiles: [], hasChanges: false, ahead: 0, behind: 0 };
-      case 'git_review_snapshot': return { branch: 'main', stagedPaths: [], changes: [], conflictedFiles: [], mergeInProgress: false, isClean: true };
+      case 'git_review_snapshot': {
+        const changes = args.repoPath === '/demo/luma' ? [audioChange] : [];
+        return { branch: changes.length ? 'feature/audio-playback' : 'main', stagedPaths: [], changes, conflictedFiles: [], mergeInProgress: false, isClean: changes.length === 0 };
+      }
+      case 'git_review_file': {
+        if (args.repoPath !== '/demo/luma' || args.path !== audioFile) throw new DemoUnsupportedCommand(command);
+        return {
+          ...audioChange, headExists: true, indexExists: true, worktreeExists: true,
+          headContent: audioDiff.originalContent, worktreeContent: audioContent,
+          fullDiff: audioDiff, pendingDiff: audioDiff,
+        } satisfies GitReviewFileDto;
+      }
       case 'git_status': return gitStatus();
       case 'git_branch_list': return { current: 'main', local: ['main', 'main', 'feature/audio-playback'].map(branch), remote: [] };
       case 'git_log': return [{ id: 'd3e0001', hash: 'd3e0001', short_hash: 'd3e0001', message: 'Améliorer la lecture audio', author: 'Équipe Luma', date: DEMO_DATE, parents: [] }];
@@ -618,7 +690,18 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'fs_exists': return files.has(fileKey(args)) || listFiles(string(args.path)).length > 0;
       case 'fs_list_dir': return listFiles(string(args.path));
-      case 'fs_stat': return { path: args.path, is_file: files.has(fileKey(args)), is_dir: !files.has(fileKey(args)), size: files.get(fileKey(args))?.length ?? 0, modified: DEMO_DATE };
+      case 'fs_stat': {
+        const path = string(args.path);
+        const content = files.get(fileKey(args));
+        if (content === undefined && !projects.some(project => project.path === path) && !listFiles(path).length) {
+          throw new Error('Demo path does not exist');
+        }
+        return {
+          path, name: path.split('/').at(-1), kind: content === undefined ? 'directory' : 'file',
+          size: content?.length ?? 0, modified: DEMO_DATE, permissions: content === undefined ? '0755' : '0644',
+          is_readonly: false,
+        };
+      }
       case 'mcp_list_servers':
       case 'mcp_list_tools': return [];
       case 'terminal_list':

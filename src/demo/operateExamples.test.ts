@@ -40,7 +40,9 @@ test('Operate loads each demo run through the production read adapter and its sa
     }
     for (const request of state.humans.value) {
       humanRequests.add(request.content.kind);
-      if (request.content.kind === 'question') expect([...workflowHumanInstances030(inspection, request)]).toEqual(['thread-writer']);
+      if (request.content.kind === 'question') {
+        expect(workflowHumanInstances030(inspection, request).size).toBe(1);
+      }
     }
     snoozedThreads += inspection.inbox?.threads.filter(thread => snoozeState(thread, Date.now()) === 'snoozed').length ?? 0;
     statuses.add(operateRunStatus(state.verdict, state.physicalPending, state.stopping, false, state.paused));
@@ -79,6 +81,30 @@ test('prepares, launches, controls and deletes a simulated run', async () => {
   expect(await read()).toMatchObject({ verdict: 'cancelled', revision: '5' });
   await invoke('execution_delete030', { scope });
   await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+});
+
+test('the automatic folder applies to manual launches and a one-off override leaves it intact', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const version = { blueprintId: 'catalogue', number: 2 };
+  const prepare = (workingFolder: string | null) => invoke('architect_launch_prepare', {
+    version, configuration: { workingFolder }, automaticFolder: true,
+  });
+  expect(await prepare(null)).toMatchObject({
+    automaticWorkingFolder: '/demo/Documents/Macro', workingFolderMode: 'atLaunch', blockers: [],
+  });
+  await invoke('architect_launch_set_automatic_folder', { folder: '/demo/luma' });
+  expect(await prepare('/demo/helio')).toMatchObject({
+    automaticWorkingFolder: '/demo/luma', configuration: { workingFolder: '/demo/helio' },
+  });
+  expect(await prepare(null)).toMatchObject({
+    automaticWorkingFolder: '/demo/luma', configuration: { workingFolder: null },
+  });
+  expect(await invoke('architect_launch_set_automatic_folder', { folder: null })).toEqual({
+    path: '/demo/Documents/Macro', custom: false,
+  });
+  expect(await invoke('architect_launch_prepare', { version, configuration: { workingFolder: null } })).toMatchObject({
+    blockers: [{ code: 'workingFolderRequired' }],
+  });
 });
 
 test('snoozes a question, validates the reply and preserves the resolution for inspection', async () => {

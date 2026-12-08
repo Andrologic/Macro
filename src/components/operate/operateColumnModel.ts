@@ -1,5 +1,7 @@
 import type { IconName } from '../ui/Icon';
-import type { OperateReason, OperateRunStatus, OperateThreadRow } from '../../services/operateInboxModel';
+import type {
+  OperateAttentionRow, OperateReason, OperateRunStatus, OperateThreadRow,
+} from '../../services/operateInboxModel';
 
 /**
  * Presentation rules of the Operate left column. Classification itself stays in
@@ -7,9 +9,10 @@ import type { OperateReason, OperateRunStatus, OperateThreadRow } from '../../se
  * which shortcuts a gesture offers, so both can be tested without rendering.
  */
 
-export type OperateTone = 'amber' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
+export type OperateTone = 'amber' | 'blue' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
 export const operateToneClass: Record<OperateTone, string> = {
   amber: 'text-amber-500',
+  blue: 'text-blue-500',
   orange: 'text-orange-500',
   red: 'text-red-500',
   emerald: 'text-emerald-500',
@@ -21,7 +24,7 @@ export interface OperatePresentation { icon: IconName; tone: OperateTone }
 
 /** One icon and one colour per motive; the word always accompanies them. */
 export const operateReasonPresentation: Record<OperateReason, OperatePresentation> = {
-  question: { icon: 'message-circle-question', tone: 'amber' },
+  question: { icon: 'message-circle-question', tone: 'blue' },
   approval: { icon: 'shield', tone: 'amber' },
   interrupted: { icon: 'triangle-alert', tone: 'orange' },
   error: { icon: 'circle-x', tone: 'red' },
@@ -32,7 +35,7 @@ export const operateReasonPresentation: Record<OperateReason, OperatePresentatio
 };
 
 export const operateRunPresentation: Record<OperateRunStatus, OperatePresentation & { spin?: boolean }> = {
-  active: { icon: 'loader', tone: 'primary', spin: true },
+  active: { icon: 'loader', tone: 'amber', spin: true },
   paused: { icon: 'pause', tone: 'amber' },
   interrupted: { icon: 'triangle-alert', tone: 'orange' },
   stopping: { icon: 'loader', tone: 'amber', spin: true },
@@ -47,6 +50,21 @@ export type OperateThreadState = 'working' | 'done' | 'question' | 'approval' | 
 export function operateThreadState(thread: OperateThreadRow, runFinished: boolean): OperateThreadState {
   const reason = thread.reason === 'finished' ? undefined : thread.reason;
   return reason ?? (runFinished ? 'done' : 'working');
+}
+
+/** The verb printed on a card and carried by its main button: what the click does. */
+export type OperateGesture = 'answer' | 'review' | 'viewResult' | 'viewError' | 'open';
+type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
+
+export function operateThreadGesture(thread: Pick<OperateThreadRow, 'reason' | 'request'>): OperateGesture {
+  if (thread.request) return thread.request.kind === 'question' ? 'answer' : 'review';
+  return thread.reason === 'error' ? 'viewError' : thread.reason === 'interrupted' ? 'review' : 'open';
+}
+
+export function operateRunAttentionGesture(item: Pick<RunAttention, 'reason' | 'run'>): OperateGesture {
+  if (item.reason === 'question') return 'answer';
+  if (item.reason === 'approval') return 'review';
+  return item.run.status === 'failed' ? 'viewError' : item.run.status === 'interrupted' ? 'review' : 'viewResult';
 }
 
 export type OperateElapsed = { unit: 'minute' | 'hour' | 'day'; value: number } | null;
@@ -117,9 +135,12 @@ export function operateSnoozeOptions(nowMs: number, deadlineMs: number | null): 
 
 const pad = (value: number) => String(value).padStart(2, '0');
 /** Default of the custom date dialog: tomorrow 09:00, as `type="date"` / `type="time"` values. */
-export function defaultOperateSnoozeInput(nowMs: number): { date: string; time: string } {
-  const tomorrow = new Date(atLocalTime(new Date(nowMs), 1, 9));
-  return { date: `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`, time: '09:00' };
+export function defaultOperateSnoozeInput(nowMs: number, initialUntil?: number): { date: string; time: string } {
+  const local = new Date(initialUntil ?? atLocalTime(new Date(nowMs), 1, 9));
+  return {
+    date: `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`,
+    time: `${pad(local.getHours())}:${pad(local.getMinutes())}`,
+  };
 }
 /** `NaN` when either field is empty or malformed. */
 export function parseOperateSnoozeInput(date: string, time: string): number {

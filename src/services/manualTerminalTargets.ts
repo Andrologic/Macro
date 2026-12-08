@@ -232,6 +232,10 @@ export const resolveSelectedTaskTerminalScope = (
   };
 };
 
+export const getWritableTaskTerminalProjects = (params: ResolveTerminalGroupIdParams): Project[] =>
+  resolveSelectedTaskTerminalScope({ ...params, lastManualProjectIdByTaskId: null })
+    ?.projects.filter(project => !project.isReadOnly && Boolean(project.path?.trim())) ?? [];
+
 export const resolveTerminalProjectForRequestedId = (
   params: ResolveTerminalProjectForRequestedIdParams
 ): ResolvedTerminalProject | null => {

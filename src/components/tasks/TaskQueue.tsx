@@ -1,6 +1,6 @@
 import { demoWorkflowJourney } from '../../services/operateWorkspace';
 import { visibleTaskQueueTasks } from '../../services/taskQueueVisibility';
-import { groupTaskQueueLanes, TASK_QUEUE_LANES, type TaskQueueLane } from '../../services/taskQueueLanes';
+import { groupTaskQueueLanes, TASK_QUEUE_LANES } from '../../services/taskQueueLanes';
 import { getPlanFinalizationTaskDisplayTitle } from '../../services/planFinalization';
 import { getWorktreeDiagnosticTargets, type WorktreeDiagnosticTarget } from '../../services/worktreeDiagnostics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
+import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { getServiceRuntimeCapabilities } from '../../services';
 import { useChatStore } from '../../stores/useChatStore';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../../stores/useTaskStore';
 import {
   ALL_PROJECTS_FILTER,
+  INDEFINITE_TASK_SNOOZE,
   resolveAvailableProjectFilter,
 } from '../../services/viewFilterPreferences';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
@@ -26,14 +28,8 @@ import {
 } from '../../services/architectPlanPresentation';
 import {
   getGitFlowBaseBranch,
-  getGitFlowMainBranch,
   repairArchitectPlanMetadata,
 } from '../../services/architectPlanService';
-import {
-  getArchitectPlanKind,
-  type ArchitectPlanKind,
-} from '../../services/architectPlanKinds';
-import { getPlanKindIconName } from '../../services/planKindPresentation';
 import {
   isPlanFinalizationTask,
   taskMatchesProjectId,
@@ -50,12 +46,6 @@ import {
   getTaskRepositoryDescriptors,
 } from '../../services/implementMultiRepoSummary';
 import {
-  getTaskProjectCommand,
-  loadTaskProjectCommandRegistry,
-  saveTaskProjectCommandDrafts,
-} from '../../services/taskProjectCommands';
-import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
-import {
   resolveRunningTaskIds,
   resolveTaskQueueStatusGroup,
   resolveTaskStatusIndicatorState,
@@ -67,13 +57,15 @@ import {
 } from '../../services/taskMergeWorkflowPresentation';
 import { SidebarMenu, sidebarMenuPosition, isSidebarTextInput, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { Icon, IconName } from '../ui/Icon';
-import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
-import { ProjectIcon } from '../project/ProjectIcon';
+import { OperateSnoozeDialog, OperateSnoozeMenu } from '../operate/OperateSnooze';
+import { formatDate } from '../../i18n/format';
+import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
+import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
 import { notify } from '../ui/toastService';
 import { TaskStatusIndicator } from './TaskStatusIndicator';
-import type { Project, StandaloneTaskKind, TaskStatus } from '../../types';
+import type { Project, TaskStatus } from '../../types';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import { ProjectWorkspaceEmptyState } from '../shared/ProjectWorkspaceEmptyState';
 import { getDependencyBlockedMessage } from '../implement/TaskBlockedState';
@@ -87,7 +79,6 @@ import {
   noteTooManyOpenFilesBackoff,
 } from '../../services/resourcePressureBackoff';
 import { retargetTaskForProjectSelection } from '../../services/projectIdentityReconciliation';
-import { isStandaloneTaskKindCreatable } from '../../services/standaloneTaskKinds';
 import { TaskProjectFilter, type TaskProjectFilterOption } from './TaskProjectFilter';
 import { localizeTaskErrorMessage } from '../../services/taskErrorPresentation';
 import { toServiceError } from '../../services/contracts/errors';
@@ -95,17 +86,6 @@ import { SearchBar } from '../ui/SearchBar';
 import { filterTasksByQuery } from './taskQueueSearch';
 import { resolveTaskQueueSupervision, selectTaskQueueRequestSignature, type TaskQueueAttention } from '../../services/taskQueueAttention';
 import type { ArchivedTaskCleanupSaga } from '../../services/archivedTaskCleanup';
-import {
-  getLinkedDeletionSagaGeneration,
-  findPersistedTaskConversationId,
-  loadLinkedTaskDeletionSagas,
-  removeLinkedTaskDeletionSaga,
-  startLinkedTaskDeletionSaga,
-  upsertLinkedTaskDeletionSaga,
-  type LinkedTaskDeletionSaga,
-} from '../../services/linkedTaskDeletionSaga';
-import { withTaskLifecycleLock } from '../../services/taskLifecycleLease';
-
 // Keep diagnostics out of the task-list startup chunk now that the legacy graph is removed.
 const WorktreeDiagnosticsDialog = React.lazy(() => import('./WorktreeDiagnosticsDialog').then(module => ({ default: module.WorktreeDiagnosticsDialog })));
 
@@ -114,18 +94,7 @@ const ConfirmPromptModal = React.lazy(() =>
     default: module.ConfirmPromptModal,
   })),
 );
-const TaskProjectCommandsModal = React.lazy(() =>
-  import('./TaskProjectCommandsModal').then((module) => ({
-    default: module.TaskProjectCommandsModal,
-  })),
-);
 const DemoBlueprintLaunchDialog = React.lazy(() => import('../../demo/DemoBlueprintLaunchDialog'));
-const CreateImplementTaskDialog = React.lazy(() =>
-  import('./CreateImplementTaskDialog').then((module) => ({
-    default: module.CreateImplementTaskDialog,
-  })),
-);
-
 interface TaskQueueProps {
   className?: string;
   excludedProjectIds?: readonly string[];
@@ -212,13 +181,14 @@ type TaskActionKey =
   | 'execution_graph'
   | 'start_review'
   | 'worktree_diagnostic'
-  | 'project_settings'
   | 'rename'
   | 'delete'
   | 'archive'
   | 'cleanup_worktree'
   | 'restore'
-  | 'reopen';
+  | 'reopen'
+  | 'snooze'
+  | 'unsnooze';
 
 interface TaskActionDescriptor {
   key: TaskActionKey;
@@ -229,40 +199,22 @@ interface TaskActionDescriptor {
   destructive?: boolean;
 }
 
-type TaskContextBadgeTone = 'default' | 'draft';
-
-interface TaskContextBadgeDescriptor {
-  key: 'project' | 'plan' | 'plan_finalization' | 'standalone' | 'draft' | 'archived';
-  label: string;
-  icon?: IconName;
-  project?: Pick<Project, 'id' | 'path'>;
-  tone?: TaskContextBadgeTone;
-  title?: string;
-}
-
-const taskContextBadgeToneClassName: Record<TaskContextBadgeTone, string> = {
-  default: 'border-border/70 bg-background/40 text-muted-foreground',
-  draft: 'border-amber-500/20 bg-amber-500/10 text-amber-500',
-};
-
 interface TaskItemProps {
   task: ImplementTask;
   mergeWorkflowRuntime?: MergeWorkflowRuntimeState | null;
   multiRepoPresentation?: MultiRepoTaskPresentation | null;
   isSelected: boolean;
-  project?: Pick<Project, 'id' | 'name' | 'path'> | null;
+  project?: Pick<Project, 'name'> | null;
+  activityAt?: number;
+  snoozedUntil?: number;
+  onSnooze: (until: number) => void;
+  snoozeShortcutMinutes?: number;
+  onChangeSnoozeShortcut: (minutes: number | null) => void;
   planLabel: string;
-  planKind?: ArchitectPlanKind | null;
   isAssistantRunning: boolean;
   attention?: TaskQueueAttention;
   hasResolvedUserRequest?: boolean;
-  taskCommandRunStatus: 'running' | 'cancelling' | null;
-  canRunTaskCommands: boolean;
-  showRunTaskCommands: boolean;
-  runTaskCommandsTitle?: string;
   onSelect: () => void;
-  onRunTaskCommands: () => void;
-  onCancelTaskCommands: () => void;
   actions: TaskActionDescriptor[];
   onAction: (action: TaskActionKey) => void;
 }
@@ -273,65 +225,27 @@ const TaskItem: React.FC<TaskItemProps> = ({
   multiRepoPresentation,
   isSelected,
   project,
+  activityAt,
+  snoozedUntil,
+  onSnooze,
+  snoozeShortcutMinutes,
+  onChangeSnoozeShortcut,
   planLabel,
-  planKind,
   isAssistantRunning,
   attention,
   hasResolvedUserRequest,
-  taskCommandRunStatus,
-  canRunTaskCommands,
-  showRunTaskCommands,
-  runTaskCommandsTitle,
   onSelect,
-  onRunTaskCommands,
-  onCancelTaskCommands,
   actions,
   onAction,
 }) => {
   const { t } = useTranslation();
-  const { t: tAgsdl } = useAgsdlTranslation();
+  const { t: tAgsdl, i18n } = useAgsdlTranslation();
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState<TaskMenuPosition | null>(null);
+  const [snoozeMenu, setSnoozeMenu] = useState<TaskMenuPosition | null>(null);
+  const [showSnoozeDialog, setShowSnoozeDialog] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const trimmedPlanLabel = planLabel.trim();
-  const contextBadges: TaskContextBadgeDescriptor[] = [];
-  const trimmedProjectName = project?.name.trim() ?? '';
-  if (project && trimmedProjectName.length > 0) {
-    contextBadges.push({
-      key: 'project',
-      label: trimmedProjectName,
-      project,
-      title: trimmedProjectName,
-    });
-  }
-  if (task.task_source === 'architect' && trimmedPlanLabel.length > 0) {
-    contextBadges.push({
-      key: 'plan',
-      label: trimmedPlanLabel,
-      icon: getPlanKindIconName(planKind ?? 'feature'),
-    });
-  }
-  if (task.task_source === 'plan_finalization') {
-    contextBadges.push({
-      key: 'plan_finalization',
-      label: t('implement.planFinalizationBadge', 'Plan finalization'),
-      icon: 'git-merge',
-    });
-  }
-  if (task.archived_at) {
-    contextBadges.push({ key: 'archived', label: t('implement.archives', 'Archives'), icon: 'archive' });
-  }
-  if (task.draft) {
-    contextBadges.push({
-      key: 'draft',
-      label: t('common.draft', 'Draft'),
-      tone: 'draft',
-    });
-  }
-  const isCompactDraftFeatureCard =
-    task.draft &&
-    task.standalone_kind === 'manual_feature' &&
-    task.description.trim().length === 0;
+  const projectName = project?.name.trim();
   const status = isAssistantRunning
     ? { color: 'text-sky-400', bgColor: 'bg-sky-400/10' }
     : statusConfig[task.status] || statusConfig.Pending;
@@ -393,23 +307,48 @@ const TaskItem: React.FC<TaskItemProps> = ({
     : null;
   const nextAction = runAttentionLabel || pendingRequestLabel || reviewNextAction;
   const instruction = nextAction || waitingReason;
-  const secondaryText = demoWorkflowJourney && task.id === 'demo-transcript' && instruction
-    ? 'Répondre à la question'
-    : instruction || task.description;
   const taskTitle = demoWorkflowJourney && task.id === 'demo-installers'
     ? 'Bilan des installateurs 1.7.2'
     : getPlanFinalizationTaskDisplayTitle(task, t);
+
+  const needsApproval = attention?.kind === 'approval';
+  const waitingBadge = indicatorState === 'awaiting_response'
+    ? operateReasonPresentation[needsApproval ? 'approval' : 'question']
+    : null;
+  const waitingBadgeClass = needsApproval ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
+  const wakeLabel = snoozedUntil === undefined ? null
+    : snoozedUntil === INDEFINITE_TASK_SNOOZE ? tAgsdl('agsdl.inbox.snoozeMenu.indefinite')
+      : tAgsdl('agsdl.inbox.returns', {
+        time: formatDate(snoozedUntil, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, i18n.resolvedLanguage),
+      });
+  const details = [
+    projectName,
+    wakeLabel,
+    task.task_source === 'architect' && planLabel,
+    task.task_source === 'plan_finalization' && t('implement.planFinalizationBadge', 'Plan finalization'),
+    task.archived_at && t('implement.archives', 'Archives'),
+    task.draft && t('common.draft', 'Draft'),
+    instruction,
+    task.description,
+  ].filter(Boolean).join(' · ');
+  const detailsId = React.useId();
+  const actionsOpen = showMenu || snoozeMenu !== null || showSnoozeDialog;
+  const timeClassName = cn('max-w-[50%] truncate', actions.length > 0 && 'group-hover/row:hidden group-focus-within/row:hidden', actionsOpen && 'hidden');
 
   return (
     <div
       role="button"
       tabIndex={0}
-      data-task-card-variant={isCompactDraftFeatureCard ? 'compact-draft' : 'default'}
       data-tour-id="implement-task-card"
       aria-pressed={isSelected}
-      onClick={onSelect}
+      aria-label={taskTitle}
+      aria-describedby={details ? detailsId : undefined}
+      title={details ? `${taskTitle} · ${details}` : taskTitle}
+      onClick={(event) => {
+        if (event.currentTarget.contains(event.target as Node)) onSelect();
+      }}
       onContextMenu={event => {
-        if (!actions.length) return;
+        if (!actions.length || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault(); event.stopPropagation();
         setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
       }}
@@ -421,20 +360,46 @@ const TaskItem: React.FC<TaskItemProps> = ({
         }
       }}
       className={cn(
-        'relative w-full overflow-visible rounded-xl border text-left transition-all duration-200 group cursor-pointer',
-        isCompactDraftFeatureCard ? 'h-[76px]' : 'h-[96px]',
+        'group/row relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+        operateRowFocusClass,
         isSelected
-          ? 'border-primary/30 bg-primary/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
-          : 'border-border/70 bg-card/70 hover:border-primary/20 hover:bg-accent/30'
+          ? 'border-primary/30 bg-primary/10 text-foreground'
+          : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60',
       )}
     >
-      <div className={cn('grid h-full min-w-0 grid-cols-1 gap-y-1 p-1.5', isCompactDraftFeatureCard ? 'grid-rows-[auto,auto]' : 'grid-rows-[auto,1fr,auto]')}>
+      {details && <span id={detailsId} className="sr-only">
+        {details}
+      </span>}
+      <div className="flex min-w-0 items-center">
+        <span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
+          className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
+            waitingBadge ? waitingBadgeClass : resolvedStatus.bgColor)}>
+          {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
+            <Icon name={waitingBadge.icon} size={16} />
+          </span> : <TaskStatusIndicator state={indicatorState} layout="card" size={16} className={resolvedStatus.color} />}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+            <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
+            {wakeLabel ? <span className={cn('shrink-0 text-[10px]', timeClassName)} title={wakeLabel}>{wakeLabel}</span> : activityAt !== undefined && (
+              <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
+                className={timeClassName} />
+            )}
+          </div>
+          <h3 title={taskTitle} className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-foreground">
+            {taskTitle}
+          </h3>
+        </div>
         {actions.length > 0 && (
           <button
             ref={menuButtonRef}
             type="button"
             onClick={(event) => {
               event.stopPropagation();
+              if (snoozeMenu) {
+                setSnoozeMenu(null);
+                return;
+              }
               const nextValue = !showMenu;
               setMenuPosition(
                 nextValue
@@ -444,126 +409,24 @@ const TaskItem: React.FC<TaskItemProps> = ({
               setShowMenu(nextValue);
             }}
             onMouseDown={(event) => event.stopPropagation()}
-            className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className={cn(
+              'ml-2 grid size-6 shrink-0 place-items-center overflow-hidden rounded-md text-muted-foreground transition-colors',
+              operateRowFocusClass,
+              actionsOpen
+                ? 'bg-accent text-foreground'
+                : [
+                    '[@media(hover:hover)]:ml-0 [@media(hover:hover)]:w-0 [@media(hover:hover)]:opacity-0',
+                    'group-hover/row:ml-2 group-hover/row:w-6 group-hover/row:opacity-100',
+                    'group-focus-within/row:ml-2 group-focus-within/row:w-6 group-focus-within/row:opacity-100',
+                    'hover:bg-accent hover:text-foreground',
+                  ],
+            )}
             title={t('implement.taskActions', 'Task actions')}
-            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu}
+            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu || snoozeMenu !== null}
           >
-            <Icon name="more-vertical" size={13} />
+            <Icon name="more-vertical" size={14} />
           </button>
         )}
-
-        <div className="flex items-center gap-2.5">
-          <div className="relative shrink-0 group/lock">
-            <div className={cn('flex h-7 w-7 items-center justify-center rounded-lg', resolvedStatus.bgColor)}>
-              <TaskStatusIndicator
-                state={indicatorState}
-                layout="card"
-                size={14}
-                dotSize={8}
-                className={resolvedStatus.color}
-              />
-            </div>
-            {task.is_blocked && lockTooltip && (
-              <div className="pointer-events-none absolute left-0 top-9 z-20 hidden min-w-56 max-w-72 rounded-md border border-orange-500/30 bg-popover px-2 py-1.5 text-xs text-orange-300 shadow-lg group-hover/lock:block">
-                {lockTooltip}
-              </div>
-            )}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <h3 title={taskTitle} className="truncate pr-7 text-sm font-semibold leading-[1.1rem] text-foreground">
-              {taskTitle}
-            </h3>
-          </div>
-        </div>
-
-        {!isCompactDraftFeatureCard && (
-          <div className="flex min-h-0 items-center overflow-hidden">
-            {secondaryText && (
-              <p
-                data-task-card-next-action={nextAction ? 'true' : undefined}
-                data-task-card-waiting-reason={!nextAction && waitingReason ? 'true' : undefined}
-                title={secondaryText}
-                className={cn('min-w-0 flex-1 truncate text-xs leading-4', instruction ? 'text-amber-500' : 'text-muted-foreground')}
-              >
-                {secondaryText}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div data-task-card-footer="true" className="flex h-7 min-w-0 items-center gap-1.5">
-          <div
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
-          >
-            {contextBadges.map((badge) => (
-              <span
-                key={badge.key}
-                data-task-context-badge={badge.key}
-                title={badge.title}
-                className={cn(
-                  'inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                  taskContextBadgeToneClassName[badge.tone ?? 'default']
-                )}
-              >
-                {badge.project ? (
-                  <ProjectIcon project={badge.project} size={10} className="text-current" />
-                ) : badge.icon ? (
-                  <Icon name={badge.icon} size={10} className="shrink-0 text-current" />
-                ) : null}
-                <span className="truncate">{badge.label}</span>
-              </span>
-            ))}
-          </div>
-
-          {taskCommandRunStatus ? (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onCancelTaskCommands();
-              }}
-              onMouseDown={(event) => event.stopPropagation()}
-              disabled={taskCommandRunStatus === 'cancelling'}
-              className={cn(
-                'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors',
-                taskCommandRunStatus === 'cancelling'
-                  ? 'cursor-not-allowed text-muted-foreground'
-                  : 'text-amber-500 hover:bg-accent/70'
-              )}
-              title={
-                taskCommandRunStatus === 'cancelling'
-                  ? t('implement.taskCommandCancelling', 'Cancelling...')
-                  : t('implement.cancelTaskCommands', 'Cancel run')
-              }
-            >
-              {taskCommandRunStatus === 'cancelling' ? (
-                <SpinnerIcon size={13} />
-              ) : (
-                <Icon name="x" size={13} />
-              )}
-            </button>
-          ) : showRunTaskCommands ? (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onRunTaskCommands();
-              }}
-              onMouseDown={(event) => event.stopPropagation()}
-              disabled={!canRunTaskCommands}
-              className={cn(
-                'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors',
-                canRunTaskCommands
-                  ? 'text-emerald-500 hover:bg-accent/70'
-                  : 'cursor-not-allowed text-muted-foreground/50'
-              )}
-              title={runTaskCommandsTitle || t('implement.runTaskCommands', 'Run commands')}
-            >
-              <Icon name="play" size={13} />
-            </button>
-          ) : null}
-        </div>
       </div>
 
       {showMenu && menuPosition && (
@@ -581,7 +444,8 @@ const TaskItem: React.FC<TaskItemProps> = ({
                     return;
                   }
                   setShowMenu(false);
-                  onAction(action.key);
+                  if (action.key === 'snooze') setSnoozeMenu(menuPosition);
+                  else onAction(action.key);
                 }}
                 disabled={action.disabled}
                 title={action.title}
@@ -599,6 +463,17 @@ const TaskItem: React.FC<TaskItemProps> = ({
             ))}
           </SidebarMenu>
         )}
+      {snoozeMenu && (
+        <OperateSnoozeMenu position={snoozeMenu} triggerRef={menuButtonRef}
+          onClose={() => setSnoozeMenu(null)} onCustom={() => setShowSnoozeDialog(true)}
+          onSnooze={onSnooze} onIndefinite={() => onSnooze(INDEFINITE_TASK_SNOOZE)}
+          shortcutMinutes={snoozeShortcutMinutes} onRemoveShortcut={() => onChangeSnoozeShortcut(null)} />
+      )}
+      {showSnoozeDialog && (
+        <OperateSnoozeDialog onSaveShortcut={onChangeSnoozeShortcut} returnFocusRef={menuButtonRef}
+          initialUntil={snoozedUntil === INDEFINITE_TASK_SNOOZE ? undefined : snoozedUntil}
+          onClose={() => setShowSnoozeDialog(false)} onSnooze={onSnooze} />
+      )}
     </div>
   );
 };
@@ -609,7 +484,8 @@ const EMPTY_PROJECT_IDS: readonly string[] = [];
 const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds = EMPTY_PROJECT_IDS }) => {
   const [executionGraphTask, setExecutionGraphTask] = useState<ImplementTask | null>(null);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const [filterMenuPosition, setFilterMenuPosition] = useState<SidebarMenuPosition | null>(null);
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  const filterPanelId = React.useId();
   const [panelMenuPosition, setPanelMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const { t } = useTranslation();
   const runtimeCapabilities = getServiceRuntimeCapabilities();
@@ -624,7 +500,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     openProjectNavigator,
     openProjectGitFlowModal,
     setSelectedProject,
-    setSelectedTask,
   } = useAppStore(useShallow((state) => ({
     selectedGroupId: state.selectedGroupId,
     selectedProjectId: state.selectedProjectId,
@@ -636,49 +511,37 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     openProjectNavigator: state.openProjectNavigator,
     openProjectGitFlowModal: state.openProjectGitFlowModal,
     setSelectedProject: state.setSelectedProject,
-    setSelectedTask: state.setSelectedTask,
   })));
   const [diagnostic, setDiagnostic] = useState<{ task: ImplementTask; entries: WorktreeDiagnosticTarget[] } | null>(null);
   const getProjectById = useAppStore((state) => state.getProjectById);
   const {
-    createConversation,
     conversations,
     selectedConversationId,
     conversationRuntimeById,
     conversationCompactionStatusById,
     pendingToolApprovalByConversationId,
     selectConversation,
-    deleteConversation,
   } = useChatStore(useShallow((state) => ({
-    createConversation: state.createConversation,
     conversations: state.conversations,
     selectedConversationId: state.selectedConversationId,
     conversationRuntimeById: state.conversationRuntimeById,
     conversationCompactionStatusById: state.conversationCompactionStatusById,
     pendingToolApprovalByConversationId: state.pendingToolApprovalByConversationId,
     selectConversation: state.selectConversation,
-    deleteConversation: state.deleteConversation,
   })));
   const {
     tasks,
     planSummaries,
     publishedStandaloneTasks,
     activateTask,
-    createManualFeatureDraft,
-    deleteManualFeatureDraft,
-    reserveManualFeatureCreation,
-    releaseManualFeatureCreation,
     renameTask,
     archiveTask,
     restoreTask,
     deleteTask,
     reopenTask,
-    taskCommandRuns,
     mergeWorkflowRuntimeByTaskId,
     archivedTaskCleanupByTaskId,
     cleanupArchivedTask,
-    runTaskCommands,
-    cancelTaskCommands,
     refreshFromPlan,
     missingBaseBranchIssue,
     taskError,
@@ -687,21 +550,14 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     planSummaries: state.planSummaries,
     publishedStandaloneTasks: state.publishedStandaloneTasks,
     activateTask: state.activateTask,
-    createManualFeatureDraft: state.createManualFeatureDraft,
-    deleteManualFeatureDraft: state.deleteManualFeatureDraft,
-    reserveManualFeatureCreation: state.reserveManualFeatureCreation,
-    releaseManualFeatureCreation: state.releaseManualFeatureCreation,
     renameTask: state.renameTask,
     archiveTask: state.archiveTask,
     restoreTask: state.restoreTask,
     deleteTask: state.deleteTask,
     reopenTask: state.reopenTask,
-    taskCommandRuns: state.taskCommandRuns,
     mergeWorkflowRuntimeByTaskId: state.mergeWorkflowRuntimeByTaskId,
     archivedTaskCleanupByTaskId: state.archivedTaskCleanupByTaskId,
     cleanupArchivedTask: state.cleanupArchivedTask,
-    runTaskCommands: state.runTaskCommands,
-    cancelTaskCommands: state.cancelTaskCommands,
     refreshFromPlan: state.refreshFromPlan,
     missingBaseBranchIssue: state.missingBaseBranchIssue,
     taskError: state.lastError,
@@ -712,9 +568,11 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const startingReviewsRef = useRef(new Set<string>());
   const {
-    implement: { projectId: projectFilter, status: statusFilter, showArchived, showBlockedTasks, showWithoutInteraction },
+    implement: { projectId: projectFilter, status: statusFilter, showArchived, showBlockedTasks, showWithoutInteraction, snoozedUntilByTaskId, snoozeShortcutMinutes },
     setImplementProjectFilter,
     setImplementStatusFilter,
+    setImplementTaskSnooze,
+    setImplementSnoozeShortcut,
     setImplementShowArchived,
     setImplementShowBlockedTasks,
     setImplementShowWithoutInteraction,
@@ -723,6 +581,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     implement: state.implement,
     setImplementProjectFilter: state.setImplementProjectFilter,
     setImplementStatusFilter: state.setImplementStatusFilter,
+    setImplementTaskSnooze: state.setImplementTaskSnooze,
+    setImplementSnoozeShortcut: state.setImplementSnoozeShortcut,
     setImplementShowArchived: state.setImplementShowArchived,
     setImplementShowBlockedTasks: state.setImplementShowBlockedTasks,
     setImplementShowWithoutInteraction: state.setImplementShowWithoutInteraction,
@@ -730,29 +590,12 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   })));
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [showCreateTaskDialog, setShowCreateTaskDialog] = useState(false);
-  const [createTaskError, setCreateTaskError] = useState<string | null>(null);
+  const [showDemoLaunchDialog, setShowDemoLaunchDialog] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ImplementTask | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{ task: ImplementTask; action: 'archive' | 'delete' } | null>(null);
-  const [taskCommandModal, setTaskCommandModal] = useState<{
-    taskId: string;
-    groupName: string;
-    autoRunAfterSave: boolean;
-    projects: Array<{
-      projectId: string;
-      projectName: string;
-      projectPath: string;
-      command: string;
-      worktreeSetupCommand: string;
-      openTerminalOnRun: boolean;
-      requiredForTask: boolean;
-    }>;
-  } | null>(null);
-  const [isSavingTaskCommands, setIsSavingTaskCommands] = useState(false);
   const projectManagementDisabled = !runtimeCapabilities.projectMutation;
   const taskMutationDisabled = !runtimeCapabilities.taskMutation;
   const taskExecutionDisabled = !runtimeCapabilities.implementExecution;
-  const taskCommandsDisabled = !runtimeCapabilities.taskProjectCommands;
   const taskMutationDisabledTitle = t(
     'implement.remoteTaskMutationUnavailable',
     'Task management actions are unavailable in remote mode.'
@@ -761,269 +604,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     'implement.remoteExecutionUnavailable',
     'Implementation actions are unavailable in remote mode.'
   );
-  const taskCommandsDisabledTitle = t(
-    'implement.remoteTaskCommandsUnavailable',
-    'Project commands are unavailable in remote mode.'
-  );
-
-  const handleCreateManualFeature = async ({
-    projectId,
-    taskKind,
-    startPoint,
-  }: {
-    projectId: string;
-    taskKind: StandaloneTaskKind;
-    startPoint:
-      | { kind: 'new' }
-      | { kind: 'direct'; branchName: string; baseCommitHash: string | null }
-      | { kind: 'worktree'; worktree: import('../../services/tauriIpc').GitAvailableWorktreeDto }
-      | { kind: 'branch'; branch: import('../../services/tauriIpc').GitAvailableTaskBranchDto };
-  }) => {
-    setCreateTaskError(null);
-    const reportCreationError = (message: string, description?: string) => {
-      const localizedMessage = localizeTaskErrorMessage(message, (key, options) => String(t(key, options)));
-      setCreateTaskError([localizedMessage, description].filter(Boolean).join(' '));
-      lastErrorToastRef.current = `no-task:${message}`;
-      notify.error(localizedMessage, description ? { description } : undefined);
-    };
-    if (taskMutationDisabled || taskExecutionDisabled) {
-      reportCreationError(taskExecutionDisabled ? taskExecutionDisabledTitle : taskMutationDisabledTitle);
-      return;
-    }
-
-    if (isWorkspaceMissing) {
-      reportCreationError(
-        workspaceState.kind === 'noProjectAvailable'
-          ? t('project.emptyWorkspaceTitle', 'Ajoutez un projet pour commencer avec Macro.')
-          : t('project.noProjectSelectedTitle', 'Sélectionnez un projet pour continuer.')
-      );
-      return;
-    }
-
-    if (pendingTaskId) return;
-    const targetProject = getProjectById(projectId) ?? null;
-    if (!targetProject || targetProject.isReadOnly) {
-      reportCreationError(
-        t(
-          'implement.manualFeatureMissingProjects',
-          'The selected project is not available for implementation.'
-        )
-      );
-      return;
-    }
-    if (!isStandaloneTaskKindCreatable(taskKind, targetProject.gitFlowSettings)) {
-      reportCreationError(
-        t(
-          'implement.taskKindUnavailableForProject',
-          'This task type is not available for the selected project workflow.',
-        ),
-      );
-      return;
-    }
-    const targetGroupId = getProjectGroupByProjectId(projectGroups, projectId)?.id ?? null;
-
-    const taskId = `manual-feature-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    if (!reserveManualFeatureCreation(taskId)) return;
-    const provisionalTitle = taskKind === 'bugfix'
-      ? t('implement.manualBugfixUntitled', 'New bugfix')
-      : taskKind === 'hotfix'
-        ? t('implement.manualHotfixUntitled', 'New hotfix')
-        : taskKind === 'direct'
-          ? t('implement.manualDirectUntitled', 'New direct task')
-        : t('implement.manualFeatureUntitled', 'New feature');
-    setPendingTaskId(taskId);
-    let conversationId: string | null = null;
-    let draftCreationStarted = false;
-    let creationCommitted = false;
-    let cleanupSaga: LinkedTaskDeletionSaga | null = null;
-
-    try {
-      await withTaskLifecycleLock(taskId, async (taskLifecycleLeaseId) => {
-        try {
-          const now = new Date().toISOString();
-          const preparedCleanupSaga: LinkedTaskDeletionSaga = {
-            taskId,
-            conversationId: '',
-            phase: 'task_creating',
-            draft: true,
-            interruptedCreation: true,
-            executionTargets: [],
-            createdAt: now,
-            updatedAt: now,
-          };
-          await startLinkedTaskDeletionSaga(preparedCleanupSaga);
-          cleanupSaga = preparedCleanupSaga;
-          setSelectedTask(taskId);
-          const conversation = await createConversation(
-            provisionalTitle,
-            taskId,
-            projectId,
-            targetGroupId
-          );
-          conversationId = conversation.id;
-          preparedCleanupSaga.conversationId = conversation.id;
-          preparedCleanupSaga.updatedAt = new Date().toISOString();
-          await upsertLinkedTaskDeletionSaga(preparedCleanupSaga);
-          draftCreationStarted = true;
-          await createManualFeatureDraft({
-            taskId,
-            conversationId: conversation.id,
-            groupId: targetGroupId,
-            projectIds: [projectId],
-            contextProjectIds: [],
-            baseBranch: taskKind === 'direct'
-              ? startPoint.kind === 'direct' ? startPoint.branchName : null
-              : taskKind === 'hotfix'
-                ? targetProject.gitFlowSettings?.mainBranch || getGitFlowMainBranch()
-                : targetProject.gitFlowSettings?.baseBranch || getGitFlowBaseBranch(),
-            title: provisionalTitle,
-            description: '',
-            taskKind,
-            existingBranchName: startPoint.kind === 'worktree'
-              ? startPoint.worktree.branchName
-              : startPoint.kind === 'branch'
-                ? startPoint.branch.name
-                : startPoint.kind === 'direct'
-                  ? startPoint.branchName
-                  : null,
-            baseCommitHash: startPoint.kind === 'direct' ? startPoint.baseCommitHash : null,
-            taskLifecycleLeaseId,
-          });
-          setSelectedTask(taskId);
-          await activateTask(taskId);
-          if (!(await selectConversation(conversation.id))) {
-            throw new Error('Impossible de sélectionner la nouvelle conversation.');
-          }
-          const committedCleanupSaga: LinkedTaskDeletionSaga = {
-            ...preparedCleanupSaga,
-            phase: 'prepared',
-            creationCommitted: true,
-            updatedAt: new Date().toISOString(),
-          };
-          await upsertLinkedTaskDeletionSaga(committedCleanupSaga);
-          cleanupSaga = committedCleanupSaga;
-          creationCommitted = true;
-          await removeLinkedTaskDeletionSaga(
-            taskId,
-            undefined,
-            getLinkedDeletionSagaGeneration({
-              ...committedCleanupSaga,
-              ownerType: 'task',
-              ownerId: taskId,
-            }),
-          );
-          cleanupSaga = null;
-          setShowCreateTaskDialog(false);
-        } catch (error) {
-          if (!creationCommitted && cleanupSaga) {
-            try {
-              const persisted = (await loadLinkedTaskDeletionSagas()).find((candidate) =>
-                candidate.taskId === taskId &&
-                getLinkedDeletionSagaGeneration({ ...candidate, ownerType: 'task', ownerId: taskId }) ===
-                  getLinkedDeletionSagaGeneration({ ...cleanupSaga!, ownerType: 'task', ownerId: taskId }),
-              );
-              if (persisted?.creationCommitted) creationCommitted = true;
-            } catch (journalError) {
-              setCreateTaskError(`${toServiceError(error).message} ${toServiceError(journalError).message}`);
-              notify.warning(
-                t('implement.manualFeatureCleanupPending', 'La tâche a été créée, mais la clôture de son journal reste en attente.'),
-                { description: `${toServiceError(error).message} ${toServiceError(journalError).message}` },
-              );
-              return;
-            }
-          }
-          if (creationCommitted) {
-            setShowCreateTaskDialog(false);
-            notify.warning(
-              t('implement.manualFeatureCleanupPending', 'La tâche a été créée, mais la clôture de son journal reste en attente.'),
-              { description: toServiceError(error).message },
-            );
-            return;
-          }
-          const cleanupErrors: string[] = [];
-          let conversationLookupFailed = false;
-          let taskAbsenceConfirmed = !draftCreationStarted;
-          if (draftCreationStarted) {
-            try {
-              if (cleanupSaga) {
-                cleanupSaga = { ...cleanupSaga, phase: 'task_deleting', updatedAt: new Date().toISOString() };
-                await upsertLinkedTaskDeletionSaga(cleanupSaga);
-              }
-              await deleteManualFeatureDraft(taskId, taskLifecycleLeaseId);
-              taskAbsenceConfirmed = true;
-            } catch (cleanupFailure) {
-              cleanupErrors.push(
-                `La tâche créée n'a pas pu être nettoyée : ${toServiceError(cleanupFailure).message}`,
-              );
-            }
-          }
-          if (!conversationId && cleanupSaga) {
-            try {
-              conversationId = await findPersistedTaskConversationId(taskId);
-            } catch (lookupFailure) {
-              conversationLookupFailed = true;
-              cleanupErrors.push(`La conversation créée n'a pas pu être recherchée : ${toServiceError(lookupFailure).message}`);
-            }
-          }
-          if (taskAbsenceConfirmed && !conversationLookupFailed) {
-            try {
-              if (cleanupSaga) {
-                cleanupSaga = {
-                  ...cleanupSaga,
-                  conversationId: conversationId ?? '',
-                  phase: 'task_deleted',
-                  updatedAt: new Date().toISOString(),
-                  lastError: undefined,
-                };
-                await upsertLinkedTaskDeletionSaga(cleanupSaga);
-              }
-              if (conversationId) await deleteConversation(conversationId, { mode: 'implement' });
-              if (cleanupSaga) {
-                await removeLinkedTaskDeletionSaga(
-                  taskId,
-                  cleanupSaga.targetBranch,
-                  getLinkedDeletionSagaGeneration({
-                    ...cleanupSaga,
-                    ownerType: 'task',
-                    ownerId: taskId,
-                  }),
-                );
-                cleanupSaga = null;
-              }
-            } catch (cleanupFailure) {
-              cleanupErrors.push(
-                `La conversation créée n'a pas pu être nettoyée : ${toServiceError(cleanupFailure).message}`,
-              );
-            }
-          } else if (cleanupSaga) {
-            const lastError = cleanupErrors.at(-1);
-            try {
-              cleanupSaga = {
-                ...cleanupSaga,
-                updatedAt: new Date().toISOString(),
-                lastError,
-              };
-              await upsertLinkedTaskDeletionSaga(cleanupSaga);
-            } catch (journalFailure) {
-              cleanupErrors.push(
-                `Le nettoyage en attente n'a pas pu être mis à jour : ${toServiceError(journalFailure).message}`,
-              );
-            }
-          }
-          setSelectedTask(null);
-          const message = toServiceError(error).message
-            || t('implement.manualFeatureCreateFailed', 'Failed to create manual feature.');
-          reportCreationError(message, cleanupErrors.length > 0 ? cleanupErrors.join(' ') : undefined);
-        }
-      });
-    } catch (error) {
-      reportCreationError(toServiceError(error).message);
-    } finally {
-      releaseManualFeatureCreation(taskId);
-      setPendingTaskId((current) => (current === taskId ? null : current));
-    }
-  };
-
   const standalonePlanLabel = t('implement.planFilterStandalone', 'No plan / standalone');
 
   const buildMultiRepoPresentation = useCallback((
@@ -1205,15 +785,32 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     questionnaireDraftsByConversationId: {}, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId,
   }), [tasks, conversations, requestSignature, pendingToolApprovalByConversationId, runningTaskIds, mergeWorkflowRuntimeByTaskId]);
 
-  const queueVisibleTasks = useMemo(() => {
-    const visible = visibleTaskQueueTasks(tasks, {
-      showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
+  const taskChatActivity = useMemo(() => {
+    const byConversation = new Map<string, number>();
+    const byTask = new Map<string, number>();
+    for (const chat of conversations) {
+      if (chat.scope_mode !== 'Implement' || !chat.task_id) continue;
+      const at = Date.parse(chat.updated_at);
+      if (!Number.isFinite(at)) continue;
+      byConversation.set(chat.id, at);
+      byTask.set(chat.task_id, Math.max(at, byTask.get(chat.task_id) ?? at));
+    }
+    return { byConversation, byTask };
+  }, [conversations]);
+
+  const { queueVisibleTasks, statusFilterTasks } = useMemo(() => {
+    const conversationTasks = tasks.filter(task => task.task_source !== 'agsdl');
+    const visibleTasks = (includeBackground: boolean) => visibleTaskQueueTasks(conversationTasks, {
+      showBlockedTasks, showWithoutInteraction: includeBackground, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId,
     });
-    if (!demoWorkflowJourney) return visible;
-    const visibleIds = new Set(visible.map(task => task.id));
-    const completedDemoRunTasks = tasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
-      (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed')));
-    return [...visible, ...completedDemoRunTasks];
+    const queueVisibleTasks = visibleTasks(showWithoutInteraction);
+    const statusFilterTasks = showWithoutInteraction ? queueVisibleTasks : visibleTasks(true);
+    if (demoWorkflowJourney) {
+      const visibleIds = new Set(queueVisibleTasks.map(task => task.id));
+      queueVisibleTasks.push(...conversationTasks.filter(task => !task.archived_at && !visibleIds.has(task.id) &&
+        (task.id === selectedTaskId || (task.plan_id && !task.id.startsWith('demo-') && task.status === 'Completed'))));
+    }
+    return { queueVisibleTasks, statusFilterTasks };
   }, [tasks, selectedTaskId, showBlockedTasks, showWithoutInteraction, showArchived, runningTaskIds, attentionByTaskId, mergeWorkflowRuntimeByTaskId]);
 
   const projectFilterOptions = useMemo<TaskProjectFilterOption[]>(
@@ -1234,11 +831,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     })),
     [availableProjects, projectGroups, queueVisibleTasks]
   );
-  const editableProjectOptions = useMemo(
-    () => projectFilterOptions.filter((project) => !project.isReadOnly),
-    [projectFilterOptions]
-  );
-
   const availablePlanSummaries = planSummaries;
 
   const planPrimaryNamesById = useMemo(() => {
@@ -1249,15 +841,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       ])
     );
   }, [availablePlanSummaries]);
-  const planKindsById = useMemo(() => {
-    return new Map(
-      availablePlanSummaries.map((plan) => [
-        plan.id,
-        getArchitectPlanKind(plan),
-      ])
-    );
-  }, [availablePlanSummaries]);
-
   useEffect(() => {
     if (!filtersHydrated || isAppLoading || appLoadError) return;
     const availableFilter = resolveAvailableProjectFilter(
@@ -1278,10 +861,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
 
   const projectFilteredTasks = useMemo(() => {
     if (projectFilter === ALL_PROJECTS_FILTER) {
-      return queueVisibleTasks;
+      return statusFilterTasks;
     }
-    return queueVisibleTasks.filter((task) => taskMatchesProjectId(task, projectFilter));
-  }, [projectFilter, queueVisibleTasks]);
+    return statusFilterTasks.filter((task) => taskMatchesProjectId(task, projectFilter));
+  }, [projectFilter, statusFilterTasks]);
   const taskQueueStatusGroupById = useMemo(
     () => new Map(
       projectFilteredTasks.map((task) => [
@@ -1306,15 +889,43 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     () => queueVisibleTasks.filter((task) => !task.archived_at && (task.status !== 'Completed' || !!task.workflow_execution?.runAttention)).length,
     [queueVisibleTasks]
   );
+  const archivedTaskCount = useMemo(() => new Set(tasks.filter(task =>
+    task.archived_at && task.task_source !== 'agsdl' &&
+    (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter))
+  ).map(task => task.id)).size, [tasks, projectFilter]);
 
-  const taskLanes = useMemo(() => groupTaskQueueLanes(projectFilteredTasks, taskQueueStatusGroupById, true), [projectFilteredTasks, taskQueueStatusGroupById]);
-  const laneByTaskId = useMemo(() => new Map(Object.entries(taskLanes).flatMap(([lane, items]) => items.map(task => [task.id, lane as TaskQueueLane] as const))), [taskLanes]);
-  const statusCounts = useMemo(() => ({ ready: taskLanes.ready.length, in_progress: taskLanes.in_progress.length, waiting: taskLanes.waiting.length, completed: taskLanes.completed.length }), [taskLanes]);
+  const [snoozeCheckedAt, setSnoozeCheckedAt] = useState(Date.now);
+  const { snoozedIds, nextSnoozeExpiry } = useMemo(() => {
+    const snoozedIds = new Set<string>();
+    let nextSnoozeExpiry = Infinity;
+    for (const task of tasks) {
+      const until = snoozedUntilByTaskId?.[task.id] ?? 0;
+      if ((until !== INDEFINITE_TASK_SNOOZE && until <= snoozeCheckedAt) || task.archived_at || task.draft || task.status === 'Completed' || task.task_source === 'agsdl') continue;
+      snoozedIds.add(task.id);
+      if (until !== INDEFINITE_TASK_SNOOZE) nextSnoozeExpiry = Math.min(nextSnoozeExpiry, until);
+    }
+    return { snoozedIds, nextSnoozeExpiry };
+  }, [tasks, snoozedUntilByTaskId, snoozeCheckedAt]);
+  useEffect(() => {
+    if (!Number.isFinite(nextSnoozeExpiry)) return;
+    const delay = Math.min(2_147_483_647, Math.max(0, nextSnoozeExpiry - Date.now()));
+    const timer = window.setTimeout(() => setSnoozeCheckedAt(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextSnoozeExpiry, snoozeCheckedAt]);
+
+  const snoozedTasks = useMemo(() => [...new Map(tasks.filter(task =>
+    snoozedIds.has(task.id) && (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter))
+  ).map(task => [task.id, task])).values()], [tasks, snoozedIds, projectFilter]);
+  const taskLanes = useMemo(() => groupTaskQueueLanes(
+    projectFilteredTasks.filter(task => !snoozedIds.has(task.id)), taskQueueStatusGroupById, true
+  ), [projectFilteredTasks, snoozedIds, taskQueueStatusGroupById]);
 
   const filteredTasks = useMemo(() => {
-    if (statusFilter === 'all') return projectFilteredTasks;
-    return projectFilteredTasks.filter(task => laneByTaskId.get(task.id) === statusFilter);
-  }, [projectFilteredTasks, statusFilter, laneByTaskId]);
+    if (statusFilter === 'snoozed') return snoozedTasks;
+    if (statusFilter !== 'all') return taskLanes[statusFilter];
+    return queueVisibleTasks.filter(task => !snoozedIds.has(task.id) &&
+      (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter)));
+  }, [queueVisibleTasks, projectFilter, statusFilter, snoozedIds, snoozedTasks, taskLanes]);
 
   const getTaskPlanLabel = (task: ImplementTask): string => {
     if (task.task_source === 'standalone') {
@@ -1322,190 +933,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     }
 
     return planPrimaryNamesById.get(task.plan_id) || task.plan_title || standalonePlanLabel;
-  };
-
-  const getTaskCommandProjectIds = (task: ImplementTask): string[] => {
-    const executionTask = retargetTaskForCurrentScope(task);
-    const ids = [
-      ...(executionTask.execution_targets?.map((target) => target.projectId) || []),
-      ...(executionTask.project_ids || []),
-      executionTask.project_id,
-    ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
-
-    return Array.from(new Set(ids));
-  };
-
-  const canRunTaskCommandsForTask = (task: ImplementTask): boolean =>
-    task.task_source !== 'agsdl' &&
-    !isPlanFinalizationTask(task) &&
-    !taskCommandsDisabled &&
-    !isManualDraftPendingInitialization(task) &&
-    !task.draft &&
-    !task.archived_at &&
-    getTaskCommandProjectIds(task).length > 0;
-
-  const getRunTaskCommandsTitle = (task: ImplementTask): string => {
-    if (taskCommandsDisabled) {
-      return taskCommandsDisabledTitle;
-    }
-
-    if (isManualDraftPendingInitialization(task)) {
-      return t(
-        'implement.taskCommandsManualDraftUnsupported',
-        'No worktree is available until this feature is initialized from the first message.'
-      );
-    }
-
-    if (task.draft) {
-      return t(
-        'implement.taskCommandsDraftUnsupported',
-        'Commands are unavailable while this task is still a draft.'
-      );
-    }
-
-    if (task.archived_at) {
-      return t(
-        'implement.taskCommandsArchivedUnsupported',
-        'Commands are unavailable for archived tasks.'
-      );
-    }
-
-    if (!canRunTaskCommandsForTask(task)) {
-      return t('implement.taskCommandNoProjects', 'No repository is available for this task.');
-    }
-
-    return t('implement.runTaskCommands', 'Run commands');
-  };
-
-  const buildTaskCommandModalState = async (task: ImplementTask) => {
-    const executionTask = retargetTaskForCurrentScope(task);
-    const taskProjectIds = getTaskCommandProjectIds(executionTask);
-    const taskGroup =
-      getProjectGroupByProjectId(projectGroups, executionTask.project_id) ||
-      getProjectGroupByProjectId(projectGroups, taskProjectIds[0] || null);
-    const modalProjectsSource =
-      taskGroup?.projects ||
-      taskProjectIds
-        .map((projectId) => getProjectById(projectId))
-        .filter((project): project is NonNullable<ReturnType<typeof getProjectById>> => Boolean(project));
-    const registry = await loadTaskProjectCommandRegistry(
-      modalProjectsSource.map((project) => project.id),
-    );
-
-    return {
-      taskId: executionTask.id,
-      groupName: taskGroup?.name || t('project.projectSettings', 'Paramètres du projet'),
-      requiredProjectIds: taskProjectIds,
-      projects: modalProjectsSource.map((project) => ({
-        projectId: project.id,
-        projectName: project.name,
-        projectPath: project.path,
-        command: getTaskProjectCommand(registry, project.path)?.command || '',
-        worktreeSetupCommand:
-          getTaskProjectCommand(registry, project.path)?.worktreeSetupCommand || '',
-        openTerminalOnRun:
-          getTaskProjectCommand(registry, project.path)?.openTerminalOnRun ?? true,
-        requiredForTask: taskProjectIds.includes(project.id),
-      })),
-    };
-  };
-
-  const openTaskCommandModal = async (task: ImplementTask) => {
-    if (taskCommandsDisabled) {
-      notify.error(taskCommandsDisabledTitle);
-      return;
-    }
-
-    try {
-      const modalState = await buildTaskCommandModalState(task);
-      if (modalState.projects.length === 0) {
-        notify.error(
-          t(
-            'implement.taskCommandNoProjects',
-            'No repository is available for this task.'
-          )
-        );
-        return;
-      }
-
-      setTaskCommandModal({
-        taskId: modalState.taskId,
-        groupName: modalState.groupName,
-        autoRunAfterSave: false,
-        projects: modalState.projects,
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('common.error', 'An error occurred');
-      notify.error(message);
-    }
-  };
-
-  const handleRunTaskCommands = async (task: ImplementTask) => {
-    if (taskCommandsDisabled) {
-      notify.error(taskCommandsDisabledTitle);
-      return;
-    }
-
-    try {
-      const modalState = await buildTaskCommandModalState(task);
-      const requiredProjects = modalState.projects.filter((project) =>
-        modalState.requiredProjectIds.includes(project.projectId)
-      );
-      if (requiredProjects.some((project) => !project.command.trim())) {
-        setTaskCommandModal({
-          taskId: modalState.taskId,
-          groupName: modalState.groupName,
-          autoRunAfterSave: true,
-          projects: modalState.projects,
-        });
-        return;
-      }
-
-      const result = await runTaskCommands(task.id);
-      if (!result) {
-        return;
-      }
-
-      if (result.status === 'completed') {
-        notify.success(
-          t('implement.taskCommandRunSuccess', 'Commands completed'),
-          {
-            description: t(
-              'implement.taskCommandRunSuccessDescription',
-              '{{count}} projects executed successfully.',
-              { count: result.completedCount }
-            ),
-            category: 'task_run_completed',
-          }
-        );
-        return;
-      }
-
-      notify.info(
-        t('implement.taskCommandRunCancelled', 'Run cancelled'),
-        {
-          description: result.currentProjectName
-            ? t(
-                'implement.taskCommandRunCancelledDescription',
-                'Execution stopped while processing {{project}}.',
-                { project: result.currentProjectName }
-              )
-            : t(
-                'implement.taskCommandRunCancelledGeneric',
-                'Execution was cancelled.'
-              ),
-        }
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('common.error', 'An error occurred');
-      notify.error(message);
-    }
   };
 
   const getStartReviewDisabledReason = (
@@ -1536,6 +963,20 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     const actions: TaskActionDescriptor[] = [
       { key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' },
     ];
+    if (!archived && !task.draft && task.status !== 'Completed') {
+      const isSnoozed = snoozedIds.has(task.id);
+      actions.push({
+        key: 'snooze',
+        label: isSnoozed
+          ? t('agsdl.inbox.menu.editSnooze', 'Change snooze…', { ns: 'agsdl' })
+          : t('agsdl.inbox.menu.snooze', 'Snooze…', { ns: 'agsdl' }),
+        icon: 'clock',
+        disabled: !filtersHydrated,
+      });
+      if (isSnoozed) actions.push({
+        key: 'unsnooze', label: t('agsdl.inbox.cancelTaskSnooze', 'Cancel snooze', { ns: 'agsdl' }), icon: 'clock',
+      });
+    }
     if (capabilities.canRename) actions.push({
       key: 'rename',
       label: t('common.rename', 'Rename'),
@@ -1579,14 +1020,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       });
     }
 
-    actions.push({
-      key: 'project_settings',
-      label: t('project.projectSettings', 'Paramètres du projet'),
-      icon: 'settings',
-      disabled: taskCommandsDisabled,
-      title: taskCommandsDisabled ? taskCommandsDisabledTitle : undefined,
-    });
-
     if (getWorktreeDiagnosticTargets(task, getProjectById).length > 0) {
       actions.push({ key: 'worktree_diagnostic', label: t('implement.worktreeDiagnostic.title'), icon: 'folder-git-2' });
     }
@@ -1619,6 +1052,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   };
 
   const handleTaskAction = async (task: ImplementTask, action: TaskActionKey) => {
+    if (action === 'unsnooze') {
+      setImplementTaskSnooze(task.id, null);
+      return;
+    }
     if (action === 'execution_graph') { setExecutionGraphTask(task); return; }
     if (action === 'start_review') {
       if (startingReviewsRef.current.has(task.id)) return;
@@ -1653,18 +1090,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       setDiagnostic({ task, entries: getWorktreeDiagnosticTargets(task, getProjectById) });
       return;
     }
-    if (action === 'project_settings' && taskCommandsDisabled) {
-      notify.error(taskCommandsDisabledTitle);
-      return;
-    }
-
-    if (action !== 'project_settings' && taskMutationDisabled) {
+    if (taskMutationDisabled) {
       notify.error(taskMutationDisabledTitle);
-      return;
-    }
-
-    if (action === 'project_settings') {
-      await openTaskCommandModal(task);
       return;
     }
     if (action === 'rename') {
@@ -1844,7 +1271,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   } = useVirtualList({
     items: taskListRows,
     getItemKey: getTaskListRowKey,
-    estimateSize: 96,
+    estimateSize: 54,
     overscan: 8,
     dynamicHeight: true,
     gap: 8,
@@ -2061,43 +1488,73 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     taskErrorMatchesSelection,
   ]);
 
+  const launchLabel = t('agsdl.launch.title', 'Launch a system', { ns: 'agsdl' });
+  const openLaunch = () => {
+    if (demoWorkflowJourney) setShowDemoLaunchDialog(true);
+    else useArchitectLaunchStore.getState().open();
+  };
+  const launchButton = (
+    <PanelHeaderIconButton
+      icon="plus"
+      onClick={openLaunch}
+      disabled={taskExecutionDisabled}
+      label={taskExecutionDisabled ? taskExecutionDisabledTitle : launchLabel}
+      data-tour-id="implement-launch-system"
+    />
+  );
+  const demoLaunchDialog = showDemoLaunchDialog && (
+    <React.Suspense fallback={null}>
+      <DemoBlueprintLaunchDialog
+        projects={projectFilterOptions}
+        currentProjectId={projectFilter}
+        onClose={() => setShowDemoLaunchDialog(false)}
+      />
+    </React.Suspense>
+  );
+
   const openPanelMenu = (event: React.MouseEvent<HTMLElement>) => {
     if (isSidebarTextInput(event.target)) return;
     event.preventDefault(); event.stopPropagation(); setPanelMenuPosition(sidebarMenuPosition(event));
   };
   const panelMenu = panelMenuPosition && <SidebarMenu position={panelMenuPosition} onClose={() => setPanelMenuPosition(null)} aria-label={t('implement.tasks', 'Tasks')} className="w-52">
-        <button role="menuitem" type="button" disabled={Boolean(pendingTaskId) || editableProjectOptions.length === 0 || taskMutationDisabled || taskExecutionDisabled}
-          onClick={() => { setPanelMenuPosition(null); setCreateTaskError(null); setShowCreateTaskDialog(true); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name="plus" size={12} />{demoWorkflowJourney ? t('implement.launchWorkflow', 'Launch a workflow') : t('implement.createStandaloneTask', 'Créer une tâche indépendante')}</button>
+        <button role="menuitem" type="button" disabled={taskExecutionDisabled}
+          onClick={() => { setPanelMenuPosition(null); openLaunch(); }}
+          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50">
+          <Icon name="plus" size={12} />{launchLabel}
+        </button>
         <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); openProjectNavigator(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"><Icon name="settings" size={12} />{t('implement.manageProjects', 'Manage projects')}</button>
       </SidebarMenu>;
 
-  const filterMenu = filterMenuPosition && <SidebarMenu position={filterMenuPosition} triggerRef={filterTriggerRef}
-    onClose={() => setFilterMenuPosition(null)} aria-label={t('implement.taskFilters', 'Task filters')} className="w-64">
-    {([
-      ['archive', t('implement.archives', 'Archives'), showArchived, setImplementShowArchived],
-      ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
-      ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
-    ] as const).map(([icon, label, checked, onChange]) => <button key={icon} role="menuitemcheckbox" aria-checked={checked} type="button"
-      onClick={event => { onChange(!checked); event.currentTarget.focus(); }}
-      className="flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-accent">
-      <Icon name={icon} size={14} className="text-muted-foreground" /><span className="flex-1">{label}</span>
-      <Icon name={checked ? 'check-square' : 'square'} size={14} className={checked ? 'text-primary' : 'text-muted-foreground'} />
-    </button>)}
-  </SidebarMenu>;
+  const closeFiltersOnEscape = (event: React.KeyboardEvent) => {
+    if (!isFilterPanelOpen || event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    setIsFilterPanelOpen(false);
+    filterTriggerRef.current?.focus();
+  };
 
   if (isWorkspaceMissing) {
     return (
       <aside
-        className={cn('h-full w-full bg-card border-r border-border flex items-center justify-center', className)}
+        className={cn('flex h-full w-full flex-col border-r border-border bg-card', className)}
         data-tour-id="operate-executions"
         onContextMenu={openPanelMenu}
       >
         {panelMenu}
-        <ProjectWorkspaceEmptyState
-          stateKind={workspaceState.kind}
-          variant="secondary"
-          panelKind="tasks"
-        />
+        {demoLaunchDialog}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
+          <h1 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Icon name="list-todo" size={16} className="text-primary" />
+            {t('implement.tasks', 'Tasks')}
+          </h1>
+          {launchButton}
+        </div>
+        <div className="flex flex-1 items-center justify-center">
+          <ProjectWorkspaceEmptyState
+            stateKind={workspaceState.kind}
+            variant="secondary"
+            panelKind="tasks"
+          />
+        </div>
       </aside>
     );
   }
@@ -2109,7 +1566,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       onContextMenu={openPanelMenu}
     >
       {panelMenu}
-      {filterMenu}
       <div className="h-12 border-b border-border flex items-center justify-between gap-2 px-4">
         {isSearchOpen ? (
           <SearchBar
@@ -2139,45 +1595,26 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
             className={isSearchOpen ? 'h-8 w-8' : undefined}
             onClick={() => {
               if (isSearchOpen) setSearchQuery('');
+              else setIsFilterPanelOpen(false);
               setIsSearchOpen((current) => !current);
             }}
             data-tour-id="implement-search-toggle"
           />
           {!isSearchOpen && (
             <>
-          <PanelHeaderIconButton
-            icon="plus"
-            onClick={() => { setCreateTaskError(null); setShowCreateTaskDialog(true); }}
-            data-tour-id="implement-create-task"
-            disabled={
-              Boolean(pendingTaskId) ||
-              editableProjectOptions.length === 0 ||
-              taskMutationDisabled ||
-              taskExecutionDisabled
-            }
-            isLoading={Boolean(pendingTaskId)}
-            label={
-              taskMutationDisabled
-                ? taskMutationDisabledTitle
-                : taskExecutionDisabled
-                  ? taskExecutionDisabledTitle
-                  : editableProjectOptions.length === 0
-                    ? t(
-                        'implement.readOnlyOnlyAction',
-                        'At least one editable repository is required to create a standalone feature.'
-                      )
-                    : demoWorkflowJourney
-                      ? t('implement.launchWorkflow', 'Launch a workflow')
-                      : t('implement.createStandaloneTask', 'Créer une tâche indépendante')
-            }
-          />
+          {launchButton}
           <PanelHeaderIconButton
             ref={filterTriggerRef}
             icon="list-filter"
             label={t('implement.taskFilters', 'Task filters')}
-            pressed={showArchived || showBlockedTasks || !showWithoutInteraction}
-            onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setFilterMenuPosition(current => current ? null : { left: rect.right - 256, top: rect.bottom + 4 }); }}
-            aria-haspopup="menu" aria-expanded={Boolean(filterMenuPosition)}
+            className={cn(
+              (isFilterPanelOpen || projectFilter !== ALL_PROJECTS_FILTER || statusFilter !== 'all' ||
+                showArchived || showBlockedTasks || showWithoutInteraction) && 'bg-accent text-foreground'
+            )}
+            onClick={() => setIsFilterPanelOpen(open => !open)}
+            onKeyDown={closeFiltersOnEscape}
+            aria-expanded={isFilterPanelOpen}
+            aria-controls={isFilterPanelOpen ? filterPanelId : undefined}
             data-tour-id="implement-task-filters"
           />
             </>
@@ -2185,46 +1622,78 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         </div>
       </div>
 
-      <div className="px-4 py-3 border-b border-border">
-        <TaskProjectFilter
-          projects={projectFilterOptions}
-          selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
-          totalTaskCount={totalActiveTaskCount}
-          onSelect={(projectId) => {
-            setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
-          }}
-        />
+      {isFilterPanelOpen && (
+        <section
+          id={filterPanelId}
+          aria-label={t('implement.taskFilters', 'Task filters')}
+          className="shrink-0 space-y-3 border-b border-border px-4 py-3"
+          onKeyDown={closeFiltersOnEscape}
+        >
+          <TaskProjectFilter
+            projects={projectFilterOptions}
+            selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
+            totalTaskCount={totalActiveTaskCount}
+            onSelect={(projectId) => {
+              setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
+            }}
+          />
 
-        <div
-            className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-1.5"
+          <div
+            className="grid grid-cols-2 gap-1.5"
             aria-label={t('implement.taskStatusSummary', 'Task status summary')}
           >
             {([
-              ['ready', t('implement.queueToLaunch', 'To launch'), statusCounts.ready, 'bg-muted-foreground'],
-              ['waiting', t('implement.queueWaiting', 'Waiting'), statusCounts.waiting, 'bg-amber-400'],
-              ['in_progress', t('implement.queueInProgress', 'In progress'), statusCounts.in_progress, 'bg-sky-400'],
-              ['completed', t('implement.queueCompleted', 'Completed'), statusCounts.completed, 'bg-emerald-500'],
-            ] as const).map(([filter, label, count, dotClassName]) => (
+              ['in_progress', t('implement.queueInProgress', 'In progress'), taskLanes.in_progress.length, 'bg-sky-400'],
+              ['completed', t('implement.queueCompleted', 'Completed'), taskLanes.completed.length, 'bg-emerald-500'],
+              ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), snoozedTasks.length, 'bg-muted-foreground'],
+              ['archives', t('implement.archives', 'Archives'), archivedTaskCount, 'bg-muted-foreground'],
+            ] as const).map(([filter, label, count, dotClassName]) => {
+              const isActive = filter === 'archives' ? showArchived : statusFilter === filter;
+              return (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => {
+                    if (filter === 'archives') setImplementShowArchived(!showArchived);
+                    else setImplementStatusFilter(isActive ? 'all' : filter);
+                  }}
+                  aria-pressed={isActive}
+                  title={label}
+                  className={cn(
+                    'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+                    isActive
+                      ? 'border-primary/40 bg-primary/10 text-foreground'
+                      : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
+                  )}
+                >
+                  <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
+                  <span className="min-w-0 flex-1 break-words text-[11px] font-medium leading-tight">{label}</span>
+                  <span className="text-xs font-semibold tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="border-t border-border pt-2">
+            {([
+              ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
+              ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
+            ] as const).map(([icon, label, checked, onChange]) => (
               <button
-                key={filter}
+                key={icon}
+                role="checkbox"
+                aria-checked={checked}
                 type="button"
-                onClick={() => setImplementStatusFilter(statusFilter === filter ? 'all' : filter)}
-                aria-pressed={statusFilter === filter}
-                title={label}
-                className={cn(
-                  'flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
-                  statusFilter === filter
-                    ? 'border-primary/40 bg-primary/10 text-foreground'
-                    : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
-                )}
+                onClick={(event) => { onChange(!checked); event.currentTarget.focus(); }}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
               >
-                <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
-                <span className="min-w-0 flex-1 truncate text-[11px] font-medium">{label}</span>
-                <span className="text-xs font-semibold tabular-nums">{count}</span>
+                <Icon name={icon} size={14} className="text-muted-foreground" />
+                <span className="flex-1">{label}</span>
+                <Icon name={checked ? 'check-square' : 'square'} size={14} className={checked ? 'text-primary' : 'text-muted-foreground'} />
               </button>
             ))}
           </div>
-      </div>
+        </section>
+      )}
 
       {executionGraphTask && (
         <React.Suspense fallback={null}>
@@ -2235,28 +1704,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         </React.Suspense>
       )}
 
-      {showCreateTaskDialog && (
-        <React.Suspense fallback={null}>
-          {demoWorkflowJourney ? (
-            <DemoBlueprintLaunchDialog
-              projects={projectFilterOptions}
-              currentProjectId={projectFilter}
-              onClose={() => setShowCreateTaskDialog(false)}
-            />
-          ) : (
-            <CreateImplementTaskDialog
-              projects={projectFilterOptions}
-              initialProjectId={null}
-              isCreating={Boolean(pendingTaskId)}
-              creationError={createTaskError}
-              onClose={() => {
-                if (!pendingTaskId) setShowCreateTaskDialog(false);
-              }}
-              onCreate={(input) => void handleCreateManualFeature(input)}
-            />
-          )}
-        </React.Suspense>
-      )}
+      {demoLaunchDialog}
 
       <div ref={taskListRef} className="flex-1 overflow-y-auto">
         {searchedTasks.length === 0 && (
@@ -2297,15 +1745,14 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       hasResolvedUserRequest={resolvedWaitTaskIds.has(row.task.id)}
                       isSelected={selectedTaskId === row.task.id}
                       project={getProjectById(row.task.project_id) ?? null}
+                      activityAt={taskChatActivity.byConversation.get(row.task.conversation_id ?? '') ?? taskChatActivity.byTask.get(row.task.id)}
+                      snoozedUntil={snoozedIds.has(row.task.id) ? snoozedUntilByTaskId?.[row.task.id] : undefined}
+                      onSnooze={until => setImplementTaskSnooze(row.task.id, until)}
+                      snoozeShortcutMinutes={snoozeShortcutMinutes}
+                      onChangeSnoozeShortcut={setImplementSnoozeShortcut}
                       planLabel={getTaskPlanLabel(row.task)}
-                      planKind={planKindsById.get(row.task.plan_id) ?? null}
                       isAssistantRunning={runningTaskIds.has(row.task.id)}
-                      taskCommandRunStatus={demoWorkflowJourney ? null : taskCommandRuns[row.task.id]?.status ?? null}
-                      canRunTaskCommands={canRunTaskCommandsForTask(row.task)}
-                      showRunTaskCommands={!demoWorkflowJourney && row.task.task_source !== 'agsdl' && !isPlanFinalizationTask(row.task)}
-                      runTaskCommandsTitle={getRunTaskCommandsTitle(row.task)}
                       onSelect={() => {
-                        if (row.task.task_source === 'agsdl') { setExecutionGraphTask(row.task); return; }
                         const attention = attentionByTaskId.get(row.task.id);
                         void activateTask(row.task.id).then(async () => {
                           if (attention?.conversationId &&
@@ -2315,8 +1762,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                           }
                         });
                       }}
-                      onRunTaskCommands={() => void handleRunTaskCommands(row.task)}
-                      onCancelTaskCommands={() => void cancelTaskCommands(row.task.id)}
                       actions={buildTaskActions(row.task)}
                       onAction={(action) => void handleTaskAction(row.task, action)}
                     />
@@ -2337,59 +1782,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           />
         </React.Suspense>
       )}
-      {taskCommandModal && (
-        <React.Suspense fallback={null}>
-          <TaskProjectCommandsModal
-            isOpen
-            projectGroupName={taskCommandModal.groupName}
-            projects={taskCommandModal.projects}
-            isSubmitting={isSavingTaskCommands}
-            requireRunCommand={taskCommandModal.autoRunAfterSave}
-            onClose={() => {
-              if (!isSavingTaskCommands) {
-                setTaskCommandModal(null);
-              }
-            }}
-            onSave={(projects) => {
-              void (async () => {
-                setIsSavingTaskCommands(true);
-                try {
-                  await saveTaskProjectCommandDrafts(projects);
-                  const autoRunTaskId = taskCommandModal.autoRunAfterSave
-                    ? taskCommandModal.taskId
-                    : null;
-                  setTaskCommandModal(null);
-                  notify.success(
-                    t('project.projectSettings', 'Paramètres du projet'),
-                    {
-                      description: t(
-                        'implement.taskCommandsSaved',
-                        'Commands saved successfully.'
-                      ),
-                    }
-                  );
-
-                  if (autoRunTaskId) {
-                    const nextTask = tasks.find((task) => task.id === autoRunTaskId);
-                    if (nextTask) {
-                      await handleRunTaskCommands(nextTask);
-                    }
-                  }
-                } catch (error) {
-                  const message =
-                    error instanceof Error
-                      ? error.message
-                      : t('common.error', 'An error occurred');
-                  notify.error(message);
-                } finally {
-                  setIsSavingTaskCommands(false);
-                }
-              })();
-            }}
-          />
-        </React.Suspense>
-      )}
-
       {renameTarget && (
         <React.Suspense fallback={null}>
           <ConfirmPromptModal

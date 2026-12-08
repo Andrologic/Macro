@@ -4,7 +4,6 @@ import { CapturedRunGraph030 } from "./CapturedRunGraph030";
 import { ExecutionMonitor030, type ExecutionMonitorProps030 } from "./ExecutionMonitor030";
 import { HumanRequests030 } from "./HumanRequests030";
 import { markOperateRunOpened, useOperateInboxStore } from "../../stores/useOperateInboxStore";
-import { isOperateRequestSnoozed } from "../../services/operateInboxModel";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, openWorkflowRun030,
   type WorkflowRunAccess030, type WorkflowRunTarget030 } from "../../services/workflowAgentTasks";
@@ -37,6 +36,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
   const inspection = read ? retainedRunValue030(read) : null;
   const exact = !target || (inspection && sameHumanScope030(inspection.capture, target.scope) &&
     sameHumanScope030(inspection.state.scope, target.scope) &&
+    (!('snapshotId' in target.scope) || target.scope.snapshotId === inspection.state.scope.snapshotId) &&
     (!initialInstanceId || inspection.state.instances.some(instance => instance.id === initialInstanceId)));
   const focusKey = target?.requestId ? JSON.stringify([target.scope, target.requestId]) : undefined;
   const requestVisible = !!target && !!inspection && retainedRunValue030(inspection.state.humans)?.some(request =>
@@ -77,9 +77,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       ? <>
         {missingLinks && <p role="status">{t('agsdl.run030.instanceRequestLinksUnavailable')}</p>}
         <HumanRequests030 key={captureKey} requests={requests} client={humanClient} captureKey={captureKey} readOnly={readOnly} pendingOnly={pendingOnly}
-          suppressNotification={request => isOperateRequestSnoozed(run, request)}
           onRequestUpdated={() => { void access.refreshRun(run.state.scope.systemStartId).catch(() => {}); }}
-          onOpenRequest={request => openWorkflowRun030({ ...request, conversationId: registration?.scope.conversationId })}
           onOpenOccurrence={activation => openOccurrence?.(activation)} showRequest={showRequest} showOccurrence={initialInstanceId ? belongsToInstance : undefined} />
       </>
       : !pendingOnly && <p role="status">{t('agsdl.shell030.humanUnavailable')}</p>;
