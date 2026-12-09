@@ -10,6 +10,7 @@ import type { MCPTool } from '../../types';
 export const WEB_SEARCH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('web_search'));
 export const WEB_FETCH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('web_fetch'));
 export const QUESTION_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('question'));
+const REQUEST_SECRET_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('request_secret'));
 export const CONFIG_LIST_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('config_list'));
 export const CONFIG_GET_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('config_get'));
 export const CONFIG_VALIDATE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('config_validate'));
@@ -150,6 +151,7 @@ export const collectAllowedTools = (params: {
   if (allowedTools.has('glob')) tools.push(GLOB_WORKSPACE_TOOL);
   if (allowedTools.has('grep')) tools.push(GREP_WORKSPACE_TOOL);
   if (allowedTools.has('question')) tools.push(QUESTION_TOOL);
+  if (allowedTools.has('request_secret')) tools.push(REQUEST_SECRET_TOOL);
   if (allowedTools.has('config_list')) tools.push(CONFIG_LIST_TOOL);
   if (allowedTools.has('config_get')) tools.push(CONFIG_GET_TOOL);
   if (allowedTools.has('config_validate')) tools.push(CONFIG_VALIDATE_TOOL);

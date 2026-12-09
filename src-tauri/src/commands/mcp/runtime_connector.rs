@@ -178,7 +178,7 @@ impl McpConnector for ConfiguredMcpConnector {
                             ));
                         }
                         connect_http_transport(
-                            request,
+                            &request.key.server_id,
                             &definition,
                             transport,
                             requested_mode,
@@ -523,12 +523,63 @@ fn definition_without_transport(definition: &McpServerDefinition) -> serde_json:
     value
 }
 
+pub(super) async fn private_http_call(
+    key: McpRuntimeKey,
+    definition: McpServerDefinition,
+    tool: String,
+    arguments: Value,
+    header: http::HeaderValue,
+    cancel: tokio_util::sync::CancellationToken,
+) -> Result<bool, McpRuntimeError> {
+    let cancellation = Arc::new(McpOperationCancellation::for_native_token(cancel));
+    let session = tokio::select! {
+        biased;
+        _ = cancellation.cancelled() => return Err(runtime_error("MCP_PRIVATE_CANCELLED", "The private MCP call was cancelled.")),
+        session = async {
+            let mut transport = resolve_http_transport(&key, &definition).await?;
+            transport.client = transport.client.with_private_authorization(header);
+            let mode = definition.protocol.as_ref()
+                .map(|protocol| protocol.mode.unwrap_or(ConfigProtocolMode::Auto))
+                .unwrap_or(ConfigProtocolMode::Legacy);
+            connect_http_transport(
+                &key.server_id,
+                &definition,
+                transport,
+                mode,
+                validated_timeout("startupTimeoutMs", definition.startup_timeout_ms, MIN_STARTUP_TIMEOUT_MS, MAX_STARTUP_TIMEOUT_MS)?,
+                validated_timeout("operationTimeoutMs", definition.operation_timeout_ms, MIN_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS)?,
+                definition.disabled_tools.clone().unwrap_or_default(),
+            ).await.map(|(session, _, _, _)| session)
+        } => session?,
+    };
+    let result = async {
+        let tools = session.list_tools(cancellation.clone()).await?;
+        if cancellation.is_cancelled()
+            || !tools
+                .iter()
+                .any(|entry| entry.enabled && entry.name == tool)
+        {
+            return Err(runtime_error(
+                "MCP_PRIVATE_TOOL_UNAVAILABLE",
+                "The requested MCP tool is unavailable.",
+            ));
+        }
+        session
+            .call_tool(&tool, arguments, cancellation)
+            .await
+            .map(|result| result.is_error)
+    }
+    .await;
+    let closed = session.close().await;
+    result.and_then(|outcome| closed.map(|_| outcome))
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one branch per requested protocol mode keeps the decision table readable"
 )]
 async fn connect_http_transport(
-    request: &McpConnectionRequest,
+    server_id: &str,
     definition: &McpServerDefinition,
     transport: ResolvedHttpTransport,
     requested_mode: ConfigProtocolMode,
@@ -539,8 +590,8 @@ async fn connect_http_transport(
     let server_name = definition
         .name
         .clone()
-        .unwrap_or_else(|| request.key.server_id.clone());
-    let server_id = request.key.server_id.clone();
+        .unwrap_or_else(|| server_id.to_owned());
+    let server_id = server_id.to_owned();
     match requested_mode {
         ConfigProtocolMode::Legacy => {
             let (session, era, version) = connect_legacy_http(
@@ -1350,7 +1401,7 @@ pub(crate) async fn resolve_server_definition(
     resolve_server_definition_with_manager(manager, key).await
 }
 
-async fn resolve_server_definition_with_manager(
+pub(super) async fn resolve_server_definition_with_manager(
     manager: &config::ConfigManager,
     key: &McpRuntimeKey,
 ) -> Result<McpServerDefinition, McpRuntimeError> {

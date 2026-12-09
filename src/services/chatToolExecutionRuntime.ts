@@ -7,13 +7,14 @@ import { requestChatToolApproval } from "./chatToolApproval";
 import { executeChatAgentTerminal } from "./chatAgentTerminal";
 import { isRetiredArchitectToolId, normalizeArchitectToolId } from "./architectToolNames";
 import { isToolAllowedForImplementAgent } from "./toolModePolicy";
-import { isMCPToolId } from "./mcpToolNames";
+import { buildMCPToolId, isMCPToolId } from "./mcpToolNames";
 import { applyScopedToolRestrictions, loadScopedTurnConfiguration } from "./configurationClient";
 import { evaluateToolSecurity } from "./toolSecurityPolicy";
 import { sameApprovalExecutionScope } from "./toolApprovalRecovery";
 import { validateQuestionToolArgs, buildQuestionnaireHiddenContextBlock, DEFAULT_QUESTIONNAIRE_INTRO } from "./chatQuestionnaires";
 import { webSearch, fetchWebPage, formatSearchResultsAsContext } from "./webSearch";
 import { handleConfigToolCall } from "./configToolIntegration";
+import { canOfferChatPrivateCall, runChatPrivateCall } from "./chatPrivateCall";
 
 export type { ChatToolExecutionPorts } from "./chatToolExecutionContracts";
 
@@ -160,6 +161,28 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
     const riskLevel = operation.riskLevel;
     if (!isCurrentOperation()) {
       return TOOL_EXECUTION_ABORTED_RESULT;
+    }
+    if (normalizedToolName === "request_secret") {
+      const scoped = operation.scopedTurnConfiguration;
+      if (modeAtSend !== "Chat" || !scoped || !canOfferChatPrivateCall(scoped) ||
+        typeof args.server_id !== "string" || typeof args.tool_name !== "string" ||
+        !applyScopedToolRestrictions([buildMCPToolId(args.server_id, args.tool_name)], scoped).length) {
+        return toolFailure("Private authentication is unavailable for this MCP tool.", "permission");
+      }
+      try {
+        const outcome = await runChatPrivateCall(args, scoped, signal, chatAdmission);
+        if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
+        switch (outcome) {
+          case "completed": return "The authenticated MCP call completed.";
+          case "toolError": return toolFailure("The authenticated MCP tool reported an error.");
+          case "declined": return toolFailure("The user declined the private token request.", "permission");
+          case "expired": return toolFailure("The private token request expired.");
+        }
+      } catch {
+        return isCurrentOperation()
+          ? toolFailure("The private MCP call could not be confirmed. Ask the user before retrying.")
+          : TOOL_EXECUTION_ABORTED_RESULT;
+      }
     }
     let approvalScope: string | null = null;
     if (

@@ -21,6 +21,7 @@ import { normalizeChatMaxTurns, type ChatMaxTurnsPreference } from "./chatTurnLi
 import { toServiceError } from "./contracts/errors";
 import { selectInjectableMCPToolIds } from "./mcp/injection";
 import { isMCPToolId } from "./mcpToolNames";
+import { canOfferChatPrivateCall } from "./chatPrivateCall";
 import { filterDeniedToolIdsForRiskLevel } from "./toolSecurityPolicy";
 import {
   cloneStreamMessage, normalizeMessagesForProviderContext, shouldCountProviderInputItemsForContext,
@@ -281,7 +282,10 @@ export const prepareAssistantStreamLaunch = async (
     const injectableMcpToolIdsSet = new Set(policyAllowedMcpToolIds);
     allowedToolIds = Array.from(new Set(ports.configuration.restrictTools(
       [
-        ...taskAllowedToolIds.filter((toolId) => !isMCPToolId(toolId)),
+        ...taskAllowedToolIds.filter((toolId) => !isMCPToolId(toolId) && (
+          toolId !== "request_secret" || (params.modeAtSend === "Chat" &&
+            providerSupportsNativeToolCalling && canOfferChatPrivateCall(scopedTurnConfiguration))
+        )),
         ...policyAllowedMcpToolIds,
       ],
       scopedTurnConfiguration,

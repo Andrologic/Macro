@@ -1,4 +1,15 @@
 {
+  "chatPrivateCall": {
+    "title": "非公開のトークン要求",
+    "destination": "送信先",
+    "operation": "MCP ツール",
+    "arguments": "引数",
+    "privacy": "Macro はこの操作のために、表示されている送信先にだけトークンを送ります。モデルが受け取るのは呼び出しの状態です。",
+    "token": "アクセストークン",
+    "error": "応答を送信できませんでした。再試行するか、要求を拒否してください。",
+    "decline": "拒否",
+    "submit": "トークンを使用"
+  },
   "remoteAuth": {
     "agentPrompt": "Macro ヘッドレスの認証トークン",
     "approvalPrompt": "Macro ヘッドレスの承認トークン"

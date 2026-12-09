@@ -1,6 +1,6 @@
 /** mcp IPC wrappers and frontend adapters. */
 
-import { Channel } from "@tauri-apps/api/core";
+import { Channel, invoke as invokeNative } from "@tauri-apps/api/core";
 import type {
   McpInteractionRequest,
   McpInteractionResponse,
@@ -136,4 +136,33 @@ export async function mcpRuntimeCancelOperation(
   operationId: string,
 ): Promise<boolean> {
   return invoke<boolean>("mcp_runtime_cancel_operation", { operationId });
+}
+
+export type PrivateCallOutcome = "completed" | "toolError" | "declined" | "expired";
+
+export interface PrivateCallPrompt {
+  id: string;
+  destination: string;
+}
+
+export async function mcpPrivateCall(params: {
+  selector: MCPRuntimeSelector;
+  toolName: string;
+  arguments: Record<string, unknown>;
+  chatAdmission?: import("./chatAdmission").ChatToolAdmission;
+}, receive: (prompt: PrivateCallPrompt) => void): Promise<PrivateCallOutcome> {
+  const channel = new Channel<PrivateCallPrompt>();
+  channel.onmessage = receive;
+  return invokeNative("mcp_private_call", {
+    ...params,
+    ...(params.chatAdmission ? {
+      chatAdmission: { ...params.chatAdmission, requestId: crypto.randomUUID() },
+    } : {}),
+    channel,
+  });
+}
+
+export async function mcpPrivateReply(id: string, value: string | null): Promise<void> {
+  // The token travels only over the desktop IPC, including in development.
+  return invokeNative("mcp_private_reply", { id, value });
 }

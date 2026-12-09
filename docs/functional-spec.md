@@ -1242,7 +1242,14 @@ dans ces formulaires et ne conserve ni réponse ni état opaque dans l'historiqu
 Les demandes URL et les formulaires des serveurs legacy restent explicitement
 refusés.
 
-Lorsque le catalogue MCP autorisé dépasse douze outils ou 16 000 caractères de schémas, Macro présente au modèle une recherche et un appel ciblé plutôt que tous les schémas. La recherche retourne au plus cinq outils autorisés dans une réponse de 24 Ko. Un outil doit avoir été trouvé pendant le tour avant son appel ; il garde ses propres contrôles de permissions, de validation, d'approbation et de génération du serveur. Les petits catalogues restent présentés directement. La découverte ne demande aucune interaction supplémentaire à l'utilisateur.
+Sur l’application de bureau, l’outil `request_secret` peut ouvrir une carte
+privée dans Chat pour autoriser un appel ponctuel à un outil MCP sur un serveur
+HTTPS déjà configuré. La carte affiche l’adresse du serveur, l’outil et les
+paramètres de l’appel. Le jeton est utilisé en mémoire pour cet appel, sans
+redirection. Le modèle reçoit le statut de l’appel. La saisie et la réponse du
+serveur restent hors du contexte du modèle et de l’historique.
+
+Pour les appels MCP ordinaires, lorsque le catalogue autorisé dépasse douze outils ou 16 000 caractères de schémas, Macro présente au modèle une recherche et un appel ciblé plutôt que tous les schémas. La recherche retourne au plus cinq outils autorisés dans une réponse de 24 Ko. Un outil doit avoir été trouvé pendant le tour avant son appel ; il garde ses propres contrôles de permissions, de validation, d'approbation et de génération du serveur. Les petits catalogues restent présentés directement. La découverte ne demande aucune interaction supplémentaire à l'utilisateur.
 
 Le mode Chat peut accéder :
 

@@ -78,6 +78,13 @@ impl fmt::Debug for McpOperationCancellation {
 }
 
 impl McpOperationCancellation {
+    pub(crate) fn for_native_token(native: tokio_util::sync::CancellationToken) -> Self {
+        Self {
+            native: Some(native),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn attach_interaction(&self, context: McpInteractionContext) {
         *self
             .interaction
@@ -1518,7 +1525,7 @@ fn validate_key(key: &McpRuntimeKey) -> Result<(), McpRuntimeError> {
     Ok(())
 }
 
-fn validate_selector(selector: &McpRuntimeSelector) -> Result<(), McpRuntimeError> {
+pub(super) fn validate_selector(selector: &McpRuntimeSelector) -> Result<(), McpRuntimeError> {
     if !is_canonical_mcp_server_id(&selector.server_id) {
         return Err(McpRuntimeError::new(
             "MCP_RUNTIME_INVALID_KEY",

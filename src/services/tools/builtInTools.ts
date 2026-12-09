@@ -49,6 +49,21 @@ export const BUILT_IN_TOOLS: Tool[] = [
       locked: false,
     },
   },
+  {
+    id: 'request_secret',
+    name: 'Private token request',
+    category: 'ai',
+    status: 'enabled',
+    description: 'Ask for a private access token for a configured MCP server',
+    icon: 'message-circle-question',
+    config: {
+      enabled: true,
+      visible: true,
+      chatMode: true,
+      internal: true,
+      locked: false,
+    },
+  },
   // File reading tool
   {
     id: 'read_file',

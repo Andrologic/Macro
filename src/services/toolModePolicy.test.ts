@@ -8,6 +8,7 @@ import {
 
 const CHAT_ALLOWED_TOOL_IDS = [
   "question",
+  "request_secret",
   "config_list",
   "config_get",
   "config_validate",

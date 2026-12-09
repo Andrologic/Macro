@@ -1,4 +1,15 @@
 {
+  "chatPrivateCall": {
+    "title": "Private Token-Anfrage",
+    "destination": "Ziel",
+    "operation": "MCP-Werkzeug",
+    "arguments": "Argumente",
+    "privacy": "Macro sendet dieses Token für diesen Vorgang ausschließlich an das angezeigte Ziel. Das Modell erhält den Status des Aufrufs.",
+    "token": "Zugriffstoken",
+    "error": "Die Antwort konnte nicht gesendet werden. Versuchen Sie es erneut oder lehnen Sie die Anfrage ab.",
+    "decline": "Ablehnen",
+    "submit": "Token verwenden"
+  },
   "remoteAuth": {
     "agentPrompt": "Macro-Headless-Zugriffstoken",
     "approvalPrompt": "Macro-Headless-Bestätigungstoken"
