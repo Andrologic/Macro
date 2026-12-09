@@ -13,6 +13,7 @@ import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessage
 import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { demoNavigationPreferences } from './navigationExamples';
 import { createDemoOperateExamples } from './operateExamples';
+import { demoPrivateAccess } from './privateAccess';
 import { sharedDemoBlueprints } from './sharedBlueprints';
 import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGraph';
 type Args = Record<string, unknown>;
@@ -33,6 +34,27 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   conversations.unshift(...structuredClone(demoConversations));
   const messages = library?.messages ?? [];
   messages.unshift(...structuredClone(demoMessages));
+  if (architect) {
+    const { taskId, projectId } = demoPrivateAccess;
+    const conversationId = `${taskId}-chat`;
+    const title = 'Vérifier l’accès au catalogue';
+    const objective = 'Vérifie si le service de catalogue répond avant de lancer le contrôle des références.';
+    tasks.unshift({
+      id: taskId, plan_id: 'catalogue', project_id: projectId, title, description: objective,
+      conversation_id: conversationId, status: 'AwaitingResponse', dependencies: [], estimated_changes: [],
+      task_source: 'standalone',
+      execution_targets: [{ projectId, branchName: '', executionMode: 'direct', executionKind: 'repository_root', worktreeKey: taskId }],
+    });
+    conversations.unshift({
+      id: conversationId, title, project_id: projectId, task_id: taskId, scope_mode: 'Implement', group_id: null,
+      provider_id: demoProvider.id, model_id: demoModel.id, reasoning_effort: null, description: null,
+      created_at: DEMO_DATE, updated_at: DEMO_DATE, message_count: 2, last_message: null, is_pinned: false,
+    });
+    messages.push(
+      demoMessage(conversationId, 'user', objective),
+      demoMessage(conversationId, 'assistant', 'Le service demande un jeton pour vérifier son état. La demande privée est ouverte dans le panneau de droite.'),
+    );
+  }
   const readRevisions = new Map(conversations.map(conversation => [conversation.id,
     messages.filter(message => message.conversation_id === conversation.id && message.role === 'assistant').length,
   ]));
@@ -130,6 +152,15 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     const request = object(args.request);
     if (operate) {
       switch (command) {
+        case 'execution_submit_human030': {
+          const receipt = await operate(command, args);
+          const input = object(args.input);
+          if (object(input.scope).systemStartId === demoPrivateAccess.runId && input.requestId === demoPrivateAccess.requestId) {
+            const task = tasks.find(item => item.id === demoPrivateAccess.taskId);
+            if (task) task.status = object(input.answer).choice === demoPrivateAccess.allow ? 'InProgress' : 'Pending';
+          }
+          return structuredClone(receipt);
+        }
         case 'architect_launch_prepare':
         case 'architect_launch_get_automatic_folder':
         case 'architect_launch_set_automatic_folder':
@@ -145,7 +176,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'execution_read_runtime_projection030':
         case 'execution_read_humans030':
         case 'execution_read_run_correlation030':
-        case 'execution_submit_human030':
         case 'execution_control030':
         case 'execution_stop':
         case 'execution_delete030':

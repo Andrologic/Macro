@@ -2,7 +2,8 @@ export const demoPrivateAccess = {
   sceneId: 'private-access',
   runId: 'demo-run-private-access',
   requestId: 'request-private-access',
-  instanceId: 'thread-auditor',
+  taskId: 'demo-private-access-task',
+  projectId: 'demo-meridian',
   allow: 'Autoriser',
   decline: 'Refuser',
   request: {

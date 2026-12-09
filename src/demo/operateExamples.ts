@@ -30,7 +30,7 @@ const catalogue = { blueprintId: 'catalogue', number: 2 };
 const portal = { blueprintId: 'portal-review', number: 1 };
 const brief = { blueprintId: 'brief', number: 1 };
 const scenes: Scene[] = [
-  { id: demoPrivateAccess.sceneId, version: catalogue, projectId: 'demo-meridian', name: 'Accès au catalogue · Démo',
+  { id: demoPrivateAccess.sceneId, version: catalogue, projectId: demoPrivateAccess.projectId, name: 'Accès au catalogue · Démo',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'waiting' }],
     request: { kind: 'approval', title: 'Accès au catalogue', message: demoPrivateAccess.request.reason,
       description: 'Demande de jeton fictive.', choices: [demoPrivateAccess.allow, demoPrivateAccess.decline] } },

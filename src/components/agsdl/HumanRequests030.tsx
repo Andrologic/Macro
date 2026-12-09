@@ -16,7 +16,7 @@ export interface HumanRequests030Props {
   captureKey?: string;
   readOnly?: boolean;
   pendingOnly?: boolean;
-  onOpenOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
+  onOpenOccurrence?: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
   onRequestUpdated?: () => void;
   showRequest?: (request: RunHumanRequest030) => boolean;
   showOccurrence?: (occurrence: RunHumanOccurrence030) => boolean;
@@ -178,7 +178,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurre
     {(!fresh || readFailed || revisionStale) && <p role="alert">{t('agsdl.human030.stale')}</p>}
     <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
     {!refreshNeeded && refreshButton}
-    {request.occurrences.map((occurrence, index) => {
+    {onOpenOccurrence && request.occurrences.map((occurrence, index) => {
       if (showOccurrence && !showOccurrence(occurrence)) return null;
       const activation = occurrence.activation;
       return <p key={occurrence.workId}>{activation.kind === 'available'

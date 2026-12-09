@@ -68,12 +68,18 @@ test.each([
   const page = await invoke('execution_read_humans030', { scope }) as HumanPage030;
   const [request] = page.requests;
   expect(request).toMatchObject({ id: demoPrivateAccess.requestId, status: 'open' });
+  const task = async () => {
+    const catalogue = await invoke('workspace_list_tasks') as { tasks: { id: string; status: string }[] };
+    return catalogue.tasks.find(item => item.id === demoPrivateAccess.taskId);
+  };
+  expect((await task())?.status).toBe('AwaitingResponse');
   const answer = { kind: 'approval', choice, comment: '' };
   await invoke('execution_submit_human030', {
     input: { scope, requestId: request.id, expectedRevision: request.revision, answer },
   });
   expect(await invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: systemStartId + '-snapshot' } }))
     .toMatchObject({ verdict });
+  expect((await task())?.status).toBe(verdict === 'succeeded' ? 'InProgress' : 'Pending');
   const resolved = await invoke('execution_read_humans030', { scope }) as HumanPage030;
   expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
     state: { kind: 'resolved', resolution: { answer: { answer } } },
