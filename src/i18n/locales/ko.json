@@ -1,14 +1,15 @@
 {
   "chatPrivateCall": {
-    "title": "비공개 토큰 요청",
+    "title": "서비스 액세스",
     "destination": "전송 대상",
+    "details": "요청 세부 정보",
     "operation": "MCP 도구",
     "arguments": "인수",
-    "privacy": "Macro는 이 작업을 위해 표시된 대상으로만 토큰을 전송합니다. 모델에는 호출 상태만 전달됩니다.",
+    "privacy": "Macro는 이 서비스에만 토큰을 전송합니다.",
     "token": "액세스 토큰",
     "error": "응답을 전송하지 못했습니다. 다시 시도하거나 요청을 거절하세요.",
     "decline": "거절",
-    "submit": "토큰 사용"
+    "submit": "액세스 허용"
   },
   "remoteAuth": {
     "agentPrompt": "Macro 헤드리스 인증 토큰",

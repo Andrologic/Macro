@@ -181,7 +181,7 @@ export const MACRO_TOOL_REGISTRY = [
       properties: {
         server_id: { type: "string", minLength: 1 },
         tool_name: { type: "string", minLength: 1 },
-        reason: { type: "string", minLength: 1 },
+        reason: { type: "string", minLength: 1, description: "A short, plain-language explanation of why access is needed, shown to the user." },
         arguments: { type: "object", additionalProperties: true },
       },
       required: ["server_id", "tool_name", "reason", "arguments"],

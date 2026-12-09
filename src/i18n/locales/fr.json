@@ -1,14 +1,15 @@
 {
   "chatPrivateCall": {
-    "title": "Demande privée de jeton",
-    "destination": "Adresse du serveur",
+    "title": "Accès au service",
+    "destination": "Destinataire",
+    "details": "Détails de la demande",
     "operation": "Outil MCP",
     "arguments": "Paramètres de l’appel",
-    "privacy": "Macro envoie ce jeton uniquement à la destination affichée pour cette opération. Le modèle reçoit le statut de l’appel.",
+    "privacy": "Macro envoie le jeton uniquement à ce service.",
     "token": "Jeton d’accès",
     "error": "Impossible d’envoyer la réponse. Réessayez ou refusez la demande.",
     "decline": "Refuser",
-    "submit": "Utiliser le jeton"
+    "submit": "Autoriser l’accès"
   },
   "remoteAuth": {
     "agentPrompt": "Jeton d’accès au serveur sans interface de Macro",

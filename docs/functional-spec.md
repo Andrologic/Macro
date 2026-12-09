@@ -1244,10 +1244,11 @@ refusés.
 
 Sur l’application de bureau, l’outil `request_secret` affiche une carte privée
 sous la réponse de l’assistant pour autoriser un appel ponctuel à un outil MCP
-sur un serveur HTTPS déjà configuré. La carte affiche l’adresse du serveur,
-l’outil et les paramètres de l’appel. Le jeton est utilisé en mémoire, sans
-redirection. Le modèle reçoit le statut de l’appel. La saisie et la réponse du
-serveur restent hors du contexte du modèle et de l’historique.
+sur un serveur HTTPS déjà configuré. La carte affiche le motif et l’adresse du
+destinataire. Les détails de la demande contiennent le nom de l’outil et les
+paramètres. Le jeton est utilisé en mémoire, sans redirection. Le modèle reçoit
+le statut de l’appel. La saisie et la réponse du serveur restent hors du
+contexte du modèle et de l’historique.
 
 Pour les appels MCP ordinaires, lorsque le catalogue autorisé dépasse douze outils ou 16 000 caractères de schémas, Macro présente au modèle une recherche et un appel ciblé plutôt que tous les schémas. La recherche retourne au plus cinq outils autorisés dans une réponse de 24 Ko. Un outil doit avoir été trouvé pendant le tour avant son appel ; il garde ses propres contrôles de permissions, de validation, d'approbation et de génération du serveur. Les petits catalogues restent présentés directement. La découverte ne demande aucune interaction supplémentaire à l'utilisateur.
 

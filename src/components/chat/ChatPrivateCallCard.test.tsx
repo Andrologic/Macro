@@ -45,7 +45,10 @@ it('sends the masked value only through the private reply, then returns a status
     });
     const form = container.querySelector('form')!;
     const input = form.querySelector('input')!;
-    expect(form.textContent).toContain('https://fixture.test/mcp');
+    const details = form.querySelector('details')!;
+    expect(form.querySelector(':scope > dl')?.textContent).toContain('https://fixture.test/mcp');
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('fixture / read_status');
     expect(input.type).toBe('password');
     input.value = secret;
     expect(JSON.stringify(chatPrivateCallCard.getState())).not.toContain(secret);
