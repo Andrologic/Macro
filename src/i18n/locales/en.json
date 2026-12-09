@@ -2,7 +2,7 @@
   "chatPrivateCall": {
     "title": "Service access",
     "destination": "Recipient",
-    "details": "Request details",
+    "details": "Details",
     "operation": "MCP tool",
     "arguments": "Arguments",
     "privacy": "Macro shares your token only with this service.",

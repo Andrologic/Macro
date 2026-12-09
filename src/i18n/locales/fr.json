@@ -2,7 +2,7 @@
   "chatPrivateCall": {
     "title": "Accès au service",
     "destination": "Destinataire",
-    "details": "Détails de la demande",
+    "details": "Détails",
     "operation": "Outil MCP",
     "arguments": "Paramètres de l’appel",
     "privacy": "Macro envoie le jeton uniquement à ce service.",

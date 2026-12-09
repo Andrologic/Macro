@@ -2,7 +2,7 @@
   "chatPrivateCall": {
     "title": "서비스 액세스",
     "destination": "전송 대상",
-    "details": "요청 세부 정보",
+    "details": "세부 정보",
     "operation": "MCP 도구",
     "arguments": "인수",
     "privacy": "Macro는 이 서비스에만 토큰을 전송합니다.",

@@ -45,14 +45,19 @@ it('sends the masked value only through the private reply, then returns a status
     });
     const form = container.querySelector('form')!;
     const input = form.querySelector('input')!;
-    const details = form.querySelector('details')!;
+    const detailsButton = form.querySelector<HTMLButtonElement>('[aria-expanded]')!;
+    const details = document.getElementById(detailsButton.getAttribute('aria-controls')!)!;
     const recipient = Array.from(form.querySelectorAll('dd')).find(item => item.textContent === 'https://fixture.test/mcp');
     expect(recipient).toBeDefined();
-    expect(recipient?.closest('details')).toBeNull();
-    expect(details.open).toBe(false);
+    expect(details.contains(recipient!)).toBe(false);
+    expect(details.hidden).toBe(true);
     expect(details.textContent).toContain('fixture / read_status');
     expect(input.type).toBe('password');
     input.value = secret;
+    await act(async () => { detailsButton.click(); });
+    expect(detailsButton.getAttribute('aria-expanded')).toBe('true');
+    expect(details.hidden).toBe(false);
+    expect(input.value).toBe(secret);
     expect(JSON.stringify(chatPrivateCallCard.getState())).not.toContain(secret);
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

@@ -10,6 +10,7 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const title = t('chatPrivateCall.title', 'Service access');
+  const [showDetails, setShowDetails] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState(false);
   const busy = useRef(false);
@@ -33,51 +34,57 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
   return (
     <form
       aria-label={title}
-      className="mx-2 mb-2 max-w-xl space-y-1.5 rounded-md border border-border bg-card px-2.5 py-2 text-xs"
+      className="mx-2 mb-2 max-w-xl rounded-lg border border-border/70 bg-muted/25 p-3 text-xs"
       onSubmit={(event) => {
         event.preventDefault();
         void respond(true);
       }}
     >
-      <p className="flex items-start gap-1.5">
-        <Icon name="lock" size={13} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 break-words">{request.reason}</span>
-      </p>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <dl className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-          <dt className="text-muted-foreground">{t('chatPrivateCall.destination', 'Recipient')}</dt>
-          <dd dir="ltr" className="min-w-0 break-all font-mono">{request.destination}</dd>
-        </dl>
-        <details className="min-w-0 max-w-full open:w-full">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-            {t('chatPrivateCall.details', 'Request details')}
-          </summary>
-          <dl className="mt-1.5 space-y-2 rounded-md bg-muted/40 p-2.5">
-            <div>
-              <dt className="text-muted-foreground">{t('chatPrivateCall.operation', 'MCP tool')}</dt>
-              <dd dir="ltr" className="break-all font-mono">{request.serverId} / {request.toolName}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">{t('chatPrivateCall.arguments', 'Arguments')}</dt>
-              <dd><pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all">{request.argumentsText}</pre></dd>
-            </div>
+      <div className="flex items-start gap-2.5">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-background/80 text-muted-foreground">
+          <Icon name="lock" size={14} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-[13px] font-medium leading-5 text-foreground">{request.reason}</p>
+          <dl className="leading-5 text-muted-foreground">
+            <dt className="sr-only">{t('chatPrivateCall.destination', 'Recipient')}</dt>
+            <dd dir="ltr" className="break-all">{request.destination}</dd>
           </dl>
-          <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
-            {t('chatPrivateCall.privacy', 'Macro shares your token only with this service.')}
-          </p>
-        </details>
+        </div>
+        <Button type="button" variant="ghost" size="sm"
+          className="-mr-1 min-h-7 shrink-0 gap-1 rounded-md px-1.5 py-0 text-xs"
+          aria-expanded={showDetails} aria-controls={`${id}-details`}
+          onClick={() => setShowDetails(value => !value)}>
+          {t('chatPrivateCall.details', 'Details')}
+          <Icon name="chevron-down" size={12} className={showDetails ? 'rotate-180' : undefined} aria-hidden="true" />
+        </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 border-t border-border/60 pt-2" hidden={!showDetails} id={`${id}-details`}>
+        <dl className="space-y-2">
+          <div>
+            <dt className="text-muted-foreground">{t('chatPrivateCall.operation', 'MCP tool')}</dt>
+            <dd dir="ltr" className="break-all font-mono">{request.serverId} / {request.toolName}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">{t('chatPrivateCall.arguments', 'Arguments')}</dt>
+            <dd><pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all">{request.argumentsText}</pre></dd>
+          </div>
+        </dl>
+        <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
+          {t('chatPrivateCall.privacy', 'Macro shares your token only with this service.')}
+        </p>
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <label className="sr-only" htmlFor={`${id}-token`}>{t('chatPrivateCall.token', 'Access token')}</label>
         <PrivateSecretInput ref={input} id={`${id}-token`} aria-describedby={`${id}-privacy`}
           required maxLength={4096} pattern="[!-~]+" disabled={submitted}
           placeholder={t('chatPrivateCall.token', 'Access token')}
-          className="h-7 min-w-32 flex-1 basis-32 px-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/50" />
-        <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1.5">
-          <Button type="button" variant="ghost" size="sm" className="min-h-7 px-2 py-0.5 text-xs" disabled={submitted} onClick={() => void respond(false)}>
+          className="h-8 min-w-32 flex-1 basis-32 px-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary/70" />
+        <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
+          <Button type="button" variant="ghost" size="sm" className="min-h-8 rounded-md px-2.5 py-1 text-xs" disabled={submitted} onClick={() => void respond(false)}>
             {t('chatPrivateCall.decline', 'Decline')}
           </Button>
-          <Button type="submit" size="sm" className="min-h-7 px-2 py-0.5 text-xs" disabled={submitted}>
+          <Button type="submit" size="sm" className="min-h-8 rounded-md px-2.5 py-1 text-xs" disabled={submitted}>
             {t('chatPrivateCall.submit', 'Allow access')}
           </Button>
         </div>

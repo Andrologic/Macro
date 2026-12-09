@@ -2,7 +2,7 @@
   "chatPrivateCall": {
     "title": "サービスへのアクセス",
     "destination": "送信先",
-    "details": "リクエストの詳細",
+    "details": "詳細",
     "operation": "MCP ツール",
     "arguments": "引数",
     "privacy": "Macro はこのサービスにだけトークンを送ります。",
