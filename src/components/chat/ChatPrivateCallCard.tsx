@@ -4,6 +4,7 @@ import { useStore } from 'zustand';
 import { chatPrivateCallCard, replyToChatPrivateCall } from '../../services/chatPrivateCall';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { PrivateSecretInput } from '../ui/PrivateSecretInput';
 
 function PrivateCallCard({ request }: { request: NonNullable<ReturnType<typeof chatPrivateCallCard.getState>> }) {
   const { t } = useTranslation();
@@ -62,7 +63,7 @@ function PrivateCallCard({ request }: { request: NonNullable<ReturnType<typeof c
           {t('chatPrivateCall.privacy', 'Macro sends this token only to the destination above for this operation. The model receives the call status.')}
         </p>
         <label className="block" htmlFor={inputId}>{t('chatPrivateCall.token', 'Access token')}</label>
-        <input ref={input} id={inputId} type="password" autoComplete="off" autoCapitalize="none" spellCheck={false}
+        <PrivateSecretInput ref={input} id={inputId}
           required maxLength={4096} pattern="[!-~]+" disabled={submitted}
           className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary/50" />
         {error && <p role="alert" className="text-xs text-destructive">{t('chatPrivateCall.error', 'Could not submit the response. Try again or decline.')}</p>}

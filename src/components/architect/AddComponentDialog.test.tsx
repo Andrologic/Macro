@@ -129,6 +129,51 @@ it("declares a remote tool server from a full web address, with no file", async 
   expect(JSON.parse((batches[0].files[0] as { text: string }).text).mcpServers).toEqual({ wiki: { url: "https://wiki.example.test/mcp" } });
 });
 
+it("writes only the names required by a new MCP server into the project manifest and declarations file", async () => {
+  await mount("tool", projectDraft());
+  await fillField(field(0), "Docs");
+  await fillField(field(1), "https://docs.example.test/mcp");
+  await fillField(field(2), "PATH");
+  expect(submit().disabled).toBe(true);
+  await fillField(field(2), "DOCS_TOKEN, API_KEY, DOCS_TOKEN");
+  await click(submit());
+  await flush();
+  const [declarations, updated] = batches[0].files as Array<{ path: string; text: string }>;
+  expect(JSON.parse(declarations.text)).toEqual({ docs: ["DOCS_TOKEN", "API_KEY"] });
+  expect(JSON.parse(updated.text)).toMatchObject({
+    mcpServers: { docs: { url: "https://docs.example.test/mcp" } },
+    secrets: { file: declarations.path },
+  });
+});
+
+it("preserves other servers' declarations and the existing manifest reference", async () => {
+  const path = "config/requirements.json";
+  const reference = `./${path}`;
+  const existing = JSON.stringify({ wiki: ["WIKI_TOKEN"] });
+  const currentManifest = JSON.stringify({
+    ...JSON.parse(manifest), mcpServers: { wiki: { url: "https://wiki.example.test" } },
+    secrets: { file: reference },
+  });
+  const draft = projectDraft();
+  draft.project!.files.push({ path, size: existing.length, executable: false });
+  installNative(async (command, args) => {
+    if (command !== "architect_read_project_file") throw new Error(`Unexpected command ${command}`);
+    const file = String(args.path);
+    const text = file === path ? existing : currentManifest;
+    return { revision: 1, content: { kind: "text", file: { path: file, size: text.length, executable: false }, text } };
+  });
+  await mount("tool", draft);
+  await fillField(field(0), "Docs");
+  await fillField(field(1), "https://docs.example.test/mcp");
+  await fillField(field(2), "DOCS_TOKEN");
+  await click(submit());
+  await flush();
+  const [declarations, updated] = batches[0].files as Array<{ path: string; text: string }>;
+  expect(declarations.path).toBe(path);
+  expect(JSON.parse(declarations.text)).toEqual({ wiki: ["WIKI_TOKEN"], docs: ["DOCS_TOKEN"] });
+  expect(JSON.parse(updated.text).secrets).toEqual({ file: reference });
+});
+
 it("keeps the dialog open with the reason when the draft cannot be saved, then retries only the save", async () => {
   failSave = true;
   let closed = 0;

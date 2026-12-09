@@ -2058,6 +2058,8 @@
           "remote": "https://example.co.jp/mcp",
           "local": "node mcp-server.js"
         },
+        "secretNames": "必要なシークレット名（任意）",
+        "secretNamesHelp": "名前をカンマで区切って入力してください。値はシステム起動時に Operate で入力します。",
         "addressHelp": {
           "remote": "システムを実行するコンピューターからサーバーに接続できる必要があります。",
           "local": "プログラム名と引数を空白で区切って入力します。起動時に Macro が確認します。"
@@ -2084,6 +2086,9 @@
       "adding": "追加中…",
       "notSaved": "下書きはまだ保存されていません。もう一度お試しください。",
       "reason": {
+        "secretNames": {
+          "invalid": "API_TOKEN のような名前を使ってください。PATH などの起動変数は予約されています。"
+        },
         "name": {
           "empty": "名前を入力してください。",
           "invalid": "名前には文字か数字を1つ以上含めてください。",

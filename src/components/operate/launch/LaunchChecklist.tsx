@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { architectLaunch, type LaunchConfiguration, type LaunchModelOverrides, type LaunchPreview, type LaunchSecret } from "../../../services/ipc/architectLaunch";
 import type { VersionKey } from "../../../services/ipc/architectLibrary";
 import { DisclosureSummary } from "../../agsdl/DisclosureSummary";
 import { useAgsdlTranslation } from "../../agsdl/useAgsdlTranslation";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { Input } from "../../ui/Input";
+import { PrivateSecretInput } from "../../ui/PrivateSecretInput";
 import { Select } from "../../ui/Select";
 import { SpinnerIcon } from "../../ui/SpinnerIcon";
 import { classifyBlocker, codexGuides, selectClass } from "./launchModel";
@@ -22,26 +22,31 @@ export function pendingCount(preview: LaunchPreview, folderConfirmed: boolean): 
  * One secret, asked in place. The value never comes back to the screen: a stored secret
  * shows only that it exists, and can be replaced.
  */
-export function SecretRow({ version, secret, configuration, stdio, disabled, onSaved }: {
+export function SecretRow({ version, secret, configuration, stdio, remote, disabled, onSaved }: {
   version: VersionKey;
   secret: LaunchSecret;
   configuration: LaunchConfiguration;
   stdio: boolean;
+  remote?: LaunchPreview["remoteMcp"][string];
   disabled?: boolean;
   onSaved: (secret: LaunchSecret) => void;
 }) {
   const { t } = useAgsdlTranslation();
-  const [value, setValue] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const [hasValue, setHasValue] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const delivery = remote && Object.hasOwn(remote.delivery, secret.name) ? remote.delivery[secret.name] : undefined;
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
+    const value = input.current?.value;
     if (disabled || pending || !value) return;
     setPending(true);
     setFailed(false);
     try {
       await architectLaunch.setSecret(version, secret.server, secret.name, value, configuration);
-      setValue("");
+      if (input.current) input.current.value = "";
+      setHasValue(false);
       onSaved(secret);
     } catch {
       setFailed(true);
@@ -57,11 +62,14 @@ export function SecretRow({ version, secret, configuration, stdio, disabled, onS
     {secret.legacyResetRequired && <p className="!m-0 pl-5 text-[11px] text-muted-foreground">
       {t("agsdl.launch.legacySecretReset")}
     </p>}
+    {remote && <p className="!m-0 break-all pl-5 font-mono text-[11px]" dir="ltr">
+      {remote.url}{delivery && <> · {delivery}</>}
+    </p>}
     <div className="flex items-center gap-2 pl-5">
-      <Input type="password" autoComplete="off" spellCheck={false} className="!h-7 min-w-0 flex-1 text-xs" value={value}
+      <PrivateSecretInput ref={input} className="!h-7 min-w-0 flex-1 text-xs"
         disabled={disabled || pending} aria-label={t("agsdl.launch.secretValue", { name: secret.name })}
-        placeholder={secret.stored ? t("agsdl.launch.secretStored") : undefined} onChange={event => setValue(event.target.value)} />
-      <Button type="submit" size="sm" variant="secondary" className={compact} disabled={disabled || pending || !value}>
+        placeholder={secret.stored ? t("agsdl.launch.secretStored") : undefined} onChange={event => setHasValue(!!event.target.value)} />
+      <Button type="submit" size="sm" variant="secondary" className={compact} disabled={disabled || pending || !hasValue}>
         {pending && <SpinnerIcon size={12} />}{t(secret.stored ? "agsdl.launch.replaceSecret" : "agsdl.launch.saveSecret")}
       </Button>
     </div>
@@ -157,7 +165,7 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
         return <li key={JSON.stringify([preview.version, secret.server, secret.name, remote])}>
           <SecretRow version={preview.version} secret={secret} configuration={preview.configuration}
             stdio={preview.permissions.mcpServers[secret.server]?.transport.type === "local"}
-            disabled={disabled || checking} onSaved={onSecretSaved} />
+            remote={remote} disabled={disabled || checking} onSaved={onSecretSaved} />
         </li>;
       })}
     </ul>

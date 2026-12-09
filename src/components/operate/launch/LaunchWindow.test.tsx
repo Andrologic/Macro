@@ -479,6 +479,8 @@ it("keeps the credential entry and consent separate for a new endpoint", async (
   });
   await show();
   const input = dialog().querySelector('input[type="password"]')!;
+  expect(dialog().textContent).toContain(remoteEndpoint);
+  expect(dialog().textContent).toContain("Authorization: Bearer");
   expect(primary().disabled).toBe(true);
   await fillField(input, "synthetic-secret");
   await click(byText("button", "Save secret", dialog()));

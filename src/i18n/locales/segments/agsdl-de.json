@@ -2058,6 +2058,8 @@
           "remote": "https://beispiel.org/mcp",
           "local": "node dienst.js"
         },
+        "secretNames": "Namen benötigter Geheimnisse (optional)",
+        "secretNamesHelp": "Geben Sie die Namen durch Kommas getrennt ein. Die Werte geben Sie beim Start des Systems in Operate ein.",
         "addressHelp": {
           "remote": "Der Server muss vom Computer aus erreichbar sein, auf dem das System läuft.",
           "local": "Ein Programm gefolgt von seinen Argumenten, durch Leerzeichen getrennt. Macro prüft es beim Start."
@@ -2084,6 +2086,9 @@
       "adding": "Wird hinzugefügt …",
       "notSaved": "Der Entwurf wurde noch nicht gespeichert: Versuchen Sie es erneut.",
       "reason": {
+        "secretNames": {
+          "invalid": "Verwenden Sie Namen wie API_TOKEN. Startvariablen wie PATH sind reserviert."
+        },
         "name": {
           "empty": "Geben Sie einen Namen ein.",
           "invalid": "Der Name braucht mindestens einen Buchstaben oder eine Ziffer.",

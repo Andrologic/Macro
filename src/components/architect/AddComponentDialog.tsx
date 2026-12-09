@@ -1,9 +1,11 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { localProjectEdit, projectSettings } from "../../stores/agsdl/projectEdits";
 import {
-  componentId, emptyNewComponent, planNewComponent, usedComponentIds, validateNewComponent,
+  componentId, emptyNewComponent, mcpSecretNames, planNewComponent, projectSecretFile, usedComponentIds, validateNewComponent,
   type NewComponentField, type NewComponentForm, type NewComponentKind,
 } from "../../services/agsdl/newComponent";
+import { object, readDocument } from "../../services/agsdl/document";
+import { AgsdlUserError } from "../../services/agsdl/userErrors";
 import { agsdlSessionKey, useAgsdlStore, type BlueprintDocumentTarget } from "../../stores/useAgsdlStore";
 import { agsdlErrorText } from "../agsdl/errorText";
 import { DisclosureSummary } from "../agsdl/DisclosureSummary";
@@ -47,7 +49,29 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
           const typed = form.name.trim();
           const settings = kind === "agent" && typed !== next.id
             ? { agentNames: { ...projectSettings(current.project).agentNames, [next.id]: typed } } : undefined;
-          await store.applyProjectBatch(target, [...next.files, ...next.changes.map(change => localProjectEdit(current.project!.saved, change))], settings, current.version);
+          const edits = next.changes.map(change => localProjectEdit(current.project!.saved, change));
+          const names = kind === "tool" ? mcpSecretNames(form.secretNames) : [];
+          if (names.length) {
+            const manifest = await store.readProjectFile(target, "agsdl.json");
+            if (manifest?.kind !== "text") throw new AgsdlUserError("agsdl.library.fileMissing", "The project manifest is unavailable.");
+            const reference = object(readDocument(manifest.text).secrets).file;
+            const path = typeof reference === "string" ? projectSecretFile(reference) : `secrets-${next.id}.json`;
+            if (!path) throw new AgsdlUserError("agsdl.library.fileMissing", "The secret declarations file is unavailable.");
+            const secrets = await store.readProjectFile(target, path);
+            if (typeof reference === "string" ? secrets?.kind !== "text" : reference !== undefined || secrets !== null) {
+              throw new AgsdlUserError("agsdl.library.fileMissing", "The secret declarations file is unavailable.");
+            }
+            const declarations = secrets?.kind === "text" ? readDocument(secrets.text) : {};
+            if (Object.values(declarations).some(list => !Array.isArray(list) || list.some(name => typeof name !== "string"))) {
+              throw new AgsdlUserError("agsdl.library.fileMissing", "The secret declarations file does not contain lists of names.");
+            }
+            next.files.push({ kind: "write", path, text: JSON.stringify({ ...declarations, [next.id]: names }, null, 2) + "\n" });
+            if (reference === undefined) edits.push({
+              kind: "edit", path: "agsdl.json",
+              change: { op: "set", path: "/secrets", valueJson: JSON.stringify({ file: path }) },
+            });
+          }
+          await store.applyProjectBatch(target, [...next.files, ...edits], settings, current.version);
         } else await store.edit(target, next.changes, current.version);
         setApplied(true);
       }
@@ -101,6 +125,13 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
           {fieldError("address")}
         </label>
         <p className="!m-0 text-xs text-muted-foreground">{t(`agsdl.architect.add.tool.addressHelp.${form.transport}`)}</p>
+        {project && <label className="agsdl-edit-field">{t("agsdl.architect.add.tool.secretNames")}
+          <input value={form.secretNames} disabled={disabled} spellCheck={false} autoComplete="off"
+            aria-invalid={shown?.field === "secretNames" || undefined} placeholder="API_TOKEN"
+            onChange={event => set({ secretNames: event.target.value })} />
+          {fieldError("secretNames")}
+          <span className="text-xs text-muted-foreground">{t("agsdl.architect.add.tool.secretNamesHelp")}</span>
+        </label>}
       </>}
       {kind === "agent" && <details className="agsdl-details">
         <DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
