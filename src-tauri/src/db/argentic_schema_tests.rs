@@ -86,8 +86,38 @@ async fn standalone_post042_matches_migrated_macro_schema_and_constraints() {
         .unwrap();
     let expected = objects(&pre_052).await;
     assert!(!expected.is_empty());
+    // These are optional journals, accelerators, and their supporting objects.
+    // The embedded app still compares every object in the shared schema.
     for pool in [&standalone_file, &standalone_memory] {
-        assert_eq!(objects(pool).await, expected);
+        let (extensions, shared): (Vec<_>, Vec<_>) =
+            objects(pool)
+                .await
+                .into_iter()
+                .partition(|(_, name, table, _)| {
+                    matches!(
+                        table.as_str(),
+                        "engine_flow030_agent_mcp_http_intents"
+                            | "engine_flow030_private_mcp"
+                            | "engine_flow030_interruption_clock"
+                            | "engine_flow030_clock_checkpoints_v1"
+                            | "engine_flow030_clock_deltas_v1"
+                            | "engine_flow030_event_records_v1"
+                    ) || name.starts_with("engine_human_observation_")
+                        || matches!(
+                            name.as_str(),
+                            "engine_flow030_clock_answers_v1"
+                                | "engine_flow030_diagnostics_v1"
+                                | "engine_flow030_live_clock_requests_v1"
+                                | "engine_flow030_live_clock_works_v1"
+                        )
+                });
+        assert_eq!(shared, expected);
+        assert!(extensions
+            .iter()
+            .any(|(_, name, _, _)| name == "engine_flow030_event_records_v1"));
+        assert!(extensions
+            .iter()
+            .any(|(_, name, _, _)| name == "engine_flow030_clock_checkpoints_v1"));
     }
     for pool in [&macro_pool, &pre_052, &standalone_file, &standalone_memory] {
         constraint_probe(pool).await;

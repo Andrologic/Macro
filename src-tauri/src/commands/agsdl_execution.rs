@@ -198,6 +198,7 @@ pub(crate) async fn start_archive(
         pool,
         app_data: &app_data,
         tasks: ai.stream_tasks.clone(),
+        private_access: Some(launch::private_access::ArchivePrivateAccess::for_app(app)),
     };
     let result = match occurrence {
         Some(occurrence) => {
@@ -852,7 +853,9 @@ pub async fn execution_submit_human030(
         let state = app.state::<DbPool>();
         let host = app.state::<crate::agsdl_host::HostState>();
         let pool = pool(&state).await?;
-        host.submit_person(&pool, input).await
+        host.submit_person(&pool, input)
+            .await
+            .map(|receipt| receipt.receipt)
     })
     .await
     .map_err(|_| {

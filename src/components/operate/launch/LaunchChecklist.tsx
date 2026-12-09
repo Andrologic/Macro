@@ -14,7 +14,7 @@ const compact = "!h-7 !px-3 !py-0 text-xs";
 
 /** How many things still stand between the person and the Launch button, outside the start message. */
 export function pendingCount(preview: LaunchPreview, folderConfirmed: boolean): number {
-  return preview.blockers.length + preview.secrets.filter(secret => !secret.stored).length +
+  return preview.blockers.length + preview.secrets.filter(secret => !secret.stored && !secret.requestAtRun).length +
     (preview.folderReuseToken && !folderConfirmed ? 1 : 0);
 }
 
@@ -122,7 +122,7 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
   onRecheck: () => void;
 }) {
   const { t } = useAgsdlTranslation();
-  const missing = preview.secrets.filter(secret => !secret.stored);
+  const missing = preview.secrets.filter(secret => !secret.stored && !secret.requestAtRun);
   const blockers = preview.blockers.map(blocker => ({ blocker, view: classifyBlocker(blocker) }));
   const rows = missing.length + blockers.length + (preview.folderReuseToken ? 1 : 0);
   if (!rows) return null;

@@ -40,6 +40,7 @@ async fn delete_records(
         "SELECT r.invocation_id,r.snapshot_id,r.source_json,
                 (r.state_json ->> '$.verdict' IS NOT NULL OR
                  (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-0.5.0', 'agsdl-prototype-run-input') AND i.system_id IS NOT NULL))
+                 AND NOT EXISTS(SELECT 1 FROM engine_stop_quarantine q WHERE q.system_id=r.system_id)
                  AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations')
                                 WHERE value ->> '$.physical'=1) AS finished
          FROM engine_flow030_runs r LEFT JOIN engine_flow030_interruptions i USING(system_id)
@@ -84,29 +85,53 @@ async fn delete_records(
         .bind(system)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "DELETE FROM engine_flow030_call_causes WHERE call_id IN
-                 (SELECT call_id FROM engine_flow030_calls WHERE system_id=?)",
-    )
-    .bind(system)
-    .execute(&mut *tx)
-    .await?;
-    // Argentic creates this auxiliary table on first startup fencing.
+    let mut call_journals = vec!["engine_flow030_call_causes", "engine_flow030_call_recovery"];
     if sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema
-        WHERE type='table' AND name='engine_flow030_interruption_clock')",
+         WHERE type='table' AND name='engine_flow030_private_mcp')",
     )
     .fetch_one(&mut *tx)
     .await?
     {
-        sqlx::query("DELETE FROM engine_flow030_interruption_clock WHERE system_id=?")
+        call_journals.push("engine_flow030_private_mcp");
+    }
+    for table in call_journals {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE call_id IN
+                 (SELECT call_id FROM engine_flow030_calls WHERE system_id=?)"
+        )))
+        .bind(system)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for table in [
+        "engine_flow030_interruption_clock",
+        "engine_flow030_agent_mcp_http_intents",
+        "engine_argentic_session_checkpoints",
+        "engine_argentic_publication_intents",
+        "engine_argentic_publication_summaries",
+        "engine_argentic_usage",
+    ] {
+        if sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)",
+        )
+        .bind(table)
+        .fetch_one(&mut *tx)
+        .await?
+        {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE system_id=?"
+            )))
             .bind(system)
             .execute(&mut *tx)
             .await?;
+        }
     }
     // The engine's journals use explicit foreign keys; delete children first.
     // Operate's inbox and the transaction authorization cascade with the run.
     for table in [
+        "engine_human_answer_ids",
+        "engine_flow030_stop_resolutions",
         "engine_start030_entries",
         "engine_start030_requests",
         "engine_flow030_interruptions",

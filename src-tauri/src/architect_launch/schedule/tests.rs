@@ -348,6 +348,7 @@ async fn scheduled_start_links_real_archive_run_and_report_skipped_overlap() {
             pool: &pool,
             app_data: data.path(),
             tasks: StreamTasks::default(),
+            private_access: None,
         };
         async move {
             start::launch_occurrence(runtime, request, Some(occurrence), None)

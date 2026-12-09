@@ -28,6 +28,7 @@ import { getWorkflowRunAccess030, subscribeWorkflowRunAccess030, workflowRunAcce
   subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030, workflowRunOpenSequence030, openWorkflowRun030 } from '../../services/workflowAgentTasks';
 import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { retainedRunValue030 } from '../../services/agsdl/runtimeProjection030';
+import { connectOperatePrivateAccess, operatePrivateAccess, type OperatePrivateAccessPrompt } from '../../services/operatePrivateAccess';
 
 const getAttentionContext = () => {
   const appState = useAppStore.getState();
@@ -225,6 +226,46 @@ export const WorkflowAttentionNotifications = () => {
   const opening = useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunOpenSequence030, workflowRunOpenSequence030);
   const target = workflowRunTargetSnapshot030();
   useEffect(() => subscribeToWorkflowAttentionNotifications(t), [t]);
+  useEffect(() => connectOperatePrivateAccess(), []);
+  useEffect(() => {
+    const notices = new Set<string>();
+    const removeNotice = (key: string) => {
+      notify.dismiss(key);
+      useNotificationCenterStore.getState().removeItem(key);
+      notices.delete(key);
+    };
+    const sync = (prompts: OperatePrivateAccessPrompt[]) => {
+      const activeKeys = new Set(prompts.map(prompt => `operate-private-access:${prompt.id}`));
+      for (const key of notices) if (!activeKeys.has(key)) removeNotice(key);
+      for (const prompt of prompts) {
+        const key = `operate-private-access:${prompt.id}`;
+        if (notices.has(key)) continue;
+        notify.actionRequired(t('chatPrivateCall.title', 'Service access'), {
+          notificationKey: key,
+          description: `${prompt.toolName} · ${prompt.destination}`,
+          actions: [{
+            label: t('chatPrivateCall.openRequest', 'Open request'),
+            variant: 'primary',
+            onClick: () => {
+              if (!operatePrivateAccess.getState().some(item => item.id === prompt.id)) return;
+              useAppStore.getState().setMode('Implement');
+              openWorkflowRun030({
+                scope: { source: prompt.source, systemStartId: prompt.systemStartId },
+                conversationId: prompt.source.owner.planId,
+              });
+            },
+          }],
+        });
+        notices.add(key);
+      }
+    };
+    const stop = operatePrivateAccess.subscribe(sync);
+    sync(operatePrivateAccess.getState());
+    return () => {
+      stop();
+      for (const key of notices) removeNotice(key);
+    };
+  }, [t]);
   const owner = target?.scope.source.owner;
   const candidates = target && owner ? registrations.filter(({ scope }) => scope.owner.projectId === owner.projectId &&
     scope.owner.planId === owner.planId && scope.owner.branch === owner.branch &&

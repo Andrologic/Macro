@@ -225,6 +225,20 @@ pub(super) fn agent_access(
 }
 
 impl LaunchMcp {
+    pub(super) fn can_request_secret(&self, server: &str, name: &str) -> bool {
+        self.qualification.get(server).is_some_and(|entry| {
+            entry.agent_equipment.is_empty()
+                && !entry.private_call_steps.is_empty()
+                && entry
+                    .direct_call_steps
+                    .iter()
+                    .all(|step| entry.private_call_steps.contains(step))
+        }) && self.remote.get(server).is_some_and(|grant| {
+            grant.delivery.len() == 1
+                && matches!(grant.delivery.get(name), Some(SecretDelivery::Bearer))
+        })
+    }
+
     pub(super) fn remote_configuration(&self) -> RemoteConfigurations {
         self.remote
             .iter()
@@ -357,7 +371,7 @@ impl RemoteSetup {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct RemoteGrant {
     url: String,

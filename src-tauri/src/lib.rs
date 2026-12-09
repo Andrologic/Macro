@@ -818,6 +818,7 @@ pub fn run() {
         .manage(GitState::new())
         .manage(commands::mcp::McpRuntimeManager::production())
         .manage(commands::mcp::private_call::PrivateCalls::default())
+        .manage(architect_launch::private_access::OperatePrivateAccess::default())
         .manage(commands::workspace::ProjectOperationStore::default())
         .manage(commands::terminal::TerminalSessionStore::default())
         .setup(move |app| {
@@ -1244,6 +1245,8 @@ pub fn run() {
             commands::mcp::mcp_runtime_call_tool,
             commands::mcp::private_call::mcp_private_call,
             commands::mcp::private_call::mcp_private_reply,
+            architect_launch::private_access::operate_private_access_list,
+            architect_launch::private_access::operate_private_access_reply,
             commands::mcp::mcp_runtime_cancel_operation,
             commands::mcp::mcp_runtime_open_interaction_port,
             commands::mcp::mcp_runtime_close_interaction_port,

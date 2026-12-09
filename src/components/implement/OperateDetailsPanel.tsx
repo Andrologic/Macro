@@ -20,6 +20,7 @@ import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { demoPrivateAccess } from '../../demo/privateAccess';
+import { OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards';
 
 const TerminalPanel = lazy(() => import('../terminal/TerminalPanel'));
 const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
@@ -373,6 +374,8 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
       {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
         <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
     </div>
+    {task?.workflow_execution && <OperatePrivateAccessCards scope={task.workflow_execution}
+      activationIds={new Set(task.workflow_execution.activationIds)} />}
     {import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' && taskId === demoPrivateAccess.taskId &&
       <Suspense fallback={loading}><DemoPrivateAccessRequest /></Suspense>}
     {!active && <div className="min-h-0 flex-1 overflow-y-auto">

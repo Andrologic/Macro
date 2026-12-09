@@ -63,7 +63,28 @@ async fn seed_plan(
     scope: EngineSourceOwner,
     status: &str,
     bad_hash: bool,
+    plan: FlowPlan030,
+) -> (FlowPlan030, FlowState030) {
+    seed_plan_with_entry(
+        pool,
+        key,
+        scope,
+        status,
+        bad_hash,
+        plan,
+        r#"{"secret":"PRIVATE_MESSAGE"}"#.into(),
+    )
+    .await
+}
+
+async fn seed_plan_with_entry(
+    pool: &SqlitePool,
+    key: &str,
+    scope: EngineSourceOwner,
+    status: &str,
+    bad_hash: bool,
     mut plan: FlowPlan030,
+    message_json: String,
 ) -> (FlowPlan030, FlowState030) {
     plan.versions.runtime = format!("runtime-{key}");
     let authored = plan.document_json.clone();
@@ -88,7 +109,7 @@ async fn seed_plan(
         request_id: format!("request-{key}"),
         entry: plan.entry.as_ref().map(|_| EngineEntry {
             delivery_id: format!("delivery-{key}"),
-            message_json: "{\"secret\":\"PRIVATE_MESSAGE\"}".into(),
+            message_json,
         }),
     };
     let mut state = FlowState030::new(identity.clone());
@@ -319,6 +340,62 @@ async fn history_includes_a_steer_withdrawn_by_a_join_before_receipt() {
 }
 
 #[tokio::test]
+async fn discovery_verifies_a_detached_plan_and_enter_event() {
+    let (_temp, pool) = database().await;
+    let scope = owner("detached", "main");
+    let input = json!({"message":"x".repeat(1024)}).to_string();
+    let (plan, mut state) = seed_plan_with_entry(
+        &pool,
+        "detached",
+        scope.clone(),
+        "live",
+        false,
+        fork_plan(),
+        input,
+    )
+    .await;
+    let enter = state.events.get_mut("start:enter").unwrap();
+    enter.event_json = format!(
+        "\"sha256:{:x}\"",
+        Sha256::digest(enter.event_json.as_bytes())
+    );
+    persist_state(&pool, "system-detached", &state).await;
+    let inline = list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .unwrap();
+    assert_eq!(inline.runs.len(), 1);
+    let mut invalid = state.clone();
+    invalid.events.get_mut("start:enter").unwrap().event_json =
+        format!("\"sha256:{}\"", "0".repeat(64));
+    persist_state(&pool, "system-detached", &invalid).await;
+    assert!(list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .is_err());
+    let enter = state.events.remove("start:enter").unwrap();
+    let raw = serde_json::to_string(&plan).unwrap();
+    state.plan_json = None;
+    state.plan_sha256 = Some(format!("{:x}", Sha256::digest(raw.as_bytes())));
+    state.last_event_id = Some("start:enter".into());
+    persist_state(&pool, "system-detached", &state).await;
+    assert!(list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .is_err());
+    sqlx::query("INSERT INTO engine_flow030_events VALUES('system-detached','invocation-detached','start:enter',?,?,NULL)")
+        .bind(enter.event_json)
+        .bind(serde_json::to_string(&enter.receipt).unwrap())
+        .execute(&pool).await.unwrap();
+    let detached = list_runs030(&pool, request(scope.clone(), None, 10))
+        .await
+        .unwrap();
+    assert_eq!(detached.runs.len(), 1);
+    assert_eq!(detached.runs[0].system_start_id, "system-detached");
+
+    state.plan_sha256 = Some("0".repeat(64));
+    persist_state(&pool, "system-detached", &state).await;
+    assert!(list_runs030(&pool, request(scope, None, 10)).await.is_err());
+}
+
+#[tokio::test]
 async fn pages_are_scoped_stable_and_keep_revoked_history() {
     let (_temp, pool) = database().await;
     let wanted = owner("project", "feature/a");
@@ -419,11 +496,7 @@ async fn mismatched_state_identity_and_entry_receipt_are_rejected() {
     .unwrap();
     let mut state: FlowState030 = serde_json::from_str(&raw).unwrap();
     state.identity.snapshot_id = "substituted".into();
-    sqlx::query("UPDATE engine_flow030_runs SET state_json=? WHERE system_id='system-one'")
-        .bind(serde_json::to_string(&state).unwrap())
-        .execute(&pool)
-        .await
-        .unwrap();
+    persist_state(&pool, "system-one", &state).await;
     assert!(list_runs030(&pool, request(wanted.clone(), None, 20))
         .await
         .is_err());

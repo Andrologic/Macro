@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 import { PrivateSecretInput } from './PrivateSecretInput';
 
 export function PrivateAccessCard({ request, onReply, simulation = false }: {
-  request: { toolName: string; destination: string; serverId: string; reason: string; argumentsText: string; resultSelection?: PrivateResultSelection };
+  request: { toolName: string; destination: string; serverId: string; reason: string; argumentsText?: string; resultSelection?: PrivateResultSelection };
   onReply(value: string | null): Promise<void>;
   simulation?: boolean;
 }) {
@@ -76,10 +76,10 @@ export function PrivateAccessCard({ request, onReply, simulation = false }: {
             <dt className="text-muted-foreground">{t('chatPrivateCall.operation', 'MCP tool')}</dt>
             <dd dir="ltr" className="break-all font-mono">{request.serverId} / {request.toolName}</dd>
           </div>
-          <div>
+          {request.argumentsText !== undefined && <div>
             <dt className="text-muted-foreground">{t('chatPrivateCall.arguments', 'Arguments')}</dt>
             <dd><pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all">{request.argumentsText}</pre></dd>
-          </div>
+          </div>}
           {request.resultSelection && <div>
             <dt className="text-muted-foreground">{t('chatPrivateCall.resultChoices', 'Possible results')}</dt>
             <dd dir="ltr" className="break-words">{request.resultSelection.field} · {request.resultSelection.choices.join(' / ')}</dd>

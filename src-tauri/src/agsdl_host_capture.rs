@@ -380,7 +380,7 @@ pub(crate) async fn observation(
                 });
             if used {
                 if let Some(observation) = argentic_runtime::api::observe_harness(name).await {
-                    harnesses.push(observation);
+                    harnesses.push(serde_json::to_value(observation)?);
                 }
             }
         }
@@ -514,7 +514,7 @@ pub(crate) async fn compile_input(
     drop(policy);
     drop(locked);
     let receipt = host
-        .compile_document(
+        .compile_document_json(
             source.clone(),
             authored_source.clone(),
             registry_json.clone(),
@@ -526,7 +526,7 @@ pub(crate) async fn compile_input(
         native_registry_json: registry_json,
         display_cards_json,
         native_catalogue,
-        result: serde_json::from_str(&receipt.result_json)?,
+        result: serde_json::to_value(receipt.report)?,
         generation: receipt.generation,
         call_permissions_json,
         call_scope_json,

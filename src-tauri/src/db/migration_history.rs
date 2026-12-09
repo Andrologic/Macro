@@ -72,6 +72,9 @@ pub(crate) const NAMES: &[&str] = &[
 ];
 
 fn canonical_name(version: i64) -> Option<&'static str> {
+    if version == super::ARGENTIC_SCHEMA_VERSION {
+        return Some(super::ARGENTIC_SCHEMA_NAME);
+    }
     if version == architect_artifacts::VERSION {
         return Some(architect_artifacts::NAME);
     }
@@ -230,11 +233,26 @@ pub(super) async fn normalize(c: &mut SqliteConnection) -> DbResult<()> {
     Ok(())
 }
 
+pub(crate) async fn remove_argentic_reference_schema(c: &mut SqliteConnection) -> DbResult<()> {
+    sqlx::raw_sql(
+        "DROP TABLE IF EXISTS engine_human_answer_ids;
+         DROP TABLE IF EXISTS engine_flow030_stop_resolutions;
+         DROP TABLE IF EXISTS engine_stop_quarantine;
+         DROP TABLE IF EXISTS engine_flow030_call_recovery;",
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
 /// Prune a disposable reference only, never an archive or live database.
 pub(crate) async fn remove_reference_schema(
     c: &mut SqliteConnection,
     versions: &[i64],
 ) -> DbResult<()> {
+    if !versions.contains(&super::ARGENTIC_SCHEMA_VERSION) {
+        remove_argentic_reference_schema(c).await?;
+    }
     if !versions.contains(&chat_admission::restored_copy::IMAGE_SCHEMA_VERSION) {
         sqlx::query("DROP TABLE IF EXISTS restored_copy_images")
             .execute(&mut *c)

@@ -107,9 +107,10 @@ dependencies = [
 [[package]]
 name = "argentic-core"
 version = "0.1.0"
-source = "git+https://github.com/Andrologic/argentic.git?rev=8f08d3ebb2c8c0a067c2a432613b05ccac149cc6#8f08d3ebb2c8c0a067c2a432613b05ccac149cc6"
+source = "git+https://github.com/Andrologic/argentic.git?rev=a5bad762436d9f31fced7bd0e283a51db2a1a933#a5bad762436d9f31fced7bd0e283a51db2a1a933"
 dependencies = [
  "regex",
+ "schemars 0.8.22",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -119,7 +120,7 @@ dependencies = [
 [[package]]
 name = "argentic-harness"
 version = "0.1.0"
-source = "git+https://github.com/Andrologic/argentic.git?rev=8f08d3ebb2c8c0a067c2a432613b05ccac149cc6#8f08d3ebb2c8c0a067c2a432613b05ccac149cc6"
+source = "git+https://github.com/Andrologic/argentic.git?rev=a5bad762436d9f31fced7bd0e283a51db2a1a933#a5bad762436d9f31fced7bd0e283a51db2a1a933"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -132,6 +133,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "idna",
+ "ignore",
  "jsonschema",
  "libc",
  "rcgen",
@@ -147,6 +149,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
+ "tracing",
  "tree-sitter",
  "tree-sitter-bash",
  "windows-sys 0.61.2",
@@ -155,7 +158,7 @@ dependencies = [
 [[package]]
 name = "argentic-runtime"
 version = "0.1.0"
-source = "git+https://github.com/Andrologic/argentic.git?rev=8f08d3ebb2c8c0a067c2a432613b05ccac149cc6#8f08d3ebb2c8c0a067c2a432613b05ccac149cc6"
+source = "git+https://github.com/Andrologic/argentic.git?rev=a5bad762436d9f31fced7bd0e283a51db2a1a933#a5bad762436d9f31fced7bd0e283a51db2a1a933"
 dependencies = [
  "argentic-core",
  "argentic-harness",
@@ -182,6 +185,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "thiserror 2.0.20",
+ "time",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2616,7 +2620,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -3862,7 +3866,7 @@ version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "51e219e79014df21a225b1860a479e2dcd7cbd9130f4defd4bd0e191ea31d67d"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.21.7",
  "chrono",
  "getrandom 0.2.17",
  "http",

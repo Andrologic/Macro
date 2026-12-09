@@ -11,6 +11,7 @@ import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanR
 import { notify } from '../ui/toastService';
 import i18n from '../../i18n';
 import type { RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
+import { operatePrivateAccess } from '../../services/operatePrivateAccess';
 
 let root: Root | undefined; let host: HTMLDivElement;
 let notification: ReturnType<typeof spyOn<typeof notify,'actionRequired'>>;
@@ -36,6 +37,35 @@ it('shows native human unavailability and a refresh message after an encompassin
   expect(host.querySelector('form')).toBeNull();
   expect(host.textContent).toContain(i18n.t('agsdl.human030.stale',{ns:'agsdl'}));
   expect(notification).not.toHaveBeenCalled();
+});
+
+it('shows only the private request for the selected run and source revision', async () => {
+  const { f, transport, access } = await observedNativeRun();
+  const client = createReadOnlyHumanRequestClient030(f.scope, memoryDraftStorage030(), transport);
+  const prompt = {
+    ...f.scope,
+    id: 'private-request',
+    toolName: 'read_status',
+    serverId: 'catalogue',
+    destination: 'https://example.test/mcp',
+    step: ['check_status'],
+    activationId: 'activation-1',
+  };
+  operatePrivateAccess.setState([
+    prompt,
+    { ...prompt, id: 'other-run', systemStartId: 'other-run', destination: 'https://other.test/mcp' },
+    { ...prompt, id: 'other-revision', source: { ...prompt.source, revision: '99' }, destination: 'https://older.test/mcp' },
+  ], true);
+  try {
+    await mount(access, client, { scope: f.scope });
+    expect(host.querySelectorAll('input[type="password"]')).toHaveLength(1);
+    expect(host.textContent).toContain(prompt.destination);
+    expect(host.textContent).not.toContain('https://other.test/mcp');
+    expect(host.textContent).not.toContain('https://older.test/mcp');
+  } finally {
+    await act(async () => { operatePrivateAccess.setState([], true); });
+  }
+  expect(host.querySelector('input[type="password"]')).toBeNull();
 });
 
 /** The current native DTO cannot qualify humans. These two renderer checks add

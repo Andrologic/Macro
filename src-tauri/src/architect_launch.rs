@@ -26,6 +26,7 @@ use std::{
 mod delete_run;
 pub(crate) mod entry;
 mod legacy_mcp;
+pub(crate) mod private_access;
 pub(crate) mod resources;
 pub(crate) use delete_run::delete_run;
 use legacy_mcp::secret_requirements;
@@ -600,6 +601,7 @@ struct SecretRequirement {
     name: String,
     stored: bool,
     legacy_reset_required: bool,
+    request_at_run: bool,
 }
 
 type ServerSecrets = BTreeMap<String, Vec<String>>;
@@ -1037,12 +1039,8 @@ fn model_blockers(
             )
         };
         let available = observed.models.iter().any(|model| {
-            name.map_or(model["isDefault"] == true, |name| model["name"] == name)
-                && effort.is_none_or(|effort| {
-                    model["efforts"]
-                        .as_array()
-                        .is_some_and(|efforts| efforts.iter().any(|value| value == effort))
-                })
+            name.map_or(model.is_default == Some(true), |name| model.name == name)
+                && effort.is_none_or(|effort| model.efforts.iter().any(|value| value == effort))
         });
         if !available {
             blockers.push(Blocker::new("modelUnavailable", id));
@@ -1210,7 +1208,7 @@ async fn prepare_with_consent(
                 available_models = observed
                     .models
                     .iter()
-                    .filter_map(|model| model["name"].as_str().map(str::to_owned))
+                    .map(|model| model.name.clone())
                     .collect();
             }
             Err(error) => blockers.push(Blocker::codex(error.code)),

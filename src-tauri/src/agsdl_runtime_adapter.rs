@@ -25,7 +25,7 @@ impl PolicySource for MacroPolicy {
                     )
                 })?;
             Ok(ProjectPolicyLease::new(
-                lease.tools.clone(),
+                (&lease.tools).into(),
                 lease.agsdl_host_permissions.clone(),
                 lease,
             ))

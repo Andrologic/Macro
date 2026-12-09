@@ -54,6 +54,7 @@ async fn import_archive_fixture(data: &Path, project: &Path) -> (SqlitePool, Ver
     let pool = crate::db::create_pool(&data.join("launch.db"))
         .await
         .unwrap();
+    api::interrupt_previous_runs(&pool).await.unwrap();
     sqlx::query("INSERT INTO architect_legacy_import VALUES (1,0,0)")
         .execute(&pool)
         .await
@@ -163,6 +164,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
                 pool: &pool,
                 app_data: data.path(),
                 tasks: tasks.clone(),
+                private_access: None,
             },
             start::LaunchRequest {
                 version: version.clone(),
@@ -863,6 +865,7 @@ fn runtime<'a>(
         pool,
         app_data: data,
         tasks: StreamTasks::default(),
+        private_access: None,
     }
 }
 
