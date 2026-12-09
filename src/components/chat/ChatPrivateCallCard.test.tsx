@@ -1,6 +1,7 @@
 import { expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useStore } from 'zustand';
 import * as ipc from '../../services/ipc/mcp';
 import { chatPrivateCallCard, runChatPrivateCall } from '../../services/chatPrivateCall';
 import type { ScopedTurnConfiguration } from '../../services/configurationClient';
@@ -10,6 +11,11 @@ mock.module('react-i18next', () => ({
 }));
 
 const { ChatPrivateCallCard } = await import('./ChatPrivateCallCard');
+
+function PendingPrivateCall() {
+  const request = useStore(chatPrivateCallCard);
+  return request && <ChatPrivateCallCard request={request} />;
+}
 
 it('sends the masked value only through the private reply, then returns a status to Chat', async () => {
   const selector = { serverId: 'fixture', projectIds: [] };
@@ -30,26 +36,28 @@ it('sends the masked value only through the private reply, then returns a status
   try {
     let operation!: ReturnType<typeof runChatPrivateCall>;
     await act(async () => {
-      root.render(<ChatPrivateCallCard />);
+      root.render(<PendingPrivateCall />);
       operation = runChatPrivateCall({
         server_id: 'fixture', tool_name: 'read_status', reason: 'Read the status', arguments: {},
-      }, config, new AbortController().signal);
+      }, config, {
+        conversationId: 'conversation', assistantMessageId: 'assistant', signal: new AbortController().signal,
+      });
     });
-    const dialog = document.querySelector('[role="dialog"]')!;
-    const input = dialog.querySelector('input')!;
-    expect(dialog.textContent).toContain('https://fixture.test/mcp');
+    const form = container.querySelector('form')!;
+    const input = form.querySelector('input')!;
+    expect(form.textContent).toContain('https://fixture.test/mcp');
     expect(input.type).toBe('password');
     input.value = secret;
     expect(JSON.stringify(chatPrivateCallCard.getState())).not.toContain(secret);
     await act(async () => {
-      dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       expect(await operation).toBe('completed');
     });
     expect(start.mock.calls[0]?.[0]).toMatchObject({ selector, toolName: 'read_status', arguments: {} });
     expect(JSON.stringify(start.mock.calls)).not.toContain(secret);
     expect(reply.mock.calls).toEqual([['private-request', secret]]);
     expect(chatPrivateCallCard.getState()).toBeNull();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('form')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     container.remove();

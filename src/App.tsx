@@ -12,7 +12,6 @@ import { Toaster } from "./components/ui/Toaster";
 import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
-import { ChatPrivateCallCard } from "./components/chat/ChatPrivateCallCard";
 import { notify } from "./components/ui/toastService";
 import { useAppStore } from "./stores/useAppStore";
 import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
@@ -726,7 +725,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
       <Toaster titleBarHeight={titleBarLayout.titleBarHeightPx} />
       {isTauriAvailable() && <McpFormHostView />}
-      {isNativeWebView() && <ChatPrivateCallCard />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />
         <ConnectAttentionNotifications />

@@ -9,14 +9,16 @@ import {
 import type { ChatToolAdmission } from './ipc/chatAdmission';
 import type { ScopedTurnConfiguration } from './configurationClient';
 
-interface PrivateCallCard extends PrivateCallPrompt {
+export interface ChatPrivateCallRequest extends PrivateCallPrompt {
+  conversationId: string;
+  assistantMessageId: string;
   serverId: string;
   toolName: string;
   reason: string;
   argumentsText: string;
 }
 
-export const chatPrivateCallCard = createStore<PrivateCallCard | null>(() => null);
+export const chatPrivateCallCard = createStore<ChatPrivateCallRequest | null>(() => null);
 
 export function isPrivateCallServer(definition: Record<string, unknown> | undefined): boolean {
   if (definition?.enabled !== true || definition.authorization) return false;
@@ -45,9 +47,14 @@ export async function replyToChatPrivateCall(id: string, value: string | null): 
 export async function runChatPrivateCall(
   args: Record<string, unknown>,
   config: ScopedTurnConfiguration,
-  signal: AbortSignal,
-  chatAdmission?: ChatToolAdmission,
+  context: {
+    conversationId: string;
+    assistantMessageId: string;
+    signal: AbortSignal;
+    chatAdmission?: ChatToolAdmission;
+  },
 ): Promise<PrivateCallOutcome> {
+  const { conversationId, assistantMessageId, signal, chatAdmission } = context;
   const { server_id: serverId, tool_name: toolName, reason, arguments: toolArguments } = args;
   if (typeof serverId !== 'string' || typeof toolName !== 'string' || !toolName.trim() ||
       typeof reason !== 'string' || !reason.trim() || reason.length > 500 ||
@@ -73,7 +80,7 @@ export async function runChatPrivateCall(
       abort();
       return;
     }
-    chatPrivateCallCard.setState({ ...prompt, serverId, toolName, reason, argumentsText }, true);
+    chatPrivateCallCard.setState({ ...prompt, conversationId, assistantMessageId, serverId, toolName, reason, argumentsText }, true);
   };
   signal.addEventListener('abort', abort, { once: true });
   try {

@@ -1242,10 +1242,10 @@ dans ces formulaires et ne conserve ni réponse ni état opaque dans l'historiqu
 Les demandes URL et les formulaires des serveurs legacy restent explicitement
 refusés.
 
-Sur l’application de bureau, l’outil `request_secret` peut ouvrir une carte
-privée dans Chat pour autoriser un appel ponctuel à un outil MCP sur un serveur
-HTTPS déjà configuré. La carte affiche l’adresse du serveur, l’outil et les
-paramètres de l’appel. Le jeton est utilisé en mémoire pour cet appel, sans
+Sur l’application de bureau, l’outil `request_secret` affiche une carte privée
+sous la réponse de l’assistant pour autoriser un appel ponctuel à un outil MCP
+sur un serveur HTTPS déjà configuré. La carte affiche l’adresse du serveur,
+l’outil et les paramètres de l’appel. Le jeton est utilisé en mémoire, sans
 redirection. Le modèle reçoit le statut de l’appel. La saisie et la réponse du
 serveur restent hors du contexte du modèle et de l’historique.
 

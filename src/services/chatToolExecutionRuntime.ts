@@ -170,7 +170,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         return toolFailure("Private authentication is unavailable for this MCP tool.", "permission");
       }
       try {
-        const outcome = await runChatPrivateCall(args, scoped, signal, chatAdmission);
+        const outcome = await runChatPrivateCall(args, scoped, { conversationId, assistantMessageId, signal, chatAdmission });
         if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
         switch (outcome) {
           case "completed": return "The authenticated MCP call completed.";
