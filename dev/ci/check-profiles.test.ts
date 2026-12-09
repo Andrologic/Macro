@@ -239,7 +239,9 @@ test('exhaustive native profiles test both standalone workspaces and build the r
       expect(own.filter(entry => entry.args.includes('--doc'))).toHaveLength(1);
       expect(own.every(entry => entry.args.includes('--locked'))).toBe(true);
     }
-    expect(steps.filter(entry => entry.args.includes('argentic-host'))).toHaveLength(1);
+    const hostBuild = steps.filter(entry => entry.args.includes('argentic-host'));
+    expect(hostBuild).toHaveLength(1);
+    expect(hostBuild[0].args.slice(-2)).toEqual(['--bin', 'argentic-host']);
     expect(steps.filter(entry => entry.args.includes('approval_boundary'))).toHaveLength(1);
   }
   expect(stepsForProfile('argentic').every(entry => entry.args[0] === 'dev/ci/argentic.mjs')).toBe(true);

@@ -13,7 +13,7 @@ Configurez aussi `reviewerModel` si la politique effective demande une revue
 par un modèle.
 Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
-exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/cc40a6e8d5297b0994aa068e1580c7f694c1c09b/crates/argentic-harness/README.md#try-it)
+exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/1232cb2f93c05af4e925189fecc5195d29944968/crates/argentic-harness/README.md#try-it)
 
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le

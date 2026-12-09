@@ -78,7 +78,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/agsdl/contract.ts",
-    "sha256": "4728b132adbb0ddf195fb510316c24c08f22a04f9cc62cd887429be665da0de4"
+    "sha256": "e2f6c9a284bcca3d22c1d2c02bc00f22bd632d6adca6a061644a65f12437fad6"
   },
   {
     "path": "src/services/agsdl/document.ts",
@@ -464,5 +464,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "3ecd112ac2c9275a7ee00c57d862891d9f872d62c7196c24264e5b597759062d"
+  "preparation_set_sha256": "6033903f5b24db2323abc8fd36588bfe6024ef7798021002a0275106b86e6528"
 } as const;
