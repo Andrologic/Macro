@@ -175,7 +175,7 @@ export const MACRO_TOOL_REGISTRY = [
   }),
   objectTool(
     "request_secret",
-    "Ask the user for a private access token to run one tool on an enabled HTTPS MCP server. Supply the configured server ID and exact MCP tool name. You can inspect the tools configuration with config_get when available. Ask only when the operation needs a token. The result is a status. Never ask the user to paste a token into the conversation.",
+    "Ask the user for a private access token to run one tool on an enabled HTTPS MCP server. Supply the configured server ID and exact MCP tool name. You can inspect the tools configuration with config_get when available. Ask only when the operation needs a token. For reads, optionally name a top-level string field in structuredContent and list its expected values. Macro returns a matching choice or a generic completion status. Never ask the user to paste a token into the conversation.",
     {
       type: "object",
       properties: {
@@ -183,6 +183,16 @@ export const MACRO_TOOL_REGISTRY = [
         tool_name: { type: "string", minLength: 1 },
         reason: { type: "string", minLength: 1, description: "A short, plain-language explanation of why access is needed, shown to the user." },
         arguments: { type: "object", additionalProperties: true },
+        result_selection: {
+          type: "object",
+          description: "Optional bounded result for reads. Only one of the values listed before the call can be returned.",
+          properties: {
+            field: { type: "string", minLength: 1, description: "Top-level string field, at most 64 bytes." },
+            choices: { type: "array", description: "Two to eight distinct choices, at most 64 bytes each.", items: { type: "string", minLength: 1 } },
+          },
+          required: ["field", "choices"],
+          additionalProperties: false,
+        },
       },
       required: ["server_id", "tool_name", "reason", "arguments"],
     },

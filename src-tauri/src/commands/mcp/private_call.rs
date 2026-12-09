@@ -1,12 +1,17 @@
 use super::{
+    ids::build_mcp_tool_id,
     runtime::{validate_selector, McpRuntimeError},
-    runtime_connector::{private_http_call, resolve_server_definition_with_manager},
+    runtime_connector::{private_http_call, PrivateHttpOutcome},
     McpRuntimeKey, McpRuntimeSelector,
 };
 use crate::config::{ConfigManager, McpAuthorization, McpServerDefinition, McpTransport};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Mutex,
+    time::Duration,
+};
 use tauri::{ipc::Channel, State, WebviewWindow};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -40,12 +45,45 @@ impl Drop for CallLease<'_> {
 }
 
 #[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum PrivateCallOutcome {
-    Completed,
+    Completed { choice: Option<usize> },
     ToolError,
     Declined,
     Expired,
+    Uncertain,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PrivateResultSelection {
+    field: String,
+    choices: Vec<String>,
+}
+
+impl PrivateResultSelection {
+    fn is_valid(&self) -> bool {
+        let valid_label = |label: &str| {
+            !label.trim().is_empty()
+                && label.len() <= 64
+                && label
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-' | '.'))
+        };
+        valid_label(&self.field)
+            && (2..=8).contains(&self.choices.len())
+            && self.choices.iter().enumerate().all(|(index, choice)| {
+                valid_label(choice) && !self.choices[..index].contains(choice)
+            })
+    }
+
+    fn select(&self, result: &Value) -> Option<usize> {
+        let value = result
+            .get("structuredContent")?
+            .get(&self.field)?
+            .as_str()?;
+        self.choices.iter().position(|choice| choice == value)
+    }
 }
 
 #[derive(Serialize)]
@@ -53,6 +91,7 @@ pub(crate) enum PrivateCallOutcome {
 pub(crate) struct PrivateCallPrompt {
     id: String,
     destination: String,
+    tool_name: String,
 }
 
 fn unavailable() -> McpRuntimeError {
@@ -98,6 +137,45 @@ fn destination(definition: &McpServerDefinition, tool: &str) -> Option<String> {
     .then(|| endpoint.to_string())
 }
 
+fn private_server(tools: &Value, server_id: &str, tool_id: &str) -> Option<Value> {
+    let restricted = |settings: &Value| {
+        [tool_id, "request_secret"]
+            .iter()
+            .any(|id| settings.get(*id) == Some(&Value::Bool(false)))
+    };
+    if tools["riskLevel"] == "strict"
+        || restricted(&tools["builtIn"])
+        || restricted(&tools["modes"]["Chat"])
+    {
+        return None;
+    }
+    tools.get("mcpServers")?.get(server_id).cloned()
+}
+
+async fn current_definition(
+    manager: &ConfigManager,
+    key: &McpRuntimeKey,
+    tool_id: &str,
+) -> Result<(Value, McpServerDefinition), McpRuntimeError> {
+    let snapshot = manager
+        .get_snapshot(&key.project_ids)
+        .await
+        .map_err(|_| unavailable())?;
+    let lookup = |document: &BTreeMap<String, Value>| {
+        private_server(document.get("tools")?, &key.server_id, tool_id)
+    };
+    let server = lookup(&snapshot.effective).ok_or_else(unavailable)?;
+    if key
+        .project_ids
+        .iter()
+        .any(|id| snapshot.project_effective.get(id).and_then(lookup).as_ref() != Some(&server))
+    {
+        return Err(unavailable());
+    }
+    let definition = serde_json::from_value(server.clone()).map_err(|_| unavailable())?;
+    Ok((server, definition))
+}
+
 #[tauri::command]
 pub(crate) async fn mcp_private_call(
     manager: State<'_, ConfigManager>,
@@ -108,14 +186,21 @@ pub(crate) async fn mcp_private_call(
     selector: McpRuntimeSelector,
     tool_name: String,
     arguments: Value,
+    result_selection: Option<PrivateResultSelection>,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     channel: Channel<PrivateCallPrompt>,
 ) -> Result<PrivateCallOutcome, McpRuntimeError> {
     validate_selector(&selector).map_err(|_| unavailable())?;
     if tool_name.trim().is_empty()
         || tool_name.len() > 256
+        || tool_name.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
         || !arguments.is_object()
         || arguments.to_string().len() > 16 * 1024
+        || result_selection
+            .as_ref()
+            .is_some_and(|selection| !selection.is_valid())
     {
         return Err(unavailable());
     }
@@ -125,11 +210,9 @@ pub(crate) async fn mcp_private_call(
         project_ids: selector.project_ids,
         config_generation: 0,
     };
-    let definition = resolve_server_definition_with_manager(&manager, &key)
-        .await
-        .map_err(|_| unavailable())?;
+    let tool_id = build_mcp_tool_id(&key.server_id, &tool_name);
+    let (approved_definition, definition) = current_definition(&manager, &key, &tool_id).await?;
     let destination = destination(&definition, &tool_name).ok_or_else(unavailable)?;
-    let approved_definition = serde_json::to_value(&definition).map_err(|_| unavailable())?;
 
     let id = uuid::Uuid::new_v4().to_string();
     let (answer, received) = oneshot::channel();
@@ -157,7 +240,11 @@ pub(crate) async fn mcp_private_call(
         owner,
     };
     channel
-        .send(PrivateCallPrompt { id, destination })
+        .send(PrivateCallPrompt {
+            id,
+            destination,
+            tool_name: tool_name.clone(),
+        })
         .map_err(|_| unavailable())?;
     let header = tokio::select! {
         biased;
@@ -176,10 +263,8 @@ pub(crate) async fn mcp_private_call(
             _ = cancel.cancelled() => return Err(failed()),
             _ = native_cancel.cancelled() => return Err(failed()),
         };
-        let current = resolve_server_definition_with_manager(&manager, &key)
-            .await
-            .map_err(|_| unavailable())?;
-        if serde_json::to_value(&current).ok().as_ref() != Some(&approved_definition) {
+        let (current_definition, current) = current_definition(&manager, &key, &tool_id).await?;
+        if current_definition != approved_definition {
             return Err(unavailable());
         }
         let call_cancel = cancel.child_token();
@@ -201,12 +286,14 @@ pub(crate) async fn mcp_private_call(
             result = &mut call => result,
         }
         .map_err(|_| failed());
-        result.map(|is_error| {
-            if is_error {
+        result.map(|outcome| match outcome {
+            PrivateHttpOutcome::Returned(result) if result.is_error => {
                 PrivateCallOutcome::ToolError
-            } else {
-                PrivateCallOutcome::Completed
             }
+            PrivateHttpOutcome::Returned(result) => PrivateCallOutcome::Completed {
+                choice: result_selection.and_then(|selection| selection.select(&result.raw_result)),
+            },
+            PrivateHttpOutcome::Uncertain => PrivateCallOutcome::Uncertain,
         })
     };
 
@@ -263,6 +350,51 @@ pub(crate) fn mcp_private_reply(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn private_permission_checks_the_current_risk_and_both_tool_ids() {
+        let server_id = "fixture";
+        let target = "mcp__fixture__read_status";
+        let mut tools =
+            json!({"riskLevel": "balanced", "mcpServers": {"fixture": {"enabled": true}}});
+        assert!(private_server(&tools, server_id, target).is_some());
+        tools["riskLevel"] = json!("strict");
+        assert!(private_server(&tools, server_id, target).is_none());
+        tools["riskLevel"] = json!("balanced");
+        for id in ["request_secret", target] {
+            tools["modes"] = json!({"Chat": {(id): false}});
+            assert!(private_server(&tools, server_id, target).is_none());
+            tools["modes"] = json!({});
+            tools["builtIn"] = json!({(id): false});
+            assert!(private_server(&tools, server_id, target).is_none());
+            tools["builtIn"] = json!({});
+        }
+    }
+
+    #[test]
+    fn private_result_can_only_select_a_preapproved_string() {
+        let selection = PrivateResultSelection {
+            field: "status".to_owned(),
+            choices: vec!["down".to_owned(), "ready".to_owned()],
+        };
+        assert!(selection.is_valid());
+        assert_eq!(
+            selection.select(&json!({
+                "structuredContent": {"status": "ready", "echo": "synthetic-token"}
+            })),
+            Some(1)
+        );
+        assert_eq!(
+            selection.select(&json!({
+                "structuredContent": {"status": "synthetic-token"}
+            })),
+            None
+        );
+        assert_eq!(
+            selection.select(&json!({"content": [{"text": "ready"}]})),
+            None
+        );
+    }
 
     #[test]
     fn restricts_the_destination_and_token_to_a_single_https_call() {

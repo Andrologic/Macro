@@ -14,7 +14,7 @@ import { sameApprovalExecutionScope } from "./toolApprovalRecovery";
 import { validateQuestionToolArgs, buildQuestionnaireHiddenContextBlock, DEFAULT_QUESTIONNAIRE_INTRO } from "./chatQuestionnaires";
 import { webSearch, fetchWebPage, formatSearchResultsAsContext } from "./webSearch";
 import { handleConfigToolCall } from "./configToolIntegration";
-import { canOfferChatPrivateCall, runChatPrivateCall } from "./chatPrivateCall";
+import { canOfferChatPrivateCall, isPrivateCallServer, readPrivateResultSelection, runChatPrivateCall } from "./chatPrivateCall";
 
 export type { ChatToolExecutionPorts } from "./chatToolExecutionContracts";
 
@@ -164,19 +164,50 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
     }
     if (normalizedToolName === "request_secret") {
       const scoped = operation.scopedTurnConfiguration;
+      const { server_id: serverId, tool_name: toolName } = args;
       if (modeAtSend !== "Chat" || !scoped || !canOfferChatPrivateCall(scoped) ||
-        typeof args.server_id !== "string" || typeof args.tool_name !== "string" ||
-        !applyScopedToolRestrictions([buildMCPToolId(args.server_id, args.tool_name)], scoped).length) {
+        typeof serverId !== "string" || typeof toolName !== "string" ||
+        !applyScopedToolRestrictions([buildMCPToolId(serverId, toolName)], scoped).length) {
         return toolFailure("Private authentication is unavailable for this MCP tool.", "permission");
       }
+      const target = buildMCPToolId(serverId, toolName);
+      const revalidate = async () => {
+        const context = ports.policy.executionContext(conversationId);
+        const current = await loadScopedTurnConfiguration({
+          projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
+        });
+        return !!current && current.riskLevel === scoped.riskLevel &&
+          applyScopedToolRestrictions([normalizedToolName, target], current).length === 2 &&
+          Object.hasOwn(current.mcpServers, serverId) && isPrivateCallServer(current.mcpServers[serverId]) &&
+          await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend) &&
+          isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
+      };
+      let resultSelection: ReturnType<typeof readPrivateResultSelection>;
       try {
-        const outcome = await runChatPrivateCall(args, scoped, { conversationId, assistantMessageId, signal, chatAdmission });
+        resultSelection = readPrivateResultSelection(args.result_selection);
+      } catch {
+        return toolFailure("Provide a result field and two to eight distinct choices.", "validation");
+      }
+      try {
+        const outcome = await runChatPrivateCall(args, scoped, {
+          conversationId, assistantMessageId, signal, chatAdmission, revalidate, resultSelection,
+        });
         if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-        switch (outcome) {
-          case "completed": return "The authenticated MCP call completed.";
+        switch (outcome.kind) {
+          case "completed": {
+            if (!resultSelection) return "The authenticated MCP call completed.";
+            const choice = outcome.choice === null ? undefined : resultSelection.choices[outcome.choice];
+            return choice === undefined
+              ? "The authenticated MCP call completed without a matching result choice."
+              : JSON.stringify({ field: resultSelection.field, value: choice });
+          }
           case "toolError": return toolFailure("The authenticated MCP tool reported an error.");
-          case "declined": return toolFailure("The user declined the private token request.", "permission");
+          case "declined": return toolFailure("The private token request was declined or is no longer authorized.", "permission");
           case "expired": return toolFailure("The private token request expired.");
+          case "uncertain": return {
+            kind: "result", isError: true, errorKind: "uncertain",
+            result: "The authenticated MCP call may have taken effect. Check its outcome before retrying.",
+          };
         }
       } catch {
         return isCurrentOperation()

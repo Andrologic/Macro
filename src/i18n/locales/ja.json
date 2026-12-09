@@ -1,5 +1,7 @@
 {
   "chatPrivateCall": {
+    "resultShared": "一覧にある結果のうち1つをアシスタントと共有します。",
+    "resultChoices": "結果の候補",
     "title": "サービスへのアクセス",
     "destination": "送信先",
     "details": "詳細",

@@ -1,5 +1,7 @@
 {
   "chatPrivateCall": {
+    "resultShared": "Partage l’un des résultats proposés avec l’assistant.",
+    "resultChoices": "Résultats possibles",
     "title": "Accès au service",
     "destination": "Destinataire",
     "details": "Détails",

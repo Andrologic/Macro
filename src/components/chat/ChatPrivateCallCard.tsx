@@ -45,11 +45,14 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
           <Icon name="lock" size={14} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="break-words text-[13px] font-medium leading-5 text-foreground">{request.reason}</p>
+          <p dir="ltr" className="break-all text-[13px] font-medium leading-5 text-foreground">{request.toolName}</p>
           <dl className="leading-5 text-muted-foreground">
             <dt className="sr-only">{t('chatPrivateCall.destination', 'Recipient')}</dt>
             <dd dir="ltr" className="break-all">{request.destination}</dd>
           </dl>
+          {request.resultSelection && <p className="break-words text-muted-foreground">
+            {t('chatPrivateCall.resultShared', 'Shares one of the listed results with the assistant.')}
+          </p>}
         </div>
         <Button type="button" variant="ghost" size="sm"
           className="-mr-1 min-h-7 shrink-0 gap-1 rounded-md px-1.5 py-0 text-xs"
@@ -60,6 +63,7 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
         </Button>
       </div>
       <div className="mt-2 border-t border-border/60 pt-2" hidden={!showDetails} id={`${id}-details`}>
+        <p className="mb-2 break-words">{request.reason}</p>
         <dl className="space-y-2">
           <div>
             <dt className="text-muted-foreground">{t('chatPrivateCall.operation', 'MCP tool')}</dt>
@@ -69,6 +73,10 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
             <dt className="text-muted-foreground">{t('chatPrivateCall.arguments', 'Arguments')}</dt>
             <dd><pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all">{request.argumentsText}</pre></dd>
           </div>
+          {request.resultSelection && <div>
+            <dt className="text-muted-foreground">{t('chatPrivateCall.resultChoices', 'Possible results')}</dt>
+            <dd dir="ltr" className="break-words">{request.resultSelection.field} · {request.resultSelection.choices.join(' / ')}</dd>
+          </div>}
         </dl>
         <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
           {t('chatPrivateCall.privacy', 'Macro shares your token only with this service.')}

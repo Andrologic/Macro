@@ -5,6 +5,7 @@ import {
   mcpPrivateReply,
   type PrivateCallOutcome,
   type PrivateCallPrompt,
+  type PrivateResultSelection,
 } from './ipc/mcp';
 import type { ChatToolAdmission } from './ipc/chatAdmission';
 import type { ScopedTurnConfiguration } from './configurationClient';
@@ -13,12 +14,13 @@ export interface ChatPrivateCallRequest extends PrivateCallPrompt {
   conversationId: string;
   assistantMessageId: string;
   serverId: string;
-  toolName: string;
   reason: string;
   argumentsText: string;
+  resultSelection?: PrivateResultSelection;
 }
 
 export const chatPrivateCallCard = createStore<ChatPrivateCallRequest | null>(() => null);
+let pendingValidation: { id: string; revalidate(): Promise<boolean> } | undefined;
 
 export function isPrivateCallServer(definition: Record<string, unknown> | undefined): boolean {
   if (definition?.enabled !== true || definition.authorization) return false;
@@ -40,8 +42,28 @@ export function canOfferChatPrivateCall(config: ScopedTurnConfiguration | null):
 
 /** The password input is the only frontend caller that passes a value here. */
 export async function replyToChatPrivateCall(id: string, value: string | null): Promise<void> {
+  const validation = pendingValidation;
+  if (value !== null) {
+    if (validation?.id !== id) return;
+    const allowed = await validation.revalidate().catch(() => false);
+    if (pendingValidation !== validation) return;
+    if (!allowed) value = null;
+  }
   await mcpPrivateReply(id, value);
   if (chatPrivateCallCard.getState()?.id === id) chatPrivateCallCard.setState(null);
+}
+
+export function readPrivateResultSelection(value: unknown): PrivateResultSelection | undefined {
+  if (value === undefined) return undefined;
+  const { field, choices } = (value ?? {}) as Partial<PrivateResultSelection>;
+  const validLabel = (label: unknown): label is string =>
+    typeof label === 'string' && label.trim().length > 0 && /^[\p{L}\p{N} _.-]+$/u.test(label) &&
+    new TextEncoder().encode(label).length <= 64;
+  if (!validLabel(field) || !Array.isArray(choices) || choices.length < 2 || choices.length > 8 ||
+      !choices.every(validLabel) || new Set(choices).size !== choices.length) {
+    throw new Error('Provide a result field and two to eight distinct choices.');
+  }
+  return { field, choices };
 }
 
 export async function runChatPrivateCall(
@@ -51,10 +73,12 @@ export async function runChatPrivateCall(
     conversationId: string;
     assistantMessageId: string;
     signal: AbortSignal;
+    revalidate(): Promise<boolean>;
+    resultSelection?: PrivateResultSelection;
     chatAdmission?: ChatToolAdmission;
   },
 ): Promise<PrivateCallOutcome> {
-  const { conversationId, assistantMessageId, signal, chatAdmission } = context;
+  const { conversationId, assistantMessageId, signal, chatAdmission, revalidate, resultSelection } = context;
   const { server_id: serverId, tool_name: toolName, reason, arguments: toolArguments } = args;
   if (typeof serverId !== 'string' || typeof toolName !== 'string' || !toolName.trim() ||
       typeof reason !== 'string' || !reason.trim() || reason.length > 500 ||
@@ -70,6 +94,7 @@ export async function runChatPrivateCall(
   let settled = false;
   const abort = () => {
     if (requestId) {
+      if (pendingValidation?.id === requestId) pendingValidation = undefined;
       if (chatPrivateCallCard.getState()?.id === requestId) chatPrivateCallCard.setState(null);
       void replyToChatPrivateCall(requestId, null).catch(() => undefined);
     }
@@ -80,7 +105,8 @@ export async function runChatPrivateCall(
       abort();
       return;
     }
-    chatPrivateCallCard.setState({ ...prompt, conversationId, assistantMessageId, serverId, toolName, reason, argumentsText }, true);
+    pendingValidation = { id: prompt.id, revalidate };
+    chatPrivateCallCard.setState({ ...prompt, conversationId, assistantMessageId, serverId, reason, argumentsText, resultSelection }, true);
   };
   signal.addEventListener('abort', abort, { once: true });
   try {
@@ -88,11 +114,13 @@ export async function runChatPrivateCall(
       selector: { serverId, projectIds: config.projectIds },
       toolName,
       arguments: toolArguments as Record<string, unknown>,
+      resultSelection,
       chatAdmission,
     }, receive);
   } finally {
     settled = true;
     signal.removeEventListener('abort', abort);
+    if (pendingValidation?.id === requestId) pendingValidation = undefined;
     if (requestId && chatPrivateCallCard.getState()?.id === requestId) chatPrivateCallCard.setState(null);
   }
 }

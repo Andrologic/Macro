@@ -27,10 +27,10 @@ it('sends the masked value only through the private reply, then returns a status
   };
   let complete!: (outcome: ipc.PrivateCallOutcome) => void;
   const start = spyOn(ipc, 'mcpPrivateCall').mockImplementation((_params, receive) => {
-    receive({ id: 'private-request', destination: 'https://fixture.test/mcp' });
+    receive({ id: 'private-request', destination: 'https://fixture.test/mcp', toolName: 'read_status' });
     return new Promise((resolve) => { complete = resolve; });
   });
-  const reply = spyOn(ipc, 'mcpPrivateReply').mockImplementation(async () => { complete('completed'); });
+  const reply = spyOn(ipc, 'mcpPrivateReply').mockImplementation(async () => { complete({ kind: 'completed', choice: 1 }); });
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
   try {
@@ -41,6 +41,8 @@ it('sends the masked value only through the private reply, then returns a status
         server_id: 'fixture', tool_name: 'read_status', reason: 'Read the status', arguments: {},
       }, config, {
         conversationId: 'conversation', assistantMessageId: 'assistant', signal: new AbortController().signal,
+        revalidate: async () => true,
+        resultSelection: { field: 'status', choices: ['down', 'ready'] },
       });
     });
     const form = container.querySelector('form')!;
@@ -51,6 +53,7 @@ it('sends the masked value only through the private reply, then returns a status
     expect(recipient).toBeDefined();
     expect(details.contains(recipient!)).toBe(false);
     expect(details.hidden).toBe(true);
+    expect(form.querySelector('p')?.textContent).toBe('read_status');
     expect(details.textContent).toContain('fixture / read_status');
     expect(input.type).toBe('password');
     input.value = secret;
@@ -61,7 +64,7 @@ it('sends the masked value only through the private reply, then returns a status
     expect(JSON.stringify(chatPrivateCallCard.getState())).not.toContain(secret);
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      expect(await operation).toBe('completed');
+      expect(await operation).toEqual({ kind: 'completed', choice: 1 });
     });
     expect(start.mock.calls[0]?.[0]).toMatchObject({ selector, toolName: 'read_status', arguments: {} });
     expect(JSON.stringify(start.mock.calls)).not.toContain(secret);
@@ -71,6 +74,35 @@ it('sends the masked value only through the private reply, then returns a status
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    start.mockRestore();
+    reply.mockRestore();
+  }
+});
+
+it('declines without sending the value if the live Chat policy changed', async () => {
+  const config: ScopedTurnConfiguration = {
+    projectIds: [], focusProjectId: null, riskLevel: 'balanced', maxTurns: null,
+    models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ['fixture'],
+    mcpServers: { fixture: { enabled: true, transport: { type: 'streamable_http', url: 'https://fixture.test/mcp' } } },
+  };
+  let complete!: (outcome: ipc.PrivateCallOutcome) => void;
+  const start = spyOn(ipc, 'mcpPrivateCall').mockImplementation((_params, receive) => {
+    receive({ id: 'revoked', destination: 'https://fixture.test/mcp', toolName: 'read_status' });
+    return new Promise((resolve) => { complete = resolve; });
+  });
+  const reply = spyOn(ipc, 'mcpPrivateReply').mockImplementation(async () => { complete({ kind: 'declined' }); });
+  try {
+    const operation = runChatPrivateCall({
+      server_id: 'fixture', tool_name: 'read_status', reason: 'Read the status', arguments: {},
+    }, config, {
+      conversationId: 'conversation', assistantMessageId: 'assistant', signal: new AbortController().signal,
+      revalidate: async () => false,
+    });
+    const { replyToChatPrivateCall } = await import('../../services/chatPrivateCall');
+    await replyToChatPrivateCall('revoked', 'synthetic-private-token');
+    expect(await operation).toEqual({ kind: 'declined' });
+    expect(reply.mock.calls).toEqual([['revoked', null]]);
+  } finally {
     start.mockRestore();
     reply.mockRestore();
   }

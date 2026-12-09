@@ -523,6 +523,11 @@ fn definition_without_transport(definition: &McpServerDefinition) -> serde_json:
     value
 }
 
+pub(super) enum PrivateHttpOutcome {
+    Returned(McpCallToolResponse),
+    Uncertain,
+}
+
 pub(super) async fn private_http_call(
     key: McpRuntimeKey,
     definition: McpServerDefinition,
@@ -530,7 +535,7 @@ pub(super) async fn private_http_call(
     arguments: Value,
     header: http::HeaderValue,
     cancel: tokio_util::sync::CancellationToken,
-) -> Result<bool, McpRuntimeError> {
+) -> Result<PrivateHttpOutcome, McpRuntimeError> {
     let cancellation = Arc::new(McpOperationCancellation::for_native_token(cancel));
     let session = tokio::select! {
         biased;
@@ -564,14 +569,17 @@ pub(super) async fn private_http_call(
                 "The requested MCP tool is unavailable.",
             ));
         }
-        session
-            .call_tool(&tool, arguments, cancellation)
-            .await
-            .map(|result| result.is_error)
+        Ok(
+            match session.call_tool(&tool, arguments, cancellation).await {
+                Ok(result) => PrivateHttpOutcome::Returned(result),
+                Err(_) => PrivateHttpOutcome::Uncertain,
+            },
+        )
     }
     .await;
-    let closed = session.close().await;
-    result.and_then(|outcome| closed.map(|_| outcome))
+    // Closing the isolated session cannot change an already confirmed tool result.
+    let _ = session.close().await;
+    result
 }
 
 #[expect(

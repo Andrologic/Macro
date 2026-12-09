@@ -138,17 +138,26 @@ export async function mcpRuntimeCancelOperation(
   return invoke<boolean>("mcp_runtime_cancel_operation", { operationId });
 }
 
-export type PrivateCallOutcome = "completed" | "toolError" | "declined" | "expired";
+export type PrivateCallOutcome =
+  | { kind: "completed"; choice: number | null }
+  | { kind: "toolError" | "declined" | "expired" | "uncertain" };
+
+export interface PrivateResultSelection {
+  field: string;
+  choices: string[];
+}
 
 export interface PrivateCallPrompt {
   id: string;
   destination: string;
+  toolName: string;
 }
 
 export async function mcpPrivateCall(params: {
   selector: MCPRuntimeSelector;
   toolName: string;
   arguments: Record<string, unknown>;
+  resultSelection?: PrivateResultSelection;
   chatAdmission?: import("./chatAdmission").ChatToolAdmission;
 }, receive: (prompt: PrivateCallPrompt) => void): Promise<PrivateCallOutcome> {
   const channel = new Channel<PrivateCallPrompt>();
