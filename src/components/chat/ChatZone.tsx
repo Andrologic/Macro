@@ -69,8 +69,8 @@ import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { ChatPrivateCallCard } from './ChatPrivateCallCard';
-import { chatPrivateCallCard, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
+import { PrivateAccessCard } from '../ui/PrivateAccessCard';
+import { chatPrivateCallCard, replyToChatPrivateCall, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -1123,7 +1123,8 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
           )}
         </div>
       </div>
-      {privateCall && <ChatPrivateCallCard key={privateCall.id} request={privateCall} />}
+      {privateCall && <PrivateAccessCard key={privateCall.id} request={privateCall}
+        onReply={value => replyToChatPrivateCall(privateCall.id, value)} />}
       {message.role === 'user' && !message.portable_history && standaloneLaunchProgress && (
         <div
           data-testid="standalone-task-launch-progress-container"

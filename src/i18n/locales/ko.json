@@ -1,5 +1,7 @@
 {
   "chatPrivateCall": {
+    "openSimulation": "비공개 액세스 데모",
+    "simulation": "데모입니다. 샘플 토큰을 사용하세요. 서비스로 전송되는 데이터는 없습니다.",
     "resultShared": "목록에 있는 결과 중 하나를 어시스턴트와 공유합니다.",
     "resultChoices": "가능한 결과",
     "title": "서비스 액세스",

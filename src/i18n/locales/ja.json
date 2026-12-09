@@ -1,5 +1,7 @@
 {
   "chatPrivateCall": {
+    "openSimulation": "プライベートアクセスのデモ",
+    "simulation": "デモです。サンプルトークンを使用してください。サービスには何も送信されません。",
     "resultShared": "一覧にある結果のうち1つをアシスタントと共有します。",
     "resultChoices": "結果の候補",
     "title": "サービスへのアクセス",

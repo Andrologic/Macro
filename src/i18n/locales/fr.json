@@ -1,5 +1,7 @@
 {
   "chatPrivateCall": {
+    "openSimulation": "Démo d’accès privé",
+    "simulation": "Démo. Utilisez un jeton fictif. Rien n’est envoyé au service.",
     "resultShared": "Partage l’un des résultats proposés avec l’assistant.",
     "resultChoices": "Résultats possibles",
     "title": "Accès au service",

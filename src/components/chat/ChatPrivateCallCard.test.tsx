@@ -3,18 +3,18 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useStore } from 'zustand';
 import * as ipc from '../../services/ipc/mcp';
-import { chatPrivateCallCard, runChatPrivateCall } from '../../services/chatPrivateCall';
+import { chatPrivateCallCard, replyToChatPrivateCall, runChatPrivateCall } from '../../services/chatPrivateCall';
 import type { ScopedTurnConfiguration } from '../../services/configurationClient';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }),
 }));
 
-const { ChatPrivateCallCard } = await import('./ChatPrivateCallCard');
+const { PrivateAccessCard } = await import('../ui/PrivateAccessCard');
 
 function PendingPrivateCall() {
   const request = useStore(chatPrivateCallCard);
-  return request && <ChatPrivateCallCard request={request} />;
+  return request && <PrivateAccessCard request={request} onReply={value => replyToChatPrivateCall(request.id, value)} />;
 }
 
 it('sends the masked value only through the private reply, then returns a status to Chat', async () => {
@@ -98,7 +98,6 @@ it('declines without sending the value if the live Chat policy changed', async (
       conversationId: 'conversation', assistantMessageId: 'assistant', signal: new AbortController().signal,
       revalidate: async () => false,
     });
-    const { replyToChatPrivateCall } = await import('../../services/chatPrivateCall');
     await replyToChatPrivateCall('revoked', 'synthetic-private-token');
     expect(await operation).toEqual({ kind: 'declined' });
     expect(reply.mock.calls).toEqual([['revoked', null]]);

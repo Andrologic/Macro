@@ -1,11 +1,15 @@
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { replyToChatPrivateCall, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
-import { Button } from '../ui/Button';
-import { Icon } from '../ui/Icon';
-import { PrivateSecretInput } from '../ui/PrivateSecretInput';
+import type { PrivateResultSelection } from '../../services/ipc/mcp';
+import { Button } from './Button';
+import { Icon } from './Icon';
+import { PrivateSecretInput } from './PrivateSecretInput';
 
-export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallRequest }) {
+export function PrivateAccessCard({ request, onReply, simulation = false }: {
+  request: { toolName: string; destination: string; serverId: string; reason: string; argumentsText: string; resultSelection?: PrivateResultSelection };
+  onReply(value: string | null): Promise<void>;
+  simulation?: boolean;
+}) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -23,7 +27,7 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
     if (input.current) input.current.value = '';
     setSubmitted(true);
     try {
-      await replyToChatPrivateCall(request.id, value ?? null);
+      await onReply(value ?? null);
     } catch {
       busy.current = false;
       setSubmitted(false);
@@ -50,6 +54,9 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
             <dt className="sr-only">{t('chatPrivateCall.destination', 'Recipient')}</dt>
             <dd dir="ltr" className="break-all">{request.destination}</dd>
           </dl>
+          {simulation && <p id={`${id}-privacy`} className="text-muted-foreground">
+            {t('chatPrivateCall.simulation', 'Demo. Use a sample token. Nothing is sent to the service.')}
+          </p>}
           {request.resultSelection && <p className="break-words text-muted-foreground">
             {t('chatPrivateCall.resultShared', 'Shares one of the listed results with the assistant.')}
           </p>}
@@ -78,9 +85,9 @@ export function ChatPrivateCallCard({ request }: { request: ChatPrivateCallReque
             <dd dir="ltr" className="break-words">{request.resultSelection.field} · {request.resultSelection.choices.join(' / ')}</dd>
           </div>}
         </dl>
-        <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
+        {!simulation && <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
           {t('chatPrivateCall.privacy', 'Macro shares your token only with this service.')}
-        </p>
+        </p>}
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <label className="sr-only" htmlFor={`${id}-token`}>{t('chatPrivateCall.token', 'Access token')}</label>

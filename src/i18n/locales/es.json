@@ -1,5 +1,7 @@
 {
   "chatPrivateCall": {
+    "openSimulation": "Demostración de acceso privado",
+    "simulation": "Demostración. Usa un token de prueba. No se envía nada al servicio.",
     "resultShared": "Comparte uno de los resultados indicados con el asistente.",
     "resultChoices": "Resultados posibles",
     "title": "Acceso al servicio",
