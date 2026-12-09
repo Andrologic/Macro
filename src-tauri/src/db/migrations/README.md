@@ -199,3 +199,6 @@ committed, runs discovery using the restored profile and available legacy source
 Version 48 adds the local Operate inbox. It records wall-clock dates for new
 runs, acknowledges terminal runs, and tracks per-instance snoozes against an
 activity counter. Older runs remain readable with unknown start and finish dates.
+
+Version 55 installs the pinned Argentic recovery tables for call termination,
+Stop quarantine and resolution, and idempotent human answers.

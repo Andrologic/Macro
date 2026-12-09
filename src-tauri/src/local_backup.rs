@@ -42,6 +42,7 @@ const CONFIG_FILES: &[&str] = &[
     "settings.json",
     "agents.json",
     "providers.json",
+    "argentic.json",
     "tools.json",
     "skills.json",
     "git.json",
@@ -581,39 +582,34 @@ pub(crate) async fn remove_reference_e_schema(
     Ok(())
 }
 
-/// Let the pinned runtime materialize its lazy recovery schema on a disposable
-/// database. Compare only objects absent from its initial schema, and never
-/// execute DDL read from the archive.
+/// The pinned runtime supplies trusted DDL for the tables an embedded host
+/// creates on demand. Older Macro backups can lack any of these tables.
 async fn argentic_optional_schema() -> Result<BTreeMap<String, Vec<String>>> {
     let engine = argentic_runtime::sqlite::memory()
         .await
         .map_err(|e| e.to_string())?;
-    let query = "SELECT tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL
-        ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END, name";
-    let before: BTreeSet<(String, String)> = sqlx::query_as::<_, (String, String)>(query)
-        .fetch_all(&engine)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .collect();
-    seed_paused_schema_probe(&engine).await?;
-    argentic_runtime::api::interrupt_previous_runs(&engine)
-        .await
-        .map_err(|e| e.message)?;
-    let after: Vec<(String, String)> = sqlx::query_as(query)
-        .fetch_all(&engine)
-        .await
-        .map_err(|e| e.to_string())?;
+    let rows = sqlx::query_as::<_, (String, String)>(
+        "SELECT tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND tbl_name IN (
+            'engine_flow030_interruption_clock',
+            'engine_flow030_agent_mcp_http_intents',
+            'engine_argentic_session_checkpoints',
+            'engine_argentic_publication_intents',
+            'engine_argentic_publication_summaries',
+            'engine_argentic_usage'
+        ) ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END, name",
+    )
+    .fetch_all(&engine)
+    .await
+    .map_err(|e| e.to_string())?;
     engine.close().await;
     let mut optional = BTreeMap::<String, Vec<String>>::new();
-    for (table, ddl) in after {
-        if !before.contains(&(table.clone(), ddl.clone())) {
-            optional.entry(table).or_default().push(ddl);
-        }
+    for (table, ddl) in rows {
+        optional.entry(table).or_default().push(ddl);
     }
     Ok(optional)
 }
 
+#[cfg(test)]
 async fn seed_paused_schema_probe(pool: &sqlx::SqlitePool) -> Result<()> {
     sqlx::raw_sql(r#"
         INSERT INTO engine_flow030_runs VALUES ('schema','flow','snapshot','epoch','{}',
@@ -1470,7 +1466,10 @@ async fn validate(archive: &Archive, data: &Path) -> Result<()> {
         if name == "data/state.json" {
             crate::state_manager::validate_backup_state(&bytes)?;
         }
-        if name.starts_with("config/") {
+        if name.starts_with("config/") && name.ends_with("/argentic.json") {
+            crate::agsdl_runtime_adapter::validate_argentic_config_shape(&bytes)
+                .map_err(|error| error.message)?;
+        } else if name.starts_with("config/") {
             let value: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             if !name.contains("/pending/") {
@@ -3123,7 +3122,7 @@ mod tests {
                 .fetch_one(&mut restored)
                 .await
                 .unwrap(),
-            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+            crate::db::ARGENTIC_SCHEMA_VERSION
         );
         restored.close().await.unwrap();
 
@@ -3134,7 +3133,7 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
-            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+            crate::db::ARGENTIC_SCHEMA_VERSION
         );
         assert_eq!(
             sqlx::query_scalar::<_, String>(
@@ -3233,10 +3232,7 @@ mod tests {
             .fetch_one(&mut db)
             .await
             .unwrap();
-        assert_eq!(
-            version,
-            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
-        );
+        assert_eq!(version, crate::db::ARGENTIC_SCHEMA_VERSION);
         sqlx::query("INSERT INTO schema_migrations VALUES (99, 'future', 'synthetic')")
             .execute(&mut db)
             .await
@@ -4771,6 +4767,9 @@ mod tests {
         crate::db::architect_library::remove_reference_schema(&mut db)
             .await
             .unwrap();
+        crate::db::migration_history::remove_argentic_reference_schema(&mut db)
+            .await
+            .unwrap();
         sqlx::raw_sql(
             "DROP TABLE architect_legacy_import; DROP TABLE restored_copy_images; DELETE FROM schema_migrations WHERE version>45;
              INSERT INTO conversations(id,title,scope_mode,created_at,updated_at) VALUES('old-chat','Design','Architect','now','now');
@@ -5500,7 +5499,7 @@ mod content_backup_tests {
                 .fetch_one(&mut db)
                 .await
                 .unwrap(),
-            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+            crate::db::ARGENTIC_SCHEMA_VERSION
         );
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM conversation_content_versions")
@@ -5695,7 +5694,7 @@ mod content_legacy_backup_tests {
                     .fetch_one(&pool)
                     .await
                     .unwrap(),
-                crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+                crate::db::ARGENTIC_SCHEMA_VERSION
             );
             assert_eq!(
                 sqlx::query_scalar::<_, String>(
@@ -5880,7 +5879,7 @@ mod catalog_backup_tests {
                 .fetch_one(&mut connection(&copy).await.unwrap())
                 .await
                 .unwrap(),
-            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+            crate::db::ARGENTIC_SCHEMA_VERSION
         );
         assert_eq!(fs::read(&original).unwrap(), before);
     }
@@ -6007,7 +6006,7 @@ mod catalog_backup_tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
-            crate::db::chat_admission::restored_copy::IMAGE_SCHEMA_VERSION
+            crate::db::ARGENTIC_SCHEMA_VERSION
         );
         sqlx::query("DROP TRIGGER connect_preparation_metadata")
             .execute(&pool)
@@ -6117,6 +6116,53 @@ mod catalog_backup_tests {
         let pool = crate::db::create_pool(&path).await.unwrap();
         pool.close().await;
         check_database(&path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn portable_backup_preserves_argentic_provider_configuration() {
+        let (_temp, data, config) = tests::profile().await;
+        let settings = serde_json::json!({
+            "providers":{"local":{"protocol":"chat-completions","baseUrl":"http://127.0.0.1:1234/v1",
+                "models":["fixture"],"apiKeyEnv":"ARGENTIC_FIXTURE_KEY"}},
+            "defaultModel":"local/fixture"
+        });
+        fs::write(config.join("argentic.json"), settings.to_string()).unwrap();
+        let archive = capture(&data, &config, BTreeMap::new(), true)
+            .await
+            .unwrap();
+        validate(&archive, &data).await.unwrap();
+        let (_restored, restored_data, restored_config) = tests::profile().await;
+        apply(&archive, &restored_data, &restored_config).unwrap();
+        let restored = fs::read(restored_config.join("argentic.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&restored).unwrap(),
+            settings
+        );
+    }
+
+    #[tokio::test]
+    async fn backup_accepts_trusted_argentic_http_and_checkpoint_journals() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("macro.db");
+        let pool = crate::db::create_pool(&path).await.unwrap();
+        let schemas = argentic_optional_schema().await.unwrap();
+        for table in [
+            "engine_flow030_agent_mcp_http_intents",
+            "engine_argentic_session_checkpoints",
+        ] {
+            for ddl in &schemas[table] {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(ddl.as_str()))
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        }
+        check_database(&path).await.unwrap();
+        sqlx::query("ALTER TABLE engine_flow030_agent_mcp_http_intents ADD COLUMN unexpected TEXT")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(check_database(&path).await.is_err());
     }
 
     #[tokio::test]

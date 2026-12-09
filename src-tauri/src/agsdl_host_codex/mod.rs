@@ -16,7 +16,7 @@ pub(crate) async fn observe(
                 observed
                     .models
                     .iter()
-                    .filter_map(|model| model["name"].as_str().map(str::to_owned))
+                    .map(|model| model.name.clone())
                     .collect(),
                 observed.account_digest,
             )

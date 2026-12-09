@@ -404,7 +404,7 @@ fn permissions(value: &Value) -> RequestedPermissions {
 
 type Bindings<'a> = BTreeMap<&'a str, &'a str>;
 
-fn reachable(doc: &Value) -> (BTreeSet<&str>, BTreeSet<&str>) {
+pub(crate) fn reachable(doc: &Value) -> (BTreeSet<&str>, BTreeSet<&str>) {
     let mut agents = BTreeSet::new();
     let mut compositions = BTreeSet::new();
     let mut seen = BTreeSet::new();

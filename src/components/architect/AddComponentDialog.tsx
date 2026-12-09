@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { defaultAgentHarness } from "../../services/agsdl/contract";
+import { readDocument } from "../../services/agsdl/document";
 import { localProjectEdit, projectSettings } from "../../stores/agsdl/projectEdits";
 import {
   componentId, emptyNewComponent, planNewComponent, usedComponentIds, validateNewComponent,
@@ -12,6 +14,15 @@ import { SpinnerIcon } from "../ui/SpinnerIcon";
 import { notify } from "../ui/toastService";
 import { ArchitectDialogShell } from "./ArchitectDialogShell";
 
+function harnessForSource(source: string) {
+  try { return defaultAgentHarness(source ? readDocument(source).contract : undefined); }
+  catch { return defaultAgentHarness(undefined); }
+}
+
+function resolveHarness(defaultHarness: NewComponentForm["harness"], selection?: NewComponentForm["harness"]) {
+  return selection && (selection !== "argentic" || defaultHarness === "argentic") ? selection : defaultHarness;
+}
+
 /**
  * Creates one agent, skill or tool by hand. The files are written through the same project batch
  * as every other edit; the flow is never touched, the author decides where an agent takes part.
@@ -19,7 +30,10 @@ import { ArchitectDialogShell } from "./ArchitectDialogShell";
 export function AddComponentDialog({ kind, target, onClose }: { kind: NewComponentKind; target: BlueprintDocumentTarget; onClose: () => void }) {
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
-  const [form, setForm] = useState<NewComponentForm>(emptyNewComponent);
+  const source = session?.source ?? "";
+  const defaultHarness = useMemo(() => harnessForSource(source), [source]);
+  const [fields, setForm] = useState({ ...emptyNewComponent, harness: undefined as NewComponentForm["harness"] | undefined });
+  const form: NewComponentForm = { ...fields, harness: resolveHarness(defaultHarness, fields.harness) };
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +55,7 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
       const store = useAgsdlStore.getState();
       if (!applied) {
         const current = store.sessions[agsdlSessionKey(target)];
-        const next = planNewComponent(kind, form, current.source, !!current.project);
+        const next = planNewComponent(kind, { ...form, harness: resolveHarness(harnessForSource(current.source), fields.harness) }, current.source, !!current.project);
         if (current.project) {
           // AgSDL keeps an agent under its identifier only: the name the author typed is Macro's, kept beside the project.
           const typed = form.name.trim();
@@ -105,7 +119,8 @@ export function AddComponentDialog({ kind, target, onClose }: { kind: NewCompone
       {kind === "agent" && <details className="agsdl-details">
         <DisclosureSummary>{t("agsdl.authoring030.advanced")}</DisclosureSummary>
         <label className="agsdl-edit-field">{t("agsdl.architect.add.field.harness")}
-          <select value={form.harness} disabled={disabled} onChange={event => set({ harness: event.target.value === "claude-code" ? "claude-code" : "codex" })}>
+          <select value={form.harness} disabled={disabled} onChange={event => set({ harness: event.target.value as NewComponentForm["harness"] })}>
+            {defaultHarness === "argentic" && <option value="argentic">Argentic</option>}
             <option value="codex">Codex</option>
             <option value="claude-code">Claude Code</option>
           </select>

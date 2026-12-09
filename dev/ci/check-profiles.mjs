@@ -64,7 +64,7 @@ const argenticChecks = ['argentic-core', 'argentic-runtime'].flatMap((crate) => 
 ]);
 argenticChecks.push(
   step('Build standalone Argentic host', 'bun', [
-    argenticScript, 'argentic-runtime', 'build', '--locked', '--example', 'argentic-host',
+    argenticScript, 'argentic-runtime', 'build', '--locked', '--bin', 'argentic-host',
   ]),
   step('Verify native approval boundary', 'bun', [
     argenticScript, 'argentic-runtime', 'test', '--locked', '--features', 'dev-support',

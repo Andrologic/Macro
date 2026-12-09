@@ -1,4 +1,4 @@
-import { isFlowDocumentContract } from "./contract";
+import { defaultAgentHarness, isFlowDocumentContract } from "./contract";
 import type { AgsdlChange } from "../../types/agsdl";
 import {
 keyId,
@@ -70,7 +70,7 @@ export function renameStep(
 export function addAgent(source: string, graphIndex?: number): AgsdlChange[] {
   const doc = readDocument(source);
   if (isFlowDocumentContract(doc.contract)) {
-    const id = nextId("agent", Object.keys(object(doc.agents))), changes = [set(`/agents/${id}`, { harness: "codex", permissions: "read-only" })];
+    const id = nextId("agent", Object.keys(object(doc.agents))), changes = [set(`/agents/${id}`, { harness: defaultAgentHarness(doc.contract), permissions: "read-only" })];
     if (graphIndex !== undefined) {
       if (graphIndex !== 0 || !doc.flow) throw new Error("Select an existing flow or edit a composition explicitly.");
       const step = nextId("step", Object.keys(object(object(doc.flow).steps)));

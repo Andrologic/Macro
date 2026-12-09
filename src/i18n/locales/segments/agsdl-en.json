@@ -157,6 +157,8 @@
       "deliveryBearer": "{{name}} is sent as a Bearer token.",
       "otherToolsLabel": "Every other tool"
     },
+    "argenticConfigRequired": "Import a valid Argentic provider configuration to continue.",
+    "argenticConfigImport": "Import the Argentic configuration file",
     "blocker": {
       "mcpPrivateNetworkRequired": "“{{subject}}” is on a local network. Set “Allowed addresses” above to “Local network” to connect to it.",
       "mcpAddressScopeMismatch": "“Allowed addresses” above does not match the address of “{{subject}}”. Choose the one that fits: internet, local network or this computer.",

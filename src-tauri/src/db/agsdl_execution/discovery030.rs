@@ -113,6 +113,45 @@ fn validated_summary(
             })
         })
         .transpose()?;
+    let matches_enter = |recorded: &str| {
+        expected_enter.as_deref().is_some_and(|expected| {
+            recorded == expected
+                // Argentic retains a SHA-256 reference for input events of
+                // at least 1 KiB. Bind it to the exact captured input bytes.
+                || (expected.len() >= 1024
+                    && recorded == format!("\"sha256:{:x}\"", Sha256::digest(expected.as_bytes())))
+        })
+    };
+    let entry_matches = receipt
+        .enter
+        .as_ref()
+        .map_or(Ok(true), |entry| -> Result<bool> {
+            if entry.event_id != "start:enter" || !state.entered {
+                return Ok(false);
+            }
+            let matches = if let Some(event) = state.events.get(&entry.event_id) {
+                event.receipt == *entry && matches_enter(&event.event_json)
+            } else if state.events.is_empty() && state.last_event_id.is_some() {
+                // Argentic can store event records outside the retained reducer state.
+                let event: Option<String> = row.try_get("enter_event")?;
+                let journal_receipt: Option<String> = row.try_get("enter_receipt")?;
+                event.as_deref().is_some_and(matches_enter)
+                    && journal_receipt
+                        .as_deref()
+                        .map(serde_json::from_str)
+                        .transpose()?
+                        .is_some_and(|journal_receipt| *entry == journal_receipt)
+            } else {
+                false
+            };
+            Ok(matches)
+        })?;
+    let plan_matches = match (&state.plan_json, &state.plan_sha256) {
+        (Some(plan), None) => plan == &canonical_plan,
+        (None, Some(digest)) => *digest == format!("{:x}", Sha256::digest(raw_plan.as_bytes())),
+        (None, None) => state.events.is_empty() && !state.entered,
+        (Some(_), Some(_)) => false,
+    };
     let status = optional("owner_status")?;
     let same = capture.source.owner == *owner
         && request.source == capture.source
@@ -145,18 +184,8 @@ fn validated_summary(
         && capture.versions.profile == "macro-agsdl-030-v1"
         && plan.entry.is_some() == request.entry.is_some()
         && plan.entry.is_some() == receipt.enter.is_some()
-        && receipt.enter.as_ref().is_none_or(|entry| {
-            entry.event_id == "start:enter"
-                && state.entered
-                && state.events.get(&entry.event_id).is_some_and(|event| {
-                    event.receipt == *entry
-                        && expected_enter.as_deref() == Some(event.event_json.as_str())
-                })
-        })
-        && match state.plan_json.as_ref() {
-            Some(plan) => plan == &canonical_plan,
-            None => state.events.is_empty() && !state.entered,
-        }
+        && entry_matches
+        && plan_matches
         && document_tokens_equal(&plan.document_json, &capture.authored_source)?;
     require(same, "Flow discovery capture is inconsistent")?;
     decimal(&state.revision)?;
@@ -272,7 +301,7 @@ pub(crate) async fn list_runs_in_transaction030(
             before: 0,
         }
     };
-    let rows = sqlx::query("SELECT s.rowid AS seq,s.request_id,s.request_json,s.capture_json,s.receipt_json,s.system_id,s.invocation_id,s.snapshot_id,s.capture_epoch, r.system_id AS run_system,r.invocation_id AS run_invocation,r.snapshot_id AS run_snapshot,r.epoch AS run_epoch,r.source_json AS run_source,r.plan_json AS run_plan,r.state_json AS run_state, o.system_id AS owner_system,o.invocation_id AS owner_invocation,o.snapshot_id AS owner_snapshot,o.capture_epoch AS owner_capture_epoch,o.status AS owner_status,o.capture_sha256 AS owner_capture_hash, i.interrupted_at AS interrupted_at, EXISTS(SELECT 1 FROM operate_shutdown_holds h WHERE h.system_id=r.system_id AND h.invocation_id=r.invocation_id) AS shutdown_hold FROM engine_start030_requests s LEFT JOIN engine_flow030_runs r ON r.system_id=s.system_id AND r.invocation_id=s.invocation_id LEFT JOIN engine_flow030_owners o ON o.system_id=s.system_id LEFT JOIN engine_flow030_interruptions i ON i.system_id=s.system_id WHERE s.rowid<=? AND (?=0 OR s.rowid<?) AND json_extract(s.capture_json,'$.source.owner.projectId')=? AND json_extract(s.capture_json,'$.source.owner.planId')=? AND json_extract(s.capture_json,'$.source.owner.branch')=? ORDER BY s.rowid DESC LIMIT ?")
+    let rows = sqlx::query("SELECT s.rowid AS seq,s.request_id,s.request_json,s.capture_json,s.receipt_json,s.system_id,s.invocation_id,s.snapshot_id,s.capture_epoch, r.system_id AS run_system,r.invocation_id AS run_invocation,r.snapshot_id AS run_snapshot,r.epoch AS run_epoch,r.source_json AS run_source,r.plan_json AS run_plan,r.state_json AS run_state, o.system_id AS owner_system,o.invocation_id AS owner_invocation,o.snapshot_id AS owner_snapshot,o.capture_epoch AS owner_capture_epoch,o.status AS owner_status,o.capture_sha256 AS owner_capture_hash, i.interrupted_at AS interrupted_at, e.event_json AS enter_event, e.receipt_json AS enter_receipt, EXISTS(SELECT 1 FROM operate_shutdown_holds h WHERE h.system_id=r.system_id AND h.invocation_id=r.invocation_id) AS shutdown_hold FROM engine_start030_requests s LEFT JOIN engine_flow030_runs r ON r.system_id=s.system_id AND r.invocation_id=s.invocation_id LEFT JOIN engine_flow030_owners o ON o.system_id=s.system_id LEFT JOIN engine_flow030_interruptions i ON i.system_id=s.system_id LEFT JOIN engine_flow030_events e ON e.system_id=s.system_id AND e.invocation_id=s.invocation_id AND e.event_id='start:enter' WHERE s.rowid<=? AND (?=0 OR s.rowid<?) AND json_extract(s.capture_json,'$.source.owner.projectId')=? AND json_extract(s.capture_json,'$.source.owner.planId')=? AND json_extract(s.capture_json,'$.source.owner.branch')=? ORDER BY s.rowid DESC LIMIT ?")
         .bind(cursor.upper).bind(cursor.before).bind(cursor.before)
         .bind(&cursor.owner.project_id).bind(&cursor.owner.plan_id).bind(&cursor.owner.branch)
         .bind(i64::from(limit)+1).fetch_all(&mut *connection).await?;

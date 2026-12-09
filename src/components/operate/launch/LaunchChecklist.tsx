@@ -8,7 +8,7 @@ import { Icon } from "../../ui/Icon";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { SpinnerIcon } from "../../ui/SpinnerIcon";
-import { classifyBlocker, codexGuides, selectClass } from "./launchModel";
+import { availableModelsForAgent, classifyBlocker, codexGuides, selectClass } from "./launchModel";
 
 const compact = "!h-7 !px-3 !py-0 text-xs";
 
@@ -125,7 +125,7 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
     </h3>
     <ul className="space-y-3">
       {blockers.map(({ blocker, view }) => <li key={JSON.stringify([blocker.code, blocker.subject])}>
-        {view.kind === "model" && <ModelRow agent={view.agent} availableModels={preview.availableModels} overrides={overrides}
+        {view.kind === "model" && <ModelRow agent={view.agent} availableModels={availableModelsForAgent(preview, view.agent)} overrides={overrides}
           disabled={disabled} onOverride={onOverride} />}
         {view.kind === "folder" && <div className="space-y-1">
           <p className="!m-0 flex items-start gap-2"><Icon name="folder" size={13} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />

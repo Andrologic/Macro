@@ -96,9 +96,110 @@ pub(super) fn manifest() -> Value {
 }
 
 #[tokio::test]
+async fn argentic_archive_launch_dispatches_the_selected_replacement_model() {
+    let data = tempfile::tempdir().unwrap();
+    let manager = manager_for_test(data.path()).await;
+    let (model, selected) = tokio::sync::oneshot::channel::<String>();
+    let model = Arc::new(std::sync::Mutex::new(Some(model)));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server = format!("http://{}/v1", listener.local_addr().unwrap());
+    let endpoint = axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+        let model = model.clone();
+        async move {
+            if let Some(model) = model.lock().unwrap().take() {
+                model
+                    .send(body["model"].as_str().unwrap_or_default().into())
+                    .unwrap();
+            }
+            (
+                [("content-type", "text/event-stream")],
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+            )
+        }
+    });
+    let server_task = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            axum::Router::new().route("/v1/chat/completions", endpoint),
+        )
+        .await
+        .unwrap();
+    });
+    crate::agsdl_runtime_adapter::install_argentic_config(&manager, &json!({
+        "providers": {"local": {"protocol": "chat-completions", "baseUrl": server, "models": ["replacement"]}},
+        "defaultModel": "local/replacement"
+    }).to_string()).unwrap();
+    let mut document = manifest();
+    document["agents"]["worker"] = json!({"harness":"argentic","model":{"name":"local/unavailable"},"permissions":"read-only"});
+    let (pool, version) = archive_fixture(data.path(), document).await;
+    api::interrupt_previous_runs(&pool).await.unwrap();
+    let preview = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert_eq!(preview.argentic_models, ["local/replacement"]);
+    assert!(preview.available_models.is_empty());
+    assert!(preview
+        .blockers
+        .iter()
+        .any(|blocker| blocker.code == "modelUnavailable" && blocker.subject == "worker"));
+    let mut launch = request(version, preview.consent_token);
+    launch.model_overrides.insert(
+        "worker".into(),
+        ModelOverride {
+            name: "local/replacement".into(),
+            effort: None,
+        },
+    );
+    let host = HostState::new();
+    let retained = start::launch(runtime(&host, &manager, &pool, data.path()), launch)
+        .await
+        .unwrap();
+    let selected = tokio::time::timeout(Duration::from_secs(5), selected)
+        .await
+        .expect("Argentic sent a provider request")
+        .unwrap();
+    assert_eq!(selected, "replacement");
+    let id = &retained.capture.identity.system_start_id;
+    ScriptedAgent::default().wait(&host, id).await.unwrap();
+    let stored_events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM engine_argentic_usage WHERE system_id=?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(stored_events >= 2, "provider and work usage are retained");
+    server_task.abort();
+}
+
+#[tokio::test]
+async fn declared_argentic_agent_does_not_require_mcp_configuration() {
+    let data = tempfile::tempdir().unwrap();
+    let manager = manager_for_test(data.path()).await;
+    crate::agsdl_runtime_adapter::install_argentic_config(&manager, &json!({
+        "providers": {"local": {"protocol": "chat-completions", "baseUrl": "http://127.0.0.1:1234/v1", "models": ["fixture"]}},
+        "defaultModel": "local/fixture"
+    }).to_string()).unwrap();
+    let mut document = manifest();
+    document["agents"] = json!({
+        "worker":{"harness":"argentic","permissions":"read-only"},
+        "inactive":{"harness":"argentic","permissions":"workspace","mcpServers":["unused"]},
+    });
+    document["mcpServers"] = json!({"unused":{"url":"https://example.invalid/mcp"}});
+    document["secrets"] = json!({"unused":["UNUSED_TOKEN"]});
+    let (pool, version) = archive_fixture(data.path(), document).await;
+    let prepared = preview(&manager, &pool, data.path(), version, None).await;
+    assert!(prepared.secrets.is_empty());
+    assert!(prepared.remote_mcp_setup.is_empty());
+    assert!(
+        prepared.blockers.is_empty(),
+        "{:?}",
+        serde_json::to_value(prepared.blockers).unwrap()
+    );
+}
+
+#[tokio::test]
 async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let data = tempfile::tempdir().unwrap();
     let mut document = manifest();
+    document["agents"]["unused"] = json!({"harness":"argentic","permissions":"read-only"});
     document["mcpServers"] = json!({"unused":{"url":"https://example.invalid/mcp"}});
     document["secrets"] = json!({"unused":["UNUSED_TOKEN"]});
     let (pool, version) = archive_fixture(data.path(), document.clone()).await;
@@ -631,6 +732,35 @@ async fn retained_snapshot_cleanup_obeys_both_profiles() {
     let first_scope = run_scope(&first_run.capture);
     let first_id = &first_scope.system_start_id;
     executor.wait(&first_host, first_id).await.unwrap();
+    let invocation = &first_run.capture.identity.flow_invocation_id;
+    sqlx::query("INSERT INTO engine_flow030_system_stop_requests VALUES('fixture-stop',?,?,'1','fixture','{}','{}',NULL)")
+        .bind(first_id).bind(invocation).execute(&first_pool).await.unwrap();
+    sqlx::query("INSERT INTO engine_flow030_stop_resolutions VALUES(?,?,'fixture-stop','{}')")
+        .bind(first_id)
+        .bind(invocation)
+        .execute(&first_pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO engine_flow030_human_requests (system_id,invocation_id,request_id,kind,work_ids_json,payload_json,opened_ms,deadline_json) VALUES(?,?,'fixture-question','question','[]','{}','0','null')")
+        .bind(first_id).bind(invocation).execute(&first_pool).await.unwrap();
+    sqlx::query("INSERT INTO engine_flow030_human_submissions VALUES(?,?,'fixture-receipt','fixture-question','1','person','{}',1)")
+        .bind(first_id).bind(invocation).execute(&first_pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO engine_human_answer_ids VALUES(?,?,'fixture-answer',?,'fixture-receipt')",
+    )
+    .bind(first_id)
+    .bind(invocation)
+    .bind("0".repeat(64))
+    .execute(&first_pool)
+    .await
+    .unwrap();
+    assert!(
+        sqlx::query("DELETE FROM engine_human_answer_ids WHERE system_id=?")
+            .bind(first_id)
+            .execute(&first_pool)
+            .await
+            .is_err()
+    );
     let id: String = sqlx::query_scalar("SELECT retained_snapshot_id FROM architect_launch_runs")
         .fetch_one(&first_pool)
         .await
@@ -1279,6 +1409,7 @@ async fn stdio_credentials_follow_the_verified_destination_across_versions() {
             data.path(),
             LOCAL_MCP_SUPPORTED,
             &LaunchConfiguration::default(),
+            &argentic_runtime::harness::HarnessRegistry030::with_codex(),
         )
         .unwrap();
         let expected = if LOCAL_MCP_SUPPORTED {
@@ -1300,6 +1431,7 @@ async fn stdio_credentials_follow_the_verified_destination_across_versions() {
             data.path(),
             LOCAL_MCP_SUPPORTED,
             &LaunchConfiguration::default(),
+            &argentic_runtime::harness::HarnessRegistry030::with_codex(),
         )
         .unwrap();
         // Exercise credential binding independently of whether the platform can launch stdio.
@@ -1938,6 +2070,8 @@ async fn assert_deleted(pool: &SqlitePool, id: &str) {
         "engine_start030_requests",
         "engine_flow030_events",
         "engine_flow030_clock",
+        "engine_flow030_stop_resolutions",
+        "engine_human_answer_ids",
         "operate_inbox_runs",
         "operate_inbox_threads",
         "architect_launch_runs",

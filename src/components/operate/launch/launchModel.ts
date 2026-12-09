@@ -111,6 +111,7 @@ export function failureText(failure: unknown, t: TFunction): { message: string; 
     return { message: reservedMcpSecretText(t, diagnostic?.source?.path, diagnostic?.source?.pointer), technical: code };
   }
   if (code === "INVALID_LAUNCH_VALUES") return { message: t("agsdl.launch.fields.invalidValues", { ns: "agsdl" }), technical: code };
+  if (code === "ARGENTIC_PROVIDER_CONFIG") return { message: t("agsdl.launch.argenticConfigRequired", { ns: "agsdl" }), technical: code };
   if (code === "INPUT_INVALID") return { message: t("agsdl.launch.fields.invalidValues", { ns: "agsdl" }), technical: [code, diagnostic?.pointer].filter(Boolean).join(" ") };
   if (code === "INVALID_LAUNCH_FIELDS") return { message: t("agsdl.launch.fields.invalidDefinition", { ns: "agsdl" }), technical: code };
   const invalid = ["GRAPH_LIMIT", "INPUT_LIMIT", "ARCHIVE_LAYOUT", "ARCHIVE_LIMIT", "ARCHIVE_INTEGRITY"].includes(code);
@@ -135,12 +136,18 @@ export interface UnusedServerReason {
   agents: Array<{ id: string; why: "readOnly" | "denied" | "policy" | "engine" | "notInFlow"; engine: string }>;
 }
 
-const engineLabels: Readonly<Record<string, string>> = { codex: "Codex", "claude-code": "Claude Code" };
+const engineLabels: Readonly<Record<string, string>> = { argentic: "Argentic", codex: "Codex", "claude-code": "Claude Code" };
+export function availableModelsForAgent(preview: LaunchPreview, agent: string): readonly string[] {
+  return preview.permissions.agents[agent]?.harness === "argentic"
+    ? preview.argenticModels ?? []
+    : preview.availableModels;
+}
+
 export const engineLabel = (harness: string) => Object.hasOwn(engineLabels, harness) ? engineLabels[harness] : harness;
 
 /**
  * Read from what the check already knows: which agents list the server, their engine and access,
- * and whether the flow reaches them. Only Codex agents can be given tools by this version of Macro.
+ * and whether the flow reaches them.
  */
 export function unusedServerReason(preview: LaunchPreview, server: string): UnusedServerReason {
   const agents = Object.entries(preview.permissions.agents)
@@ -148,7 +155,7 @@ export function unusedServerReason(preview: LaunchPreview, server: string): Unus
     .map(([id, agent]) => ({
       id, engine: engineLabel(agent.harness),
       why: agent.usage !== "reachable" ? "notInFlow" as const
-        : agent.harness !== "codex" ? "engine" as const
+        : !["codex", "argentic"].includes(agent.harness) ? "engine" as const
           // The agent would be allowed, but the policy of this computer says no: that is not the author's to change.
           : preview.agentMcp[id]?.[server] && preview.agentMcp[id][server].agentDefault !== "deny" && preview.agentMcp[id][server].hostDefault === "deny" ? "policy" as const
             : (agent.permissions.preset ?? "read-only") === "read-only" ? "readOnly" as const : "denied" as const,

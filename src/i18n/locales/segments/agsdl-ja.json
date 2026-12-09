@@ -157,6 +157,8 @@
       "deliveryBearer": "{{name}} は Bearer トークンとして送信されます。",
       "otherToolsLabel": "その他すべてのツール"
     },
+    "argenticConfigRequired": "続行するには、有効な Argentic プロバイダー設定をインポートしてください。",
+    "argenticConfigImport": "Argentic 設定ファイルをインポート",
     "blocker": {
       "mcpPrivateNetworkRequired": "「{{subject}}」はローカルネットワーク上にあります。上の「許可するアドレス」を「ローカルネットワーク」にすると接続できます。",
       "mcpAddressScopeMismatch": "上の「許可するアドレス」が「{{subject}}」のアドレスと一致しません。インターネット、ローカルネットワーク、このコンピューターから合うものを選んでください。",

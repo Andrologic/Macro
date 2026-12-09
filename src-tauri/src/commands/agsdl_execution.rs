@@ -118,6 +118,25 @@ fn launch_data(app: &tauri::AppHandle) -> repository::Result<std::path::PathBuf>
 }
 
 #[tauri::command]
+pub(crate) async fn architect_launch_install_argentic_config(
+    manager: State<'_, crate::config::ConfigManager>,
+    contents: String,
+) -> repository::Result<()> {
+    let manager = manager.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        crate::agsdl_runtime_adapter::install_argentic_config(&manager, &contents)
+    })
+    .await
+    .map_err(|_| {
+        repository::failure(
+            "STORAGE",
+            "providers",
+            "Argentic configuration worker is unavailable",
+        )
+    })?
+}
+
+#[tauri::command]
 pub(crate) async fn architect_launch_prepare(
     app: tauri::AppHandle,
     state: State<'_, DbPool>,
@@ -852,7 +871,9 @@ pub async fn execution_submit_human030(
         let state = app.state::<DbPool>();
         let host = app.state::<crate::agsdl_host::HostState>();
         let pool = pool(&state).await?;
-        host.submit_person(&pool, input).await
+        host.submit_person(&pool, input)
+            .await
+            .map(|result| result.receipt)
     })
     .await
     .map_err(|_| {

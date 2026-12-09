@@ -112,15 +112,6 @@ impl StartAuthority030 for Start<'_> {
     }
     async fn capture(&self, request: &EngineStartRequest) -> Result<StartCapture030> {
         self.session.ensure_live()?;
-        let source = self.source(request).await?;
-        if let Some(diagnostic) = capture::product_slice030(&source.source, None) {
-            return Err(failure(
-                &diagnostic.code,
-                &diagnostic.pointer,
-                &diagnostic.message,
-            ));
-        }
-        drop(source);
         let compiled = Arc::new(
             capture::compile_input(
                 self.host,
@@ -152,6 +143,20 @@ impl StartAuthority030 for Start<'_> {
         }
         let source = self.source(request).await?;
         let material = compiled.start_material030(&source, request, self.session.generation())?;
+        let argentic_ceiling = if compiled
+            .harnesses
+            .get(crate::agsdl_runtime_adapter::ARGENTIC)
+            .is_some_and(|adapter| adapter.supports_host_approval())
+        {
+            let lease = self
+                .manager
+                .lock_agsdl_host_permissions()
+                .await
+                .map_err(|_| failure("PERMISSION", "policy", "The host ceiling is unavailable"))?;
+            serde_json::to_value(lease.permissions())?
+        } else {
+            Value::Null
+        };
         let capture = StartCapture030 {
             identity: FlowIdentity030 { system_start_id: uuid::Uuid::new_v4().to_string(), flow_invocation_id: uuid::Uuid::new_v4().to_string(), snapshot_id: uuid::Uuid::new_v4().to_string(), epoch: uuid::Uuid::new_v4().to_string() },
             source: material.source, versions: material.versions, authored_source: material.authored_source,
@@ -159,7 +164,8 @@ impl StartAuthority030 for Start<'_> {
             private_capture_json: json!({"format":"macro-native-flow-capture/030", "generation":material.generation,
                 "nativeCatalogueJson":material.native_catalogue_json, "callPermissionsJson":material.call_permissions_json,
                 "callScopeJson":material.call_scope_json, "displayCardsJson":material.display_cards_json,
-                "associations":request.associations, "entryUnassessed":material.entry_unassessed}).to_string(),
+                "associations":request.associations, "entryUnassessed":material.entry_unassessed,
+                "argenticHostCeiling":argentic_ceiling}).to_string(),
         };
         self.session.ensure_live()?;
         *self.captured.lock().map_err(|_| unavailable())? = Some((compiled, capture.clone()));
@@ -302,18 +308,23 @@ pub(crate) async fn start_linked<R: tauri::Runtime>(
                 let ai = app
                     .try_state::<crate::ai::AiState>()
                     .ok_or_else(unavailable)?;
-                let expected_capture = authority
+                let (compiled, expected_capture) = authority
                     .captured
                     .lock()
                     .map_err(|_| unavailable())?
                     .as_ref()
                     .ok_or_else(unavailable)?
-                    .1
                     .clone();
                 session
                     .attach_committed_start(
                         pool,
-                        manager.engine_context(),
+                        manager
+                            .engine_context_with_captured_ceiling(
+                                crate::agsdl_host_action_approval030::captured_argentic_ceiling(
+                                    &expected_capture,
+                                )?,
+                            )
+                            .with_harnesses(compiled.harnesses.clone()),
                         ai.stream_tasks.clone(),
                         &result.receipt.identity,
                         &expected_capture,

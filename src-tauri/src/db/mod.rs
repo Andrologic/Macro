@@ -121,6 +121,9 @@ const MIGRATION_004_VERSION: i64 = 4;
 const MIGRATION_004_NAME: &str = "004_message_search";
 const MIGRATION_004_SQL: &str = include_str!("migrations/004_message_search.sql");
 // Stamps supported by the SQL-only pool initialization.
+pub(crate) const ARGENTIC_SCHEMA_VERSION: i64 = 55;
+pub(crate) const ARGENTIC_SCHEMA_NAME: &str = "055_argentic_recovery";
+
 pub(crate) const SUPPORTED_MIGRATION_VERSIONS: &[i64] = &[
     1,
     2,
@@ -172,6 +175,7 @@ pub(crate) const SUPPORTED_MIGRATION_VERSIONS: &[i64] = &[
     48,
     operate_inbox::DELETE_SCHEMA_VERSION,
     chat_admission::restored_copy::IMAGE_SCHEMA_VERSION,
+    ARGENTIC_SCHEMA_VERSION,
 ];
 const MIGRATION_005_VERSION: i64 = 5;
 const MIGRATION_005_NAME: &str = "005_runtime_schema";
@@ -755,6 +759,11 @@ async fn run_migrations_on_connection(connection: &mut SqliteConnection) -> DbRe
             chat_admission::restored_copy::IMAGE_SCHEMA_VERSION,
             chat_admission::restored_copy::IMAGE_SCHEMA_NAME,
             include_str!("migrations/054_restored_copy_images.sql"),
+        ),
+        (
+            ARGENTIC_SCHEMA_VERSION,
+            ARGENTIC_SCHEMA_NAME,
+            include_str!("migrations/055_argentic_recovery.sql"),
         ),
     ] {
         if !list_applied_migrations(connection)

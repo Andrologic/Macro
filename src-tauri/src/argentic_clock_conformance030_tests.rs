@@ -68,14 +68,17 @@ fn eval(op: &str, i: &Value) -> Result<Value> {
             if !native::equal(&generation, i.get("job").get("generation")) {
                 return work::exception("Error", "Route mailbox generation changed.");
             }
-            data::evaluate(i.get("job").get("inputJson").text().unwrap(), &DECODER).map_err(
-                |e| match e {
-                    crate::argentic_core::calls_data::Error::Failure(e) => Error::Failure(e),
-                    crate::argentic_core::calls_data::Error::Exception { name, message } => {
-                        Error::Exception { name, message }
-                    }
-                },
-            )?
+            data::evaluate(
+                i.get("job").get("inputJson").text().unwrap(),
+                &DECODER,
+                false,
+            )
+            .map_err(|e| match e {
+                crate::argentic_core::calls_data::Error::Failure(e) => Error::Failure(e),
+                crate::argentic_core::calls_data::Error::Exception { name, message } => {
+                    Error::Exception { name, message }
+                }
+            })?
         }
         "clock" => {
             let mut clock = WorkClock::new(i.get("timeoutMs"), i.get("nowMs"))?;
