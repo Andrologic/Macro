@@ -46,7 +46,9 @@ it('sends the masked value only through the private reply, then returns a status
     const form = container.querySelector('form')!;
     const input = form.querySelector('input')!;
     const details = form.querySelector('details')!;
-    expect(form.querySelector(':scope > dl')?.textContent).toContain('https://fixture.test/mcp');
+    const recipient = Array.from(form.querySelectorAll('dd')).find(item => item.textContent === 'https://fixture.test/mcp');
+    expect(recipient).toBeDefined();
+    expect(recipient?.closest('details')).toBeNull();
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('fixture / read_status');
     expect(input.type).toBe('password');
