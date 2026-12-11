@@ -1,4 +1,4 @@
-import { afterEach,beforeEach,describe,expect,it,mock } from 'bun:test';
+import { afterEach,beforeEach,describe,expect,it,mock,spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
 import {
@@ -516,6 +516,38 @@ describe('TaskQueue', () => {
     expect(useAppStore.getState().mode).toBe('Implement');
     await act(async () => { document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click(); await flushRender(); });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('opens the captured workflow of a native task in Operate without a dialog', async () => {
+    const { inspectionFixture030, monitorFixture030 } = await import('../../services/agsdl/runInspection030.testSupport');
+    const { openWorkflowRun030, workflowRunTargetSnapshot030 } = await import('../../services/workflowAgentTasks');
+    const graphService = await import('../../services/taskExecutionGraph');
+    const fixture = inspectionFixture030();
+    const load = spyOn(graphService, 'loadTaskExecutionGraph').mockResolvedValue({
+      title: 'Captured workflow', source: fixture.capture.authoredSource, snapshot: fixture.capture,
+      access030: { access: monitorFixture030(fixture) }, taskPaths: {}, selectedPath: '',
+    });
+    const nativeTask = makeTask('native-task', 'Pending', {
+      title: 'Native task', task_source: 'agsdl', workflow_execution: {
+        systemStartId: fixture.capture.systemStartId, source: fixture.capture.source, state: 'failed',
+        runAttention: { state: 'failed', activationIds: [] },
+      },
+    });
+    seedTasks([nativeTask]);
+    try {
+      const { default: TaskExecutionGraphDialog } = await import('./TaskExecutionGraphDialog');
+      const close = mock(() => {});
+      await act(async () => {
+        root?.render(<TaskExecutionGraphDialog task={useTaskStore.getState().tasks[0]} onClose={close} />);
+        await flushRender();
+      });
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(workflowRunTargetSnapshot030()?.scope).toEqual({ systemStartId: fixture.capture.systemStartId, source: fixture.capture.source });
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => openWorkflowRun030(null));
+      load.mockRestore();
+    }
   });
 
   it.each(['exception', 'service'] as const)('reports a rejected rename from a %s error, clears pending state and keeps the dialog available for retry', async kind => {

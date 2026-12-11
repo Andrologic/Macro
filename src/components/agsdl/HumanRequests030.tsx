@@ -236,7 +236,7 @@ export function HumanRequests030({ requests, client, captureKey, readOnly, pendi
   return <section className="min-w-0 space-y-2 text-xs" aria-label={t('agsdl.human030.title')}>
     <h2 className="font-medium">{t('agsdl.human030.title')}</h2>
     {availability}
-    {requests.kind === 'ready' && visible?.length === 0 && <p>{t('agsdl.human030.empty')}</p>}
+    {!hideEmpty && requests.kind === 'ready' && visible?.length === 0 && <p>{t('agsdl.human030.empty')}</p>}
     {entries.map(entry => entry.content)}
   </section>;
 }

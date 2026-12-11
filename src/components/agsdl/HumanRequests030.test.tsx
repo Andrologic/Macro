@@ -29,6 +29,13 @@ async function render(requests: RunRead030<readonly RunHumanRequest030[]> = prop
   await act(async () => root!.render(<HumanRequests030 {...props} />));
 }
 const ready = (request: RunHumanRequest030): RunRead030<readonly RunHumanRequest030[]> => ({ kind: 'ready', revision: request.revision, value: [request] });
+it('keeps the refresh warning without reporting an empty queue while a private request is visible', async () => {
+  props = { ...props, readOnly: true, hideEmpty: true };
+  await render({ kind: 'ready', revision: '0', value: [] });
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  expect(host.textContent).not.toContain(i18n.t('agsdl.human030.empty', { ns: 'agsdl' }));
+});
+
 async function text(value: string) {
   await act(async () => {
     const field = host.querySelector('textarea')!;

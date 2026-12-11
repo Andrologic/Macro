@@ -43,7 +43,8 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
   const [graphIndex, setGraphIndex] = useState<number | null>(null);
   const openNativeGraph = useEffectEvent((result: TaskExecutionGraph | null) => {
     if (result?.access030 && result.snapshot) {
-      useAppStore.getState().setMode('Implement');
+      const app = useAppStore.getState();
+      if (app.mode !== 'Implement') app.setMode('Implement');
       openWorkflowRun030({ scope: { systemStartId: result.snapshot.systemStartId, source: result.snapshot.source } });
     } else {
       notify.error(t('implement.executionGraphError', 'The workflow could not be loaded.'));

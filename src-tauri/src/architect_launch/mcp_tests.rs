@@ -1222,7 +1222,6 @@ async fn real_codex_asks_before_dispatching_archive_mcp_tool() {
             scope: scope.clone(),
             request_id: pending.id,
             expected_revision: pending.revision,
-            answer_id: None,
             answer: api::HumanAnswer030::Decision {
                 decision: "yes".into(),
                 comment: String::new(),
