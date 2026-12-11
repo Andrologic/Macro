@@ -1286,6 +1286,7 @@ const resolveWorkspaceTarget = async (params: {
 
 const CHAT_SAFE_TOOL_IDS = new Set([
   'question',
+  'request_secret',
   'skill_activate',
   'skill_read_resource',
   'skill_run_script',
@@ -1338,6 +1339,7 @@ const TOOL_HOST_GIT_READ_IDS = new Set([
 const isFrontendRelayToolId = (toolId: string, hasFrontendRelay = false): boolean =>
   isMCPToolId(toolId) || isMcpDiscoveryToolId(toolId) ||
   toolId === 'question' ||
+  toolId === 'request_secret' ||
   toolId === 'read_file' ||
   toolId === 'web_fetch' ||
   FRONTEND_RELAY_WORKSPACE_TOOL_IDS.has(toolId) ||
