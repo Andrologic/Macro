@@ -205,4 +205,16 @@ describe('installed Copilot SDK contract', () => {
       }
     }
   });
+
+  it('relays private access in Chat and returns only the frontend status', async () => {
+    const ids = ['request_secret'];
+    const requestTool = mock(async () => ({ result: 'The authenticated MCP call completed.', interrupt: false }));
+    const [tool] = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ids, tools: definitions(ids) }, {
+      controlChannel: { requestTool } as unknown as BridgeControlChannel,
+    });
+    const args = { server_id: 'catalogue', tool_name: 'read_status', reason: 'Read the catalogue status', arguments: {} };
+    expect(__testables.inferMacroMode(ids)).toBe('Chat');
+    await expect(tool.handler(args, invocation(tool.name, args))).resolves.toBe('The authenticated MCP call completed.');
+    expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'request_secret', args }));
+  });
 });

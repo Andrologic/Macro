@@ -1,4 +1,20 @@
 {
+  "chatPrivateCall": {
+    "openRequest": "Anfrage öffnen",
+    "simulation": "Demo. Verwenden Sie ein Beispiel-Token. Es wird nichts an den Dienst gesendet.",
+    "resultShared": "Teilt eines der aufgeführten Ergebnisse mit dem Assistenten.",
+    "resultChoices": "Mögliche Ergebnisse",
+    "title": "Zugriff auf den Dienst",
+    "destination": "Empfänger",
+    "details": "Zur Anfrage",
+    "operation": "MCP-Werkzeug",
+    "arguments": "Argumente",
+    "privacy": "Macro sendet Ihr Token nur an diesen Dienst.",
+    "token": "Zugriffstoken",
+    "error": "Die Antwort konnte nicht gesendet werden. Versuchen Sie es erneut oder lehnen Sie die Anfrage ab.",
+    "decline": "Ablehnen",
+    "submit": "Zugriff erlauben"
+  },
   "remoteAuth": {
     "agentPrompt": "Macro-Headless-Zugriffstoken",
     "approvalPrompt": "Macro-Headless-Bestätigungstoken"

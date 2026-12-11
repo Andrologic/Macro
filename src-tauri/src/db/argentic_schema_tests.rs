@@ -97,6 +97,7 @@ async fn standalone_post042_matches_migrated_macro_schema_and_constraints() {
                     matches!(
                         table.as_str(),
                         "engine_flow030_agent_mcp_http_intents"
+                            | "engine_flow030_private_mcp"
                             | "engine_flow030_interruption_clock"
                             | "engine_flow030_clock_checkpoints_v1"
                             | "engine_flow030_clock_deltas_v1"

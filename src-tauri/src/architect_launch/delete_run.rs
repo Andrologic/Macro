@@ -85,7 +85,17 @@ async fn delete_records(
         .bind(system)
         .execute(&mut *tx)
         .await?;
-    for table in ["engine_flow030_call_causes", "engine_flow030_call_recovery"] {
+    let mut call_journals = vec!["engine_flow030_call_causes", "engine_flow030_call_recovery"];
+    if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+         WHERE type='table' AND name='engine_flow030_private_mcp')",
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    {
+        call_journals.push("engine_flow030_private_mcp");
+    }
+    for table in call_journals {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM {table} WHERE call_id IN
                  (SELECT call_id FROM engine_flow030_calls WHERE system_id=?)"

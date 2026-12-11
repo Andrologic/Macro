@@ -178,7 +178,7 @@ impl McpConnector for ConfiguredMcpConnector {
                             ));
                         }
                         connect_http_transport(
-                            request,
+                            &request.key.server_id,
                             &definition,
                             transport,
                             requested_mode,
@@ -523,12 +523,92 @@ fn definition_without_transport(definition: &McpServerDefinition) -> serde_json:
     value
 }
 
+pub(super) enum PrivateHttpOutcome {
+    Returned(McpCallToolResponse),
+    Uncertain,
+}
+
+pub(super) async fn private_http_call(
+    key: McpRuntimeKey,
+    definition: McpServerDefinition,
+    tool: String,
+    arguments: Value,
+    header: http::HeaderValue,
+    cancel: tokio_util::sync::CancellationToken,
+) -> Result<PrivateHttpOutcome, McpRuntimeError> {
+    let cancellation = Arc::new(McpOperationCancellation::for_native_token(cancel));
+    let session = tokio::select! {
+        biased;
+        _ = cancellation.cancelled() => return Err(runtime_error("MCP_PRIVATE_CANCELLED", "The private MCP call was cancelled.")),
+        session = async {
+            let mut transport = resolve_http_transport(&key, &definition).await?;
+            transport.client = transport.client.with_private_authorization(header);
+            let mode = definition.protocol.as_ref()
+                .map(|protocol| protocol.mode.unwrap_or(ConfigProtocolMode::Auto))
+                .unwrap_or(ConfigProtocolMode::Legacy);
+            connect_http_transport(
+                &key.server_id,
+                &definition,
+                transport,
+                mode,
+                validated_timeout("startupTimeoutMs", definition.startup_timeout_ms, MIN_STARTUP_TIMEOUT_MS, MAX_STARTUP_TIMEOUT_MS)?,
+                validated_timeout("operationTimeoutMs", definition.operation_timeout_ms, MIN_OPERATION_TIMEOUT_MS, MAX_OPERATION_TIMEOUT_MS)?,
+                definition.disabled_tools.clone().unwrap_or_default(),
+            ).await.map(|(session, _, _, _)| session)
+        } => session?,
+    };
+    call_in_private_session(session.as_ref(), &tool, arguments, cancellation).await
+}
+
+async fn call_in_private_session(
+    session: &dyn McpSession,
+    tool: &str,
+    arguments: Value,
+    cancellation: Arc<McpOperationCancellation>,
+) -> Result<PrivateHttpOutcome, McpRuntimeError> {
+    let result = async {
+        let cancelled = || {
+            runtime_error(
+                "MCP_PRIVATE_CANCELLED",
+                "The private MCP call was cancelled.",
+            )
+        };
+        let tools = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(cancelled()),
+            tools = session.list_tools(cancellation.clone()) => tools?,
+        };
+        if cancellation.is_cancelled() {
+            return Err(cancelled());
+        }
+        if !tools
+            .iter()
+            .any(|entry| entry.enabled && entry.name == tool)
+        {
+            return Err(runtime_error(
+                "MCP_PRIVATE_TOOL_UNAVAILABLE",
+                "The requested MCP tool is unavailable.",
+            ));
+        }
+        Ok(
+            match session.call_tool(tool, arguments, cancellation).await {
+                Ok(result) => PrivateHttpOutcome::Returned(result),
+                Err(_) => PrivateHttpOutcome::Uncertain,
+            },
+        )
+    }
+    .await;
+    // Closing the isolated session cannot change an already confirmed tool result.
+    let _ = session.close().await;
+    result
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one branch per requested protocol mode keeps the decision table readable"
 )]
 async fn connect_http_transport(
-    request: &McpConnectionRequest,
+    server_id: &str,
     definition: &McpServerDefinition,
     transport: ResolvedHttpTransport,
     requested_mode: ConfigProtocolMode,
@@ -539,8 +619,8 @@ async fn connect_http_transport(
     let server_name = definition
         .name
         .clone()
-        .unwrap_or_else(|| request.key.server_id.clone());
-    let server_id = request.key.server_id.clone();
+        .unwrap_or_else(|| server_id.to_owned());
+    let server_id = server_id.to_owned();
     match requested_mode {
         ConfigProtocolMode::Legacy => {
             let (session, era, version) = connect_legacy_http(
@@ -1350,7 +1430,7 @@ pub(crate) async fn resolve_server_definition(
     resolve_server_definition_with_manager(manager, key).await
 }
 
-async fn resolve_server_definition_with_manager(
+pub(super) async fn resolve_server_definition_with_manager(
     manager: &config::ConfigManager,
     key: &McpRuntimeKey,
 ) -> Result<McpServerDefinition, McpRuntimeError> {
@@ -1567,6 +1647,69 @@ fn add_page_budget(current: usize, tools: &[McpToolDto]) -> Result<usize, McpRun
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn private_call_cancellation_closes_session_during_discovery() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio_util::sync::CancellationToken;
+
+        struct PendingDiscovery {
+            started: tokio::sync::Notify,
+            closed: AtomicBool,
+        }
+
+        impl McpSession for PendingDiscovery {
+            fn is_closed(&self) -> bool {
+                self.closed.load(Ordering::Relaxed)
+            }
+
+            fn list_tools(
+                &self,
+                _: Arc<McpOperationCancellation>,
+            ) -> McpFuture<'_, Vec<McpToolDto>> {
+                Box::pin(async {
+                    self.started.notify_one();
+                    std::future::pending().await
+                })
+            }
+
+            fn call_tool<'a>(
+                &'a self,
+                _: &'a str,
+                _: Value,
+                _: Arc<McpOperationCancellation>,
+            ) -> McpFuture<'a, McpCallToolResponse> {
+                panic!("private tool calls must wait for discovery")
+            }
+
+            fn close(&self) -> McpFuture<'_, ()> {
+                Box::pin(async {
+                    self.closed.store(true, Ordering::Relaxed);
+                    Ok(())
+                })
+            }
+        }
+
+        let session = PendingDiscovery {
+            started: tokio::sync::Notify::new(),
+            closed: AtomicBool::new(false),
+        };
+        let token = CancellationToken::new();
+        let cancellation = Arc::new(McpOperationCancellation::for_native_token(token.clone()));
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::join!(
+                call_in_private_session(&session, "read", json!({}), cancellation),
+                async {
+                    session.started.notified().await;
+                    token.cancel();
+                }
+            )
+        })
+        .await
+        .expect("cancellation must interrupt pending discovery");
+        assert!(matches!(result, Err(error) if error.code == "MCP_PRIVATE_CANCELLED"));
+        assert!(session.is_closed());
+    }
 
     #[test]
     fn catalog_budget_accepts_exact_limit_and_rejects_excess_or_overflow() {

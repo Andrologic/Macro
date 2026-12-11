@@ -27,6 +27,7 @@ export interface LaunchSecret {
   name: string;
   stored: boolean;
   legacyResetRequired?: boolean;
+  requestAtRun?: boolean;
 }
 
 export type McpToolEffect = "allow" | "ask" | "deny";

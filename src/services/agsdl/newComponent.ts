@@ -16,13 +16,14 @@ export interface NewComponentForm {
   transport: "remote" | "local";
   /** Tool: a web address, or a program followed by its arguments. */
   address: string;
+  secretNames: string;
 }
 
 export const emptyNewComponent: NewComponentForm = {
-  name: "", description: "", instructions: "", harness: "argentic", access: "read-only", transport: "remote", address: "",
+  name: "", description: "", instructions: "", harness: "argentic", access: "read-only", transport: "remote", address: "", secretNames: "",
 };
 
-export type NewComponentField = "name" | "description" | "address";
+export type NewComponentField = "name" | "description" | "address" | "secretNames";
 export interface NewComponentIssue { field: NewComponentField; key: "empty" | "invalid" | "taken" | "url" | "command" }
 
 const catalog = { agent: "agents", skill: "skills", tool: "mcpServers" } as const;
@@ -42,6 +43,20 @@ export function usedComponentIds(source: string, kind: NewComponentKind): Readon
 
 const localCommand = (address: string) => address.trim().split(/\s+/).filter(Boolean);
 
+export function mcpSecretNames(input: string): string[] {
+  return [...new Set(input.split(/[\s,]+/).filter(Boolean))];
+}
+
+export function projectSecretFile(reference: string): string {
+  const parts: string[] = [];
+  for (const part of reference.split("/")) {
+    if (part === "..") {
+      if (!parts.pop()) return "";
+    } else if (part && part !== ".") parts.push(part);
+  }
+  return reference.startsWith("/") ? "" : parts.join("/");
+}
+
 export function validateNewComponent(kind: NewComponentKind, form: NewComponentForm, used: ReadonlySet<string>): NewComponentIssue | undefined {
   if (!form.name.trim()) return { field: "name", key: "empty" };
   const id = componentId(form.name);
@@ -56,6 +71,11 @@ export function validateNewComponent(kind: NewComponentKind, form: NewComponentF
       try { url = new URL(address); } catch { /* reported below */ }
       if (!url || !["http:", "https:"].includes(url.protocol)) return { field: "address", key: "url" };
     } else if (/["'\\]/.test(address)) return { field: "address", key: "command" };
+    if (mcpSecretNames(form.secretNames).some(name =>
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+      /^(?:PATH|ENV|BASH_ENV|BASHOPTS|SHELLOPTS|PS4)$|^(?:LD_|DYLD_)/.test(name))) {
+      return { field: "secretNames", key: "invalid" };
+    }
   }
 }
 

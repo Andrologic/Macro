@@ -28,6 +28,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -68,6 +69,8 @@ import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { PrivateAccessCard } from '../ui/PrivateAccessCard';
+import { chatPrivateCallCard, replyToChatPrivateCall, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -481,6 +484,7 @@ interface ChatMessageRowProps {
   onRegenerate: (messageId: string, content: string) => Promise<void>;
   skillTurnFeedback?: SkillTurnFeedback | null;
   standaloneLaunchProgress?: StandaloneTaskLaunchProgress | null;
+  privateCall?: ChatPrivateCallRequest;
 }
 
 const USER_CONTEXT_MENTION_PATTERN = COMPOSER_REFERENCE_PATTERN;
@@ -813,6 +817,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   onRegenerate,
   skillTurnFeedback,
   standaloneLaunchProgress,
+  privateCall,
 }) => {
   const { t } = useTranslation();
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -1123,6 +1128,8 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
           )}
         </div>
       </div>
+      {privateCall && <PrivateAccessCard key={privateCall.id} request={privateCall}
+        onReply={value => replyToChatPrivateCall(privateCall.id, value)} />}
       {message.role === 'user' && !message.portable_history && standaloneLaunchProgress && (
         <div
           data-testid="standalone-task-launch-progress-container"
@@ -1159,7 +1166,8 @@ const MemoizedChatMessageRow = React.memo(
     prev.onRetryPersistence === next.onRetryPersistence &&
     prev.onDeleteUnsavedResponse === next.onDeleteUnsavedResponse &&
     prev.skillTurnFeedback === next.skillTurnFeedback &&
-    prev.standaloneLaunchProgress === next.standaloneLaunchProgress
+    prev.standaloneLaunchProgress === next.standaloneLaunchProgress &&
+    prev.privateCall === next.privateCall
 );
 
 /**
@@ -2596,10 +2604,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     return t('chat.typeMessage');
   }, [activePlanContext, mode, t]);
 
+  const privateCall = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
+  const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
+    ? privateCall : null;
   // Scroll magnetism: auto-scroll while assistant work can append visible status rows.
   const { scrollContainerRef, separatorState } = useScrollMagnet(
     isTranscriptActivityActive,
-    [transcriptItems],
+    [transcriptItems, activePrivateCall],
   );
   const disableVirtualizerScrollAdjustment = useCallback(() => false, []);
   const {
@@ -4310,6 +4321,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     onEditStart={handleEditStart}
                     onRegenerate={handleRegenerate}
                     skillTurnFeedback={skillTurnFeedbackByMessageId[message.id]}
+                    privateCall={message.role === 'assistant' && !message.portable_history &&
+                      activePrivateCall?.assistantMessageId === message.id ? activePrivateCall : undefined}
                     standaloneLaunchProgress={
                       visibleStandaloneLaunchProgress?.userMessageId === message.id
                         ? visibleStandaloneLaunchProgress

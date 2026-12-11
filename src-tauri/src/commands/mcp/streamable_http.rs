@@ -654,6 +654,7 @@ pub(crate) struct GuardedStreamableHttpClient {
     request_head_timeout: Duration,
     cleanup: Option<TransportCleanup>,
     bearer_token_provider: Option<Arc<dyn McpBearerTokenProvider>>,
+    private_call: bool,
 }
 
 impl GuardedStreamableHttpClient {
@@ -717,7 +718,15 @@ impl GuardedStreamableHttpClient {
             request_head_timeout: operation_timeout.unwrap_or(DEFAULT_OPERATION_TIMEOUT),
             cleanup: None,
             bearer_token_provider: None,
+            private_call: false,
         })
+    }
+
+    pub(crate) fn with_private_authorization(mut self, mut value: HeaderValue) -> Self {
+        value.set_sensitive(true);
+        Arc::make_mut(&mut self.user_headers).insert(http::header::AUTHORIZATION, value);
+        self.private_call = true;
+        self
     }
 
     pub(crate) fn with_bearer_token_provider(
@@ -787,6 +796,11 @@ impl GuardedStreamableHttpClient {
             })?
             .map_err(request_transport_error)?;
             let status = response.status();
+            if self.private_call && status.is_redirection() {
+                return Err(StreamableHttpError::Client(AdapterError::RedirectRefused(
+                    "private MCP calls do not follow redirects".into(),
+                )));
+            }
             if status != reqwest::StatusCode::TEMPORARY_REDIRECT
                 && status != reqwest::StatusCode::PERMANENT_REDIRECT
             {
@@ -2259,6 +2273,59 @@ mod tests {
             axum::serve(listener, app).await.unwrap();
         });
         (format!("http://{address}/mcp"), methods, task)
+    }
+
+    #[tokio::test]
+    async fn private_authorization_reaches_the_configured_endpoint_without_following_redirects() {
+        let received = Arc::new(StdMutex::new(Vec::new()));
+        let capture = received.clone();
+        let app = Router::new()
+            .route(
+                "/mcp",
+                post(move |headers: axum::http::HeaderMap| async move {
+                    capture
+                        .lock()
+                        .unwrap()
+                        .push(headers.get(http::header::AUTHORIZATION).cloned());
+                    (
+                        reqwest::StatusCode::TEMPORARY_REDIRECT,
+                        [(http::header::LOCATION, "/other")],
+                    )
+                }),
+            )
+            .route("/other", post(|| async { reqwest::StatusCode::OK }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = validate_endpoint(&format!("http://{}/mcp", listener.local_addr().unwrap()))
+            .await
+            .unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let transport = GuardedStreamableHttpClient::new(endpoint, HashMap::new(), None)
+            .unwrap()
+            .with_private_authorization(HeaderValue::from_static("Bearer synthetic-test"));
+        let client = transport.http.clone();
+        let headers = transport.user_headers.clone();
+        let result = transport
+            .send_following_same_origin(
+                move |url| {
+                    client.post(url.clone()).header(
+                        http::header::AUTHORIZATION,
+                        headers[&http::header::AUTHORIZATION].clone(),
+                    )
+                },
+                true,
+            )
+            .await;
+        server.abort();
+        assert!(matches!(
+            result,
+            Err(StreamableHttpError::Client(AdapterError::RedirectRefused(
+                _
+            )))
+        ));
+        assert_eq!(
+            *received.lock().unwrap(),
+            vec![Some(HeaderValue::from_static("Bearer synthetic-test"))]
+        );
     }
 
     #[tokio::test]

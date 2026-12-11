@@ -72,10 +72,13 @@ export function ArchiveRunSecrets({ version, onClose }: { version: VersionKey; o
       {t(preview.blockers.some(blocker => Object.hasOwn(preview.remoteMcpSetup, blocker.subject))
         ? "agsdl.launch.mcp.configureInLaunch" : "agsdl.launch.noSecrets")}
     </p>}
-    {preview?.secrets.map(secret => <SecretRow key={JSON.stringify([secret.server, secret.name])}
-      version={version} secret={secret} configuration={preview.configuration}
-      stdio={preview.permissions.mcpServers[secret.server]?.transport.type === "local"}
-      onSaved={() => setRevision(current => current + 1)} />)}
+    {preview?.secrets.map(secret => {
+      const remote = Object.hasOwn(preview.remoteMcp, secret.server) ? preview.remoteMcp[secret.server] : undefined;
+      return <SecretRow key={JSON.stringify([secret.server, secret.name, remote])}
+        version={version} secret={secret} configuration={preview.configuration}
+        stdio={preview.permissions.mcpServers[secret.server]?.transport.type === "local"}
+        remote={remote} onSaved={() => setRevision(current => current + 1)} />;
+    })}
   </ArchitectDialogShell>;
 }
 
@@ -319,6 +322,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         tone: "info",
         description: [selected?.name, t("agsdl.library.version", { number: current.version.number })].filter(Boolean).join(" · "),
         actions: [{ label: t("agsdl.launch.viewRun"), onClick: () => {
+          useAppStore.getState().setMode("Implement");
           const target = { scope: { ...identity, source }, conversationId: source.owner.planId };
           openWorkflowRun030(target);
         } }],

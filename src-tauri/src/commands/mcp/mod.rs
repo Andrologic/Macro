@@ -4,6 +4,7 @@ mod ids;
 mod interaction;
 mod modern_adapter;
 mod oauth;
+pub(crate) mod private_call;
 pub(crate) mod result_format;
 mod rmcp_adapter;
 mod runtime;

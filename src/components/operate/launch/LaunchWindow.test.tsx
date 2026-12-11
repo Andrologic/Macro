@@ -500,6 +500,8 @@ it("keeps the credential entry and consent separate for a new endpoint", async (
   });
   await show();
   const input = dialog().querySelector('input[type="password"]')!;
+  expect(dialog().textContent).toContain(remoteEndpoint);
+  expect(dialog().textContent).toContain("Authorization: Bearer");
   expect(primary().disabled).toBe(true);
   await fillField(input, "synthetic-secret");
   await click(byText("button", "Save secret", dialog()));
@@ -617,7 +619,10 @@ it("names the agents a flow does not reach when others do take part, and stays s
 });
 
 it("announces the launch with an action, and opens nothing by itself", async () => {
-  install(() => preview({ startMessageRequired: true }));
+  install(() => preview({ startMessageRequired: true }), command => {
+    if (command === "state_set_value") return { schemaVersion: 1, values: {} };
+    throw new Error(command);
+  });
   await show();
   await fillField(dialog().querySelector("textarea")!, "Private details");
   await click(primary());
@@ -630,8 +635,15 @@ it("announces the launch with an action, and opens nothing by itself", async () 
   expect(JSON.stringify(options)).not.toContain("Private details");
   expect(options.actions?.map(action => action.label)).toEqual(["View run"]);
   expect(workflowRunTargetSnapshot030()).toBeNull();
-  await act(async () => { void options.actions?.[0].onClick?.(); });
-  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  const previousMode = useAppStore.getState().mode;
+  try {
+    useAppStore.setState({ mode: "Chat" });
+    await act(async () => { void options.actions?.[0].onClick?.(); });
+    expect(useAppStore.getState().mode).toBe("Implement");
+    expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  } finally {
+    useAppStore.setState({ mode: previousMode });
+  }
 });
 
 it("shows a launch failure in the window, keeps the input and lets the person try again", async () => {

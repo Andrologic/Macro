@@ -3,6 +3,14 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { chatRequestPreparationFixture as fixture } from "../test-utils/chatRequestPreparationFixture";
 
 describe("chat request preparation", () => {
+  it("offers a private request only when the host supplies private input", async () => {
+    const f = fixture();
+    f.ports.tools.allowedForMode = async () => ["request_secret"];
+    expect((await f.run()).allowedToolIds).not.toContain("request_secret");
+    f.ports.tools.canOfferPrivateCall = config => config === f.scoped;
+    expect((await f.run()).allowedToolIds).toContain("request_secret");
+  });
+
   it("releases admitted copies on stale preparation and persistence failure, and transfers them on success", async () => {
     for (const failure of ['stale', 'persistence', 'none'] as const) {
       const f = fixture();

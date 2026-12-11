@@ -2060,6 +2060,8 @@
           "remote": "https://example.co.kr/mcp",
           "local": "node mcp-server.js"
         },
+        "secretNames": "필요한 비밀 이름(선택 사항)",
+        "secretNamesHelp": "이름을 쉼표로 구분해 입력하세요. 값은 시스템을 실행할 때 Operate에서 입력합니다.",
         "addressHelp": {
           "remote": "시스템을 실행하는 컴퓨터에서 서버에 접속할 수 있어야 합니다.",
           "local": "프로그램과 인수를 공백으로 구분해 입력하세요. 실행할 때 Macro가 확인합니다."
@@ -2086,6 +2088,9 @@
       "adding": "추가 중…",
       "notSaved": "초안이 아직 저장되지 않았습니다. 다시 시도하세요.",
       "reason": {
+        "secretNames": {
+          "invalid": "API_TOKEN과 같은 이름을 사용하세요. PATH 같은 실행 변수는 예약되어 있습니다."
+        },
         "name": {
           "empty": "이름을 입력하세요.",
           "invalid": "이름에는 글자나 숫자가 하나 이상 있어야 합니다.",

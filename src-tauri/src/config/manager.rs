@@ -205,6 +205,8 @@ pub struct ConfigManager {
     document_locks: Arc<Mutex<BTreeMap<DocumentKey, Arc<Mutex<()>>>>>,
     project_registration: Arc<Mutex<()>>,
     mcp_runtime_authority: Arc<RwLock<()>>,
+    private_mcp_authority: Arc<RwLock<()>>,
+    private_mcp_changes: watch::Sender<u64>,
     mcp_configuration_changes: watch::Sender<u64>,
 }
 
@@ -213,6 +215,9 @@ pub struct ConfigManager {
 struct McpConfigurationMutationGuard {
     authority: Option<tokio::sync::OwnedRwLockWriteGuard<()>>,
     changes: watch::Sender<u64>,
+    private_changes: watch::Sender<u64>,
+    affects_private_policy: bool,
+    _private_authority: tokio::sync::OwnedRwLockWriteGuard<()>,
 }
 
 impl Drop for McpConfigurationMutationGuard {
@@ -220,6 +225,18 @@ impl Drop for McpConfigurationMutationGuard {
         self.authority.take();
         self.changes
             .send_modify(|revision| *revision = revision.wrapping_add(1));
+        if self.affects_private_policy {
+            self.private_changes
+                .send_modify(|revision| *revision = revision.wrapping_add(1));
+        }
+    }
+}
+
+impl McpConfigurationMutationGuard {
+    fn track_private_policy(&mut self, kind: ConfigDocumentKind, scope: &ConfigScope) {
+        // The archive uses a reserved project ID with no configurable overlay.
+        self.affects_private_policy =
+            kind == ConfigDocumentKind::Tools && *scope == ConfigScope::User;
     }
 }
 
@@ -326,6 +343,8 @@ impl ConfigManager {
             project_registration: Arc::new(Mutex::new(())),
             mcp_runtime_authority: Arc::new(RwLock::new(())),
             mcp_configuration_changes: watch::channel(0).0,
+            private_mcp_authority: Arc::new(RwLock::new(())),
+            private_mcp_changes: watch::channel(0).0,
         };
         manager.write_schemas()?;
 
@@ -344,10 +363,24 @@ impl ConfigManager {
     }
 
     async fn lock_mcp_configuration_mutation(&self) -> McpConfigurationMutationGuard {
+        let private_authority = self.private_mcp_authority.clone().write_owned().await;
         McpConfigurationMutationGuard {
             authority: Some(self.mcp_runtime_authority.clone().write_owned().await),
             changes: self.mcp_configuration_changes.clone(),
+            private_changes: self.private_mcp_changes.clone(),
+            affects_private_policy: false,
+            _private_authority: private_authority,
         }
+    }
+
+    // Argentic takes this first, then the ordinary MCP and project leases.
+    // A separate guard keeps queued policy writers out of a nested read.
+    pub(crate) async fn lock_private_mcp_authority(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
+        self.private_mcp_authority.clone().read_owned().await
+    }
+
+    pub(crate) fn subscribe_private_mcp_changes(&self) -> watch::Receiver<u64> {
+        self.private_mcp_changes.subscribe()
     }
 
     pub(crate) fn subscribe_mcp_configuration_changes(&self) -> watch::Receiver<u64> {
@@ -1829,7 +1862,7 @@ impl ConfigManager {
             ConfigDocumentKind::Providers | ConfigDocumentKind::Tools
         )
         .then(|| self.lock_mcp_configuration_mutation());
-        let _reference_guard = match _reference_guard {
+        let mut reference_guard = match _reference_guard {
             Some(guard) => Some(guard.await),
             None => None,
         };
@@ -1837,6 +1870,9 @@ impl ConfigManager {
             kind: request.kind,
             scope: request.scope.clone(),
         };
+        if let Some(guard) = &mut reference_guard {
+            guard.track_private_policy(key.kind, &key.scope);
+        }
         let _project = self.lock_project_access(&key.scope).await?;
         let lock = self.document_lock(&key).await;
         let _guard = lock.lock().await;
@@ -2313,7 +2349,7 @@ impl ConfigManager {
             ConfigDocumentKind::Providers | ConfigDocumentKind::Tools
         )
         .then(|| self.lock_mcp_configuration_mutation());
-        let _reference_guard = match _reference_guard {
+        let mut reference_guard = match _reference_guard {
             Some(guard) => Some(guard.await),
             None => None,
         };
@@ -2422,6 +2458,9 @@ impl ConfigManager {
                 restart_required: false,
                 document: to_document(&key, &current),
             });
+        }
+        if let Some(guard) = &mut reference_guard {
+            guard.track_private_policy(key.kind, &key.scope);
         }
 
         let proposed = match parsed {
@@ -2668,7 +2707,7 @@ impl ConfigManager {
     }
 
     pub async fn accept_pending_change(&self, id: &str) -> Result<ConfigDocument, ConfigApiError> {
-        let _reference_guard = self.lock_mcp_configuration_mutation().await;
+        let mut reference_guard = self.lock_mcp_configuration_mutation().await;
         let durable = self
             .state
             .read()
@@ -2686,6 +2725,7 @@ impl ConfigManager {
             kind: durable.pending.document,
             scope: durable.pending.scope.clone(),
         };
+        reference_guard.track_private_policy(key.kind, &key.scope);
         let _project = self.lock_project_access(&key.scope).await?;
         let local_lock = self.document_lock(&key).await;
         let _local_guard = local_lock.lock().await;
@@ -2803,7 +2843,7 @@ impl ConfigManager {
                 "Rejection must explicitly confirm restoring the last approved version.",
             ));
         }
-        let _reference_guard = self.lock_mcp_configuration_mutation().await;
+        let mut reference_guard = self.lock_mcp_configuration_mutation().await;
         let durable = self
             .state
             .read()
@@ -2821,6 +2861,7 @@ impl ConfigManager {
             kind: durable.pending.document,
             scope: durable.pending.scope,
         };
+        reference_guard.track_private_policy(key.kind, &key.scope);
         let _project = self.lock_project_access(&key.scope).await?;
         let lock = self.document_lock(&key).await;
         let _guard = lock.lock().await;

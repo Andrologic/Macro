@@ -32,6 +32,7 @@ pub(crate) struct Runtime<'a> {
     pub pool: &'a SqlitePool,
     pub app_data: &'a Path,
     pub tasks: StreamTasks,
+    pub private_access: Option<private_access::ArchivePrivateAccess>,
 }
 
 fn launch_failure(code: &str, pointer: &str) -> crate::db::agsdl_execution::dto::EngineFailure {
@@ -198,7 +199,9 @@ pub(crate) async fn launch_occurrence(
         &launch_mcp,
     )
     .await?;
-    if let Some(secret) = secrets.iter().find(|secret| !secret.stored) {
+    if let Some(secret) = secrets.iter().find(|secret| {
+        !secret.stored && !(secret.request_at_run && runtime.private_access.is_some())
+    }) {
         return Err(launch_failure("MCP_SECRETS_UNAVAILABLE", &secret.server));
     }
 
@@ -362,6 +365,31 @@ pub(crate) async fn launch_occurrence(
             "argenticHostCeiling": if argentic_ceiling { launch_ceiling.clone() } else { None },
         }).to_string(),
     };
+    let mcp_http = mcp::authorizer(input.source_revision(), launch_mcp.remote.clone());
+    let private_host = runtime
+        .private_access
+        .map(|access| {
+            private_access::ArchivePrivateHost::new(
+                runtime.manager,
+                access,
+                mcp_http.clone(),
+                &input,
+                &launch_mcp,
+                capture.identity.system_start_id.clone(),
+                *runtime.manager.subscribe_private_mcp_changes().borrow(),
+            )
+            .map(Arc::new)
+        })
+        .transpose()?;
+    let mut engine_context = runtime
+        .manager
+        .engine_context_with_captured_ceiling(launch_ceiling)
+        .with_harnesses(harnesses)
+        .with_mcp_secrets(provide_secrets)
+        .with_mcp_http(mcp_http);
+    if let Some(host) = private_host {
+        engine_context = engine_context.with_mcp_private(host);
+    }
     let authority = ArchiveStart {
         session: &session,
         input: &input,
@@ -394,12 +422,7 @@ pub(crate) async fn launch_occurrence(
         Ok(started) => session
             .attach_committed_start(
                 runtime.pool,
-                runtime
-                    .manager
-                    .engine_context_with_captured_ceiling(launch_ceiling)
-                    .with_harnesses(harnesses)
-                    .with_mcp_secrets(provide_secrets)
-                    .with_mcp_http(mcp::authorizer(input.source_revision(), launch_mcp.remote)),
+                engine_context,
                 runtime.tasks.clone(),
                 identity,
                 &authority.capture,

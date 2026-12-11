@@ -2060,6 +2060,8 @@
           "remote": "https://exemple.org/mcp",
           "local": "node serveur.js"
         },
+        "secretNames": "Noms des secrets requis (facultatif)",
+        "secretNamesHelp": "Saisissez les noms, séparés par des virgules. Vous renseignerez les valeurs dans Operate au lancement du système.",
         "addressHelp": {
           "remote": "Le serveur doit être joignable depuis l’ordinateur qui exécute le système.",
           "local": "Un programme suivi de ses arguments, séparés par des espaces. Macro le vérifie au lancement."
@@ -2086,6 +2088,9 @@
       "adding": "Ajout…",
       "notSaved": "Le brouillon n’est pas encore enregistré : réessayez.",
       "reason": {
+        "secretNames": {
+          "invalid": "Utilisez des noms comme API_TOKEN. Les variables de lancement comme PATH sont réservées."
+        },
         "name": {
           "empty": "Donnez-lui un nom.",
           "invalid": "Le nom doit contenir au moins une lettre ou un chiffre.",

@@ -63,6 +63,7 @@ fn architect_allowed_tool_ids() -> &'static [&'static str] {
 fn chat_allowed_tool_ids() -> &'static [&'static str] {
     &[
         "question",
+        "request_secret",
         "config_list",
         "config_get",
         "config_validate",
@@ -307,6 +308,7 @@ mod tests {
             policy.allowed_tool_ids,
             vec![
                 "question".to_string(),
+                "request_secret".to_string(),
                 "config_list".to_string(),
                 "config_get".to_string(),
                 "config_validate".to_string(),

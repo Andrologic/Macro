@@ -1,4 +1,20 @@
 {
+  "chatPrivateCall": {
+    "openRequest": "リクエストを開く",
+    "simulation": "デモです。サンプルトークンを使用してください。サービスには何も送信されません。",
+    "resultShared": "一覧にある結果のうち1つをアシスタントと共有します。",
+    "resultChoices": "結果の候補",
+    "title": "サービスへのアクセス",
+    "destination": "送信先",
+    "details": "詳細",
+    "operation": "MCP ツール",
+    "arguments": "引数",
+    "privacy": "Macro はこのサービスにだけトークンを送ります。",
+    "token": "アクセストークン",
+    "error": "応答を送信できませんでした。再試行するか、要求を拒否してください。",
+    "decline": "拒否",
+    "submit": "アクセスを許可"
+  },
   "remoteAuth": {
     "agentPrompt": "Macro ヘッドレスの認証トークン",
     "approvalPrompt": "Macro ヘッドレスの承認トークン"

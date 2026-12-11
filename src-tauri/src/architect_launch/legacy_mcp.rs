@@ -136,9 +136,11 @@ pub(super) async fn secret_requirements(
         let remote = launch_mcp.remote.get(server);
         for name in names {
             let key = input.secret_id(server, name, launch_mcp)?;
-            let stored = archive_mcp::get(&key)
-                .map_err(|_| vault_error())?
-                .is_some_and(|value| mcp::valid_secret(&value, remote.is_some()));
+            let value = archive_mcp::get(&key).map_err(|_| vault_error())?;
+            let stored = value
+                .as_deref()
+                .is_some_and(|value| mcp::valid_secret(value, remote.is_some()));
+            let request_at_run = value.is_none() && launch_mcp.can_request_secret(server, name);
             let mut legacy_reset_required = false;
             if !stored {
                 let old = input.legacy_secret_key(server, name)?;
@@ -152,6 +154,7 @@ pub(super) async fn secret_requirements(
                 name: name.clone(),
                 stored,
                 legacy_reset_required,
+                request_at_run,
             });
         }
     }

@@ -16,13 +16,13 @@ const BUDGETS = [
   // Develop measured TaskQueue at 63,040 B; retain a 160 B margin.
   { name: 'task-queue', pattern: /^TaskQueue-.*\.js$/, limitBytes: 63_200 },
   { name: 'markdown-rich-content', pattern: /^MarkdownRichContent-.*\.js$/, limitBytes: 70_000 },
-  // The locales with Connect transfer and archive copy measure 160,040 B (es),
-  // 163,777 B (de), 164,783 B (fr), 167,673 B (ko), and 188,058 B (ja).
+  // With the private input copy, the locales measure 162,042 B (es),
+  // 165,851 B (de), 166,735 B (fr), 169,969 B (ko), and 190,485 B (ja).
   // Keep about 1% headroom, with the shared fr/ko budget based on ko.
-  { name: 'locale-fragment-es', pattern: /^es-.*\.js$/, limitBytes: 161_700 },
-  { name: 'locale-fragment-de', pattern: /^de-.*\.js$/, limitBytes: 165_500 },
-  { name: 'locale-fragment-fr-ko', pattern: /^(fr|ko)-.*\.js$/, limitBytes: 169_400 },
-  { name: 'locale-fragment-ja', pattern: /^ja-.*\.js$/, limitBytes: 190_000 },
+  { name: 'locale-fragment-es', pattern: /^es-.*\.js$/, limitBytes: 163_700 },
+  { name: 'locale-fragment-de', pattern: /^de-.*\.js$/, limitBytes: 167_600 },
+  { name: 'locale-fragment-fr-ko', pattern: /^(fr|ko)-.*\.js$/, limitBytes: 171_700 },
+  { name: 'locale-fragment-ja', pattern: /^ja-.*\.js$/, limitBytes: 192_500 },
 ];
 
 const formatKiB = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;

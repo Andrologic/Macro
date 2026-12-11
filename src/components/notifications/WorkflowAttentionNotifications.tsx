@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useAppStore } from '../../stores/useAppStore';
@@ -21,13 +21,8 @@ import { initializeDesktopNotifications, isAppForeground } from '../../services/
 import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
 import type { WorkflowNotificationNavigation } from '../../services/workflowNotificationNavigation';
 import { notify } from '../ui/toastService';
-import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
-import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
-import { Dialog } from '../ui/Dialog';
-import { getWorkflowRunAccess030, subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030,
-  subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030, workflowRunOpenSequence030, openWorkflowRun030 } from '../../services/workflowAgentTasks';
-import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
-import { retainedRunValue030 } from '../../services/agsdl/runtimeProjection030';
+import { openWorkflowRun030 } from '../../services/workflowAgentTasks';
+import { connectOperatePrivateAccess, operatePrivateAccess, type OperatePrivateAccessPrompt } from '../../services/operatePrivateAccess';
 
 const getAttentionContext = () => {
   const appState = useAppStore.getState();
@@ -220,24 +215,46 @@ export const subscribeToWorkflowAttentionNotifications = (
 
 export const WorkflowAttentionNotifications = () => {
   const { t } = useTranslation();
-  const { t: runT } = useAgsdlTranslation();
-  const registrations = useSyncExternalStore(subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, workflowRunAccessSnapshot030);
-  const opening = useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunOpenSequence030, workflowRunOpenSequence030);
-  const target = workflowRunTargetSnapshot030();
   useEffect(() => subscribeToWorkflowAttentionNotifications(t), [t]);
-  const owner = target?.scope.source.owner;
-  const candidates = target && owner ? registrations.filter(({ scope }) => scope.owner.projectId === owner.projectId &&
-    scope.owner.planId === owner.planId && scope.owner.branch === owner.branch &&
-    (target.conversationId === undefined || scope.conversationId === target.conversationId)) : [];
-  const bundle = target ? candidates.find(({ access }) => {
-    const read = access.getSnapshot().runs[target.scope.systemStartId];
-    const run = read && retainedRunValue030(read);
-    return run && sameHumanScope030(run.capture, target.scope) && sameHumanScope030(run.state.scope, target.scope);
-  }) ?? candidates.find(({ scope }) => scope.conversationId === target.conversationId) : undefined;
-  useEffect(() => { if (target && !bundle) { try { getWorkflowRunAccess030({ owner: target.scope.source.owner, conversationId: target.conversationId }); } catch { /* The dedicated view reports unavailable access. */ } } }, [target, bundle]);
-  return target ? <Dialog title={runT('agsdl.shell030.executions')} onClose={() => openWorkflowRun030(null)} closeOnBackdropClick
-    panelClassName="flex h-[min(90vh,960px)] w-[min(94vw,1000px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
-    <header className="flex items-center justify-between border-b border-border p-3 text-sm"><h2>{runT('agsdl.shell030.executions')}</h2><button type="button" onClick={() => openWorkflowRun030(null)}>{runT('agsdl.shell030.close')}</button></header>
-    {bundle ? <WorkflowRunView030 key={opening} bundle={bundle} target={target} initialInstanceId={target.instanceId} /> : <p role="status" className="p-3 text-xs">{runT('agsdl.shell030.unavailable')}</p>}
-  </Dialog> : null;
+  useEffect(() => connectOperatePrivateAccess(), []);
+  useEffect(() => {
+    const notices = new Set<string>();
+    const removeNotice = (key: string) => {
+      notify.dismiss(key);
+      useNotificationCenterStore.getState().removeItem(key);
+      notices.delete(key);
+    };
+    const sync = (prompts: OperatePrivateAccessPrompt[]) => {
+      const activeKeys = new Set(prompts.map(prompt => `operate-private-access:${prompt.id}`));
+      for (const key of notices) if (!activeKeys.has(key)) removeNotice(key);
+      for (const prompt of prompts) {
+        const key = `operate-private-access:${prompt.id}`;
+        if (notices.has(key)) continue;
+        notify.actionRequired(t('chatPrivateCall.title', 'Service access'), {
+          notificationKey: key,
+          description: `${prompt.toolName} · ${prompt.destination}`,
+          actions: [{
+            label: t('chatPrivateCall.openRequest', 'Open request'),
+            variant: 'primary',
+            onClick: () => {
+              if (!operatePrivateAccess.getState().some(item => item.id === prompt.id)) return;
+              useAppStore.getState().setMode('Implement');
+              openWorkflowRun030({
+                scope: { source: prompt.source, systemStartId: prompt.systemStartId },
+                conversationId: prompt.source.owner.planId,
+              });
+            },
+          }],
+        });
+        notices.add(key);
+      }
+    };
+    const stop = operatePrivateAccess.subscribe(sync);
+    sync(operatePrivateAccess.getState());
+    return () => {
+      stop();
+      for (const key of notices) removeNotice(key);
+    };
+  }, [t]);
+  return null;
 };

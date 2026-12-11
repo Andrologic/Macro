@@ -14,7 +14,7 @@ import type { InternalAgentProfile, resolveInternalAgentProfile, filterToolIdsFo
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { RepositoryInstructionContext } from "./repositoryInstructions";
 import type { ContextLimitFootprintFields } from "./modelContextLimits";
-import type { loadScopedTurnConfiguration, applyScopedToolRestrictions } from "./configurationClient";
+import type { loadScopedTurnConfiguration, applyScopedToolRestrictions, ScopedTurnConfiguration } from "./configurationClient";
 import type { resolveScopedMcpRuntime, ScopedMcpRuntimeFailure } from "./scopedMcpRuntime";
 import type { getStreamingWebSearchConfig } from "./webSearchSettings";
 import { normalizeChatMaxTurns, type ChatMaxTurnsPreference } from "./chatTurnLimits";
@@ -80,6 +80,7 @@ export interface ChatRequestPreparationPorts {
     filterForInternalAgentProfile: typeof filterToolIdsForInternalAgentProfile;
   };
   tools: {
+    canOfferPrivateCall?(config: ScopedTurnConfiguration | null): boolean;
     ensureLoaded(): Promise<void>;
     loadStatus(): { lastError: string | null; hasInternalTools: boolean };
     /** Capture one registry version; read enabled tools only on the legacy path. */
@@ -281,7 +282,10 @@ export const prepareAssistantStreamLaunch = async (
     const injectableMcpToolIdsSet = new Set(policyAllowedMcpToolIds);
     allowedToolIds = Array.from(new Set(ports.configuration.restrictTools(
       [
-        ...taskAllowedToolIds.filter((toolId) => !isMCPToolId(toolId)),
+        ...taskAllowedToolIds.filter((toolId) => !isMCPToolId(toolId) && (
+          toolId !== "request_secret" || (params.modeAtSend === "Chat" &&
+            providerSupportsNativeToolCalling && ports.tools.canOfferPrivateCall?.(scopedTurnConfiguration))
+        )),
         ...policyAllowedMcpToolIds,
       ],
       scopedTurnConfiguration,

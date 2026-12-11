@@ -7,6 +7,7 @@ import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
 import type { submitExecutionHuman030, controlExecution030 } from '../services/ipc/agsdlExecution030';
 import type { architectSchedule, ScheduleAction, ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { RunHumanRequest030, RunVerdict030 } from '../types/agsdlRunUi030';
+import { demoPrivateAccess } from './privateAccess';
 import type {
   EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
   HumanScope030, OperateInboxAction, PublicRunSummary030, PublicSnapshot, RuntimeProjectionPage030, RuntimeProjectionQuery030,
@@ -29,6 +30,10 @@ const catalogue = { blueprintId: 'catalogue', number: 2 };
 const portal = { blueprintId: 'portal-review', number: 1 };
 const brief = { blueprintId: 'brief', number: 1 };
 const scenes: Scene[] = [
+  { id: demoPrivateAccess.sceneId, version: catalogue, projectId: demoPrivateAccess.projectId, name: 'Accès au catalogue · Démo',
+    steps: [{ step: 'scan', agent: 'auditor', phase: 'waiting' }],
+    request: { kind: 'approval', title: 'Accès au catalogue', message: demoPrivateAccess.request.reason,
+      description: 'Demande de jeton fictive.', choices: [demoPrivateAccess.allow, demoPrivateAccess.decline] } },
   { id: 'portal-approval', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.4',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done' },
@@ -224,6 +229,10 @@ function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHum
   request.flowJson = JSON.stringify({ ...human, revision: request.revision, state });
   if (continueRun) {
     continueRun(answer);
+    return receiptId;
+  }
+  if (run.record.systemStartId === demoPrivateAccess.runId && answer.kind === 'approval' && answer.choice === demoPrivateAccess.decline) {
+    finishRun(run, 'cancelled');
     return receiptId;
   }
   if (run.record.version.blueprintId === 'voice-notes' && answer.kind === 'question') {

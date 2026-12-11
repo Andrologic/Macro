@@ -119,6 +119,13 @@ lorsqu’elle est déclarée dans le projet.
 | Déclaré, non inclus | Harnais et versions, modèles, programmes requis par les serveurs MCP, contenus désignés par une adresse absolue. |
 | Jamais transmis | Valeurs des secrets, comptes des fournisseurs, dossier de travail et données de l'utilisateur, historique des exécutions, préférences d'affichage locales. |
 
+Lors de l’ajout d’un serveur MCP dans Architect, l’auteur peut déclarer les noms
+des secrets requis. Macro les enregistre dans le fichier de déclarations lié au
+manifeste AgSDL. Dans Operate, la fenêtre de lancement recueille les valeurs
+manquantes. Pour un serveur HTTP, elle affiche l’adresse et l’en-tête choisi.
+Les valeurs sont enregistrées dans le coffre de la machine pour ce système et
+cette destination.
+
 - Argentic lit l'archive, vérifie son inventaire et ses empreintes, et garde une
   copie privée pour chaque exécution. Un agent relit donc les mêmes contenus
   même après un redémarrage.

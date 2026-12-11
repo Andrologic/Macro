@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogedImplementTask } from '../../services/implementTaskCatalog';
 import { loadTaskExecutionGraph, refreshTaskExecutionGraph, type TaskExecutionGraph } from '../../services/taskExecutionGraph';
@@ -18,8 +18,8 @@ import { useAppStore } from '../../stores/useAppStore';
 import { AgentDetails } from '../agsdl/AgentDetails';
 import { WorkflowBlockSummary } from '../agsdl/WorkflowBlockOverlay';
 import { WorkflowGraph } from '../agsdl/WorkflowGraph';
-import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
-import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+import { isWorkflowAgentTask, openWorkflowRun030 } from '../../services/workflowAgentTasks';
+import { notify } from '../ui/toastService';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { SpinnerIcon } from '../ui/SpinnerIcon';
@@ -27,7 +27,7 @@ import '../agsdl/agsdl.css';
 
 export default function TaskExecutionGraphDialog({ task, onClose }: { task: CatalogedImplementTask; onClose: () => void }) {
   const { t } = useTranslation();
-  const { t: shellT } = useAgsdlTranslation();
+  const nativeTask = isWorkflowAgentTask(task) && !(import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1');
   const tasks = useTaskStore(state => state.tasks);
   const mergeRuntime = useTaskStore(state => state.mergeWorkflowRuntimeByTaskId);
   const conversations = useChatStore(state => state.conversations);
@@ -41,16 +41,31 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
   const [selected, setSelected] = useState('');
   const [inspected, setInspected] = useState('');
   const [graphIndex, setGraphIndex] = useState<number | null>(null);
+  const openNativeGraph = useEffectEvent((result: TaskExecutionGraph | null) => {
+    if (result?.access030 && result.snapshot) {
+      const app = useAppStore.getState();
+      if (app.mode !== 'Implement') app.setMode('Implement');
+      openWorkflowRun030({ scope: { systemStartId: result.snapshot.systemStartId, source: result.snapshot.source } });
+    } else {
+      notify.error(t('implement.executionGraphError', 'The workflow could not be loaded.'));
+    }
+    onClose();
+  });
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     setView(undefined); setError(false);
     void loadTaskExecutionGraph(task, useTaskStore.getState().tasks, controller.signal).then(result => {
       if (!active) return;
+      if (nativeTask) { openNativeGraph(result); return; }
       setView(result); setSelected(result?.selectedPath ?? ''); setGraphIndex(null);
-    }).catch(() => { if (active) setError(true); });
+    }).catch(() => {
+      if (!active) return;
+      if (nativeTask) openNativeGraph(null);
+      else setError(true);
+    });
     return () => { active = false; controller.abort(); };
-  }, [task, attempt]);
+  }, [task, attempt, nativeTask]);
   useEffect(() => {
     if (!view?.snapshot || view.access030) return;
     let active = true;
@@ -99,10 +114,7 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
   const title = t('implement.executionGraph', 'Workflow execution');
   const selectedTitle = tracked[selected]?.title || system.cards.find(card => card.path === selected)?.title;
   const compactGraph = graph && linearStepPosition030(graph, graph.entry.target ?? '');
-  if (view?.access030 && view.snapshot) return <Dialog title={shellT('agsdl.shell030.executions')} onClose={onClose} closeOnBackdropClick panelClassName="flex h-[min(85vh,900px)] w-[min(94vw,1200px)] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
-    <header className="flex items-center justify-between border-b border-border p-3 text-sm"><h2>{view.title}</h2><button type="button" onClick={onClose}>{t('common.close', 'Close')}</button></header>
-    <WorkflowRunView030 bundle={view.access030} target={{ scope: { systemStartId: view.snapshot.systemStartId, source: view.snapshot.source } }} />
-  </Dialog>;
+  if (nativeTask) return null;
   return <Dialog title={title} onClose={onClose} closeOnBackdropClick
     backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     panelClassName={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ${compactGraph ? 'h-[min(80vh,720px)] w-[min(94vw,460px)]' : 'h-[min(85vh,900px)] w-[min(94vw,800px)]'}`}>

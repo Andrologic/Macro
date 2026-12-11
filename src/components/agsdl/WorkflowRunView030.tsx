@@ -11,6 +11,8 @@ import { retainedRunValue030 } from "../../services/agsdl/runtimeProjection030";
 import { runCaptureKey030 } from "../../services/agsdl/runGraphProjection030";
 import { sameHumanScope030 } from "../../services/agsdl/humanRequests030";
 import type { RunHumanOccurrence030, RunHumanRequest030 } from "../../types/agsdlRunUi030";
+import { matchesOperatePrivateAccess, OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards';
+import { operatePrivateAccess } from '../../services/operatePrivateAccess';
 
 /** Shared dedicated view. An exact notification target never falls back to another run. */
 export function WorkflowRunView030({ bundle, currentSource, target, initialInstanceId, initialRunId, taskStale, onSelection, canvas, controls, projectPicker, onExpand, expanded }: {
@@ -22,6 +24,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
   const { access } = bundle;
   const registry = useSyncExternalStore(subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, workflowRunAccessSnapshot030);
   const focusedTarget = useRef<string>(undefined);
+  const privatePrompts = useSyncExternalStore(operatePrivateAccess.subscribe, operatePrivateAccess.getState);
   const snapshot = useSyncExternalStore(access.subscribe.bind(access), access.getSnapshot.bind(access), access.getSnapshot.bind(access));
   const targetRunId = target?.scope.systemStartId;
   const [visibleRunId, setVisibleRunId] = useState<string>();
@@ -73,14 +76,19 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       sameHumanScope030(request.scope, runScope) &&
       request.occurrences.some(({ activation }) => activation.kind !== 'available' ||
         runCaptureKey030(activation.scope) !== captureKey || !knownActivations?.has(activation.activationId))));
-    return humanClient
+    const hasPrivatePrompt = (!initialInstanceId || instanceActivationIds) &&
+      privatePrompts.some(prompt => matchesOperatePrivateAccess(prompt, runScope, instanceActivationIds));
+    return <>
+      {hasPrivatePrompt && <OperatePrivateAccessCards scope={runScope} activationIds={instanceActivationIds} />}
+      {humanClient
       ? <>
         {missingLinks && <p role="status">{t('agsdl.run030.instanceRequestLinksUnavailable')}</p>}
-        <HumanRequests030 key={captureKey} requests={requests} client={humanClient} captureKey={captureKey} readOnly={readOnly} pendingOnly={pendingOnly}
+        <HumanRequests030 key={captureKey} requests={requests} client={humanClient} captureKey={captureKey} readOnly={readOnly} pendingOnly={pendingOnly} hideEmpty={Boolean(hasPrivatePrompt)}
           onRequestUpdated={() => { void access.refreshRun(run.state.scope.systemStartId).catch(() => {}); }}
           onOpenOccurrence={activation => openOccurrence?.(activation)} showRequest={showRequest} showOccurrence={initialInstanceId ? belongsToInstance : undefined} />
       </>
-      : !pendingOnly && <p role="status">{t('agsdl.shell030.humanUnavailable')}</p>;
+      : !pendingOnly && <p role="status">{t('agsdl.shell030.humanUnavailable')}</p>}
+    </>;
   };
   return <div ref={host} className="flex h-full min-h-0 min-w-0 flex-col">
     {bundle.catalogError && <div role="alert" className="border-b border-border p-3 text-xs">

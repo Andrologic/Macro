@@ -1,4 +1,20 @@
 {
+  "chatPrivateCall": {
+    "openRequest": "Ouvrir la demande",
+    "simulation": "Démo. Utilisez un jeton fictif. Rien n’est envoyé au service.",
+    "resultShared": "Partage l’un des résultats proposés avec l’assistant.",
+    "resultChoices": "Résultats possibles",
+    "title": "Accès au service",
+    "destination": "Destinataire",
+    "details": "Détails",
+    "operation": "Outil MCP",
+    "arguments": "Paramètres de l’appel",
+    "privacy": "Macro envoie le jeton uniquement à ce service.",
+    "token": "Jeton d’accès",
+    "error": "Impossible d’envoyer la réponse. Réessayez ou refusez la demande.",
+    "decline": "Refuser",
+    "submit": "Autoriser l’accès"
+  },
   "remoteAuth": {
     "agentPrompt": "Jeton d’accès au serveur sans interface de Macro",
     "approvalPrompt": "Jeton d’approbation du serveur sans interface de Macro"

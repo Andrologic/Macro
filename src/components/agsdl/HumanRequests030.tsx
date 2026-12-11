@@ -7,6 +7,8 @@ import {
 import { DisclosureSummary } from './DisclosureSummary';
 import { ExecutionHumanRequest, type ExecutionHumanAnswer } from './ExecutionHumanRequest';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
+import { PrivateAccessCard } from '../ui/PrivateAccessCard';
+import { demoPrivateAccess } from '../../demo/privateAccess';
 
 export interface HumanRequests030Props {
   requests: RunRead030<readonly RunHumanRequest030[]>;
@@ -14,7 +16,8 @@ export interface HumanRequests030Props {
   captureKey?: string;
   readOnly?: boolean;
   pendingOnly?: boolean;
-  onOpenOccurrence: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
+  hideEmpty?: boolean;
+  onOpenOccurrence?: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
   onRequestUpdated?: () => void;
   showRequest?: (request: RunHumanRequest030) => boolean;
   showOccurrence?: (occurrence: RunHumanOccurrence030) => boolean;
@@ -118,6 +121,18 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurre
   const remaining = clock ? humanRemainingMs030(clock) : null;
   const refreshNeeded = !fresh || readFailed || revisionStale || blocked;
   const refreshButton = <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>;
+  if (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' && open &&
+      request.scope.systemStartId === demoPrivateAccess.runId && request.id === demoPrivateAccess.requestId) {
+    return <article tabIndex={-1} data-human-request={request.id} className="max-w-[37rem] rounded-lg focus:outline-none focus:ring-1 focus:ring-ring">
+      <PrivateAccessCard request={demoPrivateAccess.request} simulation onReply={async value => {
+        const reply = await client.send(request, {
+          kind: 'approval', choice: value === null ? demoPrivateAccess.decline : demoPrivateAccess.allow, comment: '',
+        }, captureKey);
+        if (reply.result?.kind !== 'received') throw new Error('Demo decision could not be recorded.');
+        onRequestUpdated?.();
+      }} />
+    </article>;
+  }
   return <article tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h3 id={headingId} className="break-words text-sm font-semibold">{view.title}</h3>
@@ -164,7 +179,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurre
     {(!fresh || readFailed || revisionStale) && <p role="alert">{t('agsdl.human030.stale')}</p>}
     <details className="agsdl-run-details border-t border-border pt-2"><DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
     {!refreshNeeded && refreshButton}
-    {request.occurrences.map((occurrence, index) => {
+    {onOpenOccurrence && request.occurrences.map((occurrence, index) => {
       if (showOccurrence && !showOccurrence(occurrence)) return null;
       const activation = occurrence.activation;
       return <p key={occurrence.workId}>{activation.kind === 'available'
@@ -199,13 +214,14 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurre
 
 /** Receives only a complete typed read. Retained stale requests remain readable
  * but cannot be answered. The execution store and IPC stay outside this view. */
-export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated }: HumanRequests030Props) {
+export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, hideEmpty, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated }: HumanRequests030Props) {
   const { t } = useAgsdlTranslation();
   useSyncExternalStore(client.subscribeReadbacks, client.readbackVersion, client.readbackVersion);
   const items = requests.kind === 'ready' ? requests.value : requests.kind === 'loading' || requests.kind === 'stale' ? requests.retained : null;
   const visible = items?.map(request => client.currentRequest(request, captureKey)).filter(request =>
     (!pendingOnly || request.state.kind === 'open') && (!showRequest || showRequest(request)));
   if (pendingOnly && !visible?.length) return null;
+  if (hideEmpty && !readOnly && requests.kind === 'ready' && !visible?.length) return null;
   const entries = (visible ?? []).map(request => ({ request, content:
     <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey}
       fresh={!readOnly && requests.kind === 'ready'} onOpenOccurrence={onOpenOccurrence}
@@ -220,7 +236,7 @@ export function HumanRequests030({ requests, client, captureKey, readOnly, pendi
   return <section className="min-w-0 space-y-2 text-xs" aria-label={t('agsdl.human030.title')}>
     <h2 className="font-medium">{t('agsdl.human030.title')}</h2>
     {availability}
-    {requests.kind === 'ready' && visible?.length === 0 && <p>{t('agsdl.human030.empty')}</p>}
+    {!hideEmpty && requests.kind === 'ready' && visible?.length === 0 && <p>{t('agsdl.human030.empty')}</p>}
     {entries.map(entry => entry.content)}
   </section>;
 }

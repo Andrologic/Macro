@@ -592,6 +592,7 @@ async fn argentic_optional_schema() -> Result<BTreeMap<String, Vec<String>>> {
         "SELECT tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND tbl_name IN (
             'engine_flow030_interruption_clock',
             'engine_flow030_agent_mcp_http_intents',
+            'engine_flow030_private_mcp',
             'engine_argentic_session_checkpoints',
             'engine_argentic_publication_intents',
             'engine_argentic_publication_summaries',
@@ -2650,6 +2651,12 @@ mod tests {
         argentic_runtime::api::interrupt_previous_runs(&reopened)
             .await
             .unwrap();
+        assert!(sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='engine_flow030_private_mcp')",
+        )
+        .fetch_one(&reopened)
+        .await
+        .unwrap());
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT count(*) FROM engine_flow030_interruption_clock")
                 .fetch_one(&reopened)

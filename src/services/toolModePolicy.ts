@@ -38,6 +38,7 @@ const TERMINAL_TOOLS = [
 ] as const;
 const CHAT_SAFE_TOOLS = [
   "question",
+  "request_secret",
   ...CONFIG_TOOLS,
   ...SKILL_READ_TOOLS,
   ...SKILL_EXECUTION_TOOLS,

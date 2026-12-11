@@ -10,6 +10,7 @@ import {
 } from '../../test-utils/reactI18nextMock';
 import { createDeferred } from '../../test-utils/deferred';
 import { resolveConversationContextSources } from '../../services/conversationContextSource';
+import { chatPrivateCallCard } from '../../services/chatPrivateCall';
 import type { DbConversation } from '../../services/ipc/conversations.types';
 import type { PersistedContextReference } from '../../types';
 import en from '../../i18n/locales/en.json';
@@ -1060,6 +1061,36 @@ describe('ChatZone', () => {
     }
     return root;
   };
+
+  it('places a private token request below its assistant message and clears the entry when switching conversations', async () => {
+    chatState = {
+      ...chatState,
+      conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }],
+      messages: [
+        { id: 'assistant-1', conversation_id: 'conv-1', content: 'I need access.', role: 'assistant', timestamp: '2026-12-09T10:00:00Z' },
+        { id: 'assistant-2', conversation_id: 'conv-2', content: 'Another conversation.', role: 'assistant', timestamp: '2026-12-09T10:00:00Z' },
+      ],
+    };
+    const request = {
+      id: 'private-test', conversationId: 'conv-1', assistantMessageId: 'assistant-1',
+      destination: 'https://docs.example.test/mcp', reason: 'Read status',
+      serverId: 'docs', toolName: 'status', argumentsText: '{}',
+    };
+    const tokenField = () => requireContainer().querySelector<HTMLInputElement>('#chat-message-assistant-1 input[type="password"]');
+    try {
+      await act(async () => { requireRoot().render(<ChatZone />); });
+      await act(async () => { chatPrivateCallCard.setState(request); });
+      expect(tokenField()).not.toBeNull();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      tokenField()!.value = 'synthetic-unsent-token';
+      await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
+      expect(requireContainer().querySelector('input[type="password"]')).toBeNull();
+      await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
+      expect(tokenField()?.value).toBe('');
+    } finally {
+      await act(async () => { chatPrivateCallCard.setState(null); });
+    }
+  });
 
   const getComposerEditor = (): HTMLTextAreaElement => {
     const editor = requireContainer().querySelector(

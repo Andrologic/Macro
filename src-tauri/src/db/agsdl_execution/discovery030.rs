@@ -131,7 +131,7 @@ fn validated_summary(
             }
             let matches = if let Some(event) = state.events.get(&entry.event_id) {
                 event.receipt == *entry && matches_enter(&event.event_json)
-            } else if state.events.is_empty() && state.last_event_id.is_some() {
+            } else if state.last_event_id.is_some() {
                 // Argentic can store event records outside the retained reducer state.
                 let event: Option<String> = row.try_get("enter_event")?;
                 let journal_receipt: Option<String> = row.try_get("enter_receipt")?;

@@ -7,6 +7,7 @@ import type { BlueprintVersion } from '../services/ipc/architectLibrary';
 import type { ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { EngineSourceRevision, HumanPage030, PublicSnapshot, RunPage030, RuntimeProjectionPage030 } from '../types/generated/ipc';
 import { createDemoRuntime } from './runtime';
+import { demoPrivateAccess } from './privateAccess';
 
 test('Operate loads each demo run through the production read adapter and its saved blueprint', async () => {
   const { invoke } = createDemoRuntime(undefined, { architect: true });
@@ -19,7 +20,7 @@ test('Operate loads each demo run through the production read adapter and its sa
     readExecutionRunCorrelation030: (scope, systemStartId) => invoke('execution_read_run_correlation030', { scope, systemStartId }) as ReturnType<RunReadTransport030['readExecutionRunCorrelation030']>,
   };
   const records = await invoke('architect_launch_run_systems') as ArchiveRunRecord[];
-  expect(records).toHaveLength(8);
+  expect(records).toHaveLength(9);
   const statuses = new Set<string>();
   const humanRequests = new Set<string>();
   let snoozedThreads = 0;
@@ -54,6 +55,35 @@ test('Operate loads each demo run through the production read adapter and its sa
   const schedules = await invoke('architect_schedule_list') as ScheduledLaunch[];
   expect(schedules).toHaveLength(1);
   expect(await invoke('architect_get_version', { key: schedules[0].version })).toMatchObject(schedules[0].version);
+});
+
+test.each([
+  [demoPrivateAccess.allow, 'succeeded'],
+  [demoPrivateAccess.decline, 'cancelled'],
+])('resolves the simulated private request with %s', async (choice, verdict) => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const systemStartId = demoPrivateAccess.runId;
+  const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
+  const scope = { systemStartId, source: capture.source };
+  const page = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  const [request] = page.requests;
+  expect(request).toMatchObject({ id: demoPrivateAccess.requestId, status: 'open' });
+  const task = async () => {
+    const catalogue = await invoke('workspace_list_tasks') as { tasks: { id: string; status: string }[] };
+    return catalogue.tasks.find(item => item.id === demoPrivateAccess.taskId);
+  };
+  expect((await task())?.status).toBe('AwaitingResponse');
+  const answer = { kind: 'approval', choice, comment: '' };
+  await invoke('execution_submit_human030', {
+    input: { scope, requestId: request.id, expectedRevision: request.revision, answer },
+  });
+  expect(await invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: systemStartId + '-snapshot' } }))
+    .toMatchObject({ verdict });
+  expect((await task())?.status).toBe(verdict === 'succeeded' ? 'InProgress' : 'Pending');
+  const resolved = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
+    state: { kind: 'resolved', resolution: { answer: { answer } } },
+  });
 });
 
 test('prepares, launches, controls and deletes a simulated run', async () => {

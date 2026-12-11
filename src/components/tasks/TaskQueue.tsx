@@ -61,6 +61,7 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { OperateSnoozeDialog, OperateSnoozeMenu } from '../operate/OperateSnooze';
 import { formatDate } from '../../i18n/format';
 import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
 import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
 import { notify } from '../ui/toastService';
@@ -1753,6 +1754,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       planLabel={getTaskPlanLabel(row.task)}
                       isAssistantRunning={runningTaskIds.has(row.task.id)}
                       onSelect={() => {
+                        if (workflowRunTargetSnapshot030()) openWorkflowRun030(null);
                         const attention = attentionByTaskId.get(row.task.id);
                         void activateTask(row.task.id).then(async () => {
                           if (attention?.conversationId &&

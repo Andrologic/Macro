@@ -36,6 +36,7 @@ import type { PendingToolApprovalResolution } from "../services/chatToolExecutio
 import { createChatToolExecution } from "../services/chatToolExecution";
 import { chatToolInvocationJournal } from "../services/chatToolInvocationJournal";
 import { prepareAssistantStreamLaunch as prepareChatRequest } from "../services/chatRequestPreparation";
+import { canOfferChatPrivateCall } from "../services/chatPrivateCall";
 import { retryAssistantPersistence } from "../services/chatAssistantPersistenceRuntime";
 import { sendMessage as sendChatMessage } from "../services/chatSend/sendMessage";
 import { resolveConversationContextSources } from "../services/conversationContextSource";
@@ -8313,6 +8314,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         filterForInternalAgentProfile: filterToolIdsForInternalAgentProfile,
       },
       tools: {
+        canOfferPrivateCall: canOfferChatPrivateCall,
         ensureLoaded: ensureToolsLoaded,
         loadStatus: () => {
           const tools = useToolsStore.getState();

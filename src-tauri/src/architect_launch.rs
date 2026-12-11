@@ -26,6 +26,7 @@ use std::{
 mod delete_run;
 pub(crate) mod entry;
 mod legacy_mcp;
+pub(crate) mod private_access;
 pub(crate) mod resources;
 pub(crate) use delete_run::delete_run;
 use legacy_mcp::secret_requirements;
@@ -601,6 +602,7 @@ struct SecretRequirement {
     name: String,
     stored: bool,
     legacy_reset_required: bool,
+    request_at_run: bool,
 }
 
 type ServerSecrets = BTreeMap<String, Vec<String>>;

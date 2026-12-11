@@ -217,6 +217,7 @@ pub(crate) async fn start_archive(
         pool,
         app_data: &app_data,
         tasks: ai.stream_tasks.clone(),
+        private_access: Some(launch::private_access::ArchivePrivateAccess::for_app(app)),
     };
     let result = match occurrence {
         Some(occurrence) => {

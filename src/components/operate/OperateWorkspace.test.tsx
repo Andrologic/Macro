@@ -1,7 +1,7 @@
 import { afterEach, expect, it, spyOn } from 'bun:test';
-import { act } from 'react';
+import { act, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, subscribeWorkflowRunTarget030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
 import { inspectionFixture030, monitorFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
@@ -22,6 +22,12 @@ import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import OperateNavigator from './OperateNavigator';
+import OperateRunPanel from './OperateRunPanel';
+
+function SelectedRunPanel() {
+  const target = useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030);
+  return target && <OperateRunPanel target={target} />;
+}
 
 let root: Root | undefined;
 let host: HTMLDivElement;
@@ -133,7 +139,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await act(async () => {
       useAppStore.setState({ mode: 'Implement' });
-      root!.render(<><OperateNavigator /><WorkflowAttentionNotifications /></>);
+      root!.render(<><OperateNavigator /><SelectedRunPanel /><WorkflowAttentionNotifications /></>);
     });
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith({ persistedOnly: true });
@@ -181,8 +187,13 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     await act(async () => threadsOf(secondRun).click());
     expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
-    expect(document.body.querySelector('[role="dialog"] [data-human-request="human-second"]')).not.toBeNull();
-    await act(async () => openWorkflowRun030(null));
+    const request = host.querySelector('[data-human-request="human-second"]');
+    expect(request).not.toBeNull();
+    expect(request?.closest('[role="dialog"]')).toBeNull();
+    const close = host.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('common.close', 'Close')}"]`)!;
+    await act(async () => close.click());
+    expect(workflowRunTargetSnapshot030()).toBeNull();
+    expect(host.querySelector('[data-human-request="human-second"]')).toBeNull();
 
     failSecond = true;
     await tick();

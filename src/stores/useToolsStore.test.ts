@@ -7,6 +7,7 @@ const CHAT_TOOLBOX_IDS = [
   'web_search',
   'web_fetch',
   'question',
+  'request_secret',
   'read_file',
   'terminal_create_session',
   'mark_source_passage',
