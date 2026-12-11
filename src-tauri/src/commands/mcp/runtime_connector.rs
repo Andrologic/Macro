@@ -557,12 +557,33 @@ pub(super) async fn private_http_call(
             ).await.map(|(session, _, _, _)| session)
         } => session?,
     };
+    call_in_private_session(session.as_ref(), &tool, arguments, cancellation).await
+}
+
+async fn call_in_private_session(
+    session: &dyn McpSession,
+    tool: &str,
+    arguments: Value,
+    cancellation: Arc<McpOperationCancellation>,
+) -> Result<PrivateHttpOutcome, McpRuntimeError> {
     let result = async {
-        let tools = session.list_tools(cancellation.clone()).await?;
-        if cancellation.is_cancelled()
-            || !tools
-                .iter()
-                .any(|entry| entry.enabled && entry.name == tool)
+        let cancelled = || {
+            runtime_error(
+                "MCP_PRIVATE_CANCELLED",
+                "The private MCP call was cancelled.",
+            )
+        };
+        let tools = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(cancelled()),
+            tools = session.list_tools(cancellation.clone()) => tools?,
+        };
+        if cancellation.is_cancelled() {
+            return Err(cancelled());
+        }
+        if !tools
+            .iter()
+            .any(|entry| entry.enabled && entry.name == tool)
         {
             return Err(runtime_error(
                 "MCP_PRIVATE_TOOL_UNAVAILABLE",
@@ -570,7 +591,7 @@ pub(super) async fn private_http_call(
             ));
         }
         Ok(
-            match session.call_tool(&tool, arguments, cancellation).await {
+            match session.call_tool(tool, arguments, cancellation).await {
                 Ok(result) => PrivateHttpOutcome::Returned(result),
                 Err(_) => PrivateHttpOutcome::Uncertain,
             },
@@ -1626,6 +1647,69 @@ fn add_page_budget(current: usize, tools: &[McpToolDto]) -> Result<usize, McpRun
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn private_call_cancellation_closes_session_during_discovery() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio_util::sync::CancellationToken;
+
+        struct PendingDiscovery {
+            started: tokio::sync::Notify,
+            closed: AtomicBool,
+        }
+
+        impl McpSession for PendingDiscovery {
+            fn is_closed(&self) -> bool {
+                self.closed.load(Ordering::Relaxed)
+            }
+
+            fn list_tools(
+                &self,
+                _: Arc<McpOperationCancellation>,
+            ) -> McpFuture<'_, Vec<McpToolDto>> {
+                Box::pin(async {
+                    self.started.notify_one();
+                    std::future::pending().await
+                })
+            }
+
+            fn call_tool<'a>(
+                &'a self,
+                _: &'a str,
+                _: Value,
+                _: Arc<McpOperationCancellation>,
+            ) -> McpFuture<'a, McpCallToolResponse> {
+                panic!("private tool calls must wait for discovery")
+            }
+
+            fn close(&self) -> McpFuture<'_, ()> {
+                Box::pin(async {
+                    self.closed.store(true, Ordering::Relaxed);
+                    Ok(())
+                })
+            }
+        }
+
+        let session = PendingDiscovery {
+            started: tokio::sync::Notify::new(),
+            closed: AtomicBool::new(false),
+        };
+        let token = CancellationToken::new();
+        let cancellation = Arc::new(McpOperationCancellation::for_native_token(token.clone()));
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::join!(
+                call_in_private_session(&session, "read", json!({}), cancellation),
+                async {
+                    session.started.notified().await;
+                    token.cancel();
+                }
+            )
+        })
+        .await
+        .expect("cancellation must interrupt pending discovery");
+        assert!(matches!(result, Err(error) if error.code == "MCP_PRIVATE_CANCELLED"));
+        assert!(session.is_closed());
+    }
 
     #[test]
     fn catalog_budget_accepts_exact_limit_and_rejects_excess_or_overflow() {
