@@ -29,10 +29,29 @@ export function evaluateRoutes030(request: RoutesRequest030): unknown {
     let result: unknown;
     switch (request.op) {
       case 'normalize': result = targets(); break;
-      case 'expand': result = preflightExpansion030(targets(), request.source!); break;
+      case 'expand': {
+        const expansion = preflightExpansion030(targets(), request.source!);
+        if (expansion.kind === 'failed') {
+          const { code: _code, ...failure } = expansion;
+          result = failure;
+        } else {
+          result = { ...expansion, batches: expansion.batches.map(batch => {
+            if (batch.kind === 'fixed') return batch;
+            const { length: _length, concurrencyJson: _concurrency, maxJson: _max, ...shared } = batch;
+            return shared;
+          }) };
+        }
+        break;
+      }
       case 'expect': result = instructionsExpectation030(j(request.agent!), j(request.route!), scope!); break;
       case 'path': result = encode(readPath030(decode(request.value!), decode(request.path!))); break;
-      case 'select': result = selectValue030(j(request.value!), j(request.path!), request.item!, request.metadata); break;
+      case 'select': {
+        const selected = selectValue030(j(request.value!), j(request.path!), request.item!, request.metadata);
+        result = selected.kind === 'file'
+          ? { kind: 'file', sourceJson: selected.sourceJson }
+          : { kind: 'inline', valueJson: selected.valueJson, mediaType: selected.mediaType };
+        break;
+      }
       case 'authority': result = instructionAuthority030(request.source!, j(request.path!)) ?? null; break;
       case 'message': result = resolveRouteMessage030(j(request.document!), request.target ?? targets()[0], request.source!, request.item!, {
         ...(request.content?.deferPromptUris === undefined ? {} : { deferPromptUris: request.content.deferPromptUris }),

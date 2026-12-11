@@ -24,6 +24,7 @@ export type ChatCompletionReason =
   | 'incomplete'
   | 'incomplete_recovered'
   | 'tool_turn_limit'
+  | 'tool_loop'
   | 'post_tool_empty_fallback'
   | (string & {});
 export interface GenerationAttempt {

@@ -1,4 +1,5 @@
 pub(crate) mod admitted_http;
+pub(crate) mod argentic_chat;
 pub mod chatgpt;
 pub mod copilot;
 pub mod macro_ai;
@@ -41,6 +42,7 @@ pub struct CopilotRuntimeCache {
 
 #[derive(Clone, Default)]
 pub struct AiState {
+    pub(crate) argentic_chat: argentic_chat::ChatRuns,
     pub stream_tasks: stream_tasks::StreamTasks,
     admitted_stream_tasks: Arc<std::sync::Mutex<HashMap<String, stream_tasks::StreamTask>>>,
     pub copilot_tool_writers: Arc<Mutex<HashMap<String, Arc<Mutex<ChildStdin>>>>>,

@@ -155,17 +155,22 @@ pub(super) fn agent_access(
     qualification: &BTreeMap<String, McpServerQualification>,
 ) -> Result<BTreeMap<String, BTreeMap<String, AgentAccess>>> {
     let mut result = BTreeMap::new();
-    if !preview
-        .agents
-        .values()
-        .any(|agent| agent.harness == "codex" && !agent.mcp_servers.is_empty())
-    {
+    if !preview.agents.values().any(|agent| {
+        matches!(
+            agent.harness.as_str(),
+            "codex" | crate::agsdl_runtime_adapter::ARGENTIC
+        ) && !agent.mcp_servers.is_empty()
+    }) {
         return Ok(result);
     }
     let context = path_context(root)?;
     let host = normalize_requested(host.clone(), context.clone()).map_err(|_| invalid_policy())?;
     for (agent_id, agent) in &preview.agents {
-        if agent.harness != "codex" || agent.mcp_servers.is_empty() {
+        if !matches!(
+            agent.harness.as_str(),
+            "codex" | crate::agsdl_runtime_adapter::ARGENTIC
+        ) || agent.mcp_servers.is_empty()
+        {
             continue;
         }
         let authored = serde_json::from_value(document["agents"][agent_id]["permissions"].clone())?;

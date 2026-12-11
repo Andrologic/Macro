@@ -696,6 +696,7 @@ async fn remote_mcp_scope_checks_every_pinned_address_and_changes_consent() {
             data.path(),
             LOCAL_MCP_SUPPORTED,
             configuration,
+            &argentic_runtime::harness::HarnessRegistry030::with_codex(),
         )
         .unwrap();
         assert!(blockers.is_empty());
@@ -779,6 +780,7 @@ async fn equipping_another_agent_requires_new_consent_for_the_same_endpoint() {
             data.path(),
             LOCAL_MCP_SUPPORTED,
             &LaunchConfiguration::default(),
+            &argentic_runtime::harness::HarnessRegistry030::with_codex(),
         )
         .unwrap();
         assert!(blockers.is_empty());
@@ -838,6 +840,7 @@ async fn invalid_endpoint_blocks_equipment_or_direct_calls_but_not_excluded_equi
             data.path(),
             LOCAL_MCP_SUPPORTED,
             &LaunchConfiguration::default(),
+            &argentic_runtime::harness::HarnessRegistry030::with_codex(),
         )
         .unwrap();
         assert_eq!(
@@ -1215,6 +1218,7 @@ async fn real_codex_asks_before_dispatching_archive_mcp_tool() {
     host.submit_person(
         &pool,
         api::HumanSubmission {
+            answer_id: None,
             scope: scope.clone(),
             request_id: pending.id,
             expected_revision: pending.revision,

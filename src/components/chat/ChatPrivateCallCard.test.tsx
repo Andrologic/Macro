@@ -1,7 +1,6 @@
 import { expect, it, mock, spyOn } from 'bun:test';
-import { act } from 'react';
+import { act, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useStore } from 'zustand';
 import * as ipc from '../../services/ipc/mcp';
 import { chatPrivateCallCard, replyToChatPrivateCall, runChatPrivateCall } from '../../services/chatPrivateCall';
 import type { ScopedTurnConfiguration } from '../../services/configurationClient';
@@ -13,7 +12,7 @@ mock.module('react-i18next', () => ({
 const { PrivateAccessCard } = await import('../ui/PrivateAccessCard');
 
 function PendingPrivateCall() {
-  const request = useStore(chatPrivateCallCard);
+  const request = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
   return request && <PrivateAccessCard request={request} onReply={value => replyToChatPrivateCall(request.id, value)} />;
 }
 

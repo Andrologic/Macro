@@ -2293,10 +2293,7 @@ mod tests {
                     )
                 }),
             )
-            .route(
-                "/other",
-                post(|| async { reqwest::StatusCode::OK }),
-            );
+            .route("/other", post(|| async { reqwest::StatusCode::OK }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = validate_endpoint(&format!("http://{}/mcp", listener.local_addr().unwrap()))
             .await

@@ -26,7 +26,7 @@ import { LaunchMcpDetails, LaunchMcpNotes, LaunchMcpSettings } from "./launch/La
 import { LaunchReach } from "./launch/LaunchReach";
 import { initialScheduleFields, LaunchScheduleFields, toScheduleTiming, type ScheduleFields } from "./launch/LaunchScheduleFields";
 import { LaunchFolderField, LaunchSummary } from "./launch/LaunchSummary";
-import { comboboxClass, failureCode, failureText, isFolderFailure, isRecheckFailure, selectClass } from "./launch/launchModel";
+import { availableModelsForAgent, comboboxClass, failureCode, failureText, isFolderFailure, isRecheckFailure, selectClass } from "./launch/launchModel";
 
 interface SystemChoice {
   id: string;
@@ -224,6 +224,27 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
     setChecking(true);
     setRevision(value => value + 1);
   }, []);
+  const installArgenticConfig = async (file: File) => {
+    setBusy(true);
+    try {
+      if (file.size > 256 * 1024) throw { code: "ARGENTIC_PROVIDER_CONFIG" };
+      await architectLaunch.installArgenticConfig(await file.text());
+      recheck();
+    } catch (failure) {
+      setProblem({ ...failureText(failure, t), recheck: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const argenticConfigInput = <label className="block text-xs">
+    {t("agsdl.launch.argenticConfigImport")}
+    <input type="file" accept=".json,application/json" disabled={busy} className="block text-xs"
+      onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void installArgenticConfig(file);
+      }} />
+  </label>;
   const changeScheduleFields = (next: ScheduleFields) => {
     const nextNumber = next.policy.alwaysLatest ? latestNumber : number ?? usable[0]?.number;
     if (nextNumber !== versionNumber) reset();
@@ -301,6 +322,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         tone: "info",
         description: [selected?.name, t("agsdl.library.version", { number: current.version.number })].filter(Boolean).join(" · "),
         actions: [{ label: t("agsdl.launch.viewRun"), onClick: () => {
+          useAppStore.getState().setMode("Implement");
           const target = { scope: { ...identity, source }, conversationId: source.owner.planId };
           openWorkflowRun030(target);
         } }],
@@ -371,7 +393,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   ] as const;
   const replacedModels = current && replaced.length > 0 && <div className="space-y-2">
     <p className="!m-0 text-muted-foreground">{t("agsdl.launch.replacedModels")}</p>
-    {replaced.map(agent => <ModelRow key={agent} agent={agent} resolved availableModels={current.availableModels}
+    {replaced.map(agent => <ModelRow key={agent} agent={agent} resolved availableModels={availableModelsForAgent(current, agent)}
       overrides={modelOverrides} disabled={busy || checking} onOverride={override} />)}
   </div>;
 
@@ -500,6 +522,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           onOpenGuide={url => void openExternalUrl(url).catch(() => setProblem({ message: t("agsdl.launch.failed"), technical: "", recheck: false }))}
           onRecheck={recheck} />
         {guided && replacedModels}
+        {!!current.argenticModels?.length && problem?.technical !== "ARGENTIC_PROVIDER_CONFIG" && argenticConfigInput}
         <LaunchMcpNotes preview={current} />
         <LaunchMcpDetails preview={current} />
         {notice && <p role="status" className="!m-0 text-[11px] text-emerald-500">{notice}</p>}
@@ -512,6 +535,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         <DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
         <p className="!m-0 break-words font-mono text-[11px]">{problem.technical}</p>
       </details>}
+      {problem.technical === "ARGENTIC_PROVIDER_CONFIG" && argenticConfigInput}
       {problem.recheck && <Button size="sm" variant="ghost" className="!h-7 !px-3 !py-0 text-xs" onClick={recheck}>{t("agsdl.launch.recheck")}</Button>}
     </div>}
   </ArchitectDialogShell>;

@@ -1,5 +1,4 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { createStore } from 'zustand/vanilla';
 import {
   mcpPrivateCall,
   mcpPrivateReply,
@@ -19,7 +18,20 @@ export interface ChatPrivateCallRequest extends PrivateCallPrompt {
   resultSelection?: PrivateResultSelection;
 }
 
-export const chatPrivateCallCard = createStore<ChatPrivateCallRequest | null>(() => null);
+let privateCallCard: ChatPrivateCallRequest | null = null;
+const cardListeners = new Set<() => void>();
+export const chatPrivateCallCard = {
+  getState: () => privateCallCard,
+  setState(request: ChatPrivateCallRequest | null) {
+    if (privateCallCard === request) return;
+    privateCallCard = request;
+    cardListeners.forEach(listener => listener());
+  },
+  subscribe(listener: () => void) {
+    cardListeners.add(listener);
+    return () => { cardListeners.delete(listener); };
+  },
+};
 let pendingValidation: { id: string; revalidate(): Promise<boolean> } | undefined;
 
 export function isPrivateCallServer(definition: Record<string, unknown> | undefined): boolean {
@@ -106,7 +118,7 @@ export async function runChatPrivateCall(
       return;
     }
     pendingValidation = { id: prompt.id, revalidate };
-    chatPrivateCallCard.setState({ ...prompt, conversationId, assistantMessageId, serverId, reason, argumentsText, resultSelection }, true);
+    chatPrivateCallCard.setState({ ...prompt, conversationId, assistantMessageId, serverId, reason, argumentsText, resultSelection });
   };
   signal.addEventListener('abort', abort, { once: true });
   try {

@@ -203,6 +203,27 @@ it("offers a replacement picker for a missing model and keeps the choice out of 
   expect(started()[0].modelOverrides).toEqual({ reviewer: { name: "model-b" } });
 });
 
+it("imports an Argentic config from the launch dialog and rechecks immediately", async () => {
+  let configured = false;
+  install(() => {
+    if (!configured) throw { code: "ARGENTIC_PROVIDER_CONFIG" };
+    return preview({ argenticModels: ["local/model"] });
+  }, (command, args) => {
+    expect(command).toBe("architect_launch_install_argentic_config");
+    expect(args).toEqual({ contents: '{"providers":{}}' });
+    configured = true;
+  });
+  await show();
+  expect(primary().disabled).toBe(true);
+  const input = dialog().querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(['{"providers":{}}'], "argentic.json", { type: "application/json" });
+  Object.defineProperty(input, "files", { configurable: true, value: [file] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(configured).toBe(true);
+  expect(primary().disabled).toBe(false);
+});
+
 it("says plainly when the engine offers no other model", async () => {
   install(() => preview({ availableModels: [], blockers: [{ code: "modelUnavailable", subject: "reviewer" }] }));
   await show();
@@ -598,7 +619,10 @@ it("names the agents a flow does not reach when others do take part, and stays s
 });
 
 it("announces the launch with an action, and opens nothing by itself", async () => {
-  install(() => preview({ startMessageRequired: true }));
+  install(() => preview({ startMessageRequired: true }), command => {
+    if (command === "state_set_value") return { schemaVersion: 1, values: {} };
+    throw new Error(command);
+  });
   await show();
   await fillField(dialog().querySelector("textarea")!, "Private details");
   await click(primary());
@@ -611,8 +635,15 @@ it("announces the launch with an action, and opens nothing by itself", async () 
   expect(JSON.stringify(options)).not.toContain("Private details");
   expect(options.actions?.map(action => action.label)).toEqual(["View run"]);
   expect(workflowRunTargetSnapshot030()).toBeNull();
-  await act(async () => { void options.actions?.[0].onClick?.(); });
-  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  const previousMode = useAppStore.getState().mode;
+  try {
+    useAppStore.setState({ mode: "Chat" });
+    await act(async () => { void options.actions?.[0].onClick?.(); });
+    expect(useAppStore.getState().mode).toBe("Implement");
+    expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  } finally {
+    useAppStore.setState({ mode: previousMode });
+  }
 });
 
 it("shows a launch failure in the window, keeps the input and lets the person try again", async () => {

@@ -1,5 +1,20 @@
 # Concevoir un système AgSDL 0.4 dans Macro
 
+## Harnais Argentic
+
+Macro sélectionne `argentic` pour les nouveaux agents des documents AgSDL
+0.4 et 0.5. Pour exécuter ces agents, créez un fichier de configuration
+Argentic avec `providers` et `defaultModel`, puis importez-le dans la fenêtre
+de lancement d’Operate. Macro charge le fichier dès la prochaine vérification.
+Pour un lancement avec un profil non configuré, la variable
+`ARGENTIC_HARNESS_CONFIG` peut aussi désigner le chemin absolu du fichier.
+Les clés d’API éventuelles sont lues dans les variables nommées par `apiKeyEnv`.
+Configurez aussi `reviewerModel` si la politique effective demande une revue
+par un modèle.
+Les outils appliquent les permissions de l’agent, celles du projet et le
+plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
+exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/1232cb2f93c05af4e925189fecc5195d29944968/crates/argentic-harness/README.md#try-it)
+
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le
 brouillon 0.3.0 et fige la nouvelle version en 0.4.0. Les versions déjà

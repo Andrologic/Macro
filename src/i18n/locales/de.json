@@ -798,6 +798,8 @@
     "toolbox": "Werkzeugkasten",
     "enterUrl": "Geben Sie eine URL ein.",
     "invalidUrl": "Ungültige URL",
+    "toolLoopNoticeTitle": "Wiederholte Werkzeugaufrufe",
+    "toolLoopNoticeDescription": "Der Agent hat nach mehrfachen identischen Werkzeugaufrufen angehalten. Senden Sie eine neue Nachricht, um fortzufahren.",
     "toolTurnLimitNoticeTitle": "Tool-Turn-Limit erreicht",
     "toolTurnLimitNoticeDescription": "Macro hat die Agent-Schleife nach dem konfigurierten Turn-Limit gestoppt. Ändere oder deaktiviere es unter Einstellungen > Allgemein > Maximale Agent-Turns und sende dann eine neue Nachricht, um fortzufahren.",
     "toolTurnLimitFallbackTitle": "Tool-Turn-Limit erreicht",

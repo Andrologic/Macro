@@ -53,7 +53,6 @@ export const streamNativeTurnViaTauri = async (params: {
   providerAdmission: ProviderAdmission;
   steerReceipts?: ChatIntentReceipt[];
   sessionId?: string;
-  nativeExecution?: StreamingChatOptions['nativeExecution'];
   providerId: string;
   providerType: string;
   modelId: string;
@@ -102,7 +101,6 @@ export const streamNativeTurnViaTauri = async (params: {
   }
 
   let fullContent = '';
-  let executionRegistered = false;
   let submitted = false;
   if (params.providerAdmission.kind === 'globalChat' && !params.conversationId) {
     throw new MacroServiceError('CHAT_ADMISSION_REFUSED', 'The admitted conversation is missing.');
@@ -392,7 +390,6 @@ export const streamNativeTurnViaTauri = async (params: {
           resources.tauriRequestId = null;
           if (!invocationResources) pruneActiveStreamResources(sessionId, resources);
         }
-        if (executionRegistered) await params.nativeExecution?.requestEnded(requestId);
         fn();
       })();
       // Event callbacks cannot await the receipt, but Stop returns this same join.
@@ -589,24 +586,14 @@ export const streamNativeTurnViaTauri = async (params: {
           allowedToolIds: params.allowedToolIds,
           copilotSendTimeoutMs: params.copilotSendTimeoutMs,
         };
-        if (params.nativeExecution) {
-          const receipt = await own(params.nativeExecution.beforeRequest(requestId, nativeRequest));
-          if (receipt !== 'registered') throw new Error('CORRELATION: a duplicate provider effect cannot be redispatched.');
-          executionRegistered = true;
-          if (stopped() || params.signal?.aborted) { signalHandler(); return; }
-        }
         submitted = true;
-        await own((params.nativeExecution?.dispatch ?? tauriIpc.aiStreamChat)(nativeRequest));
+        await own(tauriIpc.aiStreamChat(nativeRequest));
       } catch (error) {
         if (cancellationRequested) return;
         const normalized = toServiceError(error);
         finish(() => reject(error instanceof Error ? error : new MacroServiceError(normalized.code, normalized.message)));
       }
     })();
-  }).then(async result => {
-    // AgSDL retains only provider-visible text; chat presentation keeps result.content.
-    if (executionRegistered) await params.nativeExecution?.visibleMessage(requestId, result.visibleText ?? result.content);
-    return result;
   });
 
   let result: StreamingTurnResult;

@@ -28,9 +28,9 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
@@ -376,6 +376,11 @@ const getAssistantCompletionNotice = (
   t: ReturnType<typeof useTranslation>['t']
 ): { title: string; description: string } | null => {
   switch (completionReason) {
+    case 'tool_loop':
+      return {
+        title: t('chat.toolLoopNoticeTitle'),
+        description: t('chat.toolLoopNoticeDescription'),
+      };
     case 'tool_turn_limit':
       return {
         title: t('chat.toolTurnLimitNoticeTitle', 'Tool turn limit reached'),
@@ -2599,11 +2604,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     return t('chat.typeMessage');
   }, [activePlanContext, mode, t]);
 
-  const activePrivateCall = useStore(chatPrivateCallCard, (request) =>
-    mode === 'Chat' && !isSelectedConversationArchived && request?.conversationId === selectedConversationId
-      ? request
-      : null,
-  );
+  const privateCall = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
+  const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
+    ? privateCall : null;
   // Scroll magnetism: auto-scroll while assistant work can append visible status rows.
   const { scrollContainerRef, separatorState } = useScrollMagnet(
     isTranscriptActivityActive,

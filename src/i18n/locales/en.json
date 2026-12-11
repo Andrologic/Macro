@@ -798,6 +798,8 @@
     "toolbox": "Toolbox",
     "enterUrl": "Enter a URL.",
     "invalidUrl": "Invalid URL",
+    "toolLoopNoticeTitle": "Repeated tool calls",
+    "toolLoopNoticeDescription": "The agent stopped after repeating the same tool calls. Send a new message to continue.",
     "toolTurnLimitNoticeTitle": "Tool turn limit reached",
     "toolTurnLimitNoticeDescription": "Macro stopped the agent loop after the configured turn limit. Change or disable it in Settings > General > Max agent turns, then send a new message to continue.",
     "toolTurnLimitFallbackTitle": "Tool turn limit reached",

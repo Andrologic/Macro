@@ -11,7 +11,7 @@ export interface NewComponentForm {
   description: string;
   /** Agent: its standing instructions. Skill: the body of the skill. */
   instructions: string;
-  harness: "codex" | "claude-code";
+  harness: "argentic" | "codex" | "claude-code";
   access: "read-only" | "workspace";
   transport: "remote" | "local";
   /** Tool: a web address, or a program followed by its arguments. */
@@ -20,7 +20,7 @@ export interface NewComponentForm {
 }
 
 export const emptyNewComponent: NewComponentForm = {
-  name: "", description: "", instructions: "", harness: "codex", access: "read-only", transport: "remote", address: "", secretNames: "",
+  name: "", description: "", instructions: "", harness: "argentic", access: "read-only", transport: "remote", address: "", secretNames: "",
 };
 
 export type NewComponentField = "name" | "description" | "address" | "secretNames";

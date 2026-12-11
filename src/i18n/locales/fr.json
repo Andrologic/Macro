@@ -798,6 +798,8 @@
     "toolbox": "Boîte à outils",
     "enterUrl": "Saisissez une URL.",
     "invalidUrl": "URL invalide",
+    "toolLoopNoticeTitle": "Appels d’outils répétés",
+    "toolLoopNoticeDescription": "L’agent s’est arrêté après avoir répété les mêmes appels d’outils. Envoyez un nouveau message pour continuer.",
     "toolTurnLimitNoticeTitle": "Limite de tours d'outils atteinte",
     "toolTurnLimitNoticeDescription": "Macro a arrêté la boucle agent après la limite de tours configurée. Modifiez ou désactivez-la dans Paramètres > Général > Tours agent maximum, puis envoyez un nouveau message pour continuer.",
     "toolTurnLimitFallbackTitle": "Limite de tours d'outils atteinte",

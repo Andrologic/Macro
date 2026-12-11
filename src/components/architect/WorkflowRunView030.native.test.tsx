@@ -42,6 +42,21 @@ it('shows native human unavailability and a refresh message after an encompassin
 it('shows only the private request for the selected run and source revision', async () => {
   const { f, transport, access } = await observedNativeRun();
   const client = createReadOnlyHumanRequestClient030(f.scope, memoryDraftStorage030(), transport);
+  const snapshot = access.getSnapshot();
+  const read = snapshot.runs[f.scope.systemStartId];
+  if (read.kind !== 'ready') throw new Error('No native observation');
+  const observed = new RunInspectionDouble030({
+    ...snapshot,
+    runs: {
+      ...snapshot.runs,
+      [f.scope.systemStartId]: { ...read, value: {
+        ...read.value, state: {
+          ...read.value.state, humans: { kind: 'ready', revision: read.value.state.revision, value: [] },
+        },
+      } },
+    },
+  });
+  const emptyRequests = i18n.t('agsdl.human030.empty', { ns: 'agsdl' });
   const prompt = {
     ...f.scope,
     id: 'private-request',
@@ -57,15 +72,17 @@ it('shows only the private request for the selected run and source revision', as
     { ...prompt, id: 'other-revision', source: { ...prompt.source, revision: '99' }, destination: 'https://older.test/mcp' },
   ], true);
   try {
-    await mount(access, client, { scope: f.scope });
+    await mount(observed, client, { scope: f.scope });
     expect(host.querySelectorAll('input[type="password"]')).toHaveLength(1);
     expect(host.textContent).toContain(prompt.destination);
     expect(host.textContent).not.toContain('https://other.test/mcp');
     expect(host.textContent).not.toContain('https://older.test/mcp');
+    expect(host.textContent).not.toContain(emptyRequests);
   } finally {
     await act(async () => { operatePrivateAccess.setState([], true); });
   }
   expect(host.querySelector('input[type="password"]')).toBeNull();
+  expect(host.textContent).toContain(emptyRequests);
 });
 
 /** The current native DTO cannot qualify humans. These two renderer checks add

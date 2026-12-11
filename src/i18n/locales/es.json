@@ -798,6 +798,8 @@
     "toolbox": "Caja de herramientas",
     "enterUrl": "Introduzca una URL.",
     "invalidUrl": "URL no válida",
+    "toolLoopNoticeTitle": "Llamadas a herramientas repetidas",
+    "toolLoopNoticeDescription": "El agente se detuvo tras repetir las mismas llamadas a herramientas. Envía un mensaje nuevo para continuar.",
     "toolTurnLimitNoticeTitle": "Límite de turnos de herramientas alcanzado",
     "toolTurnLimitNoticeDescription": "Macro detuvo el bucle del agente tras alcanzar el límite de turnos configurado. Cámbialo o desactívalo en Ajustes > General > Turnos máximos del agente y luego envía un nuevo mensaje para continuar.",
     "toolTurnLimitFallbackTitle": "Límite de turnos de herramientas alcanzado",

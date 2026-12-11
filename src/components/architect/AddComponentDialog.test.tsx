@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
+import { act } from "react";
 import type { BlueprintDraft, ProjectBatch, ProjectView } from "../../services/ipc/architectLibrary";
 import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore, type BlueprintDocumentTarget } from "../../stores/useAgsdlStore";
@@ -72,7 +73,7 @@ it("writes the agent file and declares it in the manifest through one project ba
   expect(batches).toHaveLength(1);
   const [agent, declaration] = batches[0].files;
   expect(agent).toMatchObject({ kind: "write", path: "agents/relecteur-securite.json" });
-  expect(JSON.parse((agent as { text: string }).text)).toEqual({ harness: "codex", permissions: "read-only", description: "Reviews the change", instructions: "Report what is missing." });
+  expect(JSON.parse((agent as { text: string }).text)).toEqual({ harness: "argentic", permissions: "read-only", description: "Reviews the change", instructions: "Report what is missing." });
   expect(declaration).toMatchObject({ kind: "write", path: "agsdl.json" });
   const written = JSON.parse((declaration as { text: string }).text);
   expect(written.agents["relecteur-securite"]).toEqual({ file: "agents/relecteur-securite.json" });
@@ -83,6 +84,23 @@ it("writes the agent file and declares it in the manifest through one project ba
   expect(success).toHaveBeenCalledTimes(1);
   expect(String(success.mock.calls[0][0])).toContain("Relecteur sécurité");
   expect(closed).toBe(1);
+});
+
+it("keeps the explicit harness selected in advanced settings", async () => {
+  await mount("agent", projectDraft());
+  await fillField(field(0), "reviewer");
+  await click(document.querySelector('[role="dialog"] details summary'));
+  const picker = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+  expect(picker.value).toBe("argentic");
+  await act(async () => {
+    picker.value = "codex";
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(picker.value).toBe("codex");
+  await click(submit());
+  await flush();
+  const file = batches[0].files[0] as { text: string };
+  expect(JSON.parse(file.text).harness).toBe("codex");
 });
 
 it("keeps no separate name when the typed name is already its identifier", async () => {
@@ -198,5 +216,5 @@ it("declares the agent inline when the draft has no project files", async () => 
   await click(submit());
   await flush();
   expect(documents).toHaveLength(1);
-  expect(JSON.parse(documents[0]).agents.rapporteur).toEqual({ harness: "codex", permissions: "read-only" });
+  expect(JSON.parse(documents[0]).agents.rapporteur).toEqual({ harness: "argentic", permissions: "read-only" });
 });

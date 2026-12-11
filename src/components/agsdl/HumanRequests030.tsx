@@ -16,6 +16,7 @@ export interface HumanRequests030Props {
   captureKey?: string;
   readOnly?: boolean;
   pendingOnly?: boolean;
+  hideEmpty?: boolean;
   onOpenOccurrence?: (activation: Extract<RunHumanOccurrence030['activation'], { kind: 'available' }>) => void;
   onRequestUpdated?: () => void;
   showRequest?: (request: RunHumanRequest030) => boolean;
@@ -213,13 +214,14 @@ function HumanRequestCard030({ request, client, captureKey, fresh, onOpenOccurre
 
 /** Receives only a complete typed read. Retained stale requests remain readable
  * but cannot be answered. The execution store and IPC stay outside this view. */
-export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated }: HumanRequests030Props) {
+export function HumanRequests030({ requests, client, captureKey, readOnly, pendingOnly, hideEmpty, onOpenOccurrence, showRequest, showOccurrence, onRequestUpdated }: HumanRequests030Props) {
   const { t } = useAgsdlTranslation();
   useSyncExternalStore(client.subscribeReadbacks, client.readbackVersion, client.readbackVersion);
   const items = requests.kind === 'ready' ? requests.value : requests.kind === 'loading' || requests.kind === 'stale' ? requests.retained : null;
   const visible = items?.map(request => client.currentRequest(request, captureKey)).filter(request =>
     (!pendingOnly || request.state.kind === 'open') && (!showRequest || showRequest(request)));
   if (pendingOnly && !visible?.length) return null;
+  if (hideEmpty && !readOnly && requests.kind === 'ready' && !visible?.length) return null;
   const entries = (visible ?? []).map(request => ({ request, content:
     <HumanRequestCard030 key={humanRequestKey030(request)} request={request} client={client} captureKey={captureKey}
       fresh={!readOnly && requests.kind === 'ready'} onOpenOccurrence={onOpenOccurrence}

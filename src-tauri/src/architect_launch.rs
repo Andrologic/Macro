@@ -179,6 +179,7 @@ pub(crate) struct LaunchPreview {
     folder_reuse_token: Option<String>,
     blockers: Vec<Blocker>,
     available_models: Vec<String>,
+    argentic_models: Vec<String>,
     pub(crate) permissions: ImportPreview,
     consent_token: Option<String>,
     secrets: Vec<SecretRequirement>,
@@ -898,9 +899,24 @@ fn requirements(
     root: &Path,
     local_mcp_supported: bool,
     configuration: &LaunchConfiguration,
+    harnesses: &argentic_runtime::harness::HarnessRegistry030,
 ) -> Result<(Vec<Blocker>, mcp::LaunchMcp)> {
-    let document = serde_json::from_str(input.archive.source().authored_json())?;
-    let report = argentic_runtime::api::qualify_product(&document, None, Some(ceiling))?;
+    let document: Value = serde_json::from_str(input.archive.source().authored_json())?;
+    let mut qualification_document = document.clone();
+    if let Some(agents) = qualification_document["agents"].as_object_mut() {
+        agents.retain(|name, _| {
+            preview
+                .agents
+                .get(name)
+                .is_some_and(|agent| agent.usage != Usage::DeclaredOnly)
+        });
+    }
+    let report = argentic_runtime::api::qualify_product_with_harnesses(
+        &qualification_document,
+        None,
+        Some(ceiling),
+        harnesses,
+    )?;
     let mut blockers = Vec::new();
     let mut launch_mcp = mcp::LaunchMcp {
         agents: mcp::agent_access(&document, preview, ceiling, root, &report.mcp_servers)?,
@@ -980,7 +996,13 @@ fn requirements(
                     blockers.push(blocker);
                     continue;
                 }
-                if !local_mcp_supported {
+                let argentic_equipment = !direct
+                    && !qualified.agent_equipment.is_empty()
+                    && qualified.agent_equipment.iter().all(|agent| {
+                        document["agents"][agent]["harness"]
+                            == crate::agsdl_runtime_adapter::ARGENTIC
+                    });
+                if !local_mcp_supported && !argentic_equipment {
                     blockers.push(Blocker::new("mcpIsolationUnavailable", id));
                     continue;
                 }
@@ -999,7 +1021,7 @@ fn requirements(
             .insert(id.clone(), server.required_secrets.clone());
     }
     for (id, agent) in &preview.agents {
-        if agent.usage == Usage::Reachable && agent.harness != "codex" {
+        if agent.usage == Usage::Reachable && harnesses.get(&agent.harness).is_none() {
             blockers.push(Blocker::new("unsupportedHarness", id));
         }
     }
@@ -1008,21 +1030,82 @@ fn requirements(
 
 const LOCAL_MCP_SUPPORTED: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 
+async fn argentic_models(
+    context: &argentic_runtime::host::HostContext,
+    preview: &ImportPreview,
+    overrides: &BTreeMap<String, ModelOverride>,
+) -> Result<(Vec<String>, Vec<Blocker>)> {
+    let mut blockers = overrides
+        .keys()
+        .filter(|id| {
+            !preview
+                .agents
+                .get(*id)
+                .is_some_and(|agent| match agent.harness.as_str() {
+                    "codex" => agent.usage == Usage::Reachable,
+                    crate::agsdl_runtime_adapter::ARGENTIC => agent.usage != Usage::DeclaredOnly,
+                    _ => false,
+                })
+        })
+        .map(|id| Blocker::new("modelUnavailable", id))
+        .collect::<Vec<_>>();
+    if !preview.agents.values().any(|agent| {
+        agent.usage != Usage::DeclaredOnly
+            && agent.harness == crate::agsdl_runtime_adapter::ARGENTIC
+    }) {
+        return Ok((Vec::new(), blockers));
+    }
+    let Some(adapter) = context
+        .harnesses()
+        .get(crate::agsdl_runtime_adapter::ARGENTIC)
+    else {
+        return Ok((Vec::new(), blockers));
+    };
+    let observed = adapter.observe(context, &Value::Null, false).await?;
+    for (id, agent) in &preview.agents {
+        if agent.usage == Usage::DeclaredOnly
+            || agent.harness != crate::agsdl_runtime_adapter::ARGENTIC
+        {
+            continue;
+        }
+        let (name, effort) = if let Some(model) = overrides.get(id) {
+            (Some(model.name.as_str()), model.effort.as_deref())
+        } else {
+            (
+                agent.model.as_ref().and_then(|model| model.name.as_deref()),
+                agent
+                    .model
+                    .as_ref()
+                    .and_then(|model| model.effort.as_deref()),
+            )
+        };
+        let name = name.or(observed.default_model.as_deref());
+        let available = observed.models.iter().any(|model| {
+            model["name"].as_str() == name
+                && effort.is_none_or(|effort| {
+                    model["efforts"]
+                        .as_array()
+                        .is_some_and(|values| values.iter().any(|value| value == effort))
+                })
+        });
+        if !available {
+            blockers.push(Blocker::new("modelUnavailable", id));
+        }
+    }
+    let models = observed
+        .models
+        .iter()
+        .filter_map(|model| model["name"].as_str().map(str::to_owned))
+        .collect();
+    Ok((models, blockers))
+}
+
 fn model_blockers(
     preview: &ImportPreview,
     observed: &argentic_runtime::api::CodexObservation,
     overrides: &BTreeMap<String, ModelOverride>,
 ) -> Vec<Blocker> {
     let mut blockers = Vec::new();
-    for id in overrides.keys() {
-        if !preview
-            .agents
-            .get(id)
-            .is_some_and(|agent| agent.usage == Usage::Reachable && agent.harness == "codex")
-        {
-            blockers.push(Blocker::new("modelUnavailable", id));
-        }
-    }
     for (id, agent) in &preview.agents {
         if agent.usage != Usage::Reachable || agent.harness != "codex" {
             continue;
@@ -1156,6 +1239,8 @@ async fn prepare_with_consent(
         .await
         .map_err(|_| failure("PERMISSION", "policy", "The launch policy is unavailable"))?;
     let call_policy = call_permissions(&policy)?;
+    let document = serde_json::from_str(input.archive.source().authored_json())?;
+    let harnesses = crate::agsdl_runtime_adapter::harnesses_for(manager, &document)?;
     let (mut blockers, launch_mcp) = requirements(
         &input,
         &permissions_preview,
@@ -1164,6 +1249,7 @@ async fn prepare_with_consent(
         app_data,
         LOCAL_MCP_SUPPORTED,
         &configuration,
+        &harnesses,
     )?;
     let mut summary = permissions(&permissions_preview, &launch_mcp)?;
     record_host_permissions(&mut summary, &policy.agsdl_host_permissions)?;
@@ -1190,6 +1276,10 @@ async fn prepare_with_consent(
         Some(LaunchFolder::Managed(_)) => configuration.working_folder = None,
         None => blockers.push(Blocker::new("workingFolderRequired", "")),
     }
+    let context = manager.engine_context().with_harnesses(harnesses);
+    let (argentic_models, model_issues) =
+        argentic_models(&context, &permissions_preview, &model_overrides).await?;
+    blockers.extend(model_issues);
     let mut available_models = Vec::new();
     if needs_codex(&permissions_preview) {
         // A preview observes the catalogue without starting an agent turn.
@@ -1239,6 +1329,7 @@ async fn prepare_with_consent(
             folder_reuse_token: reuse_token,
             blockers,
             available_models,
+            argentic_models,
             permissions: permissions_preview,
             consent_token,
             secrets,
@@ -1277,6 +1368,8 @@ pub(crate) async fn set_secret(
         .lock_execution_tools(PROJECT_ID)
         .await
         .map_err(|_| failure("PERMISSION", "policy", "The launch policy is unavailable"))?;
+    let document = serde_json::from_str(input.archive.source().authored_json())?;
+    let harnesses = crate::agsdl_runtime_adapter::harnesses_for(manager, &document)?;
     let (_, launch_mcp) = requirements(
         &input,
         &preview,
@@ -1285,6 +1378,7 @@ pub(crate) async fn set_secret(
         app_data,
         LOCAL_MCP_SUPPORTED,
         &configuration,
+        &harnesses,
     )?;
     if !launch_mcp
         .secrets
