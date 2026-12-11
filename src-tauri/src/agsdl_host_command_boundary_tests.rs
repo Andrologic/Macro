@@ -47,7 +47,7 @@ impl CommandFixture {
         use crate::workspace::metadata::{ProjectDto, WorkspaceState};
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
-        let mut fixture = MacroFixture {
+        let fixture = MacroFixture {
             config: crate::config::ConfigManager::initialize(root.join("config"))
                 .await
                 .unwrap(),
@@ -56,6 +56,9 @@ impl CommandFixture {
                 .unwrap(),
             _temp: temp,
         };
+        crate::agsdl_host_flow030::interrupt_previous_runs030(&fixture.pool)
+            .await
+            .unwrap();
         let workspace = root.join("workspace");
         let metadata = workspace.join(".macro");
         let project = workspace.join("project");
