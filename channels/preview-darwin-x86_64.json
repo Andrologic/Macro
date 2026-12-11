@@ -1,11 +1,11 @@
 {
-  "version": "0.1.9-nightly.20261209.111",
-  "notes": "Macro 0.1.9-nightly.20261209.111 is a validated nightly build from main.\n\nWindows installers are not Authenticode-signed and may display an Unknown publisher warning.\n\n<!-- source-sha:829638afadfa9c43ac17180c8080afe06f036707 -->\n",
-  "pub_date": "2026-12-09T14:50:07Z",
+  "version": "0.1.9-nightly.20261211.113",
+  "notes": "Macro 0.1.9-nightly.20261211.113 is a validated nightly build from main.\n\nWindows installers are not Authenticode-signed and may display an Unknown publisher warning.\n\n<!-- source-sha:278c29d65f5476b2291bceb16a2d6421aeed26c8 -->\n",
+  "pub_date": "2026-12-11T18:08:35Z",
   "platforms": {
     "preview-darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVScUVqZHp3NWNuc1hETnZHNG50R213YWJZRUZ5NVl0YkFPcXlaK2NGL2FwNStJVnpGVHVqc0k4REU3Q2RaTVhyd2xsUDE4RWtIUnNhZFVkM0p2dkE1b0Z0UUQ3MjcySmdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODMwODY4CWZpbGU6TWFjcm8uYXBwLnRhci5negl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMDkuMTExCmNJbDFlQ1ExbWl6eno2K2ZmTU1HZWtkbGwrbXl1YzJmUmwwTFlRT3Rkb1dGbXB0ZnBwYThjVTFmcmpCTW56WTFqTDd2UnNkaGczQ1lva1VML3FHQkRnPT0K",
-      "url": "https://github.com/Andrologic/Macro/releases/download/preview/Macro_0.1.9-nightly.20261209.111_macOS_universal.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVScUVqZHp3NWNuc2FYNVFCVnNhb295SXRaNGk4YmVUd1d3bnQ4RW9ST3l4Nm9sakJXWk02Tm9QYTBWTmZpZHJrc01RNHptNmhPenJJcEwwVmE5UW8rRy9sbUJKU0oyT1F3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDE1NjQ0CWZpbGU6TWFjcm8uYXBwLnRhci5negl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMTEuMTEzCm96WHg4SFhFM1hnRDlJc09Rc2UvSUhIekdsTlhEL1kxY1IzT0ppbUJSR1VlNU9yQWFTV0xBdXNSbUJRYnNLaGxjd3F2WDJ4WEY4Y1hob0dPYWJZNER3PT0K",
+      "url": "https://github.com/Andrologic/Macro/releases/download/preview/Macro_0.1.9-nightly.20261211.113_macOS_universal.app.tar.gz"
     }
   }
 }
