@@ -1080,6 +1080,17 @@ fournissent les dimensions de la surface visible. Les événements natifs sont
 adressés à `main` par identifiant de vue. Les onglets masqués ne mesurent
 plus leur position. Une navigation réelle de `main` ferme les vues orphelines.
 
+Les captures proviennent de la surface native de la vue enfant. `Previews`
+associe les vues visibles à des identifiants de document renouvelés lors des
+chargements. Le partage de développement est limité à la boucle locale. Il
+utilise un identifiant temporaire lié à la tâche et au document. Le contexte
+d’exécution du chat fige ce droit au moment de l’envoi et le contrôle à nouveau
+après approbation. `preview_snapshot` renvoie des données visibles bornées.
+`preview_act` passe par l’approbation unitaire et consomme les références
+existantes. Le script fixe vérifie le nœud, son contenu et sa géométrie au
+moment de l’action. L’agent ne fournit ni script ni sélecteur. La page ne
+reçoit ni identifiant d’autorisation natif, ni accès au chat.
+
 Le connecteur facultatif utilise [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
 L’application embarque les fichiers de l’extension Manifest V3. L’installation
 explicite écrit le manifeste hôte de Google Chrome pour l’utilisateur courant.

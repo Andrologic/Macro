@@ -37,6 +37,30 @@ pas l’image. Vous pouvez ajouter le texte seul si le PNG dépasse 2 Mo.
 Macro refuse la capture en présence d’un cadre intégré ou d’un champ de
 connexion ou de paiement détecté. L’envoi du brouillon reste manuel.
 
+## Vérifier une correction avec l’agent
+
+L’aperçu temporaire reste privé par défaut. Sur une page locale de test sans
+données privées, choisissez **Partager avec l’agent** puis vérifiez le site.
+
+- **Lecture seule** permet à l’agent de demander le texte et les positions
+  d’éléments visibles. Ces informations peuvent être envoyées au modèle et
+  conservées dans la conversation. La lecture ne joint aucune image.
+- **Lecture et interaction** permet également de demander un défilement, un
+  clic sur un bouton hors formulaire, une ouverture de détail ou un lien du
+  même site sans paramètres. Vérifiez la cible dans le chat avant chaque
+  approbation. Un bouton peut modifier des données dans l’application testée.
+
+Envoyez ensuite un nouveau message dans la tâche, par exemple « Vérifie si
+le bouton de validation est visible après ma correction ». Ce parcours utilise
+le mode de construction et un modèle avec appels d’outils. Les restrictions
+des outils et du projet continuent à s’appliquer.
+
+Cliquez sur **Reprendre la main** ou utilisez directement la page pour arrêter
+le partage. Une page masquée, une navigation, une actualisation, un changement
+de tâche ou dix minutes écoulées mettent aussi fin à l’accès. Autorisez à
+nouveau la page et envoyez un nouveau message pour poursuivre. Le partage
+avec l’agent ne donne aucun droit sur l’onglet Chrome lié.
+
 ## Se connecter avec son gestionnaire de mots de passe
 
 Saisissez l’adresse de départ du site et choisissez **Ouvrir dans Chrome**.

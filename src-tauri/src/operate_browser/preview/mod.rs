@@ -1,3 +1,4 @@
+pub(crate) mod access;
 mod capture;
 
 use super::{allowed_url, browser_view, evaluate, local_preview};
@@ -12,19 +13,33 @@ const UNAVAILABLE: &str = "Local preview is unavailable or private";
 
 /// The document id is rotated even for a reload to the exact same URL.
 #[derive(Default)]
-pub(crate) struct Previews(Mutex<HashMap<String, Uuid>>);
+pub(crate) struct Previews(Mutex<HashMap<String, Page>>);
+
+struct Page {
+    id: Uuid,
+    grant: Option<access::Grant>,
+}
+
+impl Page {
+    fn new() -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            grant: None,
+        }
+    }
+}
 
 impl Previews {
     pub(super) fn show(&self, label: &str) {
         if let Ok(mut pages) = self.0.lock() {
-            pages.entry(label.to_owned()).or_insert_with(Uuid::new_v4);
+            pages.entry(label.to_owned()).or_insert_with(Page::new);
         }
     }
 
     pub(super) fn navigate(&self, label: &str) {
         if let Ok(mut pages) = self.0.lock() {
-            if let Some(id) = pages.get_mut(label) {
-                *id = Uuid::new_v4();
+            if let Some(page) = pages.get_mut(label) {
+                *page = Page::new();
             }
         }
     }
@@ -39,7 +54,7 @@ impl Previews {
         self.0
             .lock()
             .ok()
-            .and_then(|pages| pages.get(label).copied())
+            .and_then(|pages| pages.get(label).map(|p| p.id))
             .ok_or_else(|| UNAVAILABLE.into())
     }
 }
@@ -47,6 +62,8 @@ impl Previews {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Element {
+    #[serde(default, skip_serializing)]
+    control: Option<u32>,
     tag: String,
     text: String,
     x: u32,
@@ -64,6 +81,14 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    fn parse(value: &str) -> Result<Self, String> {
+        let value: Self = serde_json::from_str(value).map_err(|_| UNAVAILABLE)?;
+        if !value.valid() {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(value)
+    }
+
     fn valid(&self) -> bool {
         (1..=32768).contains(&self.width)
             && (1..=32768).contains(&self.height)
@@ -125,9 +150,9 @@ impl Target {
         Ok(())
     }
 
-    async fn read(&self, check: bool) -> Result<String, String> {
+    async fn run(&self, mut args: serde_json::Value) -> Result<String, String> {
         self.verify()?;
-        let args = serde_json::json!({ "location": self.url, "check": check });
+        args["location"] = serde_json::json!(self.url);
         let result = evaluate(&self.view, format!("{PAGE_SCRIPT}({args})")).await?;
         self.verify()?;
         if result.len() > 128 * 1024 || result == "null" {
@@ -137,12 +162,7 @@ impl Target {
     }
 
     async fn snapshot(&self) -> Result<Snapshot, String> {
-        let value: Snapshot =
-            serde_json::from_str(&self.read(false).await?).map_err(|_| UNAVAILABLE)?;
-        if !value.valid() {
-            return Err(UNAVAILABLE.into());
-        }
-        Ok(value)
+        Snapshot::parse(&self.run(serde_json::json!({})).await?)
     }
 }
 
@@ -155,7 +175,7 @@ pub(crate) async fn operate_browser_capture(
     let target = Target::open(&caller, &label, url)?;
     let snapshot = target.snapshot().await?;
     let png = capture::png(&target.view).await?;
-    if target.read(true).await? != "true" {
+    if target.run(serde_json::json!({ "check": true })).await? != "true" {
         return Err(UNAVAILABLE.into());
     }
     Ok(Capture {

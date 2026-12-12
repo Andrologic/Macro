@@ -1,3 +1,4 @@
+import type { PreparedAssistantStreamLaunch } from "./chatRequestPreparation";
 import type { ChatAdmissionContext, ProviderAdmission } from './ipc/chatAdmission';
 import { safeProviderFailure } from './chatErrorPresentation';
 import { snapshotScopedMcpServers } from "./mcp/runtimeSnapshot";
@@ -51,7 +52,7 @@ export interface ChatAssistantStreamPorts {
   clear: Lifecycle["clearLiveStreamContextEstimate"];
   refresh: Lifecycle["refreshConversationContextDiagnostics"];
  };
- prepare(params: PrepareAssistantStreamParams): Promise<Pick<AssistantStreamLaunch, "messagesForRequest" | "contextDiagnosticsBaselineSeed" | "executionContext" | "fileToolContext" | "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "skillToolIds" | "runnableSkillToolIds" | "guidedToolRetry" | "showToolTraces" | "enableWebSearch" | "enableWebFetch" | "webSearchOptions" | "mcpTools" | "mcpServers" | "internalAgentProfile" | "maxTurns" | "compactionDecision" | "resources">>;
+ prepare(params: PrepareAssistantStreamParams): Promise<PreparedAssistantStreamLaunch>;
  compaction: {
   status(id: string): ConversationCompactionStatus | undefined;
   setStatus(id: string, status: ConversationCompactionStatus): void;
@@ -130,6 +131,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       while (pendingEffects.size) await Promise.allSettled([...pendingEffects]);
     };
     const operation: FrozenToolCallContext = Object.freeze({
+          previewGrantId: params.pilotActionToken || params.replayRecovery ? undefined : params.previewGrantId,
           providerAdmission: params.providerAdmission,
           architectPlanAtSend: params.architectPlanAtSend,
           conversationId: params.conversationId,
@@ -377,6 +379,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           providerSupportsNativeToolCalling:
             params.providerSupportsNativeToolCalling,
           fileToolContext: streamLaunch.fileToolContext,
+          previewGrantId: streamLaunch.previewGrantId,
           allowedToolIds: streamLaunch.allowedToolIds,
           riskLevel: streamLaunch.riskLevel,
           scopedTurnConfiguration: streamLaunch.scopedTurnConfiguration,

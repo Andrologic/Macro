@@ -123,6 +123,8 @@ export const getToolModePolicy = (
       ...IMPLEMENT_TASK_ARTIFACT_TOOLS,
       ...GIT_TOOLS,
       ...TERMINAL_TOOLS,
+      "preview_snapshot",
+      "preview_act",
     ],
     enforceMacroOnlyWrites: false,
   };

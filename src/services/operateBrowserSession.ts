@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { createStore } from 'zustand/vanilla';
 import { parseBrowserAddress } from './operateBrowserAddress';
+import { stopPreviewAccess } from './operatePreviewAccess';
 import type { BrowserFormat } from './operateBrowserViewport';
 import {
   closeOperateBrowser, findInOperateBrowser, listenToOperateBrowserPage, navigateOperateBrowser,
@@ -64,6 +65,7 @@ export class OperateBrowserSession {
   load(address: string, reload = false) {
     const url = parseBrowserAddress(address);
     if (!url || this.closed) return;
+    stopPreviewAccess(this.label);
     this.generation++;
     const { revision } = this.state.getState();
     this.state.setState({ phase: 'loading', target: url, issue: null, popup: null, revision: revision + 1 });
@@ -93,6 +95,7 @@ export class OperateBrowserSession {
 
   async navigate(action: OperateNavigation) {
     if (this.closed) return;
+    if (action !== 'status') stopPreviewAccess(this.label);
     if (!this.native) {
       const next = this.index + (action === 'back' ? -1 : action === 'forward' ? 1 : 0);
       if (this.entries[next]) {
@@ -115,6 +118,7 @@ export class OperateBrowserSession {
       if (generation !== this.generation || this.closed) return;
       const state = this.state.getState();
       const location = (!state.target && url && parseBrowserAddress(url)) || state.location;
+      if (state.location !== location) stopPreviewAccess(this.label);
       if (state.location !== location || state.canGoBack !== canGoBack || state.canGoForward !== canGoForward) {
         this.state.setState({ location, canGoBack, canGoForward });
       }
@@ -143,6 +147,7 @@ export class OperateBrowserSession {
     } else if ('url' in event) {
       const url = parseBrowserAddress(event.url);
       if (!url) return;
+      if (event.kind === 'started' || this.state.getState().location !== url) stopPreviewAccess(this.label);
       this.generation++;
       if (event.kind === 'started') {
         this.loading();
@@ -158,11 +163,13 @@ export class OperateBrowserSession {
 
   present(layout: Layout | null) {
     if (this.closed) return;
+    if (!layout) stopPreviewAccess(this.label);
     this.desired = layout;
     this.schedule();
   }
 
   suspend() {
+    stopPreviewAccess(this.label);
     this.generation++;
     clearTimeout(this.timeout);
     this.release = true;

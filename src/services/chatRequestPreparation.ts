@@ -22,6 +22,7 @@ import { toServiceError } from "./contracts/errors";
 import { selectInjectableMCPToolIds } from "./mcp/injection";
 import { isMCPToolId } from "./mcpToolNames";
 import { filterDeniedToolIdsForRiskLevel } from "./toolSecurityPolicy";
+import { previewGrantForTask, restrictPreviewTools } from "./operatePreviewAccess";
 import {
   cloneStreamMessage, normalizeMessagesForProviderContext, shouldCountProviderInputItemsForContext,
 } from "./chatStreamCompactionMessages";
@@ -39,6 +40,7 @@ import { shouldProactivelyCompactContext } from "./contextCompactionPlanner";
 import { getCompactionEventTrigger, type ConversationCompactionStatus } from "./contextCompactionSession";
 
 export type PreparedAssistantStreamLaunch = Pick<AssistantStreamLaunch,
+  "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "showToolTraces" |
   "messagesForRequest" | "contextDiagnosticsBaselineSeed" | "executionContext" |
   "fileToolContext" | "internalAgentProfile" | "enableWebSearch" | "enableWebFetch" |
@@ -295,6 +297,10 @@ export const prepareAssistantStreamLaunch = async (
     );
     mcpServers = scopedMcpRuntime.servers;
   }
+  const requestedGrant = captured ? captured.previewGrantId : params.previewGrantId;
+  const previewGrantId = params.modeAtSend === "Implement" && params.agentTypeAtSend !== "plan" &&
+    requestedGrant === previewGrantForTask(params.resolvedTaskId) ? requestedGrant : undefined;
+  allowedToolIds = restrictPreviewTools(allowedToolIds, previewGrantId);
   const showToolTraces = captured?.showToolTraces ?? false;
   const skillPermissionSnapshot = ports.skills.createPermissionSnapshot(params.conversationId, params.replyToMessageId);
   const preparedRequest = await ports.context.prepareMessages(
@@ -552,6 +558,7 @@ export const prepareAssistantStreamLaunch = async (
 
   return {
     resources: preparedRequest.resources,
+    previewGrantId,
     allowedToolIds,
     riskLevel,
     scopedTurnConfiguration,

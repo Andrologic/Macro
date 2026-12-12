@@ -51,6 +51,27 @@ export type BrowserCapture = {
 export const captureOperateBrowser = (label: string, url: string) =>
   invoke<BrowserCapture>('operate_browser_capture', { label, url });
 
+export type PreviewMode = 'read' | 'interact';
+export type PreviewScope = { label: string; task: string; id: string };
+export type PreviewAction = { kind: 'click'; reference: string } | { kind: 'scroll_up' | 'scroll_down' };
+export type PreviewObservation = {
+  origin: string;
+  width: number;
+  height: number;
+  elements: Array<PreviewElement & { reference?: string }>;
+};
+
+export const grantPreview = (label: string, task: string, url: string, mode: PreviewMode) =>
+  invoke<string>('operate_browser_grant', { label, task, url, mode });
+export const revokePreview = (scope: PreviewScope) =>
+  invoke<void>('operate_browser_revoke', { scope });
+export const checkPreview = (scope: PreviewScope) =>
+  invoke<void>('operate_browser_agent_check', { scope });
+export const observePreview = (scope: PreviewScope) =>
+  invoke<PreviewObservation>('operate_browser_observe', { scope });
+export const actOnPreview = (scope: PreviewScope, action: PreviewAction) =>
+  invoke<void>('operate_browser_act', { scope, action });
+
 export type ChromeSetupAction = 'status' | 'install' | 'reveal' | 'remove';
 export type ChromeSetup = { installed: boolean; directory: string };
 export type ChromeScope = { id: string; task: string; label: string };

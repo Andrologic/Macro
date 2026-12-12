@@ -35,6 +35,24 @@ export const BUILT_IN_TOOLS: Tool[] = [
     },
   },
   {
+    id: 'preview_snapshot',
+    name: 'Local preview',
+    category: 'web',
+    status: 'enabled',
+    description: 'Read visible elements when you share a local preview in Operate',
+    icon: 'globe',
+    config: { enabled: true, visible: true, chatMode: false, internal: true },
+  },
+  {
+    id: 'preview_act',
+    name: 'Local preview actions',
+    category: 'web',
+    status: 'enabled',
+    description: 'Request a separate approval to click or scroll in an interactive local preview',
+    icon: 'globe',
+    config: { enabled: true, visible: true, chatMode: false, internal: true },
+  },
+  {
     id: 'question',
     name: 'Question',
     category: 'ai',
@@ -655,6 +673,8 @@ export const BUILT_IN_MCP_SERVERS: MCPServer[] = [];
 export const defaultToolSettings: Record<string, boolean> = {
   web_search: true,
   web_fetch: true,
+  preview_snapshot: true,
+  preview_act: true,
   read_file: true,
   skill_activate: true,
   skill_read_resource: true,

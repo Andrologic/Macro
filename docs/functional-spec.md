@@ -433,6 +433,8 @@ Le [connecteur Chrome facultatif](user-guide/operate-browser.md) associe tempora
 
 Sur une page de développement locale visible dans le navigateur de bureau, l’utilisateur peut annoter une capture et indiquer un élément ou une zone. Le brouillon de la tâche active reçoit l’extrait relu et les coordonnées. L’ajout de l’image complète demande une action explicite.
 
+Le partage temporaire avec l’agent de construction offre la lecture du texte visible et, sur autorisation distincte, des clics et défilements approuvés un par un. Il s’applique aux nouveaux messages de la tâche concernée. L’utilisateur peut reprendre la main, ce qui annule aussi les demandes d’interaction en attente. L’accès expire au bout de dix minutes ou dès que la page change ou disparaît.
+
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 
 Le menu d’une tâche permet de la reporter à une échéance rapide, à une date et une heure choisies, pour une durée personnalisée ou sans échéance. Une durée personnalisée peut être enregistrée comme raccourci réutilisable. La tâche indique son heure de retour dans « Reportées », où l’on peut modifier ou annuler le report. Le report est enregistré localement et laisse la tâche travailler en arrière-plan. Pendant que Macro fonctionne, une nouvelle question, une approbation, un message de l’utilisateur ou un échec peut mettre fin au report avant l’échéance.
