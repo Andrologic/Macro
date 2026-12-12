@@ -28,7 +28,9 @@ export function RunOperatorControls030({ run, stale, local, conversationId, inst
   const [failedStop, setFailedStop] = useState(false);
   const { state } = run;
   const canAct = local && !stale && !state.stopping && state.verdict === null && state.ownerStatus === 'live';
-  const action = canAct ? instance ? threadOperatorAction030(run, instance) : runOperatorAction030(run) : undefined;
+  const action = canAct
+    ? instance && !state.paused ? threadOperatorAction030(run, instance) : runOperatorAction030(run)
+    : undefined;
   const target = { scope: state.scope, conversationId };
   const apply = async (action: ObservedOperatorAction030) => {
     setBusy(true);

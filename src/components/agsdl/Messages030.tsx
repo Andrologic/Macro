@@ -87,7 +87,7 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
             <option value="steer">{tr('steer')}</option><option value="queue">{tr('queue')}</option>
           </select>}
         </ChatTextComposer> : <p role="status" className="px-3 py-2.5 text-center text-xs text-muted-foreground">
-          {tr(run.state.verdict !== null ? 'ended' : 'readOnly')}
+          {run.state.paused && run.state.verdict === null ? t('agsdl.operator.paused') : tr(run.state.verdict !== null ? 'ended' : 'readOnly')}
         </p>}
         {error && <p role="alert" className="pt-2 text-xs">{tr('error')}</p>}
       </>, composer)}

@@ -33,4 +33,8 @@ it('shows what a hold does and disables individual resume during a run pause', (
     instance={instance} local stale={false} />);
   expect(paused).toContain('machine-time budget is suspended');
   expect(paused).not.toContain('Resume</button>');
+  expect(paused).toContain('Resume run</button>');
+  const stale = renderToStaticMarkup(<RunOperatorControls030 run={{ ...run, state: { ...run.state, paused: true } }}
+    instance={instance} local stale />);
+  expect(stale).not.toContain('Resume run</button>');
 });
