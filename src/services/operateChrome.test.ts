@@ -39,7 +39,7 @@ it('requires explicit linking, drops early selections and disconnects on disposa
   expect(commands).toEqual(['confirm', 'disconnect'].map(action => ({ task: 'task', label: 'tab', id, action })));
 });
 
-it('does not deliver an excerpt to a background task or turn quoted page data into context references', () => {
+it('does not deliver an excerpt to a background task or turn quoted page data into context references', async () => {
   const old = mock(() => true);
   const current = mock(() => true);
   const dispose = bindBrowserComposer('old', old);
@@ -50,11 +50,11 @@ it('does not deliver an excerpt to a background task or turn quoted page data in
   }, 'Excerpt', 'Please check this');
   expect(content).not.toContain('path?');
   expect(content).not.toContain('[file:');
-  expect(addBrowserDraft('old', content)).toBe(false);
+  expect(await addBrowserDraft('old', content)).toBe(false);
   expect(old).not.toHaveBeenCalled();
   expect(current).not.toHaveBeenCalled();
-  expect(addBrowserDraft('current', content)).toBe(true);
+  expect(await addBrowserDraft('current', content)).toBe(true);
   expect(current).toHaveBeenCalledWith(content);
   close();
-  expect(addBrowserDraft('current', content)).toBe(false);
+  expect(await addBrowserDraft('current', content)).toBe(false);
 });

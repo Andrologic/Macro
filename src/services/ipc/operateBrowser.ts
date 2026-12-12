@@ -41,6 +41,16 @@ export const findInOperateBrowser = (label: string, query: string, backwards: bo
 export const openOperateBrowserInChrome = (url: string) =>
   invoke<void>('operate_browser_open_chrome', { url });
 
+export type PreviewArea = { x: number; y: number; w: number; h: number };
+export type PreviewElement = PreviewArea & { tag: string; text: string };
+export type BrowserCapture = {
+  origin: string;
+  png: string;
+  snapshot: { width: number; height: number; elements: PreviewElement[] };
+};
+export const captureOperateBrowser = (label: string, url: string) =>
+  invoke<BrowserCapture>('operate_browser_capture', { label, url });
+
 export type ChromeSetupAction = 'status' | 'install' | 'reveal' | 'remove';
 export type ChromeSetup = { installed: boolean; directory: string };
 export type ChromeScope = { id: string; task: string; label: string };

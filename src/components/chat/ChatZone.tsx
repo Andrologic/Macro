@@ -2974,12 +2974,14 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       if (nextImages.length > 0) {
         setComposerImages((prev) => [...prev, ...nextImages]);
       }
+      return true;
     } catch (error) {
       notify.error(t('chat.imageImportFailed', 'No images added. Use valid PNG, JPEG, GIF or WebP images, up to 2 MB each, 8 MB total and 10 images.'), {
         description: error instanceof ConversationAttachmentError && error.code === 'import_busy'
           ? t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.')
           : error instanceof ConversationAttachmentError ? error.fileName : undefined,
       });
+      return false;
     } finally {
       releaseImport?.();
     }
@@ -3904,10 +3906,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   useLayoutEffect(() => {
     if (mode !== 'Implement' || !selectedTaskId || isComposerDisabled || isAttachingFiles ||
         composerEditSession || goalComposerEditSession || isGoalComposerDraft) return;
-    return bindBrowserComposer(selectedTaskId, text => {
+    return bindBrowserComposer(selectedTaskId, async (text, image) => {
       const editor = composerEditorRef.current;
-      if (!editor || useAppStore.getState().selectedTaskId !== selectedTaskId ||
-          renderedComposerDraftContextKeyRef.current !== composerDraftContextKey) return false;
+      const current = () => useAppStore.getState().selectedTaskId === selectedTaskId &&
+        renderedComposerDraftContextKeyRef.current === composerDraftContextKey;
+      if (!editor || !current()) return false;
+      if (image && (!await appendPastedImages([image]) || !current())) return false;
       const next = [editor.getTextContent(), text].filter(Boolean).join('\n\n');
       setInputValue(next);
       editor.setText(next, composerContextRefs);
@@ -3915,8 +3919,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       editor.focus();
       return true;
     });
-  }, [mode, selectedTaskId, isComposerDisabled, isAttachingFiles, composerEditSession, goalComposerEditSession,
-    isGoalComposerDraft, composerDraftContextKey, composerContextRefs, resetPromptHistoryNavigation]);
+  });
   const handleRemoveGoalComposerCommand = useCallback(() => {
     if (goalComposerEditSession) {
       restoreGoalComposerDraft(goalComposerEditSession);

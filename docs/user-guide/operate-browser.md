@@ -22,6 +22,21 @@ même tâche.
   **Décharger la page** libère cette vue et conserve son adresse. Sauvegardez
   d’abord votre saisie. Fermer l’onglet ou quitter Macro la supprime aussi.
 
+## Montrer un défaut dans une page locale
+
+Sur le bureau, ouvrez une page de développement de cette machine, puis
+choisissez **Capturer et annoter**. Cliquez sur un élément de l’image, choisissez-le
+dans la liste ou faites glisser le pointeur pour délimiter une zone. Relisez
+l’extrait et ajoutez une note. Le brouillon indique l’origine du site, la taille
+de la page et les coordonnées de la sélection en pixels CSS.
+
+L’image reste dans la fenêtre de relecture, sauf si vous cochez **Joindre la
+capture complète de la partie visible**. Vérifiez toute l’image, y compris les
+champs de formulaire. Le rectangle indique la zone à examiner et ne découpe
+pas l’image. Vous pouvez ajouter le texte seul si le PNG dépasse 2 Mo.
+Macro refuse la capture en présence d’un cadre intégré ou d’un champ de
+connexion ou de paiement détecté. L’envoi du brouillon reste manuel.
+
 ## Se connecter avec son gestionnaire de mots de passe
 
 Saisissez l’adresse de départ du site et choisissez **Ouvrir dans Chrome**.

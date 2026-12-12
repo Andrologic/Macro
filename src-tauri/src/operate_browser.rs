@@ -1,5 +1,6 @@
 pub(crate) mod chrome;
 pub(crate) mod navigation;
+pub(crate) mod preview;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -22,6 +23,9 @@ pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoad
         }
         for (label, tab) in view.webviews() {
             if is_browser_view(&label) {
+                if let Some(previews) = view.try_state::<preview::Previews>() {
+                    previews.hide(&label);
+                }
                 let _ = tab.close();
             }
         }
@@ -90,6 +94,16 @@ fn checked_zoom(zoom: Option<f64>) -> Result<Option<f64>, String> {
     Ok(zoom)
 }
 
+fn local_preview(url: &Url) -> bool {
+    use url::Host;
+    match url.host() {
+        Some(Host::Domain("localhost")) => true,
+        Some(Host::Ipv4(address)) => address.is_loopback(),
+        Some(Host::Ipv6(address)) => address.is_loopback(),
+        _ => false,
+    }
+}
+
 fn allowed_url(url: &Url, app_url: Option<&Url>) -> bool {
     use url::Host;
     let remote_host = match url.host() {
@@ -97,14 +111,8 @@ fn allowed_url(url: &Url, app_url: Option<&Url>) -> bool {
         Some(Host::Ipv4(_)) | Some(Host::Ipv6(_)) => true,
         None => false,
     };
-    let loopback = match url.host() {
-        Some(Host::Domain("localhost")) => true,
-        Some(Host::Ipv4(address)) => address.is_loopback(),
-        Some(Host::Ipv6(address)) => address.is_loopback(),
-        _ => false,
-    };
     remote_host
-        && (url.scheme() == "https" || (url.scheme() == "http" && loopback))
+        && (url.scheme() == "https" || (url.scheme() == "http" && local_preview(url)))
         && url.username().is_empty()
         && url.password().is_none()
         && app_url.is_none_or(|app| url.origin() != app.origin())
@@ -149,7 +157,9 @@ pub(crate) async fn operate_browser_sync(
 ) -> Result<(), String> {
     check_caller(&caller, &label)?;
     let existing = app.get_webview(&label);
+    let previews = app.state::<preview::Previews>();
     let Some(bounds) = bounds else {
+        previews.hide(&label);
         return existing.map_or(Ok(()), |view| {
             view.hide().map_err(|error| error.to_string())
         });
@@ -168,13 +178,18 @@ pub(crate) async fn operate_browser_sync(
         if let Some(zoom) = zoom {
             view.set_zoom(zoom).map_err(|error| error.to_string())?;
         }
+        if reload || url.is_some() {
+            previews.navigate(&label);
+        }
         if reload {
             view.reload().map_err(|error| error.to_string())?;
         } else if let Some(url) = url {
             view.navigate(url).map_err(|error| error.to_string())?;
         }
         view.set_bounds(bounds).map_err(|error| error.to_string())?;
-        return view.show().map_err(|error| error.to_string());
+        view.show().map_err(|error| error.to_string())?;
+        previews.show(&label);
+        return Ok(());
     }
 
     let Some(url) = url else { return Ok(()) };
@@ -226,7 +241,10 @@ pub(crate) async fn operate_browser_sync(
         .on_page_load(|view, event| {
             let url = event.url().clone();
             let page = match event.event() {
-                PageLoadEvent::Started => BrowserEvent::Started { url },
+                PageLoadEvent::Started => {
+                    view.state::<preview::Previews>().navigate(view.label());
+                    BrowserEvent::Started { url }
+                }
                 PageLoadEvent::Finished => BrowserEvent::Finished { url },
             };
             let _ = view.emit_to("main", view.label(), page);
@@ -241,6 +259,7 @@ pub(crate) async fn operate_browser_sync(
             return Err(error.to_string());
         }
     }
+    previews.show(view.label());
     Ok(())
 }
 
@@ -251,6 +270,7 @@ pub(crate) async fn operate_browser_close(
     label: String,
 ) -> Result<(), String> {
     check_caller(&caller, &label)?;
+    app.state::<preview::Previews>().hide(&label);
     app.get_webview(&label).map_or(Ok(()), |view| {
         view.close().map_err(|error| error.to_string())
     })

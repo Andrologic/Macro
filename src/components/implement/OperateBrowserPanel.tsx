@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { openExternalUrl } from '../../services/externalUrlOpener';
-import { parseBrowserAddress } from '../../services/operateBrowserAddress';
+import { isLocalPreview, parseBrowserAddress } from '../../services/operateBrowserAddress';
 import type { OperateBrowserSession } from '../../services/operateBrowserSession';
 import { openOperateBrowserInChrome } from '../../services/tauriIpc';
 import { Icon } from '../ui/Icon';
@@ -11,6 +11,7 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import OperateBrowserViewport, { ViewportControls } from './OperateBrowserViewport';
 import OperateChromePanel from './OperateChromePanel';
+import LocalPreviewTools from './LocalPreviewTools';
 
 const button = 'size-6 border-transparent bg-transparent disabled:border-transparent disabled:bg-transparent';
 const menuItem = 'flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus-visible:bg-accent disabled:opacity-50';
@@ -155,6 +156,8 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
       </button>
     </SidebarMenu>}
     {viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
+    {session.native && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
+      <LocalPreviewTools key={location} session={session} location={location} task={task} />}
     {session.native && chromeLink && active && <OperateChromePanel task={task} label={session.label} close={() => setChromeLink(false)} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
     {suspending && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-2 text-xs">

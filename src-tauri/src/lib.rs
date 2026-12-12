@@ -805,6 +805,7 @@ pub fn run() {
         })
         .manage(AppQuitState::default())
         .manage(operate_browser::chrome::ChromeLink::default())
+        .manage(operate_browser::preview::Previews::default())
         .manage(DbPool::default())
         .manage(db::connect_transfer::reader_runtime::ArchiveReaderRuntime::default())
         .manage(diagnostics::DiagnosticReportStore::default())
@@ -1034,6 +1035,7 @@ pub fn run() {
             operate_browser::chrome::install::operate_chrome_setup,
             operate_browser::chrome::operate_chrome_pair,
             operate_browser::chrome::operate_chrome_control,
+            operate_browser::preview::operate_browser_capture,
             commands::agsdl_execution::architect_launch_prepare,
             commands::agsdl_execution::architect_launch_install_argentic_config,
             commands::agsdl_execution::architect_launch_get_automatic_folder,
