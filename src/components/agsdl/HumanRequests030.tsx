@@ -224,8 +224,8 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       {active && conversation.composer && createPortal(
         <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
           disabled={!editable} sendDisabled={!open || (!isQuestion && !choice)} busy={busy}
-          allowEmpty={!isQuestion && !!choice} placeholder={isQuestion ? t('agsdl.human030.answer') : t('agsdl.human030.comment')}>
-          {!isQuestion && <p className="mb-1 truncate text-foreground">{view.title}</p>}
+          allowEmpty={!isQuestion && !!choice} submitLabel={isQuestion ? undefined : t('agsdl.human030.submit')}
+          placeholder={isQuestion ? t('agsdl.human030.answer') : t('agsdl.human030.comment')}>
           {!isQuestion && <div role="group" aria-label={t('agsdl.human030.choice')} className="mb-1 flex flex-wrap items-center gap-2">
             {choices.map(option => <button key={option.value} type="button" disabled={!editable}
               aria-pressed={choice?.value === option.value}

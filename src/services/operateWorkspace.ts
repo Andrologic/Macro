@@ -23,23 +23,29 @@ export type WorkflowRunTarget030 = Pick<RunHumanRequest030, 'scope'> & {
 
 export const operateMachine = (location?: OperateLocation) => location?.kind === 'remote' ? location.machineId : undefined;
 
-type OperateSelection = { kind: 'tasks' | 'agents'; target: WorkflowRunTarget030 | null };
+type OperateSelection = { kind: 'tasks' | 'agents'; target: WorkflowRunTarget030 | null; graphOpen?: boolean };
 let selection: OperateSelection = demoWorkflowJourney ? { kind: 'tasks', target: null } : { kind: 'agents', target: null };
 const listeners = new Set<() => void>();
 export const subscribeWorkflowRunTarget030 = (listener: () => void) => {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 };
-const snapshot = () => selection;
+export const operateSelectionSnapshot = () => selection;
 export function useOperateSelection() {
-  return useSyncExternalStore(subscribeWorkflowRunTarget030, snapshot, snapshot);
+  return useSyncExternalStore(subscribeWorkflowRunTarget030, operateSelectionSnapshot, operateSelectionSnapshot);
 }
 export const workflowRunTargetSnapshot030 = () => selection.kind === 'agents' ? selection.target : null;
 export function openWorkflowRun030(target: WorkflowRunTarget030 | null): void {
-  selection = { kind: 'agents', target };
+  selection = { kind: 'agents', target, graphOpen: !!target && !!selection.graphOpen };
+  listeners.forEach(listener => listener());
+}
+// The agent graph has its own visibility. Architect and task panels keep their preferences.
+export function setOperateGraphOpen(graphOpen: boolean): void {
+  if (selection.kind !== 'agents' || !selection.target || selection.graphOpen === graphOpen) return;
+  selection = { ...selection, graphOpen };
   listeners.forEach(listener => listener());
 }
 export function openClassicTasks(): void {
-  selection = { kind: 'tasks', target: selection.target };
+  selection = { ...selection, kind: 'tasks' };
   listeners.forEach(listener => listener());
 }

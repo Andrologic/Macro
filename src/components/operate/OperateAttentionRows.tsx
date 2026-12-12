@@ -55,8 +55,8 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const returns = variant === 'snoozed' && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
-  const cardDetails = [taskName, runLabel, taskName !== thread.agentLabel && thread.agentLabel,
-    attention && reasonWord, deadline].filter(Boolean).join('\n');
+  const cardDetails = [taskName, runLabel, thread.projectLabel, taskName !== thread.agentLabel && thread.agentLabel,
+    reasonWord, deadline].filter(Boolean).join('\n');
   const pastReturn = variant === 'snoozed' && snoozedUntil !== null && operateSnoozeDeadlineWarning(thread, snoozedUntil) !== null;
   const canSnooze = thread.canSnooze;
   const startSnooze = (position: SidebarMenuPosition) => setSnoozeMenu(position);
@@ -71,18 +71,15 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   return <>
     <OperateRow status={status} title={heading} titleTip={cardDetails} dimmed={thread.hidden && !attention}
       prominent={attention} selected={selected}
-      context={inRun ? undefined : <button type="button" className="pointer-events-auto block w-full min-w-0 text-left hover:underline"
-        aria-label={[t('agsdl.graph'), runLabel].join(' · ')} onClick={() => showOperateGraph(thread)}>
-        <OperateContext system={thread.systemLabel} run={thread.runLabel} />
-      </button>}
+      context={inRun ? undefined : <OperateContext system={thread.runLabel} run={reasonWord} />}
       openLabel={inRun ? `${taskName} · ${reasonWord}` : [verb, thread.runLabel, taskName, taskName !== thread.agentLabel && thread.agentLabel].filter(Boolean).join(' · ')}
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
       time={attention ? deadline ?? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} /> : undefined}
-      meta={<OperateMeta word={reasonWord} tone={status.tone} parts={[
-        taskName !== thread.agentLabel && thread.agentLabel, !inRun && thread.projectLabel,
-        deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>]} />}
+      meta={inRun ? (thread.request || state === 'error' || state === 'interrupted') &&
+        <OperateMeta word={reasonWord} tone={status.tone} /> : pastReturn &&
+        <OperateMeta word={t('agsdl.inbox.deadlineBeforeReturn')} />}
       end={returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
       quickAction={canSnooze && attention
         ? { icon: 'clock', label: t('agsdl.inbox.snooze'), onClick: event => {
@@ -93,6 +90,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
       renderMenu={(close, position) => <>
         {thread.request && <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); openPrimary(); }}>{verb}</OperateMenuItem>}
         <OperateMenuItem icon="workflow" onClick={() => { close(); openOperateRun(thread); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
+        <OperateMenuItem icon="workflow" onClick={() => { close(); showOperateGraph(thread); }}>{t('agsdl.graph')}</OperateMenuItem>
         {action && <OperateMenuItem icon={action.kind === 'resumeWork' ? 'play' : 'pause'} disabled={pending}
           onClick={() => { close(); void applyControl(); }}>{t(`agsdl.operator.${action.kind}`)}</OperateMenuItem>}
         {canSnooze && <>
@@ -113,7 +111,7 @@ type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
  * not tie to a thread. It has no agent: a result is named by its run, a request
  * by the authored step name when its occurrence is known.
  */
-export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
+export function OperateRunAttentionRowView({ item, focused = false }: { item: RunAttention; focused?: boolean }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment } = useOperateFormat();
   const { run } = item;
@@ -131,15 +129,14 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const target = selection.kind === 'agents' ? selection.target : null;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
-  const cardDetails = [item.taskLabel, runLabel, word, deadline].filter(Boolean).join('\n');
+  const cardDetails = [item.taskLabel, runLabel, run.projectLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
   return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
-    selected={!!target && !target.instanceId && target.machineId === operateMachine(run.location) && sameHumanScope030(target.scope, run.scope)}
-    meta={<OperateMeta word={word} tone={status.tone} parts={[run.projectLabel]} />}
-    context={<OperateContext system={run.systemLabel} run={item.taskLabel ? run.runLabel : undefined} />}
+    selected={!!target && !target.instanceId && target.requestId === item.requestId && target.machineId === operateMachine(run.location) && sameHumanScope030(target.scope, run.scope)}
+    context={!focused && <OperateContext system={item.taskLabel ? run.runLabel : run.systemLabel} run={word} />}
     openLabel={[verb, run.runLabel, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
-    time={deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}
+    time={deadline ?? (!focused && <OperateElapsed ms={item.elapsedMs} at={markedAt} />)}
     menuLabel={title}
     renderMenu={close => <>
       <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); open(); }}>{verb}</OperateMenuItem>

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, spyOn } from 'bun:test';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
+import { operateSelectionSnapshot } from '../../services/operateWorkspace';
 import { inspectionFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import type { OperateInboxFilter, OperateRunInput } from '../../services/operateInboxModel';
 import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
@@ -119,7 +120,7 @@ it('hides Reportés and Terminés when empty and says so when nothing waits', as
   expect(section('scheduled')).not.toBeNull();
 });
 
-it('shows the task, agent and reason, with a separate link to the run', async () => {
+it('opens the chat from the whole row and keeps the graph in its actions', async () => {
   const runs = [run('run-a', {
     projectLabel: 'Magazine', location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
     threads: [thread('writer-1', 'Writer', { taskLabel: 'Draft the article', requests: [question] })],
@@ -128,11 +129,11 @@ it('shows the task, agent and reason, with a separate link to the run', async ()
   await mount({ runs, hidden: ['writer'], initial: { showHidden: true } });
   const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.textContent).not.toContain('Which tone?');
-  // The run link and agent button are siblings so keyboard users can reach either.
+  // The execution and reason stay visible. Full context is available on hover.
   const badge = row.querySelector('[data-operate-status]')!;
   const [context, title] = badge.nextElementSibling!.children;
   expect(badge.querySelector('svg')).not.toBeNull();
-  expect(row.textContent).toContain('Magazine');
+  expect(row.querySelector('[data-operate-open-thread]')?.getAttribute('title')).toContain('Magazine');
   expect(context.textContent).toContain('Run run-a');
   expect(context.textContent).toContain('Workshop');
   expect(context.querySelector('time')?.textContent).toContain('30');
@@ -140,17 +141,22 @@ it('shows the task, agent and reason, with a separate link to the run', async ()
   expect(row.textContent).toContain('Draft the article');
   expect(row.textContent).toContain(text('reason.question'));
   expect(row.textContent).not.toContain(text('action.answer'));
-  expect(row.textContent).toContain('Writer');
+  expect(context.querySelector('button')).toBeNull();
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
   expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Run run-a · Draft the article · Writer`);
   expect(main.title).toContain('Run run-a');
   expect(main.title).toContain('Writer');
-  await click(context.querySelector('button'));
+  await rightClick(row);
+  await click(menuItem(i18n.t('agsdl.graph', { ns: 'agsdl' })));
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' } });
   expect(workflowRunTargetSnapshot030()?.instanceId).toBeUndefined();
+  expect(operateSelectionSnapshot().graphOpen).toBe(true);
+  await act(async () => openWorkflowRun030(null));
+  expect(operateSelectionSnapshot().graphOpen).toBe(false);
 
   await click(main);
+  expect(operateSelectionSnapshot().graphOpen).toBe(false);
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' }, instanceId: 'writer-1', requestId: question.id });
   await act(async () => openWorkflowRun030(null));
   await rightClick(row);
@@ -171,6 +177,7 @@ it('distinguishes tasks and agents directly in the list for requests from the sa
     run('run-b', { threads: [thread('writer-2', 'writer · Brief', { requests: [other] })] }, 'watch'),
     run('run-c', { threads: [thread('writer-3', 'writer', { requests: [plan] })] }),
   ] });
+  await click(section('attention')!.querySelector('button[aria-expanded]:not([aria-haspopup])'));
   const titles = rowTitles(section('attention')!);
   expect(titles.sort()).toEqual(['Draft the article', 'Editor', 'writer', 'writer · Brief']);
   expect(section('attention')!.textContent).toContain('Draft the article');
@@ -218,6 +225,9 @@ it('puts questions, approvals and failures before results and reminders, soonest
     run('broken', { facts: facts({ startedAtMs: now - 2 * HOUR }), threads: [thread('rev-1', 'Reviewer', { reason: 'error' })] }),
     run('approve', { facts: facts({ startedAtMs: now - 4 * HOUR }), threads: [thread('ap-1', 'Approver', { requests: [approval(), urgent] })] }),
   ] });
+  expect(rowTitles(section('attention')!)).toEqual(['Approver', 'Writer', 'Run failed']);
+  expect(header('active').getAttribute('aria-expanded')).toBe('false');
+  await click(section('attention')!.querySelector('button[aria-expanded]:not([aria-haspopup])'));
   const rows = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-row]')];
   const labels = rows.map(row => row.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label'));
   expect(labels).toEqual([
@@ -232,6 +242,13 @@ it('puts questions, approvals and failures before results and reminders, soonest
   expect(rows[4].querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.title).toContain(text('status.succeeded'));
 });
 
+it('keeps decisions with deadlines visible beyond the first three requests', async () => {
+  await mount({ runs: [run('approvals', {
+    threads: Array.from({ length: 4 }, (_, n) => thread('review-' + n, 'Reviewer ' + n, { requests: [approval()] })),
+  })] });
+  expect(rowTitles(section('attention')!)).toHaveLength(4);
+});
+
 it('says which runs wait for a person without calling them paused, and keeps their activity', async () => {
   await mount({ runs: [
     run('working', { threads: [thread('writer-1', 'Writer', { requests: [question] }), thread('rev-1', 'Reviewer')] }),
@@ -244,7 +261,7 @@ it('says which runs wait for a person without calling them paused, and keeps the
   expect(rows.get('Run working')!.textContent).toContain(waiting);
   expect(rows.get('Run working')!.textContent).not.toContain(text('status.paused'));
   const activeBadge = rows.get('Run working')!.querySelector('[data-operate-status]')!;
-  expect(rows.get('Run working')!.textContent).toContain(text('status.active'));
+  expect(rows.get('Run working')!.querySelector('button:not([aria-expanded])')?.getAttribute('aria-label')).toContain(text('status.active'));
   expect(activeBadge.querySelector('[class~="motion-safe:animate-spin"]')).not.toBeNull();
   expect(rows.get('Run paused')!.textContent).toContain(text('status.paused'));
   expect(rows.get('Run paused')!.textContent).toContain(waiting);

@@ -1,4 +1,4 @@
-import { operateMachine, operatePanelBreakpoint } from '../services/operateWorkspace';
+import { operateMachine, setOperateGraphOpen } from '../services/operateWorkspace';
 import { create } from 'zustand';
 import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
@@ -267,9 +267,7 @@ export function showOperateGraph(target: OperateRunTarget) {
   if (!selected || !sameHumanScope030(selected.scope, target.scope) ||
       selected.machineId !== operateMachine(target.location) || selected.conversationId !== target.conversationId)
     openOperateRun(target);
-  const app = useAppStore.getState();
-  if (window.innerWidth < operatePanelBreakpoint(app.leftPanelWidth, app.rightPanelWidth)) app.setLeftPanelOpen(false);
-  app.setRightPanelOpen(true);
+  setOperateGraphOpen(true);
 }
 
 export async function inspectOperateThread(thread: OperateThreadRow) {

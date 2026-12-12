@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { openClassicTasks, openWorkflowRun030 } from '../../services/operateWorkspace';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   getMacosTrafficLightPosition,
@@ -144,6 +145,7 @@ describe('Header', () => {
       });
     }
     root = null;
+    openWorkflowRun030(null);
     container?.remove();
     container = null;
   });
@@ -189,6 +191,8 @@ describe('Header', () => {
     expect(render()).toContain('Operate');
     expect(render()).not.toContain('data-tour-id="toggle-right-panel"');
     appState.selectedTaskId = 'task-a';
+    expect(render()).not.toContain('data-tour-id="toggle-right-panel"');
+    openClassicTasks();
     expect(render()).toContain('data-tour-id="toggle-right-panel"');
   });
 

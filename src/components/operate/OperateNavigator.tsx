@@ -2,18 +2,16 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type Keyboar
 import {
   selectOperateInbox, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
-import { openClassicTasks, openWorkflowRun030, useOperateSelection } from '../../services/operateWorkspace';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
+import { operateMachine, openClassicTasks, openWorkflowRun030, useOperateSelection } from '../../services/operateWorkspace';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
 import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 import { Skeleton } from '../shared/Skeleton';
-import { Badge } from '../ui/Badge';
-import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SearchBar } from '../ui/SearchBar';
@@ -74,7 +72,6 @@ export interface OperateColumnProps {
   loading: boolean;
   readFailed: boolean;
   setFilter: (filter: OperateInboxFilter) => void;
-  onLaunch?: () => void;
   schedules?: readonly ScheduledLaunch[];
   onSchedule?: () => void;
   onEditSchedule?: (schedule: ScheduledLaunch, number: number) => void;
@@ -82,7 +79,7 @@ export interface OperateColumnProps {
 }
 
 /** The column itself: classification comes from `selectOperateInbox`, never from here. */
-export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, onLaunch, schedules, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
+export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
   const { t, i18n } = useAgsdlTranslation();
   const [searchOpen, setSearchOpen] = useState(() => !!filter.query?.trim());
   const [filterMenu, setFilterMenu] = useState<SidebarMenuPosition | null>(null);
@@ -90,12 +87,18 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const sections = useMemo(() => selectOperateInbox(runs, filter, nowMs, hiddenAgents,
     time => new Date(time).toLocaleString(i18n.resolvedLanguage), schedules), [runs, filter, nowMs, hiddenAgents, i18n.resolvedLanguage, schedules]);
   const runKeys = useMemo(() => new Set([...sections.active, ...sections.finished].map(run => run.key)), [sections]);
-  const { isExpanded, toggle } = useOperateExpansion(runKeys);
+  // Keep the first requests and any time-sensitive decisions in sight.
+  const previewCount = sections.attention.reduce((count, item, index) =>
+    item.kind !== 'scheduleAttention' && item.responseDeadlineMs !== null ? Math.max(count, index + 1) : count, 3);
+  const crowded = sections.attention.length > previewCount;
+  const { isExpanded, toggle } = useOperateExpansion(runKeys, crowded);
 
   const query = filter.query?.trim() ?? '';
   const searching = query.length > 0;
   const filtering = !!filter.systemId || !!filter.showHidden;
   const open = (section: OperateSectionId) => searching || isExpanded(operateSectionExpansionId(section));
+  const showAllRequests = filtering || open('attention');
+  const attention = showAllRequests ? sections.attention : sections.attention.slice(0, previewCount);
   const runOpen = (key: string) => searching || isExpanded(operateRunExpansionId(key));
   const noMatches = !sections.attention.length && !sections.active.length && !sections.snoozed.length && !sections.finished.length && !sections.scheduled.length;
   const systemName = sections.systems.find(system => system.id === filter.systemId)?.label ?? filter.systemId;
@@ -126,6 +129,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
           <h2 className="truncate text-sm font-semibold text-foreground">{t('agsdl.shell030.executions')}</h2>
         </div>}
       <div className="flex shrink-0 items-center gap-1">
+        {!searchOpen && onSchedule && <PanelHeaderIconButton icon="clock" label={t('agsdl.schedule.create')} onClick={onSchedule} />}
         <PanelHeaderIconButton icon={searchOpen ? 'x' : 'search'} pressed={searchOpen} className={searchOpen ? 'h-8 w-8' : undefined}
           label={searchOpen ? t('agsdl.shell030.close') : t('agsdl.inbox.search')}
           onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)} />
@@ -137,12 +141,6 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
           }} />}
       </div>
     </div>
-    {(onLaunch || onSchedule) && <div className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-2">
-      {onLaunch && <Button type="button" size="sm" variant="secondary" className="h-7 min-w-0 flex-1 rounded-md px-2 py-0 text-xs"
-        leftIcon={<Icon name="play" size={12} />} onClick={onLaunch}>{t('agsdl.launch.title')}</Button>}
-      {onSchedule && <Button type="button" size="sm" variant="secondary" className="h-7 shrink-0 rounded-md px-2 py-0 text-xs"
-        leftIcon={<Icon name="clock" size={12} />} aria-label={t('agsdl.schedule.create')} onClick={onSchedule}>{t('agsdl.schedule.action')}</Button>}
-    </div>}
     {filterMenu && <SidebarMenu position={filterMenu} onClose={() => setFilterMenu(null)} aria-label={t('agsdl.inbox.systemFilter')} className="w-52">
       <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{t('agsdl.inbox.filterSystem')}</p>
       {[{ id: undefined, label: t('agsdl.inbox.allSystems') }, ...sections.systems].map(system => {
@@ -172,7 +170,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
     </div>}
 
     <div tabIndex={0} className="operate-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2.5">
-      {readFailed && <div role="alert" className="mx-1 mb-2 rounded-md bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">{t('agsdl.run030.readFailed')}</div>}
+      {readFailed && <div role="alert" className="mx-1 mb-2 rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-foreground">{t('agsdl.run030.readFailed')}</div>}
       {loading && !runs.length && !sections.scheduled.length
         ? <div role="status" aria-label={t('agsdl.run030.loading')} className="space-y-1.5 px-1">
           {[0, 1, 2, 3].map(index => <Skeleton key={index} className="h-10" />)}</div>
@@ -193,14 +191,20 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
               {(sections.attention.length > 0 || !searching) && <section aria-labelledby="operate-section-attention-title" data-operate-section="attention">
                 <h3 id="operate-section-attention-title" className="flex h-7 items-center gap-2 px-1.5 text-xs font-semibold text-foreground">
                   <span className="min-w-0 truncate">{t('agsdl.inbox.attention')}</span>
-                  {sections.attention.length > 0 && <Badge variant="warning" size="sm" className="bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-500">{sections.attention.length}</Badge>}
+                  {sections.attention.length > 0 && <span className="text-[11px] tabular-nums text-muted-foreground">{sections.attention.length}</span>}
                 </h3>
-                <div className="mt-1 space-y-1.5">
+                <div className="mt-1 space-y-0.5">
                   {sections.attention.length === 0 && <p className={mutedLine}>{t('agsdl.inbox.nothingWaiting')}</p>}
-                  {sections.attention.map(item => item.kind === 'thread'
+                  {attention.map(item => item.kind === 'thread'
                     ? <OperateThreadRowView key={item.key} thread={item} variant="attention" />
                     : item.kind === 'scheduleAttention' ? renderSchedule(item.schedule, true)
                     : <OperateRunAttentionRowView key={item.key} item={item} />)}
+                  {crowded && !searching && !filtering && <button type="button" className={sectionHeaderClass}
+                    aria-expanded={showAllRequests} onClick={() => toggle(operateSectionExpansionId('attention'))}>
+                    <Icon name="chevron-down" className={showAllRequests ? 'rotate-180' : undefined} size={12} />
+                    {t(showAllRequests ? 'agsdl.architect.header.less' : 'agsdl.architect.header.showMore')}
+                    {!showAllRequests && <span>({sections.attention.length - previewCount})</span>}
+                  </button>}
                 </div>
               </section>}
               {sections.active.length > 0 && <Section id="active" label={t('agsdl.inbox.active')} count={sections.active.length}
@@ -224,13 +228,43 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   </nav>;
 }
 
+/** Once a conversation is open, keep the other agents of that run within one click. */
+function RunConversations({ input, nowMs, showHidden, hiddenAgents }: {
+  input: OperateRunInput; nowMs: number; showHidden?: boolean; hiddenAgents?: HiddenOperateAgents;
+}) {
+  const { t, i18n } = useAgsdlTranslation();
+  const sections = selectOperateInbox([input], { showHidden }, nowMs, hiddenAgents,
+    time => new Date(time).toLocaleString(i18n.resolvedLanguage));
+  const run = sections.active[0] ?? sections.finished[0];
+  const visible = new Set(run.threads.map(thread => thread.key));
+  return <nav aria-label={t('agsdl.run030.instances')} data-tour-id="operate-executions"
+    className="flex h-full min-h-0 flex-col border-r border-border bg-background">
+    <div className="flex h-12 shrink-0 items-center border-b border-border px-2">
+      <button type="button" onClick={() => openWorkflowRun030(null)}
+        className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <Icon name="chevron-left" size={14} />{t('agsdl.shell030.executions')}
+      </button>
+    </div>
+    <div className="operate-scroll min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+      <OperateRunRowView run={run} nowMs={nowMs} expanded focused />
+      {sections.attention.map(item => item.kind === 'runAttention' && item.request
+        ? <OperateRunAttentionRowView key={item.key} item={item} focused />
+        : item.kind === 'thread' && !visible.has(item.key) && <OperateThreadRowView key={item.key} thread={item} variant="attention" />)}
+      {sections.snoozed.map(thread => <OperateThreadRowView key={thread.key} thread={thread} variant="snoozed" />)}
+    </div>
+  </nav>;
+}
+
 export default function OperateNavigator() {
   const state = useOperateInboxStore();
   const { t } = useAgsdlTranslation();
   const selection = useOperateSelection();
   const tasks = selection.kind === 'tasks';
+  const target = !tasks && selection.target;
+  const focused = target && state.runs.find(run => operateMachine(run.location) === target.machineId &&
+    sameHumanScope030(run.scope, target.scope) && (!('snapshotId' in target.scope) || run.scope.snapshotId === target.scope.snapshotId) &&
+    (target.conversationId === undefined || run.conversationId === target.conversationId));
   const hasTasks = useTaskStore(state => state.tasks.some(task => task.task_source !== 'agsdl'));
-  const openLaunch = useArchitectLaunchStore(state => state.open);
   const [schedules, setSchedules] = useState<ScheduledLaunch[]>([]);
   const [scheduleReadFailed, setScheduleReadFailed] = useState(false);
   const [scheduleWindow, setScheduleWindow] = useState<{ existing?: ScheduledLaunch; version?: VersionKey }>();
@@ -256,6 +290,8 @@ export default function OperateNavigator() {
     const timer = setInterval(() => void read(), 5_000);
     return () => { active = false; clearInterval(timer); };
   }, [revision]);
+  if (focused && !scheduleWindow) return <RunConversations input={focused} nowMs={state.nowMs}
+    showHidden={state.filter.showHidden} hiddenAgents={state.hiddenAgents} />;
   return <div className="flex h-full min-h-0 flex-col">
     {(hasTasks || tasks) && <div className="flex shrink-0 gap-1 border-b border-border p-2 text-xs">
       <button type="button" aria-pressed={!tasks} onClick={() => { if (tasks) openWorkflowRun030(selection.target); }}
@@ -266,7 +302,7 @@ export default function OperateNavigator() {
     <div className="min-h-0 flex-1">
     {tasks ? <Suspense fallback={null}><ClassicTasks /></Suspense> : <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
       loading={state.loading} readFailed={state.readFailed || scheduleReadFailed} setFilter={state.setFilter}
-      onLaunch={() => openLaunch()} schedules={schedules} onSchedule={() => setScheduleWindow({})}
+      schedules={schedules} onSchedule={() => setScheduleWindow({})}
       onRefreshSchedules={refresh} onEditSchedule={(existing, number) =>
         setScheduleWindow({ existing, version: { blueprintId: existing.version.blueprintId, number } })} />}
     </div>

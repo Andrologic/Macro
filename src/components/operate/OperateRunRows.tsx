@@ -28,14 +28,15 @@ const runTitle = (run: OperateRunRow) => `${run.systemLabel} · ${run.runLabel}`
 
 /**
  * A run of "En cours" or "Terminés": the run's own name on its line with the
- * system as context; the title opens the graph, the chevron unfolds its threads.
+ * system as context; the title opens the chat, the chevron unfolds its threads.
  * The icon follows the run (progress, pause…); open requests are said apart, so
  * a run waiting on a person is never mistaken for a paused one.
  */
-export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
+export function OperateRunRowView({ run, expanded, onToggle, nowMs, focused }: {
   run: OperateRunRow;
   expanded: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
+  focused?: boolean;
   nowMs: number;
 }) {
   const { t } = useAgsdlTranslation();
@@ -51,7 +52,8 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   const title = runTitle(run);
   const selection = useOperateSelection();
   const target = selection.kind === 'agents' ? selection.target : null;
-  const selected = target && target.machineId === operateMachine(run.location) && sameHumanScope030(target.scope, run.scope);
+  const selected = target && (!target.requestId || !run.waitingRequests) && !target.agentName && !target.instanceId &&
+    target.machineId === operateMachine(run.location) && sameHumanScope030(target.scope, run.scope);
   const finished = isFinishedOperateRun(run.status);
   const status = operateRunPresentation[run.status];
   const hasThreads = run.threads.length > 0;
@@ -61,15 +63,14 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   const statusWord = t(`agsdl.inbox.status.${run.status}`);
   const waitingWord = waiting ? t('agsdl.inbox.waiting', { count: run.waitingRequests }) : null;
   const metaParts = [
-    waitingWord && <span key="waiting" className="inline-flex items-center gap-0.5 text-amber-500">
-      <Icon name="message-circle-question" size={10} className="shrink-0" />{waitingWord}</span>,
+    waitingWord,
     run.stale && t('agsdl.run030.staleShort'),
   ];
   const at = finished ? run.finishedAtMs : run.startedAtMs;
   const time = at === null ? null : finished ? formatRelativeTimeShort(at, nowMs, locale) : formatOperateElapsed(nowMs - at, locale) ?? t('agsdl.inbox.justNow');
   // → / ← unfold and fold, as on the section headers.
   const arrows = (event: KeyboardEvent) => {
-    if (!hasThreads || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+    if (!onToggle || !hasThreads || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     if ((event.key === 'ArrowRight') !== expanded) { event.preventDefault(); onToggle(); }
   };
   const submit = async () => {
@@ -95,26 +96,23 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   };
   const dialog = confirming === 'delete' ? 'deleteDialog' : 'terminateDialog';
   return <div>
-    <div data-operate-run className={cn('group/run relative flex min-w-0 items-start rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground', selected && 'bg-primary/10 text-foreground')}
+    <div data-operate-run className={cn('group/run relative flex min-w-0 items-start rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground', selected && 'bg-accent text-foreground')}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}>
-      {hasThreads
+      {!focused && (hasThreads
         ? <button type="button" aria-expanded={expanded} aria-label={`${t('agsdl.run030.instances')} · ${title}`}
           title={t('agsdl.run030.instances')} onClick={onToggle} onKeyDown={arrows}
           className={cn('mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground', operateRowFocusClass)}>
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} /></button>
-        : <span aria-hidden="true" className="w-6 shrink-0" />}
-      <button ref={openRef} type="button" aria-current={selected && !target.instanceId ? 'page' : undefined} onClick={() => {
-        if (hasThreads && !expanded) onToggle();
-        openOperateRun(run);
-      }} onKeyDown={arrows} title={title}
+        : <span aria-hidden="true" className="w-6 shrink-0" />)}
+      <button ref={openRef} type="button" aria-current={selected ? 'page' : undefined} onClick={() => openOperateRun(run)} onKeyDown={arrows} title={title}
         aria-label={[title, statusWord, waitingWord].filter(Boolean).join(' · ')}
-        className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', operateRowFocusClass)}>
+        className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', focused && 'pl-2', operateRowFocusClass)}>
         <OperateCardLines status={status} unread={run.unopened}
-          context={<OperateContext system={run.projectLabel ?? run.systemLabel} />} title={run.runLabel} titleTip={title}
+          context={!focused && !waiting && <OperateContext system={run.projectLabel ?? run.systemLabel} />} title={run.runLabel} titleTip={title}
           markers={<OperateMarkers location={run.location} />}
-          time={time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
+          time={!focused && time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
           timeHidden={cn('group-hover/run:opacity-0 group-focus-within/run:opacity-0', menu && 'opacity-0')}
-          meta={<OperateMeta word={statusWord} tone={status.tone} parts={metaParts} />} />
+          meta={(focused || waiting || run.stale || run.status !== 'active') && <OperateMeta word={waiting && run.status === 'active' ? undefined : statusWord} tone={status.tone} parts={metaParts} />} />
       </button>
       <div className={cn('absolute right-1 top-1 z-10 flex rounded bg-accent', menu || stopping ? 'opacity-100' : 'opacity-0 group-hover/run:opacity-100 group-focus-within/run:opacity-100')}>
         <button type="button" aria-haspopup="menu" aria-expanded={menu !== null} disabled={stopping && !menu}
@@ -153,7 +151,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
         </>}
       </SidebarMenu>}
     </div>
-    {expanded && hasThreads && <ul className="space-y-0.5 pb-1 pl-4">
+    {expanded && hasThreads && <ul className={cn("space-y-0.5 pb-1", focused ? "mt-2 border-t border-border pt-2" : "pl-4")}>
       {run.threads.map(thread => <li key={thread.key}><OperateThreadRowView thread={thread} variant="run" runFinished={finished} /></li>)}
     </ul>}
     {editingSecrets && archiveRun && <Suspense fallback={null}>
@@ -165,7 +163,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
       isSubmitting={pending} returnFocusRef={openRef}
       onCancel={() => setConfirming(null)} onConfirm={() => void submit()}>
       {confirming === 'stop' && waiting && <p className="text-xs text-muted-foreground">{t('agsdl.inbox.terminateDialog.waiting')}</p>}
-      {failedAction && <p role="alert" className="text-[11px] text-red-400">{t(`agsdl.inbox.${dialog}.failed`)}</p>}
+      {failedAction && <p role="alert" className="text-[11px] text-destructive">{t(`agsdl.inbox.${dialog}.failed`)}</p>}
     </ConfirmPromptModal>
   </div>;
 }

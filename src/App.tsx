@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
-import { isOperateWorkspace, operatePanelBreakpoint } from "./services/operateWorkspace";
+import { isOperateWorkspace, operatePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
@@ -200,10 +200,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   }, [application]);
 
   const [
-    isLeftOpen,
-    isRightOpen,
+    leftPanelOpen,
+    panelOpen,
     setLeftOpen,
-    setRightOpen,
+    setPanelOpen,
     leftPanelWidth,
     architectLeftPanelWidth,
     rightPanelWidth,
@@ -232,7 +232,15 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
+  const selection = useOperateSelection();
+  const agentView = operating && selection.kind === 'agents';
+  const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
+  const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
   const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
+  const [narrow, setNarrow] = useState(() => window.innerWidth < dualPanelWidth);
+  // A requested graph temporarily takes the navigator's place on smaller screens.
+  // Leave the stored left-panel preference untouched so closing it brings the agents back.
+  const isLeftOpen = leftPanelOpen && !(agentView && hasRightPanel && isRightOpen && narrow);
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
   const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
@@ -310,6 +318,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       const width = window.innerWidth;
       const lastWidth = lastWidthRef.current;
       lastWidthRef.current = width;
+      setNarrow(width < dualPanelWidth);
 
       // 1. COLLAPSE LOGIC (Window shrinking)
       if (width < 640 && lastWidth >= 640) {
@@ -322,7 +331,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
+      } else if (!agentView && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
         if (isLeftOpen && hasRightPanel && isRightOpen) {
           // Keep the agent list when opening a conversation in a narrow window.
           if (operating) {
@@ -362,7 +371,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     if (operating) handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
   const handleToggleLeft = () => {
@@ -372,7 +381,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     // If opening left in tablet mode, toggle right to auto-collapse
     if (nextState && window.innerWidth < dualPanelWidth && hasRightPanel && isRightOpen) {
-      autoCollapseRef.current.right = true;
+      autoCollapseRef.current.right = !agentView;
       setRightOpen(false);
     }
   };
@@ -383,7 +392,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
 
     // If opening right in tablet mode, toggle left to auto-collapse
-    if (nextState && window.innerWidth < dualPanelWidth && isLeftOpen) {
+    if (nextState && !agentView && window.innerWidth < dualPanelWidth && isLeftOpen) {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }

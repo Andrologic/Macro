@@ -44,7 +44,7 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
     {options.map(option => <OperateMenuItem key={option.id} icon="clock" title={option.warns ? warning : undefined}
       onClick={() => choose(option.id === 'hour' ? Date.now() + 3_600_000 : option.untilMs)}>
       <span className="min-w-0 flex-1 truncate">{label(option.id, option.untilMs)}</span>
-      {option.warns && <Icon name="triangle-alert" size={11} className="shrink-0 text-amber-500" />}
+      {option.warns && <Icon name="triangle-alert" size={11} className="shrink-0 text-foreground" />}
     </OperateMenuItem>)}
     {shortcutLabel && shortcutMinutes !== undefined && <OperateMenuItem icon="clock" onClick={() => choose(Date.now() + shortcutMinutes * 60_000)}>
       {t('agsdl.inbox.snoozeMenu.shortcut', { duration: shortcutLabel })}
@@ -61,7 +61,7 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
       {t('agsdl.inbox.snoozeMenu.removeShortcut')}
     </OperateMenuItem>}
     {deadline !== null && options.some(option => option.warns) &&
-      <p className="px-2 pb-1 pt-1.5 text-[10px] text-amber-500">{t('agsdl.inbox.snoozeMenu.deadlineNote', { time: moment(deadline) })}</p>}
+      <p className="px-2 pb-1 pt-1.5 text-[10px] text-foreground">{t('agsdl.inbox.snoozeMenu.deadlineNote', { time: moment(deadline) })}</p>}
   </SidebarMenu>;
 }
 
@@ -136,11 +136,11 @@ export function OperateSnoozeDialog({ deadline = null, initialUntil, onSaveShort
         <input type="checkbox" className="accent-primary" checked={saveShortcut} onChange={event => setSaveShortcut(event.target.checked)} />
         {t('agsdl.inbox.snoozeDialog.saveShortcut')}
       </label>}
-      {warns && <div role="status" className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-500">
+      {warns && <div role="status" className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/10 px-2 py-1.5 text-[11px] text-foreground">
         <Icon name="triangle-alert" size={12} className="mt-0.5 shrink-0" />
         <span>{t('agsdl.inbox.snoozeDialog.deadlineWarning', { time: moment(deadline!) })}</span>
       </div>}
-      {error && <p role="alert" className="text-[11px] text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-[11px] text-destructive">{error}</p>}
     </div>
   </ConfirmPromptModal>;
 }

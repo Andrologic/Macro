@@ -4,9 +4,9 @@ import { ChatComposerFrame, ChatSendButton } from './ChatLayout';
 import { ComposerTextarea } from './composer/ComposerTextarea';
 import { isPrimaryComposerSubmitKey } from './composer/composerSubmitKey';
 
-export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabled, busy, allowEmpty, placeholder, children }: {
+export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabled, busy, allowEmpty, placeholder, submitLabel, children }: {
   value: string; onChange: (value: string) => void; onSend: () => void;
-  disabled?: boolean; sendDisabled?: boolean; busy?: boolean; allowEmpty?: boolean; placeholder?: string; children?: ReactNode;
+  disabled?: boolean; sendDisabled?: boolean; busy?: boolean; allowEmpty?: boolean; placeholder?: string; submitLabel?: string; children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const canSend = !disabled && !sendDisabled && !busy && (allowEmpty || !!value.trim());
@@ -21,7 +21,8 @@ export function ChatTextComposer({ value, onChange, onSend, disabled, sendDisabl
           event.preventDefault();
           if (canSend) onSend();
         }} />
-      <ChatSendButton type="submit" aria-label={t('chat.send')} title={t('chat.send')} disabled={!canSend} />
+      <ChatSendButton type="submit" label={submitLabel} aria-label={submitLabel ?? t('chat.send')}
+        title={submitLabel ?? t('chat.send')} disabled={!canSend} />
     </ChatComposerFrame>
   </form>;
 }

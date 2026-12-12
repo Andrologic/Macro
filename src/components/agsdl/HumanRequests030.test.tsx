@@ -48,6 +48,57 @@ async function choose(index: string) {
 }
 async function submit() { await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); }
 
+it('confirms a conversation decision explicitly, keeping the comment and allowing a different choice', async () => {
+  const composer = document.createElement('div');
+  document.body.append(composer);
+  try {
+    props = { ...props, conversation: { composer, onRequestSelect: () => {},
+      renderTranscript: entries => <>{entries.map(entry => entry.content)}</> } };
+    await render();
+    expect(host.textContent?.match(/Publier cette version \?/g)).toHaveLength(1);
+    expect(composer.textContent).not.toContain('Publier cette version ?');
+    const confirm = () => composer.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(confirm().textContent).toBe('Envoyer la réponse');
+    expect(confirm().disabled).toBe(true);
+    const choice = (label: string) => [...composer.querySelectorAll('button')].find(button => button.textContent === label)!;
+    await act(async () => choice('publier').click());
+    expect(transport.submissions).toHaveLength(0);
+    expect(confirm().disabled).toBe(false);
+    await act(async () => choice('refuser').click());
+    expect(choice('refuser').getAttribute('aria-pressed')).toBe('true');
+    expect(choice('publier').getAttribute('aria-pressed')).toBe('false');
+    const field = composer.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Pas encore.');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => confirm().click());
+    expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'refuser', comment: 'Pas encore.' });
+  } finally { composer.remove(); }
+});
+
+it('keeps the conversation choice and comment after a refused keyboard submission', async () => {
+  const composer = document.createElement('div');
+  document.body.append(composer);
+  try {
+    transport.setMode('invalid');
+    props = { ...props, conversation: { composer, onRequestSelect: () => {},
+      renderTranscript: entries => <>{entries.map(entry => entry.content)}</> } };
+    await render();
+    await act(async () => [...composer.querySelectorAll('button')].find(button => button.textContent === 'réviser')!.click());
+    const field = composer.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'À revoir.');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'réviser', comment: 'À revoir.' });
+    expect(composer.querySelector('[role="alert"]')?.textContent).toContain('Réponse non conforme');
+    expect(field.value).toBe('À revoir.');
+    expect([...composer.querySelectorAll('button')].find(button => button.textContent === 'réviser')?.getAttribute('aria-pressed')).toBe('true');
+  } finally { composer.remove(); }
+});
+
 it('shows exact captured data, all flow choices, observed budgets and exact occurrence targets without alerts', async () => {
   await render();
   const request = humanFixture030();
@@ -79,7 +130,7 @@ it('reads a competing decision after REQUEST_CLOSED and keeps the unsubmitted dr
   transport.setMode('closed');
   transport.setCurrent({ ...humanFixture030(), revision: '1', state: { kind: 'consumed', receiptId: 's', resolutionReceiptId: 'r', resolution: resolutionFixture030() } });
   await submit();
-  expect(host.textContent).toContain('Décision consommée');
+  expect(host.textContent).toContain('Décision prise en compte');
   expect(host.querySelector('textarea')!.value).toBe('Mon brouillon');
   expect(host.querySelector('[data-human-answer]')?.textContent).toContain('Une réponse négative reste un choix normal.');
   expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);

@@ -4,10 +4,12 @@ import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { messageTargets030 } from '../../services/agsdl/messages030';
-import { operateMachine, openWorkflowRun030, operatePanelBreakpoint, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
+import { ChatTurn } from '../chat/ChatTurn';
+import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
+import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
+import { surfacedRequest } from '../../services/operateInboxModel';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
-import type { RunInspection030, RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
+import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
 import { Messages030 } from './Messages030';
 import { RunOperatorControls030 } from './RunOperatorControls030';
 import type { HumanRequests030Props } from './HumanRequests030';
@@ -59,18 +61,35 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const thread = current?.threads.find(item => item.instanceId === instanceId);
   const name = runName || current?.runName || systemLabel || current?.systemLabel || t('agsdl.run030.monitor');
   const title = thread?.taskLabel || thread?.agentLabel || instance?.agent || agentName || name;
-  const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label, current?.projectLabel, systemLabel || current?.systemLabel, (instance || agentName) && name]
+  const system = systemLabel || current?.systemLabel;
+  const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label,
+    instance || agentName ? name : system && !name.startsWith(system + ' · ') && system]
     .filter((part, index, parts) => part && part !== title && parts.indexOf(part) === index).join(' · ');
   const agents = state.instances.filter(item => showHidden || !hiddenAgents?.has(item.agent) ||
     current?.threads.some(row => row.instanceId === item.id && row.requests.length));
   const unstarted = !instance && !agentName && local && !state.verdict ? messageTargets030(run).filter(agent =>
     (showHidden || !hiddenAgents?.has(agent)) && !state.instances.some(item => item.agent === agent && item.selectorKind === 'shared')) : [];
-  const rightOpen = useAppStore(store => store.isRightPanelOpen);
-  const toggleGraph = () => {
-    const app = useAppStore.getState();
-    if (!rightOpen && window.innerWidth < operatePanelBreakpoint(app.leftPanelWidth, app.rightPanelWidth) && app.isLeftPanelOpen) app.setLeftPanelOpen(false);
-    app.setRightPanelOpen(!rightOpen);
-  };
+  const overview = !instanceId && !agentName;
+  // The run shows one update. The full transcript stays in the corresponding agent's chat.
+  const visible = new Set(agents.map(item => item.id));
+  const waiting = overview && !state.verdict && current && !current.unlinkedRequests.length
+    ? surfacedRequest(current.threads.flatMap(thread => thread.requests)) : undefined;
+  const pending = waiting && current?.threads.find(thread => thread.requests.includes(waiting));
+  const showProgress = overview && !pending && !current?.unlinkedRequests.length && !requestId;
+  const showUpdate = showProgress && (!state.verdict || !retainedRunValue030(state.humans)?.length);
+  const update = showUpdate
+    ? runMessages030(run, undefined, true).reverse().find(row =>
+      !!row.instanceId && visible.has(row.instanceId) && !!row.workText?.trim()) : undefined;
+  const author = current?.threads.find(item => item.instanceId === update?.instanceId);
+  const active = showProgress && !state.verdict && !current?.stale && current?.status === 'active'
+    ? agents.filter(item => item.currentActivationId).map(item => {
+      const row = current.threads.find(thread => thread.instanceId === item.id);
+      return row?.taskLabel || row?.agentLabel || item.agent;
+    }) : [];
+  const rightOpen = useOperateSelection().graphOpen;
+  const leftOpen = useAppStore(store => store.isLeftPanelOpen);
+  const showPicker = overview && (!leftOpen || !current || unstarted.length > 0);
+  const toggleGraph = () => setOperateGraphOpen(!rightOpen);
 
   useLayoutEffect(() => {
     const panel = transcript.current;
@@ -101,7 +120,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
     <ChatConversationPanel role="region" aria-label={t(instance || agentName ? 'agsdl.run030.instance' : 'agsdl.run030.monitor')}>
       <ChatHeader className="min-h-14 shrink-0 gap-2 border-b border-border/50 py-1.5">
         <div className="flex min-w-0 items-center gap-3">
-          <ChatWorkflowBadge icon="workflow" label={t('agsdl.graph')} onClick={toggleGraph} />
+          <ChatWorkflowBadge icon="workflow" label={t('agsdl.graph')} onClick={toggleGraph} pressed={!!rightOpen} />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-medium" title={title}>{title}</h1>
             {context && <button type="button" className="block max-w-full truncate text-left text-xs text-muted-foreground hover:text-foreground"
@@ -110,14 +129,17 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
         </div>
         <div className="flex shrink-0 items-center gap-1 text-xs">
           {instance && <RunOperatorControls030 run={run} local={local} stale={stale} instance={instance} conversationId={target.conversationId} />}
-          <PanelHeaderIconButton icon="x" label={t('common.close', { ns: 'translation', defaultValue: 'Close' })} onClick={() => openWorkflowRun030(null)} />
+          <PanelHeaderIconButton icon="x" label={t('common.close', { ns: 'translation', defaultValue: 'Close' })} onClick={() => {
+            if (!leftOpen) useAppStore.getState().setLeftPanelOpen(true);
+            openWorkflowRun030(null);
+          }} />
         </div>
       </ChatHeader>
       <ChatTranscript ref={transcript} className="flex-1 px-[clamp(1rem,4vw,3rem)] pt-6 pb-4">
         <div className="mx-auto max-w-4xl space-y-4">
-          {!instance && !agentName && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>
+          {showPicker && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>
             <h2 className="text-xs font-medium text-muted-foreground">{t('agsdl.run030.instances')}</h2>
-            {agents.map(item => {
+            {(!leftOpen || !current) && agents.map(item => {
               const row = current?.threads.find(candidate => candidate.instanceId === item.id);
               return <button key={item.id} type="button" onClick={() => openInstance(item.id)}
                 className="flex w-full items-center gap-3 rounded-lg border border-border bg-card/60 px-3 py-2.5 text-left text-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring">
@@ -134,6 +156,30 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
             </button>)}
             {!agents.length && !unstarted.length && <p className="text-sm text-muted-foreground">{t('agsdl.messages030.noAgent')}</p>}
           </section>}
+          {update?.workText && update.instanceId && <div data-activation={update.id}>
+            <button type="button" className="flex max-w-full items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => openInstance(update.instanceId!)}>
+              <span className="truncate">{author?.agentLabel || update.agent || t('agsdl.run030.instance')}</span>
+              <Icon name="chevron-right" size={12} />
+            </button>
+            <div className="line-clamp-5"><ChatTurn role="assistant" content={update.workText} /></div>
+          </div>}
+          {overview && !state.verdict && !showPicker && !current?.unlinkedRequests.length && (
+            pending ? <button type="button" onClick={() => openWorkflowRun030({
+              scope: state.scope, machineId: target.machineId, conversationId: target.conversationId,
+              instanceId: pending.instanceId, requestId: waiting?.id,
+            })}
+              className="flex max-w-full items-center gap-2 rounded-md p-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+              <Icon name="message-circle-question" size={15} className="shrink-0 text-primary" />
+              <span className="truncate">{pending.taskLabel || pending.agentLabel}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{t('agsdl.run030.waitingHuman')}</span>
+            </button> : <p role="status" className="px-2 text-sm text-muted-foreground">
+              {active.length > 0 && <span className="font-medium text-foreground">{active.join(' · ')} · </span>}
+              {current?.stale ? t('agsdl.run030.staleShort') : current?.status === 'paused' || current?.status === 'stopping'
+                ? t(`agsdl.inbox.status.${current.status}`) : !update && !active.length && agents.length
+                ? t('agsdl.messages030.selectAgent') : t('agsdl.run030.verdict.pending')}
+            </p>
+          )}
           {renderHumans({
             composer, requestId: preferred,
             onRequestSelect: selected => setSelection({ requested: requestId, selected }),
@@ -141,6 +187,10 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}
+          {overview && state.verdict && <p role="status" className="flex items-center gap-2 border-t border-border px-2 pt-4 text-sm font-medium">
+            <Icon name={state.verdict === 'succeeded' ? 'check-circle' : 'triangle-alert'} size={15} className="text-muted-foreground" />
+            {state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
+          </p>}
         </div>
       </ChatTranscript>
       <ChatFooter className="shrink-0 px-3 empty:hidden">

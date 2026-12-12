@@ -229,11 +229,16 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     field.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
   const openRun = async (name: string) => {
+    const back = host.querySelector<HTMLButtonElement>('nav[data-tour-id="operate-executions"] > div:first-child > button');
+    if (workflowRunTargetSnapshot030()) await act(async () => back!.click());
+    const active = host.querySelector<HTMLButtonElement>('[data-operate-section="active"] h3 button')!;
+    if (active.getAttribute('aria-expanded') === 'false') await act(async () => active.click());
     const row = [...host.querySelectorAll<HTMLElement>('[data-operate-run]')].find(item => item.textContent?.includes(name))!;
     await act(async () => row.querySelector<HTMLButtonElement>(':scope > button:not([aria-expanded])')!.click());
   };
   const openAgent = async (label: string) => {
-    const button = [...chat().querySelectorAll('button')].find(item => item.textContent?.includes(label))!;
+    const button = [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')]
+      .find(item => item.textContent?.includes(label))!;
     await act(async () => button.click());
   };
   try {
@@ -249,7 +254,9 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await import('../operate/OperateRunPanel');
     await act(async () => root.render(<><OperateNavigator /><ImplementCenter /><OperateDetailsPanel /></>));
     await openRun('First desk');
+    expect(chat().textContent).not.toContain('Commandes');
     await openAgent('Commandes');
+    expect(chat().querySelector('select')).toBeNull();
     const first = workflowRunTargetSnapshot030()!;
     expect(first.instanceId).toBe('thread-orders');
     expect(host.querySelector('[data-operate-launcher]')).toBeNull();

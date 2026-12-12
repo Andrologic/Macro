@@ -209,7 +209,7 @@ function responseDeadline(requests: readonly RunHumanRequest030[]): number | nul
 }
 
 /** Show an approval before a question, with the nearest known approval deadline first. */
-function surfacedRequest(requests: readonly RunHumanRequest030[]): RunHumanRequest030 | undefined {
+export function surfacedRequest(requests: readonly RunHumanRequest030[]): RunHumanRequest030 | undefined {
   const approvals = requests.filter(item => item.content.kind !== 'question');
   const pool = approvals.length ? approvals : requests;
   return pool.reduce<RunHumanRequest030 | undefined>((best, item) =>

@@ -13,8 +13,8 @@ export function ChatConversationPanel(props: ComponentProps<'div'>) {
   return <div {...props} className="flex-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-chat-conversation-panel />;
 }
 
-export function ChatWorkflowBadge({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} aria-label={label} title={label}
+export function ChatWorkflowBadge({ icon, label, onClick, pressed }: { icon: IconName; label: string; onClick: () => void; pressed?: boolean }) {
+  return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={label} title={label}
     className={cn(chatHeaderIconClass, 'transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50')}>
     <Icon name={icon} size={14} className="text-primary" />
   </button>;
@@ -40,13 +40,15 @@ export function ChatComposerFrame({ className, ...props }: ComponentProps<'div'>
   )} data-tour-id="chat-composer" />;
 }
 
-export function ChatSendButton({ icon = 'arrow-up', disabled, ...props }: Omit<ComponentProps<'button'>, 'children' | 'className'> & {
+export function ChatSendButton({ icon = 'arrow-up', disabled, label, ...props }: Omit<ComponentProps<'button'>, 'children' | 'className'> & {
   icon?: 'check' | 'arrow-up';
+  label?: string;
 }) {
   return <button type="button" {...props} disabled={disabled} data-tour-id="chat-send-button" className={cn(
     'rounded-lg px-3 h-9 flex items-center transition-colors',
+    label && 'text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
     disabled ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-primary hover:bg-primary/90 text-primary-foreground',
-  )}><Icon name={icon} size={14} /></button>;
+  )}>{label ?? <Icon name={icon} size={14} />}</button>;
 }
 
 export function ChatMessageBubble({ className, ...props }: ComponentProps<'div'>) {

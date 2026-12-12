@@ -9,39 +9,36 @@ import type {
  * which shortcuts a gesture offers, so both can be tested without rendering.
  */
 
-export type OperateTone = 'amber' | 'blue' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
-export const operateToneClass: Record<OperateTone, string> = {
-  amber: 'text-amber-500',
-  blue: 'text-blue-700 dark:text-blue-400',
-  orange: 'text-orange-500',
-  red: 'text-red-500',
-  emerald: 'text-emerald-500',
+export const operateToneClass = {
   primary: 'text-primary',
   muted: 'text-muted-foreground',
+  foreground: 'text-foreground',
+  destructive: 'text-destructive',
 };
+export type OperateTone = keyof typeof operateToneClass;
 
 export interface OperatePresentation { icon: IconName; tone: OperateTone }
 
-/** One icon and one colour per motive; the word always accompanies them. */
+/** Different icons identify actions without relying on colour. */
 export const operateReasonPresentation: Record<OperateReason, OperatePresentation> = {
-  question: { icon: 'message-circle-question', tone: 'blue' },
-  approval: { icon: 'shield', tone: 'amber' },
-  interrupted: { icon: 'triangle-alert', tone: 'orange' },
-  error: { icon: 'circle-x', tone: 'red' },
-  finished: { icon: 'check-circle', tone: 'emerald' },
+  question: { icon: 'message-circle-question', tone: 'primary' },
+  approval: { icon: 'shield', tone: 'primary' },
+  interrupted: { icon: 'triangle-alert', tone: 'foreground' },
+  error: { icon: 'circle-x', tone: 'destructive' },
+  finished: { icon: 'check-circle', tone: 'muted' },
   activity: { icon: 'bell', tone: 'primary' },
   snoozeElapsed: { icon: 'clock', tone: 'primary' },
   snoozed: { icon: 'clock', tone: 'muted' },
 };
 
 export const operateRunPresentation: Record<OperateRunStatus, OperatePresentation & { spin?: boolean }> = {
-  active: { icon: 'loader', tone: 'amber', spin: true },
-  paused: { icon: 'pause', tone: 'amber' },
-  interrupted: { icon: 'triangle-alert', tone: 'orange' },
-  stopping: { icon: 'loader', tone: 'amber', spin: true },
-  succeeded: { icon: 'check-circle', tone: 'emerald' },
+  active: { icon: 'loader', tone: 'muted', spin: true },
+  paused: { icon: 'pause', tone: 'primary' },
+  interrupted: { icon: 'triangle-alert', tone: 'foreground' },
+  stopping: { icon: 'loader', tone: 'primary', spin: true },
+  succeeded: { icon: 'check-circle', tone: 'muted' },
   terminated: { icon: 'square', tone: 'muted' },
-  failed: { icon: 'circle-x', tone: 'red' },
+  failed: { icon: 'circle-x', tone: 'destructive' },
 };
 
 /** Words used for a thread listed under its run. */
@@ -91,7 +88,7 @@ export function visibleFinishedRuns<T>(runs: readonly T[], showAll: boolean, sea
 }
 
 // ── Expansion memory ────────────────────────────────────────────────────
-export type OperateSectionId = 'active' | 'snoozed' | 'finished' | 'scheduled';
+export type OperateSectionId = 'attention' | 'active' | 'snoozed' | 'finished' | 'scheduled';
 export const operateSectionExpansionId = (section: OperateSectionId) => `section:${section}`;
 export const operateRunExpansionId = (runKey: string) => `run:${runKey}`;
 const MAX_REMEMBERED_RUNS = 200;

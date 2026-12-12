@@ -36,6 +36,7 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
       : agentName && targets.includes(agentName) ? agentName : undefined
     : targets.includes(agent) ? agent : targets[0];
   const canSend = !inspectOnly && target && run.state.verdict === null && !run.state.stopping && !run.state.paused && run.state.ownerStatus === 'live';
+  const showDelivery = mode === 'queue' || run.state.instances.some(item => item.id === instanceId && item.currentActivationId);
   const sendDisabled = stale || busy || !prompt.trim();
   const send = async () => {
     if (!canSend || sendDisabled) return;
@@ -86,11 +87,11 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
         </details>}
       {instanceView && !replying && composer && createPortal(<>
         {canSend ? <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale} busy={busy} placeholder={tr('prompt')}>
-          <select aria-label={tr('delivery')} className="max-w-full rounded border border-border bg-card px-2 py-1 text-xs"
+          {showDelivery && <select aria-label={tr('delivery')} className="max-w-full rounded border border-border bg-card px-2 py-1 text-xs"
             disabled={busy || stale} value={mode} onChange={event => setMode(event.target.value as 'queue' | 'steer')}>
             <option value="steer">{tr('steer')}</option><option value="queue">{tr('queue')}</option>
-          </select>
-        </ChatTextComposer> : <p role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-center text-xs text-muted-foreground">
+          </select>}
+        </ChatTextComposer> : <p role="status" className="px-3 py-2.5 text-center text-xs text-muted-foreground">
           {tr(run.state.verdict !== null ? 'ended' : 'readOnly')}
         </p>}
         {error && <p role="alert" className="pt-2 text-xs">{tr('error')}</p>}

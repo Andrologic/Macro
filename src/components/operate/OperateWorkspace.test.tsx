@@ -182,20 +182,24 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     const secondRun = runRows()[1];
     await act(async () => runTitle(secondRun).click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
-    // Opening the run unfolds it. The shared chat keeps the exact request and agent together.
-    expect(threadsOf(secondRun)).not.toBeNull();
-    await act(async () => threadsOf(secondRun).click());
+    // The navigator focuses this run and keeps the exact request and agent together.
+    expect(runRows()).toHaveLength(1);
+    const focused = runRows()[0];
+    expect(focused.querySelector('[data-operate-title]')?.textContent).toEqual(secondRun.querySelector('[data-operate-title]')!.textContent);
+    expect(threadsOf(focused)).not.toBeNull();
+    await act(async () => threadsOf(focused).click());
     expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
     const request = host.querySelector('[data-human-request="human-second"]');
     expect(request).not.toBeNull();
     expect(request?.closest('[role="dialog"]')).toBeNull();
     expect(request?.closest('[data-chat-conversation-panel]')).not.toBeNull();
-    expect(threadsOf(secondRun).getAttribute('aria-current')).toBe('page');
+    expect(threadsOf(focused).getAttribute('aria-current')).toBe('page');
     const close = host.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('common.close', 'Close')}"]`)!;
     await act(async () => close.click());
     expect(workflowRunTargetSnapshot030()).toBeNull();
     expect(host.querySelector('[data-human-request="human-second"]')).toBeNull();
+    expect(runRows()).toHaveLength(2);
 
     failSecond = true;
     await tick();

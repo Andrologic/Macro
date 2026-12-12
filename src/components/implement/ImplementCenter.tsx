@@ -10,6 +10,8 @@ import { isTauriAvailable } from '../../services/tauriIpc';
 import { subscribeOperateInbox } from '../../stores/useOperateInboxStore';
 import { demoWorkflowJourney, useOperateSelection, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 
 const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunchDialog'));
@@ -59,8 +61,9 @@ export const ImplementCenter: React.FC = () => {
         ? <React.Suspense fallback={null}><OperateRunPanel target={selection.target} /></React.Suspense>
         : selection.kind === 'tasks' && taskId ? <ChatZone />
         : <div className="grid min-h-0 flex-1 place-items-center">
-          <PanelEmptyState icon="message-circle" title={t(selection.kind === 'tasks' ? 'agsdl.messages030.selectTask' : 'agsdl.messages030.selectAgent')}
-            description={selection.kind === 'agents' ? t('agsdl.run030.selectRun') : undefined} />
+          <PanelEmptyState icon="message-circle" description={t(selection.kind === 'tasks' ? 'agsdl.messages030.selectTask' : 'agsdl.messages030.selectAgent')}
+            action={selection.kind === 'agents' && <Button size="sm" variant="secondary" leftIcon={<Icon name="play" size={13} />}
+              onClick={() => useArchitectLaunchStore.getState().open()}>{t('agsdl.launch.title')}</Button>} />
         </div>}
       {launch && (
         <React.Suspense fallback={null}>
