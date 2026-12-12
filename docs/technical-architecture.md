@@ -1079,6 +1079,8 @@ propre traitement de fermeture.
 fournissent les dimensions de la surface visible. Les événements natifs sont
 adressés à `main` par identifiant de vue. Les onglets masqués ne mesurent
 plus leur position. Une navigation réelle de `main` ferme les vues orphelines.
+Sous Linux, Wry prépare un conteneur vertical. Un `GtkOverlay` place les pages
+aux coordonnées du panneau sans réduire la surface du document principal.
 
 Le catalogue des profils nommés dans `app_settings` contient uniquement les
 noms et les UUID créés par Macro. Windows et Linux utilisent un répertoire

@@ -1,4 +1,6 @@
 pub(crate) mod chrome;
+#[cfg(target_os = "linux")]
+mod gtk_layout;
 pub(crate) mod navigation;
 pub(crate) mod preview;
 pub(crate) mod profiles;
@@ -153,6 +155,14 @@ impl BrowserBounds {
     }
 }
 
+async fn place(view: &Webview, bounds: Rect) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    gtk_layout::place(view, bounds).await?;
+    #[cfg(not(target_os = "linux"))]
+    view.set_bounds(bounds).map_err(|error| error.to_string())?;
+    view.show().map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub(crate) async fn operate_browser_sync(
     app: AppHandle,
@@ -197,8 +207,7 @@ pub(crate) async fn operate_browser_sync(
         } else if let Some(url) = url {
             view.navigate(url).map_err(|error| error.to_string())?;
         }
-        view.set_bounds(bounds).map_err(|error| error.to_string())?;
-        view.show().map_err(|error| error.to_string())?;
+        place(&view, bounds).await?;
         previews.show(&label);
         return Ok(());
     }
@@ -259,6 +268,8 @@ pub(crate) async fn operate_browser_sync(
             };
             let _ = view.emit_to("main", view.label(), page);
         });
+    #[cfg(target_os = "linux")]
+    gtk_layout::prepare(&caller).await?;
     let browser = profiles.configure(&app, &label, profile, browser).await?;
     let view = caller
         .window()
@@ -267,13 +278,17 @@ pub(crate) async fn operate_browser_sync(
             profiles.forget(&label);
             error.to_string()
         })?;
-    if let Some(zoom) = zoom {
-        if let Err(error) = view.set_zoom(zoom) {
-            if view.close().is_ok() {
-                profiles.forget(&label);
-            }
-            return Err(error.to_string());
+    let show = async {
+        if let Some(zoom) = zoom {
+            view.set_zoom(zoom).map_err(|error| error.to_string())?;
         }
+        place(&view, bounds).await
+    };
+    if let Err(error) = show.await {
+        if view.close().is_ok() {
+            profiles.forget(&label);
+        }
+        return Err(error);
     }
     previews.show(view.label());
     Ok(())
