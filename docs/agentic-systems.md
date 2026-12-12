@@ -199,6 +199,18 @@ aucun fournisseur, ne demande aucun jeton et ne crée aucun fichier sur disque.
 - **Compte rendu vocal** — Collez une transcription. Un prénom marqué `[Ana ?]` déclenche une question avant la rédaction. Sans ambiguïté, la rédaction commence directement.
 - **Accueil des demandes** — Dans Commandes, demandez « Où en est MC-1042 ? ». Dans Retours, essayez « Ma tasse MC-1043 est cassée ». Les deux agents consultent le même registre et conservent chacun leur fil.
 
+#### Créer un plan du jour depuis le chat de démo
+
+Dans **Projet vierge**, choisissez **Nouveau système** et nommez-le « Plan du jour ».
+Dans le chat d’Architect, essayez cette consigne sur le brouillon vide.
+
+> Crée deux agents. Je donne mes tâches au lancement. Le premier repère les urgences marquées ! et le second prépare le plan du jour. Je veux le valider dans Operate.
+
+Le simulateur local reconnaît ce scénario précis. Il ajoute au brouillon
+les agents de tri et de planification, puis la validation si elle est demandée.
+Lancez la première version et saisissez une tâche par ligne. Les lignes qui
+commencent par `!` passent en tête. La décision reste dans le fil d’Operate.
+
 ### 3.6 La colonne de gauche d’Operate
 
 Les tâches de tous les systèmes et de toutes les machines partagent une

@@ -1,3 +1,4 @@
+import { dailyPlan } from './chatPlan';
 import { deliveryBrief, inspectCatalogue, meetingReport, serviceReply, unclearNames } from './scenarioResults';
 import { sourceDigest } from '../services/agsdlExecution/sourceDigest';
 import { AGSDL_CONTRACT } from '../services/agsdl/contract';
@@ -349,7 +350,9 @@ function preparePlayback(snapshot: BlueprintVersion, startMessage: string | null
   const { id, flow } = JSON.parse(snapshot.document.source) as { id: string; flow: DemoFlow };
   const files = snapshot.document.annexes;
   const playback: Playback = { flow, current: [], nextAt: 0, startMessage, answers: {}, results: {} };
-  if (id === 'catalogue') {
+  if (flow.entry === 'prioritize' && flow.steps.organize) {
+    playback.results = dailyPlan(startMessage ?? '');
+  } else if (id === 'catalogue') {
     const audit = inspectCatalogue(files['resources/catalogue.csv'] ?? '', values);
     if ('error' in audit) return fail('INPUT_CONSTRAINT', audit.error);
     playback.startMessage = 'Contrôler ' + (values.catalogue || 'le catalogue') + ' avant import.';
@@ -394,9 +397,9 @@ function startStage(run: DemoRun, playback: Playback, steps: string[], now: numb
   for (const step of playback.current) {
     const { type, agent, title, description, next } = playback.flow.steps[step];
     const names = step === 'clarify' && playback.transcript ? unclearNames(playback.transcript) : [];
-    const report = playback.results.report ?? playback.results.summarize;
+    const report = playback.results.plan ?? playback.results.report ?? playback.results.summarize;
     const request: HumanContent030 | undefined = type === 'approval'
-      ? { kind: 'approval', title: title ?? step, message: report ? report.replace(/^- /gm, '• ') + (step === 'approve'
+      ? { kind: 'approval', title: title ?? step, message: report ? report.replace(/^- /gm, '• ') + (step === 'review' ? '\n\nValidez-vous ce plan pour aujourd’hui ?' : step === 'approve'
         ? '\n\nApprouvez-vous ce bilan de la revue du portail client ?' : '\n\nArchiver ce rapport ?') : '',
         description: description ?? '', choices: Object.keys(next ?? {}) }
       : names.length ? { kind: 'question', question: names.length === 1 ? 'Comment s’écrit le prénom « ' + names[0] + ' » ?'

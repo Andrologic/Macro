@@ -1,3 +1,4 @@
+import { planFromChat } from './chatPlan';
 import { macroNativeModelEdition } from '../services/agsdl/nativeModelEdition';
 import { parseQuestionnairePayloadFromHiddenContext } from '../services/chatQuestionnaires';
 import type { ConversationMetadata } from '../types/generated/ipc';
@@ -40,7 +41,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   ]));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
-  const waitingTools = new Map<string, { name: string; callId: string; note?: string; submissions?: string[] }>();
+  const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[] }>();
   const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: 'demo-luma', lastOpenProjectPath: '/demo/luma', isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
   const settings = new Map<string, string>();
   const catalog = (): DemoBlueprint[] => plans.filter(plan => plan.status !== 'archived' && plan.status !== 'deleted' && plan.agsdl?.source?.trim() && (plan.agsdl.design?.kind === 'blueprint' || plan.projectId === DEMO_MACRO_LIBRARY_ID)).map(plan => {
@@ -605,9 +606,11 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         const isArchitect = isBlueprint || plans.some(plan => plan.conversationId === conversationId);
         const user = Array.isArray(request.messages) ? request.messages.map(object).reverse().find(message => message.role === 'user') : undefined;
         const prompt = (typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content ?? '')).toLowerCase();
+        const draft = isBlueprint && library?.forConversation(string(conversationId));
+        const plan = draft && !draft.origin ? planFromChat(prompt, draft.document.source) : undefined;
         const download = /télécharg|export|download/.test(prompt);
         const freeze = /(?:enregistr|fig[eé]|sav[eé]|cr[eé]|freeze).*version/.test(prompt);
-        const tool = isArchitect && (download || freeze)
+        const tool = plan ? 'agsdl_get' : isArchitect && (download || freeze)
           ? download ? 'agsdl_download' : isBlueprint ? 'agsdl_get' : 'agsdl_save_version'
           : undefined;
         activeStreams.set(id, setTimeout(() => {
@@ -616,7 +619,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
             const callId = crypto.randomUUID();
             const match = prompt.match(/\b(?:version\s+|v)(\d+)\b/);
             const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1]?.trim() : undefined;
-            waitingTools.set(id, { name: tool, callId, note });
+            waitingTools.set(id, { name: tool, callId, note, plan });
             emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: tool,
               args: tool === 'agsdl_get' ? { section: 'files' }
                 : tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
@@ -639,8 +642,21 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         // A library draft has a live revision. Read it through the same tools as a provider.
         if (tool.name === 'agsdl_get' && !request.is_error) {
           let revision: string | undefined;
-          try { revision = string(object(JSON.parse(result)).revision); } catch { /* No usable revision. */ }
-          if (revision) {
+          let blueprintId: string | undefined;
+          try {
+            const info = object(JSON.parse(result));
+            revision = string(info.revision);
+            blueprintId = string(info.blueprint_id);
+          } catch { /* No usable revision. */ }
+          if (revision && tool.plan && blueprintId) {
+            const callId = crypto.randomUUID();
+            const { file_operations, macro_settings } = tool.plan;
+            waitingTools.set(id, { name: 'agsdl_update', callId, submissions, plan: tool.plan });
+            emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: 'agsdl_update',
+              args: { blueprint_id: blueprintId, expected_revision: revision, file_operations, macro_settings } });
+            return;
+          }
+          if (revision && !tool.plan) {
             const callId = crypto.randomUUID();
             waitingTools.set(id, { name: 'agsdl_save_version', callId, submissions });
             emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: 'agsdl_save_version',
@@ -648,7 +664,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
             return;
           }
         }
-        const text = request.is_error ? result : tool.name === 'agsdl_get'
+        const text = request.is_error ? result : tool.name === 'agsdl_update' && tool.plan ? tool.plan.reply : tool.name === 'agsdl_get'
           ? 'Impossible de lire la révision du brouillon. Aucune version n’a été enregistrée.' : tool.name === 'agsdl_download'
           ? 'Vous pouvez télécharger cette version du système.' : 'Cette version du système est enregistrée.';
         emit('ai:stream', { request_id: id, delta: text });

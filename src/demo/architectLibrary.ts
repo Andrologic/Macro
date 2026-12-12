@@ -1,3 +1,4 @@
+import { validateDocumentBytes } from '../services/agsdl/document';
 import { AGSDL_CONTRACT } from '../services/agsdl/contract';
 import type { ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, MacroProjectSettings, ProjectBatch, ProjectTarget, ProjectView, VersionKey } from '../services/ipc/architectLibrary';
 import type { DbConversation } from '../services/tauriIpc';
@@ -207,7 +208,20 @@ export function createDemoArchitectLibrary() {
     const record = draft(id);
     if (expectedRevision !== record.revision) throw new Error('Le brouillon a changé.');
     const annexes = { ...record.document.annexes };
+    let source = record.document.source;
     for (const change of batch.files) {
+      if (change.path === 'agsdl.json' && change.kind === 'write') {
+        const previous = JSON.parse(source);
+        if (previous.flow || Object.keys(previous.agents).length || record.origin)
+          throw new Error('Dans la démo, la création par chat nécessite un système vide.');
+        const { projectFormat, ...system } = JSON.parse(change.text);
+        if (projectFormat !== 'agsdl-project-2' || system.contract !== AGSDL_CONTRACT || system.id !== previous.id)
+          throw new Error('Le manifeste doit conserver le contrat et l’identité du système.');
+        source = JSON.stringify(system);
+        if (!validateDocumentBytes(new TextEncoder().encode(source)).valid)
+          throw new Error('Le système proposé est invalide.');
+        continue;
+      }
       const parts = change.path.split('/');
       if (parts[0] !== 'resources' || parts.length < 2 || parts.some(part => !part || part === '.' || part === '..' || part.includes('\\')))
         throw new Error('Seules les ressources texte peuvent être modifiées dans cette démo.');
@@ -215,10 +229,11 @@ export function createDemoArchitectLibrary() {
       else delete annexes[change.path];
     }
     const project = { ...record.project, revision: record.revision + 1,
+      projection: { source, origins: record.project.projection?.origins ?? {} },
       settings: { ...record.project.settings, ...batch.settings },
       files: Object.entries(annexes).map(([path, body]) => fileEntry(path, body)),
     };
-    return { ...record, project, revision: project.revision, document: { ...record.document, annexes } };
+    return { ...record, project, revision: project.revision, document: { ...record.document, source, annexes } };
   }
   function newDraft(projectId: string, name: string, document: BlueprintDocument, origin: VersionKey | null = null, settings?: MacroProjectSettings) {
     if (!projects.some(project => project.id === projectId)) throw new Error('Projet de démo introuvable.');
@@ -234,7 +249,9 @@ export function createDemoArchitectLibrary() {
   }
   const listVersions = (id: string) => versions.get(id) ?? [];
 
-  return { conversations, messages, version, listVersions, blueprintName: (id: string) => draft(id).name, invoke(command: string, args: Record<string, unknown>) {
+  return { conversations, messages, version, listVersions,
+    forConversation: (id: string) => [...drafts.values()].find(record => record.conversationId === id),
+    blueprintName: (id: string) => draft(id).name, invoke(command: string, args: Record<string, unknown>) {
     const id = args.blueprintId as string;
     const key = args.key as VersionKey;
     switch (command) {
