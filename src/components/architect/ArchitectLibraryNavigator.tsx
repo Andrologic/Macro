@@ -273,8 +273,7 @@ export default function ArchitectLibraryNavigator() {
           {open && <div className="ml-7 space-y-0.5 py-0.5">
             {read?.status === "error" && <LibraryReadFailure retry={() => library.refreshProjectBlueprints(project.id)} />}
             {(!read || read.status === "loading") && <Skeleton className="mx-2 h-6" />}
-            {read?.status === "ready" && !blueprints.length && !searching && <div className="mb-2 mr-1 mt-1 space-y-1.5">
-              <p className="text-[11px] text-muted-foreground">{t("agsdl.library.noBlueprints")}</p>
+            {read?.status === "ready" && !blueprints.length && !searching && <div className="mb-2 mr-1 mt-1">
               <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70"
                 onClick={() => setCreation({ kind: "blueprint", projectId: project.id })}>
                 <Icon name="plus" size={12} className="shrink-0" />{t("agsdl.library.newBlueprint")}

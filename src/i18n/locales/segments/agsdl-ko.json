@@ -326,7 +326,6 @@
     "newBlueprint": "새 시스템",
     "blueprints": "시스템",
     "archives": "보관함",
-    "noBlueprints": "이 프로젝트에는 시스템이 없습니다.",
     "loading": "라이브러리 불러오는 중…",
     "chooseBlueprint": "시스템을 선택해 AgSDL 편집기를 엽니다.",
     "viewerEmpty": "시스템을 선택하면 흐름을 볼 수 있습니다.",

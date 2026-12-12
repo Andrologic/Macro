@@ -326,7 +326,6 @@
     "newBlueprint": "New system",
     "blueprints": "Systems",
     "archives": "Archives",
-    "noBlueprints": "No systems in this project.",
     "loading": "Loading library…",
     "chooseBlueprint": "Choose a system to open the AgSDL editor.",
     "viewerEmpty": "Select a system to see its flow.",
