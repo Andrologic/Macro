@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { createStore } from 'zustand/vanilla';
 import { parseBrowserAddress } from './operateBrowserAddress';
+import type { BrowserFormat } from './operateBrowserViewport';
 import {
   closeOperateBrowser, findInOperateBrowser, listenToOperateBrowserPage, navigateOperateBrowser,
   syncOperateBrowser, type OperateBrowserBounds, type OperateBrowserEvent, type OperateNavigation,
@@ -16,6 +17,8 @@ type PageState = {
   canGoBack: boolean;
   canGoForward: boolean;
   zoom: number;
+  format: BrowserFormat;
+  rotated: boolean;
   revision: number;
 };
 type Navigation = { url: string; reload: boolean };
@@ -28,7 +31,7 @@ export class OperateBrowserSession {
   readonly label = 'operate-browser-' + crypto.randomUUID();
   readonly state = createStore<PageState>(() => ({
     ...noHistory, location: '', target: '', title: '', phase: 'empty',
-    issue: null, popup: null, zoom: 1, revision: 0,
+    issue: null, popup: null, zoom: 1, format: 'fit', rotated: false, revision: 0,
   }));
   private entries: string[] = [];
   private index = -1;

@@ -8,6 +8,7 @@ interface TerminalViewportProps {
   onInput: (input: string) => void;
   onResize: (cols: number, rows: number) => void;
   onClear?: () => void;
+  onPreview?: (url: string) => void;
 }
 
 export const TerminalViewport: React.FC<TerminalViewportProps> = ({
@@ -15,6 +16,7 @@ export const TerminalViewport: React.FC<TerminalViewportProps> = ({
   onInput,
   onResize,
   onClear,
+  onPreview,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const themeContext = useOptionalTheme();
@@ -35,6 +37,7 @@ export const TerminalViewport: React.FC<TerminalViewportProps> = ({
       onInput,
       onResize,
       onClear,
+      onPreview,
     });
 
     return () => {
@@ -53,8 +56,9 @@ export const TerminalViewport: React.FC<TerminalViewportProps> = ({
       onInput,
       onResize,
       onClear,
+      onPreview,
     });
-  }, [tab.id, tab.snapshot, tab.hasLiveSession, terminalTheme, onInput, onResize, onClear]);
+  }, [tab.id, tab.snapshot, tab.hasLiveSession, terminalTheme, onInput, onResize, onClear, onPreview]);
 
   useEffect(() => {
     terminalRuntime.focusTab(tab.id);

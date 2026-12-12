@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
-import NativeOperateBrowserView from './NativeOperateBrowserView';
+import OperateBrowserViewport, { ViewportControls } from './OperateBrowserViewport';
 
 const button = 'size-6 border-transparent bg-transparent disabled:border-transparent disabled:bg-transparent';
 const menuItem = 'flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus-visible:bg-accent disabled:opacity-50';
@@ -44,12 +44,13 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
   onNewTab: (url: string) => void;
 }) {
   const { t } = useTranslation();
-  const { location, target, phase, issue, popup, zoom, canGoBack, canGoForward, revision } = useStore(session.state);
+  const { location, target, phase, issue, popup, canGoBack, canGoForward, format, zoom } = useStore(session.state);
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
+  const [viewport, setViewport] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [suspending, setSuspending] = useState(false);
@@ -100,6 +101,7 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
     else if (event.altKey && key === 'arrowleft' && canGoBack) history(true);
     else if (event.altKey && key === 'arrowright' && canGoForward) history(false);
     else if (key === 'escape' && finding) setFinding(false);
+    else if (key === 'escape' && viewport) setViewport(false);
     else if (key === 'escape' && editing !== null) { setEditing(null); setError(''); }
     else if (key === 'escape' && loading) void session.navigate('stop');
     else return;
@@ -126,6 +128,8 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
         className={button + ' ml-auto'} onClick={() => void copy()} />
       <PanelHeaderIconButton icon="external-link" label={t('implement.operatePanel.openExternal')} disabled={!url}
         className={button} onClick={() => external(false)} />
+      <PanelHeaderIconButton icon="layout-template" className={button} pressed={viewport || format !== 'fit' || zoom !== 1}
+        label={t('implement.operatePanel.viewport')} aria-expanded={viewport} onClick={() => setViewport(!viewport)} />
       {session.native && <PanelHeaderIconButton ref={options} icon="more-horizontal" label={t('implement.operatePanel.options')}
         aria-haspopup="menu" aria-expanded={Boolean(menu)} className={button} onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -144,6 +148,7 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
         <Icon name="pause" size={14} />{t('implement.operatePanel.suspend')}
       </button>
     </SidebarMenu>}
+    {viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
     {suspending && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-2 text-xs">
       <span className="mr-auto">{t('implement.operatePanel.suspendWarning')}</span>
@@ -172,11 +177,9 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
             onClick={() => external(true)}>{t('implement.operatePanel.chrome')}</button>
         </>}
       </div>
-    </div> : session.native ? <NativeOperateBrowserView session={session} active={active} pageZoom={zoom} />
-      : <>
-        <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">{t('implement.operatePanel.browserPreviewHint')}</p>
-        <iframe key={revision} src={location} title={t('implement.operatePanel.browser')}
-          sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" className="min-h-0 flex-1 border-0 bg-white" />
+    </div> : <>
+        {!session.native && <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">{t('implement.operatePanel.browserPreviewHint')}</p>}
+        <OperateBrowserViewport session={session} active={active} />
       </>}
   </div>;
 }

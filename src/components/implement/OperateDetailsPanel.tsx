@@ -302,6 +302,8 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   } as const;
   const views = Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>;
   const active = tabs.find(tab => tab.id === activeId);
+  const [expandedTab, setExpandedTab] = useState<string | null>(null);
+  const expanded = active?.kind === 'browser' && expandedTab === activeId;
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
   const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
   const open = (surface: OperateSurface) => {
@@ -332,7 +334,11 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   };
   const openFile: OpenWorkspaceFile = file => open({ ...file, id: `file-${encodeURIComponent(JSON.stringify([file.root, file.path]))}`, kind: 'file' });
 
-  return <aside aria-label={t('implement.operatePanel.label')} className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
+  return <aside aria-label={t('implement.operatePanel.label')}
+    className={cn('flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card', expanded && 'absolute inset-0 z-20')}
+    onKeyDown={event => {
+      if (expanded && event.key === 'Escape' && !event.defaultPrevented) setExpandedTab(null);
+    }}>
     <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-muted/25 px-2">
       {tabs.length === 0 && <div className="flex min-w-0 items-center gap-2 px-2 text-sm font-medium">
         <Icon name="layers" size={15} className="shrink-0 text-primary" />
@@ -387,6 +393,9 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         }} />}
       {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
         <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
+      {active?.kind === 'browser' && <PanelHeaderIconButton icon={expanded ? 'minimize' : 'expand'}
+        label={t(expanded ? 'implement.operatePanel.restore' : 'implement.operatePanel.expand')}
+        className={cn(toolbarButtonClass, 'ml-auto')} pressed={expanded} onClick={() => setExpandedTab(expanded ? null : activeId)} />}
     </div>
     {task?.workflow_execution && <OperatePrivateAccessCards scope={task.workflow_execution}
       activationIds={new Set(task.workflow_execution.activationIds)} />}
@@ -431,7 +440,7 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         <WorkspaceFilePreview root={tab.root} path={tab.path} revision={revision} />
       </div>}
       {tab.kind === 'terminal' && tab.id === activeId && (canOpenTerminal
-        ? <Suspense fallback={loading}><TerminalPanel className="border-t-0" /></Suspense>
+        ? <Suspense fallback={loading}><TerminalPanel className="border-t-0" onPreview={url => open(browserTab(url))} /></Suspense>
         : <PanelMessage>{terminalUnavailable}</PanelMessage>)}
       {tab.kind === 'browser' && <Suspense fallback={loading}>
         <BrowserPanel session={tab.session} active={tab.id === activeId} onNewTab={url => open(browserTab(url))} />

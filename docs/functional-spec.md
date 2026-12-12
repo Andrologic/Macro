@@ -425,6 +425,8 @@ Quand une tâche est sélectionnée, le panneau droit redimensionnable ouvre les
 
 Dans l’application de bureau, « Navigateur » charge les pages HTTPS et les prévisualisations HTTP en boucle locale dans une vue web isolée. Chaque onglet possède son historique, son titre, une recherche dans la page et une commande de copie de l’adresse. Changer de tâche ou masquer le panneau garde les pages en mémoire. L’utilisateur peut décharger une page après confirmation, puis recharger son adresse. Fermer un onglet, supprimer sa tâche ou recharger Macro libère la vue. Les demandes de nouvelle fenêtre nécessitent un choix explicite. Les téléchargements passent par le navigateur externe.
 
+Cliquer sur un lien de serveur local dans le terminal d’Operate ouvre une prévisualisation dans la même tâche. L’utilisateur peut agrandir le navigateur, puis retrouver la largeur du panneau. Les formats téléphone, tablette et bureau permettent de vérifier les dimensions et l’orientation de la page. Ils conservent le moteur du navigateur courant. Le zoom de page est indépendant du zoom de Macro.
+
 L’utilisateur peut ouvrir directement une adresse dans Chrome pour utiliser son gestionnaire de mots de passe et ses clés d’accès. La connexion reste dans Chrome. La démo web affiche les sites qui autorisent l’intégration, garde l’historique des adresses soumises et permet d’ouvrir une adresse dans un onglet du navigateur.
 
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.

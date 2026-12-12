@@ -12,10 +12,11 @@ function touchesOverlay(records: MutationRecord[]) {
       node instanceof window.Element && (node.matches(overlay) || node.querySelector(overlay))));
 }
 
-export default function NativeOperateBrowserView({ session, active, pageZoom }: {
+export default function NativeOperateBrowserView({ session, active, pageZoom, position }: {
   session: OperateBrowserSession;
   active: boolean;
   pageZoom: number;
+  position?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const schedule = useRef<() => void>(null);
@@ -79,6 +80,6 @@ export default function NativeOperateBrowserView({ session, active, pageZoom }: 
     };
   }, [active, session]);
 
-  useEffect(() => { schedule.current?.(); }, [zoom, pageZoom]);
+  useEffect(() => { schedule.current?.(); }, [zoom, pageZoom, position]);
   return <div ref={host} className="min-h-0 min-w-0 flex-1" />;
 }
