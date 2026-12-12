@@ -56,6 +56,20 @@ pas l’image. Vous pouvez ajouter le texte seul si le PNG dépasse 2 Mo.
 Macro refuse la capture en présence d’un cadre intégré ou d’un champ de
 connexion ou de paiement détecté. L’envoi du brouillon reste manuel.
 
+## Diagnostiquer une page de développement
+
+Cliquez sur **Diagnostic local** dans un onglet temporaire local, puis
+reproduisez le problème. Le panneau compte les avertissements et erreurs de
+console, les exceptions JavaScript, les promesses rejetées sans traitement
+et les ressources en échec. Il affiche les seize événements les plus récents
+depuis l’ouverture et, quand le moteur les fournit, les temps de chargement
+du document et les positions dans le code.
+
+**Copier le diagnostic** copie les mesures au format JSON. Le rapport exclut
+les textes de console, les adresses, les noms de fichiers et les piles d’appels.
+Le suivi s’arrête avec **Arrêter**, lors d’une navigation ou quand la page est
+masquée. Il ne récupère pas les anciens messages.
+
 ## Vérifier une correction avec l’agent
 
 L’aperçu temporaire reste privé par défaut. Sur une page locale de test sans

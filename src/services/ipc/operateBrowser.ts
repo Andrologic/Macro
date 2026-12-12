@@ -58,6 +58,16 @@ export type BrowserCapture = {
 export const captureOperateBrowser = (label: string, url: string) =>
   invoke<BrowserCapture>('operate_browser_capture', { label, url });
 
+export type DiagnosticKind = 'warn' | 'error' | 'exception' | 'rejection' | 'resource';
+export type PreviewReport = {
+  responseMs: number;
+  readyMs: number;
+  counts: Record<DiagnosticKind, number>;
+  events: Array<{ kind: DiagnosticKind; at: number; line: number; column: number }>;
+};
+export const previewDiagnostics = (label: string, url: string, id: string, action: 'start' | 'read' | 'stop') =>
+  invoke<PreviewReport | null>('operate_browser_diagnostics', { label, url, id, action });
+
 export type PreviewMode = 'read' | 'interact';
 export type PreviewScope = { label: string; task: string; id: string };
 export type PreviewAction = { kind: 'click'; reference: string } | { kind: 'scroll_up' | 'scroll_down' };

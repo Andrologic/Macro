@@ -49,6 +49,20 @@ export class OperateBrowserSession {
   private timeout?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private polling = false;
+  private preview?: AbortController;
+
+  // A new document (even at the same address) or a covered view ends all
+  // ongoing inspection. Showing it again never resumes these operations.
+  get previewSignal() {
+    this.preview ??= new AbortController();
+    return this.preview.signal;
+  }
+
+  private endPreview() {
+    stopPreviewAccess(this.label);
+    this.preview?.abort();
+    this.preview = undefined;
+  }
 
   constructor(initial?: string, readonly native = isTauri(), profile?: BrowserProfile) {
     if (profile) this.selectProfile(profile);
@@ -73,7 +87,7 @@ export class OperateBrowserSession {
   load(address: string, reload = false) {
     const url = parseBrowserAddress(address);
     if (!url || this.closed) return;
-    stopPreviewAccess(this.label);
+    this.endPreview();
     this.generation++;
     const { revision } = this.state.getState();
     this.state.setState({ phase: 'loading', target: url, issue: null, popup: null, revision: revision + 1 });
@@ -103,7 +117,7 @@ export class OperateBrowserSession {
 
   async navigate(action: OperateNavigation) {
     if (this.closed) return;
-    if (action !== 'status') stopPreviewAccess(this.label);
+    if (action !== 'status') this.endPreview();
     if (!this.native) {
       const next = this.index + (action === 'back' ? -1 : action === 'forward' ? 1 : 0);
       if (this.entries[next]) {
@@ -126,7 +140,7 @@ export class OperateBrowserSession {
       if (generation !== this.generation || this.closed) return;
       const state = this.state.getState();
       const location = (!state.target && url && parseBrowserAddress(url)) || state.location;
-      if (state.location !== location) stopPreviewAccess(this.label);
+      if (state.location !== location) this.endPreview();
       if (state.location !== location || state.canGoBack !== canGoBack || state.canGoForward !== canGoForward) {
         this.state.setState({ location, canGoBack, canGoForward });
       }
@@ -155,7 +169,7 @@ export class OperateBrowserSession {
     } else if ('url' in event) {
       const url = parseBrowserAddress(event.url);
       if (!url) return;
-      if (event.kind === 'started' || this.state.getState().location !== url) stopPreviewAccess(this.label);
+      if (event.kind === 'started' || this.state.getState().location !== url) this.endPreview();
       this.generation++;
       if (event.kind === 'started') {
         this.loading();
@@ -171,13 +185,13 @@ export class OperateBrowserSession {
 
   present(layout: Layout | null) {
     if (this.closed) return;
-    if (!layout) stopPreviewAccess(this.label);
+    if (!layout) this.endPreview();
     this.desired = layout;
     this.schedule();
   }
 
   suspend() {
-    stopPreviewAccess(this.label);
+    this.endPreview();
     this.generation++;
     clearTimeout(this.timeout);
     this.release = true;

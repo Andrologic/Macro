@@ -1,5 +1,6 @@
 pub(crate) mod access;
 mod capture;
+pub(crate) mod diagnostics;
 
 use super::{allowed_url, browser_view, evaluate, local_preview};
 use base64::{engine::general_purpose::STANDARD, Engine};

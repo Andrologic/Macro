@@ -1037,6 +1037,7 @@ pub fn run() {
             operate_browser::chrome::operate_chrome_pair,
             operate_browser::chrome::operate_chrome_control,
             operate_browser::preview::operate_browser_capture,
+            operate_browser::preview::diagnostics::operate_browser_diagnostics,
             operate_browser::profiles::operate_browser_profiles,
             operate_browser::preview::access::operate_browser_grant,
             operate_browser::preview::access::operate_browser_revoke,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OperateBrowserSession } from '../../services/operateBrowserSession';
 import { startPreviewAccess, stopPreviewAccess, type AccessState } from '../../services/operatePreviewAccess';
@@ -8,6 +8,7 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { BrowserExcerptReview } from './BrowserExcerptReview';
+import OperatePreviewDiagnostics from './OperatePreviewDiagnostics';
 
 function CaptureReview({ task, capture, close }: { task: string; capture: BrowserCapture; close: () => void }) {
   const { t } = useTranslation();
@@ -75,7 +76,12 @@ export default function LocalPreviewTools({ task, session, location }: {
   const { t } = useTranslation();
   const [capture, setCapture] = useState<BrowserCapture>();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<'captureFailed' | 'accessFailed'>();
+  const [failed, setFailed] = useState<'captureFailed' | 'accessFailed' | 'diagnosticFailed'>();
+  const [diagnosing, setDiagnosing] = useState(false);
+  const endDiagnostic = useCallback((failure: boolean) => {
+    setDiagnosing(false);
+    if (failure) setFailed('diagnosticFailed');
+  }, []);
   const [sharing, setSharing] = useState(false);
   const [access, setAccess] = useState<AccessState | null>(null);
   useLayoutEffect(() => () => stopPreviewAccess(session.label), [session, location, task]);
@@ -91,10 +97,13 @@ export default function LocalPreviewTools({ task, session, location }: {
     setSharing(false);
     setBusy(true);
     try {
-      setCapture(await captureOperateBrowser(session.label, location));
+      const signal = session.previewSignal;
+      const result = await captureOperateBrowser(session.label, location);
+      if (!signal.aborted) setCapture(result);
     } catch { setFailed('captureFailed'); }
     finally { setBusy(false); }
   };
+  if (diagnosing) return <OperatePreviewDiagnostics session={session} location={location} close={endDiagnostic} />;
   return <>
     <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-2 py-1 text-xs">
       <button type="button" className={tool}
@@ -112,6 +121,12 @@ export default function LocalPreviewTools({ task, session, location }: {
         onClick={() => { setSharing(!sharing); setFailed(undefined); }}>
         <Icon name="lock" size={14} />{t('implement.operatePanel.sharePreview')}
       </button>}
+      {!access && <PanelHeaderIconButton icon="terminal" className="ml-auto size-6 border-transparent bg-transparent"
+        disabled={busy} label={t('implement.operatePanel.diagnostic')} onClick={() => {
+          setFailed(undefined);
+          setSharing(false);
+          setDiagnosing(true);
+        }} />}
       {sharing && <div className="w-full space-y-2 px-1 py-1.5">
         <strong className="break-all" dir="ltr">{new URL(location).origin}</strong>
         <p className="leading-relaxed text-muted-foreground">{t('implement.operatePanel.agentConsent')}</p>
