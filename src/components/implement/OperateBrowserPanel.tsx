@@ -1,90 +1,182 @@
-import { isTauri } from '@tauri-apps/api/core';
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useStore } from 'zustand';
 import { openExternalUrl } from '../../services/externalUrlOpener';
+import { parseBrowserAddress } from '../../services/operateBrowserAddress';
+import type { OperateBrowserSession } from '../../services/operateBrowserSession';
+import { openOperateBrowserInChrome } from '../../services/tauriIpc';
 import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
+import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import NativeOperateBrowserView from './NativeOperateBrowserView';
 
-function parseBrowserAddress(value: string) {
-  const input = value.trim();
-  if (!input || /\s/.test(input)) return null;
-  try {
-    const localAddress = /^(localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(input);
-    const url = new URL(localAddress ? `http://${input}` :
-      input.includes('://') ? input : `https://${input}`);
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) || url.username || url.password ||
-      url.origin === window.location.origin || url.hostname.toLowerCase().replace(/\.$/, '').endsWith('.localhost')) return null;
-    return url.href;
-  } catch {
-    return null;
-  }
+const button = 'size-6 border-transparent bg-transparent disabled:border-transparent disabled:bg-transparent';
+const menuItem = 'flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus-visible:bg-accent disabled:opacity-50';
+
+function FindBar({ session, close }: { session: OperateBrowserSession; close: () => void }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const [message, setMessage] = useState('');
+  const find = (backwards: boolean) => {
+    if (!query) return;
+    void session.find(query, backwards).then(found => setMessage(found ? '' : t('common.noResults')))
+      .catch(() => setMessage(t('implement.operatePanel.findUnavailable')));
+  };
+  return <form className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1"
+    onSubmit={event => { event.preventDefault(); find(false); }}>
+    <Input autoFocus value={query} aria-label={t('implement.operatePanel.find')} maxLength={500}
+      placeholder={t('implement.operatePanel.find')} className="h-7 min-w-16 flex-1 text-xs"
+      onKeyDown={event => {
+        if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); find(true); }
+      }}
+      onChange={event => { setQuery(event.target.value); setMessage(''); }} />
+    <PanelHeaderIconButton className={button} icon="arrow-up" label={t('common.previous')} disabled={!query} onClick={() => find(true)} />
+    <PanelHeaderIconButton className={button} icon="arrow-down" label={t('common.next')} disabled={!query} onClick={() => find(false)} />
+    <PanelHeaderIconButton className={button} icon="x" label={t('common.close')} onClick={close} />
+    {message && <span role="status" className="w-full text-xs text-muted-foreground">{message}</span>}
+  </form>;
 }
 
-export default function OperateBrowserPanel({ initialUrl, onNavigate }: { initialUrl?: string; onNavigate: (url: string) => void }) {
+export default function OperateBrowserPanel({ session, active, onNewTab }: {
+  session: OperateBrowserSession;
+  active: boolean;
+  onNewTab: (url: string) => void;
+}) {
   const { t } = useTranslation();
-  const native = isTauri();
-  const [address, setAddress] = useState(initialUrl ?? '');
-  const [location, setLocation] = useState(initialUrl ?? '');
-  const [navigation, setNavigation] = useState(() => initialUrl ? { url: initialUrl, reload: false } : null);
-  const [revision, setRevision] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const { location, target, phase, issue, popup, zoom, canGoBack, canGoForward, revision } = useStore(session.state);
+  const input = useRef<HTMLInputElement>(null);
+  const options = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [suspending, setSuspending] = useState(false);
+  const address = editing ?? (target || location);
+  const url = parseBrowserAddress(address, true);
+  const loading = phase === 'loading';
+  const empty = phase === 'empty';
+  const suspended = phase === 'suspended';
+  const issueText = {
+    failed: t('implement.operatePanel.browserLoadFailed'), timeout: t('implement.operatePanel.timeout'),
+    blocked: t('implement.operatePanel.blocked'), download: t('implement.operatePanel.download'),
+  };
+  const submit = () => {
+    if (!url) { setError(t('implement.operatePanel.invalidAddress')); return; }
+    setError('');
+    setEditing(null);
+    setSuspending(false);
+    session.load(url);
+  };
+  const refresh = () => { setError(''); setEditing(null); session.refresh(); };
+  const external = (chrome: boolean, value = url) => {
+    setMenu(null);
+    if (!value) return;
+    setError('');
+    if (!session.native) { window.open(value, '_blank', 'noopener,noreferrer'); return; }
+    void (chrome ? openOperateBrowserInChrome(value) : openExternalUrl(value))
+      .catch(() => setError(t(chrome ? 'implement.operatePanel.chromeMissing' : 'implement.operatePanel.browserLoadFailed')));
+  };
+  const copy = async () => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch { setError(t('implement.operatePanel.copyFailed')); }
+  };
+  const history = (back: boolean) => {
+    setEditing(null);
+    setError('');
+    void session.navigate(back ? 'back' : 'forward');
+  };
+  const shortcuts = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && key === 'l') { input.current?.focus(); input.current?.select(); }
+    else if (mod && key === 'r' && !empty) refresh();
+    else if (mod && key === 'f' && session.native && !empty && !suspended) setFinding(true);
+    else if (event.altKey && key === 'arrowleft' && canGoBack) history(true);
+    else if (event.altKey && key === 'arrowright' && canGoForward) history(false);
+    else if (key === 'escape' && finding) setFinding(false);
+    else if (key === 'escape' && editing !== null) { setEditing(null); setError(''); }
+    else if (key === 'escape' && loading) void session.navigate('stop');
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
-  return <>
-    <form className="flex items-center gap-1 border-b border-border px-2 py-1.5" onSubmit={event => {
-      event.preventDefault();
-      const url = parseBrowserAddress(address);
-      if (!url) {
-        setError(t('implement.operatePanel.invalidAddress'));
-        return;
-      }
-      setError(null);
-      setAddress(url);
-      setLocation(url);
-      setNavigation({ url, reload: false });
-      onNavigate(url);
-      setRevision(value => value + 1);
-    }}>
-      <div className="relative min-w-0 flex-1">
-        <Icon name="globe" size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input type="text" inputMode="url" aria-label={t('implement.operatePanel.address')}
-          placeholder="https://…" value={address} onChange={event => { setAddress(event.target.value); setError(null); }}
-          className="h-8 w-full pl-7 pr-9 text-xs" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} />
+  return <div onKeyDown={shortcuts} className="[container-type:inline-size] flex min-h-0 min-w-0 flex-1 flex-col">
+    <form className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-border px-1.5 py-1"
+      onSubmit={event => { event.preventDefault(); submit(); }}>
+      <PanelHeaderIconButton icon="chevron-left" className={button} label={t('implement.operatePanel.back')} disabled={!canGoBack} onClick={() => history(true)} />
+      <PanelHeaderIconButton icon="chevron-right" className={button} label={t('implement.operatePanel.forward')} disabled={!canGoForward} onClick={() => history(false)} />
+      <PanelHeaderIconButton icon={loading ? 'x' : 'refresh-cw'} className={button} disabled={empty}
+        label={loading ? t('implement.operatePanel.stop') : t('common.refresh')}
+        onClick={() => loading ? void session.navigate('stop') : refresh()} />
+      <div className="relative order-first min-w-0 basis-full [@container(min-width:280px)]:order-none [@container(min-width:280px)]:flex-1">
+        <Input ref={input} type="text" inputMode="url" aria-label={t('implement.operatePanel.address')}
+          placeholder="https://…" value={address} onChange={event => { setEditing(event.target.value); setError(''); }}
+          className="h-7 w-full pl-2 pr-7 text-xs" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error && !url)} />
         <PanelHeaderIconButton icon="chevron-right" label={t('implement.operatePanel.loadPage')}
-          className="absolute right-0.5 top-1/2 -translate-y-1/2 border-transparent bg-transparent"
-          onClick={event => event.currentTarget.form?.requestSubmit()} />
+          className={button + ' absolute right-0.5 top-1/2 -translate-y-1/2'} onClick={submit} />
       </div>
-      <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} disabled={!navigation} className="border-transparent bg-transparent" onClick={() => {
-        setError(null);
-        setNavigation({ url: location, reload: true });
-        setRevision(value => value + 1);
-      }} />
-      <PanelHeaderIconButton icon="external-link" label={t('implement.operatePanel.openExternal')} disabled={!location} className="border-transparent bg-transparent" onClick={() => {
-        if (!location) return;
-        if (!native) window.open(location, '_blank', 'noopener,noreferrer');
-        else void openExternalUrl(location).catch(() => setError(t('implement.operatePanel.browserLoadFailed')));
-      }} />
+      <PanelHeaderIconButton icon={copied ? 'check' : 'copy'} label={t('implement.operatePanel.copyAddress')} disabled={!url}
+        className={button + ' ml-auto'} onClick={() => void copy()} />
+      <PanelHeaderIconButton icon="external-link" label={t('implement.operatePanel.openExternal')} disabled={!url}
+        className={button} onClick={() => external(false)} />
+      {session.native && <PanelHeaderIconButton ref={options} icon="more-horizontal" label={t('implement.operatePanel.options')}
+        aria-haspopup="menu" aria-expanded={Boolean(menu)} className={button} onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenu(menu ? null : { left: rect.right, top: rect.bottom + 5, alignRight: true });
+        }} />}
     </form>
-    {error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{error}</p>}
-    {navigation ? native ? <NativeOperateBrowserView navigation={navigation}
-      onPage={url => {
-        if (!parseBrowserAddress(url)) return;
-        setAddress(value => value === location ? url : value);
-        setLocation(url);
-        onNavigate(url);
-      }} onError={() => setError(t('implement.operatePanel.browserLoadFailed'))} />
+    {active && menu && <SidebarMenu position={menu} triggerRef={options} onClose={() => setMenu(null)}
+      className="w-56" aria-label={t('implement.operatePanel.options')}>
+      <button type="button" className={menuItem} role="menuitem" disabled={!url} onClick={() => external(true)}>
+        <Icon name="external-link" size={14} />{t('implement.operatePanel.chrome')}
+      </button>
+      <button type="button" className={menuItem} role="menuitem" disabled={empty || suspended} onClick={() => { setMenu(null); setFinding(true); }}>
+        <Icon name="search" size={14} />{t('implement.operatePanel.find')}
+      </button>
+      <button type="button" className={menuItem} role="menuitem" disabled={empty || suspended} onClick={() => { setMenu(null); setSuspending(true); }}>
+        <Icon name="pause" size={14} />{t('implement.operatePanel.suspend')}
+      </button>
+    </SidebarMenu>}
+    {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
+    {suspending && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-2 text-xs">
+      <span className="mr-auto">{t('implement.operatePanel.suspendWarning')}</span>
+      <button onClick={() => setSuspending(false)}>{t('common.cancel')}</button>
+      <button className="text-destructive" onClick={() => { setSuspending(false); session.suspend(); }}>{t('implement.operatePanel.suspend')}</button>
+    </div>}
+    {(error || issue) && <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border p-2 text-xs">
+      <span className="mr-auto text-destructive">{error || (issue && issueText[issue])}</span>
+      {phase === 'failed' && <button className="text-primary" onClick={refresh}>{t('common.retry')}</button>}
+      <PanelHeaderIconButton icon="x" className={button} label={t('common.close')}
+        onClick={() => { setError(''); session.state.setState({ issue: null }); }} />
+    </div>}
+    {popup && <div className="flex flex-wrap items-center gap-2 border-b border-border p-2 text-xs">
+      <span className="min-w-0 truncate" title={popup}>{t('implement.operatePanel.popup', { host: new URL(popup).host })}</span>
+      <button className="text-primary" onClick={() => { session.state.setState({ popup: null }); onNewTab(popup); }}>{t('implement.operatePanel.addTab')}</button>
+      <PanelHeaderIconButton icon="x" className={button} label={t('common.close')} onClick={() => session.state.setState({ popup: null })} />
+    </div>}
+    {empty || suspended ? <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">
+      <div className="flex max-w-56 flex-col items-center gap-3 text-center text-xs leading-relaxed text-muted-foreground">
+        <Icon name={suspended ? 'pause' : 'globe'} size={20} />
+        <p>{t(suspended ? 'implement.operatePanel.suspended' : 'implement.operatePanel.browserEmpty')}</p>
+        {suspended && <button className="text-primary" onClick={refresh}>{t('implement.operatePanel.resume')}</button>}
+        {session.native && <>
+          <p>{t('implement.operatePanel.chromeHint')}</p>
+          <button type="button" disabled={!url} className="rounded-md border border-border px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50"
+            onClick={() => external(true)}>{t('implement.operatePanel.chrome')}</button>
+        </>}
+      </div>
+    </div> : session.native ? <NativeOperateBrowserView session={session} active={active} pageZoom={zoom} />
       : <>
         <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">{t('implement.operatePanel.browserPreviewHint')}</p>
-        <iframe key={revision} src={navigation.url} title={t('implement.operatePanel.browser')}
-          sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" className="min-h-0 flex-1 border-0 bg-background" />
-      </>
-      : <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-5">
-        <div className="flex max-w-48 flex-col items-center gap-3 text-center text-xs leading-relaxed text-muted-foreground">
-          <span className="grid size-10 place-items-center rounded-xl border border-border bg-muted/25"><Icon name="globe" size={18} /></span>
-          <p>{t('implement.operatePanel.browserEmpty')}</p>
-        </div>
-      </div>}
-  </>;
+        <iframe key={revision} src={location} title={t('implement.operatePanel.browser')}
+          sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" className="min-h-0 flex-1 border-0 bg-white" />
+      </>}
+  </div>;
 }

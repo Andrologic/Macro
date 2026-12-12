@@ -1,4 +1,5 @@
 import { isOperateWorkspace } from '../services/operateWorkspace';
+import { useOperateTabsStore } from './useOperateTabsStore';
 import { configurationGetLoadedSnapshot } from '../services/configurationClient';
 import { type LifecycleContext, createLifecycleScope } from '../services/lifecycleScope';
 import { createTaskReviewWorkflow } from '../services/taskReviewWorkflow';
@@ -3987,6 +3988,7 @@ return ({
           await removeManualFeatureMetadata(existingTask, true);
         }
         await deleteManualFeatureDraftDurably(taskId, leaseId);
+        useOperateTabsStore.getState().clearTask(taskId);
         if (!taskLifecycleLeaseId && existingTask && isManualStandaloneTask(existingTask)) {
           try {
             await removeManualFeatureMetadata(existingTask);
@@ -4651,6 +4653,7 @@ return ({
         }
       }
 
+      useOperateTabsStore.getState().clearTask(taskId);
       const removedKeys = new Set(executionTargets.map((target) => target.worktreeKey));
       const removedPaths = new Set(
         Array.from(removedKeys)

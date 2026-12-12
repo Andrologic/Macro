@@ -423,7 +423,9 @@ Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa pr
 
 Quand une tâche est sélectionnée, le panneau droit redimensionnable ouvre les vues à la demande. Chaque tâche retrouve ses onglets pendant la session. « Fichiers » s’active si un dossier de travail est accessible et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » nécessite aussi un dépôt ou un point de restauration exploitable. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » s’active si la tâche peut utiliser le terminal et dispose d’un dossier de projet accessible en écriture. Les sessions continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
 
-Dans l’application de bureau, « Navigateur » charge les pages dans une vue web isolée. La démo web affiche les sites qui autorisent l’intégration et permet d’ouvrir les autres dans un onglet du navigateur.
+Dans l’application de bureau, « Navigateur » charge les pages HTTPS et les prévisualisations HTTP en boucle locale dans une vue web isolée. Chaque onglet possède son historique, son titre, une recherche dans la page et une commande de copie de l’adresse. Changer de tâche ou masquer le panneau garde les pages en mémoire. L’utilisateur peut décharger une page après confirmation, puis recharger son adresse. Fermer un onglet, supprimer sa tâche ou recharger Macro libère la vue. Les demandes de nouvelle fenêtre nécessitent un choix explicite. Les téléchargements passent par le navigateur externe.
+
+L’utilisateur peut ouvrir directement une adresse dans Chrome pour utiliser son gestionnaire de mots de passe et ses clés d’accès. La connexion reste dans Chrome. La démo web affiche les sites qui autorisent l’intégration, garde l’historique des adresses soumises et permet d’ouvrir une adresse dans un onglet du navigateur.
 
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 

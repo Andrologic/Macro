@@ -1,0 +1,102 @@
+import { afterEach, expect, it, mock } from 'bun:test';
+import { emit } from '@tauri-apps/api/event';
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+import { parseBrowserAddress } from './operateBrowserAddress';
+import { OperateBrowserSession } from './operateBrowserSession';
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const layout = { bounds: { x: 25, y: 30, width: 300, height: 600 }, zoom: 1 };
+const first = 'http://127.0.0.2:4000/first';
+const second = 'http://127.0.0.2:4000/second';
+afterEach(() => clearMocks());
+
+it('accepts web addresses and all loopback previews and reserves shortcuts for manual input', () => {
+  for (const address of [first, 'http://[::1]:4000/', 'https://example.com/', 'http://localhost:3000/']) {
+    expect(parseBrowserAddress(address)).toBe(address);
+  }
+  for (const address of ['127.0.0.2:4000/first', 'localhost:3000', '[::1]:4000']) {
+    expect(parseBrowserAddress(address)).toBeNull();
+    expect(parseBrowserAddress(address, true)).toStartWith('http://');
+  }
+  expect(parseBrowserAddress('example.com:1234', true)).toBe('https://example.com:1234/');
+  for (const address of ['http://example.com/', 'https://tauri.localhost./', 'https://user@example.com',
+    'https://user:pass@example.com', 'https://127.example.test.localhost', 'http://localhost/',
+    'javascript:alert(1)', 'file:///tmp/preview.html', 'data:text/plain,hello', '//example.com', '  ']) {
+    expect(parseBrowserAddress(address, true)).toBeNull();
+  }
+});
+
+it('keeps only explicit frame navigations in the web fallback and discards forward history on a new entry', async () => {
+  const page = new OperateBrowserSession(first, false);
+  page.load(second);
+  await page.navigate('back');
+  expect(page.state.getState()).toMatchObject({ location: first, canGoForward: true });
+  page.load('https://example.com/');
+  page.refresh();
+  await page.navigate('back');
+  expect(page.state.getState()).toMatchObject({ location: first, canGoBack: false });
+  await page.navigate('forward');
+  expect(page.state.getState().location).toBe('https://example.com/');
+});
+
+it('retries an initial failure and preserves a new request received during a failed navigation', async () => {
+  const requests: unknown[] = [];
+  let reject!: () => void;
+  mockIPC(async (command, args) => {
+    if (command !== 'operate_browser_sync') return;
+    requests.push(args);
+    if (requests.length === 1) throw new Error('not ready');
+    if (requests.length === 2) await new Promise((_, fail) => { reject = () => fail(new Error('interrupted')); });
+  }, { shouldMockEvents: true });
+  const session = new OperateBrowserSession(first, true);
+  try {
+    session.present(layout);
+    await tick();
+    expect(session.state.getState()).toMatchObject({ phase: 'failed', location: '', target: first });
+    session.refresh();
+    await tick();
+    session.load(second);
+    reject();
+    await tick();
+    expect(requests).toHaveLength(3);
+    expect(requests[1]).toMatchObject({ url: first, reload: false });
+    expect(requests[2]).toMatchObject({ url: second, reload: false });
+    await emit(session.label, { kind: 'started', url: second });
+    expect(session.state.getState()).toMatchObject({ phase: 'loading', target: second, location: '' });
+    await emit(session.label, { kind: 'finished', url: second + '/redirect' });
+    await emit(session.label, { kind: 'title', title: 'Preview' });
+    expect(session.state.getState()).toMatchObject({ phase: 'ready', title: 'Preview', location: second + '/redirect', issue: null });
+    await emit(session.label, { kind: 'popup', url: first });
+    expect(session.state.getState().popup).toBe(first);
+    expect(requests).toHaveLength(3);
+  } finally { session.close(); }
+});
+
+it('coalesces repeated layouts and never navigates a hidden page or restores an unloaded tab by itself', async () => {
+  const call = mock((_cmd: string, _args: unknown) => undefined);
+  mockIPC(call, { shouldMockEvents: true });
+  const session = new OperateBrowserSession(first, true);
+  session.present(null);
+  expect(call).not.toHaveBeenCalled();
+  session.present(layout);
+  session.present(layout);
+  await tick();
+  session.present(layout);
+  expect(call).toHaveBeenCalledTimes(1);
+  session.present(null);
+  session.load(second);
+  await tick();
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ bounds: null, url: null });
+  session.present(layout);
+  await tick();
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ bounds: layout.bounds, url: second });
+  session.suspend();
+  await tick();
+  session.present(layout);
+  expect(call.mock.calls.at(-1)?.[0]).toBe('operate_browser_close');
+  expect(session.state.getState().phase).toBe('suspended');
+  session.refresh();
+  await tick();
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ url: second, reload: false });
+  session.close();
+});

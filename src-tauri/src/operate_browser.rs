@@ -1,6 +1,8 @@
-use serde::Deserialize;
+pub(crate) mod navigation;
+
+use serde::{Deserialize, Serialize};
 use tauri::{
-    webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
+    webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder},
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewUrl,
 };
 
@@ -10,15 +12,78 @@ pub(crate) fn is_browser_view(label: &str) -> bool {
     label.starts_with(PREFIX)
 }
 
+// The tab registry lives in the main document. A real reload discards that
+// registry, unlike a task switch or a collapsed workspace.
+pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoadEvent) {
+    if view.label() == "main" && event == PageLoadEvent::Started {
+        for (label, tab) in view.webviews() {
+            if is_browser_view(&label) {
+                let _ = tab.close();
+            }
+        }
+    }
+}
+
 fn check_caller(caller: &Webview, label: &str) -> Result<(), String> {
-    if caller.label() != "main"
-        || !label
-            .strip_prefix(PREFIX)
-            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+    check_main(caller)?;
+    if !label
+        .strip_prefix(PREFIX)
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
     {
         return Err("Invalid Operate browser view".into());
     }
     Ok(())
+}
+
+fn check_main(caller: &Webview) -> Result<(), String> {
+    if caller.label() != "main" {
+        return Err("Only the main view can manage browser tabs".into());
+    }
+    Ok(())
+}
+
+fn browser_view(caller: &Webview, label: &str) -> Result<Webview, String> {
+    check_caller(caller, label)?;
+    caller
+        .get_webview(label)
+        .ok_or_else(|| "Browser tab closed".into())
+}
+
+async fn receive<T>(rx: tokio::sync::oneshot::Receiver<T>) -> Result<T, String> {
+    tokio::time::timeout(std::time::Duration::from_secs(5), rx)
+        .await
+        .map_err(|_| "Browser did not respond")?
+        .map_err(|_| "Browser tab closed".into())
+}
+
+async fn evaluate(view: &Webview, script: String) -> Result<String, String> {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    view.eval_with_callback(script, move |result| {
+        let _ = tx.try_send(result);
+    })
+    .map_err(|error| error.to_string())?;
+    tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+        .await
+        .map_err(|_| "Browser did not respond")?
+        .ok_or_else(|| "Browser tab closed".into())
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum BrowserEvent {
+    Started { url: Url },
+    Finished { url: Url },
+    Title { title: String },
+    Popup { url: Url },
+    Blocked,
+    Download,
+}
+
+fn checked_zoom(zoom: Option<f64>) -> Result<Option<f64>, String> {
+    if zoom.is_some_and(|value| !(0.1..=4.0).contains(&value)) {
+        return Err("Invalid browser zoom".into());
+    }
+    Ok(zoom)
 }
 
 fn allowed_url(url: &Url, app_url: Option<&Url>) -> bool {
@@ -76,6 +141,7 @@ pub(crate) async fn operate_browser_sync(
     bounds: Option<BrowserBounds>,
     url: Option<Url>,
     reload: bool,
+    zoom: Option<f64>,
 ) -> Result<(), String> {
     check_caller(&caller, &label)?;
     let existing = app.get_webview(&label);
@@ -85,6 +151,7 @@ pub(crate) async fn operate_browser_sync(
         });
     };
     let bounds = bounds.rect()?;
+    let zoom = checked_zoom(zoom)?;
     let app_url = caller.url().ok();
     let app_origin = app.config().build.dev_url.clone();
     if url.as_ref().is_some_and(|url| {
@@ -94,6 +161,9 @@ pub(crate) async fn operate_browser_sync(
     }
 
     if let Some(view) = existing {
+        if let Some(zoom) = zoom {
+            view.set_zoom(zoom).map_err(|error| error.to_string())?;
+        }
         if reload {
             view.reload().map_err(|error| error.to_string())?;
         } else if let Some(url) = url {
@@ -104,25 +174,70 @@ pub(crate) async fn operate_browser_sync(
     }
 
     let Some(url) = url else { return Ok(()) };
-    let browser = WebviewBuilder::new(label.clone(), WebviewUrl::External(url))
+    let allowed = move |url: &Url| {
+        allowed_url(url, app_url.as_ref()) && allowed_url(url, app_origin.as_ref())
+    };
+    let popup_allowed = allowed.clone();
+    let notify = {
+        let app = app.clone();
+        let label = label.clone();
+        move |event| {
+            let _ = app.emit_to("main", &label, event);
+        }
+    };
+    let popup = notify.clone();
+    let browser = WebviewBuilder::new(label, WebviewUrl::External(url))
         .focused(false)
         .incognito(true)
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
-            allowed_url(url, app_url.as_ref()) && allowed_url(url, app_origin.as_ref())
-        })
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_download(|_, _| false)
-        .on_page_load(move |view, event| {
-            if event.event() == PageLoadEvent::Finished {
-                let _ = view.emit_to("main", &label, event.url().as_str());
+            let ok = allowed(url);
+            if !ok {
+                notify(BrowserEvent::Blocked);
             }
+            ok
+        })
+        .on_new_window(move |url, _| {
+            popup(if popup_allowed(&url) {
+                BrowserEvent::Popup { url }
+            } else {
+                BrowserEvent::Blocked
+            });
+            NewWindowResponse::Deny
+        })
+        .on_download(|view, event| {
+            if matches!(event, DownloadEvent::Requested { .. }) {
+                let _ = view.emit_to("main", view.label(), BrowserEvent::Download);
+            }
+            false
+        })
+        .on_document_title_changed(|view, title| {
+            let title = title
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(160)
+                .collect();
+            let _ = view.emit_to("main", view.label(), BrowserEvent::Title { title });
+        })
+        .on_page_load(|view, event| {
+            let url = event.url().clone();
+            let page = match event.event() {
+                PageLoadEvent::Started => BrowserEvent::Started { url },
+                PageLoadEvent::Finished => BrowserEvent::Finished { url },
+            };
+            let _ = view.emit_to("main", view.label(), page);
         });
-    caller
+    let view = caller
         .window()
         .add_child(browser, bounds.position, bounds.size)
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    if let Some(zoom) = zoom {
+        if let Err(error) = view.set_zoom(zoom) {
+            let _ = view.close();
+            return Err(error.to_string());
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -280,16 +395,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn only_a_main_reload_releases_orphaned_browser_tabs() {
+        let app = test::mock_builder()
+            .build(test::mock_context(test::noop_assets()))
+            .unwrap();
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let tab = add_tab(main.as_ref());
+        on_page_load(&tab, PageLoadEvent::Started);
+        on_page_load(main.as_ref(), PageLoadEvent::Finished);
+        assert!(app.get_webview(tab.label()).is_some());
+        on_page_load(main.as_ref(), PageLoadEvent::Started);
+        assert!(app.get_webview(tab.label()).is_none());
+        assert!(app.get_webview("main").is_some());
+    }
+
+    #[test]
+    fn validates_zoom_before_changing_a_view() {
+        assert_eq!(checked_zoom(None), Ok(None));
+        assert_eq!(checked_zoom(Some(1.25)), Ok(Some(1.25)));
+        for zoom in [0.0, -1.0, f64::NAN, f64::INFINITY, 4.1] {
+            assert!(checked_zoom(Some(zoom)).is_err());
+        }
+    }
+
+    #[test]
     fn limits_browser_navigation_to_web_pages_and_local_previews() {
         let app_url = Url::parse("http://localhost:1422").unwrap();
         for (address, allowed) in [
             ("https://example.com", true),
             ("http://127.0.0.1:4173", true),
+            ("http://127.0.0.2:4173", true),
             ("http://[::1]:4173", true),
             ("http://localhost:1422/settings", false),
             ("http://example.com", false),
             ("https://tauri.localhost./", false),
             ("https://user@example.com", false),
+            ("https://user:pass@example.com", false),
+            ("https://example.localhost", false),
+            ("javascript:alert(1)", false),
             ("file:///tmp/preview.html", false),
         ] {
             assert_eq!(

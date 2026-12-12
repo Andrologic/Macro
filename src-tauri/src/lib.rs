@@ -800,6 +800,7 @@ pub fn run() {
     let app = builder
         .on_page_load(|webview, payload| {
             commands::chat_admission::on_page_load(webview, payload.event());
+            operate_browser::on_page_load(webview, payload.event());
         })
         .manage(AppQuitState::default())
         .manage(DbPool::default())
@@ -1025,6 +1026,9 @@ pub fn run() {
             commands::db_list_messages,
             operate_browser::operate_browser_sync,
             operate_browser::operate_browser_close,
+            operate_browser::navigation::operate_browser_navigate,
+            operate_browser::navigation::operate_browser_find,
+            operate_browser::navigation::operate_browser_open_chrome,
             commands::agsdl_execution::architect_launch_prepare,
             commands::agsdl_execution::architect_launch_install_argentic_config,
             commands::agsdl_execution::architect_launch_get_automatic_folder,
