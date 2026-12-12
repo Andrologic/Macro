@@ -1,0 +1,21 @@
+{
+  "description": {"message": "Link one Chrome tab to Macro and review a selected element before sharing it."},
+  "intro": {"message": "Sign in first. Only the site address above is sent when you link this tab."},
+  "code": {"message": "Pairing code from Operate"},
+  "connect": {"message": "Link this tab"},
+  "invalid": {"message": "Check the 12 characters of the code."},
+  "pending": {"message": "Confirm the site in Macro."},
+  "connected": {"message": "Tab linked. Navigating away ends the link."},
+  "other": {"message": "Another tab is linked. Return to it or disconnect it first."},
+  "pick": {"message": "Select an element"},
+  "instruction": {"message": "Click an element and reopen Macro’s extension to review. Esc cancels."},
+  "review": {"message": "Check this excerpt for private information before sharing."},
+  "share": {"message": "Share with Macro"},
+  "shared": {"message": "Sent to Macro for review."},
+  "discard": {"message": "Discard excerpt"},
+  "disconnect": {"message": "Disconnect"},
+  "privatePage": {"message": "Selection is unavailable on this page or form."},
+  "unavailable": {"message": "Open a regular HTTPS tab or a local preview."},
+  "failed": {"message": "Check that Macro is open, the connector is installed and the code is valid."},
+  "ended": {"message": "Link closed. Request a new code in Operate."}
+}

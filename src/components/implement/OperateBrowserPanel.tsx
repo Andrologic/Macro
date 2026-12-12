@@ -10,6 +10,7 @@ import { Input } from '../ui/Input';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import OperateBrowserViewport, { ViewportControls } from './OperateBrowserViewport';
+import OperateChromePanel from './OperateChromePanel';
 
 const button = 'size-6 border-transparent bg-transparent disabled:border-transparent disabled:bg-transparent';
 const menuItem = 'flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus-visible:bg-accent disabled:opacity-50';
@@ -38,7 +39,8 @@ function FindBar({ session, close }: { session: OperateBrowserSession; close: ()
   </form>;
 }
 
-export default function OperateBrowserPanel({ session, active, onNewTab }: {
+export default function OperateBrowserPanel({ task, session, active, onNewTab }: {
+  task: string;
   session: OperateBrowserSession;
   active: boolean;
   onNewTab: (url: string) => void;
@@ -51,6 +53,7 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   const [viewport, setViewport] = useState(false);
+  const [chromeLink, setChromeLink] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [suspending, setSuspending] = useState(false);
@@ -141,6 +144,9 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
       <button type="button" className={menuItem} role="menuitem" disabled={!url} onClick={() => external(true)}>
         <Icon name="external-link" size={14} />{t('implement.operatePanel.chrome')}
       </button>
+      <button type="button" className={menuItem} role="menuitem" onClick={() => { setMenu(null); setChromeLink(true); }}>
+        <Icon name="globe" size={14} />{t('implement.operatePanel.chromeLink')}
+      </button>
       <button type="button" className={menuItem} role="menuitem" disabled={empty || suspended} onClick={() => { setMenu(null); setFinding(true); }}>
         <Icon name="search" size={14} />{t('implement.operatePanel.find')}
       </button>
@@ -149,6 +155,7 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
       </button>
     </SidebarMenu>}
     {viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
+    {session.native && chromeLink && active && <OperateChromePanel task={task} label={session.label} close={() => setChromeLink(false)} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
     {suspending && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-2 text-xs">
       <span className="mr-auto">{t('implement.operatePanel.suspendWarning')}</span>
@@ -171,10 +178,11 @@ export default function OperateBrowserPanel({ session, active, onNewTab }: {
         <Icon name={suspended ? 'pause' : 'globe'} size={20} />
         <p>{t(suspended ? 'implement.operatePanel.suspended' : 'implement.operatePanel.browserEmpty')}</p>
         {suspended && <button className="text-primary" onClick={refresh}>{t('implement.operatePanel.resume')}</button>}
-        {session.native && <>
+        {session.native && !chromeLink && <>
           <p>{t('implement.operatePanel.chromeHint')}</p>
           <button type="button" disabled={!url} className="rounded-md border border-border px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50"
             onClick={() => external(true)}>{t('implement.operatePanel.chrome')}</button>
+          <button type="button" className="text-primary hover:underline" onClick={() => setChromeLink(true)}>{t('implement.operatePanel.chromeLink')}</button>
         </>}
       </div>
     </div> : <>

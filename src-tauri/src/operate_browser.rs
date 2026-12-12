@@ -1,3 +1,4 @@
+pub(crate) mod chrome;
 pub(crate) mod navigation;
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,9 @@ pub(crate) fn is_browser_view(label: &str) -> bool {
 // registry, unlike a task switch or a collapsed workspace.
 pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoadEvent) {
     if view.label() == "main" && event == PageLoadEvent::Started {
+        if let Some(link) = view.try_state::<chrome::ChromeLink>() {
+            link.disconnect();
+        }
         for (label, tab) in view.webviews() {
             if is_browser_view(&label) {
                 let _ = tab.close();

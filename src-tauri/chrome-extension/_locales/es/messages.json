@@ -1,0 +1,21 @@
+{
+  "description": {"message": "Vincula una pestaña de Chrome a Macro y revisa el elemento antes de compartirlo."},
+  "intro": {"message": "Inicia sesión antes de vincular. Solo se envía la dirección del sitio que aparece arriba."},
+  "code": {"message": "Código de vinculación de Operate"},
+  "connect": {"message": "Vincular esta pestaña"},
+  "invalid": {"message": "Comprueba los 12 caracteres del código."},
+  "pending": {"message": "Confirma el sitio en Macro."},
+  "connected": {"message": "Pestaña vinculada. Al navegar se cierra la conexión."},
+  "other": {"message": "Hay otra pestaña vinculada. Vuelve a ella o desvincúlala."},
+  "pick": {"message": "Elegir un elemento"},
+  "instruction": {"message": "Haz clic en un elemento y vuelve a abrir la extensión para revisarlo. Esc cancela."},
+  "review": {"message": "Comprueba si hay datos privados antes de compartir este fragmento."},
+  "share": {"message": "Compartir con Macro"},
+  "shared": {"message": "Enviado a Macro para revisión."},
+  "discard": {"message": "Descartar fragmento"},
+  "disconnect": {"message": "Desvincular"},
+  "privatePage": {"message": "No se puede seleccionar en esta página o formulario."},
+  "unavailable": {"message": "Abre una pestaña HTTPS normal o una vista previa local."},
+  "failed": {"message": "Comprueba que Macro esté abierto, el conector instalado y el código vigente."},
+  "ended": {"message": "Conexión cerrada. Solicita un nuevo código en Operate."}
+}

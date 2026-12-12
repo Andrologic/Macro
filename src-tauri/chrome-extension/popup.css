@@ -1,0 +1,11 @@
+* { box-sizing: border-box }
+body { margin: 0; width: 310px; padding: 16px; background: #141417; color: #f4f4f5; font: 13px/1.5 system-ui; overflow-wrap: anywhere }
+header { font-size: 15px; font-weight: 600; margin-bottom: 12px }
+strong { font-weight: 500; color: #b7bcff }
+p { color: #d4d4d8 }
+input, button, blockquote { width: 100%; margin: 8px 0 0; padding: 8px 10px; font: inherit; color: inherit; border: 1px solid #3f3f46; border-radius: 6px; background: #202025 }
+input { font: 15px monospace; letter-spacing: 1px }
+button { border-color: transparent; background: #5558da; color: #fff; cursor: pointer; font-weight: 500 }
+.secondary { background: transparent; border-color: #3f3f46 }
+button:hover { filter: brightness(1.2) }
+button:focus-visible, input:focus { outline: 2px solid #a5b4fc; outline-offset: 1px }

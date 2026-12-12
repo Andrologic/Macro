@@ -1,4 +1,5 @@
 import { demoWorkflowJourney } from "../../services/operateWorkspace";
+import { bindBrowserComposer } from "../../services/operateBrowserShare";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { captureAgsdlChatContext, getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
 import { createComposerTransaction } from "../../services/chat/composerTransaction";
@@ -3900,6 +3901,22 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     () => !composerEditSession && parseConversationGoalCommand(inputValue) !== null,
     [composerEditSession, inputValue],
   );
+  useLayoutEffect(() => {
+    if (mode !== 'Implement' || !selectedTaskId || isComposerDisabled || isAttachingFiles ||
+        composerEditSession || goalComposerEditSession || isGoalComposerDraft) return;
+    return bindBrowserComposer(selectedTaskId, text => {
+      const editor = composerEditorRef.current;
+      if (!editor || useAppStore.getState().selectedTaskId !== selectedTaskId ||
+          renderedComposerDraftContextKeyRef.current !== composerDraftContextKey) return false;
+      const next = [editor.getTextContent(), text].filter(Boolean).join('\n\n');
+      setInputValue(next);
+      editor.setText(next, composerContextRefs);
+      resetPromptHistoryNavigation();
+      editor.focus();
+      return true;
+    });
+  }, [mode, selectedTaskId, isComposerDisabled, isAttachingFiles, composerEditSession, goalComposerEditSession,
+    isGoalComposerDraft, composerDraftContextKey, composerContextRefs, resetPromptHistoryNavigation]);
   const handleRemoveGoalComposerCommand = useCallback(() => {
     if (goalComposerEditSession) {
       restoreGoalComposerDraft(goalComposerEditSession);

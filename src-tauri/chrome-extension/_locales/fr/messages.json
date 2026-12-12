@@ -1,0 +1,21 @@
+{
+  "description": {"message": "Liez un onglet Chrome à Macro et vérifiez l’élément choisi avant de le partager."},
+  "intro": {"message": "Connectez-vous d’abord. À la liaison, seule l’adresse du site affichée ci-dessus est envoyée."},
+  "code": {"message": "Code d’appairage d’Operate"},
+  "connect": {"message": "Lier cet onglet"},
+  "invalid": {"message": "Vérifiez les 12 caractères du code."},
+  "pending": {"message": "Confirmez le site dans Macro."},
+  "connected": {"message": "Onglet lié. Une navigation met fin à la liaison."},
+  "other": {"message": "Un autre onglet est lié. Revenez-y ou détachez-le."},
+  "pick": {"message": "Choisir un élément"},
+  "instruction": {"message": "Cliquez sur un élément puis rouvrez l’extension Macro pour vérifier. Échap pour annuler."},
+  "review": {"message": "Vérifiez que cet extrait ne contient aucune donnée privée avant de le partager."},
+  "share": {"message": "Partager avec Macro"},
+  "shared": {"message": "Transmis à Macro pour relecture."},
+  "discard": {"message": "Abandonner l’extrait"},
+  "disconnect": {"message": "Détacher"},
+  "privatePage": {"message": "Sélection indisponible sur cette page ou ce formulaire."},
+  "unavailable": {"message": "Ouvrez un onglet HTTPS normal ou un aperçu local."},
+  "failed": {"message": "Vérifiez que Macro est ouvert, que le connecteur est installé et que le code est valide."},
+  "ended": {"message": "Liaison terminée. Demandez un nouveau code dans Operate."}
+}

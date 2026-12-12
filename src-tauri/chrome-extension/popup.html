@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <title>Macro · Operate</title>
+    <link rel="stylesheet" href="popup.css">
+    <script defer src="popup.js"></script>
+  </head>
+  <body>
+    <header>Macro · Operate</header>
+    <strong id="site" dir="ltr"></strong>
+    <p id="status" role="status"></p>
+    <form hidden>
+      <label for="code" data-text="code"></label>
+      <input id="code" required autocomplete="off" spellcheck="false" maxlength="24" placeholder="xxxx xxxx xxxx">
+      <button data-text="connect"></button>
+    </form>
+    <button id="pick" data-text="pick" hidden></button>
+    <section hidden>
+      <p data-text="review"></p>
+      <blockquote dir="auto"></blockquote>
+      <button id="share" data-text="share"></button>
+      <button id="discard" class="secondary" data-text="discard"></button>
+    </section>
+    <button id="disconnect" class="secondary" data-text="disconnect" hidden></button>
+  </body>
+</html>

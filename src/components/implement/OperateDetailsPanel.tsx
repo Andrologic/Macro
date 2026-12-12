@@ -443,7 +443,7 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         ? <Suspense fallback={loading}><TerminalPanel className="border-t-0" onPreview={url => open(browserTab(url))} /></Suspense>
         : <PanelMessage>{terminalUnavailable}</PanelMessage>)}
       {tab.kind === 'browser' && <Suspense fallback={loading}>
-        <BrowserPanel session={tab.session} active={tab.id === activeId} onNewTab={url => open(browserTab(url))} />
+        <BrowserPanel task={taskId} session={tab.session} active={tab.id === activeId} onNewTab={url => open(browserTab(url))} />
       </Suspense>}
     </div>)}
   </aside>;

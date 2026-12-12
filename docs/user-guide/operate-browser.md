@@ -1,0 +1,77 @@
+# Navigateur d’Operate
+
+Sélectionnez une tâche dans **Operate**, ouvrez le panneau droit, puis **Navigateur**.
+Le bouton **+** ouvre un autre onglet. Vous pouvez saisir une adresse HTTPS ou
+une adresse de développement comme `localhost:5173`. Un clic sur ce type de
+lien dans le terminal d’Operate conserve le terminal et ouvre la page dans la
+même tâche.
+
+## Tester une page
+
+- Utilisez les flèches pour parcourir l’historique. Dans la barre d’outils, Ctrl
+  ou Cmd avec L sélectionne l’adresse, R actualise et F ouvre la recherche
+  native. Les raccourcis d’une page qui a le focus dépendent de son moteur.
+- **Format d’écran et zoom** règle les dimensions de prévisualisation et
+  l’orientation. Cliquez sur le pourcentage pour revenir à 100 %. Ces formats
+  simulent la taille disponible pour la mise en page. Le moteur, le tactile et
+  la chaîne d’identification restent ceux de l’ordinateur.
+- **Agrandir le navigateur** utilise l’espace de travail. **Rétablir le panneau**
+  retrouve sa largeur précédente.
+- Sur le bureau, un changement de tâche ou la fermeture du panneau garde la
+  page en mémoire. Un site masqué peut continuer à fonctionner en arrière-plan.
+  **Décharger la page** libère cette vue et conserve son adresse. Sauvegardez
+  d’abord votre saisie. Fermer l’onglet ou quitter Macro la supprime aussi.
+
+## Se connecter avec son gestionnaire de mots de passe
+
+Saisissez l’adresse de départ du site et choisissez **Ouvrir dans Chrome**.
+Vous pouvez le faire avant de charger le site dans Macro. Si Chrome est absent,
+utilisez **Ouvrir dans le navigateur externe**. Les extensions, mots de passe,
+clés d’accès et validations supplémentaires restent dans le navigateur choisi.
+Macro ne reçoit aucune session de connexion. En cas de redirection ou de fenêtre
+de connexion bloquée, repartez de la page d’accueil du site dans Chrome.
+
+### Lier un onglet Chrome
+
+Cette intégration facultative de bureau permet de transmettre un extrait après
+relecture. Elle ne demande aucun droit permanent sur les sites. L’ouverture
+d’une adresse dans Chrome fonctionne aussi sans extension.
+
+1. Dans un onglet vide ou dans **Options du navigateur**, choisissez **Lier un
+   onglet Chrome**, puis **Installer le connecteur**. Macro installe le composant
+   de communication pour votre compte et affiche le dossier de l’extension.
+2. Dans le profil Google Chrome souhaité, ouvrez `chrome://extensions`, activez
+   le mode développeur et choisissez **Charger l’extension non empaquetée**.
+   Sélectionnez le dossier indiqué par Macro. Si votre organisation interdit ce
+   type d’installation, utilisez simplement l’ouverture externe.
+3. Connectez-vous sur le site. Dans Macro, cliquez sur **Créer un code
+   d’appairage**. Dans l’onglet Chrome voulu, cliquez sur l’extension
+   **Macro · Operate** puis saisissez le code dans les deux minutes.
+4. Vérifiez le site affiché dans Macro et confirmez. Seule l’origine du site
+   (protocole, hôte et port) est communiquée pour cette vérification. La liaison
+   ne transmet ni le chemin de la page, ni ses paramètres, ni son titre.
+5. Dans l’extension, cliquez sur **Choisir un élément**, puis sur le contenu
+   voulu. Échap annule. Les formulaires et les pages avec des champs de
+   connexion ou de paiement détectés sont exclus. Rouvrez l’extension,
+   vérifiez les 300 premiers caractères au maximum et choisissez **Partager
+   avec Macro**. Abandonnez l’extrait s’il contient une information privée.
+6. Dans Macro, relisez le texte, ajoutez éventuellement une note puis cliquez
+   sur **Ajouter au brouillon**. L’envoi au modèle reste une action distincte.
+   Les règles normales de conservation du chat s’appliquent au brouillon et au
+   message. **Rompre le lien** ne retire pas un extrait déjà inséré.
+
+**Revenir à l’onglet Chrome** remet l’onglet lié au premier plan. Une navigation
+dans l’onglet Chrome, sa fermeture, le changement de tâche ou d’onglet dans
+Macro, la fermeture du panneau ou une durée de 30 minutes mettent fin au lien.
+Recréez un code pour changer de profil ou après une interruption.
+
+Après un déplacement de Macro ou une mise à jour des fichiers de l’extension,
+réinstallez le connecteur à l’emplacement actuel et rechargez l’extension dans
+Chrome. Pour la retirer, supprimez l’extension des profils où elle a été ajoutée
+et utilisez **Désinstaller le connecteur** dans les options de liaison de Macro.
+
+## Démo web
+
+L’intégration dans une iframe dépend de l’autorisation du site. L’historique
+concerne les adresses saisies dans Macro. La navigation native, l’extension
+et les commandes de Chrome nécessitent l’application de bureau.

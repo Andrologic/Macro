@@ -165,6 +165,7 @@ mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
 mod macos_window_menu;
 mod operate_browser;
+pub use operate_browser::chrome::host::run_operate_chrome_host;
 mod secrets;
 mod speech;
 mod state_manager;
@@ -803,6 +804,7 @@ pub fn run() {
             operate_browser::on_page_load(webview, payload.event());
         })
         .manage(AppQuitState::default())
+        .manage(operate_browser::chrome::ChromeLink::default())
         .manage(DbPool::default())
         .manage(db::connect_transfer::reader_runtime::ArchiveReaderRuntime::default())
         .manage(diagnostics::DiagnosticReportStore::default())
@@ -1029,6 +1031,9 @@ pub fn run() {
             operate_browser::navigation::operate_browser_navigate,
             operate_browser::navigation::operate_browser_find,
             operate_browser::navigation::operate_browser_open_chrome,
+            operate_browser::chrome::install::operate_chrome_setup,
+            operate_browser::chrome::operate_chrome_pair,
+            operate_browser::chrome::operate_chrome_control,
             commands::agsdl_execution::architect_launch_prepare,
             commands::agsdl_execution::architect_launch_install_argentic_config,
             commands::agsdl_execution::architect_launch_get_automatic_folder,

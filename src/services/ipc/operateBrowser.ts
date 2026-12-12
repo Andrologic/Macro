@@ -40,3 +40,24 @@ export const findInOperateBrowser = (label: string, query: string, backwards: bo
 
 export const openOperateBrowserInChrome = (url: string) =>
   invoke<void>('operate_browser_open_chrome', { url });
+
+export type ChromeSetupAction = 'status' | 'install' | 'reveal' | 'remove';
+export type ChromeSetup = { installed: boolean; directory: string };
+export type ChromeScope = { id: string; task: string; label: string };
+export type ChromeControl = 'confirm' | 'focus' | 'disconnect';
+export type ChromeLinkEvent =
+  | { kind: 'proposed'; origin: string }
+  | { kind: 'selection'; tag: string; text: string }
+  | { kind: 'connected' | 'closed' };
+
+export const setupOperateChrome = (action: ChromeSetupAction) =>
+  invoke<ChromeSetup>('operate_chrome_setup', { action });
+
+export const pairOperateChrome = (scope: ChromeScope) =>
+  invoke<string>('operate_chrome_pair', { ...scope });
+
+export const controlOperateChrome = (scope: ChromeScope, action: ChromeControl) =>
+  invoke<void>('operate_chrome_control', { ...scope, action });
+
+export const listenToOperateChrome = (id: string, receive: (event: ChromeLinkEvent) => void) =>
+  listen<ChromeLinkEvent>('operate-chrome-' + id, event => receive(event.payload));

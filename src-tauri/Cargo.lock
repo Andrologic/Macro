@@ -3404,6 +3404,7 @@ dependencies = [
  "cap-std",
  "chrono",
  "config",
+ "dirs",
  "flate2",
  "fs2",
  "futures",
@@ -3470,6 +3471,7 @@ dependencies = [
  "walkdir",
  "webkit2gtk",
  "webpki-roots",
+ "windows-registry",
  "windows-sys 0.61.2",
  "zip",
 ]

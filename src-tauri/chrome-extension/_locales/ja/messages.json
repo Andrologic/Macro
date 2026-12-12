@@ -1,0 +1,21 @@
+{
+  "description": {"message": "Chrome のタブを Macro に接続し、選択した要素を共有前に確認します。"},
+  "intro": {"message": "先にログインしてください。接続時には上記のサイトのアドレスのみを送信します。"},
+  "code": {"message": "Operate のペアリングコード"},
+  "connect": {"message": "このタブを接続"},
+  "invalid": {"message": "12 文字のコードを確認してください。"},
+  "pending": {"message": "Macro でサイトを確認してください。"},
+  "connected": {"message": "接続中です。ページを移動すると接続が終了します。"},
+  "other": {"message": "別のタブが接続中です。戻るか解除してください。"},
+  "pick": {"message": "要素を選択"},
+  "instruction": {"message": "要素をクリックし、拡張機能を再度開いて確認します。Esc でキャンセルします。"},
+  "review": {"message": "共有前に個人情報がないことを確認してください。"},
+  "share": {"message": "Macro と共有"},
+  "shared": {"message": "確認用に Macro に送信しました。"},
+  "discard": {"message": "破棄"},
+  "disconnect": {"message": "接続を解除"},
+  "privatePage": {"message": "このページまたはフォームでは選択できません。"},
+  "unavailable": {"message": "通常の HTTPS タブかローカルプレビューを開いてください。"},
+  "failed": {"message": "Macro が起動中で、コネクタがインストール済みで、コードが有効か確認してください。"},
+  "ended": {"message": "接続終了。Operate で新しいコードを取得してください。"}
+}

@@ -1,0 +1,21 @@
+{
+  "description": {"message": "Einen Chrome-Tab mit Macro verbinden und Elemente vor dem Teilen prüfen."},
+  "intro": {"message": "Melde dich zuerst an. Beim Verbinden wird nur die obige Website-Adresse übermittelt."},
+  "code": {"message": "Kopplungscode aus Operate"},
+  "connect": {"message": "Diesen Tab verbinden"},
+  "invalid": {"message": "Prüfe die 12 Zeichen des Codes."},
+  "pending": {"message": "Bestätige die Website in Macro."},
+  "connected": {"message": "Tab verbunden. Ein Seitenwechsel beendet die Verbindung."},
+  "other": {"message": "Ein anderer Tab ist verbunden. Wechsle dorthin oder trenne die Verbindung."},
+  "pick": {"message": "Element auswählen"},
+  "instruction": {"message": "Element anklicken und die Macro-Erweiterung zur Prüfung erneut öffnen. Esc bricht ab."},
+  "review": {"message": "Prüfe den Auszug vor dem Teilen auf private Daten."},
+  "share": {"message": "Mit Macro teilen"},
+  "shared": {"message": "Zur Prüfung an Macro gesendet."},
+  "discard": {"message": "Auszug verwerfen"},
+  "disconnect": {"message": "Trennen"},
+  "privatePage": {"message": "Auswahl auf dieser Seite oder in diesem Formular nicht verfügbar."},
+  "unavailable": {"message": "Öffne einen normalen HTTPS-Tab oder eine lokale Vorschau."},
+  "failed": {"message": "Prüfe, ob Macro geöffnet, der Connector installiert und der Code gültig ist."},
+  "ended": {"message": "Verbindung beendet. Fordere in Operate einen neuen Code an."}
+}
