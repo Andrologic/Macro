@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { deriveTitlebarTheme } from './themeUtils';
+import { deriveControlTheme, deriveTitlebarTheme } from './themeUtils';
 import type { Theme } from '../types/theme';
 
 const darkTheme: Theme = {
@@ -72,5 +72,38 @@ describe('deriveTitlebarTheme', () => {
     expect(lightTokens.backgroundStart).not.toBe(darkTokens.backgroundStart);
     expect(lightTokens.controlBackground).not.toBe(darkTokens.controlBackground);
     expect(lightTokens.nativeWindowBackground).toBe(lightTokens.backgroundMid);
+  });
+});
+
+describe('deriveControlTheme', () => {
+  it('preserves readable palette colors and adjusts only the low-contrast action fill', () => {
+    expect(deriveControlTheme(lightTheme)).toEqual({
+      label: lightTheme.colors.foreground, caption: lightTheme.colors.mutedForeground, action: lightTheme.colors.primary,
+    });
+    const dark = deriveControlTheme(darkTheme);
+    expect(dark.label).toBe(darkTheme.colors.foreground);
+    expect(dark.caption).toBe(darkTheme.colors.mutedForeground);
+    expect(dark.action).not.toBe(darkTheme.colors.primary);
+  });
+
+  it('keeps captions and the confirmation label legible in all bundled themes', async () => {
+    const { themes } = await Bun.file('public/themes/manifest.json').json();
+    const luminance = (hex: string) => [1, 3, 5].reduce((sum, start, i) => {
+      const c = parseInt(hex.slice(start, start + 2), 16) / 255;
+      return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const contrast = (a: string, b: string) => {
+      const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    for (const { path } of themes) {
+      const theme: Theme = await Bun.file('public' + path).json();
+      const { action, caption, label } = deriveControlTheme(theme);
+      expect(contrast(action, theme.colors.primaryForeground)).toBeGreaterThanOrEqual(4.5);
+      for (const surface of [theme.colors.card, theme.colors.background]) {
+        expect(contrast(caption, surface)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(label, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

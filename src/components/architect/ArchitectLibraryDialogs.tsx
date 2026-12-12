@@ -23,7 +23,7 @@ export function ArchitectLibraryDialogs() {
   if (!dialog) return null;
   switch (dialog.kind) {
     case "saveVersion":
-      return <SaveVersionDialog blueprintId={dialog.blueprintId} onClose={close}
+      return <SaveVersionDialog blueprintId={dialog.blueprintId} launch={dialog.launch} onClose={close}
         onShow={view => {
           const state = useArchitectLibraryStore.getState();
           if (state.draft?.id !== dialog.blueprintId) return;
@@ -50,10 +50,13 @@ export function ArchitectLibraryDialogs() {
             const revision = session?.persistedRevision ?? (await architectLibrary.getDraft(source.blueprintId)).revision;
             await library.adaptRecoveryDraft(source.blueprintId, revision, destination, nextName);
           }
-          notify.success(t("agsdl.architect.adapt.done", { name: nextName }));
+          const { draft } = useArchitectLibraryStore.getState();
+          if (draft?.projectId !== destination || draft?.name !== nextName.trim()) {
+            notify.success(t("agsdl.architect.adapt.done", { name: nextName }));
+          }
         }}
         onClose={close}>
-        <p className="agsdl-muted !mt-0">{t(repair ? "agsdl.architect.adapt.introRepair" : "agsdl.architect.adapt.intro")}</p>
+        <p className="agsdl-muted !mt-0">{t(repair ? "agsdl.architect.adapt.introRepair" : "agsdl.architect.adapt.intro", { name })}</p>
       </BlueprintNameDialog>;
     }
   }

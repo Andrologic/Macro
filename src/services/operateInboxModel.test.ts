@@ -34,6 +34,22 @@ it('shows open requests, failures and terminal unread runs, but treats ordinary 
   expect(unread.scheduled).toEqual([]);
 });
 
+it('scopes a search to one capture and preserves the other choices when names repeat', () => {
+  const other: OperateRunInput = { ...run, scope: { ...scope, snapshotId: 'other-snapshot' },
+    threads: [{ ...thread, agentLabel: 'Correction', requests: [question] }] };
+  const runs = [run, other];
+  const options = selectOperateInbox(runs, {}, now).executions;
+  expect(options).toHaveLength(2);
+  expect(options[0].key).not.toBe(options[1].key);
+  const filtered = selectOperateInbox(runs, { runKey: options[0].key, query: 'Correction' }, now);
+  expect(filtered.executions).toEqual(options);
+  expect(filtered.active).toEqual([]);
+  expect(filtered.attention).toEqual([]);
+  const switched = selectOperateInbox(runs, { runKey: options[1].key, query: 'Correction' }, now);
+  expect(switched.active.map(item => item.key)).toEqual([options[1].key]);
+  expect(switched.attention).toHaveLength(1);
+});
+
 it('filters by system and accent-insensitive names while preserving hidden attention', () => {
   const hidden = () => new Set([thread.agentId]);
   const input = { ...run, threads: [{ ...thread, requests: [question] }] };

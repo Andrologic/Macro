@@ -220,11 +220,6 @@ export const ShortcutsView: React.FC = () => {
       )}
 
       <SettingsCollectionHeader
-        title={t('shortcuts.collectionTitle', 'Shortcuts')}
-        description={t(
-          'shortcuts.collectionDescription',
-          'Find and customize keyboard shortcuts'
-        )}
         searchPlaceholder={t('shortcuts.searchPlaceholder', 'Search shortcuts...')}
         action={(
           <button
@@ -243,18 +238,24 @@ export const ShortcutsView: React.FC = () => {
           />
         )}
         {(Object.keys(grouped) as ShortcutCategory[]).map((category) => {
-          if (grouped[category].length === 0) return null;
+          const shortcuts = grouped[category];
+          if (shortcuts.length === 0) return null;
+          const hints = shortcuts.map(shortcut => commands.find(command => command.id === shortcut.id)?.contextHints ?? []);
+          const sharedHints = shortcuts.length > 1
+            ? hints[0].filter(hint => hints.every(list => list.includes(hint)))
+            : [];
           return (
             <section key={category} className="space-y-3">
-              <SettingsSectionHeader title={categoryLabels[category]} />
+              <SettingsSectionHeader title={categoryLabels[category]}
+                description={sharedHints.map(hint => contextHintLabels[hint]).join(' · ')} />
 
               <div className="space-y-2">
-                {grouped[category].map((shortcut) => {
+                {shortcuts.map((shortcut, index) => {
                   const binding = bindings[shortcut.id];
                   const conflicts = conflictMap[shortcut.id] || [];
                   const conflictLabels = conflicts.map((id) => shortcutLabelsById[id]);
                   const hasConflict = conflicts.length > 0;
-                  const contextHints = commands.find((command) => command.id === shortcut.id)?.contextHints ?? [];
+                  const contextHints = hints[index].filter(hint => !sharedHints.includes(hint));
                   const isRecording = recordingId === shortcut.id;
                   const isPromptHistoryShortcut =
                     shortcut.id === 'chat.historyPrevious' || shortcut.id === 'chat.historyNext';
@@ -300,11 +301,8 @@ export const ShortcutsView: React.FC = () => {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground">
+                            <p className="text-sm font-medium text-foreground" title={shortcut.description}>
                               {shortcut.label}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {shortcut.description}
                             </p>
                             {contextHints.length > 0 && (
                               <div className="mt-2 flex flex-wrap gap-1.5">

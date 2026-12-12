@@ -105,17 +105,21 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
   const effectiveConversationId = selectedConversationId;
   const targetConversation = conversations.find((conversation) => conversation.id === effectiveConversationId);
   const selectedConversationSources = composerContextRefs.filter((ref) => ref.kind === 'conversation');
-  const availableConversationSources = useMemo(() => {
+  const eligibleConversations = useMemo(() => {
     if (!targetConversation) return [];
-    const query = conversationSearch.trim().toLocaleLowerCase();
     return conversations
       .filter((conversation) => conversation.id !== targetConversation.id &&
         conversation.project_id === targetConversation.project_id &&
-        !isConversationRuntimeActive(conversationRuntimeById[conversation.id]) &&
-        (!query || conversation.title.toLocaleLowerCase().includes(query)))
-      .sort((left, right) => right.updated_at.localeCompare(left.updated_at))
-      .slice(0, 6);
-  }, [conversations, conversationRuntimeById, conversationSearch, targetConversation]);
+        !isConversationRuntimeActive(conversationRuntimeById[conversation.id]))
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at));
+  }, [conversations, conversationRuntimeById, targetConversation]);
+  const showConversationSearch = eligibleConversations.length > 6;
+  const showConversationSources = !targetConversation || eligibleConversations.length > 0 || selectedConversationSources.length > 0;
+  const sourceQuery = showConversationSearch ? conversationSearch.trim().toLocaleLowerCase() : '';
+  const availableConversationSources = eligibleConversations.filter(conversation =>
+    !selectedConversationSources.some(ref => ref.id === conversation.id) &&
+    (!sourceQuery || conversation.title.toLocaleLowerCase().includes(sourceQuery))
+  ).slice(0, 6);
   const contextCitations = useMemo(
     () =>
       effectiveConversationId
@@ -498,65 +502,66 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
 
         {activeTab === 'context' && (
           <div className="space-y-4">
-            <section className="space-y-2">
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            {showConversationSources && <section className="space-y-2">
+              <h3 className="flex items-center justify-between text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 {t('chat.contextToolbox.conversationSources', 'Conversation sources')}
+                {targetConversation && <span className="tabular-nums tracking-normal"
+                  title={t('chat.contextToolbox.conversationSourcesHint', 'Choose up to three conversations in this project. Relevant passages are selected and cited when you send.')}>
+                  {selectedConversationSources.length} / 3
+                </span>}
               </h3>
-              <p className="text-[11px] text-muted-foreground">
-                {t('chat.contextToolbox.conversationSourcesHint', 'Choose up to three conversations in this project. Relevant passages are selected and cited when you send.')}
-              </p>
               {targetConversation ? (
                 <>
-                  <Input
-                    value={conversationSearch}
-                    onChange={(event) => setConversationSearch(event.target.value)}
-                    placeholder={t('chat.contextToolbox.searchConversations', 'Find a conversation')}
-                    className="h-8"
-                  />
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {availableConversationSources.map((conversation) => {
-                      const selected = selectedConversationSources.some((ref) => ref.id === conversation.id);
-                      return (
-                        <button
-                          key={conversation.id}
-                          type="button"
-                          disabled={selected || selectedConversationSources.length >= 3}
-                          onClick={() => addComposerContextRef({
-                            id: conversation.id,
-                            kind: 'conversation',
-                            title: conversation.title,
-                            data: { conversationId: conversation.id },
-                          })}
-                          className="flex w-full items-center gap-2 rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-accent disabled:opacity-50"
-                        >
-                          <Icon name={selected ? 'check' : 'message-square'} size={12} />
-                          <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
-                          <span className="shrink-0 text-[10px] text-muted-foreground">
-                            {formatRelativeTimeShort(conversation.updated_at, Date.now(), locale)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
                   {selectedConversationSources.map((ref) => (
-                    <div key={ref.id} className="flex items-center gap-2 rounded-md bg-primary/5 px-2 py-1 text-xs">
+                    <div key={ref.id} className="flex items-center gap-2 rounded-md border border-primary/25 bg-primary/10 px-2 py-1.5 text-xs">
+                      <Icon name="check" size={12} className="text-primary" />
                       <span className="min-w-0 flex-1 truncate">{ref.title}</span>
                       <button type="button" onClick={() => removeComposerContextRef(ref.id, 'conversation')}
                         aria-label={t('chat.contextToolbox.removeConversationSource', 'Remove conversation source')}
                         className="text-muted-foreground hover:text-foreground"><Icon name="x" size={12} /></button>
                     </div>
                   ))}
+                  {selectedConversationSources.length < 3 && <>
+                    {showConversationSearch && <Input
+                      value={conversationSearch}
+                      onChange={(event) => setConversationSearch(event.target.value)}
+                      placeholder={t('chat.contextToolbox.searchConversations', 'Find a conversation')}
+                      className="h-8"
+                    />}
+                    <div className="max-h-48 overflow-y-auto space-y-1">
+                      {availableConversationSources.map((conversation) => (
+                        <button
+                          key={conversation.id}
+                          type="button"
+                          onClick={() => addComposerContextRef({
+                            id: conversation.id,
+                            kind: 'conversation',
+                            title: conversation.title,
+                            data: { conversationId: conversation.id },
+                          })}
+                          className="flex w-full items-center gap-2 rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-accent"
+                        >
+                          <Icon name="message-square" size={12} />
+                          <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {formatRelativeTimeShort(conversation.updated_at, Date.now(), locale)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>}
                 </>
               ) : <p className="text-xs text-muted-foreground">{t('chat.contextToolbox.selectConversationFirst', 'Open a conversation to add a source.')}</p>}
-            </section>
+            </section>}
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('chat.contextToolbox.attachedFiles', 'Attached files')}</h3>
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{fileCitations.length}</span>
+                  {fileCitations.length > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{fileCitations.length}</span>}
                 </div>
                 <button
                   onClick={handleUploadClick}
+                  title={t('chat.contextToolbox.dropFilesOrClick', 'Drop files here or click to add')}
                   data-tour-id="chat-context-upload"
                   className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
                 >
@@ -564,7 +569,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                   {t('chat.contextToolbox.upload', 'Upload')}
                 </button>
               </div>
-              {fileCitations.length > 0 ? (
+              {fileCitations.length > 0 && (
                 <div className="space-y-2">
                   {fileCitations.map((citation) => {
                     const sizeLabel = formatByteSize(citation.sizeBytes);
@@ -599,11 +604,6 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                     );
                   })}
                 </div>
-              ) : (
-                <button className="w-full rounded-lg border border-dashed border-border px-3 py-5 text-center hover:bg-accent/50 transition-colors" onClick={handleUploadClick}>
-                  <Icon name="paperclip" size={22} className="text-muted-foreground/50 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">{t('chat.contextToolbox.dropFilesOrClick', 'Drop files here or click to add')}</p>
-                </button>
               )}
             </section>
 
@@ -611,7 +611,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2"><Icon name="link" size={12} />{t('chat.contextToolbox.addedLinks', 'Added links')}</h3>
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{webCitations.length}</span>
+                  {webCitations.length > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{webCitations.length}</span>}
                 </div>
               </div>
               <div data-tour-id="chat-context-add-url" className="space-y-2">
@@ -634,7 +634,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                 </div>
                 {urlError && <p className="text-xs text-red-500">{urlError}</p>}
               </div>
-              {webCitations.length > 0 ? (
+              {webCitations.length > 0 && (
                 <div className="space-y-2">
                   {webCitations.map((citation) => {
                     const metadata = [
@@ -679,11 +679,6 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                     );
                   })}
                 </div>
-              ) : (
-                <div className="text-center py-5 border border-dashed border-border rounded-lg">
-                  <Icon name="link" size={22} className="text-muted-foreground/50 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">{t('chat.contextToolbox.noLinksAdded', 'No links added')}</p>
-                </div>
               )}
             </section>
 
@@ -691,7 +686,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('chat.contextToolbox.pastedText', 'Pasted text')}</h3>
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{documentCitations.length}</span>
+                  {documentCitations.length > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{documentCitations.length}</span>}
                 </div>
                 <button
                   onClick={() => void handlePaste()}
@@ -702,7 +697,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                   {t('chat.contextToolbox.paste', 'Paste')}
                 </button>
               </div>
-              {documentCitations.length > 0 ? (
+              {documentCitations.length > 0 && (
                 <div className="space-y-2">
                   {documentCitations.map((citation) => {
                     const metadata = [
@@ -734,11 +729,6 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                       </div>
                     );
                   })}
-                </div>
-              ) : (
-                <div className="text-center py-5 border border-dashed border-border rounded-lg">
-                  <Icon name="clipboard" size={22} className="text-muted-foreground/50 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">{t('chat.contextToolbox.noPastedText', 'No pasted text added')}</p>
                 </div>
               )}
             </section>
@@ -773,12 +763,12 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
 
         {activeTab === 'sources' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
+            {sourcePassageCount > 0 && <div className="flex items-center justify-between gap-3">
               <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2"><Icon name="book-open" size={12} />{t('chat.contextToolbox.tabs.sources', 'Sources')}</h3>
               <span className="text-xs text-muted-foreground">{t('chat.contextToolbox.sourceSummary', '{{interesting}} found • {{used}} used • {{total}} passages', { interesting: interestingSourceCitations.length, used: usedSourceCitations.length, total: sourcePassageCount, count: sourcePassageCount })}</span>
-            </div>
+            </div>}
             {!isChatToolEnabled('mark_source_passage') && <div className="rounded-md border border-muted bg-muted/50 px-2.5 py-1.5"><p className="text-[11px] text-muted-foreground"><span className="font-medium">{t('chat.contextToolbox.collectionDisabledTitle', 'Collection disabled')}</span> {t('chat.contextToolbox.collectionDisabledDescription', 'Enable the Sources tool to save new passages.')}</p></div>}
-            <div className="space-y-2">
+            {sourcePassageCount > 0 && <div className="space-y-2">
               <Input value={sourceSearch} onChange={(event) => setSourceSearch(event.target.value)} placeholder={t('chat.contextToolbox.sourceSearchPlaceholder', 'Search sources')} className="h-9" />
               <div className="flex items-center gap-2">
                 {[
@@ -796,7 +786,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                   <option value="source">{t('chat.contextToolbox.sortSource', 'Source')}</option>
                 </select>
               </div>
-            </div>
+            </div>}
             {sourceCitations.length > 0 ? (
               <div className="space-y-2">
                 {filteredSourceCitations.length > 0 ? filteredSourceCitations.map((citation) => {
@@ -858,7 +848,6 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
               <div className="text-center py-8">
                 <Icon name="book-open" size={32} className="text-muted-foreground/30 mx-auto mb-3" />
                 <p className="text-sm text-muted-foreground">{t('chat.contextToolbox.noPassagesMarked', 'No marked passages')}</p>
-                <p className="text-xs text-muted-foreground/70 mt-1">{t('chat.contextToolbox.noPassagesMarkedDescription', 'Passages appear here when the AI calls the source-marking tool.')}</p>
               </div>
             )}
           </div>

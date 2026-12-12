@@ -17,6 +17,22 @@ const overlaps = (nodes: ViewerLayoutNode[]) => nodes.some((a, index) => nodes.s
   && a.position.y < b.position.y + b.height && b.position.y < a.position.y + a.height));
 
 describe("AgSDL reading layout", () => {
+  it("fits two branches in a desktop side panel before shrinking their text", () => {
+    const cards = [card("start"), card("left"), card("right"), card("gather", "join"), card("end")];
+    const edges = [edge("start", "left"), edge("start", "right"), edge("left", "gather"), edge("right", "gather"), edge("gather", "end")];
+    const graph = layoutViewer(cards, edges, {}, [], false, 420 / 1.08);
+    const bounds = viewerLayoutBounds(graph);
+    const { zoom } = getViewportForBounds(bounds, 420, 640, 0.1, 1.15, 0.08);
+    expect(zoom * 12).toBeGreaterThan(11);
+    expect(at(graph, "right").position.x - at(graph, "left").position.x).toBeGreaterThanOrEqual(graph.cardWidth);
+    for (const { position } of graph.nodes) {
+      expect(position.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(position.x + graph.cardWidth).toBeLessThanOrEqual(bounds.x + bounds.width);
+    }
+    expect(layoutViewer(cards, edges, {}, [], false, 900).cardWidth).toBe(VIEWER_CARD_WIDTH);
+    expect(layoutViewer([card("a"), card("b")], [edge("a", "b")], {}, [], false, 310).cardWidth).toBe(VIEWER_CARD_WIDTH);
+  });
+
   it("compacts a direct sequence while keeping the spacing of branched graphs", () => {
     const cards = [card("a"), card("b"), card("c")];
     const sequence = [edge("a", "b"), edge("b", "c")];

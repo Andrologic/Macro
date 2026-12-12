@@ -18,3 +18,17 @@ it('states when a flow instance has no exposed messages or final text', () => {
   expect(html).not.toContain('<textarea');
   expect(html).not.toContain('Inspect the synthetic sample');
 });
+
+it('renders available messages without a history warning or disclosure', () => {
+  const run = inspectionFixture030();
+  const row = run.state.occurrences.kind === 'ready' ? run.state.occurrences.value[0] : undefined;
+  if (!row) throw new Error('missing fixture');
+  const instanceId = run.state.instances[0].id;
+  const html = renderToStaticMarkup(<Messages030 run={{ ...run, state: { ...run.state,
+    occurrences: ready([{ ...row, activation: { ...row.activation, instanceId, workText: 'Updated summary' } }]),
+  } }} instanceId={instanceId} conversation stale={false} refresh={() => {}} />);
+  expect(html).not.toContain('Some messages may be unavailable.');
+  expect(html).toContain('Updated summary');
+  expect(html).not.toContain('<details');
+  expect(html).not.toContain('Partial history');
+});

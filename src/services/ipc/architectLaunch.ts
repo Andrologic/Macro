@@ -83,6 +83,7 @@ interface LaunchReceipt {
 }
 
 export interface ArchiveRunRecord {
+  agentNames?: Readonly<Record<string, string>>;
   owner: EngineSourceOwner;
   systemLabel: string;
   systemStartId: string;

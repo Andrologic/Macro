@@ -28,6 +28,10 @@
    Every block shares one outline; the theme accent marks hover, selection and the flow. */
 .agsdl-canvas { --agsdl-block-border: rgb(var(--muted-foreground) / 0.35); --agsdl-block-border-hover: rgb(var(--primary) / 0.5); --agsdl-block-border-selected: rgb(var(--primary) / 0.7); }
 .agsdl-graph-node { position: relative; pointer-events: auto; width: 100%; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 8px; text-align: left; border: 1px solid var(--agsdl-block-border); border-radius: 12px; background: rgb(var(--card)); color: rgb(var(--foreground)); }
+.agsdl-canvas[data-narrow-cards] .agsdl-graph-node { gap: 6px; padding-inline: 7px; }
+.agsdl-canvas[data-narrow-cards] .agsdl-graph-node.is-routing { gap: 4px; padding: 3px 6px; }
+.agsdl-canvas[data-narrow-cards] .agsdl-node-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.agsdl-canvas[data-narrow-cards] .agsdl-node-tile { width: 24px; height: 24px; }
 .agsdl-graph-node:hover { border-color: var(--agsdl-block-border-hover); background: rgb(var(--accent) / 0.3); }
 .agsdl-graph-node.is-selected { border-color: var(--agsdl-block-border-selected); background: linear-gradient(rgb(var(--primary) / 0.1), rgb(var(--primary) / 0.1)), rgb(var(--card)); }
 .agsdl-graph-node.is-inspected { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
@@ -104,7 +108,8 @@
 .agsdl-detail-modal .agsdl-inspector { max-height: none; border: 0; overflow: visible; }
 .agsdl-detail-modal .agsdl-mission { display: block; overflow: visible; }
 .agsdl-edit-field { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.agsdl-edit-field input, .agsdl-edit-field textarea, .agsdl-edit-field select, .agsdl-requirement textarea { width: 100%; border: 1px solid rgb(var(--border)); border-radius: 6px; background: rgb(var(--background)); color: inherit; padding: 9px 10px; }
+.agsdl-edit-field input, .agsdl-edit-field textarea, .agsdl-edit-field select, .agsdl-requirement textarea { width: 100%; border: 1px solid rgb(var(--border)); border-radius: 6px; background-color: rgb(var(--background)); color: inherit; padding: 9px 10px; }
+.agsdl-edit-field select { padding-right: 32px; }
 .agsdl-edit-field textarea { resize: vertical; min-height: 120px; }
 .agsdl-requirement textarea { resize: vertical; }
 .agsdl-edit-field input:focus-visible, .agsdl-edit-field textarea:focus-visible, .agsdl-edit-field select:focus-visible, .agsdl-requirement textarea:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
@@ -182,6 +187,7 @@ button.agsdl-step-target:hover > svg { color: rgb(var(--primary)); }
 .agsdl-agent-details h4 { display: flex; align-items: center; gap: 7px; color: rgb(var(--muted-foreground)); font-size: 11px; font-weight: 500; margin: 0 0 10px; }
 .agsdl-prompt-section { padding: 14px; border: 1px solid rgb(var(--border)); border-radius: 8px; background: rgb(var(--background)); }
 .agsdl-inspector-body .agsdl-prompt { white-space: pre-wrap; margin: 0; line-height: 1.7; }
+.agsdl-agent-io > section:only-child { grid-column: 1 / -1; }
 .agsdl-agent-io { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .agsdl-io-card { border: 1px solid rgb(var(--border)); border-radius: 7px; padding: 10px; margin-top: 8px; }
 .agsdl-io-card > strong { display: block; font-size: 12px; font-weight: 500; margin-bottom: 7px; overflow-wrap: anywhere; }
@@ -250,6 +256,7 @@ details[open] > .agsdl-disclosure-summary > .agsdl-disclosure-chevron { transfor
 
 .agsdl-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; border: 1px solid rgb(var(--border)); border-radius: 6px; font-size: 12px; color: rgb(var(--foreground)); background: rgb(var(--background)); }
 .agsdl-action-button:hover:not(:disabled) { background: rgb(var(--muted)); }
+.agsdl-action-button.is-primary:hover:not(:disabled) { background: rgb(var(--primary) / 0.9); }
 .agsdl-action-button.is-primary { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); border-color: transparent; }
 .agsdl-detail-modal > header > strong { flex: 1; }
 
@@ -277,6 +284,7 @@ details[open] > .agsdl-disclosure-summary > .agsdl-disclosure-chevron { transfor
 .agsdl-human-overlay { position: absolute; z-index: 15; top: 50px; left: 8px; right: 8px; max-height: 48%; overflow: auto; border-radius: 8px; background: rgb(var(--card)); box-shadow: 0 8px 32px rgb(0 0 0 / 0.25); }
 .agsdl-human-overlay:empty { display: none; }
 .agsdl-human-overlay [data-human-request] { border-color: rgb(var(--primary)); }
+.agsdl-operate-graph .agsdl-capture-label { top: 6px; pointer-events: none; }
 .agsdl-capture-label, .agsdl-canvas-notice { position: absolute; z-index: 6; top: 49px; left: 8px; right: 8px; width: fit-content; max-width: calc(100% - 16px); padding: 3px 6px; border-radius: 4px; background: rgb(var(--card) / 0.95); color: rgb(var(--muted-foreground)); font-size: 10px; }
 .agsdl-canvas-notice { top: auto; bottom: 44px; }
 .agsdl-project-picker { position: absolute; z-index: 8; bottom: 8px; right: 8px; padding: 6px; background: rgb(var(--card)); }

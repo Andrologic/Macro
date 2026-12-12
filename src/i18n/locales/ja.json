@@ -1,7 +1,6 @@
 {
   "chatPrivateCall": {
     "openRequest": "リクエストを開く",
-    "simulation": "デモです。サンプルトークンを使用してください。サービスには何も送信されません。",
     "resultShared": "一覧にある結果のうち1つをアシスタントと共有します。",
     "resultChoices": "結果の候補",
     "title": "サービスへのアクセス",
@@ -361,8 +360,8 @@
       },
       "operate-executions": {
         "title": "Operate で実行を確認",
-        "body": "実行を選ぶと状態とリクエストを確認できます。エージェントのインスタンスを選ぶと、そのメッセージを読めます。",
-        "demoBody": "デモでは、＋ボタンでワークフローを起動します。タスクを選ぶと、その会話を確認できます。"
+        "body": "エージェントを選んで会話を読み、入力欄が使用可能なときに返信できます。グラフは右側で確認できます。",
+        "demoBody": "エージェント一覧の「Service client · Chat libre」を開くと、Commandes または Retours にメッセージを送れます。従来の例はタスクにあります。"
       },
       "implement-tasks": {
         "title": "タスクキュー",
@@ -681,7 +680,6 @@
     "loadingConversation": "会話を復元しています...",
     "showHistory": "番組履歴",
     "hideHistory": "履歴を隠す",
-    "noConversations": "まだ会話はありません",
     "noResults": "会話が見つかりませんでした",
     "deleteConversation": "この会話を削除しますか?",
     "deleteConversationCount_one": "{{count}}会話は削除されます。",
@@ -907,9 +905,7 @@
       "dropFilesOrClick": "ここにファイルをドロップするか、クリックして追加",
       "attachedFiles": "添付ファイル",
       "addedLinks": "リンクを追加しました",
-      "noLinksAdded": "リンクは追加されていません",
       "pastedText": "貼り付けたテキスト",
-      "noPastedText": "貼り付けたテキストはありません",
       "quickActions": "クイックアクション",
       "upload": "アップロード",
       "addUrl": "URLを追加",
@@ -968,8 +964,7 @@
       "addSourceToComposer": "コンポーザーに追加",
       "sourceAlreadyInComposer": "すでにコンポーザーにあります",
       "noSourceResults": "このフィルターには結果がありません",
-      "noPassagesMarked": "マークされた通路はありません",
-      "noPassagesMarkedDescription": "AI がソースマーキングツールを呼び出すと、ここにパッセージが表示されます。"
+      "noPassagesMarked": "マークされた通路はありません"
     },
     "conversationActions": "会話の操作",
     "conversationArchived": "会話をアーカイブしました",
@@ -1004,7 +999,6 @@
     "archivedConversationPlaceholder": "続行するには、この会話を復元してください。",
     "noArchivedResults": "この検索に一致するアーカイブ済みの会話はありません。",
     "noArchivedConversations": "アーカイブ済みの会話はまだありません",
-    "noActiveConversations": "アクティブな会話はありません",
     "noActiveConversationsDescription": "新しい会話を始めるとここに表示されます。",
     "deleteArchivedConversationsTitle": "アーカイブ済みの会話を削除",
     "questionnaireResponseSummaryTitle": "質問票への回答",
@@ -1147,8 +1141,6 @@
     "providerErrorSettings": "再試行する前にモデルの設定を確認してください。"
   },
   "skills": {
-    "collectionTitle": "スキル",
-    "collectionDescription": "検出されたスキルを管理します",
     "empty": "スキルが見つかりません",
     "importDialogTitle": "Skill フォルダーを選択",
     "importFailed": "Skill をインポートできませんでした",
@@ -1157,9 +1149,10 @@
     "created": "スキルテンプレートを作成しました",
     "createUnavailable": "ローカルスキルの作成はデスクトップモード専用です。",
     "createTitle": "スキルを作成",
-    "createHint": "Macro は対応するスキルフォルダーに最小限の SKILL.md を作成します。",
     "createNameLabel": "名前",
     "createDescriptionLabel": "説明",
+    "createDescriptionPlaceholder": "このスキルをいつ使いますか？",
+    "noDestination": "スキルフォルダーでインストール先を追加してください。",
     "createLocationLabel": "場所",
     "createGlobalLocation": "グローバルスキル",
     "createLocationRequired": "スキルを作成する場所を選んでください。",
@@ -1182,9 +1175,7 @@
     "copySkillPath": "パスをコピー",
     "pathCopied": "SKILL.md のパスをコピーしました",
     "copyPathFailed": "パスをコピーできませんでした",
-    "refreshThisSkill": "更新",
     "fixSkillMd": "SKILL.md を修正",
-    "noDescription": "説明なし",
     "loadFailed": "Macro はスキル設定を読み込めませんでした。",
     "resourcesCount": "{{count}} 件のリソース",
     "scriptsCount": "{{count}} 件のスクリプト",
@@ -1207,7 +1198,6 @@
     "unavailable": {
       "remoteUnsupported": "Remote モードはまだ skills をサポートしていません。",
       "invalid": "無効な skill です。",
-      "disabled": "無効です。",
       "providerUnsupported": "選択中のモデルはネイティブ tool calling に対応していません。",
       "strictScripts": "Strict リスクモードでは skill scripts がブロックされます。",
       "shadowed": "優先度の高い skill に隠されています。使用するにはこの正確なソースを選択してください。",
@@ -1545,12 +1535,11 @@
       "save": "レポートを保存",
       "saveTitle": "診断レポートを保存",
       "saved": "診断レポートを保存しました",
-      "saveFailed": "診断レポートを保存できませんでした"
+      "saveFailed": "診断レポートを保存できませんでした",
+      "details": "レポートの内容"
     },
     "updates": "更新",
-    "language_region": "言語と地域",
     "language": "言語",
-    "language_desc": "好みの言語インターフェースを選択してください",
     "application": "アプリケーション",
     "updateChannel": {
       "label": "更新チャンネル",
@@ -1590,18 +1579,14 @@
     },
     "themeDark": "ダーク",
     "themeLight": "ライト",
-    "notificationChannelsUnsupportedDesc": "この環境ではデスクトップ通知を利用できません。アプリ内通知を選択するか、通知をオフにしてください。",
     "desktopNotificationsUnsupportedHint": "この環境ではデスクトップ通知を利用できません。Macroはアプリ内通知を使用します。",
     "theme": "テーマ",
     "zoom": "ズーム",
     "zoom_auto": "自動",
-    "zoom_override": "オーバーライド",
+    "zoom_override": "手動",
     "zoom_level": "インターフェースのズーム",
     "zoom_reset": "リセット",
-    "zoom_auto_desc": "システムのディスプレイ スケーリングを使用します (Wayland/X11/macOS/Windows)。",
-    "zoom_override_desc": "インターフェイスのズームを 75% から 200% まで手動で設定します。",
     "codeOverflow": "コードのオーバーフロー",
-    "codeOverflowDesc": "コードビューアーと diff エディターで長い行をどう扱うかを選択します。",
     "codeOverflowWrap": "行を折り返す",
     "codeOverflowScroll": "横スクロール",
     "architectGitFlow": {
@@ -1643,7 +1628,6 @@
     "inAppNotificationsUpdateFailed": "アプリ内通知設定の更新に失敗しました",
     "inAppNotificationsScopedDesc": "以下のチャネル設定の対象外となる、未分類のアプリ内通知を制御します。",
     "notificationChannels": "通知チャネル",
-    "notificationChannelsDesc": "重要なワークフローイベントごとに、トースト、デスクトップ、両方、またはオフのどれで配信するかを選択します。",
     "desktopNotificationsPermissionHint": "Macro は、対象となるバックグラウンド通知を最初に送信するときにデスクトップ通知の許可を求めます。",
     "notificationCategoryTaskAttention": "タスクの対応が必要な通知",
     "notificationCategoryTaskAttentionDesc": "不足しているブランチなど、明示的な操作が必要なタスクの問題です。",
@@ -1754,7 +1738,9 @@
       "reservedTokens": "予約トークン",
       "reservedTokensDesc": "空欄なら自動の 20%/20k 予約を使います。",
       "autoPlaceholder": "自動"
-    }
+    },
+    "advanced": "詳細設定",
+    "systemFileBrowser": "システムの既定値"
   },
   "project": {
     "projects": "プロジェクト",
@@ -2398,8 +2384,6 @@
   },
   "providers": {
     "backToProviders": "プロバイダー一覧に戻る",
-    "collectionTitle": "プロバイダー",
-    "collectionDescription": "設定済みの接続を管理します",
     "emptyDescription": "プロバイダーを追加して Macro を AI サービスに接続します。",
     "macroAi": {
       "included": "Macro ベータに AI が含まれます",
@@ -2543,7 +2527,7 @@
     "changesAutoSave": "変更の自動保存",
     "modeHintChat": "Chat モード: チャットの toolbox で選択した tools が実行前に反映されます。",
     "modeHintDebug": "Debug モード: グローバルで有効な tools はすべてテストに使えます（chat モード制限なし）。",
-    "modeHintAuto": "Architect/Implement: 有効な tools はモデルが必要としたときに自動実行され、使用状況はチャットに inline 表示されます。",
+    "modeHintAuto": "Architect/Operate: 有効な tools はモデルが必要としたときに自動実行され、使用状況はチャットに inline 表示されます。",
     "nativeToolSupportWarning": "現在選択されているプロバイダーまたはモデルはネイティブのツール呼び出しをサポートしていません。ここで tools を設定することはできますが、互換性のあるモデルを選ぶまで inject されません。",
     "agentLoop": {
       "maxTurnsLabel": "エージェント最大ターン数",
@@ -2580,7 +2564,8 @@
       "yoloWarning": "YOLO はチャットのツールに対する Macro の追加承認を無効にします。",
       "yoloConfirmTitle": "YOLO モードを有効にしますか？",
       "yoloConfirmDescription": "Macro はチャットで追加のツール承認を求めなくなります。ツールが要求する固有の保護機能は引き続き適用されます。",
-      "yoloConfirmCta": "YOLO を有効化"
+      "yoloConfirmCta": "YOLO を有効化",
+      "compare": "権限を比較"
     },
     "needNativeToolSupportTooltip": "この tool を使うには、ネイティブのツール呼び出しをサポートするモデルを選択してください。",
     "noCustomMcpServers": "カスタム MCP サーバーが構成されていません。",
@@ -2670,6 +2655,47 @@
         "offline": "オフライン",
         "unconfigured": "未設定"
       }
+    },
+    "labels": {
+      "web_search": "ウェブを検索",
+      "web_fetch": "ウェブページを読む",
+      "question": "質問する",
+      "request_secret": "MCP アクセストークンを要求",
+      "read_file": "添付ファイルを読む",
+      "list": "ファイル一覧を表示",
+      "read": "ファイルを読む",
+      "write": "ファイルに書き込む",
+      "edit": "ファイルを編集",
+      "delete": "ファイルを削除",
+      "glob": "ファイルを検索",
+      "grep": "ファイル内を検索",
+      "git_status": "Git の状態を確認",
+      "git_log": "Git の履歴を表示",
+      "git_branch_list": "ブランチ一覧を表示",
+      "git_diff": "変更を比較",
+      "git_get_tree": "Git ツリーを表示",
+      "git_add": "変更をステージ",
+      "git_commit": "コミットを作成",
+      "git_checkout": "ブランチを切り替え",
+      "git_merge": "ブランチをマージ",
+      "git_reset": "Git の状態をリセット",
+      "git_stash": "変更を退避",
+      "terminal_create_session": "ターミナルを開く",
+      "terminal_run": "コマンドを実行",
+      "terminal_read": "ターミナルの出力を読む",
+      "terminal_kill": "ターミナルを閉じる",
+      "mark_source_passage": "文章に印を付ける",
+      "read_sources": "ソースを読む",
+      "edit_source_passage": "文章を編集",
+      "task_todo_get": "チェックリストを表示",
+      "task_todo_update": "チェックリストを更新",
+      "task_artifact_list": "成果物の一覧を表示",
+      "task_artifact_get": "成果物を読む",
+      "task_artifact_put": "成果物を保存",
+      "agsdl_get": "AGSDL システムを読む",
+      "agsdl_save_version": "AGSDL のバージョンを保存",
+      "agsdl_download": "システムのダウンロードを提案",
+      "agsdl_update": "AGSDL システムを更新"
     }
   },
   "account": {
@@ -2892,8 +2918,8 @@
         "description": "Architect の会話で使う基本システムプロンプト。"
       },
       "promptImplement": {
-        "label": "Implement モード",
-        "description": "Implement の会話で使う基本システムプロンプト。"
+        "label": "Operate モード",
+        "description": "Operate の会話で使う基本システムプロンプト。"
       },
       "promptChat": {
         "label": "Chat モード",
@@ -2905,7 +2931,7 @@
       },
       "promptTaskReviewer": {
         "label": "タスクレビュープロファイル",
-        "description": "Implement タスクのレビュー時に追加する指示。"
+        "description": "Operate タスクのレビュー時に追加する指示。"
       },
       "promptRepoAuditor": {
         "label": "リポジトリ監査プロファイル",
@@ -2924,7 +2950,8 @@
     "title": "システムプロンプト",
     "description": "プラン、レビュー、リポジトリ監査で使用する各モードの基本プロンプトと内部プロファイルをカスタマイズします。",
     "restoreAll": "すべて復元",
-    "saveFailed": "システムプロンプトを保存できませんでした。"
+    "saveFailed": "システムプロンプトを保存できませんでした。",
+    "customized": "カスタマイズ済み"
   },
   "toast": {
     "languageChanged": "言語が次のように変更されました{{language}}",
@@ -2975,8 +3002,6 @@
   "models": {
     "catalogSuggestions": "カタログの候補",
     "catalogSuggestionsHint": "プロバイダーのカタログをIDまたは名前で検索するか、任意のモデルIDを入力してください。",
-    "collectionTitle": "モデル",
-    "collectionDescription": "プロバイダーごとにモデルを管理します",
     "searchPlaceholder": "モデルを検索...",
     "noProviders": "まだプロバイダーが設定されていません。先にプロバイダーを追加してください。",
     "noProvidersTitle": "モデルを追加する前にプロバイダーを追加してください",
@@ -3071,8 +3096,6 @@
     "learnedContextLimitResetFailed": "学習済みコンテキスト制限をリセットできませんでした"
   },
   "shortcuts": {
-    "collectionTitle": "ショートカット",
-    "collectionDescription": "キーボードショートカットを検索してカスタマイズします",
     "categories": {
       "app": "応用",
       "mode": "モード",

@@ -33,7 +33,7 @@ test('Architect demo validates every draft and saved version and opens the catal
   expect(catalogueSteps.filter(card => typeof card.details.description === 'string').map(card => card.id))
     .toEqual(['scan', 'summarize', 'verify', 'archive']);
   expect(history.every(item => !projectViewer(item.document.source).graphs[0].cards.some(card => card.title === 'Valider le rapport'))).toBe(true);
-  expect(projectInventory(draft.document.source)?.counts).toEqual({ agents: 3, skills: 1, tools: 1 });
+  expect(projectInventory(draft.document.source)?.counts).toEqual({ agents: 3, skills: 1, tools: 0 });
   expect(readLaunchFields(draft.project?.settings.launchFields)?.fields.map(field => field.type)).toEqual(['text', 'number', 'boolean']);
   expect(brief.project?.settings).toMatchObject({ workingFolderMode: 'perExecution', startMessageRequired: true });
   expect(await invoke('architect_ensure_conversation', { blueprintId })).toMatchObject({ conversationId: draft.conversationId });
@@ -86,4 +86,40 @@ test('validates changes without saving, then freezes settings and resources in a
   expect(await invoke('architect_schedule_list')).toMatchObject([{ latestNumber: 3 }]);
   await invoke('architect_save_draft', { ...input, expectedRevision: saved.revision, batch: { files: [{ kind: 'remove', path }] } });
   expect(await invoke('architect_get_version', { key: { blueprintId, number: 3 } })).toMatchObject({ document: version.document });
+});
+
+test('the demo chat builds a first daily plan from an empty draft through the versioned project tools', async () => {
+  const { createEmptyBlueprintDocument } = await import('../services/agsdl/design');
+  const { dailyPlan, planFromChat } = await import('./chatPlan');
+  const calls: { tool_name: string; tool_call_id: string; args: Record<string, unknown> }[] = [];
+  const { invoke } = createDemoRuntime((event, payload) => {
+    if (event === 'ai:tool-request') calls.push(payload as typeof calls[number]);
+  }, { architect: true });
+  const name = 'Plan du jour';
+  const empty = await invoke('architect_create_blueprint', {
+    name, projectId: 'demo-empty-library', document: createEmptyBlueprintDocument(name),
+  }) as BlueprintDraft;
+  const blueprintId = empty.id;
+  const { conversationId } = await invoke('architect_ensure_conversation', { blueprintId }) as BlueprintDraft;
+  const content = 'Trie les tâches urgentes marquées ! et fais valider le plan.';
+  await invoke('ai_stream_chat', { request: { conversation_id: conversationId, request_id: 'plan',
+    messages: [{ role: 'user', content }] } });
+  await new Promise(resolve => setTimeout(resolve, 650));
+  expect(calls[0].tool_name).toBe('agsdl_get');
+  await invoke('ai_submit_tool_result', { request: { request_id: 'plan', tool_call_id: calls[0].tool_call_id,
+    result: JSON.stringify({ blueprint_id: blueprintId, revision: 'session' }) } });
+  expect(calls[1]).toMatchObject({ tool_name: 'agsdl_update', args: { blueprint_id: blueprintId, expected_revision: 'session' } });
+  const [write] = calls[1].args.file_operations as { file: string; text: string }[];
+  const input = { blueprintId, expectedRevision: empty.revision, batch: { files: [{ kind: 'write', path: write.file, text: write.text }] } };
+  const draft = await invoke('architect_save_draft', input) as ProjectView;
+  const saved = await invoke('architect_save_version', { blueprintId, expectedRevision: draft.revision }) as BlueprintVersion;
+  expect(saved.number).toBe(1);
+  const source = saved.document.source;
+  expect(JSON.parse(source)).toMatchObject({ id: JSON.parse(empty.document.source).id, flow: { entry: 'prioritize',
+    steps: { organize: { next: 'review' }, review: { type: 'approval' } } } });
+  expect(planFromChat(content, source)).toBeUndefined();
+  await expect(invoke('architect_save_draft', { ...input, expectedRevision: draft.revision })).rejects.toThrow('système vide');
+  const noApproval = planFromChat('Trie les tâches urgentes marquées ! sans validation.', empty.document.source)!;
+  expect(JSON.parse(noApproval.file_operations[0].text).flow.steps.review).toBeUndefined();
+  expect(dailyPlan('Préparer\n! Répondre').plan).toBe('À traiter en priorité\n• Répondre\n\nEnsuite\n• Préparer');
 });

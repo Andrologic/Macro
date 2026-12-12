@@ -66,7 +66,7 @@
     "settings.architectGitFlow.previewHotfix": "Hotfix",
     "settings.architectGitFlow.previewBugfix": "Bugfix",
     "settings.notifications": "Notifications",
-    "settings.notificationChannelMode.toast": "Toast",
+    "settings.zoom": "Zoom",
     "settings.notificationsDebug.sectionTitle": "Debug",
     "settings.notificationsDebug.fields.description": "Description",
     "settings.notificationsDebug.fields.actions": "Actions",
@@ -124,6 +124,7 @@
     "notifications.centerTitle": "Notifications",
     "models.total": "total",
     "models.reasoningLevelMinimal": "Minimal",
+    "shortcuts.categories.app": "Application",
     "shortcuts.categories.mode": "Modes",
     "shortcuts.categories.chat": "Chat",
     "debug.inspector.mode": "Mode",
@@ -359,6 +360,7 @@
     "agsdl.architect.views.transport.remote": "remote"
   },
   "es": {
+    "settings.zoom_override": "Manual",
     "agsdl.launch.fields.no": "No",
     "agsdl.library.blueprints": "Blueprints",
     "mcpForm.no": "No",

@@ -22,6 +22,15 @@
   "display": {
     "title": "Compte rendu vocal",
     "cards": {
+      "/agents/scene-main-confidence": {
+        "title": "Contrôle de confiance"
+      },
+      "/agents/scene-main-prepare": {
+        "title": "Préparation de la transcription"
+      },
+      "/agents/scene-main-handoff": {
+        "title": "Relais de relecture"
+      },
       "/agents/transcribe": {
         "title": "Transcripteur"
       },

@@ -479,7 +479,7 @@ describe('TaskQueue', () => {
     seedTasks([makeTask('task-1', 'InProgress'), makeTask('task-2', 'Pending', { title: 'Other task' })]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     const card = [...document.querySelectorAll<HTMLElement>('[data-tour-id="implement-task-card"]')].find(item => item.textContent?.includes('Other task'))!;
-    expect(Array.from(card.querySelectorAll('button'), button => button.title)).toEqual(['Task actions']);
+    expect(card.querySelector('button')).toBeNull();
     const event = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 140 });
     await act(async () => { card.dispatchEvent(event); await flushRender(); });
     expect(event.defaultPrevented).toBe(true);
@@ -491,7 +491,7 @@ describe('TaskQueue', () => {
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    const menuButton = card.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const menuButton = card.parentElement!.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     await act(async () => { menuButton.click(); await flushRender(); });
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
@@ -502,19 +502,15 @@ describe('TaskQueue', () => {
     expect(document.querySelector('[role="menu"]')?.textContent).not.toBe(contextActions);
   });
 
-  it('opens a task workflow from its context menu without activating the task or changing mode', async () => {
+  it('omits the workflow action for unlinked tasks without changing the selection', async () => {
     seedTasks([makeTask('task-1', 'Pending'), makeTask('task-2', 'Pending', { title: 'Another task' })]);
     await act(async () => { root?.render(<TaskQueueComponent />); await flushRender(); });
     const card = [...document.querySelectorAll<HTMLElement>('[data-tour-id="implement-task-card"]')].find(card => card.textContent?.includes('Another task'))!;
     await act(async () => { card.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await flushRender(); });
     const action = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === 'View workflow')!;
-    expect(action).toBeDefined();
-    await act(async () => { action.click(); await import('./TaskExecutionGraphDialog'); await flushRender(); });
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Workflow execution');
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Another task');
+    expect(action).toBeUndefined();
     expect(useAppStore.getState().selectedTaskId).toBe('task-1');
     expect(useAppStore.getState().mode).toBe('Implement');
-    await act(async () => { document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click(); await flushRender(); });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -834,7 +830,7 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:failed']);
     await openTaskFilters();
     expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress1');
-    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Without interaction')!;
+    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'No action needed')!;
     expect(background.getAttribute('aria-checked')).toBe('false');
     await act(async () => { background.click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toContain('task:working');
@@ -853,9 +849,9 @@ describe('TaskQueue', () => {
     const trigger = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     await act(async () => { trigger.click(); await flushRender(); });
     const option = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === label)!;
-    await act(async () => { option('Without interaction').click(); await flushRender(); });
+    await act(async () => { option('No action needed').click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question']);
-    expect(document.activeElement).toBe(option('Without interaction'));
+    expect(document.activeElement).toBe(option('No action needed'));
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const archives = () => document.querySelector<HTMLButtonElement>('button[title="Archives"]')!;
     expect(archives().textContent).toBe('Archives1');
@@ -866,7 +862,7 @@ describe('TaskQueue', () => {
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.activeElement).toBe(trigger);
     await act(async () => { trigger.click(); await flushRender(); });
-    expect(option('Without interaction').getAttribute('aria-checked')).toBe('false');
+    expect(option('No action needed').getAttribute('aria-checked')).toBe('false');
     expect(option('Blocked tasks').getAttribute('aria-checked')).toBe('true');
     expect(archives().getAttribute('aria-pressed')).toBe('true');
   });
@@ -1532,7 +1528,7 @@ describe('TaskQueue', () => {
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
 
     const archivedCard = [...document.querySelectorAll<HTMLElement>('[data-tour-id="implement-task-card"]')].find(card => card.textContent?.includes('Archived task'))!;
-    const taskActions = archivedCard.querySelector<HTMLButtonElement>('button[title="Task actions"]');
+    const taskActions = archivedCard.parentElement!.querySelector<HTMLButtonElement>('button[title="Task actions"]');
     await act(async () => {
       taskActions?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
       await flushRender();
@@ -1890,7 +1886,7 @@ describe('TaskQueue', () => {
       expect(document.querySelector('[data-tour-id="implement-create-task"]')).toBeNull();
       await act(async () => { button.click(); await flushRender(); });
       expect(useArchitectLaunchStore.getState().window).toEqual({ version: undefined });
-      expect(setMode).toHaveBeenCalledWith('Implement');
+      expect(setMode).not.toHaveBeenCalled();
     } finally {
       useArchitectLaunchStore.getState().close();
     }
@@ -2191,7 +2187,7 @@ describe('TaskQueue', () => {
     });
 
     expect(getTaskCardProject()).toBe('');
-    expect(getTaskCard()?.querySelector('h3')?.textContent).toBe('Task with a removed project');
+    expect(getTaskCard()?.querySelector('[title="Task with a removed project"]')?.textContent).toBe('Task with a removed project');
   });
 
   it('shows only the primary project for a multi-project task', async () => {
@@ -2413,7 +2409,7 @@ describe('TaskQueue', () => {
     expect(taskCard?.querySelector('p')).toBeNull();
     expect(taskCard?.getAttribute('title')).toContain('Describe the feature before kickoff');
     expect(getTaskCardDetails()).toContain('Describe the feature before kickoff');
-    expect(taskCard?.querySelector('h3')?.title).toBe('Draft standalone task');
+    expect(taskCard?.querySelector<HTMLElement>('[title="Draft standalone task"]')?.title).toBe('Draft standalone task');
   });
 
   it('renders merge partial progress from the live merge workflow runtime', async () => {

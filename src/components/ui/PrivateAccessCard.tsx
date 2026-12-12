@@ -5,10 +5,9 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { PrivateSecretInput } from './PrivateSecretInput';
 
-export function PrivateAccessCard({ request, onReply, simulation = false }: {
+export function PrivateAccessCard({ request, onReply }: {
   request: { toolName: string; destination: string; serverId: string; reason: string; argumentsText?: string; resultSelection?: PrivateResultSelection };
   onReply(value: string | null): Promise<void>;
-  simulation?: boolean;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
@@ -54,9 +53,6 @@ export function PrivateAccessCard({ request, onReply, simulation = false }: {
             <dt className="sr-only">{t('chatPrivateCall.destination', 'Recipient')}</dt>
             <dd dir="ltr" className="break-all">{request.destination}</dd>
           </dl>
-          {simulation && <p id={`${id}-privacy`} className="text-muted-foreground">
-            {t('chatPrivateCall.simulation', 'Demo. Use a sample token. Nothing is sent to the service.')}
-          </p>}
           {request.resultSelection && <p className="break-words text-muted-foreground">
             {t('chatPrivateCall.resultShared', 'Shares one of the listed results with the assistant.')}
           </p>}
@@ -85,9 +81,9 @@ export function PrivateAccessCard({ request, onReply, simulation = false }: {
             <dd dir="ltr" className="break-words">{request.resultSelection.field} · {request.resultSelection.choices.join(' / ')}</dd>
           </div>}
         </dl>
-        {!simulation && <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
+        <p id={`${id}-privacy`} className="mt-1.5 text-muted-foreground">
           {t('chatPrivateCall.privacy', 'Macro shares your token only with this service.')}
-        </p>}
+        </p>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <label className="sr-only" htmlFor={`${id}-token`}>{t('chatPrivateCall.token', 'Access token')}</label>

@@ -22,6 +22,36 @@
   "display": {
     "title": "Cellule de crise",
     "cards": {
+      "/agents/scene-assessment-handoff": {
+        "title": "Relais d’analyse"
+      },
+      "/agents/scene-assessment-check": {
+        "title": "Contrôle des preuves"
+      },
+      "/agents/scene-main-launch": {
+        "title": "Coordination des investigations"
+      },
+      "/agents/scene-main-first": {
+        "title": "Sélection de la piste"
+      },
+      "/agents/scene-main-operationsApproval": {
+        "title": "Responsable des opérations"
+      },
+      "/agents/scene-main-securityApproval": {
+        "title": "Responsable sécurité"
+      },
+      "/agents/scene-main-deploy": {
+        "title": "Intervention"
+      },
+      "/agents/scene-main-watch": {
+        "title": "Supervision"
+      },
+      "/agents/scene-main-all": {
+        "title": "Coordination des contrôles"
+      },
+      "/agents/scene-main-evidence": {
+        "title": "Collecte des preuves"
+      },
       "/agents/metrics": {
         "title": "Expert métriques"
       },

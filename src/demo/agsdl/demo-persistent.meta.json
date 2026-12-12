@@ -22,6 +22,18 @@
   "display": {
     "title": "Rédaction supervisée avec validation éditoriale et révision du même agent",
     "cards": {
+      "/agents/scene-main-start": {
+        "title": "Coordination de la rédaction"
+      },
+      "/agents/scene-main-advice": {
+        "title": "Préparation des consignes"
+      },
+      "/agents/scene-main-ready": {
+        "title": "Contrôle du dossier"
+      },
+      "/agents/scene-main-finish": {
+        "title": "Archivage"
+      },
       "/agents/writer": {
         "title": "Rédacteur"
       },

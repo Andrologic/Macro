@@ -132,6 +132,11 @@ describe('PromptsView', () => {
 
     const textareas = Array.from(container?.querySelectorAll('textarea') ?? []);
     expect(textareas).toHaveLength(6);
+    expect(container?.querySelectorAll('details[open]')).toHaveLength(0);
+    const editor = container?.querySelector('#promptPlanExplorer')?.closest('details');
+    editor?.querySelector('summary')?.click();
+    expect(editor?.open).toBe(true);
+    expect(container?.querySelectorAll('details[open]')).toHaveLength(1);
     expect(
       (container?.querySelector('#promptPlanExplorer') as HTMLTextAreaElement | null)?.value
     ).toBe('Customized plan explorer prompt');

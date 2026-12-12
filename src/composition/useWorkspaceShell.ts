@@ -1,4 +1,4 @@
-import { demoWorkflowJourney } from "../services/operateWorkspace";
+import { demoWorkflowJourney, useOperateSelection } from "../services/operateWorkspace";
 import { useArchitectLibraryStore } from "../stores/useArchitectLibraryStore";
 import { useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -22,8 +22,9 @@ export function useWorkspaceShell() {
   const input: WorkspaceSessionInput = { ...selection, planId: demoWorkflowJourney ? selection.planId : blueprintId, conversationId };
   const session = createWorkspaceSession(workspaceDefinitions[selection.mode], input);
   const view = resolveWorkspaceView(session, sessions[session.id]?.selectedViewId);
+  const operate = useOperateSelection();
   const hasRightPanel = Boolean(view?.panels.right)
-    && (selection.mode !== 'Implement' || session.scope.kind === 'task');
+    && (selection.mode !== 'Implement' || (operate.kind === 'tasks' ? session.scope.kind === 'task' : !!operate.target));
   const navigation = Object.values(workspaceDefinitions).flatMap((definition) => {
     const candidateSession = createWorkspaceSession(definition, input);
     return workspaceViews.list(candidateSession)

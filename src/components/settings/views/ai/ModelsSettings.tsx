@@ -1,3 +1,4 @@
+import { isDemoBuild } from '../../../../demoMode';
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -734,11 +735,9 @@ export const ModelsSettings: React.FC = () => {
 
       <SettingsCollectionHeader
         wrapActions
-        title={t('models.collectionTitle', 'Models')}
-        description={t('models.collectionDescription', 'Manage models by provider')}
         searchPlaceholder={t('models.searchPlaceholder', 'Search models...')}
         className="pt-2"
-        action={(
+        action={!isDemoBuild && (
           <Button
             variant="secondary"
             size="sm"
@@ -751,7 +750,7 @@ export const ModelsSettings: React.FC = () => {
         )}
       />
 
-      <div
+      {!isDemoBuild && <div
         role="status"
         className={cn(
           'rounded-lg border px-3 py-2 text-xs',
@@ -768,7 +767,7 @@ export const ModelsSettings: React.FC = () => {
             })}
           </p>
         )}
-      </div>
+      </div>}
 
       {!hasSearchResults && (
         <SettingsSearchEmpty

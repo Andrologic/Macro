@@ -156,52 +156,57 @@ export const ToolSecuritySettingsSection: React.FC<
           })}
         </div>
 
-        <div className="mt-4 overflow-hidden rounded-xl border border-border/70">
-          <div className="grid grid-cols-4 bg-background/50 text-xs font-medium text-muted-foreground">
-            <div className="px-3 py-2">{t('tools.security.group', 'Group')}</div>
-            <div className="px-3 py-2">{t('tools.security.strict', 'Strict')}</div>
-            <div className="px-3 py-2">{t('tools.security.balanced', 'Balanced')}</div>
-            <div className="px-3 py-2">{t('tools.security.yolo', 'YOLO')}</div>
-          </div>
-          {[
-            {
-              group: t('tools.security.observeGroup', 'Observe'),
-              strict: t('tools.security.observeStrict', 'Auto in workspace'),
-              balanced: t('tools.security.observeBalanced', 'Auto in workspace'),
-              yolo: t('tools.security.observeYolo', 'Auto'),
-            },
-            {
-              group: t('tools.security.changeGroup', 'Change'),
-              strict: t('tools.security.changeStrict', 'Ask every time'),
-              balanced: t(
-                'tools.security.changeBalanced',
-                'Auto unless destructive'
-              ),
-              yolo: t('tools.security.changeYolo', 'Auto'),
-            },
-            {
-              group: t('tools.security.escapeGroup', 'Escape'),
-              strict: t('tools.security.escapeStrict', 'Blocked'),
-              balanced: t(
-                'tools.security.escapeBalanced',
-                'Ask in workspace, block outside'
-              ),
-              yolo: t('tools.security.escapeYolo', 'Auto'),
-            },
-          ].map((row) => (
-            <div
-              key={row.group}
-              className="grid grid-cols-4 border-t border-border/70 text-xs text-foreground"
-            >
-              <div className="px-3 py-2 font-medium">{row.group}</div>
-              <div className="px-3 py-2 text-muted-foreground">{row.strict}</div>
-              <div className="px-3 py-2 text-muted-foreground">
-                {row.balanced}
-              </div>
-              <div className="px-3 py-2 text-muted-foreground">{row.yolo}</div>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs font-medium text-foreground">
+            {t('tools.security.compare', 'Compare permissions')}
+          </summary>
+          <div className="mt-2 overflow-hidden rounded-xl border border-border/70">
+            <div className="grid grid-cols-4 bg-background/50 text-xs font-medium text-muted-foreground">
+              <div className="px-3 py-2">{t('tools.security.group', 'Group')}</div>
+              <div className="px-3 py-2">{t('tools.security.strict', 'Strict')}</div>
+              <div className="px-3 py-2">{t('tools.security.balanced', 'Balanced')}</div>
+              <div className="px-3 py-2">{t('tools.security.yolo', 'YOLO')}</div>
             </div>
-          ))}
-        </div>
+            {[
+              {
+                group: t('tools.security.observeGroup', 'Observe'),
+                strict: t('tools.security.observeStrict', 'Auto in workspace'),
+                balanced: t('tools.security.observeBalanced', 'Auto in workspace'),
+                yolo: t('tools.security.observeYolo', 'Auto'),
+              },
+              {
+                group: t('tools.security.changeGroup', 'Change'),
+                strict: t('tools.security.changeStrict', 'Ask every time'),
+                balanced: t(
+                  'tools.security.changeBalanced',
+                  'Auto unless destructive'
+                ),
+                yolo: t('tools.security.changeYolo', 'Auto'),
+              },
+              {
+                group: t('tools.security.escapeGroup', 'Escape'),
+                strict: t('tools.security.escapeStrict', 'Blocked'),
+                balanced: t(
+                  'tools.security.escapeBalanced',
+                  'Ask in workspace, block outside'
+                ),
+                yolo: t('tools.security.escapeYolo', 'Auto'),
+              },
+            ].map((row) => (
+              <div
+                key={row.group}
+                className="grid grid-cols-4 border-t border-border/70 text-xs text-foreground"
+              >
+                <div className="px-3 py-2 font-medium">{row.group}</div>
+                <div className="px-3 py-2 text-muted-foreground">{row.strict}</div>
+                <div className="px-3 py-2 text-muted-foreground">
+                  {row.balanced}
+                </div>
+                <div className="px-3 py-2 text-muted-foreground">{row.yolo}</div>
+              </div>
+            ))}
+          </div>
+        </details>
 
         <p className="mt-3 text-xs text-muted-foreground">
           {t(

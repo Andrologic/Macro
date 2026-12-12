@@ -105,7 +105,7 @@ it("shows the completion command and when it runs before sending consent", async
   expect(dialog().textContent).toContain("After the agent submits one of these choices: done, retry.");
   expect(dialog().querySelector("code")?.textContent).toBe("echo verify");
   expect(dialog().textContent).toContain("Failure limit 3.");
-  expect(dialog().textContent).toContain("Step 2 of 2");
+  expect(submit().textContent).toContain("Allow and launch");
   await act(async () => submit().click());
   expect(requests[0].consentToken).toBe(consentToken);
 });
@@ -162,7 +162,11 @@ it("allows a one-off folder even for a system that usually creates its own folde
     await act(async () => button!.click());
   };
   await show(archive);
-  await click("Version and settings");
+  const settings = [...dialog().querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
+    .find(button => button.textContent?.includes("Version 1"));
+  expect(settings?.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => settings!.click());
+  expect(settings?.getAttribute("aria-expanded")).toBe("true");
   expect(dialog().textContent).toContain(automaticWorkingFolder);
   await click("Choose a folder");
   expect(dialog().textContent).toContain("/workspace/one-off");

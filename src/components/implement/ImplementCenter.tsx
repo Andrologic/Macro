@@ -7,25 +7,36 @@ import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
 import { isTauriAvailable } from '../../services/tauriIpc';
-import { openWorkflowRun030, subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { subscribeOperateInbox } from '../../stores/useOperateInboxStore';
+import { demoWorkflowJourney, useOperateSelection, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
+import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
+import { PanelEmptyState } from '../shared/PanelEmptyState';
 
-const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunchDialog'));
 const OperateRunPanel = React.lazy(() => import('../operate/OperateRunPanel'));
 
 export const ImplementCenter: React.FC = () => {
+  const selection = useOperateSelection();
+  const { t } = useAgsdlTranslation();
   const taskId = useAppStore(state => state.selectedTaskId);
-  React.useLayoutEffect(() => () => {
-    if (taskId) useOperateTabsStore.getState().attachWindows(taskId);
-  }, [taskId]);
-  const launch = useArchitectLaunchStore(state => state.window);
-  const run = React.useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030, workflowRunTargetSnapshot030);
 
+  React.useLayoutEffect(() => {
+    if (selection.kind !== 'tasks' || !taskId) return;
+    return () => useOperateTabsStore.getState().attachWindows(taskId);
+  }, [selection.kind, taskId]);
+
+  React.useEffect(() => demoWorkflowJourney ? undefined : subscribeOperateInbox(), []);
   React.useEffect(() => {
+    if (selection.kind !== 'tasks') {
+      useTerminalStore.getState().setPanelOpen(false);
+      return;
+    }
     const openTerminalPanel = () => {
       const app = useAppStore.getState();
       const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = app;
       const selectedTask = useTaskStore.getState().tasks.find(task => task.id === selectedTaskId);
-      if (!selectedTaskId || !isTauriAvailable() || !getWritableTaskTerminalProjects({ ...app, selectedTask }).length) {
+      if (workflowRunTargetSnapshot030() || !selectedTaskId || !isTauriAvailable() || !getWritableTaskTerminalProjects({ ...app, selectedTask }).length) {
         useTerminalStore.getState().setPanelOpen(false);
         return;
       }
@@ -38,10 +49,6 @@ export const ImplementCenter: React.FC = () => {
       if (next.panelOpen && !previous.panelOpen) openTerminalPanel();
     });
     const unsubscribePanel = useAppStore.subscribe((next, previous) => {
-      if (next.selectedTaskId !== previous.selectedTaskId || next.selectedProjectId !== previous.selectedProjectId ||
-          next.selectedGroupId !== previous.selectedGroupId) {
-        if (workflowRunTargetSnapshot030()) openWorkflowRun030(null);
-      }
       if (next.isRightPanelOpen === previous.isRightPanelOpen && next.selectedTaskId === previous.selectedTaskId) return;
       const terminal = useTerminalStore.getState();
       const visible = next.mode === 'Implement' && next.isRightPanelOpen && next.selectedTaskId !== null
@@ -49,19 +56,18 @@ export const ImplementCenter: React.FC = () => {
       if (terminal.panelOpen !== visible) terminal.setPanelOpen(visible);
     });
     return () => { unsubscribeTerminal(); unsubscribePanel(); };
-  }, []);
+  }, [selection.kind]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={run ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-        <ChatZone />
-      </div>
-      {run && <React.Suspense fallback={null}><OperateRunPanel target={run} /></React.Suspense>}
-      {launch && (
-        <React.Suspense fallback={null}>
-          <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
-        </React.Suspense>
-      )}
+      {selection.kind === 'agents' && selection.target
+        ? <React.Suspense fallback={null}><OperateRunPanel target={selection.target} /></React.Suspense>
+        : selection.kind === 'tasks' && taskId ? <ChatZone />
+        : <div className="grid min-h-0 flex-1 place-items-center">
+          <PanelEmptyState icon="message-circle" description={t('agsdl.messages030.selectTask')}
+            action={<Button size="sm" variant="secondary" leftIcon={<Icon name="play" size={13} />}
+              onClick={() => useArchitectLaunchStore.getState().open()}>{t('agsdl.launch.title')}</Button>} />
+        </div>}
     </div>
   );
 };

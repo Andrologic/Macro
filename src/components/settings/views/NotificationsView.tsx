@@ -362,20 +362,12 @@ export const NotificationsView: React.FC = () => {
             <label className="text-sm font-medium text-foreground">
               {t('settings.notificationChannels', 'Notification channels')}
             </label>
-            <p className="text-xs text-muted-foreground">
-                {t(
-                  desktopRuntimeSupported
-                    ? 'settings.notificationChannelsDesc'
-                    : 'settings.notificationChannelsUnsupportedDesc',
-                  desktopRuntimeSupported
-                    ? 'Choose how each important workflow event should be delivered: toast, desktop, both, or off.'
-                    : 'Desktop delivery is unavailable in this runtime. Choose in-app toast or off.'
-                )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t('settings.desktopNotificationsRuntime', 'Runtime status')}:{' '}
-              <span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span>
-            </p>
+            {desktopRuntimeSupported && (
+              <p className="text-xs text-muted-foreground">
+                {t('settings.desktopNotificationsRuntime', 'Runtime status')}:{' '}
+                <span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span>
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               {t(
                 desktopRuntimeSupported
@@ -392,9 +384,9 @@ export const NotificationsView: React.FC = () => {
             {categoryRows.map((row) => (
               <div
                 key={row.category}
-                className="flex items-start justify-between gap-4 rounded-lg border border-border/50 bg-background/40 px-3 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/50 bg-background/40 p-3"
               >
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 basis-48 space-y-1">
                   <div className="text-sm font-medium text-foreground">
                     {row.title}
                   </div>
@@ -404,6 +396,7 @@ export const NotificationsView: React.FC = () => {
                 </div>
                 <div className="w-40 shrink-0">
                   <Select
+                    aria-label={row.title}
                     value={row.displayedMode}
                     onChange={(event) =>
                       setNotificationChannelMode(

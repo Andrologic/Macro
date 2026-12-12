@@ -1,6 +1,8 @@
 # Navigateur d’Operate
 
-Sélectionnez une tâche dans **Operate**, ouvrez le panneau droit, puis **Navigateur**.
+Dans **Operate**, sélectionnez une tâche classique, ouvrez le panneau droit, puis
+**Navigateur**. Si vous avez sélectionné une instance d’agent, le panneau droit
+affiche le graphe de son exécution. Revenez à la tâche pour retrouver ses onglets.
 Le bouton **+** ouvre un autre onglet. Vous pouvez saisir une adresse HTTPS ou
 une adresse de développement comme `localhost:5173`. Un clic sur ce type de
 lien dans le terminal d’Operate conserve le terminal et ouvre la page dans la
@@ -32,8 +34,9 @@ titre de la fenêtre indique l’origine du site.
 
 Dans l’onglet d’origine, **Afficher la fenêtre** la remet au premier plan.
 **Rattacher au panneau** et la fermeture de la fenêtre ramènent la même page
-dans Operate avec son historique et sa saisie. Un changement de tâche la
-rattache également. Fermer l’onglet lui-même décharge la page.
+dans Operate avec son historique et sa saisie. Changer de tâche ou ouvrir la
+conversation d’un agent d’exécution rattache également la page, même si le
+panneau est replié. Fermer l’onglet lui-même décharge la page.
 
 La fenêtre utilise sa propre taille. Les formats d’écran et le zoom du panneau
 sont rétablis au retour. Pour les captures, le diagnostic, l’enregistrement

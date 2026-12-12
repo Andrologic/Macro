@@ -1,6 +1,6 @@
 import { isFlowDocumentContract } from "./agsdl/contract";
 import type { TaskStatus } from '../types';
-import type { RunCapture030,RunHumanRequest030 } from '../types/agsdlRunUi030';
+import type { RunCapture030 } from '../types/agsdlRunUi030';
 import type { WorkflowAgentTaskReference,WorkflowAgentTaskState } from '../types/workflowAgentTask';
 import { object,readDocument } from './agsdl/document';
 import { createNativeHumanRequestClient030 } from './agsdl/humanReadAccess030';
@@ -121,21 +121,10 @@ async function readArchiveRunAccess(generation: number): Promise<void> {
   runAccessListeners030.forEach(listener => listener());
   await Promise.allSettled(bundles.map(({ access }) => access.refreshCatalog?.() ?? access.refreshHistory()));
 }
-export type WorkflowRunTarget030 = Pick<RunHumanRequest030, 'scope'> & { requestId?: string; conversationId?: string; instanceId?: string };
-let runTarget030: WorkflowRunTarget030 | null = null;
-let runOpenSequence030 = 0;
-export const workflowRunOpenSequence030 = () => runOpenSequence030;
-const runTargetListeners030 = new Set<() => void>();
-export const workflowRunTargetSnapshot030 = () => runTarget030;
-export const subscribeWorkflowRunTarget030 = (listener: () => void) => {
-  runTargetListeners030.add(listener);
-  return () => { runTargetListeners030.delete(listener); };
-};
-export function openWorkflowRun030(target: WorkflowRunTarget030 | null): void {
-  runOpenSequence030++;
-  runTarget030 = target;
-  runTargetListeners030.forEach(listener => listener());
-}
+export {
+  openWorkflowRun030, subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030,
+  type WorkflowRunTarget030,
+} from './operateWorkspace';
 export type WorkflowCapture = PublicSnapshot | RunCapture030;
 export const isCapture030 = (snapshot: WorkflowCapture): snapshot is RunCapture030 => isFlowDocumentContract(snapshot.versions.contract);
 export async function workflowAccessForCapture030(snapshot: RunCapture030, conversationId?: string): Promise<WorkflowRunAccess030> {

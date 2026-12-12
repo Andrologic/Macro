@@ -60,6 +60,14 @@ const render = () => act(async () => { root.render(<SettingsModal />); });
 const button = (id: string) => [...document.body.querySelectorAll('nav button')].find((node) => node.textContent === id) as HTMLButtonElement;
 
 describe('settings contributions', () => {
+  it('orders preferences, AI and system settings in three contiguous groups', () => {
+    expect(builtinIds).toEqual([
+      'general', 'appearance', 'notifications', 'shortcuts',
+      'providers', 'models', 'speech', 'tools', 'skills', 'prompts',
+      'pilot', 'diagnostics',
+    ]);
+  });
+
   it('falls back to the first available setting when opening the removed Git workflow tab', async () => {
     expect(builtinIds).not.toContain('architect');
     expect(builtinIds).toContain('pilot');
@@ -80,6 +88,8 @@ describe('settings contributions', () => {
     await act(async () => button('test.b').click());
     expect(useAppStore.getState().activeSettingsTab).toBe('test.b');
     expect(document.body.querySelector('[data-testid="test.b"]')).not.toBeNull();
+    expect(button('test.b').getAttribute('aria-current')).toBe('page');
+    expect(button('test.a').hasAttribute('aria-current')).toBe(false);
     expect(document.body.textContent).toContain('Description test.b');
   });
 

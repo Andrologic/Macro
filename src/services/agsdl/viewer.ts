@@ -2,7 +2,7 @@ import { MAX_AGSDL_PROJECTION_BYTES } from "./document";
 import { isFlowDocumentContract } from "./contract";
 import type { AgsdlReport } from "../../types/agsdl";
 import type { AgsdlEnvelopeMetadata } from "./design";
-import { keyId,list,object,readDocument,scanSource,text } from "./document";
+import { keyId,list,object,pointerPart,readDocument,scanSource,text } from "./document";
 import { successors } from "./projection";
 import { staticReportForSource030,type StaticOccurrence030,type StaticSemantics030 } from "./staticSemantics030";
 import { projectViewer030,type ViewerRoute030 } from "./viewer030";
@@ -88,6 +88,18 @@ const ports = (value: unknown): ViewerPort[] =>
     name,
     type: display(type),
   }));
+
+/** Keep authored IDs intact while showing the same names in Architect and in captured runs. */
+export function displayWithAgentNames(agentNames?: Readonly<Record<string, string>>, display?: AgsdlEnvelopeMetadata["display"]) {
+  const named = Object.entries(agentNames ?? {});
+  if (!named.length) return display;
+  const cards = { ...display?.cards };
+  for (const [id, title] of named) {
+    const path = `/agents/${pointerPart(id)}`;
+    cards[path] = { ...cards[path], title };
+  }
+  return { ...display, cards };
+}
 
 /** A reading model only. Unresolved and ambiguous references never become links. */
 export function projectViewer(source: string, metadata?: AgsdlEnvelopeMetadata, reports: readonly AgsdlReport[] = [], project = false) {

@@ -314,6 +314,22 @@ it('keeps a true-flow run readable when only the legacy human row is absent', as
   expect(retainedRunValue030(access.getSnapshot().runs.run)?.state.humans).toEqual({ kind: 'unavailable', gap: 'human-flow-projection' });
 });
 
+it('keeps the active conversation ready between catalog snapshots but marks a failed poll stale', async () => {
+  const { transport, scope } = transportFor(await fixture());
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshCatalog!();
+  expect(access.getSnapshot().history.kind).toBe('ready');
+  const states: string[] = [];
+  const unsubscribe = access.subscribe(() => states.push(access.getSnapshot().history.kind));
+  try {
+    await access.refreshCatalog!();
+    expect(states).toEqual(['ready']);
+    transport.listExecutionRuns030 = async () => { throw new Error('offline'); };
+    await expect(access.refreshCatalog!()).rejects.toBeDefined();
+    expect(access.getSnapshot().history.kind).toBe('stale');
+  } finally { unsubscribe(); }
+});
+
 it('serializes overlapping refreshes and never publishes an older read after the newer one', async () => {
   const f = await fixture(), { transport, scope } = transportFor(f);
   let release!: () => void;

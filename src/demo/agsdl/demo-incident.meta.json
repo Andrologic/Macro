@@ -22,6 +22,18 @@
   "display": {
     "title": "Diagnostic d’incident",
     "cards": {
+      "/agents/scene-main-collect": {
+        "title": "Collecte des métriques"
+      },
+      "/agents/scene-main-metrics": {
+        "title": "Préparation des métriques"
+      },
+      "/agents/scene-main-handoff": {
+        "title": "Relais d’analyse"
+      },
+      "/agents/scene-main-confirmed": {
+        "title": "Vérification"
+      },
       "/agents/triage": {
         "title": "Responsable d’astreinte"
       },

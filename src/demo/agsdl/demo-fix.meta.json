@@ -22,6 +22,21 @@
   "display": {
     "title": "Correctif piloté par les tests",
     "cards": {
+      "/agents/scene-testedChange-tests": {
+        "title": "Exécution des tests"
+      },
+      "/agents/scene-testedChange-passed": {
+        "title": "Contrôle des résultats"
+      },
+      "/agents/scene-testedChange-failures": {
+        "title": "Relais des erreurs"
+      },
+      "/agents/scene-main-remarks": {
+        "title": "Relais de relecture"
+      },
+      "/agents/scene-main-releaseApproval": {
+        "title": "Responsable de publication"
+      },
       "/agents/triage": {
         "title": "Responsable support"
       },

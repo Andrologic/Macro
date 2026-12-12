@@ -82,7 +82,7 @@ export const SettingsSearchBar: React.FC<SettingsSearchBarProps> = ({
 };
 
 type SettingsCollectionHeaderProps = {
-  title: string;
+  title?: string;
   description?: string;
   searchPlaceholder?: string;
   action?: React.ReactNode;
@@ -106,20 +106,20 @@ export const SettingsCollectionHeader: React.FC<SettingsCollectionHeaderProps> =
       className,
     ].filter(Boolean).join(' ')}
   >
-    <div className="min-w-0">
+    {title && <div className="min-w-0">
       <h4 className="text-sm font-semibold text-foreground">{title}</h4>
       {description && (
         <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
       )}
-    </div>
+    </div>}
     {(searchPlaceholder || action) && (
-      <div className={wrapActions
+      <div className={wrapActions || !title
         ? 'flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2'
         : 'flex w-full shrink-0 items-center gap-2 sm:w-auto'}>
         {searchPlaceholder && (
           <SettingsSearchBar
             placeholder={searchPlaceholder}
-            className={wrapActions
+            className={wrapActions || !title
               ? 'h-9 min-w-0 flex-1 basis-40 bg-background'
               : 'h-9 min-w-0 flex-1 bg-background sm:w-72 sm:flex-none'}
           />

@@ -44,16 +44,13 @@ export function ArchitectComponentList({ kind, cards, inventory, hiddenAgents, a
   const [dialog, setDialog] = useState(false);
   const items = cards.filter(card => card.kind === componentKind[kind]);
   const offered = adding && (kind !== "skills" || adding.projectFiles) ? adding : undefined;
-  const addButton = (extra = "") => offered && <Button type="button" size="sm" variant="secondary" className={`!h-7 !px-2.5 !py-0 text-xs ${extra}`}
+  const addButton = () => offered && <Button type="button" size="sm" variant="secondary" className="!h-7 !px-2.5 !py-0 text-xs"
     leftIcon={<Icon name="plus" size={12} />} disabled={!!offered.blockedReason} title={offered.blockedReason}
     onClick={() => setDialog(true)}>{t(`agsdl.architect.add.${newKind[kind]}.action`)}</Button>;
   const addDialog = dialog && offered && <AddComponentDialog kind={newKind[kind]} target={offered.target} onClose={() => setDialog(false)} />;
 
   if (!items.length) return <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-6 py-8 text-center text-xs" role="region" aria-label={t(`agsdl.architect.views.${kind}`)}>
-    <Icon name={kind === "tools" ? "server" : kind === "skills" ? "sparkles" : "layout-template"} size={18} className="text-muted-foreground" />
-    <p className="!m-0 font-medium">{t(`agsdl.architect.views.empty.${kind}`)}</p>
-    {offered && <p className="!m-0 max-w-sm text-muted-foreground">{t(`agsdl.architect.views.emptyHint.${kind}`)}</p>}
-    {addButton("mt-1")}
+    {offered ? addButton() : <p className="!m-0 text-muted-foreground">{t(`agsdl.architect.views.empty.${kind}`)}</p>}
     {offered?.blockedReason && <p className="!m-0 text-muted-foreground">{offered.blockedReason}</p>}
     {addDialog}
   </div>;

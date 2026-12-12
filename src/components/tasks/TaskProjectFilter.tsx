@@ -160,38 +160,15 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
         aria-expanded={isOpen}
         data-tour-id="implement-project-filter"
         className={cn(
-          'group flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors',
-          isOpen
-            ? 'border-primary/60 bg-primary/5 ring-1 ring-primary/20'
-            : 'border-border bg-background hover:border-primary/40 hover:bg-accent/40'
+          'group flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+          isOpen && 'bg-accent'
         )}
+        title={selectedProject?.groupName || selectedProject?.name || t('implement.projectFilterAllDescription', '{{count}} active tasks', { count: totalTaskCount })}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          {selectedProject ? (
-            <ProjectIcon project={selectedProject} size={15} />
-          ) : (
-            <Icon name="layers" size={15} />
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-foreground">
-            {selectedProject?.name || t('implement.projectFilterAll', 'All projects')}
-          </span>
-          <span className="block truncate text-[11px] text-muted-foreground">
-            {selectedProject
-              ? selectedProject.groupName || t('implement.independentProject', 'Independent project')
-              : t('implement.projectFilterAllDescription', '{{count}} active tasks across the workspace', {
-                  count: totalTaskCount,
-                })}
-          </span>
-        </span>
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
-          <Icon
-            name="chevron-down"
-            size={14}
-            className={cn('transition-transform', isOpen && 'rotate-180')}
-          />
-        </span>
+        {selectedProject ? <ProjectIcon project={selectedProject} size={14} />
+          : <Icon name="layers" size={14} className="shrink-0 text-muted-foreground" />}
+        <span className="min-w-0 flex-1 truncate">{selectedProject?.name || t('implement.projectFilterAll', 'All projects')}</span>
+        <Icon name="chevron-down" size={16} className={cn('mr-0.5 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
       </button>
 
       {isOpen && position && createPortal(

@@ -1,4 +1,4 @@
-import { demoWorkflowJourney } from '../../services/operateWorkspace';
+import { demoWorkflowJourney, openClassicTasks, operateSelectionSnapshot, useOperateSelection } from '../../services/operateWorkspace';
 import { visibleTaskQueueTasks } from '../../services/taskQueueVisibility';
 import { groupTaskQueueLanes, TASK_QUEUE_LANES } from '../../services/taskQueueLanes';
 import { getPlanFinalizationTaskDisplayTitle } from '../../services/planFinalization';
@@ -19,6 +19,7 @@ import {
 } from '../../stores/useTaskStore';
 import {
   ALL_PROJECTS_FILTER,
+  type TaskQueueStatusFilter,
   INDEFINITE_TASK_SNOOZE,
   resolveAvailableProjectFilter,
 } from '../../services/viewFilterPreferences';
@@ -61,7 +62,8 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { OperateSnoozeDialog, OperateSnoozeMenu } from '../operate/OperateSnooze';
 import { formatDate } from '../../i18n/format';
 import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
-import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { operateBadgeClass, OperateCardLines, OperateTaskCard, requestBadgeClass } from '../operate/OperateRow';
+import { isWorkflowAgentTask } from '../../services/workflowAgentTasks';
 import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
 import { notify } from '../ui/toastService';
@@ -96,13 +98,38 @@ const ConfirmPromptModal = React.lazy(() =>
   })),
 );
 const DemoBlueprintLaunchDialog = React.lazy(() => import('../../demo/DemoBlueprintLaunchDialog'));
+interface QueueOrder {
+  id: string;
+  deadline?: number | null;
+  priority: number;
+  activityAt?: number;
+}
+
+export interface WorkflowQueueRow extends QueueOrder {
+  status: Exclude<TaskQueueStatusFilter, 'all'>;
+  content: React.ReactNode;
+}
+
 interface TaskQueueProps {
+  inbox?: {
+    rows: WorkflowQueueRow[];
+    scoped: boolean;
+    activeFilters: { label: string; description?: string; remove: () => void }[];
+    clearFilters: () => void;
+    query: string;
+    onQuery: (query: string) => void;
+    filters: React.ReactNode;
+    tools: React.ReactNode;
+    summary: React.ReactNode;
+    empty: React.ReactNode;
+    onProjectChange: () => void;
+    projectCounts: ReadonlyMap<string, number>;
+  };
   className?: string;
   excludedProjectIds?: readonly string[];
 }
 
-type TaskListRow = {
-  id: string;
+type TaskListRow = WorkflowQueueRow | QueueOrder & {
   task: ImplementTask;
   multiRepoPresentation: MultiRepoTaskPresentation | null;
 };
@@ -316,7 +343,6 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const waitingBadge = indicatorState === 'awaiting_response'
     ? operateReasonPresentation[needsApproval ? 'approval' : 'question']
     : null;
-  const waitingBadgeClass = needsApproval ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
   const wakeLabel = snoozedUntil === undefined ? null
     : snoozedUntil === INDEFINITE_TASK_SNOOZE ? tAgsdl('agsdl.inbox.snoozeMenu.indefinite')
       : tAgsdl('agsdl.inbox.returns', {
@@ -334,101 +360,68 @@ const TaskItem: React.FC<TaskItemProps> = ({
   ].filter(Boolean).join(' · ');
   const detailsId = React.useId();
   const actionsOpen = showMenu || snoozeMenu !== null || showSnoozeDialog;
-  const timeClassName = cn('max-w-[50%] truncate', actions.length > 0 && 'group-hover/row:hidden group-focus-within/row:hidden', actionsOpen && 'hidden');
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      data-tour-id="implement-task-card"
-      aria-pressed={isSelected}
-      aria-label={taskTitle}
-      aria-describedby={details ? detailsId : undefined}
-      title={details ? `${taskTitle} · ${details}` : taskTitle}
-      onClick={(event) => {
-        if (event.currentTarget.contains(event.target as Node)) onSelect();
-      }}
-      onContextMenu={event => {
-        if (!actions.length || !event.currentTarget.contains(event.target as Node)) return;
-        event.preventDefault(); event.stopPropagation();
-        setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
-      }}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
-      className={cn(
-        'group/row relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
-        operateRowFocusClass,
-        isSelected
-          ? 'border-primary/30 bg-primary/10 text-foreground'
-          : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60',
-      )}
-    >
-      {details && <span id={detailsId} className="sr-only">
-        {details}
-      </span>}
-      <div className="flex min-w-0 items-center">
-        <span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
-          className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
-            waitingBadge ? waitingBadgeClass : resolvedStatus.bgColor)}>
+    <>
+      <OperateTaskCard selected={isSelected} pressed={isSelected} tourId="implement-task-card"
+        openLabel={taskTitle} describedBy={details ? detailsId : undefined}
+        openTitle={details ? `${taskTitle} · ${details}` : taskTitle} onOpen={onSelect}
+        actionsOpen={actionsOpen}
+        onContextMenu={event => {
+          if (!actions.length) return;
+          event.preventDefault(); event.stopPropagation();
+          setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
+        }}
+        badge={<span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
+          className={cn(operateBadgeClass,
+            waitingBadge ? requestBadgeClass(waitingBadge.icon) : resolvedStatus.bgColor)}>
           {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
             <Icon name={waitingBadge.icon} size={16} />
           </span> : <TaskStatusIndicator state={indicatorState} layout="card" size={16} className={resolvedStatus.color} />}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-            <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
-            {wakeLabel ? <span className={cn('shrink-0 text-[10px]', timeClassName)} title={wakeLabel}>{wakeLabel}</span> : activityAt !== undefined && (
-              <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
-                className={timeClassName} />
-            )}
-          </div>
-          <h3 title={taskTitle} className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-foreground">
-            {taskTitle}
-          </h3>
-        </div>
-        {actions.length > 0 && (
-          <button
-            ref={menuButtonRef}
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (snoozeMenu) {
-                setSnoozeMenu(null);
-                return;
-              }
-              const nextValue = !showMenu;
-              setMenuPosition(
-                nextValue
-                  ? getTaskMenuPosition(event.currentTarget, actions.length)
-                  : null
-              );
-              setShowMenu(nextValue);
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            className={cn(
-              'ml-2 grid size-6 shrink-0 place-items-center overflow-hidden rounded-md text-muted-foreground transition-colors',
-              operateRowFocusClass,
-              actionsOpen
-                ? 'bg-accent text-foreground'
-                : [
-                    '[@media(hover:hover)]:ml-0 [@media(hover:hover)]:w-0 [@media(hover:hover)]:opacity-0',
-                    'group-hover/row:ml-2 group-hover/row:w-6 group-hover/row:opacity-100',
-                    'group-focus-within/row:ml-2 group-focus-within/row:w-6 group-focus-within/row:opacity-100',
-                    'hover:bg-accent hover:text-foreground',
-                  ],
-            )}
-            title={t('implement.taskActions', 'Task actions')}
-            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu || snoozeMenu !== null}
-          >
-            <Icon name="more-vertical" size={14} />
-          </button>
-        )}
-      </div>
+        </span>}
+        actions={actions.length > 0 && (
+        <button
+          ref={menuButtonRef}
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            if (snoozeMenu) {
+              setSnoozeMenu(null);
+              return;
+            }
+            const nextValue = !showMenu;
+            setMenuPosition(
+              nextValue
+                ? getTaskMenuPosition(event.currentTarget, actions.length)
+                : null
+            );
+            setShowMenu(nextValue);
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+          className={cn(
+            'absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors',
+            operateRowFocusClass,
+            actionsOpen
+              ? 'bg-accent text-foreground'
+              : [
+                  '[@media(hover:hover)]:opacity-0',
+                  'group-hover/row:opacity-100',
+                  'group-focus-within/row:opacity-100',
+                  'hover:bg-accent hover:text-foreground',
+                ],
+          )}
+          title={t('implement.taskActions', 'Task actions')}
+          aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu || snoozeMenu !== null}
+        >
+          <Icon name="more-vertical" size={14} />
+        </button>
+      )}>
+        {details && <span id={detailsId} className="sr-only">{details}</span>}
+        <OperateCardLines title={taskTitle} actionsOpen={actionsOpen}
+          context={<span data-task-card-project title={projectName}>{projectName}</span>}
+          time={wakeLabel ? <span title={wakeLabel}>{wakeLabel}</span> : activityAt !== undefined &&
+            <OperateElapsed at={activityAt} ms={Date.now() - activityAt} />} />
+      </OperateTaskCard>
 
       {showMenu && menuPosition && (
           <SidebarMenu position={menuPosition} onClose={() => setShowMenu(false)} triggerRef={menuButtonRef}
@@ -475,14 +468,18 @@ const TaskItem: React.FC<TaskItemProps> = ({
           initialUntil={snoozedUntil === INDEFINITE_TASK_SNOOZE ? undefined : snoozedUntil}
           onClose={() => setShowSnoozeDialog(false)} onSnooze={onSnooze} />
       )}
-    </div>
+    </>
   );
 };
 
 const MemoizedTaskItem = React.memo(TaskItem);
 
 const EMPTY_PROJECT_IDS: readonly string[] = [];
-const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds = EMPTY_PROJECT_IDS }) => {
+const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedProjectIds = EMPTY_PROJECT_IDS }) => {
+  const selection = useOperateSelection();
+  const workflowRows = inbox?.rows;
+  const scoped = inbox?.scoped ?? false;
+  const projectCounts = inbox?.projectCounts;
   const [executionGraphTask, setExecutionGraphTask] = useState<ImplementTask | null>(null);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
@@ -589,8 +586,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     setImplementShowWithoutInteraction: state.setImplementShowWithoutInteraction,
     filtersHydrated: state.isHydrated,
   })));
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [localSearch, setLocalSearch] = useState('');
+  const searchQuery = inbox?.query ?? localSearch;
+  const setSearchQuery = inbox?.onQuery ?? setLocalSearch;
+  const [isSearchOpen, setIsSearchOpen] = useState(() => !!searchQuery);
   const [showDemoLaunchDialog, setShowDemoLaunchDialog] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ImplementTask | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{ task: ImplementTask; action: 'archive' | 'delete' } | null>(null);
@@ -820,7 +819,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       name: project.name,
       path: project.path,
       groupName: getProjectGroupByProjectId(projectGroups, project.id)?.name ?? null,
-      taskCount: queueVisibleTasks.filter((task) =>
+      taskCount: (projectCounts?.get(project.id) ?? 0) + queueVisibleTasks.filter((task) =>
         !task.archived_at &&
         (task.status !== 'Completed' || !!task.workflow_execution?.runAttention) &&
         taskMatchesProjectId(task, project.id)
@@ -830,7 +829,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       gitSetupState: project.gitSetupState,
       gitFlowSettings: project.gitFlowSettings,
     })),
-    [availableProjects, projectGroups, queueVisibleTasks]
+    [availableProjects, projectGroups, queueVisibleTasks, projectCounts]
   );
   const availablePlanSummaries = planSummaries;
 
@@ -915,7 +914,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   }, [nextSnoozeExpiry, snoozeCheckedAt]);
 
   const snoozedTasks = useMemo(() => [...new Map(tasks.filter(task =>
-    snoozedIds.has(task.id) && (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter))
+    task.task_source !== 'agsdl' && snoozedIds.has(task.id) && (projectFilter === ALL_PROJECTS_FILTER || taskMatchesProjectId(task, projectFilter))
   ).map(task => [task.id, task])).values()], [tasks, snoozedIds, projectFilter]);
   const taskLanes = useMemo(() => groupTaskQueueLanes(
     projectFilteredTasks.filter(task => !snoozedIds.has(task.id)), taskQueueStatusGroupById, true
@@ -952,7 +951,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   };
 
   const buildTaskActions = (task: ImplementTask): TaskActionDescriptor[] => {
-    if (demoWorkflowJourney || isPlanFinalizationTask(task)) {
+    if (demoWorkflowJourney || isWorkflowAgentTask(task)) {
       return [{ key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' }];
     }
 
@@ -961,9 +960,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       publishedStandaloneTasks[task.id] ?? false
     );
     const archived = Boolean(task.archived_at);
-    const actions: TaskActionDescriptor[] = [
-      { key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' },
-    ];
+    if (isPlanFinalizationTask(task)) return [];
+    const actions: TaskActionDescriptor[] = [];
     if (!archived && !task.draft && task.status !== 'Completed') {
       const isSnoozed = snoozedIds.has(task.id);
       actions.push({
@@ -1230,8 +1228,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   }
 
   const searchedTasks = useMemo(
-    () => filterTasksByQuery(filteredTasks, searchQuery),
-    [searchQuery, filteredTasks],
+    () => scoped ? [] : filterTasksByQuery(filteredTasks, searchQuery),
+    [scoped, searchQuery, filteredTasks],
   );
 
   const draftTasks = useMemo(
@@ -1257,12 +1255,24 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   }, [buildMultiRepoPresentation, searchedTasks]);
   const taskListRows = useMemo<TaskListRow[]>(() => {
     const orderedTasks = [...draftTasks, ...TASK_QUEUE_LANES.flatMap(lane => tasksByStatusGroup[lane])];
-    return orderedTasks.map(task => ({
+    const rows: TaskListRow[] = orderedTasks.map(task => ({
       id: `task:${task.id}`,
       task,
+      priority: attentionByTaskId.has(task.id) ? 0 : task.status === 'Failed' || task.is_blocked ? 1
+        : task.status === 'Completed' ? 5 : 3,
+      activityAt: taskChatActivity.byConversation.get(task.conversation_id ?? '') ?? taskChatActivity.byTask.get(task.id),
       multiRepoPresentation: task.draft ? null : multiRepoPresentationByTaskId.get(task.id) ?? null,
     }));
-  }, [draftTasks, multiRepoPresentationByTaskId, tasksByStatusGroup]);
+    if (!workflowRows) return rows;
+    for (const row of workflowRows) {
+      if (statusFilter === 'all' ? row.status !== 'snoozed' : row.status === statusFilter) rows.push(row);
+    }
+    return rows.sort((a, b) => a.priority - b.priority ||
+      (a.deadline ?? Infinity) - (b.deadline ?? Infinity) ||
+      (b.activityAt ?? 0) - (a.activityAt ?? 0));
+  }, [draftTasks, multiRepoPresentationByTaskId, tasksByStatusGroup, statusFilter, workflowRows, taskChatActivity, attentionByTaskId]);
+  const laneCount = (lane: WorkflowQueueRow['status'], taskCount: number) =>
+    (scoped ? 0 : taskCount) + (workflowRows?.filter(row => row.status === lane).length ?? 0);
   const getTaskListRowKey = useCallback((row: TaskListRow) => row.id, []);
   const {
     parentRef: taskListRef,
@@ -1278,9 +1288,13 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     gap: 8,
   });
 
+  // Keep short queues in normal document flow for keyboard navigation.
+  const virtualized = !inbox || taskListRows.length > 60;
+  const visibleRows = virtualized ? virtualTaskRows : taskListRows.map((item, index) => ({ index, item, start: 0, key: item.id }));
+  const selectedQueueId = inbox && selection.kind !== 'tasks' ? null : selectedTaskId;
   const selectedTaskForError = useMemo(
-    () => tasks.find((task) => task.id === selectedTaskId) ?? null,
-    [selectedTaskId, tasks]
+    () => tasks.find((task) => task.id === selectedQueueId) ?? null,
+    [selectedQueueId, tasks]
   );
   const selectedTaskForErrorScope = useMemo(
     () => selectedTaskForError ? retargetTaskForCurrentScope(selectedTaskForError) : null,
@@ -1526,6 +1540,40 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); openProjectNavigator(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"><Icon name="settings" size={12} />{t('implement.manageProjects', 'Manage projects')}</button>
       </SidebarMenu>;
 
+  const lanes = [
+    ['in_progress', t('implement.queueInProgress', 'In progress'), laneCount('in_progress', taskLanes.in_progress.length), 'bg-sky-400'],
+    ['completed', t('implement.queueCompleted', 'Completed'), laneCount('completed', taskLanes.completed.length), 'bg-emerald-500'],
+    ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), laneCount('snoozed', snoozedTasks.length), 'bg-muted-foreground'],
+    ['archives', t('implement.archives', 'Archives'), archivedTaskCount, 'bg-muted-foreground'],
+  ] as const;
+  const options = [
+    ['cpu', t('implement.tasksWithoutInteraction', 'No action needed'), showWithoutInteraction, setImplementShowWithoutInteraction],
+    ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
+  ] as const;
+  const activeFilters = [...(inbox?.activeFilters ?? [])];
+  const project = projectFilterOptions.find(item => item.id === projectFilter);
+  if (project) activeFilters.unshift({ label: project.name, remove: () => setImplementProjectFilter(ALL_PROJECTS_FILTER) });
+  for (const [lane, label] of lanes) {
+    if (lane === 'archives') {
+      if (!scoped && showArchived) activeFilters.push({ label, remove: () => setImplementShowArchived(false) });
+    } else if (lane === statusFilter) activeFilters.push({ label, remove: () => setImplementStatusFilter('all') });
+  }
+  if (!scoped) {
+    for (const [, label, checked, onChange] of options) {
+      if (checked) activeFilters.push({ label, remove: () => onChange(false) });
+    }
+  }
+
+  const resetFiltersButton = activeFilters.length > 0 && <button type="button"
+    className="flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+    onClick={() => {
+      inbox?.clearFilters();
+      useViewFilterStore.getState().resetImplementFilters();
+      filterTriggerRef.current?.focus();
+    }}>
+    <Icon name="funnel-x" size={14} />{t('agsdl.inbox.clearFilters', { ns: 'agsdl' })}
+  </button>;
+
   const closeFiltersOnEscape = (event: React.KeyboardEvent) => {
     if (!isFilterPanelOpen || event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
@@ -1533,7 +1581,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
     filterTriggerRef.current?.focus();
   };
 
-  if (isWorkspaceMissing) {
+  if (isWorkspaceMissing && !inbox) {
     return (
       <aside
         className={cn('flex h-full w-full flex-col border-r border-border bg-card', className)}
@@ -1567,7 +1615,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       onContextMenu={openPanelMenu}
     >
       {panelMenu}
-      <div className="h-12 border-b border-border flex items-center justify-between gap-2 px-4">
+      <div className="h-12 shrink-0 border-b border-border flex items-center justify-between gap-2 px-4"
+        onKeyDown={event => {
+          if (isSearchOpen && event.key === 'Escape') { setSearchQuery(''); setIsSearchOpen(false); }
+        }}>
         {isSearchOpen ? (
           <SearchBar
             value={searchQuery}
@@ -1603,14 +1654,14 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           />
           {!isSearchOpen && (
             <>
+          {inbox?.tools}
           {launchButton}
           <PanelHeaderIconButton
             ref={filterTriggerRef}
             icon="list-filter"
             label={t('implement.taskFilters', 'Task filters')}
             className={cn(
-              (isFilterPanelOpen || projectFilter !== ALL_PROJECTS_FILTER || statusFilter !== 'all' ||
-                showArchived || showBlockedTasks || showWithoutInteraction) && 'bg-accent text-foreground'
+              (isFilterPanelOpen || activeFilters.length > 0) && 'bg-accent text-foreground'
             )}
             onClick={() => setIsFilterPanelOpen(open => !open)}
             onKeyDown={closeFiltersOnEscape}
@@ -1627,28 +1678,27 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
         <section
           id={filterPanelId}
           aria-label={t('implement.taskFilters', 'Task filters')}
-          className="shrink-0 space-y-3 border-b border-border px-4 py-3"
+          className="max-h-[65%] shrink-0 space-y-2 overflow-y-auto border-b border-border p-2"
           onKeyDown={closeFiltersOnEscape}
         >
-          <TaskProjectFilter
-            projects={projectFilterOptions}
-            selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
-            totalTaskCount={totalActiveTaskCount}
-            onSelect={(projectId) => {
-              setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
-            }}
-          />
-
+          <div className="rounded-lg border border-border bg-background/50 p-0.5">
+            <TaskProjectFilter
+              projects={projectFilterOptions}
+              selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
+              totalTaskCount={totalActiveTaskCount + (projectCounts ? [...projectCounts.values()].reduce((a, b) => a + b, 0) : 0)}
+              onSelect={(projectId) => {
+                inbox?.onProjectChange();
+                setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
+              }}
+            />
+            {inbox?.filters}
+          </div>
           <div
-            className="grid grid-cols-2 gap-1.5"
+            className="grid grid-cols-2 gap-1"
             aria-label={t('implement.taskStatusSummary', 'Task status summary')}
           >
-            {([
-              ['in_progress', t('implement.queueInProgress', 'In progress'), taskLanes.in_progress.length, 'bg-sky-400'],
-              ['completed', t('implement.queueCompleted', 'Completed'), taskLanes.completed.length, 'bg-emerald-500'],
-              ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), snoozedTasks.length, 'bg-muted-foreground'],
-              ['archives', t('implement.archives', 'Archives'), archivedTaskCount, 'bg-muted-foreground'],
-            ] as const).map(([filter, label, count, dotClassName]) => {
+            {lanes.map(([filter, label, count, dotClassName]) => {
+              if (filter === 'archives' && scoped) return null;
               const isActive = filter === 'archives' ? showArchived : statusFilter === filter;
               return (
                 <button
@@ -1661,40 +1711,49 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                   aria-pressed={isActive}
                   title={label}
                   className={cn(
-                    'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+                    'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
                     isActive
                       ? 'border-primary/40 bg-primary/10 text-foreground'
-                      : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
+                      : 'border-transparent text-foreground hover:bg-accent'
                   )}
                 >
                   <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
-                  <span className="min-w-0 flex-1 break-words text-[11px] font-medium leading-tight">{label}</span>
-                  <span className="text-xs font-semibold tabular-nums">{count}</span>
+                  <span className="min-w-0 flex-1 break-words text-xs leading-tight">{label}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
                 </button>
               );
             })}
           </div>
-          <div className="border-t border-border pt-2">
-            {([
-              ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
-              ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
-            ] as const).map(([icon, label, checked, onChange]) => (
+          {!scoped && <div className="border-t border-border pt-1">
+            {options.map(([icon, label, checked, onChange]) => (
               <button
                 key={icon}
                 role="checkbox"
                 aria-checked={checked}
                 type="button"
                 onClick={(event) => { onChange(!checked); event.currentTarget.focus(); }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                className="flex min-h-7 w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-accent"
               >
                 <Icon name={icon} size={14} className="text-muted-foreground" />
                 <span className="flex-1">{label}</span>
                 <Icon name={checked ? 'check-square' : 'square'} size={14} className={checked ? 'text-primary' : 'text-muted-foreground'} />
               </button>
             ))}
-          </div>
+          </div>}
+          {resetFiltersButton}
         </section>
       )}
+      {!isFilterPanelOpen && activeFilters.length > 0 && <div className="flex max-h-[25%] shrink-0 flex-wrap gap-1 overflow-y-auto px-2 pb-1 pt-2">
+        {activeFilters.map(({ label, description, remove }, index) => {
+          const title = t('agsdl.inbox.removeFilter', { ns: 'agsdl', filter: description ?? label });
+          return <button key={index} type="button" title={title} aria-label={title}
+            onClick={() => { remove(); filterTriggerRef.current?.focus(); }}
+            className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-md bg-primary/10 px-2 text-[11px] font-medium text-foreground hover:bg-primary/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring">
+            <span className="truncate">{label}</span><Icon name="x" size={12} className="shrink-0" />
+          </button>;
+        })}
+      </div>}
+      {inbox?.summary}
 
       {executionGraphTask && (
         <React.Suspense fallback={null}>
@@ -1707,8 +1766,11 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
 
       {demoLaunchDialog}
 
-      <div ref={taskListRef} className="flex-1 overflow-y-auto">
-        {searchedTasks.length === 0 && (
+      <div ref={taskListRef} className="operate-scroll min-h-0 flex-1 overflow-y-auto">
+        {taskListRows.length === 0 && (inbox?.empty ? <>
+          {inbox.empty}
+          {!isFilterPanelOpen && !searchQuery && resetFiltersButton}
+        </> :
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <Icon
               name={searchQuery.trim() ? 'search' : 'check-circle'}
@@ -1725,28 +1787,28 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
           </div>
         )}
 
-        {searchedTasks.length > 0 && (
+        {taskListRows.length > 0 && (
           <div className="p-2">
-            <div className="relative" style={{ height: taskListTotalSize }}>
-              {virtualTaskRows.map((virtualRow) => {
+            <div className={virtualized ? "relative" : "space-y-2"} style={virtualized ? { height: taskListTotalSize } : undefined}>
+              {visibleRows.map((virtualRow) => {
                 const row = virtualRow.item;
                 return (
                   <div
                     key={virtualRow.key}
-                    ref={measureTaskRow}
+                    ref={virtualized ? measureTaskRow : undefined}
                     data-index={virtualRow.index}
-                    className="absolute left-0 top-0 w-full"
-                    style={{ transform: `translateY(${virtualRow.start}px)` }}
+                    className={virtualized ? "absolute left-0 top-0 w-full" : undefined}
+                    style={virtualized ? { transform: `translateY(${virtualRow.start}px)` } : undefined}
                   >
-                    <MemoizedTaskItem
+                    {'content' in row ? row.content : <MemoizedTaskItem
                       task={row.task}
                       mergeWorkflowRuntime={mergeWorkflowRuntimeByTaskId[row.task.id] ?? null}
                       multiRepoPresentation={demoWorkflowJourney ? null : row.multiRepoPresentation}
                       attention={attentionByTaskId.get(row.task.id)}
                       hasResolvedUserRequest={resolvedWaitTaskIds.has(row.task.id)}
-                      isSelected={selectedTaskId === row.task.id}
+                      isSelected={selectedQueueId === row.task.id}
                       project={getProjectById(row.task.project_id) ?? null}
-                      activityAt={taskChatActivity.byConversation.get(row.task.conversation_id ?? '') ?? taskChatActivity.byTask.get(row.task.id)}
+                      activityAt={row.activityAt}
                       snoozedUntil={snoozedIds.has(row.task.id) ? snoozedUntilByTaskId?.[row.task.id] : undefined}
                       onSnooze={until => setImplementTaskSnooze(row.task.id, until)}
                       snoozeShortcutMinutes={snoozeShortcutMinutes}
@@ -1754,10 +1816,11 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       planLabel={getTaskPlanLabel(row.task)}
                       isAssistantRunning={runningTaskIds.has(row.task.id)}
                       onSelect={() => {
-                        if (workflowRunTargetSnapshot030()) openWorkflowRun030(null);
+                        if (inbox) openClassicTasks();
+                        const before = operateSelectionSnapshot();
                         const attention = attentionByTaskId.get(row.task.id);
                         void activateTask(row.task.id).then(async () => {
-                          if (attention?.conversationId &&
+                          if (attention?.conversationId && before === operateSelectionSnapshot() &&
                             useAppStore.getState().mode === 'Implement' &&
                             useAppStore.getState().selectedTaskId === row.task.id) {
                             await selectConversation(attention.conversationId);
@@ -1766,7 +1829,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
                       }}
                       actions={buildTaskActions(row.task)}
                       onAction={(action) => void handleTaskAction(row.task, action)}
-                    />
+                    />}
                   </div>
                 );
               })}

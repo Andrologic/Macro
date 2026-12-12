@@ -22,6 +22,27 @@
   "display": {
     "title": "Import de catalogue",
     "cards": {
+      "/agents/scene-checkedNormalization-validate": {
+        "title": "Validation du schéma"
+      },
+      "/agents/scene-checkedNormalization-valid": {
+        "title": "Contrôle de conformité"
+      },
+      "/agents/scene-checkedNormalization-correctable": {
+        "title": "Diagnostic du format"
+      },
+      "/agents/scene-checkedNormalization-feedback": {
+        "title": "Relais de correction"
+      },
+      "/agents/scene-main-prepare": {
+        "title": "Préparation des données"
+      },
+      "/agents/scene-main-store": {
+        "title": "Stockage"
+      },
+      "/agents/scene-main-handoff": {
+        "title": "Relais des statistiques"
+      },
       "/agents/inspect": {
         "title": "Analyste de données"
       },

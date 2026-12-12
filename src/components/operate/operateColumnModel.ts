@@ -9,47 +9,52 @@ import type {
  * which shortcuts a gesture offers, so both can be tested without rendering.
  */
 
-export type OperateTone = 'amber' | 'blue' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
-export const operateToneClass: Record<OperateTone, string> = {
-  amber: 'text-amber-500',
-  blue: 'text-blue-500',
-  orange: 'text-orange-500',
-  red: 'text-red-500',
-  emerald: 'text-emerald-500',
+// The suggested name already carries the system. Keep its distinguishing suffix
+// visible on the second line of a narrow card, without parsing localized dates.
+export function operateRunLabels(system: string, name: string) {
+  const prefix = system + ' · ';
+  const suffix = name.startsWith(prefix) ? name.slice(prefix.length) : '';
+  return { full: suffix || name === system ? name : prefix + name, suffix };
+}
+
+export const operateToneClass = {
   primary: 'text-primary',
   muted: 'text-muted-foreground',
+  foreground: 'text-foreground',
+  destructive: 'text-destructive',
 };
+export type OperateTone = keyof typeof operateToneClass;
 
 export interface OperatePresentation { icon: IconName; tone: OperateTone }
 
-/** One icon and one colour per motive; the word always accompanies them. */
+/** Different icons identify actions without relying on colour. */
 export const operateReasonPresentation: Record<OperateReason, OperatePresentation> = {
-  question: { icon: 'message-circle-question', tone: 'blue' },
-  approval: { icon: 'shield', tone: 'amber' },
-  interrupted: { icon: 'triangle-alert', tone: 'orange' },
-  error: { icon: 'circle-x', tone: 'red' },
-  finished: { icon: 'check-circle', tone: 'emerald' },
+  question: { icon: 'message-circle-question', tone: 'primary' },
+  approval: { icon: 'shield', tone: 'primary' },
+  interrupted: { icon: 'triangle-alert', tone: 'foreground' },
+  error: { icon: 'circle-x', tone: 'destructive' },
+  finished: { icon: 'check-circle', tone: 'muted' },
   activity: { icon: 'bell', tone: 'primary' },
   snoozeElapsed: { icon: 'clock', tone: 'primary' },
   snoozed: { icon: 'clock', tone: 'muted' },
 };
 
 export const operateRunPresentation: Record<OperateRunStatus, OperatePresentation & { spin?: boolean }> = {
-  active: { icon: 'loader', tone: 'amber', spin: true },
-  paused: { icon: 'pause', tone: 'amber' },
-  interrupted: { icon: 'triangle-alert', tone: 'orange' },
-  stopping: { icon: 'loader', tone: 'amber', spin: true },
-  succeeded: { icon: 'check-circle', tone: 'emerald' },
+  active: { icon: 'loader', tone: 'muted', spin: true },
+  paused: { icon: 'pause', tone: 'primary' },
+  interrupted: { icon: 'triangle-alert', tone: 'foreground' },
+  stopping: { icon: 'loader', tone: 'primary', spin: true },
+  succeeded: { icon: 'check-circle', tone: 'muted' },
   terminated: { icon: 'square', tone: 'muted' },
-  failed: { icon: 'circle-x', tone: 'red' },
+  failed: { icon: 'circle-x', tone: 'destructive' },
 };
 
 /** Words used for a thread listed under its run. */
-export type OperateThreadState = 'working' | 'done' | 'question' | 'approval' | 'interrupted'
+export type OperateThreadState = 'available' | 'working' | 'done' | 'question' | 'approval' | 'interrupted'
   | 'error' | 'snoozed' | 'activity' | 'snoozeElapsed';
 export function operateThreadState(thread: OperateThreadRow, runFinished: boolean): OperateThreadState {
   const reason = thread.reason === 'finished' ? undefined : thread.reason;
-  return reason ?? (runFinished ? 'done' : 'working');
+  return reason ?? (runFinished ? 'done' : thread.idle ?? 'working');
 }
 
 /** The verb printed on a card and carried by its main button: what the click does. */
@@ -81,25 +86,6 @@ export function operateElapsed(ms: number): OperateElapsed {
 export function formatOperateElapsed(ms: number, locale: string | undefined): string | null {
   const parts = operateElapsed(ms);
   return parts && new Intl.NumberFormat(locale, { style: 'unit', unit: parts.unit, unitDisplay: 'short' }).format(parts.value);
-}
-
-/** Terminated runs keep the five most recent visible; searching shows every match. */
-export const OPERATE_FINISHED_PAGE = 5;
-export function visibleFinishedRuns<T>(runs: readonly T[], showAll: boolean, searching: boolean): { shown: readonly T[]; older: number } {
-  if (showAll || searching || runs.length <= OPERATE_FINISHED_PAGE) return { shown: runs, older: 0 };
-  return { shown: runs.slice(0, OPERATE_FINISHED_PAGE), older: runs.length - OPERATE_FINISHED_PAGE };
-}
-
-// ── Expansion memory ────────────────────────────────────────────────────
-export type OperateSectionId = 'active' | 'snoozed' | 'finished' | 'scheduled';
-export const operateSectionExpansionId = (section: OperateSectionId) => `section:${section}`;
-export const operateRunExpansionId = (runKey: string) => `run:${runKey}`;
-const MAX_REMEMBERED_RUNS = 200;
-/** Forget runs that no longer exist so the preference cannot grow without bound. */
-export function pruneOperateExpansion(expanded: readonly string[], knownRunKeys: ReadonlySet<string>): string[] {
-  const kept = expanded.filter(id => !id.startsWith('run:') || knownRunKeys.has(id.slice(4)));
-  const sections = kept.filter(id => id.startsWith('section:'));
-  return [...sections, ...kept.filter(id => id.startsWith('run:')).slice(-MAX_REMEMBERED_RUNS)];
 }
 
 // ── Snooze ──────────────────────────────────────────────────────────────

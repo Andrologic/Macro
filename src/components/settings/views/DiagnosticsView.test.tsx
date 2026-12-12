@@ -59,7 +59,8 @@ describe('DiagnosticsView', () => {
   it('requires a generated preview before saving the exact report', async () => {
     await act(async () => root.render(<DiagnosticsView />));
 
-    expect(button('Save report')?.disabled).toBe(true);
+    expect(button('Save report')).toBeUndefined();
+    expect(container.querySelector('details')?.open).toBe(false);
     expect(container.querySelector('textarea')).toBeNull();
 
     await act(async () => {

@@ -7,7 +7,7 @@ import { useElementSize } from "../../hooks/useElementSize";
 import { object } from "../../services/agsdl/document";
 import { expandCompositions,originalStepPath } from "../../services/agsdl/compositionExpansion";
 import { groupNativeState,type NativeCardActivation } from "../../services/agsdl/executionView";
-import { isFailureEdge,layoutViewer,routeViewerEdge,VIEWER_CARD_WIDTH,VIEWER_FRAME,viewerLayoutBounds,type ViewerEdge } from "../../services/agsdl/graphLayout";
+import { isFailureEdge,layoutViewer,routeViewerEdge,VIEWER_FRAME,viewerLayoutBounds,type ViewerEdge } from "../../services/agsdl/graphLayout";
 import { graphBlockPerformer,graphBlockShape,graphConversationKey,graphDeliveryPolicy,graphNeighborhood,graphSourcePath,presentFocusedGraph,presentGraph } from "../../services/agsdl/graphPresentation";
 import { groupTaskState,type TrackedTask } from "../../services/agsdl/taskTracking";
 import type { ViewerCard,ViewerGraph } from "../../services/agsdl/viewer";
@@ -142,7 +142,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
       </button>
       </WorkflowBlockOverlay>
       {data.showTaskStates && data.active && data.openTask && (
-        <button type="button" className="nodrag nopan mx-auto mt-3 flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        <button type="button" className="nodrag nopan pointer-events-auto mx-auto mt-3 flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           onClick={event => { event.stopPropagation(); data.openTask?.(); }} aria-label={`${t("agsdl.graphInteraction.openTask")} · ${data.title}`}>
           <MessageSquare size={13} aria-hidden="true" />{t("agsdl.graphInteraction.openTask")}
         </button>
@@ -236,7 +236,9 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   const overview = useMemo(() => presentGraph(cards, connections, collapsed, "overview"), [cards, connections, collapsed]);
   const framed = useMemo(() => expansion.frames.map(frame => frame.members), [expansion.frames]);
   const compact = showTaskStates || openOnClick;
-  const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed, compact), [overview.cards, overview.edges, heights, framed, compact]);
+  const availableWidth = width ? width / (1 + fitOptions.padding) : undefined;
+  const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed, compact, availableWidth),
+    [overview.cards, overview.edges, heights, framed, compact, availableWidth]);
   const bounds = useMemo(() => layout.nodes.length ? viewerLayoutBounds(layout) : undefined, [layout]);
   const minZoom = bounds && width && height ? Math.min(fitOptions.minZoom, width / (bounds.width * 4), height / (bounds.height * 4)) : fitOptions.minZoom;
   const focus = inspectedEdge || active || hovered;
@@ -277,8 +279,8 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
     return {
       id: card.path, type: "workflow", position,
       // Preserve measured dimensions on focus updates without fixing CSS height.
-      measured: heights[card.path] === undefined ? undefined : { width: VIEWER_CARD_WIDTH, height: heights[card.path] },
-      style: { width: VIEWER_CARD_WIDTH },
+      measured: heights[card.path] === undefined ? undefined : { width: layout.cardWidth, height: heights[card.path] },
+      style: { width: layout.cardWidth },
       data: { card, title: displayTitle(card), kindLabel: group ? t("agsdl.designGraph.group", { defaultValue: "Group" }) : t(`agsdl.kind.${card.kind === "agent" ? "Agent" : card.kind}`, { defaultValue: card.kind }), active: active === card.path,
         // Blocks lead with who performs the step, then the action; routing steps have no performer.
         performer, inspected: !!highlightNextSteps && !!selected && active === card.path, next: nextSteps.has(card.path),
@@ -317,14 +319,14 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
     const headingSpace = VIEWER_FRAME.top + nestedLevels * (VIEWER_FRAME.top + VIEWER_FRAME.heading);
     const left = Math.min(...members.map(node => node.position.x), ...rails) - padding;
     const top = Math.min(...members.map(node => node.position.y)) - headingSpace;
-    const right = Math.max(...members.map(node => node.position.x + VIEWER_CARD_WIDTH), ...rails) + padding;
+    const right = Math.max(...members.map(node => node.position.x + layout.cardWidth), ...rails) + padding;
     const bottom = Math.max(...members.map(node => node.position.y + node.height)) + padding;
     const step = declaredCards.find(card => card.path === frame.path)
       ?? compositions.flatMap(graph => graph.cards).find(card => graphSourcePath(card) === originalStepPath(frame.path));
     if (!step) return [];
     const data = { performer: graphBlockPerformer(step, displayTitle(step), declarations), title: displayTitle(step), fold: () => toggleComposition(frame.path) };
     // The heading sits on the incoming connection, where it enters the frame; a long one overhangs the border in the free band above the row.
-    const center = start.position.x + VIEWER_CARD_WIDTH / 2, half = Math.min(center - left, right - center);
+    const center = start.position.x + layout.cardWidth / 2, half = Math.min(center - left, right - center);
     return [
       { id: `frame:${frame.path}`, type: "frame", position: { x: left, y: top }, zIndex: -1, selectable: false, focusable: false, style: { width: right - left, height: bottom - top }, data },
       { id: `frame-heading:${frame.path}`, type: "frameHeading", position: { x: center - half, y: top }, selectable: false, focusable: false, style: { width: half * 2 }, data },
@@ -364,7 +366,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
     // Opaque mixes keep overlapping lines at the same intensity.
     const color = `color-mix(in srgb, rgb(var(--${failure ? "destructive" : "primary"})) ${focused ? 100 : 85}%, rgb(var(--background)))`;
     return {
-      ...edge, type: "workflow", data: { route: layout.routes.get(edge.id) ?? routeViewerEdge(layout.nodes, edge), connection: edge, queued: !failure && queued(edge.target),
+      ...edge, type: "workflow", data: { route: layout.routes.get(edge.id) ?? routeViewerEdge(layout.nodes, edge, layout.cardWidth), connection: edge, queued: !failure && queued(edge.target),
         sourceTitle: displayTitle(presentation.cards.find(card => card.path === edge.source)!),
         targetTitle: displayTitle(presentation.cards.find(card => card.path === edge.target)!),
         sourcePerformer: (() => { const source = presentation.cards.find(card => card.path === edge.source)!; return graphBlockPerformer(source, displayTitle(source), declarations); })(),
@@ -383,7 +385,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   const queues = edges.some(edge => edge.data?.queued);
   const clearSelection = () => { setHighlighted(""); setHovered(""); select(""); };
   return (
-    <div ref={ref} className="agsdl-canvas" onKeyDown={event => { if (event.key === "Escape") clearSelection(); }}>
+    <div ref={ref} className="agsdl-canvas readable-controls" data-narrow-cards={layout.cardWidth < 220 || undefined} onKeyDown={event => { if (event.key === "Escape") clearSelection(); }}>
       <div ref={setCanvasAnchor} className="agsdl-canvas-content">
       <ReactFlow<GraphNode, GraphEdge>
         nodes={[...frames, ...nodes] as GraphNode[]} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={measureNodes}

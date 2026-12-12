@@ -22,6 +22,18 @@
   "display": {
     "title": "Remboursement accompagné",
     "cards": {
+      "/agents/scene-main-lookup": {
+        "title": "Suivi des commandes"
+      },
+      "/agents/scene-main-eligible": {
+        "title": "Contrôle des conditions"
+      },
+      "/agents/scene-main-approval": {
+        "title": "Responsable commercial"
+      },
+      "/agents/scene-main-refund": {
+        "title": "Service des remboursements"
+      },
       "/agents/understand": {
         "title": "Conseiller client"
       },

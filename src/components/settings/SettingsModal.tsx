@@ -41,16 +41,17 @@ export const SettingsModal: React.FC = () => {
 
           {/* Sidebar */}
           <div className="flex max-h-56 w-full shrink-0 flex-col border-b border-border bg-card/50 md:max-h-none md:w-64 md:border-b-0 md:border-r">
-            <div className="p-4 md:p-6">
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            <div className="flex min-h-16 items-center px-4 md:px-6">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 {t('settings.title') || 'Settings'}
               </h2>
             </div>
 
-            <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3 md:pb-0">
-              {tabs.map((tab) => (
+            <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 md:pb-0">
+              {tabs.map((tab, index) => (
                 <button
                   key={tab.id}
+                  aria-current={activeTab?.id === tab.id ? 'page' : undefined}
                   onClick={(event) => {
                     setSettingsTab(tab.id)
                     if (event.detail > 0) {
@@ -58,7 +59,8 @@ export const SettingsModal: React.FC = () => {
                     }
                   }}
                   className={cn(
-                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                    "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200",
+                    index > 0 && tab.group && tabs[index - 1].group !== tab.group && 'mt-4',
                     activeTab?.id === tab.id
                       ? "bg-primary/10 text-primary shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -72,9 +74,7 @@ export const SettingsModal: React.FC = () => {
 
             <div className="p-4 border-t border-border bg-card/30 hidden md:block">
               <div className="text-xs text-muted-foreground text-center">
-                Macro
-                <br />
-                <span className="opacity-50">{appVersion}</span>
+                Macro <span>{appVersion}</span>
               </div>
             </div>
           </div>
@@ -87,7 +87,7 @@ export const SettingsModal: React.FC = () => {
                   <h3 className="text-lg font-semibold text-foreground">
                     {activeTab && t(activeTab.labelKey, activeTab.label)}
                   </h3>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="sr-only">
                     {activeTabDescription}
                   </p>
                 </div>

@@ -1,6 +1,6 @@
 import { EyeOff } from 'lucide-react';
-import { useMemo } from 'react';
-import { projectViewer } from '../../services/agsdl/viewer';
+import { useMemo, useState } from 'react';
+import { displayWithAgentNames, projectViewer } from '../../services/agsdl/viewer';
 import { projectSystemOverview } from '../../services/agsdl/systemOverview';
 import type { NativeCardState } from '../../services/agsdl/executionView';
 import { WorkflowGraph } from './WorkflowGraph';
@@ -8,14 +8,17 @@ import type { WorkflowOccurrenceBadge030 } from './WorkflowStatusBadge';
 import type { RunGraphBridge030 } from './RunInspector030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAgents, onOpenInstance }: {
+export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAgents, agentNames, onOpenInstance, onOpenAgent, activeAgent, activeInstance, activeActivation }: {
+  agentNames?: Readonly<Record<string, string>>;
+  onOpenAgent?: (name: string) => void; activeAgent?: string;
+  activeInstance?: string; activeActivation?: string;
   bridge: RunGraphBridge030; currentSource?: string; onInspect?: () => void;
   hiddenAgents?: ReadonlySet<string>; onOpenInstance?: (id: string) => void;
 }) {
   const { t } = useAgsdlTranslation();
   const document = useMemo(() => {
-    try { return projectViewer(bridge.capture.authoredSource, undefined, [], true); } catch { return null; }
-  }, [bridge.capture.authoredSource]);
+    try { return projectViewer(bridge.capture.authoredSource, { display: displayWithAgentNames(agentNames) }, [], true); } catch { return null; }
+  }, [bridge.capture.authoredSource, agentNames]);
   const graph = document?.graphs[0];
   const system = useMemo(() => projectSystemOverview(graph, document?.declarations ?? []), [graph, document]);
   const cards = useMemo(() => system.cards.map(card => typeof card.details.agentName === 'string' && hiddenAgents?.has(card.details.agentName)
@@ -33,17 +36,42 @@ export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAg
     (badges[visit.staticOccurrenceId] ??= []).push({ activationId: visit.activationId,
       state: stateFor(activation.phase, activation.stopRequested), partial: bridge.occurrenceRead.stale || !bridge.occurrenceRead.complete });
   }
-  const selected = system.cards.find(card => card.static030?.occurrenceId === bridge.selectedStepId)?.path ?? '';
+  const [choices, setChoices] = useState<string>();
+  const visits = choices ? bridge.occurrences.filter(visit => visit.staticOccurrenceId === choices) : [];
+  const active = activeInstance && [...bridge.occurrences].reverse().find(visit => visit.occurrence.activation.instanceId === activeInstance &&
+    (!activeActivation || visit.activationId === activeActivation));
+  const selectedStep = choices ?? (active && active.staticOccurrenceId) ?? bridge.selectedStepId;
+  const agent = activeAgent ?? bridge.inspection?.state.instances.find(item => item.id === activeInstance)?.agent;
+  const selected = system.cards.find(card => graph ? selectedStep && card.static030?.occurrenceId === selectedStep
+    : agent && card.kind === 'Agent' && card.id === agent)?.path ?? '';
   return <div className="agsdl-captured-graph" data-captured-run={bridge.capture.systemStartId}>
-    {document ? <WorkflowGraph cards={cards} edges={system.edges} entry={system.entry} compositions={document.graphs} declarations={document.declarations}
+    {document ? <WorkflowGraph selectionMode="select" cards={cards} edges={system.edges} entry={system.entry} compositions={document.graphs} declarations={document.declarations}
       source={bridge.capture.authoredSource} selected={selected} occurrenceBadges={badges} title={card => card.title || t('agsdl.viewer.unnamed')}
       select={path => {
         const card = system.cards.find(card => card.path === path);
+        if (!graph && card?.kind === 'Agent' && onOpenAgent) {
+          const shared = bridge.inspection?.state.instances.find(item => item.agent === card.id && item.selectorKind === 'shared');
+          if (shared) onOpenInstance?.(shared.id);
+          else onOpenAgent(card.id);
+          return;
+        }
         bridge.selectStep(card?.static030?.occurrenceId);
-        const visits = bridge.occurrences.filter(visit => visit.staticOccurrenceId === card?.static030?.occurrenceId);
-        if (visits.length) bridge.selectOccurrence(visits.at(-1)!.key);
+        const step = card?.static030?.occurrenceId;
+        const matches = step ? bridge.occurrences.filter(visit => visit.staticOccurrenceId === step) : [];
+        setChoices(matches.length > 1 || (step && !matches.length) ? step : undefined);
+        if (matches.length === 1) bridge.selectOccurrence(matches[0].key);
         if (path) onInspect?.();
       }} /> : <p role="status">{t('agsdl.viewer.unreadable')}</p>}
+    {choices && <div className="absolute inset-x-2 bottom-10 z-10 max-h-40 overflow-auto rounded-md border border-border bg-card p-2 text-xs shadow-lg">
+      <div className="flex items-center justify-between gap-2">
+        <span>{t('agsdl.run030.occurrenceCount', { count: visits.length })}</span>
+        <button type="button" className="p-1" onClick={() => setChoices(undefined)}>{t('agsdl.shell030.close')}</button>
+      </div>
+      {visits.map((visit, index) => <button key={visit.key} type="button" className="block w-full rounded p-1 text-left hover:bg-accent"
+        onClick={() => { setChoices(undefined); bridge.selectOccurrence(visit.key); }}>
+        {index + 1} · {visit.occurrence.activation.agent || t('agsdl.run030.externalWork')}
+      </button>)}
+    </div>}
     {!!hiddenInstances?.length && onOpenInstance && <details className="absolute bottom-8 left-2 z-10 rounded border border-border bg-background px-2 py-1 text-xs">
       <summary className="cursor-pointer">{t('agsdl.inbox.chipHidden')}</summary>
       <ul className="max-h-48 overflow-auto">{hiddenInstances.map(instance => <li key={instance.id}>
