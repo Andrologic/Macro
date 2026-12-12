@@ -37,14 +37,18 @@ it('uses the captured source and native visit identity when the design has chang
     occurrenceRead: { availability: 'ready', complete: true, revision: run.state.revision, stale: false, projectionAvailable: true },
     selectStep: id => { if (id) selected.push(id); }, selectOccurrence: key => { selected.push(key); } };
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<CapturedRunGraph030 bridge={bridge} currentSource='{"contract":"agsdl-0.3.0","id":"new-design","agents":{}}' />));
+  await act(async () => root!.render(<CapturedRunGraph030 bridge={bridge} agentNames={{ worker: 'Preparation specialist' }}
+    currentSource='{"contract":"agsdl-0.3.0","id":"new-design","agents":{}}' />));
+  expect(host.textContent).toContain('Preparation specialist');
   expect(host.querySelector('[data-captured-run]')?.getAttribute('data-captured-run')).toBe(run.capture.systemStartId);
   expect(host.textContent).toContain('Captured graph differs from design');
   const review = [...host.querySelectorAll<HTMLButtonElement>('.agsdl-graph-node')].find(node => node.textContent?.includes('Review'))!;
   expect(review.textContent).not.toContain('activation-1');
   expect(review.textContent).not.toContain('/flow/steps/review');
   await act(async () => { review.click(); });
-  const details = host.querySelector<HTMLButtonElement>('[aria-label="Component details"]')!;
-  await act(async () => details.click());
+  expect(host.querySelector('[aria-label="Component details"]')).toBeNull();
+  expect(selected).toEqual([visits[1].staticOccurrenceId!]);
+  const secondVisit = [...host.querySelectorAll('button')].find(button => button.textContent?.startsWith('2 ·'))!;
+  await act(async () => secondVisit.click());
   expect(selected).toEqual([visits[1].staticOccurrenceId!, visits[1].key]);
 });

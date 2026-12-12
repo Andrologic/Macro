@@ -235,11 +235,12 @@ function answerRequest(run: DemoRun, input: Parameters<typeof submitExecutionHum
   const human = JSON.parse(request.flowJson!) as RunHumanRequest030;
   const receiptId = crypto.randomUUID();
   const atMs = String(Date.now());
-  const state = {
-    kind: 'resolved', receiptId,
-    resolution: { receiptId, resolvedAtMs: atMs, accepted: true, reason: 'person',
-      answer: { answer, origin: 'syntheticPerson', receivedAtMs: atMs } },
-  } satisfies RunHumanRequest030['state'];
+  const resolution = { receiptId, resolvedAtMs: atMs, accepted: true, reason: 'person',
+    answer: { answer, origin: 'syntheticPerson', receivedAtMs: atMs } } as const;
+  // Playback consumes the decision synchronously when advancing to the next stage.
+  const state: RunHumanRequest030['state'] = continueRun
+    ? { kind: 'consumed', receiptId: crypto.randomUUID(), resolutionReceiptId: receiptId, resolution }
+    : { kind: 'resolved', receiptId, resolution };
   request.revision = String(Number(request.revision) + 1);
   request.status = state.kind;
   request.flowJson = JSON.stringify({ ...human, revision: request.revision, state });

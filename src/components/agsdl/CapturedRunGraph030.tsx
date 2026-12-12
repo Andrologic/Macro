@@ -1,6 +1,6 @@
 import { EyeOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { projectViewer } from '../../services/agsdl/viewer';
+import { displayWithAgentNames, projectViewer } from '../../services/agsdl/viewer';
 import { projectSystemOverview } from '../../services/agsdl/systemOverview';
 import type { NativeCardState } from '../../services/agsdl/executionView';
 import { WorkflowGraph } from './WorkflowGraph';
@@ -8,7 +8,8 @@ import type { WorkflowOccurrenceBadge030 } from './WorkflowStatusBadge';
 import type { RunGraphBridge030 } from './RunInspector030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAgents, onOpenInstance, onOpenAgent, activeAgent, activeInstance, activeActivation }: {
+export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAgents, agentNames, onOpenInstance, onOpenAgent, activeAgent, activeInstance, activeActivation }: {
+  agentNames?: Readonly<Record<string, string>>;
   onOpenAgent?: (name: string) => void; activeAgent?: string;
   activeInstance?: string; activeActivation?: string;
   bridge: RunGraphBridge030; currentSource?: string; onInspect?: () => void;
@@ -16,8 +17,8 @@ export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAg
 }) {
   const { t } = useAgsdlTranslation();
   const document = useMemo(() => {
-    try { return projectViewer(bridge.capture.authoredSource, undefined, [], true); } catch { return null; }
-  }, [bridge.capture.authoredSource]);
+    try { return projectViewer(bridge.capture.authoredSource, { display: displayWithAgentNames(agentNames) }, [], true); } catch { return null; }
+  }, [bridge.capture.authoredSource, agentNames]);
   const graph = document?.graphs[0];
   const system = useMemo(() => projectSystemOverview(graph, document?.declarations ?? []), [graph, document]);
   const cards = useMemo(() => system.cards.map(card => typeof card.details.agentName === 'string' && hiddenAgents?.has(card.details.agentName)

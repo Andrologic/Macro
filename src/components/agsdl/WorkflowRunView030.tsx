@@ -161,6 +161,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       } : undefined}
       refreshIntervalMs={details ? 0 : undefined}
       onSelection={selectRun} initialInstanceId={initialInstanceId} initialRunId={targetRunId ?? initialRunId} exactInitialRun={!!target} currentSource={currentSource} canvas={canvas} controls={controls} capturedControls={onExpand && <button className="agsdl-icon-button" aria-label={t(expanded ? "agsdl.shrink" : "agsdl.expand")} title={t(expanded ? "agsdl.shrink" : "agsdl.expand")} onClick={onExpand}>{expanded ? <X size={14} /> : <Maximize2 size={14} />}</button>} projectPicker={projectPicker} renderHumans={details ? undefined : humans} renderGraph={value => <CapturedRunGraph030 bridge={value} onOpenAgent={details ? openAgent : undefined} activeAgent={target?.agentName} activeInstance={target?.instanceId} activeActivation={target?.activationId} currentSource={currentSource} onInspect={value.inspect}
+        agentNames={bundle.archiveRuns?.get(value.capture.systemStartId)?.agentNames}
         hiddenAgents={value.inspection && hiddenAgents?.(value.inspection.state.scope)}
         onOpenInstance={details ? openInstance : instanceId => value.inspection && openWorkflowRun030({ scope: value.inspection.state.scope, instanceId, conversationId: registration?.scope.conversationId })} />}
       operate={{ local: registration?.location?.kind !== 'remote', conversationId: registration?.scope.conversationId }}

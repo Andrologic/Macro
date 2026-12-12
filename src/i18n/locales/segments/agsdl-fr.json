@@ -1317,7 +1317,7 @@
       "open": "En attente de votre réponse",
       "submitted": "Réponse remise, décision en attente",
       "resolved": "Réponse enregistrée, en attente de traitement",
-      "consumed": "Décision consommée par l’exécuteur",
+      "consumed": "Décision prise en compte",
       "expired": "Demande expirée",
       "cancelled": "Demande annulée",
       "uncertain": "Issue incertaine"

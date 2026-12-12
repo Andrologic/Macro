@@ -225,10 +225,16 @@ test('plays parallel checks through the join and stays at the approval until ans
   const [request] = page.requests;
   expect(request).toMatchObject({ status: 'open', content: { choices: ['approuver', 'refuser'] } });
   expect((await tick()).verdict).toBeNull();
-  await invoke('execution_submit_human030', { input: {
-    scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'approval', choice: 'approuver', comment: '' },
+  const answer = { kind: 'approval', choice: 'approuver', comment: 'Bilan validé.' };
+  const receiptId = await invoke('execution_submit_human030', { input: {
+    scope, requestId: request.id, expectedRevision: request.revision, answer,
   } });
   expect(await read()).toMatchObject({ verdict: 'succeeded' });
+  const finalPage = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  expect(finalPage.requests[0].status).toBe('consumed');
+  expect(JSON.parse(finalPage.requests[0].flowJson!).state).toMatchObject({
+    kind: 'consumed', resolutionReceiptId: receiptId, resolution: { receiptId, answer: { answer } },
+  });
 });
 
 test('continues a launched voice report after the human reply in the same agent thread', async () => {
