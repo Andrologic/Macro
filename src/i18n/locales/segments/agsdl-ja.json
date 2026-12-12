@@ -43,6 +43,7 @@
   },
   "launch": {
     "destinationProject": "Operate のプロジェクト（任意）",
+    "systemStays": "システムは「{{project}}」に残ります。",
     "prepareVersion": "実行の準備",
     "versionPurpose": "後で下書きを編集しても、このバージョンは変わりません。",
     "addNote": "メモを追加",
@@ -1283,6 +1284,7 @@
     "answer": "指定形式での回答",
     "submit": "回答を送信",
     "confirmChoice": "選択を確定",
+    "finalChoice": "確定した選択は変更できません。",
     "confirmApproval": "承認を確定",
     "confirmRefusal": "拒否を確定",
     "approve": "承認",

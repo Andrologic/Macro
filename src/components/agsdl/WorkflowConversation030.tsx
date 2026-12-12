@@ -7,6 +7,7 @@ import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { ChatTextTurn } from '../chat/ChatTurn';
 import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
+import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { operateRunKey, surfacedRequest } from '../../services/operateInboxModel';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
@@ -65,8 +66,10 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const requestTitle = preferred && current?.requestTaskLabels?.get(preferred);
   const title = thread?.taskLabel || requestTitle || thread?.agentLabel || instance?.agent || agentName || name;
   const system = systemLabel || current?.systemLabel;
+  const project = current?.projectLabel || (current?.projectId === ARCHIVE_RUN_PROJECT ? t('agsdl.launch.withoutProject') : undefined);
   const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label,
-    instance || agentName || requestTitle ? name : system && !name.startsWith(system + ' · ') && system]
+    instance || agentName || requestTitle ? name : system && !name.startsWith(system + ' · ') && system,
+    !instance && !agentName && !requestTitle && project]
     .filter((part, index, parts) => part && part !== title && parts.indexOf(part) === index).join(' · ');
   const agents = state.instances.filter(item => showHidden || !hiddenAgents?.has(item.agent) ||
     current?.threads.some(row => row.instanceId === item.id && row.requests.length));
@@ -136,8 +139,9 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
           <ChatWorkflowBadge icon="workflow" label={t('agsdl.graph')} onClick={toggleGraph} pressed={!!rightOpen} />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-medium" title={title}>{title}</h1>
-            {context && <button type="button" className="block max-w-full truncate text-left text-xs text-muted-foreground hover:text-foreground"
-              title={context} onClick={() => instance || agentName ? openWorkflowRun030({ scope: state.scope, machineId: target.machineId, conversationId: target.conversationId }) : toggleGraph()}>{context}</button>}
+            {context && !instance && !agentName && <span className="block truncate text-xs text-muted-foreground" title={context}>{context}</span>}
+            {context && (instance || agentName) && <button type="button" className="block max-w-full truncate text-left text-xs text-muted-foreground hover:text-foreground"
+              title={context} onClick={() => openWorkflowRun030({ scope: state.scope, machineId: target.machineId, conversationId: target.conversationId })}>{context}</button>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 text-xs">
@@ -207,7 +211,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}
-          {nextDecision && <button type="button" className="readable-controls inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          {nextDecision && <button type="button" className="readable-controls inline-flex max-w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => openWorkflowRun030({ scope: state.scope, machineId: target.machineId,
               conversationId: target.conversationId, requestId: nextDecision.id })}>
             <Icon name="shield" size={15} className="shrink-0 text-primary" />

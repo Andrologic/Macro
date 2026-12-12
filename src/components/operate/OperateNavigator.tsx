@@ -77,6 +77,22 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const { followedRun } = useOperateSelection();
   const rows: WorkflowQueueRow[] = [];
   const completed = new Set(sections.finished.map(run => run.key));
+  // Identical titles across executions need an equally visible run name.
+  const ownerByTitle = new Map<string, string>();
+  const repeated = new Set<string>();
+  const track = (title: string, key: string) => {
+    const owner = ownerByTitle.get(title);
+    if (owner && owner !== key) repeated.add(title);
+    else ownerByTitle.set(title, key);
+  };
+  if (!filter.runKey) {
+    for (const run of [...sections.active, ...sections.finished]) {
+      for (const thread of run.threads) track(thread.taskLabel || thread.agentLabel, run.key);
+    }
+    for (const item of sections.attention) {
+      if (item.kind === 'runAttention' && item.taskLabel) track(item.taskLabel, item.run.key);
+    }
+  }
   const listed = new Set<string>();
   const represented = new Set<string>();
   const addThread = (thread: OperateThreadRow, priority: number) => {
@@ -87,6 +103,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
     rows.push({ id: 'thread:' + thread.key, priority, activityAt: thread.activityAtMs ?? undefined, deadline: thread.responseDeadlineMs,
       status: thread.reason === 'snoozed' ? 'snoozed' : done ? 'completed' : 'in_progress',
       content: <OperateThreadRowView thread={thread} runFinished={done}
+        distinguish={repeated.has(thread.taskLabel || thread.agentLabel)}
         onFilterRun={filter.runKey ? undefined : () => selectRun(thread.runKey)} /> });
   };
   // A question, a snooze and the normal instance all point at the same conversation.
@@ -98,7 +115,8 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       rows.push({ id: 'request:' + item.key, priority: operateAttentionTier(item),
         status: item.reason === 'finished' ? 'completed' : 'in_progress',
         deadline: item.responseDeadlineMs, activityAt: item.run.finishedAtMs ?? item.run.startedAtMs ?? undefined,
-        content: <OperateRunAttentionRowView item={item} onFilterRun={filter.runKey ? undefined : () => selectRun(item.run.key)} /> });
+        content: <OperateRunAttentionRowView item={item} distinguish={!!item.taskLabel && repeated.has(item.taskLabel)}
+          onFilterRun={filter.runKey ? undefined : () => selectRun(item.run.key)} /> });
     }
   }
   for (const thread of sections.snoozed) addThread(thread, 3);
@@ -126,7 +144,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
   const executionNames = new Map<string, number>();
   for (const run of sections.executions) executionNames.set(run.label, (executionNames.get(run.label) ?? 0) + 1);
-  const filters = <div className="space-y-1.5">
+  const filters = <div className="space-y-1">
     {sections.systems.length > 1 && <Select className="!py-1.5 !text-xs" aria-label={t('agsdl.inbox.filterSystem')}
       value={filter.systemId ?? ''} onChange={event => setFilter({ ...filter, systemId: event.target.value || undefined, runKey: undefined })}>
       <option value="">{t('agsdl.inbox.allSystems')}</option>
@@ -154,7 +172,13 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       {filter.showHidden && chip(t('agsdl.inbox.chipHidden'), () => setFilter({ ...filter, showHidden: false }))}
     </div>}
     {readFailed && <div role="alert" className="m-2 rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-foreground">{t('agsdl.run030.readFailed')}</div>}
-    {selectedRun && <div className="shrink-0 px-2 pt-2"><OperateRunRowView key={selectedRun.key} run={selectedRun} nowMs={nowMs} clearFilter={() => selectRun()} /></div>}
+    {selectedRun && <div className="shrink-0 px-2 pt-2">
+      <button type="button" className="mb-1 flex w-full items-center gap-1 rounded-md py-1.5 pl-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        title={t('agsdl.inbox.removeFilter', { filter: selectedRun.runLabel })} onClick={() => selectRun()}>
+        <Icon name="chevron-left" size={14} />{t('agsdl.inbox.allRuns')}
+      </button>
+      <OperateRunRowView key={selectedRun.key} run={selectedRun} nowMs={nowMs} />
+    </div>}
   </>;
   const empty = loading && !runs.length
     ? <div role="status" aria-label={t('agsdl.run030.loading')} className="space-y-1.5 p-2">

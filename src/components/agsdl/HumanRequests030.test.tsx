@@ -84,12 +84,13 @@ it('keeps decisions beside the request, without a default choice, and confirms t
 
 it('names both confirmation actions even with reversed choices and shows the consumed refusal', async () => {
   const request = humanFixture030({ content: { kind: 'flowChoice', title: 'Valider le bilan',
-    description: 'Votre décision clôt la revue.', messageJson: '{"text":"Aucun point bloquant."}', choices: ['refuser', 'approuver'] } });
+    description: '', messageJson: '{"text":"Aucun point bloquant."}', choices: ['refuser', 'approuver'] } });
   transport.setCurrent(request);
   props.requests = ready(request);
   await renderConversation('Valider le bilan');
   expect(host.textContent).not.toContain('Valider le bilan');
   expect(host.textContent).toContain('Aucun point bloquant.');
+  expect(host.textContent).toContain('Votre choix est définitif après confirmation.');
   await selectChoice('approuver');
   expect(host.querySelector('button[type=submit]')?.textContent).toBe('Confirmer l’approbation');
   await selectChoice('refuser');
@@ -99,10 +100,12 @@ it('names both confirmation actions even with reversed choices and shows the con
     resolutionReceiptId: 'r', resolution: resolutionFixture030() } };
   await render(ready(closed));
   expect(host.querySelector('[data-chat-message-role=user]')?.textContent).toContain('Refusé');
+  expect(host.textContent).toContain('Aucun point bloquant.');
+  expect(host.textContent).not.toContain('Votre choix est définitif après confirmation.');
   expect(host.querySelector('form')).toBeNull();
 });
 
-it('keeps the conversation choice and comment after a refused keyboard submission and remount', async () => {
+it('keeps Enter for newlines and preserves the decision draft after a rejected confirmation and remount', async () => {
   transport.setMode('invalid');
   await renderConversation();
   await selectChoice('réviser');
@@ -111,6 +114,8 @@ it('keeps the conversation choice and comment after a refused keyboard submissio
   await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })));
   expect(transport.submissions).toHaveLength(0);
   await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  expect(transport.submissions).toHaveLength(0);
+  await submit();
   expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'réviser', comment: 'À revoir.' });
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Réponse non conforme');
   await act(async () => root!.render(null));

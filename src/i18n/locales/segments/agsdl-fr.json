@@ -43,6 +43,7 @@
   },
   "launch": {
     "destinationProject": "Projet dans Operate (facultatif)",
+    "systemStays": "Le système reste dans « {{project}} ».",
     "prepareVersion": "Préparer le lancement",
     "versionPurpose": "Cette version reste inchangée si vous modifiez le brouillon.",
     "addNote": "Ajouter une note",
@@ -1283,6 +1284,7 @@
     "answer": "Votre réponse au format demandé",
     "submit": "Envoyer la réponse",
     "confirmChoice": "Confirmer le choix",
+    "finalChoice": "Votre choix est définitif après confirmation.",
     "confirmApproval": "Confirmer l’approbation",
     "confirmRefusal": "Confirmer le refus",
     "approve": "Approuver",

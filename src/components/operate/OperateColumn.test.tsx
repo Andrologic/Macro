@@ -123,7 +123,7 @@ it('keeps both runs visible on selection and scopes only when asked, even for id
   await choose('filterRun', 'Workshop');
   expect(rowTitles(host)).toEqual(['Review', 'Remote']);
   await toggleFilters();
-  await click(host.querySelector(`button[aria-label="${text('removeFilter', { filter: 'Review' })}"]`));
+  await click(host.querySelector(`button[title="${text('removeFilter', { filter: 'Review' })}"]`));
   expect(rowTitles(host)).toEqual(['Local', 'Remote']);
   expect(workflowRunTargetSnapshot030()).toBe(selected);
   expect(cards()[1].getAttribute('aria-current')).toBe('page');
@@ -159,6 +159,24 @@ it('highlights a single decision already shown in the overview and keeps its run
   expect(current()[0].textContent).toContain('Review');
 });
 
+it('puts the run names alongside homonymous steps, including decisions without a thread', async () => {
+  const request = humanFixture030();
+  const recent = run('new', { systemLabel: 'Portal 3.1', runName: 'Portal 3.1 · 12 Dec, 10:30',
+    unlinkedRequests: [request], requestTaskLabels: new Map([[request.id, 'Review']]) });
+  const other = run('other', { runName: 'Portal 2.4', threads: [thread('work', 'Writing', { taskLabel: 'Review' })] });
+  await mount({ runs: [recent, other] });
+  const names = () => [...host.querySelectorAll('[data-operate-run-name]')].map(element => element.firstChild?.textContent);
+  expect(names().sort()).toEqual(['Portal 2.4', 'Portal 3.1']);
+  expect(rowTitles(host)).toEqual(['Review', 'Review']);
+  await toggleFilters();
+  await choose('filterRun', recent.runName!);
+  expect(names()).toHaveLength(0);
+  const back = host.querySelector<HTMLButtonElement>(`button[title="${text('removeFilter', { filter: recent.runName })}"]`)!;
+  expect(back.textContent).toBe(text('allRuns'));
+  await click(back);
+  expect(names()).toHaveLength(2);
+});
+
 it('keeps the name and suffix of a suggested run visible without repeating the system', async () => {
   const name = 'Portal 3.1 · 12 Dec, 10:30';
   const active = run('new', { systemLabel: 'Portal 3.1', runName: name, threads: [thread('work', 'Writing')] });
@@ -171,7 +189,7 @@ it('keeps the name and suffix of a suggested run visible without repeating the s
   const header = host.querySelector('[data-operate-run]')!;
   expect(header.querySelector('[data-operate-title]')?.textContent).toBe('Portal 3.1');
   expect(header.textContent).toContain('12 Dec, 10:30');
-  await click(header.querySelector<HTMLButtonElement>(`[aria-label="${text('removeFilter', { filter: name })}"]`)!);
+  await click(host.querySelector<HTMLButtonElement>(`[title="${text('removeFilter', { filter: name })}"]`)!);
   expect(host.querySelector('[data-operate-run]')).toBeNull();
 });
 
@@ -504,7 +522,7 @@ it('can isolate a run from a card menu and remove the filter without opening a t
   await click(menuItem(text('filterRun')));
   expect(rowTitles(host)).toEqual(['Run run-a', 'Writer', 'Reviewer']);
   expect(workflowRunTargetSnapshot030()).toBeNull();
-  await click(host.querySelector(`button[aria-label="${text('removeFilter', { filter: 'Run run-a' })}"]`));
+  await click(host.querySelector(`button[title="${text('removeFilter', { filter: 'Run run-a' })}"]`));
   expect(host.querySelector('[data-operate-run]')).toBeNull();
   expect(rowTitles(host)).toEqual(['Writer', 'Run run-c', 'Reviewer']);
 });

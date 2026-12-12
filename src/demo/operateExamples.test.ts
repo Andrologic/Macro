@@ -285,7 +285,7 @@ test('plays parallel checks through the join and stays at the approval until ans
   const [request] = page.requests;
   expect(request).toMatchObject({ status: 'open', content: {
     choices: ['approuver', 'refuser'], message: expect.stringContaining('Aucun point bloquant'),
-    description: 'Votre choix est définitif après confirmation.',
+    description: '',
   } });
   expect((await tick()).verdict).toBeNull();
   const answer = { kind: 'approval', choice: 'approuver', comment: 'Bilan validé.' };

@@ -160,13 +160,13 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
         aria-expanded={isOpen}
         data-tour-id="implement-project-filter"
         className={cn(
-          'group flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors',
+          'group flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors',
           isOpen
             ? 'border-primary/60 bg-primary/5 ring-1 ring-primary/20'
             : 'border-border bg-background hover:border-primary/40 hover:bg-accent/40'
         )}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
           {selectedProject ? (
             <ProjectIcon project={selectedProject} size={15} />
           ) : (
@@ -174,7 +174,7 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-foreground">
+          <span className="block truncate text-xs font-medium text-foreground">
             {selectedProject?.name || t('implement.projectFilterAll', 'All projects')}
           </span>
           <span className="block truncate text-[11px] text-muted-foreground">

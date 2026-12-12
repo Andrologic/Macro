@@ -6,7 +6,7 @@ import { operateRowActionClass, operateRowFocusClass, UnreadDot } from './Operat
 import { operateToneClass, type OperatePresentation, type OperateTone } from './operateColumnModel';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
-export interface OperateRowQuickAction { persistent?: boolean; icon: IconName; label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }
+export interface OperateRowQuickAction { icon: IconName; label: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }
 
 type OperateCardStatus = OperatePresentation & { spin?: boolean };
 
@@ -106,9 +106,8 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
   const { t } = useAgsdlTranslation();
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
   const open = menu !== null;
-  const actionsVisible = open || quickAction?.persistent;
   const actions = <div className={cn('absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-md',
-    !quickAction?.persistent && 'bg-accent', actionsVisible ? 'opacity-100' : cn('[@media(hover:hover)]:opacity-0', 'group-hover/row:opacity-100 group-focus-within/row:opacity-100'))}>
+    'bg-accent', open ? 'opacity-100' : cn('[@media(hover:hover)]:opacity-0', 'group-hover/row:opacity-100 group-focus-within/row:opacity-100'))}>
     {quickAction && <button type="button" onClick={quickAction.onClick} title={quickAction.label} aria-label={quickAction.label}
       className={operateRowActionClass}><Icon name={quickAction.icon} size={14} /></button>}
     <button type="button" aria-haspopup="menu" aria-expanded={open} title={t('agsdl.inbox.rowActions', { name: title })}
@@ -122,7 +121,7 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
     </button>
   </div>;
   return <><OperateTaskCard selected={selected} dimmed={dimmed} openLabel={openLabel} openTitle={openTitle}
-    openRef={openRef} onOpen={onOpen} actions={actions} actionsOpen={actionsVisible} wideActions={!!quickAction}
+    openRef={openRef} onOpen={onOpen} actions={actions} actionsOpen={open} wideActions={!!quickAction}
     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}
     badge={<span data-operate-status aria-hidden="true" className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
       status.icon === 'shield' || status.icon === 'message-circle-question' ? requestBadgeClass(status.icon)
@@ -131,7 +130,7 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
       <Icon name={status.icon} size={16} className={cn(status.spin && 'motion-safe:animate-spin')} />
     </span>}>
     <OperateCardLines unread={unread} context={context} title={title} titleTip={titleTip}
-      markers={markers} time={time} meta={meta} end={end} actionsOpen={actionsVisible} />
+      markers={markers} time={time} meta={meta} end={end} actionsOpen={open} />
   </OperateTaskCard>
     {menu && <SidebarMenu position={menu} onClose={() => setMenu(null)} aria-label={menuLabel} className="w-52">
       {renderMenu(() => setMenu(null), menu)}

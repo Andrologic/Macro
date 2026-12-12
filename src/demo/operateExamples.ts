@@ -44,7 +44,7 @@ const scenes: Scene[] = [
       { step: 'gather', phase: 'done' },
       { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
-    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.', description: 'Votre choix est définitif après confirmation.', choices: ['approuver', 'refuser'] } },
+    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.', description: '', choices: ['approuver', 'refuser'] } },
   { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',

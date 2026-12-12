@@ -43,6 +43,7 @@
   },
   "launch": {
     "destinationProject": "Proyecto en Operate (opcional)",
+    "systemStays": "El sistema permanece en «{{project}}».",
     "prepareVersion": "Preparar el inicio",
     "versionPurpose": "Los cambios posteriores en el borrador no afectan a esta versión.",
     "addNote": "Añadir una nota",
@@ -1283,6 +1284,7 @@
     "answer": "Tu respuesta en el formato solicitado",
     "submit": "Enviar respuesta",
     "confirmChoice": "Confirmar elección",
+    "finalChoice": "Una vez confirmada, tu elección será definitiva.",
     "confirmApproval": "Confirmar aprobación",
     "confirmRefusal": "Confirmar rechazo",
     "approve": "Aprobar",

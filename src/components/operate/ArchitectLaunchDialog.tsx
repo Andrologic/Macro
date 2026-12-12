@@ -33,6 +33,7 @@ import { availableModelsForAgent, comboboxClass, failureCode, failureText, isFol
 interface SystemChoice {
   id: string;
   name: string;
+  sourceProject: string;
   /** Launchable versions, newest first. */
   versions: BlueprintVersionSummary[];
 }
@@ -40,9 +41,10 @@ interface SystemChoice {
 export async function loadLaunchSystems(): Promise<SystemChoice[]> {
   const projects = await architectLibrary.listProjects();
   const groups = await Promise.all(projects.map(project => architectLibrary.listBlueprints(project.id)));
-  return Promise.all(groups.flatMap(group => group.map(async blueprint => ({
+  return Promise.all(groups.flatMap((group, index) => group.map(async blueprint => ({
     id: blueprint.id,
     name: blueprint.name,
+    sourceProject: projects[index].name,
     versions: (await architectLibrary.listVersions(blueprint.id))
       .filter(version => version.storageState === "archive").sort((a, b) => b.number - a.number),
   }))));
@@ -449,7 +451,11 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         </Select>}
       </div>}
       {selected && version && projects.size > 0 && <label className="block space-y-1">
-          <span className="block font-medium">{t("agsdl.launch.destinationProject")}</span>
+          <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span className="font-medium">{t("agsdl.launch.destinationProject")}</span>
+            {openedFrom === "Architect" && !schedule && selected.sourceProject &&
+              <span className="break-words text-[11px] text-muted-foreground">{t("agsdl.launch.systemStays", { project: selected.sourceProject })}</span>}
+          </span>
           <Select className={`${selectClass} !h-8`} value={projects.has(projectId) ? projectId : ""} disabled={busy}
             onChange={event => setProjectId(event.target.value)}>
             <option value="">{t("agsdl.launch.withoutProject")}</option>

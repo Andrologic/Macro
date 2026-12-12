@@ -20,7 +20,7 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 const ArchiveRunSecrets = lazy(() => import('./ArchitectLaunchDialog').then(module => ({ default: module.ArchiveRunSecrets })));
 
 // A run with no visible conversation, or the controls of an explicitly filtered run.
-export function OperateRunRowView({ run, nowMs, clearFilter }: { run: OperateRunRow; nowMs: number; clearFilter?: () => void }) {
+export function OperateRunRowView({ run, nowMs }: { run: OperateRunRow; nowMs: number }) {
   const { t } = useAgsdlTranslation();
   const { locale, full } = useOperateFormat();
   const openRef = useRef<HTMLButtonElement>(null);
@@ -76,8 +76,7 @@ export function OperateRunRowView({ run, nowMs, clearFilter }: { run: OperateRun
     <OperateRow title={suffix ? run.systemLabel : run.runLabel} titleTip={title} status={status} selected={!!selected}
       context={caption ? <OperateContext system={caption} run={statusWord} /> : statusWord}
       markers={<OperateMarkers location={run.location} />}
-      quickAction={clearFilter && { icon: 'funnel-x', label: t('agsdl.inbox.removeFilter', { filter: run.runLabel }), persistent: true, onClick: clearFilter }}
-      time={time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
+      time={!suffix && time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
       meta={(waiting || run.stale) && <OperateMeta tone={status.tone} parts={metaParts} />}
       openLabel={[title, statusWord, waitingWord].filter(Boolean).join(' · ')} openTitle={title}
       openRef={openRef} onOpen={() => openOperateRun(run)} menuLabel={title}

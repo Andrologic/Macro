@@ -1644,7 +1644,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
         <section
           id={filterPanelId}
           aria-label={t('implement.taskFilters', 'Task filters')}
-          className="max-h-[65%] shrink-0 space-y-3 overflow-y-auto border-b border-border px-4 py-3"
+          className="max-h-[65%] shrink-0 space-y-2 overflow-y-auto border-b border-border px-3 py-2"
           onKeyDown={closeFiltersOnEscape}
         >
           <TaskProjectFilter
@@ -1694,7 +1694,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
               );
             })}
           </div>
-          {!scoped && <div className="border-t border-border pt-2">
+          {!scoped && <div className="border-t border-border pt-1">
             {([
               ['cpu', t('implement.tasksWithoutInteraction', 'No action needed'), showWithoutInteraction, setImplementShowWithoutInteraction],
               ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
@@ -1705,7 +1705,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
                 aria-checked={checked}
                 type="button"
                 onClick={(event) => { onChange(!checked); event.currentTarget.focus(); }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+                className="flex min-h-7 w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-accent"
               >
                 <Icon name={icon} size={14} className="text-muted-foreground" />
                 <span className="flex-1">{label}</span>

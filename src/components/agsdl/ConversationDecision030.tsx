@@ -2,7 +2,6 @@ import { useId, useState, type ReactNode } from 'react';
 import type { HumanFormDraft030 } from '../../services/agsdl/humanRequests030';
 import { ChatComposerFrame } from '../chat/ChatLayout';
 import { ComposerTextarea } from '../chat/composer/ComposerTextarea';
-import { isPrimaryComposerSubmitKey } from '../chat/composer/composerSubmitKey';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
@@ -45,13 +44,7 @@ export function ConversationDecision030({ choices, draft, onChange, onConfirm, e
       <ChatComposerFrame className="border-border bg-background px-3 focus-within:border-primary">
         <ComposerTextarea id={name} rows={1} readOnly={!editable} autoFocus={commenting}
           className="[field-sizing:content] placeholder:text-muted-foreground" value={draft.text}
-          onChange={event => onChange({ ...draft, text: event.target.value })}
-          onKeyDown={event => {
-            if (event.key === 'Enter' && isPrimaryComposerSubmitKey(event) && canSend && selected) {
-              event.preventDefault();
-              onConfirm();
-            }
-          }} />
+          onChange={event => onChange({ ...draft, text: event.target.value })} />
       </ChatComposerFrame>
     </div>}
     <div className="flex flex-wrap items-center gap-2">

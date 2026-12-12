@@ -199,6 +199,8 @@ au centre. Sans sélection, le centre propose « Lancer un système ».
   La liste reste ouverte sur les autres exécutions.
 - Choisissez une réponse sous la demande, puis confirmez. « Commenter »
   permet de préciser votre décision. Changer de choix conserve le commentaire.
+  Dans le commentaire, la touche Entrée insère un saut de ligne. Seul le
+  bouton de confirmation envoie la réponse.
   Quand une seule décision de l’exécution est en attente, son raccourci sous
   la réponse d’une tâche terminée ouvre la demande sans la confirmer.
 - La recherche porte sur les tâches, les agents, les projets, les systèmes
@@ -206,9 +208,9 @@ au centre. Sans sélection, le centre propose « Lancer un système ».
   ou masquées.
 - « Par exécution » limite la liste à une seule exécution. Le choix reste
   indépendant de la conversation ouverte. La carte de cette exécution donne
-  accès aux actions de gestion. Une fois l’exécution terminée, « Toutes les
-  exécutions » rétablit la liste sans fermer le résultat ni changer les autres
-  filtres.
+  accès aux actions de gestion. « Toutes les exécutions » rétablit la liste
+  sans fermer la conversation ni changer les autres filtres. Ce lien apparaît
+  au-dessus de la carte et, après la clôture, sous le résultat.
 - Le bouton « Graphe » du chat ou le menu de la carte affiche le graphe à
   la demande. Naviguer dans le graphe conserve les filtres de la liste.
 

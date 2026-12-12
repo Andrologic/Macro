@@ -209,6 +209,8 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
     const reply = recorded?.kind === 'question' ? recorded.answerJson
       : recorded && [answerLabel, recorded.comment].filter(Boolean).join('\n\n');
     const deciding = active && !isQuestion && qualified;
+    const description = view.description || (deciding && view.kind === 'approval' && choices.some(option => option.action)
+      ? t('agsdl.human030.finalChoice') : undefined);
     const showTitle = view.title !== conversation.title || (!view.description && (!message || message === view.title));
     const feedback = <>
       {refreshNeeded && refreshButton}
@@ -223,7 +225,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
           {!isQuestion && showTitle && <h3 className={consumed ? 'text-xs font-medium text-muted-foreground' : 'font-semibold'}>{view.title}</h3>}
           {message && message !== view.title && message !== view.description &&
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
-          {view.description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{view.description}</p>}
+          {description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{description}</p>}
           {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
           {view.kind === 'actionApproval' && <div className="mt-2 text-xs">
             {actionDetails}

@@ -666,6 +666,7 @@ it("keeps Architect visible until launch and does not inherit an unrelated Opera
     await show();
     expect(dialog().querySelector<HTMLSelectElement>("select")?.value).toBe("");
     expect(dialog().textContent).toContain("Project in Operate");
+    expect(dialog().textContent).toContain("The system stays in “Project”.");
     expect(primary().textContent).toBe("Launch in Operate");
     const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     expect(summary.textContent).not.toContain("Macro");

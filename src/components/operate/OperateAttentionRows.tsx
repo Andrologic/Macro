@@ -22,9 +22,20 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
 const gestureIcon = { answer: 'message-circle-question', review: 'shield', viewResult: 'check-circle', viewError: 'circle-x', open: 'message-circle' } as const;
 
+function RunIdentity({ name, system, suffix, at }: { name: string; system: string; suffix: string; at: number | null }) {
+  const { moment, clock } = useOperateFormat();
+  const stamp = at === null ? null : moment(at);
+  const compact = at !== null && new Date(at).toDateString() === new Date().toDateString() ? clock(at) : stamp;
+  const detail = suffix && suffix !== stamp ? suffix : compact;
+  return <span data-operate-run-name className="flex min-w-0 items-baseline gap-1.5">
+    <span className="min-w-0 truncate text-xs font-medium text-foreground">{suffix ? system : name}</span>
+    {detail && <span className="ml-auto min-w-0 max-w-[48%] shrink-0 truncate text-[10px] tabular-nums text-muted-foreground group-hover/row:hidden group-focus-within/row:hidden">{detail}</span>}
+  </span>;
+}
+
 /** A thread listed in "À traiter" or "Reportés", or under its run. */
-export function OperateThreadRowView({ thread, runFinished = false, onFilterRun }: {
-  thread: OperateThreadRow; runFinished?: boolean; onFilterRun?: () => void;
+export function OperateThreadRowView({ thread, runFinished = false, onFilterRun, distinguish }: {
+  thread: OperateThreadRow; runFinished?: boolean; onFilterRun?: () => void; distinguish?: boolean;
 }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment, full } = useOperateFormat();
@@ -52,6 +63,10 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun 
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const { full: runLabel, suffix } = operateRunLabels(thread.systemLabel, thread.runLabel);
   const showRunName = onFilterRun && (!reason || reason === 'approval' || reason === 'question');
+  const following = target && !target.instanceId && !target.agentName && !target.requestId
+    && state === 'working' && matchesOperateRun(target, thread);
+  const identity = (distinguish || following) && showRunName ? <RunIdentity name={thread.runLabel} system={thread.systemLabel}
+    suffix={suffix} at={thread.activityAtMs} /> : null;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const returns = snoozed && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
@@ -69,14 +84,14 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun 
     finally { setPending(false); }
   };
   return <>
-    <OperateRow status={status} title={taskName} titleTip={cardDetails} dimmed={thread.hidden && !thread.request}
+    <OperateRow status={following ? { ...status, tone: 'primary' } : status} title={taskName} titleTip={cardDetails} dimmed={thread.hidden && !thread.request}
       selected={selected}
-      context={showRunName ? thread.runLabel : <OperateContext system={context ?? reasonWord} run={context ? reasonWord : undefined} />}
+      context={identity ?? (showRunName ? thread.runLabel : <OperateContext system={context ?? reasonWord} run={context ? reasonWord : undefined} />)}
       openLabel={[verb, thread.runLabel, taskName, taskName !== thread.agentLabel && thread.agentLabel].filter(Boolean).join(' · ')}
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
-      time={!snoozed ? deadline ?? (!(showRunName && suffix) && <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} />) : undefined}
+      time={!snoozed ? deadline ?? (!identity && !(showRunName && suffix) && <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} />) : undefined}
       meta={pastReturn &&
         <OperateMeta word={t('agsdl.inbox.deadlineBeforeReturn')} />}
       end={returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
@@ -111,7 +126,7 @@ type RunAttention = Extract<OperateAttentionRow, { kind: 'runAttention' }>;
  * not tie to a thread. It has no agent: a result is named by its run, a request
  * by the authored step name when its occurrence is known.
  */
-export function OperateRunAttentionRowView({ item, onFilterRun }: { item: RunAttention; onFilterRun?: () => void }) {
+export function OperateRunAttentionRowView({ item, onFilterRun, distinguish }: { item: RunAttention; onFilterRun?: () => void; distinguish?: boolean }) {
   const { t } = useAgsdlTranslation();
   const { clock, moment } = useOperateFormat();
   const { run } = item;
@@ -124,6 +139,8 @@ export function OperateRunAttentionRowView({ item, onFilterRun }: { item: RunAtt
   const failed = () => notify.error(t('agsdl.inbox.actionFailed'));
   const markedAt = finished ? run.finishedAtMs : run.startedAtMs;
   const { full: runLabel, suffix } = operateRunLabels(run.systemLabel, run.runLabel);
+  const identity = distinguish && onFilterRun ? <RunIdentity name={run.runLabel} system={run.systemLabel}
+    suffix={suffix} at={run.startedAtMs} /> : null;
   const title = item.taskLabel || run.runLabel;
   const selection = useOperateSelection();
   const target = selection.kind === 'agents' ? selection.target : null;
@@ -134,10 +151,10 @@ export function OperateRunAttentionRowView({ item, onFilterRun }: { item: RunAtt
   const showingRequest = !!item.requestId && !target?.requestId && run.waitingRequests === 1;
   return <OperateRow status={status} title={title} titleTip={cardDetails} unread={finished}
     selected={!!target && !target.instanceId && !target.agentName && (target.requestId === item.requestId || showingRequest) && matchesOperateRun(target, run)}
-    context={item.taskLabel ? (onFilterRun ? run.runLabel : word) : <OperateContext system={run.systemLabel} run={word} />}
+    context={identity ?? (item.taskLabel ? (onFilterRun ? run.runLabel : word) : <OperateContext system={run.systemLabel} run={word} />)}
     openLabel={[verb, run.runLabel, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
-    time={deadline ?? (!(onFilterRun && item.taskLabel && suffix) && <OperateElapsed ms={item.elapsedMs} at={markedAt} />)}
+    time={deadline ?? (!identity && !(onFilterRun && item.taskLabel && suffix) && <OperateElapsed ms={item.elapsedMs} at={markedAt} />)}
     menuLabel={title}
     renderMenu={close => <>
       <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); open(); }}>{verb}</OperateMenuItem>
