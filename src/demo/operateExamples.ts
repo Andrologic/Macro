@@ -214,6 +214,17 @@ function finishRun(run: DemoRun, verdict: 'succeeded' | 'cancelled') {
     } else if (item.kind === 'instance') item.value.currentActivationId = null;
   }
   for (const request of run.humans.requests) {
+    if (verdict === 'succeeded' && request.status === 'resolved') {
+      const human = JSON.parse(request.flowJson!) as RunHumanRequest030;
+      if (human.state.kind !== 'resolved') continue;
+      request.revision = String(Number(request.revision) + 1);
+      request.status = 'consumed';
+      request.flowJson = JSON.stringify({ ...human, revision: request.revision, state: {
+        kind: 'consumed', receiptId: crypto.randomUUID(), resolutionReceiptId: human.state.receiptId,
+        resolution: human.state.resolution,
+      } });
+      continue;
+    }
     if (request.status !== 'open') continue;
     const human = JSON.parse(request.flowJson!) as RunHumanRequest030;
     request.revision = String(Number(request.revision) + 1);

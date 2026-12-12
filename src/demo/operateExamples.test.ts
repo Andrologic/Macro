@@ -97,16 +97,16 @@ test.each([
   };
   expect((await task())?.status).toBe('AwaitingResponse');
   const answer = { kind: 'approval', choice, comment: '' };
-  await invoke('execution_submit_human030', {
+  const receiptId = await invoke('execution_submit_human030', {
     input: { scope, requestId: request.id, expectedRevision: request.revision, answer },
   });
   expect(await invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: systemStartId + '-snapshot' } }))
     .toMatchObject({ verdict });
   expect((await task())?.status).toBe(verdict === 'succeeded' ? 'InProgress' : 'Pending');
   const resolved = await invoke('execution_read_humans030', { scope }) as HumanPage030;
-  expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
-    state: { kind: 'resolved', resolution: { answer: { answer } } },
-  });
+  expect(JSON.parse(resolved.requests[0].flowJson!).state).toMatchObject(verdict === 'succeeded'
+    ? { kind: 'consumed', resolutionReceiptId: receiptId, resolution: { receiptId, answer: { answer } } }
+    : { kind: 'resolved', receiptId, resolution: { receiptId, answer: { answer } } });
 });
 
 test('prepares, launches, controls and deletes a simulated run', async () => {
@@ -182,7 +182,52 @@ test('snoozes a question, validates the reply and preserves the resolution for i
   const receiptId = await invoke('execution_submit_human030', { input });
   const resolved = await invoke('execution_read_humans030', { scope }) as typeof page;
   expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
-    state: { kind: 'resolved', receiptId, resolution: { answer: { answer: input.answer } } },
+    state: { kind: 'consumed', resolutionReceiptId: receiptId, resolution: { receiptId, answer: { answer: input.answer } } },
+  });
+});
+
+test('consumes the seeded portal approval when the run finishes', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const systemStartId = 'demo-run-portal-approval';
+  const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
+  const scope = { systemStartId, source: capture.source };
+  const { requests: [request] } = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  const answer = { kind: 'approval', choice: 'approuver', comment: 'Bilan validé.' };
+  const receiptId = await invoke('execution_submit_human030', { input: { scope, requestId: request.id, expectedRevision: request.revision, answer } });
+  expect(await invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: `${systemStartId}-snapshot` } }))
+    .toMatchObject({ verdict: 'succeeded' });
+  const { requests: [finished] } = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  expect(finished.status).toBe('consumed');
+  expect(JSON.parse(finished.flowJson!).state).toMatchObject({
+    kind: 'consumed', resolutionReceiptId: receiptId, resolution: { receiptId, answer: { answer } },
+  });
+});
+
+test('keeps a seeded answer resolved while another request is open, then consumes both', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const systemStartId = 'demo-run-portal-running';
+  const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
+  const scope = { systemStartId, source: capture.source };
+  const read = () => invoke('execution_read_humans030', { scope }) as Promise<HumanPage030>;
+  const { requests: [first, second] } = await read();
+  const answer = { kind: 'question', answerJson: 'Oui.' };
+  const receiptId = await invoke('execution_submit_human030', { input: { scope, requestId: first.id, expectedRevision: first.revision, answer } });
+  const waiting = await read();
+  expect(waiting.requests.map(request => request.status)).toEqual(['resolved', 'open']);
+  expect(JSON.parse(waiting.requests[0].flowJson!).state).toMatchObject({
+    kind: 'resolved', receiptId, resolution: { receiptId, answer: { answer } },
+  });
+  const secondAnswer = { kind: 'question', answerJson: 'Espace client.' };
+  const secondReceiptId = await invoke('execution_submit_human030', { input: {
+    scope, requestId: second.id, expectedRevision: second.revision, answer: secondAnswer,
+  } });
+  const finished = await read();
+  expect(finished.requests.map(request => request.status)).toEqual(['consumed', 'consumed']);
+  expect(JSON.parse(finished.requests[0].flowJson!).state).toMatchObject({
+    kind: 'consumed', resolutionReceiptId: receiptId, resolution: { receiptId, answer: { answer } },
+  });
+  expect(JSON.parse(finished.requests[1].flowJson!).state).toMatchObject({
+    kind: 'consumed', resolutionReceiptId: secondReceiptId, resolution: { receiptId: secondReceiptId, answer: { answer: secondAnswer } },
   });
 });
 
