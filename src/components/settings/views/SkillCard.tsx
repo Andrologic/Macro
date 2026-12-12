@@ -19,7 +19,6 @@ interface SkillCardProps {
   onScriptsEnabledChange: (enabled: boolean) => void;
   onOpenFolder: () => void;
   onCopySkillPath: () => void;
-  onRefreshSkill: () => void;
 }
 
 export const SkillCard: React.FC<SkillCardProps> = ({
@@ -36,7 +35,6 @@ export const SkillCard: React.FC<SkillCardProps> = ({
   onScriptsEnabledChange,
   onOpenFolder,
   onCopySkillPath,
-  onRefreshSkill,
 }) => {
   const { t } = useTranslation();
   const diagnostics = skill.diagnostics ?? [];
@@ -52,118 +50,69 @@ export const SkillCard: React.FC<SkillCardProps> = ({
     ? 'bg-destructive/10 text-destructive'
     : 'bg-muted text-muted-foreground';
 
+  const nameId = React.useId();
   return (
-    <div className="rounded-lg border border-border bg-card">
-      <div className="flex items-center gap-3 px-3 py-2.5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon name="sparkles" size={18} />
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h4 className="truncate text-sm font-medium text-foreground">{skill.name}</h4>
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-              {namespaceLabel}
+    <div className="border-b border-border/60">
+      <div className="flex items-center gap-3 py-1 pr-1">
+        <button
+          type="button"
+          onClick={onToggleExpanded}
+          aria-expanded={expanded}
+          title={t('skills.details', 'Details')}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-accent/50"
+        >
+          <Icon name="chevron-right" size={14} className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-2">
+              <span id={nameId} className="truncate text-sm font-medium text-foreground">{skill.name}</span>
+              {statusLabel && <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px]', statusClassName)}>{statusLabel}</span>}
             </span>
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-              {sourceLabel}
-            </span>
-            {statusLabel && (
-              <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px]', statusClassName)}>
-                {statusLabel}
-              </span>
-            )}
-          </div>
-          <p className="truncate text-xs text-muted-foreground">
-            {skill.description || t('skills.noDescription', 'No description')}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <Switch
-            checked={settings.enabled}
-            disabled={!skill.isValid}
-            aria-label={t('common.enable', 'Enable')}
-            onCheckedChange={onEnabledChange}
-          />
-          <button
-            type="button"
-            onClick={onToggleExpanded}
-            className={cn(
-              'inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              expanded ? 'bg-accent text-foreground' : 'hover:bg-accent hover:text-foreground'
-            )}
-            aria-expanded={expanded}
-            aria-label={t('skills.details', 'Details')}
-            title={t('skills.details', 'Details')}
-          >
-            <Icon name="settings" size={15} />
-          </button>
-        </div>
+            {skill.description && <span className={cn('block text-xs text-muted-foreground', expanded ? 'break-words' : 'truncate')}>
+              {skill.description}
+            </span>}
+          </span>
+          {skill.source.kind === 'project' && <span className="max-w-[30%] truncate text-xs text-muted-foreground">{sourceLabel}</span>}
+        </button>
+        <Switch
+          checked={settings.enabled}
+          disabled={!skill.isValid}
+          aria-label={t('common.enable', 'Enable')}
+          aria-describedby={nameId}
+          title={settings.enabled ? skill.name : t('skills.modeHint', 'Review the instructions before enabling a skill.')}
+          onCheckedChange={onEnabledChange}
+        />
       </div>
 
       {expanded && (
-        <div className="border-t border-border px-3 pb-3 pt-3">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="pb-3 pl-8 pr-1">
+          <div className="flex flex-col gap-3">
             <div className="min-w-0 space-y-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h5 className="text-xs font-medium text-foreground">
-                    {t('skills.details', 'Details')}
-                  </h5>
-                  <button
-                    type="button"
-                    onClick={onOpenFolder}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <Icon name="folder-open" size={12} />
-                    {t('skills.openFolder', 'Open folder')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onCopySkillPath}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <Icon name="copy" size={12} />
-                    {t('skills.copySkillPath', 'Copy path')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onRefreshSkill}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <Icon name="refresh-cw" size={12} />
-                    {t('skills.refreshThisSkill', 'Refresh')}
-                  </button>
-                </div>
-                {(skill.compatibility || skill.allowedTools || skill.license) && (
-                  <div className="space-y-0.5 text-xs text-muted-foreground">
-                    {skill.compatibility && (
-                      <p>{t('skills.compatibility', 'Compatibility')}: {skill.compatibility}</p>
-                    )}
-                    {skill.allowedTools && (
-                      <p>{t('skills.allowedTools', 'Allowed tools')}: {skill.allowedTools}</p>
-                    )}
-                    {skill.license && (
-                      <p>{t('skills.license', 'License')}: {skill.license}</p>
-                    )}
-                  </div>
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-auto text-xs text-muted-foreground">{namespaceLabel} · {sourceLabel}</span>
+                <button
+                  type="button"
+                  onClick={onOpenFolder}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Icon name="folder-open" size={12} />
+                  {t('skills.openFolder', 'Open folder')}
+                </button>
+                <button
+                  type="button"
+                  onClick={onCopySkillPath}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Icon name="copy" size={12} />
+                  {t('skills.copySkillPath', 'Copy path')}
+                </button>
               </div>
 
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className="rounded bg-muted px-2 py-0.5 text-muted-foreground">
-                  {t('skills.resourcesCount', '{{count}} resources', { count: skill.resources.length })}
-                </span>
-                <span className="rounded bg-muted px-2 py-0.5 text-muted-foreground">
-                  {t('skills.scriptsCount', '{{count}} scripts', { count: skill.scripts.length })}
-                </span>
-                {metadataEntries.length > 0 && (
-                  <span className="rounded bg-muted px-2 py-0.5 text-muted-foreground">
-                    {t('skills.metadataCount', '{{count}} metadata', { count: metadataEntries.length })}
-                  </span>
-                )}
-              </div>
+              {(skill.resources.length > 0 || skill.scripts.length > 0) && (
+                <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                  {skill.resources.length > 0 && <span>{t('skills.resourcesCount', '{{count}} resources', { count: skill.resources.length })}</span>}
+                  {skill.scripts.length > 0 && <span>{t('skills.scriptsCount', '{{count}} scripts', { count: skill.scripts.length })}</span>}
+                </div>
+              )}
 
               {availabilityReasons.length > 0 && (
                 <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
@@ -187,11 +136,25 @@ export const SkillCard: React.FC<SkillCardProps> = ({
                 </div>
               )}
 
-              <details className="rounded-lg border border-border bg-muted/20 text-xs text-muted-foreground">
-                <summary className="cursor-pointer px-3 py-2 font-medium text-foreground hover:bg-accent/50">
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer py-1 hover:text-foreground">
                   {t('skills.technicalDetails', 'Technical details')}
                 </summary>
-                <div className="space-y-3 border-t border-border px-3 py-2">
+                <div className="space-y-3 py-2">
+                  {(skill.compatibility || skill.allowedTools || skill.license) && (
+                    <div className="space-y-0.5 text-xs text-muted-foreground">
+                      {skill.compatibility && (
+                        <p>{t('skills.compatibility', 'Compatibility')}: {skill.compatibility}</p>
+                      )}
+                      {skill.allowedTools && (
+                        <p>{t('skills.allowedTools', 'Allowed tools')}: {skill.allowedTools}</p>
+                      )}
+                      {skill.license && (
+                        <p>{t('skills.license', 'License')}: {skill.license}</p>
+                      )}
+                    </div>
+                  )}
+
                   <div className="space-y-1">
                     <p className="break-all" title={skillPath}>{t('skills.skillPath', 'SKILL.md')}: {skillPath}</p>
                     <p className="break-all" title={rootPath}>{t('skills.rootPath', 'Root')}: {rootPath}</p>
@@ -213,6 +176,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
                   )}
                   {metadataEntries.length > 0 && (
                     <div className="space-y-1 rounded-md border border-border bg-background/50 p-2">
+                      <p>{t('skills.metadataCount', '{{count}} metadata', { count: metadataEntries.length })}</p>
                       {metadataEntries.map(([key, value]) => (
                         <div key={key} className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
                           <span className="truncate text-muted-foreground/70">{key}</span>
@@ -225,21 +189,21 @@ export const SkillCard: React.FC<SkillCardProps> = ({
               </details>
             </div>
 
-            <div className="grid shrink-0 grid-cols-[auto_auto] items-center gap-x-2 gap-y-2 self-start text-xs text-muted-foreground">
+            {skill.scripts.length > 0 && <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span>{t('skills.scripts', 'Scripts')}</span>
               <Switch
                 checked={settings.scriptsEnabled}
-                disabled={!skill.isValid || skill.scripts.length === 0}
+                disabled={!skill.isValid}
                 aria-label={t('skills.scripts', 'Scripts')}
                 onCheckedChange={onScriptsEnabledChange}
               />
-              <span className="col-span-2 max-w-44 text-[11px] leading-snug text-muted-foreground/70">
+              <span className="col-span-2 text-xs leading-snug text-muted-foreground">
                 {t(
                   'skills.scriptsHelp',
                   'Scripts can run only when this skill is enabled and script access is on.',
                 )}
               </span>
-            </div>
+            </div>}
           </div>
         </div>
       )}

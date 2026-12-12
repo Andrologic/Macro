@@ -305,7 +305,7 @@ describe('SkillsView', () => {
     mock.restore();
   });
 
-  it('renders compact skill cards and reveals details from the settings button', async () => {
+  it('renders compact skill cards and reveals details from the skill row', async () => {
     skills = [
       buildSkill('project:project-1:docs', {
         name: 'docs',
@@ -333,7 +333,7 @@ describe('SkillsView', () => {
     expect(loadSettingsMock).toHaveBeenCalledTimes(1);
     expect(container?.textContent).toContain('Project documentation rules');
     expect(container?.textContent).toContain('Web');
-    expect(container?.textContent).toContain('Global');
+    expect(container?.textContent).not.toContain('No description');
     expect(container?.textContent).toContain('Invalid');
     expect(container?.textContent).not.toContain('2 resources');
     expect(container?.textContent).not.toContain('Missing required name.');
@@ -358,6 +358,10 @@ describe('SkillsView', () => {
     });
 
     expect(container?.textContent).toContain('Missing required name.');
+    expect(container?.textContent).toContain('Global');
+    expect(container?.textContent).not.toContain('0 scripts');
+    expect(container?.textContent).not.toContain('0 resources');
+    expect(container?.querySelectorAll('[aria-label="Scripts"]')).toHaveLength(1);
   });
 
   it('shows why skills are unavailable', async () => {
@@ -402,7 +406,7 @@ describe('SkillsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('Disabled.');
+    expect(container?.textContent).not.toContain('Disabled.');
     expect(container?.textContent).toContain('Invalid skill.');
     expect(container?.textContent).toContain('Strict risk mode blocks skill scripts.');
   });
@@ -537,7 +541,7 @@ describe('SkillsView', () => {
 
     await act(async () => {
       buttons.find((button) =>
-        button.textContent === 'Refresh'
+        button.getAttribute('aria-label') === 'Refresh'
       )?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
@@ -550,15 +554,13 @@ describe('SkillsView', () => {
     });
     expect(document.body.textContent).toContain('Create skill');
 
-    const nameInput = Array.from(document.body.querySelectorAll('input')).find(
-      (input) => (input as HTMLInputElement).value === 'new-skill',
-    ) as HTMLInputElement | undefined;
+    const nameInput = document.body.querySelector<HTMLInputElement>('input[placeholder="release-review"]');
     const descriptionInput = document.body.querySelector('textarea') as HTMLTextAreaElement | null;
     const locationSelect = document.body.querySelector(
       'select[aria-label="Location"]',
     ) as HTMLSelectElement | null;
-    expect(nameInput).toBeTruthy();
-    expect(descriptionInput).toBeTruthy();
+    expect(nameInput?.value).toBe('');
+    expect(descriptionInput?.value).toBe('');
     expect(locationSelect).toBeTruthy();
 
     await act(async () => {

@@ -41,9 +41,6 @@ type SkillsConfig = {
   defaultProjectDestination?: string | null;
 };
 
-const DEFAULT_SKILL_NAME = 'new-skill';
-const DEFAULT_SKILL_DESCRIPTION = 'Use when Macro needs focused, reusable guidance.';
-
 export const SkillsView: React.FC = () => {
   const { t } = useTranslation();
   const {
@@ -71,9 +68,11 @@ export const SkillsView: React.FC = () => {
   const [expandedSkillIds, setExpandedSkillIds] = useState<Set<string>>(() => new Set());
   const [toolRiskLevel, setToolRiskLevel] =
     useState<ToolRiskLevel>(DEFAULT_TOOL_RISK_LEVEL);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [createName, setCreateName] = useState(DEFAULT_SKILL_NAME);
-  const [createDescription, setCreateDescription] = useState(DEFAULT_SKILL_DESCRIPTION);
+  const [createName, setCreateName] = useState('');
+  const [createDescription, setCreateDescription] = useState('');
   const [createLocationId, setCreateLocationId] = useState('global');
 
   const projectsWithPaths = useMemo<Project[]>(
@@ -116,6 +115,7 @@ export const SkillsView: React.FC = () => {
     }
     return locations;
   }, [configSnapshot, projectsWithPaths, t]);
+  const selectedLocation = createLocations.find(location => location.id === createLocationId);
   const skillCreationSupported = runtimeCapabilities.skills && runtimeCapabilities.skillCreation !== false;
 
   useEffect(() => {
@@ -185,14 +185,12 @@ export const SkillsView: React.FC = () => {
   };
 
   const resetCreateDialog = () => {
-    setCreateName(DEFAULT_SKILL_NAME);
-    setCreateDescription(DEFAULT_SKILL_DESCRIPTION);
+    setCreateName('');
+    setCreateDescription('');
     setCreateLocationId('global');
   };
 
   const handleCreateSkill = async () => {
-    const selectedLocation =
-      createLocations.find((location) => location.id === createLocationId) ?? null;
     if (!selectedLocation) {
       notify.error(t('skills.createLocationRequired', 'Choose where to create the skill.'));
       return;
@@ -281,9 +279,6 @@ export const SkillsView: React.FC = () => {
         'Shadowed by a higher-priority skill. Select this exact source to use it.'
       ));
     }
-    if (!settings.enabled) {
-      reasons.push(t('skills.unavailable.disabled', 'Disabled.'));
-    }
     if (!nativeToolsSupported) {
       reasons.push(t(
         'skills.unavailable.providerUnsupported',
@@ -304,13 +299,6 @@ export const SkillsView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <div className="mb-4 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-        {t(
-          'skills.modeHint',
-          'Enable reviewed skills here. Use the gear for scripts and technical details.'
-        )}
-      </div>
-
       {!runtimeCapabilities.skills && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
           <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
@@ -335,47 +323,58 @@ export const SkillsView: React.FC = () => {
         </div>
       )}
 
-      <SkillSourcesPanel projects={projectsWithPaths} onChanged={refreshSkills} />
-
       <SettingsCollectionHeader
         searchPlaceholder={skills.length > 0
           ? t('skills.searchPlaceholder', 'Search skills...')
           : undefined}
         className="mb-4"
         action={(
-          <div className="flex items-center gap-2">
-          <button
-            onClick={() => void refreshSkills()}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            disabled={isLoading}
-            aria-label={t('common.refresh', 'Refresh')}
-            title={t('common.refresh', 'Refresh')}
-          >
-            <Icon name={isLoading ? 'loader' : 'refresh-cw'} size={14} className={cn(isLoading && 'animate-spin')} />
-          </button>
-          <button
-            onClick={() => setCreateDialogOpen(true)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"
-            disabled={saving || !skillCreationSupported}
-            aria-label={t('skills.newSkill', 'New skill')}
-            title={
-              skillCreationSupported
-                ? t('skills.newSkill', 'New skill')
-                : t('skills.createUnavailable', 'Local skill creation is only available in desktop mode.')
-            }
-          >
-            <Icon name="plus" size={14} />
-          </button>
-          <button
-            onClick={() => void handleImport()}
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
-            disabled={saving}
-            aria-label={t('skills.import', 'Import')}
-            title={t('skills.import', 'Import')}
-          >
-            <Icon name={saving ? 'loader' : 'upload'} size={14} className={cn(saving && 'animate-spin')} />
-            {t('skills.import', 'Import')}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (listRef.current) listRef.current.scrollTop = 0;
+                setSourcesOpen(open => !open);
+              }}
+              aria-expanded={sourcesOpen}
+              aria-label={t('skills.sources.title', 'Skill folders')}
+              title={t('skills.sources.title', 'Skill folders')}
+              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-primary/10 aria-expanded:text-primary"
+            >
+              <Icon name="folder" size={16} />
+            </button>
+            <button
+              onClick={() => void refreshSkills()}
+              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              disabled={isLoading}
+              aria-label={t('common.refresh', 'Refresh')}
+              title={t('common.refresh', 'Refresh')}
+            >
+              <Icon name={isLoading ? 'loader' : 'refresh-cw'} size={16} className={cn(isLoading && 'animate-spin')} />
+            </button>
+            <button
+              onClick={() => setCreateDialogOpen(true)}
+              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"
+              disabled={saving || !skillCreationSupported}
+              aria-label={t('skills.newSkill', 'New skill')}
+              title={
+                skillCreationSupported
+                  ? t('skills.newSkill', 'New skill')
+                  : t('skills.createUnavailable', 'Local skill creation is only available in desktop mode.')
+              }
+            >
+              <Icon name="plus" size={16} />
+            </button>
+            <button
+              onClick={() => void handleImport()}
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+              disabled={saving}
+              aria-label={t('skills.import', 'Import')}
+              title={t('skills.import', 'Import')}
+            >
+              <Icon name={saving ? 'loader' : 'upload'} size={14} className={cn(saving && 'animate-spin')} />
+              {t('skills.import', 'Import')}
+            </button>
           </div>
         )}
       />
@@ -390,7 +389,10 @@ export const SkillsView: React.FC = () => {
         />
       )}
 
-      <div className="flex-1 space-y-3 overflow-y-auto pr-2">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div hidden={!sourcesOpen}>
+          <SkillSourcesPanel projects={projectsWithPaths} onChanged={refreshSkills} />
+        </div>
         {filteredSkills.map((skill) => {
           const settings = getSkillSettings(skill.id);
           const sourceLabel = skill.source.kind === 'project'
@@ -412,7 +414,6 @@ export const SkillsView: React.FC = () => {
               onScriptsEnabledChange={(enabled) => setSkillScriptsEnabled(skill.id, enabled)}
               onOpenFolder={() => void handleOpenSkillLocation(skill, 'folder')}
               onCopySkillPath={() => void handleCopySkillPath(skill.skillFilePath ?? skill.id)}
-              onRefreshSkill={() => void refreshSkills()}
             />
           );
         })}
@@ -438,16 +439,11 @@ export const SkillsView: React.FC = () => {
           backdropClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           panelClassName="flex w-full justify-center"
         >
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-4 shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-2xl">
             <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">
-                  {t('skills.createTitle', 'Create skill')}
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t('skills.createHint', 'Macro will create a minimal SKILL.md in a supported skills folder.')}
-                </p>
-              </div>
+              <h3 className="text-sm font-semibold text-foreground">
+                {t('skills.createTitle', 'Create skill')}
+              </h3>
               <button
                 type="button"
                 onClick={() => {
@@ -469,7 +465,7 @@ export const SkillsView: React.FC = () => {
                 <Input
                   value={createName}
                   onChange={(event) => setCreateName(event.target.value)}
-                  placeholder={DEFAULT_SKILL_NAME}
+                  placeholder="release-review"
                 />
               </label>
 
@@ -482,7 +478,7 @@ export const SkillsView: React.FC = () => {
                   onChange={(event) => setCreateDescription(event.target.value)}
                   rows={3}
                   className="resize-none"
-                  placeholder={DEFAULT_SKILL_DESCRIPTION}
+                  placeholder={t('skills.createDescriptionPlaceholder', 'When should Macro use this skill?')}
                 />
               </label>
 
@@ -492,10 +488,16 @@ export const SkillsView: React.FC = () => {
                 </span>
                 <select
                   aria-label={t('skills.createLocationLabel', 'Location')}
-                  value={createLocationId}
+                  value={selectedLocation?.id ?? ''}
+                  disabled={!createLocations.length}
                   onChange={(event) => setCreateLocationId(event.target.value)}
                   className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 >
+                  {!selectedLocation && <option value="" disabled>
+                    {createLocations.length
+                      ? t('skills.createLocationRequired', 'Choose where to create the skill.')
+                      : t('skills.noDestination', 'Add an installation folder in Skill folders.')}
+                  </option>}
                   {createLocations.map((location) => (
                     <option key={location.id} value={location.id}>
                       {location.label} - {location.description}
@@ -520,7 +522,7 @@ export const SkillsView: React.FC = () => {
                 type="button"
                 onClick={() => void handleCreateSkill()}
                 className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
-                disabled={saving}
+                disabled={saving || !createName.trim() || !createDescription.trim() || !selectedLocation}
               >
                 <Icon name={saving ? 'loader' : 'plus'} size={14} className={cn(saving && 'animate-spin')} />
                 {t('skills.createAction', 'Create')}
