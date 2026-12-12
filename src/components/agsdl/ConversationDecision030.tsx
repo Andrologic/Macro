@@ -40,18 +40,20 @@ export function ConversationDecision030({ choices, draft, onChange, onConfirm, e
   const selected = choices.find(option => option.value === draft.choice);
   return <form className="mt-4 min-w-0 space-y-3" aria-busy={busy || undefined}
     onSubmit={event => { event.preventDefault(); if (canSend && selected) onConfirm(); }}>
-    {showComment && <ChatComposerFrame className="border-border bg-background px-3 focus-within:border-primary">
-      <ComposerTextarea rows={1} readOnly={!editable} aria-label={t('agsdl.human030.comment')}
-        placeholder={t('agsdl.human030.comment')} autoFocus={commenting}
-        className="[field-sizing:content] placeholder:text-muted-foreground" value={draft.text}
-        onChange={event => onChange({ ...draft, text: event.target.value })}
-        onKeyDown={event => {
-          if (event.key === 'Enter' && isPrimaryComposerSubmitKey(event) && canSend && selected) {
-            event.preventDefault();
-            onConfirm();
-          }
-        }} />
-    </ChatComposerFrame>}
+    {showComment && <div className="space-y-1.5">
+      <label htmlFor={name} className="block text-xs font-medium text-muted-foreground">{t('agsdl.human030.comment')}</label>
+      <ChatComposerFrame className="border-border bg-background px-3 focus-within:border-primary">
+        <ComposerTextarea id={name} rows={1} readOnly={!editable} autoFocus={commenting}
+          className="[field-sizing:content] placeholder:text-muted-foreground" value={draft.text}
+          onChange={event => onChange({ ...draft, text: event.target.value })}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && isPrimaryComposerSubmitKey(event) && canSend && selected) {
+              event.preventDefault();
+              onConfirm();
+            }
+          }} />
+      </ChatComposerFrame>
+    </div>}
     <div className="flex flex-wrap items-center gap-2">
       <fieldset className="flex min-w-0 flex-wrap gap-2" disabled={!editable}>
         <legend className="sr-only">{t('agsdl.human030.choice')}</legend>
@@ -62,7 +64,7 @@ export function ConversationDecision030({ choices, draft, onChange, onConfirm, e
           <input type="radio" name={name} value={option.value} checked={selected === option} className="peer sr-only"
             onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
             onChange={() => onChange({ ...draft, choice: option.value })} />
-          <Icon name={selected === option ? 'circle-dot' : 'circle'} size={15}
+          <Icon name={selected === option ? 'check-circle' : 'circle'} size={16}
             className="shrink-0 text-muted-foreground peer-checked:text-primary" />
           <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{option.label}</span>
         </label>)}

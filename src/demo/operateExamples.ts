@@ -1,6 +1,7 @@
 import { sourceDigest } from '../services/agsdlExecution/sourceDigest';
 import { AGSDL_CONTRACT } from '../services/agsdl/contract';
 import { ARCHIVE_RUN_PROJECT, type ArchiveRunRecord, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from '../services/ipc/architectLaunch';
+import type { createDemoArchitectLibrary } from './architectLibrary';
 import type { BlueprintUse, BlueprintVersion, VersionKey } from '../services/ipc/architectLibrary';
 import { readLaunchFields, parseLaunchValues } from '../services/agsdl/launchFields';
 import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
@@ -43,7 +44,7 @@ const scenes: Scene[] = [
       { step: 'gather', phase: 'done' },
       { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
-    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.', description: 'Votre décision clôt la revue.', choices: ['approuver', 'refuser'] } },
+    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.', description: 'Votre choix est définitif après confirmation.', choices: ['approuver', 'refuser'] } },
   { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
@@ -103,7 +104,7 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
       failedInstanceIds: [], stoppedByUser: false, threads: [] },
   };
   const document = JSON.parse(authoredSource);
-  const record: ArchiveRunRecord = { owner: source.owner, systemLabel: document.title, agentNames: version.project?.settings.agentNames,
+  const record: Omit<ArchiveRunRecord, 'systemLabel'> = { owner: source.owner, agentNames: version.project?.settings.agentNames,
     systemStartId, version: scene.version, runName: scene.name, projectId: scene.projectId };
   const projection: RuntimeProjectionPage030 = { scope, flowInvocationId, revision, stopping: false,
     paused: summary.paused, verdict: summary.verdict, items: [], total: '0', nextPage: null };
@@ -379,10 +380,10 @@ function completeStage(run: DemoRun, playback: Playback, now: number, answer?: P
 }
 
 export function createDemoOperateExamples(
-  version: (key: VersionKey) => BlueprintVersion,
-  latestVersion: (blueprintId: string) => number | undefined,
+  { version, listVersions, blueprintName }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'listVersions' | 'blueprintName'>,
   clock = Date.now,
 ) {
+  const latestVersion = (id: string) => listVersions(id)[0]?.number;
   const now = clock();
   const playbacks = new Map<string, Playback>();
   const deliveries = new Map<string, { request: DeliveryRequest030; receipt: DeliveryReceipt030 }>();
@@ -426,7 +427,7 @@ export function createDemoOperateExamples(
         const snapshot = version(launch.version);
         const { id, flow } = JSON.parse(snapshot.document.source) as { id: string; flow?: DemoFlow };
         const run = await createRun({ id: crypto.randomUUID(), version: launch.version, projectId: launch.configuration.projectId,
-          name: launch.name?.trim() || `${preview.permissions.title ?? launch.version.blueprintId} · ${new Date(clock()).toISOString().slice(0, 16)}`, steps: [] },
+          name: launch.name?.trim() || `${blueprintName(launch.version.blueprintId)} · ${new Date(clock()).toISOString().slice(0, 16)}`, steps: [] },
           snapshot, clock(), -1);
         const { systemStartId, snapshotId } = run.summary;
         if (flow && preview.permissions.entryPoint) {
@@ -438,16 +439,16 @@ export function createDemoOperateExamples(
         return { identity: { systemStartId, snapshotId }, source: run.capture.source };
       }
       case 'architect_schedule_list':
-        return schedules.map(schedule => ({ ...schedule, latestNumber: latestVersion(schedule.version.blueprintId) ?? schedule.version.number }));
+        return schedules.map(schedule => ({ ...schedule, systemLabel: blueprintName(schedule.version.blueprintId), latestNumber: latestVersion(schedule.version.blueprintId) ?? schedule.version.number }));
       case 'architect_schedule_save': {
         const { id, launch, timing, policy } = args.request as Parameters<typeof architectSchedule.save>[0];
-        const preview = checkedLaunch(launch);
+        checkedLaunch(launch);
         const index = schedules.findIndex(schedule => schedule.id === id);
         if (id !== null && index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
         const previous = schedules[index];
         const scheduledId = id ?? crypto.randomUUID();
         const schedule: ScheduledLaunch = {
-          id: scheduledId, version: launch.version, systemLabel: preview.permissions.title ?? launch.version.blueprintId,
+          id: scheduledId, version: launch.version, systemLabel: blueprintName(launch.version.blueprintId),
           latestNumber: latestVersion(launch.version.blueprintId) ?? launch.version.number,
           nextAtMs: timing?.firstAtMs ?? previous?.nextAtMs ?? null,
           suspended: previous?.suspended ?? false, starting: false, issueCode: null, issueAtMs: null,
@@ -481,7 +482,8 @@ export function createDemoOperateExamples(
               run.humans.requests.some(request => request.status === 'open')) continue;
           completeStage(run, playback, clock());
         }
-        return records.map(run => run.record);
+        // The native archive joins the current blueprint name, even for adapted or renamed systems.
+        return records.map<ArchiveRunRecord>(({ record }) => ({ ...record, systemLabel: blueprintName(record.version.blueprintId) }));
       }
       case 'architect_execution_hidden_agents': {
         const run = (await runs()).find(item => item.record.systemStartId === args.executionId);

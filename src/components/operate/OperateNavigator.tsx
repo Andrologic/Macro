@@ -16,6 +16,7 @@ import { Skeleton } from '../shared/Skeleton';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { Select } from '../ui/Select';
+import { operateRunLabels } from './operateColumnModel';
 import { OperateRunRowView } from './OperateRunRows';
 import { OperateRunAttentionRowView, OperateThreadRowView } from './OperateAttentionRows';
 const Queue = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect'
@@ -135,7 +136,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       value={filter.runKey ?? ''} onChange={event => selectRun(event.target.value || undefined)}>
       <option value="">{t('agsdl.inbox.allRuns')}</option>
       {sections.executions.map(run => <option key={run.key} value={run.key}>
-        {[run.label, run.system, run.machine, executionNames.get(run.label)! > 1 && run.startedAtMs !== null && formatStart(run.startedAtMs)].filter(Boolean).join(' · ')}
+        {[run.label, operateRunLabels(run.system, run.label).full !== run.label && run.system, run.machine, executionNames.get(run.label)! > 1 && run.startedAtMs !== null && formatStart(run.startedAtMs)].filter(Boolean).join(' · ')}
       </option>)}
     </Select>
     {(filter.showHidden || runs.some(run => hiddenAgents?.(run.scope).size)) && <button role="checkbox" type="button" aria-checked={!!filter.showHidden}

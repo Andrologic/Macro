@@ -70,8 +70,9 @@ Le mode Implement disparaît : Operate le remplace.
 - Adapter un blueprint crée une copie à partir d'une version précise, en
   conservant sa provenance.
 - Un brouillon doit être enregistré en version avant son lancement. Depuis
-  Architect, « Enregistrer et continuer » fige une version et ouvre
-  sa préparation. « Lancer » réutilise la version existante si elle correspond au brouillon.
+  Architect, « Enregistrer la version et continuer » conserve le contenu du
+  brouillon à cet instant. La note reste facultative. « Lancer » réutilise la
+  version existante si elle correspond au brouillon.
 - La structure exacte des projets reste à affiner. L'hypothèse de départ : un
   projet contient un ou plusieurs blueprints, chacun avec ses versions.
 
@@ -198,12 +199,16 @@ au centre. Sans sélection, le centre propose « Lancer un système ».
   La liste reste ouverte sur les autres exécutions.
 - Choisissez une réponse sous la demande, puis confirmez. « Commenter »
   permet de préciser votre décision. Changer de choix conserve le commentaire.
+  Quand une seule décision de l’exécution est en attente, son raccourci sous
+  la réponse d’une tâche terminée ouvre la demande sans la confirmer.
 - La recherche porte sur les tâches, les agents, les projets, les systèmes
   et les exécutions. Les filtres permettent de retrouver les tâches reportées
   ou masquées.
 - « Par exécution » limite la liste à une seule exécution. Le choix reste
   indépendant de la conversation ouverte. La carte de cette exécution donne
-  accès aux actions de gestion.
+  accès aux actions de gestion. Une fois l’exécution terminée, « Toutes les
+  exécutions » rétablit la liste sans fermer le résultat ni changer les autres
+  filtres.
 - Le bouton « Graphe » du chat ou le menu de la carte affiche le graphe à
   la demande. Naviguer dans le graphe conserve les filtres de la liste.
 

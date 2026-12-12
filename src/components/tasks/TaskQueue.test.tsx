@@ -830,7 +830,7 @@ describe('TaskQueue', () => {
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question', 'task:failed']);
     await openTaskFilters();
     expect(document.querySelector('button[title="In progress"]')!.textContent).toBe('In progress1');
-    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'Without interaction')!;
+    const background = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === 'No action needed')!;
     expect(background.getAttribute('aria-checked')).toBe('false');
     await act(async () => { background.click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toContain('task:working');
@@ -849,9 +849,9 @@ describe('TaskQueue', () => {
     const trigger = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!;
     await act(async () => { trigger.click(); await flushRender(); });
     const option = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(button => button.textContent === label)!;
-    await act(async () => { option('Without interaction').click(); await flushRender(); });
+    await act(async () => { option('No action needed').click(); await flushRender(); });
     expect(getLastVirtualListKeys()).toEqual(['task:ready', 'task:question']);
-    expect(document.activeElement).toBe(option('Without interaction'));
+    expect(document.activeElement).toBe(option('No action needed'));
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const archives = () => document.querySelector<HTMLButtonElement>('button[title="Archives"]')!;
     expect(archives().textContent).toBe('Archives1');
@@ -862,7 +862,7 @@ describe('TaskQueue', () => {
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await flushRender(); });
     expect(document.activeElement).toBe(trigger);
     await act(async () => { trigger.click(); await flushRender(); });
-    expect(option('Without interaction').getAttribute('aria-checked')).toBe('false');
+    expect(option('No action needed').getAttribute('aria-checked')).toBe('false');
     expect(option('Blocked tasks').getAttribute('aria-checked')).toBe('true');
     expect(archives().getAttribute('aria-pressed')).toBe('true');
   });

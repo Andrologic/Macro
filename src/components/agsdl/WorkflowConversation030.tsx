@@ -7,7 +7,7 @@ import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { ChatTextTurn } from '../chat/ChatTurn';
 import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
-import { surfacedRequest } from '../../services/operateInboxModel';
+import { operateRunKey, surfacedRequest } from '../../services/operateInboxModel';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
 import { Messages030 } from './Messages030';
@@ -56,7 +56,9 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const [selection, setSelection] = useState<{ requested?: string; selected: string }>();
   const preferred = selection && selection.requested === requestId ? selection.selected : requestId;
   const current = useOperateInboxStore(store => store.runs.find(item => operateMachine(item.location) === target.machineId && runCaptureKey030(item.scope) === key && item.conversationId === target.conversationId));
-  const showHidden = useOperateInboxStore(store => store.filter.showHidden);
+  const filter = useOperateInboxStore(store => store.filter);
+  const { showHidden } = filter;
+  const filteredHere = current && filter.runKey === operateRunKey(current);
   const instance = state.instances.find(item => item.id === instanceId);
   const thread = current?.threads.find(item => item.instanceId === instanceId);
   const name = runName || current?.runName || systemLabel || current?.systemLabel || t('agsdl.run030.monitor');
@@ -76,6 +78,14 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const waiting = overview && !state.verdict && current && !current.unlinkedRequests.length
     ? surfacedRequest(current.threads.flatMap(thread => thread.requests)) : undefined;
   const pending = waiting && current?.threads.find(thread => thread.requests.includes(waiting));
+  // A finished thread can lead to a single run-level decision. Never pick
+  // between multiple requests or move the decision into the agent's chat.
+  const nextRequest = thread?.idle === 'done' && !thread.reason && !state.verdict && !stale && current?.status === 'active'
+    && !current.stale && current.unlinkedRequests.length === 1 && !current.threads.some(item => item.requests.length)
+    ? current.unlinkedRequests[0] : undefined;
+  const nextDecision = nextRequest?.content.kind === 'flowChoice' && state.humans.kind === 'ready'
+    && state.humans.value.some(item => item.id === nextRequest.id && item.state.kind === 'open')
+    ? { id: nextRequest.id, title: current?.requestTaskLabels?.get(nextRequest.id) || nextRequest.content.title } : undefined;
   const showProgress = overview && !pending && !current?.unlinkedRequests.length && !requestId;
   const showUpdate = showProgress && (!state.verdict || !retainedRunValue030(state.humans)?.length);
   const update = showUpdate
@@ -197,12 +207,25 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}
-          {overview && state.verdict && <p role="status" className="flex items-center gap-2 border-t border-border px-2 pt-4 text-sm font-medium">
-            <Icon name={state.verdict === 'succeeded' ? 'check-circle' : 'triangle-alert'} size={16}
-              className={state.verdict === 'succeeded' ? 'text-primary' : 'text-muted-foreground'} />
-            {state.verdict === 'succeeded' && decided ? t('agsdl.run030.finished')
-              : state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
-          </p>}
+          {nextDecision && <button type="button" className="readable-controls inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => openWorkflowRun030({ scope: state.scope, machineId: target.machineId,
+              conversationId: target.conversationId, requestId: nextDecision.id })}>
+            <Icon name="shield" size={15} className="shrink-0 text-primary" />
+            <span className="truncate">{nextDecision.title || t('agsdl.run030.waitingHuman')}</span>
+            <Icon name="chevron-right" size={14} className="shrink-0 text-muted-foreground" />
+          </button>}
+          {overview && state.verdict && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-2 pt-3">
+            <p role="status" className="flex items-center gap-2 text-sm font-medium">
+              <Icon name={state.verdict === 'succeeded' ? 'check-circle' : 'triangle-alert'} size={16}
+                className={state.verdict === 'succeeded' ? 'text-primary' : 'text-muted-foreground'} />
+              {state.verdict === 'succeeded' && decided ? t('agsdl.run030.finished')
+                : state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
+            </p>
+            {filteredHere && <button type="button" className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => useOperateInboxStore.getState().setFilter({ ...filter, runKey: undefined })}>
+              <Icon name="funnel-x" size={14} />{t('agsdl.inbox.allRuns')}
+            </button>}
+          </div>}
         </ChatTranscriptContent>
       </ChatTranscript>
       <ChatFooter className="shrink-0 px-3 empty:hidden">

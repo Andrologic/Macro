@@ -384,7 +384,8 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const launchable = (systems ?? []).filter(system => system.versions.length > 0).map(({ id, name }) => ({ id, name }));
   const primary = t(busy ? schedule ? "agsdl.schedule.saving" : "agsdl.launch.starting"
     : !consent && current?.consentToken ? "agsdl.launch.continue"
-    : schedule ? "agsdl.schedule.save" : consent ? "agsdl.launch.approve" : "agsdl.launch.start");
+    : schedule ? "agsdl.schedule.save" : consent ? "agsdl.launch.approve"
+    : openedFrom === "Architect" ? "agsdl.launch.startInOperate" : "agsdl.launch.start");
   const needsArgenticConfig = !!current?.argenticModels?.length && current.blockers.some(blocker => blocker.code === "modelUnavailable");
   const replacedModels = current && replaced.length > 0 && <div className="space-y-2">
     <p className="!m-0 text-muted-foreground">{t("agsdl.launch.replacedModels")}</p>

@@ -25,7 +25,7 @@ export class DemoUnsupportedCommand extends Error {
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false, clock = Date.now } = {}) {
   const library = architect ? createDemoArchitectLibrary() : undefined;
-  const operate = library && createDemoOperateExamples(library.version, id => library.listVersions(id)[0]?.number, clock);
+  const operate = library && createDemoOperateExamples(library, clock);
   const projects = structuredClone(demoProjects);
   const tasks = structuredClone(demoTasks);
   const plans = structuredClone(demoPlans);

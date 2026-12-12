@@ -42,8 +42,10 @@
     "actionFailed": "Impossible de modifier la programmation."
   },
   "launch": {
-    "destinationProject": "Projet d’exécution",
+    "destinationProject": "Projet dans Operate (facultatif)",
     "prepareVersion": "Préparer le lancement",
+    "versionPurpose": "Cette version reste inchangée si vous modifiez le brouillon.",
+    "addNote": "Ajouter une note",
     "jsonInput": "Entrée de lancement (JSON)",
     "fields": {
       "title": "Champs de lancement",
@@ -90,11 +92,12 @@
     "folderInUse": "Une autre exécution active utilise ce dossier.",
     "blockers": "À régler avant de lancer",
     "checking": "Vérification…",
-    "saveAndContinue": "Enregistrer et continuer",
+    "saveAndContinue": "Enregistrer la version et continuer",
     "saveAndLaunch": "Enregistrer et lancer dans Operate",
     "continue": "Continuer",
     "approve": "Autoriser et lancer",
     "start": "Lancer",
+    "startInOperate": "Lancer dans Operate",
     "starting": "Lancement…",
     "back": "Retour",
     "permissions": "Ce que ce système pourra faire",
@@ -316,6 +319,7 @@
     "projectInvalid": "AgSDL n’a pas pu ouvrir ce projet.",
     "title": "Systèmes",
     "project": "Projet",
+    "systemProject": "Projet dans Architect",
     "chooseProject": "Choisir un projet",
     "newProject": "Nouveau projet",
     "newBlueprint": "Nouveau système",
@@ -1766,7 +1770,7 @@
   "architect": {
     "adapt": {
       "title": "Adapter la version {{number}}",
-      "intro": "Vous créez un nouveau système. L’original reste intact.",
+      "intro": "Vous créez une copie de « {{name}} ». L’original reste intact.",
       "introRepair": "Vous pourrez corriger la copie et enregistrer une nouvelle version.",
       "defaultName": "{{name}} (adapté)",
       "done": "Système « {{name}} » créé"

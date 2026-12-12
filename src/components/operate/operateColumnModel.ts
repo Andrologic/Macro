@@ -9,6 +9,14 @@ import type {
  * which shortcuts a gesture offers, so both can be tested without rendering.
  */
 
+// The suggested name already carries the system. Keep its distinguishing suffix
+// visible on the second line of a narrow card, without parsing localized dates.
+export function operateRunLabels(system: string, name: string) {
+  const prefix = system + ' · ';
+  const suffix = name.startsWith(prefix) ? name.slice(prefix.length) : '';
+  return { full: suffix || name === system ? name : prefix + name, suffix };
+}
+
 export const operateToneClass = {
   primary: 'text-primary',
   muted: 'text-muted-foreground',

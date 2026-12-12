@@ -56,7 +56,7 @@ export function ArchitectLibraryDialogs() {
           }
         }}
         onClose={close}>
-        <p className="agsdl-muted !mt-0">{t(repair ? "agsdl.architect.adapt.introRepair" : "agsdl.architect.adapt.intro")}</p>
+        <p className="agsdl-muted !mt-0">{t(repair ? "agsdl.architect.adapt.introRepair" : "agsdl.architect.adapt.intro", { name })}</p>
       </BlueprintNameDialog>;
     }
   }

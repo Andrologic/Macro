@@ -180,7 +180,7 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
           <span className="block truncate text-[11px] text-muted-foreground">
             {selectedProject
               ? selectedProject.groupName || t('implement.independentProject', 'Independent project')
-              : t('implement.projectFilterAllDescription', '{{count}} active tasks across the workspace', {
+              : t('implement.projectFilterAllDescription', '{{count}} active tasks', {
                   count: totalTaskCount,
                 })}
           </span>

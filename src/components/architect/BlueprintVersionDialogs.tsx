@@ -27,7 +27,7 @@ export function BlueprintNameDialog({ title, actionLabel, initialName = "", dest
   return <LibraryActionDialog title={title} actionLabel={actionLabel} onClose={onClose}
     disabled={!name.trim() || (!!destinations && !projectId)} onSave={() => onSave(name.trim(), projectId)}>
     {children}
-    {destinations && <label className="agsdl-edit-field">{t("agsdl.library.project")}
+    {destinations && <label className="agsdl-edit-field">{t("agsdl.library.systemProject")}
       <select value={projectId} onChange={event => setProjectId(event.target.value)} required>
         <option value="" disabled>{t("agsdl.library.chooseProject")}</option>
         {destinations.projects.map(item => <option key={item.id} value={item.id}>{architectLibraryLabel(item, destinations.projects)}</option>)}

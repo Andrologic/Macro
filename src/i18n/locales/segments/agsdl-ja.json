@@ -42,8 +42,10 @@
     "actionFailed": "予約を変更できませんでした。"
   },
   "launch": {
-    "destinationProject": "実行先プロジェクト",
+    "destinationProject": "Operate のプロジェクト（任意）",
     "prepareVersion": "実行の準備",
+    "versionPurpose": "後で下書きを編集しても、このバージョンは変わりません。",
+    "addNote": "メモを追加",
     "jsonInput": "起動時の入力（JSON）",
     "fields": {
       "title": "起動時の入力項目",
@@ -90,11 +92,12 @@
     "folderInUse": "別の実行がこのフォルダーを使用中です。",
     "blockers": "起動前に必要な設定",
     "checking": "確認中…",
-    "saveAndContinue": "保存して続ける",
+    "saveAndContinue": "バージョンを保存して続ける",
     "saveAndLaunch": "保存して Operate で起動",
     "continue": "続ける",
     "approve": "許可して起動",
     "start": "起動",
+    "startInOperate": "Operate で実行",
     "starting": "起動中…",
     "back": "戻る",
     "permissions": "このシステムが実行できること",
@@ -316,6 +319,7 @@
     "projectInvalid": "AgSDL がこのプロジェクトを開けませんでした。",
     "title": "システム",
     "project": "プロジェクト",
+    "systemProject": "Architect のプロジェクト",
     "chooseProject": "プロジェクトを選択",
     "newProject": "新しいプロジェクト",
     "newBlueprint": "新しいシステム",
@@ -1766,7 +1770,7 @@
   "architect": {
     "adapt": {
       "title": "バージョン {{number}} を基に作成",
-      "intro": "新しいシステムを作成します。元のシステムは変更されません。",
+      "intro": "「{{name}}」のコピーを作成します。元のシステムは変更されません。",
       "introRepair": "コピーを修正して、新しいバージョンを保存できます。",
       "defaultName": "{{name}}（派生）",
       "done": "システム「{{name}}」を作成しました"

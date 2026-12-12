@@ -42,8 +42,10 @@
     "actionFailed": "Der Zeitplan konnte nicht geändert werden."
   },
   "launch": {
-    "destinationProject": "Ausführungsprojekt",
+    "destinationProject": "Projekt in Operate (optional)",
     "prepareVersion": "Start vorbereiten",
+    "versionPurpose": "Spätere Änderungen am Entwurf wirken sich nicht auf diese Version aus.",
+    "addNote": "Notiz hinzufügen",
     "jsonInput": "Starteingabe (JSON)",
     "fields": {
       "title": "Startfelder",
@@ -90,11 +92,12 @@
     "folderInUse": "Eine andere aktive Ausführung verwendet diesen Ordner.",
     "blockers": "Vor dem Start zu erledigen",
     "checking": "Wird geprüft…",
-    "saveAndContinue": "Speichern und weiter",
+    "saveAndContinue": "Version speichern und fortfahren",
     "saveAndLaunch": "Speichern und in Operate starten",
     "continue": "Weiter",
     "approve": "Erlauben und starten",
     "start": "Starten",
+    "startInOperate": "In Operate starten",
     "starting": "Wird gestartet…",
     "back": "Zurück",
     "permissions": "Was dieses System tun kann",
@@ -316,6 +319,7 @@
     "projectInvalid": "AgSDL konnte dieses Projekt nicht öffnen.",
     "title": "Systeme",
     "project": "Projekt",
+    "systemProject": "Projekt in Architect",
     "chooseProject": "Projekt auswählen",
     "newProject": "Neues Projekt",
     "newBlueprint": "Neues System",
@@ -1766,7 +1770,7 @@
   "architect": {
     "adapt": {
       "title": "Version {{number}} anpassen",
-      "intro": "Ein neues System wird erstellt. Das Original bleibt unverändert.",
+      "intro": "Sie erstellen eine Kopie von „{{name}}“. Das Original bleibt unverändert.",
       "introRepair": "Sie können die Kopie korrigieren und eine neue Version speichern.",
       "defaultName": "{{name}} (angepasst)",
       "done": "System „{{name}}“ erstellt"

@@ -66,6 +66,7 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
   const draftName = useArchitectLibraryStore(state => state.draft?.name ?? "");
   const agentNames = session?.project ? projectSettings(session.project).agentNames : undefined;
   const [note, setNote] = useState("");
+  const [addingNote, setAddingNote] = useState(false);
   const [check, setCheck] = useState<Check>({ status: "checking" });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ issues: ItemIssue[] } | { message: string }>();
@@ -135,10 +136,16 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
         {busy && <SpinnerIcon size={12} />}{t(busy ? "agsdl.saving" : "agsdl.architect.saveVersion.action", { number })}
       </button>}
     </>}>
-    <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
-      <textarea className={launching ? "!min-h-12" : "!min-h-[72px]"} rows={launching ? 2 : 3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
+    {launching && <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <span>{t("agsdl.launch.versionPurpose")}</span>
+      {!addingNote && <button type="button" className="agsdl-link" disabled={busy} onClick={() => setAddingNote(true)}>
+        {t("agsdl.launch.addNote")}
+      </button>}
+    </div>}
+    {(!launching || addingNote) && <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
+      <textarea autoFocus={addingNote} className={launching ? "!min-h-12" : "!min-h-[72px]"} rows={launching ? 2 : 3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
         onChange={event => setNote(event.target.value)} />
-    </label>
+    </label>}
     {check.status === "checking" && <p role="status" className="!m-0 flex items-center gap-2 text-muted-foreground">
       <SpinnerIcon size={13} />{t("agsdl.architect.saveVersion.checking")}</p>}
     {converting && <InfoBlock icon={<Info size={13} />} title={t("agsdl.architect.saveVersion.oldFormat")}>

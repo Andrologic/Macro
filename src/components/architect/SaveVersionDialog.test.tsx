@@ -188,8 +188,13 @@ it("offers only the requested action when starting a changed draft", async () =>
   await mount(undefined, undefined, true);
   expect(dialogText()).toContain("Prepare launch");
   expect(dialogText()).toContain("Version 3");
-  expect(primary().textContent).toBe("Save and continue");
+  expect(primary().textContent).toBe("Save version and continue");
   expect(document.querySelectorAll("footer button")).toHaveLength(2);
+  expect(document.querySelector("textarea")).toBeNull();
+  await click(byText("button", "Add a note", document));
+  const note = document.querySelector<HTMLTextAreaElement>("textarea")!;
+  expect(note).not.toBeNull();
+  expect(document.activeElement).toBe(note);
 });
 
 it("saves and opens the launch window on the version Macro really assigned", async () => {

@@ -245,14 +245,14 @@ Le lancement ajoute une carte indépendante et une conversation par étape de tr
 l’interface existante d’Operate. Les tâches restent affichées individuellement,
 avec leurs statuts et leurs dépendances. La liste ne comporte pas de titres de
 catégories : l’ordre est À lancer, En attente, En cours, puis Terminées, comme
-les filtres du haut. Le bouton filtre propose « Archives », « Sans interaction »
+les filtres du haut. Le bouton filtre propose « Archives », « Sans action requise »
 et « Tâches bloquées ». Ces cases se combinent et restent mémorisées entre les
 modes. Les tâches bloquées sont masquées par défaut, sans entrée parent ni
 regroupement par workflow. Elles réapparaissent lorsqu’elles peuvent démarrer.
 Les tâches sans interaction sont masquées par défaut. Les exécutions déjà présentes sont des captures de situations, sans fournisseur actif. Les nouveaux lancements suivent leur simulation écrite. Les questions,
 approbations, erreurs et actions de lancement restent visibles. Les archives
 peuvent s’ajouter à la liste avec une pastille dédiée. Les compteurs de statuts
-suivent les filtres sans doublons ; ceux des projets dénombrent les tâches actives.
+suivent les filtres sans doublons. Les compteurs des projets indiquent le nombre de tâches actives.
 
 Le clic droit d’une tâche, ou son menu à trois points, propose « Voir le workflow ». Le graphe s’ouvre en modal avec le bloc concerné sélectionné et les états des tâches visibles. Les associations des exemples sont explicites. Pour un workflow lancé, le graphe est capturé au lancement : modifier ensuite le blueprint dans Architect ne change pas cette capture. Chaque tâche appartient au vrai graphe de son blueprint, y compris les exemples de la Bibliothèque Macro exécutés dans un projet. Une ancienne édition conserve ses propres associations et ne renvoie pas aux tâches de l’édition actuelle. Les appels de composition sont liés aux blocs du graphe principal, sans inventer un état unique pour leur modèle partagé. Les étapes techniques déjà parcourues ont un indicateur dans le graphe et ne créent pas de tâche dans la liste.
 
@@ -319,7 +319,7 @@ ou menu alternatif n’est réservé à la démo.
 | Questions | Clarifier les passages ambigus | Deux questions, choix proposés, réponse libre, navigation et conservation du récapitulatif après rechargement des messages. |
 | Deux usages d’un blueprint | Remboursement accompagné, commandes 1042 et 1049 | Accord encore attendu dans l’un ; refus et proposition d’échange à relire dans l’autre. Les graphes ne mélangent pas leurs tâches. |
 | Erreur d’un outil externe | Publication à double accord · Service indisponible | Deux accords terminés, publication échouée, tâche de reprise visible et aucune fausse confirmation de publication. |
-| Filtres combinés | Archives, Sans interaction et Tâches bloquées | Accès aux étapes secondaires et à l’édition archivée, sans créer de catégories ni de doublons dans la liste. |
+| Filtres combinés | Archives, Sans action requise et Tâches bloquées | Accès aux étapes secondaires et à l’édition archivée, sans créer de catégories ni de doublons dans la liste. |
 
 Les conversations utilisent aussi les questionnaires structurés du chat réel.
 Le backend de démo conserve leur contexte caché et les références de contexte lors

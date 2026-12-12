@@ -243,6 +243,21 @@ test('opens the seeded schedule for editing and retains schedule actions in memo
   expect(await invoke('architect_schedule_list')).toEqual([]);
 });
 
+test('lists an adapted execution under its own name while preserving the original and the run name', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const key = { blueprintId: 'portal-review', number: 1 };
+  const draft = await invoke('architect_adapt_version', { key, name: 'Portail 3.1', projectId: 'demo-studio' }) as { id: string; revision: number };
+  const version = { blueprintId: draft.id, number: 1 };
+  await invoke('architect_save_version', { blueprintId: draft.id, expectedRevision: draft.revision });
+  await invoke('architect_launch_start', { request: { version, configuration: { workingFolder: null }, name: 'Essai' } });
+  const records = () => invoke('architect_launch_run_systems') as Promise<ArchiveRunRecord[]>;
+  const entries = await records();
+  expect(entries.find(row => row.version.blueprintId === draft.id)).toMatchObject({ systemLabel: 'Portail 3.1', runName: 'Essai' });
+  expect(entries.find(row => row.version.blueprintId === key.blueprintId)?.systemLabel).toBe('Revue du portail client');
+  await invoke('architect_rename_blueprint', { blueprintId: draft.id, expectedName: 'Portail 3.1', name: 'Portail 3.2' });
+  expect((await records()).find(row => row.version.blueprintId === draft.id)).toMatchObject({ systemLabel: 'Portail 3.2', runName: 'Essai' });
+});
+
 test('plays parallel checks through the join and stays at the approval until answered', async () => {
   let now = Date.now();
   const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
@@ -270,7 +285,7 @@ test('plays parallel checks through the join and stays at the approval until ans
   const [request] = page.requests;
   expect(request).toMatchObject({ status: 'open', content: {
     choices: ['approuver', 'refuser'], message: expect.stringContaining('Aucun point bloquant'),
-    description: 'Votre décision clôt la revue.',
+    description: 'Votre choix est définitif après confirmation.',
   } });
   expect((await tick()).verdict).toBeNull();
   const answer = { kind: 'approval', choice: 'approuver', comment: 'Bilan validé.' };

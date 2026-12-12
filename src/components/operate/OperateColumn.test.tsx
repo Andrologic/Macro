@@ -159,6 +159,22 @@ it('highlights a single decision already shown in the overview and keeps its run
   expect(current()[0].textContent).toContain('Review');
 });
 
+it('keeps the name and suffix of a suggested run visible without repeating the system', async () => {
+  const name = 'Portal 3.1 · 12 Dec, 10:30';
+  const active = run('new', { systemLabel: 'Portal 3.1', runName: name, threads: [thread('work', 'Writing')] });
+  await mount({ runs: [active] });
+  const row = host.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
+  expect(row.textContent).toContain(name);
+  expect(row.title.match(/Portal 3.1/g)).toHaveLength(1);
+  await toggleFilters();
+  await choose('filterRun', name);
+  const header = host.querySelector('[data-operate-run]')!;
+  expect(header.querySelector('[data-operate-title]')?.textContent).toBe('Portal 3.1');
+  expect(header.textContent).toContain('12 Dec, 10:30');
+  await click(header.querySelector<HTMLButtonElement>(`[aria-label="${text('removeFilter', { filter: name })}"]`)!);
+  expect(host.querySelector('[data-operate-run]')).toBeNull();
+});
+
 it('opens the chat from the whole row and keeps the graph in its actions', async () => {
   const runs = [run('run-a', {
     projectLabel: 'Magazine', location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
@@ -168,7 +184,7 @@ it('opens the chat from the whole row and keeps the graph in its actions', async
   await mount({ runs, hidden: ['writer'], initial: { showHidden: true } });
   const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.textContent).not.toContain('Which tone?');
-  // The execution and reason stay visible. Full context is available on hover.
+  // The full execution name takes priority. The action and tooltip identify the request.
   const badge = row.querySelector('[data-operate-status]')!;
   const context = badge.nextElementSibling!;
   const title = row.querySelector('[data-operate-title]')!;
@@ -179,7 +195,7 @@ it('opens the chat from the whole row and keeps the graph in its actions', async
   expect(context.querySelector('time')?.textContent).toContain('30');
   expect(title.textContent).toBe('Draft the article');
   expect(row.textContent).toContain('Draft the article');
-  expect(row.textContent).toContain(text('reason.question'));
+  expect(row.querySelector('[data-operate-open-thread]')?.getAttribute('title')).toContain(text('reason.question'));
   expect(row.textContent).not.toContain(text('action.answer'));
   expect(context.querySelector('button')).toBeNull();
   expect(row.textContent).toContain(text('hidden'));

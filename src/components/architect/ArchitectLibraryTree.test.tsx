@@ -214,6 +214,8 @@ it("adapts a version into a new blueprint named after it, in the chosen project"
   }));
   expect(dialogText()).toContain("Adapt version 2");
   expect(dialogText()).toContain("The original does not change");
+  expect(dialogText()).toContain("Revue de code");
+  expect(dialogText()).toContain("Project in Architect");
   expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')!.value).toBe("Revue de code (adapted)");
   const select = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
   await act(async () => { select.value = "p2"; select.dispatchEvent(new Event("change", { bubbles: true })); });

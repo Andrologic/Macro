@@ -2,7 +2,8 @@ import { afterEach, expect, it, spyOn } from 'bun:test';
 import { act, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, subscribeWorkflowRunTarget030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
-import { inspectionFixture030, monitorFixture030 } from '../../services/agsdl/runInspection030.testSupport';
+import { operateRunKey, type OperateRunInput } from '../../services/operateInboxModel';
+import { humanFixture030, inspectionFixture030, monitorFixture030, ready } from '../../services/agsdl/runInspection030.testSupport';
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanReadAccess030';
@@ -215,6 +216,44 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     attention.mockRestore();
     removeTauriRuntimeMock();
   }
+});
+
+it('opens only a single pending decision from a finished thread and clears only this run filter at the end', async () => {
+  const fixture = inspectionFixture030();
+  const decision: RunHumanRequest030 = { ...humanFixture030(fixture), content: {
+    kind: 'flowChoice', title: 'Review the report', description: '', messageJson: '{}', choices: ['approve', 'reject'],
+  } };
+  const run = { ...fixture, state: { ...fixture.state, stopping: false, humans: ready([decision]) } };
+  const access = monitorFixture030(run);
+  const scope = run.state.scope;
+  const entry: OperateRunInput = {
+    scope, location: { kind: 'local' }, systemLabel: 'Portal', status: 'active', stale: false,
+    threads: [{ instanceId: 'conversation', agentId: 'worker', agentLabel: 'Reviewer', requests: [], idle: 'done' }],
+    unlinkedRequests: [decision],
+  };
+  const filter = { runKey: operateRunKey(entry), systemId: scope.source.owner.planId };
+  useOperateInboxStore.setState({ runs: [entry], filter });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const find = (label: string) => [...host.querySelectorAll('button')].find(button => button.textContent === label);
+  await act(async () => root!.render(<WorkflowRunView030 bundle={{ access }} target={{ scope, instanceId: 'conversation' }}
+    surface="chat" initialInstanceId="conversation" />));
+  await act(async () => useOperateInboxStore.setState({ runs: [{ ...entry, unlinkedRequests: [decision, { ...decision, id: 'alternative' }] }] }));
+  expect(find('Review the report')).toBeUndefined();
+  await act(async () => useOperateInboxStore.setState({ runs: [entry] }));
+  await act(async () => find('Review the report')!.click());
+  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope, requestId: decision.id });
+  expect(workflowRunTargetSnapshot030()?.instanceId).toBeUndefined();
+  expect(access.getSnapshot().runs[scope.systemStartId]).toMatchObject({ value: { state: { humans: { value: [{ state: { kind: 'open' } }] } } } });
+  const finished = { ...run, state: { ...run.state, humans: ready([]), verdict: 'succeeded' as const } };
+  await act(async () => {
+    access.publish(monitorFixture030(finished).snapshot);
+    useOperateInboxStore.setState({ runs: [{ ...entry, status: 'succeeded', unlinkedRequests: [] }] });
+    root!.render(<WorkflowRunView030 bundle={{ access }} target={{ scope }} surface="chat" />);
+  });
+  const allRuns = i18n.t('agsdl.inbox.allRuns', { ns: 'agsdl' });
+  await act(async () => find(allRuns)!.click());
+  expect(useOperateInboxStore.getState().filter).toEqual({ ...filter, runKey: undefined });
+  expect(find(allRuns)).toBeUndefined();
 });
 
 it('terminates only after confirmation and shows the native terminal status', async () => {

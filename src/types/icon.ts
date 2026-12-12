@@ -15,6 +15,7 @@ export type IconName =
   | 'plus'
   | 'search'
   | 'list-filter'
+  | 'funnel-x'
   | 'settings'
   | 'git-branch'
   | 'git-commit'

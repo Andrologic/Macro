@@ -220,7 +220,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
         role="status">{t('agsdl.human030.state.' + state.kind)}</p>
       <div className={deciding ? 'readable-controls max-w-2xl rounded-xl border border-border bg-card p-3' : undefined}>
         <ChatTextTurn role="assistant" preview={!isQuestion} content={isQuestion ? view.message : ''}>
-          {!isQuestion && showTitle && <h3 className="font-semibold">{view.title}</h3>}
+          {!isQuestion && showTitle && <h3 className={consumed ? 'text-xs font-medium text-muted-foreground' : 'font-semibold'}>{view.title}</h3>}
           {message && message !== view.title && message !== view.description &&
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
           {view.description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{view.description}</p>}

@@ -42,8 +42,10 @@
     "actionFailed": "No se pudo cambiar la programación."
   },
   "launch": {
-    "destinationProject": "Proyecto de ejecución",
+    "destinationProject": "Proyecto en Operate (opcional)",
     "prepareVersion": "Preparar el inicio",
+    "versionPurpose": "Los cambios posteriores en el borrador no afectan a esta versión.",
+    "addNote": "Añadir una nota",
     "jsonInput": "Entrada de inicio (JSON)",
     "fields": {
       "title": "Campos de inicio",
@@ -90,11 +92,12 @@
     "folderInUse": "Otra ejecución activa usa esta carpeta.",
     "blockers": "Antes de ejecutar",
     "checking": "Comprobando…",
-    "saveAndContinue": "Guardar y continuar",
+    "saveAndContinue": "Guardar la versión y continuar",
     "saveAndLaunch": "Guardar y ejecutar en Operate",
     "continue": "Continuar",
     "approve": "Autorizar y ejecutar",
     "start": "Ejecutar",
+    "startInOperate": "Iniciar en Operate",
     "starting": "Iniciando…",
     "back": "Volver",
     "permissions": "Qué puede hacer este sistema",
@@ -316,6 +319,7 @@
     "projectInvalid": "AgSDL no pudo abrir este proyecto.",
     "title": "Sistemas",
     "project": "Proyecto",
+    "systemProject": "Proyecto en Architect",
     "chooseProject": "Seleccionar un proyecto",
     "newProject": "Nuevo proyecto",
     "newBlueprint": "Nuevo sistema",
@@ -1766,7 +1770,7 @@
   "architect": {
     "adapt": {
       "title": "Adaptar la versión {{number}}",
-      "intro": "Se creará un sistema nuevo. El original no cambiará.",
+      "intro": "Vas a crear una copia de «{{name}}». El original se conserva intacto.",
       "introRepair": "Puedes corregir la copia y guardar una nueva versión.",
       "defaultName": "{{name}} (adaptado)",
       "done": "Se ha creado el sistema «{{name}}»"

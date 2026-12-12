@@ -163,6 +163,10 @@ export function isOperateRequestSnoozed(inspection: RunInspection030 | undefined
     snoozeState(inspection.inbox?.threads.find(thread => thread.instanceId === id), now) === 'snoozed');
 }
 
+export function operateRunKey({ location, scope }: Pick<OperateRunInput, 'location' | 'scope'>) {
+  return JSON.stringify([location.kind === 'remote' ? location.machineId : null, runCaptureKey030(scope)]);
+}
+
 const requestReason = (request: RunHumanRequest030) =>
   request.content.kind === 'question' ? 'question' : 'approval';
 const MAX_REQUEST_TITLE = 200;
@@ -241,7 +245,7 @@ export function selectOperateInbox(
     const systemId = scope.source.owner.planId;
     systems.set(systemId, systemLabel);
     if (filter.systemId && filter.systemId !== systemId) continue;
-    const key = JSON.stringify([location.kind === 'remote' ? location.machineId : null, runCaptureKey030(scope)]);
+    const key = operateRunKey(input);
     const startedAtMs = facts?.startedAtMs ?? null, finishedAtMs = facts?.finishedAtMs ?? null;
     const runLabel = input.runName?.trim() || (startedAtMs === null ? scope.systemStartId : formatStart(startedAtMs));
     executions.push({ key, label: runLabel, system: systemLabel, startedAtMs,

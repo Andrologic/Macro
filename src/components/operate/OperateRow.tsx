@@ -26,7 +26,7 @@ export function OperateCardLines({ context, title, titleTip, unread, markers, ti
   actionsOpen?: boolean;
 }) {
   return <>
-    <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+    <span className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground group-aria-[current=page]/task:font-medium group-aria-[current=page]/task:text-foreground">
       <span className="min-w-0 flex-1 truncate">{context}</span>
       {markers}
       {time && <span className={cn('max-w-[50%] shrink-0 truncate text-[10px] tabular-nums group-hover/row:hidden group-focus-within/row:hidden', actionsOpen && 'hidden')}>{time}</span>}
@@ -66,7 +66,7 @@ export function OperateTaskCard({ badge, children, selected, dimmed, openLabel, 
     <button ref={openRef} type="button" role="button" tabIndex={0} data-operate-open-thread data-tour-id={tourId}
       aria-current={pressed === undefined && selected ? 'page' : undefined} aria-pressed={pressed}
       aria-label={openLabel} aria-describedby={describedBy} title={openTitle ?? openLabel} onClick={onOpen} disabled={!onOpen}
-      className={cn('relative min-w-0 w-full rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+      className={cn('group/task relative min-w-0 w-full rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
       operateRowFocusClass,
       actions && (wideActions ? 'group-hover/row:pr-16 group-focus-within/row:pr-16 [@media(hover:none)]:pr-16'
         : 'group-hover/row:pr-10 group-focus-within/row:pr-10 [@media(hover:none)]:pr-10'),

@@ -14,12 +14,10 @@ import {
   OperateMarkers, OperateMenuItem, useOperateFormat,
 } from './OperateColumnParts';
 import { OperateRow, OperateContext, OperateMenuSeparator, OperateMeta } from './OperateRow';
-import { formatOperateElapsed, operateRunPresentation } from './operateColumnModel';
+import { formatOperateElapsed, operateRunLabels, operateRunPresentation } from './operateColumnModel';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
 const ArchiveRunSecrets = lazy(() => import('./ArchitectLaunchDialog').then(module => ({ default: module.ArchiveRunSecrets })));
-
-const runTitle = (run: OperateRunRow) => `${run.systemLabel} · ${run.runLabel}`;
 
 // A run with no visible conversation, or the controls of an explicitly filtered run.
 export function OperateRunRowView({ run, nowMs, clearFilter }: { run: OperateRunRow; nowMs: number; clearFilter?: () => void }) {
@@ -32,7 +30,8 @@ export function OperateRunRowView({ run, nowMs, clearFilter }: { run: OperateRun
     .find(entry => entry.archiveRuns?.has(run.scope.systemStartId))?.archiveRuns?.get(run.scope.systemStartId);
   const [pending, setPending] = useState(false);
   const [failedAction, setFailedAction] = useState(false);
-  const title = runTitle(run);
+  const { full: title, suffix } = operateRunLabels(run.systemLabel, run.runLabel);
+  const caption = suffix || run.projectLabel || (run.systemLabel !== run.runLabel ? run.systemLabel : undefined);
   const selection = useOperateSelection();
   const target = selection.kind === 'agents' ? selection.target : null;
   const selected = target && (!target.requestId || !run.waitingRequests) && !target.agentName && !target.instanceId &&
@@ -74,10 +73,10 @@ export function OperateRunRowView({ run, nowMs, clearFilter }: { run: OperateRun
   };
   const dialog = confirming === 'delete' ? 'deleteDialog' : 'terminateDialog';
   return <div data-operate-run>
-    <OperateRow title={run.runLabel} titleTip={title} status={status} selected={!!selected}
-      context={<OperateContext system={run.projectLabel ?? run.systemLabel} run={statusWord} />}
+    <OperateRow title={suffix ? run.systemLabel : run.runLabel} titleTip={title} status={status} selected={!!selected}
+      context={caption ? <OperateContext system={caption} run={statusWord} /> : statusWord}
       markers={<OperateMarkers location={run.location} />}
-      quickAction={clearFilter && { icon: 'x', label: t('agsdl.inbox.removeFilter', { filter: run.runLabel }), persistent: true, onClick: clearFilter }}
+      quickAction={clearFilter && { icon: 'funnel-x', label: t('agsdl.inbox.removeFilter', { filter: run.runLabel }), persistent: true, onClick: clearFilter }}
       time={time && <span className="text-[10px] tabular-nums" title={at === null ? undefined : full(at)}>{time}</span>}
       meta={(waiting || run.stale) && <OperateMeta tone={status.tone} parts={metaParts} />}
       openLabel={[title, statusWord, waitingWord].filter(Boolean).join(' · ')} openTitle={title}

@@ -1696,7 +1696,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
           </div>
           {!scoped && <div className="border-t border-border pt-2">
             {([
-              ['cpu', t('implement.tasksWithoutInteraction', 'Without interaction'), showWithoutInteraction, setImplementShowWithoutInteraction],
+              ['cpu', t('implement.tasksWithoutInteraction', 'No action needed'), showWithoutInteraction, setImplementShowWithoutInteraction],
               ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
             ] as const).map(([icon, label, checked, onChange]) => (
               <button

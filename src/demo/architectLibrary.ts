@@ -130,7 +130,7 @@ export function createDemoArchitectLibrary() {
       copy: { type: 'agent', title: 'Relire les textes', agent: 'copy', next: 'gather' },
       gather: { type: 'join', title: 'Réunir les constats', next: 'report' },
       report: { type: 'agent', title: 'Préparer le bilan', agent: 'reporter', next: 'approve' },
-      approve: { type: 'approval', title: 'Valider le bilan', description: 'Votre décision clôt la revue.', next: { approuver: [], refuser: [] } },
+      approve: { type: 'approval', title: 'Valider le bilan', description: 'Votre choix est définitif après confirmation.', next: { approuver: [], refuser: [] } },
     } },
     settings: { workingFolderMode: 'perExecution', agentNames: {
       coordinator: 'Coordination', accessibility: 'Accessibilité', copy: 'Relecture', reporter: 'Synthèse',
@@ -232,7 +232,7 @@ export function createDemoArchitectLibrary() {
   }
   const listVersions = (id: string) => versions.get(id) ?? [];
 
-  return { conversations, messages, version, listVersions, invoke(command: string, args: Record<string, unknown>) {
+  return { conversations, messages, version, listVersions, blueprintName: (id: string) => draft(id).name, invoke(command: string, args: Record<string, unknown>) {
     const id = args.blueprintId as string;
     const key = args.key as VersionKey;
     switch (command) {
