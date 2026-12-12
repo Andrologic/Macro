@@ -22,7 +22,7 @@ import { toServiceError } from "./contracts/errors";
 import { selectInjectableMCPToolIds } from "./mcp/injection";
 import { isMCPToolId } from "./mcpToolNames";
 import { filterDeniedToolIdsForRiskLevel } from "./toolSecurityPolicy";
-import { previewGrantForTask, restrictPreviewTools } from "./operatePreviewAccess";
+import { restrictPreviewTools, type PreviewGrant } from "./toolModePolicy";
 import {
   cloneStreamMessage, normalizeMessagesForProviderContext, shouldCountProviderInputItemsForContext,
 } from "./chatStreamCompactionMessages";
@@ -83,6 +83,7 @@ export interface ChatRequestPreparationPorts {
   };
   tools: {
     canOfferPrivateCall?(config: ScopedTurnConfiguration | null): boolean;
+    previewGrantForTask?(taskId: string): PreviewGrant | undefined;
     ensureLoaded(): Promise<void>;
     loadStatus(): { lastError: string | null; hasInternalTools: boolean };
     /** Capture one registry version; read enabled tools only on the legacy path. */
@@ -298,9 +299,10 @@ export const prepareAssistantStreamLaunch = async (
     mcpServers = scopedMcpRuntime.servers;
   }
   const requestedGrant = captured ? captured.previewGrantId : params.previewGrantId;
-  const previewGrantId = params.modeAtSend === "Implement" && params.agentTypeAtSend !== "plan" &&
-    requestedGrant === previewGrantForTask(params.resolvedTaskId) ? requestedGrant : undefined;
-  allowedToolIds = restrictPreviewTools(allowedToolIds, previewGrantId);
+  const activeGrant = requestedGrant && params.modeAtSend === "Implement" && params.agentTypeAtSend !== "plan"
+    ? ports.tools.previewGrantForTask?.(params.resolvedTaskId) : undefined;
+  const previewGrant = activeGrant?.id === requestedGrant ? activeGrant : undefined;
+  allowedToolIds = restrictPreviewTools(allowedToolIds, previewGrant);
   const showToolTraces = captured?.showToolTraces ?? false;
   const skillPermissionSnapshot = ports.skills.createPermissionSnapshot(params.conversationId, params.replyToMessageId);
   const preparedRequest = await ports.context.prepareMessages(
@@ -558,7 +560,7 @@ export const prepareAssistantStreamLaunch = async (
 
   return {
     resources: preparedRequest.resources,
-    previewGrantId,
+    previewGrantId: previewGrant?.id,
     allowedToolIds,
     riskLevel,
     scopedTurnConfiguration,

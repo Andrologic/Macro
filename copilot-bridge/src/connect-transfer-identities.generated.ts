@@ -146,7 +146,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/ai/toolPresentation.ts",
-    "sha256": "e3e9948369bfab05682db67645c9d13d338ac412191dfb70a03f485727baa62b"
+    "sha256": "0d32a2431993499d58e76d86f0067bfba09d6366c087e6a22e0798fd3a1faee3"
   },
   {
     "path": "src/services/architectToolNames.ts",
@@ -174,7 +174,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/chatRequestPreparation.ts",
-    "sha256": "15fbbf5052e6f16bf8400f0346ce152f6c13accd0064ad4c9fccdcd2dda28976"
+    "sha256": "5012e72e4dfd9062afbe5384aced66d2eaefe16182300728b1ccddb643b7af35"
   },
   {
     "path": "src/services/chatStreamCompactionMessages.ts",
@@ -306,11 +306,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/toolModePolicy.ts",
-    "sha256": "b60c187d83134dae279371edc14414d6efe5ac3a1c94f3ea1cd8aa1a0eb4fe44"
+    "sha256": "fb4fe09a9038faa26ae0c8c0acaf1880af594d04e36697d8cb12dc03b8bed080"
   },
   {
     "path": "src/services/toolSecurityPolicy.ts",
-    "sha256": "3d31fe5cfec0aa182820407f9c14e9af92afe0009dd1122a27c84041926654c7"
+    "sha256": "ff644d3cee1060ebda96ee7065f8fd9925c7c886082f3c1b31a7bf30d0504045"
   },
   {
     "path": "src/services/toolTraceState.ts",
@@ -334,7 +334,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/shared/macroToolRegistry.ts",
-    "sha256": "7b84af6296be730eabd339ab73413e7ec7e8670d9ff6047591ff0ace411aaa54"
+    "sha256": "abe9d8df1280c8aee481ad61ccc039d48988ac4aec9ab261b7f129092b8544b4"
   },
   {
     "path": "src/shared/toolOutputLimits.ts",
@@ -464,5 +464,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "bb4b7ad12df8732120e1a5642777fa7ccefeaeade1c29081026bd7f82ebe887d"
+  "preparation_set_sha256": "452a11ef2e51875c8b4e83f589720c217ae5975ccc32f0b65ad05c0b741bd6fc"
 } as const;

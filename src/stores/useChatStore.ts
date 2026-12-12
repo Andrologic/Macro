@@ -139,6 +139,7 @@ import {
   getToolModePolicy as getLocalToolModePolicy,
   isGitToolId, isRepositoryToolId,
   isToolAllowedForImplementAgent,
+  restrictPreviewTools,
 } from "../services/toolModePolicy";
 import { resolveProjectExecutionMode } from '../services/projectExecutionMode';
 import {
@@ -213,7 +214,7 @@ import {
   resolveTaskArtifactTarget,
 } from "../services/architectPlanArtifactService";
 import { DEFAULT_TOOL_RISK_LEVEL, filterDeniedToolIdsForRiskLevel } from "../services/toolSecurityPolicy";
-import { previewGrantForTask, restrictPreviewTools } from "../services/operatePreviewAccess";
+import { previewGrantForTask } from "../services/operatePreviewAccess";
 import {
   createAssistantPlaceholderMessage,
   createUserMessage,
@@ -8316,6 +8317,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       },
       tools: {
         canOfferPrivateCall: canOfferChatPrivateCall,
+        previewGrantForTask,
         ensureLoaded: ensureToolsLoaded,
         loadStatus: () => {
           const tools = useToolsStore.getState();
@@ -14002,7 +14004,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (pilotTaskId) assertPilotTaskActionAllowed(pilotTaskId, pilotTarget?.actionToken);
       const deferredSubmission = queuedSubmission ?? continuation;
       const previewGrantId = deferredSubmission || pilotTarget || payload.persistedUserMessage
-        ? undefined : previewGrantForTask(useAppStore.getState().selectedTaskId);
+        ? undefined : previewGrantForTask(useAppStore.getState().selectedTaskId)?.id;
       const conflict = getConflictAssistantContext(payload.conversationId);
       if (conflict) await assertConflictAssistantSend(payload.conversationId, payload.taskId);
       if (conflict && deferredSubmission && (deferredSubmission.intent.mode !== 'Implement' ||

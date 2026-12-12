@@ -158,7 +158,7 @@ describe("chat tool execution policy and frozen ownership", () => {
       f.operation.allowedToolIds = ['preview_snapshot', 'preview_act'];
       await start();
       expect(await f.run({ kind: 'scroll_down' })).toMatchObject({ isError: true });
-      f.operation.previewGrantId = previewGrantForTask('task');
+      f.operation.previewGrantId = previewGrantForTask('task')?.id;
       const data = await f.execute(f.operation, "preview_snapshot", {}, "read");
       expect(String(data)).toContain("Show more");
       expect(String(data)).not.toContain("page?q=");

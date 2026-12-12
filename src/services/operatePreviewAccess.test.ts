@@ -40,21 +40,30 @@ it('freezes the sharing choice at send and never selects a replacement grant dur
   f.params.agentTypeAtSend = 'build';
   f.params.resolvedTaskId = 'task';
   f.ports.tools.allowedForMode = async () => tools;
+  f.ports.tools.previewGrantForTask = previewGrantForTask;
   const offered = async () => (await f.run()).allowedToolIds.filter(id => id.startsWith('preview_'));
   expect(await offered()).toBeEmpty();
   await startPreviewAccess('tab', 'task', url, 'read');
   expect(await offered()).toBeEmpty();
   expect(previewGrantForTask('other')).toBeUndefined();
-  f.params.previewGrantId = previewGrantForTask('task');
+  f.params.previewGrantId = previewGrantForTask('task')?.id;
   expect(await offered()).toEqual(['preview_snapshot']);
   expect(preparePreviewCall('task', f.params.previewGrantId, 'preview_act', { kind: 'scroll_up' })).toBeNull();
   const original = await f.run();
   await startPreviewAccess('tab', 'task', url, 'interact');
   expect(await offered()).toBeEmpty();
-  f.params.previewGrantId = previewGrantForTask('task');
-  expect(await offered()).toEqual(tools);
+  f.params.previewGrantId = previewGrantForTask('task')?.id;
+  const interactive = await f.run();
+  expect(interactive.allowedToolIds).toEqual(expect.arrayContaining(tools));
   f.params.turnCapabilities = original;
   expect(await offered()).toBeEmpty();
+
+  // Even captured tools and a still-live grant cannot enable previews on a host like Connect.
+  delete f.ports.tools.previewGrantForTask;
+  f.params.turnCapabilities = interactive;
+  const withoutHost = await f.run();
+  expect(withoutHost.previewGrantId).toBeUndefined();
+  expect(withoutHost.allowedToolIds).toEqual(interactive.allowedToolIds.filter(id => !id.startsWith('preview_')));
 });
 
 it('drops late grants and results when a view is hidden, including dialogs', async () => {

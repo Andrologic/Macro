@@ -1,4 +1,5 @@
 import { isLocalPreview } from './operateBrowserAddress';
+import { isPreviewTool, type PreviewGrant } from './toolModePolicy';
 import {
   actOnPreview, checkPreview, grantPreview, observePreview, revokePreview,
   type PreviewAction, type PreviewMode, type PreviewObservation, type PreviewScope,
@@ -18,7 +19,6 @@ type Access = {
 };
 
 let current: Access | undefined;
-export const isPreviewTool = (name: string) => name === 'preview_snapshot' || name === 'preview_act';
 
 export function stopPreviewAccess(label: string) {
   const active = current;
@@ -71,15 +71,9 @@ export async function startPreviewAccess(
 
 /** Capture once for the generation, including any overflow retries. Only
  * the opaque id is carried in the local tool context, never in the prompt. */
-export function previewGrantForTask(task?: string | null) {
-  return current?.task === task ? current?.scope?.id : undefined;
-}
-
-export function restrictPreviewTools(tools: string[], id?: string) {
-  const enabled = id && current?.scope?.id === id && tools.includes('preview_snapshot');
-  return tools.filter(name => !isPreviewTool(name) || (enabled && (
-    name === 'preview_snapshot' || current?.mode === 'interact'
-  )));
+export function previewGrantForTask(task?: string | null): PreviewGrant | undefined {
+  if (!current?.scope || current.task !== task) return;
+  return { id: current.scope.id, canInteract: current.mode === 'interact' };
 }
 
 function previewAction(args: Record<string, unknown>, observation?: PreviewObservation) {
