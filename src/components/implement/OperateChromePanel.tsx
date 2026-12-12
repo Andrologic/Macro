@@ -7,7 +7,9 @@ import { BrowserExcerptReview } from './BrowserExcerptReview';
 
 const action = 'rounded-md border border-border bg-background px-2 py-1.5 text-xs hover:bg-accent disabled:opacity-50';
 
-export default function OperateChromePanel({ task, label, close }: { task: string; label: string; close: () => void }) {
+export default function OperateChromePanel({ task, taskTitle, label, close }: {
+  task: string; taskTitle: string; label: string; close: () => void;
+}) {
   const { t } = useTranslation();
   const [setup, setSetup] = useState<ChromeSetup>();
   const [error, setError] = useState(false);
@@ -45,6 +47,9 @@ export default function OperateChromePanel({ task, label, close }: { task: strin
       <strong className="min-w-0 flex-1 truncate">{t('implement.operatePanel.chromeLink')}</strong>
       <PanelHeaderIconButton className="size-6 border-transparent bg-transparent" icon="x" label={t('common.close')} onClick={close} />
     </div>
+    <p className="line-clamp-2 break-words text-muted-foreground" title={taskTitle}>
+      {t('implement.operatePanel.destinationTask')} · <bdi className="text-foreground">{taskTitle}</bdi>
+    </p>
     {!setup && !error && <p>{t('common.loading')}</p>}
     {error && <p role="alert" className="text-destructive">{t('implement.operatePanel.setupFailed')}</p>}
     {setup && canStart && <>

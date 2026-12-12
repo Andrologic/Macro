@@ -1,7 +1,7 @@
 // Called from Rust with structured parameters. Do not collect form values,
 // attributes containing URLs, hidden text, HTML, page storage or subframes.
 (request => {
-  const privateContent = 'input[type="password"],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i],iframe,object,embed';
+  const privateContent = 'input[type="password"],[autocomplete~="username" i],[autocomplete~="webauthn" i],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i],iframe,object,embed';
   if (location.href !== request.location || document.visibilityState === 'hidden' ||
       document.querySelector(privateContent) || document.querySelector(':focus')?.isContentEditable) return null;
   if (request.start) {

@@ -1,8 +1,8 @@
 // Runs in Chrome's isolated world in the top frame, only after an action click.
 // The preview stays in the extension until the user explicitly shares it.
 export function pickElement(origin, instruction) {
-  const sensitive = 'input[type="password"],[autocomplete*="password"],[autocomplete*="one-time-code"],[autocomplete*="cc-"]';
-  const excluded = 'form,input,textarea,select,option,output,[contenteditable],[role="textbox"],[role="combobox"],[role="searchbox"],iframe,video,canvas,object,embed';
+  const sensitive = 'input[type="password"],[autocomplete~="username" i],[autocomplete~="webauthn" i],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete*="cc-" i]';
+  const excluded = 'form,input,textarea,select,option,output,[contenteditable],[role="textbox"],[role="combobox"],[role="searchbox"],[hidden],[aria-hidden="true" i],iframe,video,canvas,object,embed';
   if (location.origin !== origin || document.querySelector(sensitive)) return { error: 'privatePage' };
   return new Promise(resolve => {
     const controller = new AbortController();

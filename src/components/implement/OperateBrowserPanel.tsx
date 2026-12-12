@@ -41,8 +41,9 @@ function FindBar({ session, close }: { session: OperateBrowserSession; close: ()
   </form>;
 }
 
-export default function OperateBrowserPanel({ task, session, active, onNewTab }: {
+export default function OperateBrowserPanel({ task, taskTitle, session, active, onNewTab }: {
   task: string;
+  taskTitle: string;
   session: OperateBrowserSession;
   active: boolean;
   onNewTab: (url?: string, profile?: BrowserProfile) => void;
@@ -57,7 +58,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
   const [viewport, setViewport] = useState(false);
   const [chromeLink, setChromeLink] = useState(false);
   const [profiles, setProfiles] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<'' | 'invalidAddress' | 'copyFailed' | 'chromeMissing' | 'browserLoadFailed'>('');
   const [copied, setCopied] = useState(false);
   const [suspending, setSuspending] = useState(false);
   const address = editing ?? (target || location);
@@ -78,7 +79,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
     return () => window.clearInterval(timer);
   }, [active, detached, session]);
   const submit = () => {
-    if (!url) { setError(t('implement.operatePanel.invalidAddress')); return; }
+    if (!url) { setError('invalidAddress'); return; }
     setError('');
     setEditing(null);
     setSuspending(false);
@@ -91,7 +92,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
     setError('');
     if (!session.native) { window.open(value, '_blank', 'noopener,noreferrer'); return; }
     void (chrome ? openOperateBrowserInChrome(value) : openExternalUrl(value))
-      .catch(() => setError(t(chrome ? 'implement.operatePanel.chromeMissing' : 'implement.operatePanel.browserLoadFailed')));
+      .catch(() => setError(chrome ? 'chromeMissing' : 'browserLoadFailed'));
   };
   const copy = async () => {
     if (!url) return;
@@ -99,7 +100,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
       await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    } catch { setError(t('implement.operatePanel.copyFailed')); }
+    } catch { setError('copyFailed'); }
   };
   const history = (back: boolean) => {
     setEditing(null);
@@ -187,7 +188,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
     {!detached && viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
     {session.native && !detached && !profile && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
       <LocalPreviewTools key={location} session={session} location={location} task={task} />}
-    {session.native && chromeLink && active && <OperateChromePanel task={task} label={session.label} close={() => setChromeLink(false)} />}
+    {session.native && chromeLink && active && <OperateChromePanel task={task} taskTitle={taskTitle} label={session.label} close={() => setChromeLink(false)} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
     {suspending && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-2 text-xs">
       <span className="mr-auto">{t('implement.operatePanel.suspendWarning')}</span>
@@ -195,7 +196,9 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
       <button className="text-destructive" onClick={() => { setSuspending(false); session.suspend(); }}>{t('implement.operatePanel.suspend')}</button>
     </div>}
     {(error || issue) && <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border p-2 text-xs">
-      <span className="mr-auto text-destructive">{error || (issue && issueText[issue])}</span>
+      <span className="mr-auto text-destructive">{error ? t(`implement.operatePanel.${error}`) : issue && issueText[issue]}</span>
+      {error === 'chromeMissing' && url && <button type="button" className="text-primary hover:underline"
+        onClick={() => external(false)}>{t('implement.operatePanel.openDefaultBrowser')}</button>}
       {phase === 'failed' && <button className="text-primary" onClick={refresh}>{t('common.retry')}</button>}
       <PanelHeaderIconButton icon="x" className={button} label={t('common.close')}
         onClick={() => { setError(''); session.state.setState({ issue: null }); }} />

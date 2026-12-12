@@ -114,6 +114,8 @@
     "detachedHint": "Die Seite ist in einem eigenen Fenster geöffnet. Schließen Sie es oder wechseln Sie die Aufgabe, um die Seite zurückzuholen.",
     "focusWindow": "Fenster anzeigen",
     "windowFailed": "Das Browserfenster konnte nicht angezeigt werden.",
+    "openDefaultBrowser": "Im Standardbrowser öffnen",
+    "destinationTask": "Zielaufgabe",
     "invalidAddress": "Gib eine HTTPS-Adresse oder eine HTTP-Adresse auf localhost ein.",
     "changes": "Änderungen",
     "label": "Aufgabenarbeitsbereich",

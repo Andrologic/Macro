@@ -114,6 +114,8 @@
     "detachedHint": "This page is open in a separate window. Close it or switch tasks to return the page to this panel.",
     "focusWindow": "Show window",
     "windowFailed": "Could not display the browser window.",
+    "openDefaultBrowser": "Open in default browser",
+    "destinationTask": "Destination task",
     "invalidAddress": "Enter an HTTPS address or an HTTP address on localhost.",
     "changes": "Changes",
     "label": "Task workspace",

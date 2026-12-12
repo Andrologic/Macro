@@ -114,6 +114,8 @@
     "detachedHint": "別のウィンドウでページを開いています。ウィンドウを閉じるかタスクを切り替えると、このパネルに戻ります。",
     "focusWindow": "ウィンドウを表示",
     "windowFailed": "ブラウザーウィンドウを表示できませんでした。",
+    "openDefaultBrowser": "既定のブラウザーで開く",
+    "destinationTask": "送信先のタスク",
     "invalidAddress": "HTTPS アドレスまたは localhost の HTTP アドレスを入力してください。",
     "changes": "変更",
     "label": "タスクの作業領域",

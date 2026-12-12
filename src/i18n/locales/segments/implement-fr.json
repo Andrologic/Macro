@@ -114,6 +114,8 @@
     "detachedHint": "Cette page est ouverte dans une autre fenêtre. Fermez-la ou changez de tâche pour ramener la page dans ce panneau.",
     "focusWindow": "Afficher la fenêtre",
     "windowFailed": "Impossible d’afficher la fenêtre du navigateur.",
+    "openDefaultBrowser": "Ouvrir dans le navigateur par défaut",
+    "destinationTask": "Tâche destinataire",
     "invalidAddress": "Saisissez une adresse HTTPS ou une adresse HTTP sur localhost.",
     "changes": "Modifications",
     "label": "Espace de travail de la tâche",

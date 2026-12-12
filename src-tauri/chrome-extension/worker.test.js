@@ -19,6 +19,16 @@ it('shares only the origin until the user previews and sends an excerpt, then fo
   try {
     await import('./worker.js');
     const code = '123456abcdef';
+    const initial = page.url;
+    for (const forbidden of ['http://127.example.test', 'https://tauri.localhost/', 'chrome://extensions', 'http://example.test/']) {
+      page.url = forbidden;
+      expect((await request('connect', { code })).origin).toBe('');
+    }
+    page.url = initial;
+    page.incognito = true;
+    expect((await request('connect', { code })).origin).toBe('');
+    page.incognito = false;
+    expect(port.postMessage).not.toHaveBeenCalled();
     await request('connect', { code });
     expect(port.postMessage.mock.calls).toEqual([[{ kind: 'connect', version: 1, code, origin: 'https://example.test' }]]);
     await request('pick');

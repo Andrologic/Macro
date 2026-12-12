@@ -15,9 +15,9 @@ function clear(nextError = '') {
 function site(tab) {
   try {
     const url = new URL(tab.url);
-    const local = url.hostname === 'localhost' || /^127\./.test(url.hostname) || url.hostname === '[::1]';
+    const local = url.hostname === 'localhost' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname) || url.hostname === '[::1]';
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return '';
-    if (url.username || url.password || tab.incognito) return '';
+    if (url.username || url.password || tab.incognito || url.hostname.replace(/\.+$/, '').endsWith('.localhost')) return '';
     return url.origin;
   } catch { return ''; }
 }

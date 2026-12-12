@@ -114,6 +114,8 @@
     "detachedHint": "Esta página está abierta en otra ventana. Ciérrala o cambia de tarea para devolver la página a este panel.",
     "focusWindow": "Mostrar ventana",
     "windowFailed": "No se pudo mostrar la ventana del navegador.",
+    "openDefaultBrowser": "Abrir en el navegador predeterminado",
+    "destinationTask": "Tarea de destino",
     "invalidAddress": "Introduce una dirección HTTPS o una dirección HTTP en localhost.",
     "changes": "Cambios",
     "label": "Espacio de trabajo de la tarea",

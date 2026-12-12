@@ -130,8 +130,8 @@ avec l’agent ne donne aucun droit sur l’onglet Chrome lié.
 ## Se connecter avec son gestionnaire de mots de passe
 
 Saisissez l’adresse de départ du site et choisissez **Ouvrir dans Chrome**.
-Vous pouvez le faire avant de charger le site dans Macro. Si Chrome est absent,
-utilisez **Ouvrir dans le navigateur externe**. Les extensions, mots de passe,
+Vous pouvez le faire avant de charger le site dans Macro. Si Chrome ne démarre
+pas, choisissez **Ouvrir dans le navigateur par défaut**. Les extensions, mots de passe,
 clés d’accès et validations supplémentaires restent dans le navigateur choisi.
 Macro ne reçoit aucune session de connexion. En cas de redirection ou de fenêtre
 de connexion bloquée, repartez de la page d’accueil du site dans Chrome.
@@ -152,7 +152,8 @@ d’une adresse dans Chrome fonctionne aussi sans extension.
 3. Connectez-vous sur le site. Dans Macro, cliquez sur **Créer un code
    d’appairage**. Dans l’onglet Chrome voulu, cliquez sur l’extension
    **Macro · Operate** puis saisissez le code dans les deux minutes.
-4. Vérifiez le site affiché dans Macro et confirmez. Seule l’origine du site
+4. Vérifiez le site et la tâche destinataire affichés dans Macro, puis
+   confirmez. Le nom de la tâche reste dans Macro. Seule l’origine du site
    (protocole, hôte et port) est communiquée pour cette vérification. La liaison
    ne transmet ni le chemin de la page, ni ses paramètres, ni son titre.
 5. Dans l’extension, cliquez sur **Choisir un élément**, puis sur le contenu
