@@ -6,7 +6,8 @@ import { installArchitectPlanRuntimePorts } from '../services/architectPlanRunti
 import { createDeferred } from '../test-utils/deferred';
 
 // The demo still restores plan-based Architect chats from their exact replica.
-mock.module('../services/operateWorkspace', () => ({ demoWorkflowJourney: true, isOperateWorkspace: () => false }));
+const workspace = { ...await import('../services/operateWorkspace') };
+mock.module('../services/operateWorkspace', () => ({ ...workspace, demoWorkflowJourney: true, isOperateWorkspace: () => false }));
 const ipc = { ...await import('../services/tauriIpc') };
 const planService = { ...await import('../services/architectPlanService') };
 const readService = { ...await import('../services/architectPlanReadService') };

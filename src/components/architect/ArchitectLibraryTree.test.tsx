@@ -108,21 +108,20 @@ it("shows a loading state, then the projects collapsed", async () => {
 it("invites to create the first project when the library is empty", async () => {
   projects = [];
   await mount();
-  const emptyState = nav().querySelector('[data-empty-state="panel"]');
-  expect(emptyState?.textContent).toContain("No project yet.");
+  expect(nav().textContent).not.toContain("No project yet.");
   expect(nav().querySelector('button[aria-label="Import…"]')).toBeNull();
   expect(nav().querySelector('button[aria-label="Search projects and systems…"]')).toBeNull();
-  await click(byText("button", "New project", emptyState!));
+  await click(byText("button", "New project", nav()));
   expect(dialogText()).toContain("New project");
 });
 
-it("opens a project to show its blueprints, and says when a project has none", async () => {
+it("opens a project to show its blueprints, and offers creation directly in an empty project", async () => {
   await mount();
   await open("Mes systèmes");
   expect(rows()).toEqual(["Revue de code", "Veille"]);
   await open("Essais");
-  expect(nav().textContent).toContain("No systems in this project.");
-  await click(byText("button", "New system", nav()));
+  expect(nav().textContent).not.toContain("No systems in this project.");
+  await click(byText("button", "New system", nav().querySelector('section[aria-label="Essais"]')!));
   expect(dialogText()).toContain("New system");
   await click(byText("button", "Cancel", document.querySelector('[role="dialog"]')!));
   await click(projectButton("Mes systèmes"));
