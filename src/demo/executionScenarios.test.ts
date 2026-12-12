@@ -15,6 +15,10 @@ describe('authored demo execution scenes', () => {
     for (const graph of demoExecutionGraphs) {
       const viewer = projectViewer(graph.source, graph);
       const cards = [...viewer.graphs.flatMap(graph => graph.cards), ...viewer.declarations];
+      for (const agent of viewer.declarations.filter(card => card.kind === 'Agent' && card.id.startsWith('scene-'))) {
+        expect(agent.title).toBeTruthy();
+        expect(agent.title).not.toContain('scene-');
+      }
       for (const [path, taskId] of Object.entries(graph.taskPaths)) {
         const title = cards.find(card => card.path === path)?.title;
         const subject = taskId === 'demo-fix-triage' ? 'Pièce jointe' : taskId === 'demo-fix-down-triage' ? 'Export CSV' : undefined;
