@@ -184,8 +184,8 @@ impl TrafficLightFullscreenObserver {
     }
 }
 
-pub fn install_fullscreen_recovery(window: &tauri::WebviewWindow) -> Result<(), String> {
-    window
+pub fn install_fullscreen_recovery(main_webview: &tauri::Webview) -> Result<(), String> {
+    main_webview
         .with_webview(|webview| {
             // SAFETY: Tauri provides the owning NSWindow for this webview.
             let ns_window: &NSWindow = unsafe { &*webview.ns_window().cast() };
@@ -238,14 +238,14 @@ pub fn install_fullscreen_recovery(window: &tauri::WebviewWindow) -> Result<(), 
 }
 
 pub async fn set_traffic_light_position(
-    window: tauri::WebviewWindow,
+    main_webview: tauri::Webview,
     x: f64,
     y: f64,
 ) -> Result<(), String> {
     let inset = with_state(|state| state.update_inset(x, y));
     let (sender, receiver) = tokio::sync::oneshot::channel();
 
-    window
+    main_webview
         .with_webview(move |webview| {
             let result = unsafe {
                 let ns_window: &NSWindow = &*webview.ns_window().cast();

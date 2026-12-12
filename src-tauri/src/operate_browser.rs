@@ -138,8 +138,146 @@ pub(crate) async fn operate_browser_close(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::commands::{chat_admission, terminal, DbPool};
+    use crate::db::chat_admission::runtime::ChatAdmissionRuntime;
+    use serde_json::{json, Value};
+    use tauri::test::{self, MockRuntime};
+
+    pub(crate) fn add_tab(main: &Webview<MockRuntime>) -> Webview<MockRuntime> {
+        main.window()
+            .add_child(
+                WebviewBuilder::new(
+                    format!("{PREFIX}{}", uuid::Uuid::new_v4()),
+                    WebviewUrl::External("https://example.com/".parse().unwrap()),
+                )
+                .incognito(true),
+                LogicalPosition::new(0, 0),
+                LogicalSize::new(400, 300),
+            )
+            .unwrap()
+    }
+
+    fn invoke(
+        view: &impl AsRef<Webview<MockRuntime>>,
+        cmd: &str,
+        body: Value,
+    ) -> Result<Value, Value> {
+        test::get_ipc_response(
+            view,
+            tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: tauri::ipc::InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: test::INVOKE_KEY.into(),
+            },
+        )
+        .map(|body| body.deserialize().unwrap())
+    }
+
+    #[test]
+    fn main_commands_work_with_visible_and_hidden_tabs_but_tabs_cannot_invoke_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = test::mock_builder()
+            .manage(crate::WorkspaceMetadataRoot(Default::default()))
+            .manage(crate::git::GitState::default())
+            .manage(terminal::TerminalSessionStore::default())
+            .manage(crate::ai::AiState::default())
+            .manage(ChatAdmissionRuntime::default())
+            .invoke_handler(crate::local_backup::guard_profile_commands(
+                tauri::generate_handler![
+                    crate::window_scale_factor,
+                    crate::window_set_zoom,
+                    terminal::terminal_create_session,
+                ],
+            ))
+            .build(test::mock_context(test::noop_assets()))
+            .unwrap();
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let first = add_tab(main.as_ref());
+        let second = add_tab(main.as_ref());
+        first.hide().unwrap();
+        assert_eq!(
+            invoke(&main, "window_scale_factor", json!({})),
+            Ok(json!(1.0))
+        );
+        invoke(&main, "window_set_zoom", json!({"scale": 1.25})).unwrap();
+        second.hide().unwrap();
+        let session = invoke(&main, "terminal_create_session", json!({"cwd": dir.path()})).unwrap();
+        assert_eq!(session["status"], "idle");
+        assert_eq!(
+            invoke(&Box::new(first), "window_scale_factor", json!({})),
+            Err(json!("Operate browser views have no Macro IPC access"))
+        );
+    }
+
+    #[tokio::test]
+    async fn only_reloading_the_main_view_retires_an_active_chat_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::db::create_pool(&dir.path().join("chat.db"))
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO conversations(id,title,scope_mode,created_at,updated_at) VALUES('chat','Synthetic','Chat','t','t')")
+            .execute(&pool).await.unwrap();
+        let db = DbPool::default();
+        db.set_ready(pool.clone()).await.unwrap();
+        let app = test::mock_builder()
+            .manage(db.clone())
+            .manage(ChatAdmissionRuntime::default())
+            .manage(crate::ai::AiState::default())
+            .manage(crate::ai::admitted_http::AdmittedHttp::default())
+            .invoke_handler(tauri::generate_handler![
+                chat_admission::chat_admission_open_browser
+            ])
+            .build(test::mock_context(test::noop_assets()))
+            .unwrap();
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let tab = add_tab(main.as_ref());
+        invoke(
+            &main,
+            "chat_admission_open_browser",
+            json!({"runtime":"original"}),
+        )
+        .unwrap();
+        let runtime = app.state::<ChatAdmissionRuntime>();
+        let turn = runtime
+            .begin(db.clone(), "main", "original", "chat", "turn")
+            .await
+            .unwrap();
+        let page = runtime.current_page("main");
+        // MockRuntime does not emit page load events on navigation.
+        chat_admission::on_page_load(&tab, PageLoadEvent::Started);
+        chat_admission::on_page_load(&tab, PageLoadEvent::Finished);
+        chat_admission::on_page_load(main.as_ref(), PageLoadEvent::Finished);
+        assert_eq!(runtime.current_page("main"), page);
+        assert!(runtime.parent("main", &turn, "chat").await.is_ok());
+
+        chat_admission::on_page_load(main.as_ref(), PageLoadEvent::Started);
+        assert_ne!(runtime.current_page("main"), page);
+        assert!(runtime.parent("main", &turn, "chat").await.is_err());
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            runtime.open_browser(db, "main", "next"),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        pool.close().await;
+    }
 
     #[test]
     fn limits_browser_navigation_to_web_pages_and_local_previews() {

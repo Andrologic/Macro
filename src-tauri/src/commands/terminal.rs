@@ -4131,10 +4131,10 @@ pub async fn kill_legacy_session_internal(
 }
 
 #[tauri::command]
-pub async fn terminal_create_session(
+pub async fn terminal_create_session<R: tauri::Runtime>(
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview<R>,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     workspace_root: State<'_, WorkspaceMetadataRoot>,
     git_state: State<'_, GitState>,
@@ -4150,7 +4150,7 @@ pub async fn terminal_create_session(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;
@@ -4177,7 +4177,7 @@ pub async fn terminal_create_session(
 pub async fn terminal_run(
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     terminal_store: State<'_, TerminalSessionStore>,
     session_id: String,
@@ -4197,7 +4197,7 @@ pub async fn terminal_run(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;
@@ -4241,7 +4241,7 @@ pub async fn terminal_read(
 pub async fn terminal_kill(
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     terminal_store: State<'_, TerminalSessionStore>,
     session_id: String,
@@ -4259,7 +4259,7 @@ pub async fn terminal_kill(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;

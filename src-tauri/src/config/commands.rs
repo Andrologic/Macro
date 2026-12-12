@@ -402,7 +402,7 @@ pub async fn config_patch(
     manager: State<'_, ConfigManager>,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     mut request: ConfigPatchRequest,
 ) -> Result<ConfigPatchResult, ConfigApiError> {
@@ -417,7 +417,7 @@ pub async fn config_patch(
         let (reservation, work) = crate::commands::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await

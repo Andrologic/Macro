@@ -1065,6 +1065,16 @@ Le runtime Tauri utilise une version qui vérifie l'origine des requêtes IPC et
 applique les capacités aux commandes personnalisées provenant d'une origine
 distante. Il lie aussi les grandes réponses de canal à leur WebView d'origine.
 La capacité de la fenêtre principale n'accorde aucun accès distant.
+
+Dans Operate, la fenêtre principale héberge la vue `main` et les vues enfants
+du navigateur. Les commandes de fenêtre utilisent `Window`. Les commandes qui
+identifient l’appelant ou règlent le zoom utilisent `Webview`. Tauri ne peut
+plus fournir `WebviewWindow` dès qu’une vue enfant est présente, même masquée.
+Les vues du navigateur n’ont pas accès aux commandes de Macro. Seul le début
+d’un chargement de la vue `main` déclenche le nettoyage du chat et des lecteurs
+d’archives lors d’une navigation. La destruction de la fenêtre conserve son
+propre traitement de fermeture.
+
 Les anciennes commandes `mcp_discover_tools` et `mcp_call_tool`, qui acceptaient
 une définition de serveur fournie par l'appelant, ne sont plus enregistrées.
 L'interface passe par le runtime MCP persistant et sa politique d'outils.

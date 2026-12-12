@@ -7,7 +7,7 @@ use crate::db::tool_invocations::{
     self, CompleteToolInvocationInput, RecordToolInvocationInput, RecordToolInvocationResult,
     ToolInvocation, ToolInvocationIdentity,
 };
-use tauri::{State, WebviewWindow};
+use tauri::{State, Webview};
 
 async fn admitted_parent(
     pool: &sqlx::SqlitePool,
@@ -29,7 +29,7 @@ async fn admitted_parent(
 pub async fn db_record_tool_invocation<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     context: Option<ChatAdmissionContext>,
     input: RecordToolInvocationInput,
 ) -> CommandResult<RecordToolInvocationResult> {
@@ -37,7 +37,7 @@ pub async fn db_record_tool_invocation<R: tauri::Runtime>(
     if let Some(parent) = admitted_parent(
         &pool,
         &admission_runtime,
-        window.label(),
+        webview.label(),
         context.as_ref(),
         &input.identity.conversation_id,
     )
@@ -54,7 +54,7 @@ pub async fn db_record_tool_invocation<R: tauri::Runtime>(
 pub async fn db_complete_tool_invocation<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     context: Option<ChatAdmissionContext>,
     input: CompleteToolInvocationInput,
 ) -> CommandResult<ToolInvocation> {
@@ -62,7 +62,7 @@ pub async fn db_complete_tool_invocation<R: tauri::Runtime>(
     if let Some(parent) = admitted_parent(
         &pool,
         &admission_runtime,
-        window.label(),
+        webview.label(),
         context.as_ref(),
         &input.identity.conversation_id,
     )
@@ -82,7 +82,7 @@ pub async fn db_complete_tool_invocation<R: tauri::Runtime>(
 pub async fn db_mark_tool_invocation_unknown<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     context: Option<ChatAdmissionContext>,
     identity: ToolInvocationIdentity,
 ) -> CommandResult<ToolInvocation> {
@@ -90,7 +90,7 @@ pub async fn db_mark_tool_invocation_unknown<R: tauri::Runtime>(
     if let Some(parent) = admitted_parent(
         &pool,
         &admission_runtime,
-        window.label(),
+        webview.label(),
         context.as_ref(),
         &identity.conversation_id,
     )

@@ -73,7 +73,7 @@ fn catalog_fallback(
 pub async fn fs_write_file<R: tauri::Runtime>(
     admission_runtime: tauri::State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: tauri::State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow<R>,
+    webview: tauri::Webview<R>,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     workspace_root: tauri::State<'_, WorkspaceRoot>,
     git_state: tauri::State<'_, GitState>,
@@ -118,7 +118,7 @@ pub async fn fs_write_file<R: tauri::Runtime>(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await
@@ -262,7 +262,7 @@ pub async fn fs_exists(
 pub async fn fs_delete<R: tauri::Runtime>(
     admission_runtime: tauri::State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: tauri::State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow<R>,
+    webview: tauri::Webview<R>,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     workspace_root: tauri::State<'_, WorkspaceRoot>,
     git_state: tauri::State<'_, GitState>,
@@ -301,7 +301,7 @@ pub async fn fs_delete<R: tauri::Runtime>(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await

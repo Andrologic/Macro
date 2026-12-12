@@ -10,7 +10,7 @@ use crate::{
         },
     },
 };
-use tauri::{State, WebviewWindow};
+use tauri::{State, Webview};
 
 #[tauri::command]
 pub(crate) async fn connect_archive_open(
@@ -18,12 +18,12 @@ pub(crate) async fn connect_archive_open(
     manager: State<'_, ConfigManager>,
     reader: State<'_, ArchiveReaderRuntime>,
     admission: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     input: ArchiveOpenInput,
 ) -> CommandResult<ArchiveReadHandle> {
-    let page = admission.current_page(window.label());
+    let page = admission.current_page(webview.label());
     reader
-        .open(&pool, &manager, window.label(), &page, input)
+        .open(&pool, &manager, webview.label(), &page, input)
         .await
         .map_err(Into::into)
 }
@@ -31,13 +31,13 @@ pub(crate) async fn connect_archive_open(
 pub(crate) async fn connect_archive_page(
     reader: State<'_, ArchiveReaderRuntime>,
     admission: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     input: ArchivePageInput,
 ) -> CommandResult<RetainedReply<ArchivePage>> {
     reader
         .page(
-            window.label(),
-            &admission.current_page(window.label()),
+            webview.label(),
+            &admission.current_page(webview.label()),
             input,
         )
         .await
@@ -47,13 +47,13 @@ pub(crate) async fn connect_archive_page(
 pub(crate) async fn connect_archive_materialize(
     reader: State<'_, ArchiveReaderRuntime>,
     admission: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     input: ArchiveMaterializeInput,
 ) -> CommandResult<RetainedReply<ArchiveBacking>> {
     reader
         .materialize(
-            window.label(),
-            &admission.current_page(window.label()),
+            webview.label(),
+            &admission.current_page(webview.label()),
             input,
         )
         .await
@@ -63,13 +63,13 @@ pub(crate) async fn connect_archive_materialize(
 pub(crate) fn connect_archive_release(
     reader: State<'_, ArchiveReaderRuntime>,
     admission: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     input: ArchiveReleaseInput,
 ) -> CommandResult<()> {
     reader
         .release(
-            window.label(),
-            &admission.current_page(window.label()),
+            webview.label(),
+            &admission.current_page(webview.label()),
             input,
         )
         .map_err(Into::into)

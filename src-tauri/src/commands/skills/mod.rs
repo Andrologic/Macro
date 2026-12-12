@@ -2083,7 +2083,7 @@ pub async fn skills_run_script(
     manager: tauri::State<'_, ConfigManager>,
     admission_runtime: tauri::State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: tauri::State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     skill_id: String,
     script_path: String,
@@ -2098,7 +2098,7 @@ pub async fn skills_run_script(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;

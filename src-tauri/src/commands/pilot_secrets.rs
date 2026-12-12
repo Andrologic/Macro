@@ -301,7 +301,7 @@ pub(crate) struct TransferReceiveInput {
 #[tauri::command]
 pub(crate) async fn connect_transfer_send(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     pool: tauri::State<'_, crate::core::db_state::DbPool>,
     config: tauri::State<'_, crate::config::ConfigManager>,
     runtime: tauri::State<'_, crate::connect::TransferRuntime>,
@@ -319,7 +319,7 @@ pub(crate) async fn connect_transfer_send(
         &runtime,
         &launcher,
         &admission,
-        window.label(),
+        webview.label(),
         input,
     )
     .await

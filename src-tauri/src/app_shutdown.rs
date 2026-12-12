@@ -1,7 +1,7 @@
 //! Guarded native shutdown and payload-free lifecycle diagnostics.
 use crate::{agsdl_host::HostState, ai::AiState, core::db_state::DbPool};
 use std::time::{Duration, Instant};
-use tauri::{Manager, WebviewWindow};
+use tauri::{Manager, Webview};
 
 static PREPARE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -57,8 +57,8 @@ impl Drop for Phase {
     }
 }
 
-fn require_main(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == "main" {
+fn require_main(webview: &Webview) -> Result<(), String> {
+    if webview.label() == "main" {
         Ok(())
     } else {
         Err("APP_SHUTDOWN_UNAVAILABLE".into())
@@ -66,16 +66,16 @@ fn require_main(window: &WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) async fn app_shutdown_active_runs(window: WebviewWindow) -> Result<Vec<String>, String> {
-    require_main(&window)?;
+pub(crate) async fn app_shutdown_active_runs(webview: Webview) -> Result<Vec<String>, String> {
+    require_main(&webview)?;
     let phase = Phase::begin("activity_snapshot");
     let result = async {
-        let pool = window
+        let pool = webview
             .state::<DbPool>()
             .wait_until_ready()
             .await
             .map_err(|_| "APP_SHUTDOWN_UNAVAILABLE")?;
-        window
+        webview
             .state::<HostState>()
             .shutdown_active_runs(&pool)
             .await
@@ -88,23 +88,23 @@ pub(crate) async fn app_shutdown_active_runs(window: WebviewWindow) -> Result<Ve
 
 #[tauri::command]
 pub(crate) async fn app_shutdown_prepare(
-    window: WebviewWindow,
+    webview: Webview,
     approved_runs: Vec<String>,
 ) -> Result<(), ShutdownFailure> {
-    let host = window.state::<HostState>();
-    require_main(&window).map_err(|code| ShutdownFailure {
+    let host = webview.state::<HostState>();
+    require_main(&webview).map_err(|code| ShutdownFailure {
         code,
         shutdown_started: host.shutdown_started(),
     })?;
     let _prepare = PREPARE.lock().await;
     let phase = Phase::begin("native_execution_retirement");
     let result = async {
-        let pool = window
+        let pool = webview
             .state::<DbPool>()
             .wait_until_ready()
             .await
             .map_err(|_| "APP_SHUTDOWN_UNAVAILABLE".to_string())?;
-        let ai = window.state::<AiState>();
+        let ai = webview.state::<AiState>();
         // The deadline bounds the caller only. Supervisors and physical owners
         // remain retained; an incomplete attempt can be retried through Quit.
         tokio::time::timeout(

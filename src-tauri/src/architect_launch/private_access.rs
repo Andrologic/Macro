@@ -14,10 +14,10 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
 };
-use tauri::{Emitter, Manager, State, WebviewWindow};
+use tauri::{Emitter, Manager, State, Webview};
 use tokio::sync::oneshot;
 
-const WINDOW: &str = "main";
+const MAIN_WEBVIEW: &str = "main";
 const CHANGED: &str = "operate-private-access-changed";
 
 #[derive(Clone, Default)]
@@ -128,11 +128,11 @@ impl OperatePrivateAccess {
 }
 
 #[tauri::command]
-pub(crate) fn operate_private_access_list(
-    window: WebviewWindow,
+pub(crate) fn operate_private_access_list<R: tauri::Runtime>(
+    webview: Webview<R>,
     state: State<'_, OperatePrivateAccess>,
 ) -> Vec<PrivateAccessPrompt> {
-    if window.label() == WINDOW {
+    if webview.label() == MAIN_WEBVIEW {
         state.list()
     } else {
         Vec::new()
@@ -140,13 +140,13 @@ pub(crate) fn operate_private_access_list(
 }
 
 #[tauri::command]
-pub(crate) fn operate_private_access_reply(
-    window: WebviewWindow,
+pub(crate) fn operate_private_access_reply<R: tauri::Runtime>(
+    webview: Webview<R>,
     state: State<'_, OperatePrivateAccess>,
     id: String,
     value: Option<String>,
 ) -> Result<(), &'static str> {
-    if window.label() != WINDOW {
+    if webview.label() != MAIN_WEBVIEW {
         return Err("Private request is unavailable");
     }
     state.reply(&id, value.as_deref())
@@ -159,14 +159,14 @@ pub(crate) struct ArchivePrivateAccess {
 }
 
 impl ArchivePrivateAccess {
-    pub(crate) fn for_app(app: &tauri::AppHandle) -> Self {
+    pub(crate) fn for_app<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Self {
         let owner = app.clone();
         let notifier = app.clone();
         Self {
             prompts: app.state::<OperatePrivateAccess>().inner().clone(),
-            has_owner: Arc::new(move || owner.get_webview_window(WINDOW).is_some()),
+            has_owner: Arc::new(move || owner.get_webview(MAIN_WEBVIEW).is_some()),
             changed: Arc::new(move || {
-                let _ = notifier.emit_to(WINDOW, CHANGED, ());
+                let _ = notifier.emit_to(MAIN_WEBVIEW, CHANGED, ());
             }),
         }
     }
@@ -305,6 +305,26 @@ mod tests {
             secret_name: "TOKEN".into(),
             timeout_ms: 1000,
         }
+    }
+
+    #[tokio::test]
+    async fn only_main_can_answer_private_requests_with_an_operate_tab_open() {
+        let app = tauri::test::mock_app();
+        app.manage(OperatePrivateAccess::default());
+        let main = tauri::WebviewWindowBuilder::new(&app, MAIN_WEBVIEW, Default::default())
+            .build()
+            .unwrap();
+        let tab = crate::operate_browser::tests::add_tab(main.as_ref());
+        let access = ArchivePrivateAccess::for_app(app.handle());
+        assert!((access.has_owner)());
+        let (_prompt, answer) = access.prompts.open(&fixture(), access.changed.clone());
+        assert!(operate_private_access_list(tab.clone(), app.state()).is_empty());
+        assert!(operate_private_access_reply(tab, app.state(), "request".into(), None).is_err());
+        let owner = app.get_webview(MAIN_WEBVIEW).unwrap();
+        let prompts = operate_private_access_list(owner.clone(), app.state());
+        assert_eq!(prompts.len(), 1);
+        operate_private_access_reply(owner, app.state(), prompts[0].id.clone(), None).unwrap();
+        assert!(matches!(answer.await, Ok(McpPrivateDecision::Declined)));
     }
 
     #[tokio::test]

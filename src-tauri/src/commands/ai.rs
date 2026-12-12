@@ -214,7 +214,7 @@ pub async fn ai_sync_provider_models(
 #[tauri::command]
 pub(crate) async fn ai_stream_chat(
     app_handle: AppHandle,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     admission: crate::ai::provider_work::ProviderAdmission,
     pool: State<'_, DbPool>,
@@ -230,7 +230,7 @@ pub(crate) async fn ai_stream_chat(
         crate::ai::provider_work::ProviderWork::admit(
             &pool,
             admission_runtime.inner(),
-            window.label(),
+            webview.label(),
             admission,
             request.conversation_id.as_deref(),
             &request.request_id,

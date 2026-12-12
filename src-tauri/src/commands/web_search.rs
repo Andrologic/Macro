@@ -613,7 +613,7 @@ pub async fn web_search_execute(
     execution_id: Option<String>,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
 ) -> CommandResult<Vec<WebSearchResultDto>> {
     if let Some(admission) = chat_admission {
@@ -621,7 +621,7 @@ pub async fn web_search_execute(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;
@@ -715,7 +715,7 @@ pub async fn web_fetch_execute(
     execution_id: Option<String>,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
 ) -> CommandResult<WebFetchResourceDto> {
     if let Some(admission) = chat_admission {
@@ -723,7 +723,7 @@ pub async fn web_fetch_execute(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;
