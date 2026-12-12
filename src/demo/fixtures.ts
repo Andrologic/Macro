@@ -46,10 +46,10 @@ const conversationSeeds: Array<[string, string, DbConversation['scope_mode'], st
   ...demoPlans.map((plan): [string, string, DbConversation['scope_mode'], string, null] => [plan.conversationId, plan.title, 'Architect', plan.projectId, null]),
   ['demo-task-chat', 'Améliorer la lecture audio', 'Implement', 'demo-luma', 'demo-audio'],
   ...demoTasks.filter(task => task.conversation_id && task.id !== 'demo-audio').map((task): [string, string, DbConversation['scope_mode'], string, string] => [task.conversation_id!, task.title, 'Implement', task.project_id, task.id]),
-  ['demo-chat', 'Idées pour Luma', 'Chat', 'demo-luma', null],
+  ['demo-chat', 'Reprise audio hors ligne', 'Chat', 'demo-luma', null],
   ['demo-atlas-chat', 'Livraison du portail client', 'Chat', 'demo-atlas', null],
   ['demo-helio-chat', 'Qualité des données', 'Chat', 'demo-helio', null],
-  ['demo-meridian-chat', 'Politique de remboursement', 'Chat', 'demo-meridian', null],
+  ['demo-meridian-chat', 'Retour d’une tasse cassée', 'Chat', 'demo-meridian', null],
 ];
 export const demoConversations: DbConversation[] = conversationSeeds.map(([id, title, scope_mode, project_id, task_id]) => ({
   id, title, scope_mode, project_id, task_id, group_id: null, description: null, provider_id: 'demo-provider', model_id: 'demo-model', reasoning_effort: null,
@@ -65,8 +65,8 @@ export const demoMessages = [
   demoMessage('demo-assistant-chat', 'assistant', 'L’assistant clarifie la demande, prépare une réponse et vérifie sa cohérence. Nous pouvons ajuster les instructions ensemble.'),
   demoMessage('demo-task-chat', 'user', 'La lecture audio doit reprendre à la dernière position.'),
   demoMessage('demo-task-chat', 'assistant', 'La reprise est ajoutée dans `src/audio/player.ts`. Le contrôle final attend votre relecture de cette modification fictive.'),
-  demoMessage('demo-chat', 'user', 'Quelles améliorations seraient utiles pour Luma ?'),
-  demoMessage('demo-chat', 'assistant', 'Nous pouvons améliorer la reprise audio, simplifier les réglages et ajouter un assistant vocal. Par quoi souhaitez-vous commencer ?'),
+  demoMessage('demo-chat', 'user', 'Comment vérifier la reprise audio avant la bêta de Luma ?'),
+  demoMessage('demo-chat', 'assistant', 'Lancez un épisode téléchargé, coupez le réseau puis fermez Luma. À la réouverture, la lecture doit reprendre au même endroit. Maël vérifiera ce parcours avant mercredi.'),
 ];
 for (const plan of demoPlans.slice(2)) {
   demoMessages.push(
@@ -99,9 +99,9 @@ for (const entry of questionnaires) {
 }
 
 const projectChats: Array<[string, string, string]> = [
-  ['demo-atlas-chat', 'Quels points devons-nous vérifier avant de livrer le portail ?', 'La revue avant livraison répartit les contrôles entre sécurité, accessibilité et contenu. Une synthèse précède la validation du responsable. Le dossier éditorial illustre une autre forme de travail parallèle.'],
-  ['demo-helio-chat', 'Pourquoi l’import du catalogue est-il bloqué ?', 'Douze lignes du fichier fournisseur manquent de références SKU. La normalisation est terminée, mais la correction ne peut pas inventer ces références. Le scénario Import de catalogue montre le chemin de contrôle et le traitement des anomalies.'],
-  ['demo-meridian-chat', 'Dans quels cas demander une validation humaine ?', 'Une validation du responsable intervient avant le remboursement. Le client reçoit ensuite une réponse adaptée à la décision. La branche alternative permet de proposer un échange.'],
+  ['demo-atlas-chat', 'Que reste-t-il à décider pour le portail 2.5 ?', 'Deux points restent ouverts. La connexion par code temporaire entre-t-elle dans les tests au clavier ? Le menu doit-il conserver « Mon espace » ? La synthèse attend ces deux réponses.'],
+  ['demo-helio-chat', 'Peut-on importer le catalogue fournisseur ?', 'Il manque le prix du sac BAG-02 en ligne 3. La tasse MUG-01 apparaît aux lignes 2 et 4. Demandez le tarif du sac et comparez les deux lignes avant de relancer le contrôle.'],
+  ['demo-meridian-chat', 'La tasse de la commande MC-1043 est arrivée cassée. Quelle réponse proposer ?', '« Nous sommes désolés que votre tasse soit arrivée cassée. Conservez l’emballage et joignez une photo de la casse à votre demande de remplacement depuis Mes commandes. »'],
 ];
 for (const [id, question, answer] of projectChats) demoMessages.push(demoMessage(id, 'user', question), demoMessage(id, 'assistant', answer));
 for (const conversation of demoConversations) {

@@ -6,6 +6,7 @@ import type { ArchiveRunRecord } from '../services/ipc/architectLaunch';
 import type { BlueprintVersion } from '../services/ipc/architectLibrary';
 import type { ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { EngineSourceRevision, HumanPage030, PublicSnapshot, RunPage030, RuntimeProjectionPage030 } from '../types/generated/ipc';
+import { inspectCatalogue } from './scenarioResults';
 import { createDemoRuntime } from './runtime';
 
 test('Operate loads each demo run through the production read adapter and its saved blueprint', async () => {
@@ -76,6 +77,13 @@ test('keeps free messages scoped to one available agent and deduplicates retries
   expect(after.items.filter(item => item.kind === 'activation')).toMatchObject([
     { value: { instanceId: 'thread-returns', message: { messageJson: request.messageJson, sender: 'host' }, workText: expect.stringContaining('retour') } },
   ]);
+  const send = async (agentName: string, deliveryId: string, prompt: string) => {
+    await invoke('execution_deliver030', { request: { ...request, agentName, deliveryId, messageJson: JSON.stringify({ prompt }) } });
+    return (await read()).items.at(-1);
+  };
+  expect(await send('returns', 'second', 'MC-1043')).toMatchObject({ value: { workText: expect.stringContaining('Tasse en grès') } });
+  expect(await send('orders', 'third', 'MC-1042')).toMatchObject({ value: { workText: expect.stringContaining('En préparation') } });
+  expect(await send('returns', 'fourth', 'Elle est cassée')).toMatchObject({ value: { workText: expect.stringContaining('photo') } });
   await invoke('execution_control030', { request: { scope, requestId: 'pause', action: { kind: 'pauseRun' } } });
   await expect(invoke('execution_deliver030', { request: { ...request, deliveryId: 'next' } })).rejects.toMatchObject({ code: 'INPUT_CONSTRAINT' });
 });
@@ -155,6 +163,8 @@ test('snoozes a question, validates the reply and preserves the resolution for i
   expect(JSON.parse(resolved.requests[0].flowJson!)).toMatchObject({
     state: { kind: 'consumed', resolutionReceiptId: receiptId, resolution: { receiptId, answer: { answer: input.answer } } },
   });
+  const result = await invoke('execution_read_runtime_projection030', { scope: { ...scope, snapshotId: run.snapshotId } });
+  expect(JSON.stringify(result)).toContain('Public — Aux clients.');
 });
 
 test('consumes the seeded portal approval when the run finishes', async () => {
@@ -175,7 +185,8 @@ test('consumes the seeded portal approval when the run finishes', async () => {
 });
 
 test('keeps a seeded answer resolved while another request is open, then consumes both', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  let now = Date.now();
+  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
   const systemStartId = 'demo-run-portal-running';
   const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
   const scope = { systemStartId, source: capture.source };
@@ -200,6 +211,15 @@ test('keeps a seeded answer resolved while another request is open, then consume
   expect(JSON.parse(finished.requests[1].flowJson!).state).toMatchObject({
     kind: 'consumed', resolutionReceiptId: secondReceiptId, resolution: { receiptId: secondReceiptId, answer: { answer: secondAnswer } },
   });
+  for (let i = 0; i < 2; i++) {
+    now += 5_000;
+    await invoke('architect_launch_run_systems');
+  }
+  const decision = (await read()).requests.at(-1);
+  expect(decision?.status).toBe('open');
+  if (decision?.content.kind !== 'approval') throw new Error('Missing approval');
+  expect(decision.content.message).toContain('Espace client.');
+  expect(decision.content.message).toContain('Oui.');
 });
 
 test('opens the seeded schedule for editing and retains schedule actions in memory', async () => {
@@ -286,13 +306,75 @@ test('continues a launched voice report after the human reply in the same agent 
   const { requests: [request] } = await invoke('execution_read_humans030', { scope }) as HumanPage030;
   expect(request.content.kind).toBe('question');
   await invoke('execution_submit_human030', { input: {
-    scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'question', answerJson: 'Ana et Maël.' },
+    scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'question', answerJson: 'Éva et Sam.' },
   } });
   await tick();
   const result = await invoke('execution_read_runtime_projection030', { scope }) as RuntimeProjectionPage030;
   expect(result.verdict).toBe('succeeded');
   expect(result.items.filter(item => item.kind === 'instance' && item.value.id === 'thread-writer')).toHaveLength(1);
   expect(result.items).toContainEqual(expect.objectContaining({ kind: 'activation', value: expect.objectContaining({
-    step: ['write'], instanceId: 'thread-writer', phase: 'done', workText: expect.stringContaining('Ana et Maël'),
+    step: ['write'], instanceId: 'thread-writer', phase: 'done', workText: expect.stringContaining('Éva présentera'),
+  }) }));
+});
+
+test('checks only the selected CSV rows and flags incomplete coverage', () => {
+  const csv = 'sku;prix\nA;15\nA;\n';
+  expect(inspectCatalogue(csv, { limit: 1 })).toMatchObject({ report: expect.stringContaining('Aucune anomalie sur cet extrait') });
+  expect(inspectCatalogue(csv)).toMatchObject({ report: expect.stringContaining('A figure déjà ligne 2') });
+  expect(inspectCatalogue('sku;nom\nA;Sac')).toHaveProperty('error');
+});
+
+test.each(['approuver', 'refuser'])('routes the catalogue decision through its saved graph — %s', async choice => {
+  let now = Date.now();
+  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const blueprintId = 'catalogue';
+  const draft = await invoke('architect_get_draft', { blueprintId }) as { revision: number };
+  const version = await invoke('architect_save_version', { blueprintId, expectedRevision: draft.revision }) as BlueprintVersion;
+  const { identity, source } = await invoke('architect_launch_start', { request: {
+    version: { blueprintId, number: version.number }, configuration: { workingFolder: '/demo/helio' },
+    launchValues: { catalogue: 'Maison', includeSamples: true }, startMessage: null,
+  } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
+  const scope = { ...identity, source };
+  const tick = async () => {
+    now += 5_000;
+    await invoke('architect_launch_run_systems');
+  };
+  const humans = () => invoke('execution_read_humans030', { scope }) as Promise<HumanPage030>;
+  await tick();
+  expect((await humans()).requests).toHaveLength(0);
+  await tick();
+  const { requests: [request] } = await humans();
+  expect(request).toMatchObject({ status: 'open', content: { kind: 'approval', choices: ['approuver', 'refuser'] } });
+  if (request.content.kind !== 'approval') throw new Error('Missing approval');
+  for (const text of ['Maison', 'MUG-01', 'BAG-02', 'Extrait du fichier']) {
+    expect(request.content.message).toContain(text);
+  }
+  const input = { scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'approval', choice, comment: '' } };
+  await invoke('execution_submit_human030', { input });
+  await tick();
+  const result = await invoke('execution_read_runtime_projection030', { scope }) as RuntimeProjectionPage030;
+  expect(result.verdict).toBe('succeeded');
+  const archives = result.items.filter(item => item.kind === 'activation' && item.value.step?.[0] === 'archive');
+  expect(archives).toHaveLength(choice === 'approuver' ? 1 : 0);
+  if (archives.length) expect(archives[0].value).toMatchObject({ workText: expect.stringContaining('BAG-02') });
+});
+
+test('a clear transcript goes straight to the report without asking for names', async () => {
+  let now = Date.now();
+  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { identity, source } = await invoke('architect_launch_start', { request: {
+    version: { blueprintId: 'voice-notes', number: 1 }, configuration: { workingFolder: null },
+    startMessage: 'Décision : ouvrir la bêta.\nLou publiera le formulaire vendredi.',
+  } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
+  const scope = { ...identity, source };
+  for (let i = 0; i < 2; i++) {
+    now += 5_000;
+    await invoke('architect_launch_run_systems');
+  }
+  expect(await invoke('execution_read_humans030', { scope })).toMatchObject({ requests: [] });
+  const result = await invoke('execution_read_runtime_projection030', { scope }) as RuntimeProjectionPage030;
+  expect(result.verdict).toBe('succeeded');
+  expect(result.items).toContainEqual(expect.objectContaining({ kind: 'activation', value: expect.objectContaining({
+    step: ['write'], workText: expect.stringContaining('Lou publiera le formulaire vendredi.'),
   }) }));
 });

@@ -186,12 +186,20 @@ Après un lancement manuel, l’exécution s’ouvre automatiquement. Si l’uti
 a changé de conversation ou de mode pendant le démarrage, une notification
 propose « Voir l’exécution » et préserve le contexte choisi.
 
-### 3.6 La colonne de gauche d'Operate
+#### Essayer les cinq systèmes dans la démo web
 
-Dans la démo web, la liste initiale ne contient que les exécutions des
-systèmes disponibles dans Architect. Le contrôle du catalogue porte sur le
-CSV du système et ne demande aucun accès à un service externe.
+Lancez `bun run dev:demo`. Les systèmes sont des documents AGSDL 0.5.0
+que vous pouvez examiner et adapter dans Architect. La démo simule localement
+les réponses des agents et les étapes de ces cinq exemples. Elle ne sollicite
+aucun fournisseur, ne demande aucun jeton et ne crée aucun fichier sur disque.
 
+- **Contrôle du catalogue** — Lancez le brouillon pour contrôler le CSV. Comparez le résultat sur une ligne et sur le fichier entier. Seule l’approbation ouvre le fil qui conserve le rapport.
+- **Revue du portail client** — Dans Operate, répondez aux deux questions du portail 2.5. La synthèse attend les deux contrôles avant de proposer la validation.
+- **Brief de livraison** — Indiquez la livraison, le public puis les changements sur des lignes séparées. Avec le seul titre, le rédacteur demande le public.
+- **Compte rendu vocal** — Collez une transcription. Un prénom marqué `[Ana ?]` déclenche une question avant la rédaction. Sans ambiguïté, la rédaction commence directement.
+- **Accueil des demandes** — Dans Commandes, demandez « Où en est MC-1042 ? ». Dans Retours, essayez « Ma tasse MC-1043 est cassée ». Les deux agents consultent le même registre et conservent chacun leur fil.
+
+### 3.6 La colonne de gauche d’Operate
 
 Les tâches de tous les systèmes et de toutes les machines partagent une
 liste. Chaque instance d’agent apparaît une seule fois. La carte porte le
