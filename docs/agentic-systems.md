@@ -197,8 +197,8 @@ au centre. Sans sélection, le centre propose « Lancer un système ».
   Une question perd sa priorité dès qu’on y répond.
 - Pendant le suivi, cliquez sur une tâche en cours pour ouvrir son fil.
   La liste reste ouverte sur les autres exécutions.
-- Choisissez une réponse sous la demande, puis confirmez. « Commenter »
-  permet de préciser votre décision. Changer de choix conserve le commentaire.
+- Lisez la demande dans le fil. En bas de la conversation, choisissez une
+  réponse et ajoutez un commentaire si nécessaire. Changer de choix conserve le commentaire.
   Dans le commentaire, la touche Entrée insère un saut de ligne. Seul le
   bouton de confirmation envoie la réponse.
   Quand une seule décision de l’exécution est en attente, son raccourci sous

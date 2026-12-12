@@ -44,7 +44,7 @@ const scenes: Scene[] = [
       { step: 'gather', phase: 'done' },
       { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
-    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.', description: '', choices: ['approuver', 'refuser'] } },
+    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'La navigation au clavier et les liens d’aide ont été vérifiés. Aucun point bloquant.\n\nApprouvez-vous le bilan de la version 2.4 du portail client ?', description: '', choices: ['approuver', 'refuser'] } },
   { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
@@ -340,7 +340,7 @@ function startStage(run: DemoRun, playback: Playback, steps: string[], now: numb
     const { type, agent, title, description, next } = playback.flow.steps[step];
     const portalReview = playback.authoredId === 'portal-review';
     const request: HumanContent030 | undefined = type === 'approval'
-      ? { kind: 'approval', title: title ?? step, message: portalReview && step === 'approve' ? portalResults.report : '',
+      ? { kind: 'approval', title: title ?? step, message: portalReview && step === 'approve' ? `${portalResults.report}\n\nApprouvez-vous ce bilan de la revue du portail client ?` : '',
         description: description ?? '', choices: Object.keys(next ?? {}) }
       : playback.authoredId === 'voice-notes' && step === 'clarify' ? voiceQuestion : undefined;
     const input = step === playback.flow.entry && playback.startMessage ? playback.startMessage

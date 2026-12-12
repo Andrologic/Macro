@@ -1280,7 +1280,6 @@
     "unknown": "Request",
     "choice": "Choose a response",
     "comment": "Comment, optional",
-    "addComment": "Comment",
     "answer": "Your response in the required format",
     "submit": "Send response",
     "confirmChoice": "Confirm choice",

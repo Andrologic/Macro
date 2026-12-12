@@ -1,8 +1,7 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { HumanFormDraft030 } from '../../services/agsdl/humanRequests030';
-import { ChatComposerFrame } from '../chat/ChatLayout';
+import { ChatComposerFrame, ChatSendButton } from '../chat/ChatLayout';
 import { ComposerTextarea } from '../chat/composer/ComposerTextarea';
-import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
@@ -34,44 +33,35 @@ export function ConversationDecision030({ choices, draft, onChange, onConfirm, e
 }) {
   const { t } = useAgsdlTranslation();
   const name = useId();
-  const [commenting, setCommenting] = useState(false);
-  const showComment = commenting || draft.text !== '';
   const selected = choices.find(option => option.value === draft.choice);
-  return <form className="mt-4 min-w-0 space-y-3" aria-busy={busy || undefined}
+  return <form className="readable-controls min-w-0 space-y-2" aria-busy={busy || undefined}
     onSubmit={event => { event.preventDefault(); if (canSend && selected) onConfirm(); }}>
-    {showComment && <div className="space-y-1.5">
-      <label htmlFor={name} className="block text-xs font-medium text-muted-foreground">{t('agsdl.human030.comment')}</label>
-      <ChatComposerFrame className="border-border bg-background px-3 focus-within:border-primary">
-        <ComposerTextarea id={name} rows={1} readOnly={!editable} autoFocus={commenting}
-          className="[field-sizing:content] placeholder:text-muted-foreground" value={draft.text}
-          onChange={event => onChange({ ...draft, text: event.target.value })} />
-      </ChatComposerFrame>
-    </div>}
-    <div className="flex flex-wrap items-center gap-2">
-      <fieldset className="flex min-w-0 flex-wrap gap-2" disabled={!editable}>
-        <legend className="sr-only">{t('agsdl.human030.choice')}</legend>
-        {choices.map(option => <label key={option.value}
-          className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-medium leading-5 transition-colors hover:bg-primary/5
-            has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring
-            has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
-          <input type="radio" name={name} value={option.value} checked={selected === option} className="peer sr-only"
-            onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
-            onChange={() => onChange({ ...draft, choice: option.value })} />
-          <Icon name={selected === option ? 'check-circle' : 'circle'} size={16}
-            className="shrink-0 text-muted-foreground peer-checked:text-primary" />
-          <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{option.label}</span>
-        </label>)}
-      </fieldset>
-      {!showComment && <Button type="button" size="sm" variant="ghost" leftIcon={<Icon name="message-square" size={14} />}
-        disabled={!editable} onClick={() => setCommenting(true)} className="h-9 px-2 text-xs hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring">
-        {t('agsdl.human030.addComment')}
-      </Button>}
-      {selected && <Button type="submit" size="sm" disabled={!canSend} isLoading={busy}
-        className="ml-auto min-h-9 max-w-full text-[13px] hover:bg-primary hover:ring-2 hover:ring-primary/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-        {t(selected.action === 'yes' ? 'agsdl.human030.confirmApproval'
-          : selected.action === 'no' ? 'agsdl.human030.confirmRefusal' : 'agsdl.human030.confirmChoice')}
-      </Button>}
-    </div>
     {children}
+    <ChatComposerFrame className="flex-col items-stretch border-border bg-card/80 focus-within:border-primary/60">
+      <ComposerTextarea rows={1} readOnly={!editable} aria-label={t('agsdl.human030.comment')}
+        placeholder={t('agsdl.human030.comment')} className="px-1 [field-sizing:content] placeholder:text-muted-foreground"
+        value={draft.text} onChange={event => onChange({ ...draft, text: event.target.value })} />
+      <div className="flex flex-wrap items-end gap-2">
+        <fieldset className="flex max-h-36 min-w-0 flex-wrap gap-2 overflow-y-auto p-1 -m-1" disabled={!editable}>
+          <legend className="sr-only">{t('agsdl.human030.choice')}</legend>
+          {choices.map(option => <label key={option.value}
+            className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-medium leading-5 transition-colors hover:bg-primary/5
+              has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring
+              has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
+            <input type="radio" name={name} value={option.value} checked={selected === option} className="peer sr-only"
+              onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+              onChange={() => onChange({ ...draft, choice: option.value })} />
+            <Icon name={selected === option ? 'check-circle' : 'circle'} size={16}
+              className="shrink-0 text-muted-foreground peer-checked:text-primary" />
+            <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{option.label}</span>
+          </label>)}
+        </fieldset>
+        {selected && <div className="ml-auto">
+          <ChatSendButton type="submit" disabled={!canSend || busy}
+            label={t(selected.action === 'yes' ? 'agsdl.human030.confirmApproval'
+              : selected.action === 'no' ? 'agsdl.human030.confirmRefusal' : 'agsdl.human030.confirmChoice')} />
+        </div>}
+      </div>
+    </ChatComposerFrame>
   </form>;
 }

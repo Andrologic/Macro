@@ -217,33 +217,34 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       {sendNotice && <p role="alert" className="text-sm text-foreground">{sendNotice}</p>}
     </>;
     return <article tabIndex={-1} data-human-request={request.id}
-      className="min-w-0 space-y-3 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
+      className="readable-controls min-w-0 space-y-3 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
       <p className={deciding || consumed ? 'sr-only' : 'text-xs font-medium text-muted-foreground'}
         role="status">{t('agsdl.human030.state.' + state.kind)}</p>
-      <div className={deciding ? 'readable-controls max-w-2xl rounded-xl border border-border bg-card p-3' : undefined}>
-        <ChatTextTurn role="assistant" preview={!isQuestion} content={isQuestion ? view.message : ''}>
-          {!isQuestion && showTitle && <h3 className={consumed ? 'text-xs font-medium text-muted-foreground' : 'font-semibold'}>{view.title}</h3>}
-          {message && message !== view.title && message !== view.description &&
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
-          {description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{description}</p>}
-          {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
-          {view.kind === 'actionApproval' && <div className="mt-2 text-xs">
-            {actionDetails}
-            {!command && !mcp && <details>
-              <DisclosureSummary>{t('agsdl.human030.actionDetails')}</DisclosureSummary>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{view.message}</pre>
-            </details>}
-          </div>}
-          {!active && qualified && request.state.kind === 'open' && <button type="button" className="mt-2 text-xs text-primary hover:underline"
-            aria-label={[t('agsdl.inbox.action.answer'), view.title, view.message].filter(Boolean).join(' · ')}
-            onClick={() => conversation.onRequestSelect(request.id)}>{t('agsdl.inbox.action.answer')}</button>}
-          {!qualified && <p role="status" className="text-xs text-muted-foreground">
-            {t(isQuestion ? 'agsdl.human030.questionUnavailable' : 'agsdl.human030.purposeUnavailable')}
-          </p>}
-          {deciding && <ConversationDecision030 choices={choices} draft={draft} onChange={saveDraft} onConfirm={submit}
-            editable={editable} canSend={open} busy={busy}>{feedback}</ConversationDecision030>}
-        </ChatTextTurn>
-      </div>
+      <ChatTextTurn role="assistant" content={isQuestion ? view.message : ''}
+        copyText={view.kind === 'approval'
+          ? [...new Set([showTitle && view.title, message, view.description].filter(Boolean))].join('\n\n') : undefined}>
+        {!isQuestion && showTitle && <h3 className={consumed ? 'text-xs font-medium text-muted-foreground' : 'font-semibold'}>{view.title}</h3>}
+        {message && message !== view.title && message !== view.description &&
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
+        {description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{description}</p>}
+        {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
+        {view.kind === 'actionApproval' && <div className="mt-2 text-xs">
+          {actionDetails}
+          {!command && !mcp && <details>
+            <DisclosureSummary>{t('agsdl.human030.actionDetails')}</DisclosureSummary>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{view.message}</pre>
+          </details>}
+        </div>}
+        {!active && qualified && request.state.kind === 'open' && <button type="button" className="mt-2 text-xs text-primary hover:underline"
+          aria-label={[t('agsdl.inbox.action.answer'), view.title, view.message].filter(Boolean).join(' · ')}
+          onClick={() => conversation.onRequestSelect(request.id)}>{t('agsdl.inbox.action.answer')}</button>}
+        {!qualified && <p role="status" className="text-xs text-muted-foreground">
+          {t(isQuestion ? 'agsdl.human030.questionUnavailable' : 'agsdl.human030.purposeUnavailable')}
+        </p>}
+      </ChatTextTurn>
+      {deciding && conversation.composer && createPortal(
+        <ConversationDecision030 choices={choices} draft={draft} onChange={saveDraft} onConfirm={submit}
+          editable={editable} canSend={open} busy={busy}>{feedback}</ConversationDecision030>, conversation.composer)}
       {reply !== undefined && <ChatTextTurn role="user" content={reply} />}
       {active && isQuestion && conversation.composer && createPortal(
         <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
