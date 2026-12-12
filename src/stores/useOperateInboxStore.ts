@@ -1,4 +1,4 @@
-import { operateMachine, setOperateGraphOpen } from '../services/operateWorkspace';
+import { matchesOperateRun, operateMachine, setOperateGraphOpen } from '../services/operateWorkspace';
 import { create } from 'zustand';
 import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
@@ -112,13 +112,14 @@ function readRunInputs(
     const systemLabel = registration.systemLabel ?? (state?.instances[0]
       ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? scope.source.owner.planId;
     const archiveRun = registration.archiveRuns?.get(id);
-    const projectLabel = projects.get(archiveRun?.projectId ?? scope.source.owner.projectId);
+    const projectId = archiveRun?.projectId ?? scope.source.owner.projectId;
+    const projectLabel = projects.get(projectId);
     const failures = new Set(facts?.failedInstanceIds);
     const labels = inspection && executionLabels(inspection, openRequests);
     return [{
       scope, conversationId: registration.scope.conversationId,
       location: registration.location ?? { kind: 'local' },
-      systemLabel, projectLabel, runName: archiveRun?.runName ?? undefined,
+      systemLabel, projectLabel, projectId, runName: archiveRun?.runName ?? undefined,
       status: operateRunStatus(verdict, physicalPending, stopping ?? false, facts?.stoppedByUser ?? false, paused),
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
@@ -264,8 +265,7 @@ export function openOperateRun(target: OperateRunTarget, requestId?: string) {
 
 export function showOperateGraph(target: OperateRunTarget) {
   const selected = workflowRunTargetSnapshot030();
-  if (!selected || !sameHumanScope030(selected.scope, target.scope) ||
-      selected.machineId !== operateMachine(target.location) || selected.conversationId !== target.conversationId)
+  if (!selected || !matchesOperateRun(selected, target))
     openOperateRun(target);
   setOperateGraphOpen(true);
 }
@@ -349,8 +349,9 @@ export async function deleteOperateRun(run: OperateRunRow): Promise<void> {
   } finally {
     if (removed) {
       const selected = workflowRunTargetSnapshot030();
-      if (selected && sameHumanScope030(selected.scope, run.scope)) openWorkflowRun030(null);
+      if (selected && matchesOperateRun(selected, run)) openWorkflowRun030(null);
       useOperateInboxStore.setState(state => ({
+        filter: state.filter.runKey === run.key ? { ...state.filter, runKey: undefined } : state.filter,
         runs: state.runs.filter(item => item.location.kind !== 'local' || runCaptureKey030(item.scope) !== runCaptureKey030(run.scope)),
       }));
       await access?.refreshHistory().catch(() => {});

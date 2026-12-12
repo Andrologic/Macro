@@ -2187,7 +2187,7 @@ describe('TaskQueue', () => {
     });
 
     expect(getTaskCardProject()).toBe('');
-    expect(getTaskCard()?.querySelector('h3')?.textContent).toBe('Task with a removed project');
+    expect(getTaskCard()?.querySelector('[title="Task with a removed project"]')?.textContent).toBe('Task with a removed project');
   });
 
   it('shows only the primary project for a multi-project task', async () => {
@@ -2409,7 +2409,7 @@ describe('TaskQueue', () => {
     expect(taskCard?.querySelector('p')).toBeNull();
     expect(taskCard?.getAttribute('title')).toContain('Describe the feature before kickoff');
     expect(getTaskCardDetails()).toContain('Describe the feature before kickoff');
-    expect(taskCard?.querySelector('h3')?.title).toBe('Draft standalone task');
+    expect(taskCard?.querySelector<HTMLElement>('[title="Draft standalone task"]')?.title).toBe('Draft standalone task');
   });
 
   it('renders merge partial progress from the live merge workflow runtime', async () => {

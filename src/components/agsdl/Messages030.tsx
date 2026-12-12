@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChatTurn } from '../chat/ChatTurn';
+import { ChatTextTurn } from '../chat/ChatTurn';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
 import type { ConversationRequestEntry030 } from './HumanRequests030';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
@@ -64,27 +64,22 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
       byActivation.set(id, entries);
     }
     return <section aria-label={title} className="min-w-0 space-y-4">
-      <div className="text-xs text-muted-foreground">{notice}</div>
+      {notice && <div className="text-xs text-muted-foreground">{notice}</div>}
       {instanceView && !requests.length && !messages.some(row => row.message || row.workText) &&
         <p role="status" className="text-sm text-muted-foreground">{tr(canSend ? 'firstMessage' : 'traceUnavailable')}</p>}
       {messages.map(row => {
         const entries = byActivation.get(row.id);
         if (!row.message && !row.workText && !entries) return null;
-        const work = row.workText && <ChatTurn role="assistant" content={row.workText} />;
+        const work = row.workText && <ChatTextTurn role="assistant" content={row.workText} />;
         const waiting = row.phase === 'waiting';
         return <div key={row.id} data-activation={row.id} className="space-y-4">
-          {row.message && <ChatTurn role={row.message.sender === 'host' ? 'user' : 'assistant'} content={messagePrompt030(row.message.messageJson)} />}
+          {row.message && <ChatTextTurn role={row.message.sender === 'host' ? 'user' : 'assistant'} content={messagePrompt030(row.message.messageJson)} />}
           {waiting && work}
           {entries}
           {!waiting && work}
         </div>;
       })}
       {byActivation.get(undefined)}
-      {instanceView && messages.some(row => row.message || row.workText) &&
-        <details className="text-xs text-muted-foreground">
-          <summary className="w-fit cursor-pointer hover:text-foreground">{tr('partialHistory')}</summary>
-          <p className="mt-1">{tr('traceLimit')}</p>
-        </details>}
       {instanceView && !replying && composer && createPortal(<>
         {canSend ? <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale} busy={busy} placeholder={tr('prompt')}>
           {showDelivery && <select aria-label={tr('delivery')} className="max-w-full rounded border border-border bg-card px-2 py-1 text-xs"

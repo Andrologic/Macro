@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChatConversationPanel, ChatFooter, ChatHeader, ChatSurface, ChatTranscript, ChatWorkflowBadge } from '../chat/ChatLayout';
+import { ChatConversationPanel, ChatFooter, ChatHeader, ChatSurface, ChatTranscript, ChatTranscriptContent, ChatWorkflowBadge, chatComposerWidthClass, chatTranscriptPaddingClass } from '../chat/ChatLayout';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { ChatTurn } from '../chat/ChatTurn';
+import { ChatTextTurn } from '../chat/ChatTurn';
 import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
 import { surfacedRequest } from '../../services/operateInboxModel';
@@ -60,10 +60,11 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const instance = state.instances.find(item => item.id === instanceId);
   const thread = current?.threads.find(item => item.instanceId === instanceId);
   const name = runName || current?.runName || systemLabel || current?.systemLabel || t('agsdl.run030.monitor');
-  const title = thread?.taskLabel || thread?.agentLabel || instance?.agent || agentName || name;
+  const requestTitle = preferred && current?.requestTaskLabels?.get(preferred);
+  const title = thread?.taskLabel || requestTitle || thread?.agentLabel || instance?.agent || agentName || name;
   const system = systemLabel || current?.systemLabel;
   const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label,
-    instance || agentName ? name : system && !name.startsWith(system + ' · ') && system]
+    instance || agentName || requestTitle ? name : system && !name.startsWith(system + ' · ') && system]
     .filter((part, index, parts) => part && part !== title && parts.indexOf(part) === index).join(' · ');
   const agents = state.instances.filter(item => showHidden || !hiddenAgents?.has(item.agent) ||
     current?.threads.some(row => row.instanceId === item.id && row.requests.length));
@@ -118,7 +119,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
 
   return <ChatSurface>
     <ChatConversationPanel role="region" aria-label={t(instance || agentName ? 'agsdl.run030.instance' : 'agsdl.run030.monitor')}>
-      <ChatHeader className="min-h-14 shrink-0 gap-2 border-b border-border/50 py-1.5">
+      <ChatHeader className="h-14 shrink-0 gap-2 border-b border-border/50">
         <div className="flex min-w-0 items-center gap-3">
           <ChatWorkflowBadge icon="workflow" label={t('agsdl.graph')} onClick={toggleGraph} pressed={!!rightOpen} />
           <div className="min-w-0">
@@ -135,8 +136,8 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
           }} />
         </div>
       </ChatHeader>
-      <ChatTranscript ref={transcript} className="flex-1 px-[clamp(1rem,4vw,3rem)] pt-6 pb-4">
-        <div className="mx-auto max-w-4xl space-y-4">
+      <ChatTranscript ref={transcript} className={`flex-1 ${chatTranscriptPaddingClass}`}>
+        <ChatTranscriptContent className="space-y-4">
           {showPicker && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>
             <h2 className="text-xs font-medium text-muted-foreground">{t('agsdl.run030.instances')}</h2>
             {(!leftOpen || !current) && agents.map(item => {
@@ -162,7 +163,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               <span className="truncate">{author?.agentLabel || update.agent || t('agsdl.run030.instance')}</span>
               <Icon name="chevron-right" size={12} />
             </button>
-            <div className="line-clamp-5"><ChatTurn role="assistant" content={update.workText} /></div>
+            <div className="line-clamp-5"><ChatTextTurn role="assistant" preview content={update.workText} /></div>
           </div>}
           {overview && !state.verdict && !showPicker && !current?.unlinkedRequests.length && (
             pending ? <button type="button" onClick={() => openWorkflowRun030({
@@ -177,7 +178,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               {active.length > 0 && <span className="font-medium text-foreground">{active.join(' · ')} · </span>}
               {current?.stale ? t('agsdl.run030.staleShort') : current?.status === 'paused' || current?.status === 'stopping'
                 ? t(`agsdl.inbox.status.${current.status}`) : !update && !active.length && agents.length
-                ? t('agsdl.messages030.selectAgent') : t('agsdl.run030.verdict.pending')}
+                ? t('agsdl.messages030.selectTask') : t('agsdl.run030.verdict.pending')}
             </p>
           )}
           {renderHumans({
@@ -191,10 +192,10 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
             <Icon name={state.verdict === 'succeeded' ? 'check-circle' : 'triangle-alert'} size={15} className="text-muted-foreground" />
             {state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
           </p>}
-        </div>
+        </ChatTranscriptContent>
       </ChatTranscript>
       <ChatFooter className="shrink-0 px-3 empty:hidden">
-        <div ref={setComposer} className="mx-auto w-full max-w-3xl space-y-2" />
+        <div ref={setComposer} className={`${chatComposerWidthClass} space-y-2`} />
       </ChatFooter>
     </ChatConversationPanel>
   </ChatSurface>;

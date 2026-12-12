@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
-import type { OperateLocation } from './operateInboxModel';
+import type { OperateLocation, OperateRunTarget } from './operateInboxModel';
+import { sameHumanScope030 } from './agsdl/humanRequests030';
 import type { AppMode } from '../types';
 
 export const demoWorkflowJourney = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1';
@@ -22,6 +23,13 @@ export type WorkflowRunTarget030 = Pick<RunHumanRequest030, 'scope'> & {
 };
 
 export const operateMachine = (location?: OperateLocation) => location?.kind === 'remote' ? location.machineId : undefined;
+
+export function matchesOperateRun(target: WorkflowRunTarget030, run: OperateRunTarget) {
+  return target.machineId === operateMachine(run.location) &&
+    (target.conversationId === undefined || target.conversationId === run.conversationId) &&
+    (!('snapshotId' in target.scope) || target.scope.snapshotId === run.scope.snapshotId) &&
+    sameHumanScope030(target.scope, run.scope);
+}
 
 type OperateSelection = { kind: 'tasks' | 'agents'; target: WorkflowRunTarget030 | null; graphOpen?: boolean };
 let selection: OperateSelection = demoWorkflowJourney ? { kind: 'tasks', target: null } : { kind: 'agents', target: null };
@@ -46,6 +54,6 @@ export function setOperateGraphOpen(graphOpen: boolean): void {
   listeners.forEach(listener => listener());
 }
 export function openClassicTasks(): void {
-  selection = { ...selection, kind: 'tasks' };
+  selection = { kind: 'tasks', target: null };
   listeners.forEach(listener => listener());
 }

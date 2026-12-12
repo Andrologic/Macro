@@ -20,6 +20,7 @@ export interface OperateRunInput extends OperateRunTarget {
   location: OperateLocation;
   systemLabel: string;
   projectLabel?: string;
+  projectId?: string;
   runName?: string;
   status: OperateRunStatus;
   facts?: OperateRunFacts;
@@ -109,6 +110,7 @@ export type OperateAttentionRow = OperateThreadRow | {
 };
 export interface OperateInboxFilter {
   systemId?: string;
+  runKey?: string;
   query?: string;
   showHidden?: boolean;
 }
@@ -118,6 +120,7 @@ export interface OperateInboxSections {
   snoozed: readonly OperateThreadRow[];
   finished: readonly OperateRunRow[];
   scheduled: readonly ScheduledLaunch[];
+  executions: readonly { key: string; label: string; system: string; machine?: string; startedAtMs: number | null }[];
   systems: readonly { id: string; label: string }[];
 }
 
@@ -229,6 +232,7 @@ export function selectOperateInbox(
 ): OperateInboxSections {
   const attention: { row: OperateAttentionRow; at: number | null; deadline: number | null }[] = [];
   const active: OperateRunRow[] = [], snoozed: OperateThreadRow[] = [], finished: OperateRunRow[] = [];
+  const executions: OperateInboxSections['executions'][number][] = [];
   const systems = new Map<string, string>();
   const query = searchKey(filter.query?.trim() ?? '');
 
@@ -240,6 +244,9 @@ export function selectOperateInbox(
     const key = JSON.stringify([location.kind === 'remote' ? location.machineId : null, runCaptureKey030(scope)]);
     const startedAtMs = facts?.startedAtMs ?? null, finishedAtMs = facts?.finishedAtMs ?? null;
     const runLabel = input.runName?.trim() || (startedAtMs === null ? scope.systemStartId : formatStart(startedAtMs));
+    executions.push({ key, label: runLabel, system: systemLabel, startedAtMs,
+      machine: location.kind === 'remote' ? location.label : undefined });
+    if (filter.runKey && filter.runKey !== key) continue;
     const runMatches = !query || searchKey([projectLabel, systemLabel, runLabel].filter(Boolean).join(' ')).includes(query);
     const terminal = isFinishedOperateRun(status);
     const canAct = !terminal && !stale && facts !== undefined && location.kind === 'local';
@@ -298,7 +305,7 @@ export function selectOperateInbox(
   const scheduled = schedules.filter(schedule => {
     const systemId = schedule.version.blueprintId;
     systems.set(systemId, schedule.systemLabel);
-    return (!filter.systemId || systemId === filter.systemId) && (!query || searchKey(schedule.systemLabel).includes(query));
+    return !filter.runKey && (!filter.systemId || systemId === filter.systemId) && (!query || searchKey(schedule.systemLabel).includes(query));
   });
   for (const schedule of scheduled) {
     if (schedule.issueCode) attention.push({ row: { kind: 'scheduleAttention', key: schedule.id, schedule,
@@ -313,5 +320,6 @@ export function selectOperateInbox(
     active: active.sort((a, b) => newestFirst(a.startedAtMs, b.startedAtMs)),
     snoozed: snoozed.sort((a, b) => newestFirst(a.activityAtMs, b.activityAtMs)),
     finished: finished.sort((a, b) => newestFirst(a.finishedAtMs, b.finishedAtMs)),
+    executions: executions.sort((a, b) => newestFirst(a.startedAtMs, b.startedAtMs)),
     scheduled, systems: [...systems].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)) };
 }

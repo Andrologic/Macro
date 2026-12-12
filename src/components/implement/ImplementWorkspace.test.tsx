@@ -229,12 +229,16 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     field.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
   const openRun = async (name: string) => {
-    const back = host.querySelector<HTMLButtonElement>('nav[data-tour-id="operate-executions"] > div:first-child > button');
-    if (workflowRunTargetSnapshot030()) await act(async () => back!.click());
-    const active = host.querySelector<HTMLButtonElement>('[data-operate-section="active"] h3 button')!;
-    if (active.getAttribute('aria-expanded') === 'false') await act(async () => active.click());
-    const row = [...host.querySelectorAll<HTMLElement>('[data-operate-run]')].find(item => item.textContent?.includes(name))!;
-    await act(async () => row.querySelector<HTMLButtonElement>(':scope > button:not([aria-expanded])')!.click());
+    if (!host.querySelector('select[data-operate-run-filter]')) {
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click());
+    }
+    const select = host.querySelector<HTMLSelectElement>('select[data-operate-run-filter]')!;
+    const option = [...select.options].find(item => item.textContent?.includes(name))!;
+    expect(option).toBeDefined();
+    await act(async () => {
+      select.value = option.value;
+      select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
   };
   const openAgent = async (label: string) => {
     const button = [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')]
@@ -253,8 +257,13 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await refreshArchiveRunAccess();
     await import('../operate/OperateRunPanel');
     await act(async () => root.render(<><OperateNavigator /><ImplementCenter /><OperateDetailsPanel /></>));
+    const cardsBeforeSelection = [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')];
+    expect(host.querySelector('nav [data-tour-id="implement-task-card"]')).not.toBeNull();
+    const agent = cardsBeforeSelection.find(button => button.textContent?.includes('Commandes'))!;
+    expect(agent).toBeDefined();
+    await act(async () => agent.click());
+    expect([...host.querySelectorAll('nav [data-operate-open-thread]')]).toEqual(cardsBeforeSelection);
     await openRun('First desk');
-    expect(chat().textContent).not.toContain('Commandes');
     await openAgent('Commandes');
     expect(chat().querySelector('select')).toBeNull();
     const first = workflowRunTargetSnapshot030()!;

@@ -80,25 +80,6 @@ export function formatOperateElapsed(ms: number, locale: string | undefined): st
   return parts && new Intl.NumberFormat(locale, { style: 'unit', unit: parts.unit, unitDisplay: 'short' }).format(parts.value);
 }
 
-/** Terminated runs keep the five most recent visible; searching shows every match. */
-export const OPERATE_FINISHED_PAGE = 5;
-export function visibleFinishedRuns<T>(runs: readonly T[], showAll: boolean, searching: boolean): { shown: readonly T[]; older: number } {
-  if (showAll || searching || runs.length <= OPERATE_FINISHED_PAGE) return { shown: runs, older: 0 };
-  return { shown: runs.slice(0, OPERATE_FINISHED_PAGE), older: runs.length - OPERATE_FINISHED_PAGE };
-}
-
-// ── Expansion memory ────────────────────────────────────────────────────
-export type OperateSectionId = 'attention' | 'active' | 'snoozed' | 'finished' | 'scheduled';
-export const operateSectionExpansionId = (section: OperateSectionId) => `section:${section}`;
-export const operateRunExpansionId = (runKey: string) => `run:${runKey}`;
-const MAX_REMEMBERED_RUNS = 200;
-/** Forget runs that no longer exist so the preference cannot grow without bound. */
-export function pruneOperateExpansion(expanded: readonly string[], knownRunKeys: ReadonlySet<string>): string[] {
-  const kept = expanded.filter(id => !id.startsWith('run:') || knownRunKeys.has(id.slice(4)));
-  const sections = kept.filter(id => id.startsWith('section:'));
-  return [...sections, ...kept.filter(id => id.startsWith('run:')).slice(-MAX_REMEMBERED_RUNS)];
-}
-
 // ── Snooze ──────────────────────────────────────────────────────────────
 export type OperateSnoozeChoice = 'hour' | 'beforeDeadline' | 'tonight' | 'tomorrow' | 'monday';
 export interface OperateSnoozeOption { id: OperateSnoozeChoice; untilMs: number; warns: boolean }

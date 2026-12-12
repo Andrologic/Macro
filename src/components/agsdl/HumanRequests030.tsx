@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChatTurn } from '../chat/ChatTurn';
+import { ChatTextTurn } from '../chat/ChatTurn';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
 import type { RunAttestedHumanAnswer030, RunHumanOccurrence030, RunHumanRequest030, RunRead030 } from '../../types/agsdlRunUi030';
 import {
@@ -202,7 +202,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
         : t(recorded.decision === 'yes' ? 'agsdl.human030.approve' : 'agsdl.human030.reject'), recorded.comment].filter(Boolean).join('\n\n');
     return <article tabIndex={-1} data-human-request={request.id} className="space-y-4 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
       <p className="text-xs font-medium text-muted-foreground" role="status">{t('agsdl.human030.state.' + state.kind)}</p>
-      <ChatTurn role="assistant" content={isQuestion ? view.message : view.title}>
+      <ChatTextTurn role="assistant" content={isQuestion ? view.message : view.title}>
         {message && message !== view.title && message !== view.description && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
         {view.description && <p className="mt-1 whitespace-pre-wrap">{view.description}</p>}
         {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
@@ -219,8 +219,8 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
         {!qualified && <p role="status" className="text-xs text-muted-foreground">
           {t(isQuestion ? 'agsdl.human030.questionUnavailable' : 'agsdl.human030.purposeUnavailable')}
         </p>}
-      </ChatTurn>
-      {reply !== undefined && <ChatTurn role="user" content={reply} />}
+      </ChatTextTurn>
+      {reply !== undefined && <ChatTextTurn role="user" content={reply} />}
       {active && conversation.composer && createPortal(
         <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
           disabled={!editable} sendDisabled={!open || (!isQuestion && !choice)} busy={busy}

@@ -40,17 +40,17 @@ système. Les versions sauvegardées gardent leurs propres ressources. Les
 conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
 exécution.
 
-Dans la même session, ouvrir **Operate** puis **Agents** pour examiner dix
+Dans la même session, ouvrir **Operate** pour examiner dix
 exécutions liées aux versions enregistrées. Les exemples montrent une relecture en parallèle,
 un accord attendu, une question sur le public d’un brief, un rappel reporté,
 une exécution en pause, un rapport terminé et un fichier d’import illisible.
-Dans **En cours**, ouvrir **Service client · Chat libre**, puis **Commandes**.
+Dans la liste des tâches, ouvrir **Commandes** de **Service client · Chat libre**.
 Saisir une question, passer à **Retours** et revenir à **Commandes** pour
 retrouver le brouillon. Une fois envoyé, le message et la réponse simulée
 apparaissent dans ce seul fil. Les étapes pilotées par un graphe peuvent
 être en lecture seule ou attendre une réponse précise.
 
-La section **Programmés** contient un contrôle du catalogue prévu le lendemain.
+La liste contient aussi un contrôle du catalogue prévu le lendemain.
 Dans Operate, tu peux répondre aux demandes préchargées, reporter un rappel,
 mettre une exécution en pause, la reprendre, la terminer ou supprimer un
 résultat terminé. Le lanceur permet de préparer une version et de créer une
@@ -178,14 +178,16 @@ Déplier **Modifier** pour changer le nom ou les autres réglages.
 On peut aussi partir d’Operate. Sans sélection, **Lancer un système** apparaît
 au centre. Après le choix du système, la dernière version est proposée.
 
-Dans **Agents**, déplier une exécution et choisir un agent pour ouvrir son
-chat au centre. Le bouton **Graphe** du chat ou le menu contextuel de l’agent
+Dans **Tâches**, choisir une carte pour ouvrir son chat au centre. Les autres
+conversations restent accessibles. Utiliser **Par exécution** dans les filtres
+ou dans le menu d’une carte pour isoler une exécution. Retirer le filtre
+avec la croix pour retrouver la liste complète en gardant le même fil ouvert.
+Le bouton **Graphe** du chat ou le menu contextuel de la carte
 affiche le graphe à la demande. Sur une fenêtre étroite, il prend la place de
 la liste. Sélectionner un nœud déjà parcouru pour retrouver le fil correspondant.
 Après le lancement, l’exécution s’ouvre automatiquement. Si l’utilisateur a
 changé de conversation ou de mode pendant le démarrage, une notification
-propose **Voir l’exécution**. Revenir à **Exécutions** pour retrouver la liste
-complète et l’onglet **Tâches** des conversations classiques.
+propose **Voir l’exécution**.
 
 La variante historique lancée avec `bun run dev:demo:legacy` conserve le
 graphe simulé accessible depuis le menu des tâches.

@@ -4,7 +4,9 @@ import { Icon, type IconName } from '../ui/Icon';
 
 export const chatUserBubbleClass = 'bg-muted/80 border border-border/50';
 export const chatHeaderIconClass = 'h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0';
-
+export const chatTranscriptPaddingClass = 'px-12 pt-8 pb-4';
+export const chatTranscriptWidthClass = 'mx-auto max-w-4xl';
+export const chatComposerWidthClass = 'mx-auto w-full max-w-3xl';
 export function ChatSurface(props: ComponentProps<'main'>) {
   return <main {...props} className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background" data-tour-id="chat-surface" />;
 }
@@ -27,6 +29,11 @@ export function ChatHeader({ className, ...props }: ComponentProps<'header'>) {
 
 export function ChatTranscript({ className, ...props }: ComponentProps<'div'>) {
   return <div {...props} className={cn('min-h-0 overflow-y-auto', className)} data-tour-id="chat-transcript" />;
+}
+
+/** Shared transcript column; callers may position virtualized rows inside it. */
+export function ChatTranscriptContent({ className, ...props }: ComponentProps<'div'>) {
+  return <div {...props} className={cn(chatTranscriptWidthClass, className)} />;
 }
 
 export function ChatFooter({ className, ...props }: ComponentProps<'footer'>) {

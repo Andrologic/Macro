@@ -12,7 +12,7 @@ import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
 import { OperateColumn } from './OperateNavigator';
-import { OPERATE_EXPANSION_STORAGE_KEY } from './useOperateExpansion';
+import { useViewFilterStore } from '../../stores/useViewFilterStore';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const text = (key: string, values?: Record<string, unknown>) => i18n.t(`agsdl.inbox.${key}`, { ns: 'agsdl', ...values }) as string;
@@ -24,6 +24,7 @@ beforeEach(() => { now = Date.now(); window.localStorage.clear(); });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
+  useViewFilterStore.setState({ implement: { ...useViewFilterStore.getState().implement, status: 'all' } });
   document.querySelectorAll('[role="menu"], [role="dialog"]').forEach(node => node.remove());
   openWorkflowRun030(null);
   removeTauriRuntimeMock();
@@ -66,8 +67,18 @@ const typeInto = (input: HTMLInputElement, value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 });
-const section = (id: string) => host.querySelector<HTMLElement>(`[data-operate-section="${id}"]`);
-const header = (id: string) => section(id)!.querySelector<HTMLButtonElement>('h3 button')!;
+const toggleFilters = () => click(host.querySelector('[data-tour-id="implement-task-filters"]'));
+const choose = async (label: string, match: string) => {
+  const selector = host.querySelector<HTMLSelectElement>(`select[aria-label="${text(label)}"]`)!;
+  await act(async () => {
+    selector.value = [...selector.options].find(option => option.textContent?.includes(match))!.value;
+    selector.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
+const showSnoozed = async () => {
+  await toggleFilters();
+  await click(host.querySelector(`button[title="${text('snoozedTasks')}"]`));
+};
 const rowTitles = (within: ParentNode) => [...within.querySelectorAll('[data-operate-row]')]
   .map(row => row.querySelector('[data-operate-title]')?.textContent);
 /** "System · run": the run's own line carries its name, the tooltip adds the system. */
@@ -87,37 +98,35 @@ const fleet = () => [
   run('run-c', { status: 'succeeded', facts: facts({ startedAtMs: now - 2 * HOUR, finishedAtMs: now - 10 * MINUTE }) }),
 ];
 
-it('orders the five sections, newest first, and folds the quiet ones by default', async () => {
+it('lists each conversation once without nesting or truncating requests', async () => {
   await mount({ runs: fleet() });
-  expect([...host.querySelectorAll('[data-operate-section]')].map(node => node.getAttribute('data-operate-section')))
-    .toEqual(['attention', 'active', 'snoozed', 'finished', 'scheduled']);
-  // À traiter: the open question (30 min) comes before the unread result (10 min), which is newer; count is a warning badge.
-  expect(rowTitles(section('attention')!)).toEqual(['Writer', 'Run run-c']);
-  expect(section('attention')!.querySelector('h3')!.textContent).toContain('2');
-  expect(section('attention')!.querySelector('h3 button')).toBeNull();
-  // En cours is open, newest run first, runs folded; the other sections are folded.
-  expect(header('active').getAttribute('aria-expanded')).toBe('true');
-  expect(runTitles()).toEqual(['Veille · Run run-b', 'Articles · Run run-a']);
-  expect(host.querySelector('[data-operate-open-thread][aria-label^="Reviewer"]')).toBeNull();
-  for (const id of ['snoozed', 'finished', 'scheduled']) expect(header(id).getAttribute('aria-expanded')).toBe('false');
-  expect(section('snoozed')!.querySelector('[data-operate-row]')).toBeNull();
-
-  await click(header('snoozed'));
-  await click(header('finished'));
-  await click(header('scheduled'));
-  expect(rowTitles(section('snoozed')!)).toEqual(['Scribe']);
-  expect(section('snoozed')!.textContent).toContain(text('returns', { time: 'XYZ' }).replace('XYZ', '').trim());
-  expect(runTitles()).toContain('Articles · Run run-c');
-  expect(section('scheduled')!.textContent).toContain(text('scheduledEmpty'));
-  expect(window.localStorage.getItem(OPERATE_EXPANSION_STORAGE_KEY)).toContain('section:finished');
+  expect(rowTitles(host)).toEqual(['Writer', 'Run run-c', 'Reviewer']);
+  expect(host.querySelector('[data-operate-section]')).toBeNull();
+  expect(host.querySelector('[data-operate-run]')).toBeNull();
+  await showSnoozed();
+  expect(rowTitles(host)).toEqual(['Scribe']);
+  expect(host.textContent).toContain(text('returns', { time: 'XYZ' }).replace('XYZ', '').trim());
 });
 
-it('hides Reportés and Terminés when empty and says so when nothing waits', async () => {
-  await mount({ runs: [run('run-a', { threads: [thread('rev-1', 'Reviewer')] })] });
-  expect(section('snoozed')).toBeNull();
-  expect(section('finished')).toBeNull();
-  expect(section('attention')!.textContent).toContain(text('nothingWaiting'));
-  expect(section('scheduled')).not.toBeNull();
+it('keeps both runs visible on selection and scopes only when asked, even for identical labels', async () => {
+  const local = run('a', { runName: 'Review', threads: [thread('writer-1', 'Local')] });
+  const remote = { ...local, location: { kind: 'remote' as const, machineId: 'm1', label: 'Workshop' },
+    threads: [thread('writer-1', 'Remote')] };
+  await mount({ runs: [local, remote] });
+  const cards = () => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')];
+  expect(rowTitles(host)).toEqual(['Local', 'Remote']);
+  await click(cards()[1]);
+  const selected = workflowRunTargetSnapshot030();
+  expect(selected).toMatchObject({ instanceId: 'writer-1', machineId: 'm1' });
+  expect(rowTitles(host)).toEqual(['Local', 'Remote']);
+  await toggleFilters();
+  await choose('filterRun', 'Workshop');
+  expect(rowTitles(host)).toEqual(['Review', 'Remote']);
+  await toggleFilters();
+  await click(host.querySelector(`button[aria-label="${text('removeFilter', { filter: 'Review' })}"]`));
+  expect(rowTitles(host)).toEqual(['Local', 'Remote']);
+  expect(workflowRunTargetSnapshot030()).toBe(selected);
+  expect(cards()[1].getAttribute('aria-current')).toBe('page');
 });
 
 it('opens the chat from the whole row and keeps the graph in its actions', async () => {
@@ -131,7 +140,8 @@ it('opens the chat from the whole row and keeps the graph in its actions', async
   expect(row.textContent).not.toContain('Which tone?');
   // The execution and reason stay visible. Full context is available on hover.
   const badge = row.querySelector('[data-operate-status]')!;
-  const [context, title] = badge.nextElementSibling!.children;
+  const context = badge.nextElementSibling!;
+  const title = row.querySelector('[data-operate-title]')!;
   expect(badge.querySelector('svg')).not.toBeNull();
   expect(row.querySelector('[data-operate-open-thread]')?.getAttribute('title')).toContain('Magazine');
   expect(context.textContent).toContain('Run run-a');
@@ -165,7 +175,7 @@ it('opens the chat from the whole row and keeps the graph in its actions', async
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('instanceId');
 });
 
-it('distinguishes tasks and agents directly in the list for requests from the same execution', async () => {
+it('uses one card per request with the task title or agent name', async () => {
   const plan = humanFixture030({ id: 'plan-request', content: { kind: 'plan', plan: '# Steps' } });
   const other = humanFixture030({ id: 'other-question', content: { kind: 'question', question: '  Which\n  audience?  ', expectedResponse: '',
     answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
@@ -177,12 +187,11 @@ it('distinguishes tasks and agents directly in the list for requests from the sa
     run('run-b', { threads: [thread('writer-2', 'writer · Brief', { requests: [other] })] }, 'watch'),
     run('run-c', { threads: [thread('writer-3', 'writer', { requests: [plan] })] }),
   ] });
-  await click(section('attention')!.querySelector('button[aria-expanded]:not([aria-haspopup])'));
-  const titles = rowTitles(section('attention')!);
+  const titles = rowTitles(host);
   expect(titles.sort()).toEqual(['Draft the article', 'Editor', 'writer', 'writer · Brief']);
-  expect(section('attention')!.textContent).toContain('Draft the article');
-  expect(section('attention')!.textContent).toContain('Editor');
-  const contexts = [...section('attention')!.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
+  expect(host.textContent).toContain('Draft the article');
+  expect(host.textContent).toContain('Editor');
+  const contexts = [...host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
   expect(contexts.some(content => content.includes('Draft the article'))).toBe(true);
   expect(contexts.some(content => content.includes('Editor'))).toBe(true);
   expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
@@ -194,14 +203,14 @@ it('inspects an exact request without selecting a task', async () => {
   const { workflowAgentTaskId } = await import('../../services/workflowAgentTasks');
   const { useAppStore } = await import('../../stores/useAppStore');
   const target = run('run-a', { threads: [thread('writer-1', 'Writer', { requests: [question] }), thread('rev-1', 'Reviewer', { reason: 'error' })] });
-  const taskOf = (instanceId: string) => ({ id: workflowAgentTaskId(target.scope.systemStartId, instanceId),
+  const taskOf = (instanceId: string) => ({ id: workflowAgentTaskId(target.scope.systemStartId, instanceId), task_source: 'agsdl',
     workflow_execution: { ...target.scope } });
   const before = useTaskStore.getState().tasks;
   useTaskStore.setState({ tasks: [taskOf('writer-1'), taskOf('rev-1')] as never });
   useAppStore.getState().setSelectedTask(taskOf('rev-1').id);
   try {
     await mount({ runs: [target] });
-    const [asking, failing] = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-open-thread]')];
+    const [asking, failing] = [...host.querySelectorAll<HTMLElement>('[data-operate-open-thread]')];
     await click(asking);
     expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
     expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
@@ -225,10 +234,7 @@ it('puts questions, approvals and failures before results and reminders, soonest
     run('broken', { facts: facts({ startedAtMs: now - 2 * HOUR }), threads: [thread('rev-1', 'Reviewer', { reason: 'error' })] }),
     run('approve', { facts: facts({ startedAtMs: now - 4 * HOUR }), threads: [thread('ap-1', 'Approver', { requests: [approval(), urgent] })] }),
   ] });
-  expect(rowTitles(section('attention')!)).toEqual(['Approver', 'Writer', 'Run failed']);
-  expect(header('active').getAttribute('aria-expanded')).toBe('false');
-  await click(section('attention')!.querySelector('button[aria-expanded]:not([aria-haspopup])'));
-  const rows = [...section('attention')!.querySelectorAll<HTMLElement>('[data-operate-row]')];
+  const rows = [...host.querySelectorAll<HTMLElement>('[data-operate-row]')];
   const labels = rows.map(row => row.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label'));
   expect(labels).toEqual([
     `${text('action.review')} · Run approve · Approver`,
@@ -246,7 +252,7 @@ it('keeps decisions with deadlines visible beyond the first three requests', asy
   await mount({ runs: [run('approvals', {
     threads: Array.from({ length: 4 }, (_, n) => thread('review-' + n, 'Reviewer ' + n, { requests: [approval()] })),
   })] });
-  expect(rowTitles(section('attention')!)).toHaveLength(4);
+  expect(rowTitles(host)).toHaveLength(4);
 });
 
 it('says which runs wait for a person without calling them paused, and keeps their activity', async () => {
@@ -255,8 +261,12 @@ it('says which runs wait for a person without calling them paused, and keeps the
     run('paused', { status: 'paused', threads: [thread('ap-1', 'Approver', { requests: [approval()] })] }, 'watch'),
     run('stopped', { status: 'paused' }, 'watch'),
   ] });
-  const rows = new Map([...host.querySelectorAll<HTMLElement>('[data-operate-run]')]
-    .map(row => [row.querySelector('[data-operate-title]')!.textContent, row]));
+  await toggleFilters();
+  const rows = new Map<string, HTMLElement>();
+  for (const name of ['Run working', 'Run paused', 'Run stopped']) {
+    await choose('filterRun', name);
+    rows.set(name, host.querySelector<HTMLElement>('[data-operate-run]')!);
+  }
   const waiting = text('waiting', { count: 1 });
   expect(rows.get('Run working')!.textContent).toContain(waiting);
   expect(rows.get('Run working')!.textContent).not.toContain(text('status.paused'));
@@ -276,9 +286,9 @@ it('shows a snoozed request with its return time and warns when its deadline com
     clock: { kind: 'available', value: { openedAtMs: String(now), observedAtMs: String(now), timeoutMs: String(30 * MINUTE), works: [] } } });
   await mount({ runs: [run('run-b', { facts: facts({ threads: [{ instanceId: 'ap-1', activity: 1, activityAtMs: now - MINUTE,
     snoozedAtActivity: 1, snoozeUntilMs: now + 2 * HOUR, snoozedForRequest: true }] }), threads: [thread('ap-1', 'Approver', { requests: [soon] })] })] });
-  expect(section('attention')!.textContent).toContain(text('nothingWaiting'));
-  await click(header('snoozed'));
-  const row = section('snoozed')!.querySelector<HTMLElement>('[data-operate-row]')!;
+  expect(rowTitles(host)).toEqual([]);
+  await showSnoozed();
+  const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.querySelector('[data-operate-title]')!.textContent).toBe('Approver');
   expect(row.textContent).toContain(text('reason.snoozed'));
   expect(row.textContent).toContain(text('returns', { time: 'XYZ' }).split('XYZ')[0].trim());
@@ -288,7 +298,7 @@ it('shows a snoozed request with its return time and warns when its deadline com
   expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'ap-1', requestId: soon.id });
 });
 
-it('marks a finished run as read from its menu and shows the unread dot only in history', async () => {
+it('marks a finished run as read from its single result card', async () => {
   const calls: unknown[] = [];
   installTauriRuntimeMock(async (command, input) => {
     if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
@@ -296,11 +306,10 @@ it('marks a finished run as read from its menu and shows the unread dot only in 
   });
   const finished = run('run-c', { status: 'succeeded', facts: facts({ finishedAtMs: now - 10 * MINUTE }) });
   await mount({ runs: [finished] });
-  const row = section('attention')!.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(row.querySelector(`[aria-label="${text('unread')}"]`)).toBeNull();
+  const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
+  expect(row.querySelector(`[aria-label="${text('unread')}"]`)).not.toBeNull();
   expect(row.querySelector('.font-semibold')).not.toBeNull();
-  await click(header('finished'));
-  expect(host.querySelector('[data-operate-run] [role="img"]')?.getAttribute('aria-label')).toBe(text('unread'));
+  expect(rowTitles(host)).toEqual(['Run run-c']);
 
   await rightClick(row);
   expect(menuItem(text('action.viewResult'))).toBeDefined();
@@ -309,37 +318,27 @@ it('marks a finished run as read from its menu and shows the unread dot only in 
   expect(calls).toEqual([{ systemStartId: finished.scope.systemStartId, snapshotId: finished.scope.snapshotId, action: { kind: 'markOpened' } }]);
 });
 
-it('searches thread and run names, expanding matches, and filters by system and hidden threads', async () => {
+it('searches across runs and combines system and visibility filters', async () => {
   const runs = [...fleet().slice(0, 2), run('run-e', { threads: [thread('x-1', 'Archivist')] }, 'watch')];
   await mount({ runs, hidden: ['reviewer'] });
-  await click(host.querySelector(`button[aria-label="${text('search')}"]`));
+  await click(host.querySelector('[data-tour-id="implement-search-toggle"]'));
   const input = host.querySelector<HTMLInputElement>('input[type="text"]')!;
   await typeInto(input, 'ARCHIVIST');
-  expect(runTitles()).toEqual(['Veille · Run run-e']);
-  expect(host.querySelector('[data-operate-run]')!.parentElement!.textContent).toContain('Archivist');
-  expect(section('scheduled')).toBeNull();
+  expect(rowTitles(host)).toEqual(['Archivist']);
   await typeInto(input, 'zzz');
   expect(host.textContent).toContain(text('noResultsQuery', { query: 'zzz' }));
   await press(input, 'Escape');
   expect(host.querySelector('input[type="text"]')).toBeNull();
-  expect(runTitles()).toHaveLength(3);
-
-  await click(host.querySelector(`button[aria-label="${text('filter')}"]`));
-  await click(menuItem('Veille'));
-  expect(runTitles()).toEqual(['Veille · Run run-b', 'Veille · Run run-e']);
-  const chip = buttonByText(host, text('chipSystem', { name: 'Veille' }));
-  await click(chip);
-  expect(runTitles()).toHaveLength(3);
-
-  // A hidden thread stays out of its run until the filter asks for it.
-  const articles = [...host.querySelectorAll<HTMLElement>('[data-operate-run]')].find(row => row.textContent?.includes('Run run-a'))!;
-  await click(articles.querySelector(':scope > button[aria-expanded]'));
-  expect(articles.parentElement!.textContent).not.toContain('Reviewer');
-  await click(host.querySelector(`button[aria-label="${text('filter')}"]`));
-  await click(menuItem(text('showHidden')));
+  expect(rowTitles(host)).toEqual(['Writer', 'Archivist']);
+  await toggleFilters();
+  await choose('filterSystem', 'Veille');
+  expect(rowTitles(host)).toEqual(['Archivist']);
+  await click(buttonByText(host, text('chipSystem', { name: 'Veille' })));
+  expect(rowTitles(host)).toEqual(['Writer', 'Archivist']);
+  await click(buttonByText(host, text('showHidden')));
   expect(host.textContent).toContain(text('chipHidden'));
-  expect(articles.parentElement!.textContent).toContain('Reviewer');
-  expect(articles.parentElement!.textContent).toContain(text('hidden'));
+  expect(rowTitles(host)).toContain('Reviewer');
+  expect(host.textContent).toContain(text('hidden'));
 });
 
 it('offers quick snooze choices, flags the ones past an approval deadline and keeps them selectable', async () => {
@@ -409,11 +408,11 @@ it('terminates only after a confirmation that names the run, and keeps the dialo
   });
   const active = run('run-a', { threads: [thread('writer-1', 'Writer', { requests: [question] })] });
   await mount({ runs: [active, run('run-c', { status: 'succeeded', facts: facts({ finishedAtMs: now - MINUTE, opened: true }) })] });
-  await click(header('finished'));
-  const rows = [...host.querySelectorAll<HTMLElement>('[data-operate-run]')];
-  await click(rows[1].querySelector('button[aria-haspopup="menu"]'));
+  await click(host.querySelector('[data-operate-run] button[aria-haspopup="menu"]'));
   expect(document.querySelector('[role="menu"]')!.textContent).not.toContain(text('menu.terminate'));
-  await click(rows[0].querySelector('button[aria-haspopup="menu"]'));
+  await toggleFilters();
+  await choose('filterRun', 'Run run-a');
+  await click(host.querySelector('[data-operate-run] button[aria-haspopup="menu"]'));
   await click(menuItem(text('menu.terminate')));
   expect(stops).toEqual([]);
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
@@ -429,15 +428,11 @@ it('terminates only after a confirmation that names the run, and keeps the dialo
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it('shows only the five latest finished runs until the older ones are asked for', async () => {
+it('keeps all finished runs available in reverse chronological order', async () => {
   const finished = Array.from({ length: 7 }, (_, index) => run(`done-${index}`, { status: 'succeeded',
     facts: facts({ opened: true, finishedAtMs: now - (index + 1) * HOUR }) }));
   await mount({ runs: finished });
-  await click(header('finished'));
-  expect(runTitles()).toEqual(finished.slice(0, 5).map(item => `Articles · ${item.runName}`));
-  expect(header('finished').textContent).toContain('7');
-  await click(buttonByText(section('finished')!, text('showOlder', { count: 2 })));
-  expect(runTitles()).toHaveLength(7);
+  expect(runTitles()).toEqual(finished.map(item => `Articles · ${item.runName}`));
 });
 
 it('says what is happening when there is nothing to list', async () => {
@@ -445,8 +440,7 @@ it('says what is happening when there is nothing to list', async () => {
   expect(host.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe(i18n.t('agsdl.run030.loading', { ns: 'agsdl' }));
   await act(async () => root!.render(<Harness runs={[]} readFailed />));
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(i18n.t('agsdl.run030.readFailed', { ns: 'agsdl' }));
-  expect(host.textContent).toContain(text('emptyTitle'));
-  expect(host.textContent).toContain(text('emptyHint'));
+  expect(host.textContent).toContain(i18n.t('implement.noTasks'));
 });
 
 it('explains an empty filtered view and clears the filters from there', async () => {
@@ -458,23 +452,15 @@ it('explains an empty filtered view and clears the filters from there', async ()
   expect(runTitles()).toEqual(['Articles · Run run-a']);
 });
 
-it('folds with the arrow keys and restores what was unfolded on the next visit', async () => {
-  await mount({ runs: [run('run-a', { threads: [thread('rev-1', 'Reviewer')] })] });
-  const chevron = host.querySelector<HTMLButtonElement>('[data-operate-run] > button[aria-expanded]')!;
-  expect(chevron.getAttribute('aria-expanded')).toBe('false');
-  await press(chevron, 'ArrowRight');
-  expect(chevron.getAttribute('aria-expanded')).toBe('true');
-  await press(chevron, 'ArrowRight');
-  expect(chevron.getAttribute('aria-expanded')).toBe('true');
-  await press(header('active'), 'ArrowLeft');
-  expect(header('active').getAttribute('aria-expanded')).toBe('false');
-
-  act(() => root!.unmount()); host.remove();
-  await mount({ runs: [run('run-a', { threads: [thread('rev-1', 'Reviewer')] })] });
-  expect(section('active')).not.toBeNull();
-  expect(header('active').getAttribute('aria-expanded')).toBe('false');
-  await click(header('active'));
-  expect(host.querySelector<HTMLButtonElement>('[data-operate-run] > button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('true');
+it('can isolate a run from a card menu and remove the filter without opening a thread', async () => {
+  await mount({ runs: fleet() });
+  await rightClick(host.querySelector('[data-operate-row]')!);
+  await click(menuItem(text('filterRun')));
+  expect(rowTitles(host)).toEqual(['Run run-a', 'Writer', 'Reviewer']);
+  expect(workflowRunTargetSnapshot030()).toBeNull();
+  await click(host.querySelector(`button[aria-label="${text('removeFilter', { filter: 'Run run-a' })}"]`));
+  expect(host.querySelector('[data-operate-run]')).toBeNull();
+  expect(rowTitles(host)).toEqual(['Writer', 'Run run-c', 'Reviewer']);
 });
 
 it('retries an unacknowledged resume with the same request id and keeps Stop available in pause', async () => {
@@ -510,7 +496,6 @@ it('requires confirmation before deleting a finished run', async () => {
   const finished = run('delete-me', { status: 'terminated', physicalPending: '0',
     facts: facts({ finishedAtMs: now, opened: true }) });
   await mount({ runs: [finished] });
-  await click(header('finished'));
   await click(host.querySelector('[data-operate-run] button[aria-haspopup="menu"]'));
   await click(menuItem(text('menu.deleteRun')));
   expect(deletes).toHaveLength(0);
@@ -550,20 +535,19 @@ it('shows schedule failures without runs and offers version updates and suspensi
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
     setFilter={() => {}} schedules={[schedule]} onEditSchedule={open} onRefreshSchedules={refresh} />));
-  expect(rowTitles(section('attention')!)).toEqual(['Synthèse']);
+  expect(rowTitles(host)).toEqual(['Synthèse']);
   // The incident reads as a card of its own kind: what happened, how long ago, and the gesture.
-  const incident = section('attention')!.querySelector<HTMLElement>('[data-operate-row]')!;
+  const incident = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(incident.textContent).toContain(i18n.t('agsdl.schedule.failed', { ns: 'agsdl' }));
   expect(incident.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label')).toBe(`${text('action.review')} · Synthèse`);
-  await click(header('scheduled'));
-  expect(rowTitles(section('scheduled')!)).toEqual(['Synthèse']);
-  const planned = section('scheduled')!.querySelector<HTMLElement>('[data-operate-row]')!;
+  expect(rowTitles(host)).toEqual(['Synthèse']);
+  const planned = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(planned.textContent).toContain(i18n.t('agsdl.schedule.newVersion', { ns: 'agsdl', number: 2 }));
   const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
-  const update = [...section('scheduled')!.querySelectorAll('button')].find(button => button.title === label('update'));
+  const update = [...host.querySelectorAll('button')].find(button => button.title === label('update'));
   await click(update);
   expect(open).toHaveBeenCalledWith(schedule, 2);
-  await rightClick(section('scheduled')!.querySelector('[data-operate-row]')!);
+  await rightClick(host.querySelector('[data-operate-row]')!);
   await click(menuItem(label('suspend')));
   expect(invoke).toHaveBeenCalledWith('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } }, undefined);
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -577,7 +561,7 @@ it('keeps an unreadable schedule visible and removable without offering to start
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
     setFilter={() => {}} schedules={[schedule]} onEditSchedule={() => {}} onRefreshSchedules={() => {}} />));
-  const row = section('attention')!.querySelector('[data-operate-row]')!;
+  const row = host.querySelector('[data-operate-row]')!;
   const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
   expect(row.textContent).toContain(label('invalidData'));
   expect(row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.disabled).toBe(true);
@@ -593,9 +577,9 @@ it('keeps two runs of the same system distinct, and long names whole in their to
     run('run-a', { runName: long, threads: [thread('writer-1', 'Writer')] }),
     run('run-b', { runName: 'Short', threads: [thread('writer-2', 'Writer')] }),
   ] });
-  expect(new Set(runTitles()).size).toBe(2);
-  const title = host.querySelector<HTMLElement>('[data-operate-run] [data-operate-title]')!;
-  expect(title.className).toContain('truncate');
-  expect([...host.querySelectorAll('[data-operate-run] [data-operate-title]')].map(node => node.getAttribute('title')))
-    .toContain(`Articles · ${long.trim()}`);
+  const titles = [...host.querySelectorAll<HTMLElement>('[data-operate-title]')];
+  expect(titles).toHaveLength(2);
+  expect(titles[0].className).toContain('truncate');
+  expect(titles[0].title).toContain(`Articles · ${long.trim()}`);
+  expect(titles[1].title).toContain('Articles · Short');
 });

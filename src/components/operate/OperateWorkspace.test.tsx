@@ -22,6 +22,7 @@ import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import OperateNavigator from './OperateNavigator';
+import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import OperateRunPanel from './OperateRunPanel';
 
 function SelectedRunPanel() {
@@ -31,13 +32,11 @@ function SelectedRunPanel() {
 
 let root: Root | undefined;
 let host: HTMLDivElement;
-// A run is its row (`[data-operate-run]`) plus, once unfolded, the list of its threads next to it.
-const runRows = () => [...host.querySelectorAll<HTMLElement>('nav [data-operate-run]')];
-const runTitle = (row: HTMLElement) => row.querySelector<HTMLButtonElement>(':scope > button:not([aria-expanded])')!;
-const unfold = async (row: HTMLElement) => { await act(async () => row.querySelector<HTMLButtonElement>(':scope > button[aria-expanded]')!.click()); };
-const threadsOf = (row: HTMLElement) => row.parentElement!.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
+// Each visible agent opens its own conversation from the flat list.
+const threadButtons = () => [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')];
 const originalApp = useAppStore.getState();
 const originalTasks = useTaskStore.getState();
+const originalInbox = useOperateInboxStore.getState();
 afterEach(() => {
   act(() => root?.unmount()); host?.remove();
   window.localStorage.clear();
@@ -45,6 +44,7 @@ afterEach(() => {
   openWorkflowRun030(null);
   useAppStore.setState(originalApp);
   useTaskStore.setState(originalTasks);
+  useOperateInboxStore.setState(originalInbox);
 });
 
 it('discovers two runs and a later human request while Operate stays mounted', async () => {
@@ -143,19 +143,19 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     });
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith({ persistedOnly: true });
-    expect(runRows()).toHaveLength(0);
+    expect(threadButtons()).toHaveLength(0);
     expect(workflowRunAccessSnapshot030()).toHaveLength(0);
     plans = [plan];
     runs = [first];
     await tick();
-    expect(runRows()).toHaveLength(1);
+    expect(threadButtons()).toHaveLength(1);
     expect(useTaskStore.getState().tasks.map(task => task.id)).toEqual([workflowAgentTaskId('first', 'native-instance')]);
     const registry = workflowRunAccessSnapshot030();
 
     runs.push(second);
     await tick();
     expect(workflowRunAccessSnapshot030()).toBe(registry);
-    expect(runRows()).toHaveLength(2);
+    expect(threadButtons()).toHaveLength(2);
     expect(useTaskStore.getState().planSummaries[0]?.taskCount).toBe(2);
     expect(useTaskStore.getState().tasks.map(task => task.id)).toEqual([
       workflowAgentTaskId('first', 'native-instance'), workflowAgentTaskId('second', 'native-instance'),
@@ -176,30 +176,26 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(useTaskStore.getState().getTaskById(secondId)?.workflow_execution?.interactionRequired).toBe(true);
     expect(useTaskStore.getState().getTaskById(workflowAgentTaskId('second', 'other-instance'))).toBeDefined();
     expect(attention).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-operate-section="attention"] [data-operate-open-thread]')).not.toBeNull();
+    expect(threadButtons().some(button => button.title.includes('second'))).toBe(true);
     expect(calls.filter(call => call === 'discovery')).toHaveLength(3);
 
-    const secondRun = runRows()[1];
-    await act(async () => runTitle(secondRun).click());
-    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
-    // The navigator focuses this run and keeps the exact request and agent together.
-    expect(runRows()).toHaveLength(1);
-    const focused = runRows()[0];
-    expect(focused.querySelector('[data-operate-title]')?.textContent).toEqual(secondRun.querySelector('[data-operate-title]')!.textContent);
-    expect(threadsOf(focused)).not.toBeNull();
-    await act(async () => threadsOf(focused).click());
+    const beforeSelection = threadButtons().map(button => button.title).sort();
+    const secondThread = threadButtons().find(button => button.title.includes('second') && button.title.includes('prepare'))!;
+    expect(secondThread).toBeDefined();
+    await act(async () => secondThread.click());
     expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
+    expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
     const request = host.querySelector('[data-human-request="human-second"]');
     expect(request).not.toBeNull();
     expect(request?.closest('[role="dialog"]')).toBeNull();
     expect(request?.closest('[data-chat-conversation-panel]')).not.toBeNull();
-    expect(threadsOf(focused).getAttribute('aria-current')).toBe('page');
+    expect(secondThread.getAttribute('aria-current')).toBe('page');
     const close = host.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('common.close', 'Close')}"]`)!;
     await act(async () => close.click());
     expect(workflowRunTargetSnapshot030()).toBeNull();
     expect(host.querySelector('[data-human-request="human-second"]')).toBeNull();
-    expect(runRows()).toHaveLength(2);
+    expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
 
     failSecond = true;
     await tick();
@@ -248,6 +244,13 @@ it('terminates only after confirmation and shows the native terminal status', as
     const t = (key: string) => i18n.t(`agsdl.inbox.${key}`, { ns: 'agsdl' });
     const findButton = (within: ParentNode, selector: string, text: string) =>
       [...within.querySelectorAll<HTMLElement>(selector)].find(item => item.textContent === text)!;
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click());
+    const runFilter = host.querySelector<HTMLSelectElement>('select[data-operate-run-filter]')!;
+    expect(runFilter.options.length).toBeGreaterThan(1);
+    await act(async () => {
+      runFilter.value = runFilter.options[1].value;
+      runFilter.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
     await act(async () => host.querySelector<HTMLButtonElement>('[data-operate-run] button[aria-haspopup="menu"]')!.click());
     await act(async () => findButton(document, '[role="menuitem"]', t('menu.terminate')).click());
     expect(calls).toEqual([]);
@@ -255,7 +258,6 @@ it('terminates only after confirmation and shows the native terminal status', as
     await act(async () => findButton(dialog, 'button', t('terminateDialog.confirm')).click());
     expect(calls).toEqual([{ request: { systemStartId: active.state.scope.systemStartId,
       requestId: `operate-stop:${active.state.scope.snapshotId}`, activationId: null } }]);
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-operate-section="finished"] h3 button')!.click());
     expect(host.textContent).toContain(i18n.t('agsdl.inbox.status.terminated', { ns: 'agsdl' }));
   } finally {
     removeTauriRuntimeMock();
@@ -326,14 +328,11 @@ it('loads archive run threads from an empty registry without opening the graph',
     await act(async () => root!.render(<OperateNavigator />));
     await act(async () => { await catalogueLoaded; });
     expect(calls).toContain('runtime');
-    expect(host.textContent).toContain('Archive system');
     expect(host.textContent).toContain('Morning run');
-    const [row] = runRows();
-    expect(row.closest('[data-operate-section="active"]')).not.toBeNull();
-    await unfold(row);
-    const thread = threadsOf(row);
-    expect(thread.textContent).toContain('prepare');
+    const thread = threadButtons().find(button => button.textContent?.includes('prepare'))!;
+    expect(thread).toBeDefined();
     expect(thread.title).toContain('worker');
+    expect(thread.title).toContain('Archive system');
     expect(workflowRunTargetSnapshot030()).toBeNull();
     await act(async () => thread.click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({

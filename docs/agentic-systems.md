@@ -184,30 +184,21 @@ propose « Voir l’exécution » et préserve le contexte choisi.
 
 ### 3.6 La colonne de gauche d'Operate
 
-La colonne présente en premier les trois demandes prioritaires et conserve
-les demandes avec échéance à l’écran. « Voir plus » révèle les autres.
-La recherche et les filtres affichent tous les résultats correspondants.
-Sans sélection, le centre propose « Lancer un système ».
+Les tâches de tous les systèmes et de toutes les machines partagent une
+liste. Chaque instance d’agent apparaît une seule fois. La carte porte le
+titre de la tâche ou, à défaut, le nom de l’agent. Une tâche ouvre son fil
+au centre. Sans sélection, le centre propose « Lancer un système ».
 
-| Section | Contenu | Unité affichée |
-| --- | --- | --- |
-| À traiter | Questions, approbations, agents interrompus, erreurs, exécutions terminées | Threads |
-| En cours | Exécutions actives | Exécutions dépliables |
-| Reportés | Threads reportés | Threads |
-| Terminés | Exécutions terminées normalement, terminées par l'utilisateur ou en échec | Exécutions dépliables |
-| Programmés | Programmations et leur prochaine échéance | Programmations |
-
-- Un agent qui finit sa part au milieu d'une exécution ne remonte pas dans
-  « À traiter ».
-- Une question quitte « À traiter » dès qu'on y répond. Une exécution terminée y
-  reste jusqu'à ce qu'on l'ouvre, comme un message non lu.
-- Dans « À traiter », les décisions urgentes passent avant les résultats à lire.
-- Une ligne d’agent ouvre sa conversation au centre. Le bouton « Graphe » du
-  chat ou le menu contextuel de l’agent affiche le graphe à la demande.
-- Un filtre limite l'affichage à un système et peut afficher les threads masqués.
-  La recherche porte sur les noms des threads et des exécutions.
-- Les exécutions de toutes les machines apparaissent dans la même colonne, avec
-  leur emplacement.
+- Les décisions urgentes passent avant les erreurs et les résultats à lire.
+  Une question perd sa priorité dès qu’on y répond.
+- La recherche porte sur les tâches, les agents, les projets, les systèmes
+  et les exécutions. Les filtres permettent de retrouver les tâches reportées
+  ou masquées.
+- « Par exécution » limite la liste à une seule exécution. Le choix reste
+  indépendant de la conversation ouverte. La carte de cette exécution donne
+  accès aux actions de gestion.
+- Le bouton « Graphe » du chat ou le menu de la carte affiche le graphe à
+  la demande. Naviguer dans le graphe conserve les filtres de la liste.
 
 ### 3.7 Gestes sur les threads et les exécutions
 
@@ -215,10 +206,10 @@ Chaque geste a un nom distinct :
 
 | Geste | Portée | Effet |
 | --- | --- | --- |
-| Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. Le thread reste dans « À traiter » avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
+| Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. La tâche reste prioritaire avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
 | Mettre en pause | Une exécution, depuis le menu du graphe | Plus aucun travail ne démarre, les travaux en cours sont interrompus. « Reprendre » relance l'exécution là où elle s'était arrêtée. |
 | Suspendre | Une programmation | Plus aucun lancement ne part. La programmation est conservée. |
-| Reporter | Un thread | Le thread passe dans « Reportés » jusqu'au moment choisi. L'exécution n'est pas affectée. |
+| Reporter | Un thread | La tâche passe dans « Reportées » jusqu'au moment choisi. L'exécution n'est pas affectée. |
 | Terminer | Une exécution | Arrêt définitif, avec confirmation, par le Stop du moteur. |
 | Supprimer | Une exécution terminée | Efface ses threads, son dossier propre et la copie de la version gardée par Argentic si plus aucune exécution ne l'utilise. Un dossier choisi par l'utilisateur n'est jamais touché. |
 
