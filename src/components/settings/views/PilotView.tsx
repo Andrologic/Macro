@@ -252,20 +252,21 @@ export const PilotView: React.FC = () => {
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
       <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.pilot.connection', 'Connection')} />
         <div className="space-y-4 rounded-xl border border-border/50 bg-card/40 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate text-sm font-medium">{store.account && store.deviceSession ? `@${store.account.identity.login}` : t('settings.pilot.connection', 'Connection')}</span>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                {statusLabel}
-              </span>
-              {store.deviceSession && <PilotActions label={t('settings.pilot.accountMenu', 'Account options')}>
-                <button type="button" disabled={store.busy && !store.reading} onClick={logout}>{t('settings.pilot.signOut', 'Sign out')}</button>
-                <button type="button" disabled={!currentIdentity || store.busy} onClick={() => setManageAccountOpen(true)}>{t('settings.pilot.manageAccount', 'Manage account')}</button>
-              </PilotActions>}
+          {store.deviceSession || (accountStatus !== 'unconfigured' && accountStatus !== 'signed_out') ? (
+            <div className="flex items-center justify-between gap-3">
+              <span className="min-w-0 truncate text-sm font-medium">{store.account && store.deviceSession ? `@${store.account.identity.login}` : t('settings.pilot.connection', 'Connection')}</span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                  {statusLabel}
+                </span>
+                {store.deviceSession && <PilotActions label={t('settings.pilot.accountMenu', 'Account options')}>
+                  <button type="button" disabled={store.busy && !store.reading} onClick={logout}>{t('settings.pilot.signOut', 'Sign out')}</button>
+                  <button type="button" disabled={!currentIdentity || store.busy} onClick={() => setManageAccountOpen(true)}>{t('settings.pilot.manageAccount', 'Manage account')}</button>
+                </PilotActions>}
+              </div>
             </div>
-          </div>
+          ) : <p className="text-sm text-muted-foreground">{t('settings.pilot.automaticDevices', 'Devices signed in to the same Macro Connect account are connected automatically.')}</p>}
 
           {legacyRelayOrigin && (
             <p role="alert" className="break-words rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
@@ -456,7 +457,9 @@ export const PilotView: React.FC = () => {
         </section>
       )}
 
-      <ConnectConsumerLauncher enabled={Boolean(store.account && store.deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && (!store.busy || store.reading))} createPorts={() => macroConnectReaderPorts(macroPilotNativeClient)} />
+      {store.account && store.deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && (
+        <ConnectConsumerLauncher enabled={!store.busy || store.reading} createPorts={() => macroConnectReaderPorts(macroPilotNativeClient)} />
+      )}
 
       {store.instance && runtimeStatus === 'unavailable' && (
         <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">

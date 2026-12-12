@@ -63,22 +63,27 @@ export const DiagnosticsView: React.FC = () => {
       />
 
       <div className="rounded-lg border border-border bg-card/40 p-4">
-        <p className="text-sm text-foreground">
-          {t(
-            'settings.diagnostic.contents',
-            'The report contains the Macro version, non-secret effective settings, database and recovery health, MCP and updater states, and bounded log metadata.',
-          )}
-        </p>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t(
-            'settings.diagnostic.exclusions',
-            'Secrets, prompts, source code, private paths, user content, and raw log messages are excluded.',
-          )}
-        </p>
+        <details className="space-y-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">{t('settings.diagnostic.details', 'Report contents')}</summary>
+          <p>
+            {t(
+              'settings.diagnostic.contents',
+              'The report contains the Macro version, non-secret effective settings, database and recovery health, MCP and updater states, and bounded log metadata.',
+            )}
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t(
+              'settings.diagnostic.exclusions',
+              'Secrets, prompts, source code, private paths, user content, and raw log messages are excluded.',
+            )}
+          </p>
+        </details>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
             type="button"
             size="sm"
+            variant={report ? 'secondary' : 'primary'}
+            disabled={saving}
             isLoading={generating}
             onClick={() => void generate()}
             leftIcon={<Icon name="file-text" size={14} />}
@@ -87,17 +92,16 @@ export const DiagnosticsView: React.FC = () => {
               ? t('settings.diagnostic.regenerate', 'Regenerate preview')
               : t('settings.diagnostic.generate', 'Generate preview')}
           </Button>
-          <Button
+          {report && <Button
             type="button"
             size="sm"
-            variant="secondary"
             isLoading={saving}
-            disabled={!report}
+            disabled={generating}
             onClick={() => void saveReport()}
             leftIcon={<Icon name="save" size={14} />}
           >
             {t('settings.diagnostic.save', 'Save report')}
-          </Button>
+          </Button>}
         </div>
       </div>
 

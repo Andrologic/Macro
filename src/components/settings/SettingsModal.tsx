@@ -47,8 +47,8 @@ export const SettingsModal: React.FC = () => {
               </h2>
             </div>
 
-            <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3 md:pb-0">
-              {tabs.map((tab) => (
+            <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 md:pb-0">
+              {tabs.map((tab, index) => (
                 <button
                   key={tab.id}
                   aria-current={activeTab?.id === tab.id ? 'page' : undefined}
@@ -59,7 +59,8 @@ export const SettingsModal: React.FC = () => {
                     }
                   }}
                   className={cn(
-                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                    "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200",
+                    index > 0 && tab.group && tabs[index - 1].group !== tab.group && 'mt-4',
                     activeTab?.id === tab.id
                       ? "bg-primary/10 text-primary shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"

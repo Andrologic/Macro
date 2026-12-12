@@ -1536,7 +1536,8 @@
       "save": "Save report",
       "saveTitle": "Save diagnostic report",
       "saved": "Diagnostic report saved",
-      "saveFailed": "Could not save the diagnostic report"
+      "saveFailed": "Could not save the diagnostic report",
+      "details": "Report contents"
     },
     "updates": "Updates",
     "language": "Language",
@@ -1737,7 +1738,9 @@
       "reservedTokens": "Reserved tokens",
       "reservedTokensDesc": "Blank keeps the automatic 20%/20k reserve.",
       "autoPlaceholder": "Auto"
-    }
+    },
+    "advanced": "Advanced settings",
+    "systemFileBrowser": "System default"
   },
   "project": {
     "projects": "Projects",
@@ -2524,7 +2527,7 @@
     "changesAutoSave": "Changes auto-save",
     "modeHintChat": "Chat mode: user-selected tools from the Chat toolbox are respected before execution.",
     "modeHintDebug": "Debug mode: all globally enabled tools are available for testing (no chat-mode restriction).",
-    "modeHintAuto": "Architect/Implement: enabled tools may run automatically when the model needs them; usage is shown inline in chat.",
+    "modeHintAuto": "Architect/Operate: enabled tools may run automatically when the model needs them; usage is shown inline in chat.",
     "nativeToolSupportWarning": "The currently selected provider or model does not support native tool calling. Tools remain configurable here, but they will not be injected until a compatible model is selected.",
     "agentLoop": {
       "maxTurnsLabel": "Max agent turns",
@@ -2561,7 +2564,8 @@
       "yoloWarning": "YOLO disables extra Macro approval prompts for tools in chat.",
       "yoloConfirmTitle": "Enable YOLO mode?",
       "yoloConfirmDescription": "Macro will stop asking for extra tool approvals in chat. Tool-native safeguards still apply when a tool requires them.",
-      "yoloConfirmCta": "Enable YOLO"
+      "yoloConfirmCta": "Enable YOLO",
+      "compare": "Compare permissions"
     },
     "needNativeToolSupportTooltip": "Select a model with native tool calling support to use this tool.",
     "noCustomMcpServers": "No custom MCP servers configured.",
@@ -2651,6 +2655,47 @@
         "offline": "Offline",
         "unconfigured": "Unconfigured"
       }
+    },
+    "labels": {
+      "web_search": "Search the web",
+      "web_fetch": "Read a web page",
+      "question": "Ask a question",
+      "request_secret": "Request an MCP access token",
+      "read_file": "Read an attached file",
+      "list": "List files",
+      "read": "Read a file",
+      "write": "Write a file",
+      "edit": "Edit a file",
+      "delete": "Delete a file",
+      "glob": "Find files",
+      "grep": "Search file contents",
+      "git_status": "Check Git status",
+      "git_log": "View Git history",
+      "git_branch_list": "List Git branches",
+      "git_diff": "Compare changes",
+      "git_get_tree": "View the Git tree",
+      "git_add": "Stage changes",
+      "git_commit": "Create a commit",
+      "git_checkout": "Switch branches",
+      "git_merge": "Merge branches",
+      "git_reset": "Reset Git state",
+      "git_stash": "Stash changes",
+      "terminal_create_session": "Open a terminal",
+      "terminal_run": "Run a command",
+      "terminal_read": "Read terminal output",
+      "terminal_kill": "Close a terminal",
+      "mark_source_passage": "Mark a passage",
+      "read_sources": "Read sources",
+      "edit_source_passage": "Edit a passage",
+      "task_todo_get": "View the checklist",
+      "task_todo_update": "Update the checklist",
+      "task_artifact_list": "List deliverables",
+      "task_artifact_get": "Read a deliverable",
+      "task_artifact_put": "Save a deliverable",
+      "agsdl_get": "Read the AGSDL system",
+      "agsdl_save_version": "Save an AGSDL version",
+      "agsdl_download": "Offer the system for download",
+      "agsdl_update": "Update the AGSDL system"
     }
   },
   "account": {
@@ -2873,8 +2918,8 @@
         "description": "Base system prompt for Architect conversations."
       },
       "promptImplement": {
-        "label": "Implement Mode",
-        "description": "Base system prompt for Implement conversations."
+        "label": "Operate Mode",
+        "description": "Base system prompt for Operate conversations."
       },
       "promptChat": {
         "label": "Chat Mode",
@@ -2886,7 +2931,7 @@
       },
       "promptTaskReviewer": {
         "label": "Task Reviewer Profile",
-        "description": "Extra guidance injected while reviewing an Implement task in review."
+        "description": "Extra guidance injected while reviewing an Operate task in review."
       },
       "promptRepoAuditor": {
         "label": "Repo Auditor Profile",
@@ -2905,7 +2950,8 @@
     "title": "System Prompts",
     "description": "Customize the base mode prompts and the internal profile prompts used during plan, review, and repository audit flows.",
     "restoreAll": "Restore All",
-    "saveFailed": "Unable to save system prompts."
+    "saveFailed": "Unable to save system prompts.",
+    "customized": "Customized"
   },
   "toast": {
     "languageChanged": "Language changed to {{language}}",

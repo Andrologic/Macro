@@ -9,7 +9,6 @@ import {
 import { usePromptDraft } from './promptDraft';
 import { Icon } from '../../ui/Icon';
 import { cn } from '../../../utils/cn';
-import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { notify } from '../../ui/toastService';
 
 export const PromptsView: React.FC = () => {
@@ -41,91 +40,40 @@ export const PromptsView: React.FC = () => {
     const isModified = prompts[key] !== getDefaultPromptForPreferenceKey(key);
 
     return (
-      <div key={key} className="space-y-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <label
-              htmlFor={key}
-              className="text-sm font-medium text-foreground"
-            >
-              {t(`prompts.editors.${key}.label`, definition.label)}
-            </label>
-            <p className="text-xs text-muted-foreground">
-              {t(`prompts.editors.${key}.description`, definition.description)}
-            </p>
-          </div>
-          <button
+      <details key={key} className="group/prompt open:pb-3">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-3 text-sm font-medium hover:bg-accent/50">
+          <Icon name="chevron-right" size={14} className="text-muted-foreground group-open/prompt:rotate-90" />
+          <span id={`${key}-label`}>{t(`prompts.editors.${key}.label`, definition.label)}</span>
+          {isModified && <span className="size-1.5 rounded-full bg-primary" role="img"
+            aria-label={t('prompts.customized', 'Customized')} title={t('prompts.customized', 'Customized')} />}
+        </summary>
+        <div className="mb-2 flex items-center justify-between gap-3 pl-2">
+          <p id={`${key}-help`} className="text-xs text-muted-foreground">
+            {t(`prompts.editors.${key}.description`, definition.description)}
+          </p>
+          {isModified && <button
             type="button"
             onClick={() => changePrompt(key, getDefaultPromptForPreferenceKey(key))}
-            disabled={!isModified}
-            className={cn(
-              'shrink-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
-              isModified
-                ? 'text-foreground hover:bg-accent hover:text-accent-foreground'
-                : 'text-muted-foreground/60 cursor-not-allowed'
-            )}
+            className="shrink-0 rounded-md px-2 py-1 text-xs hover:bg-accent"
           >
             {t('common.restore', 'Restore')}
-          </button>
+          </button>}
         </div>
         <textarea
           id={key}
+          aria-labelledby={`${key}-label`}
+          aria-describedby={`${key}-help`}
           value={prompts[key]}
           onChange={(event) => changePrompt(key, event.target.value)}
-          className="w-full min-h-[140px] p-3 rounded-lg bg-background border border-border/50 text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary resize-y font-mono"
+          className="w-full min-h-56 p-3 rounded-lg bg-background border border-border/50 text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary resize-y font-mono"
           spellCheck={false}
         />
-      </div>
+      </details>
     );
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300 pb-10">
-      <SettingsSectionHeader
-        className="mb-4"
-        title={t('prompts.title', 'System Prompts')}
-        description={t('prompts.description', 'Customize the base mode prompts and the internal profile prompts used during plan, review, and repo-audit flows.')}
-        action={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={restoreAll}
-              disabled={!hasAnyModifiedPrompt}
-              className={cn(
-                'px-3 py-1.5 text-xs font-medium transition-colors rounded-md',
-                hasAnyModifiedPrompt
-                  ? 'text-muted-foreground hover:text-foreground hover:bg-accent'
-                  : 'text-muted-foreground/60 cursor-not-allowed'
-              )}
-            >
-              {t('prompts.restoreAll', 'Restore All')}
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={loadState !== 'ready' || isSaving || !isDirty}
-              className={cn(
-                'px-4 py-1.5 rounded-md text-xs font-medium transition-all duration-200 flex items-center gap-2',
-                saveSuccess
-                  ? 'bg-emerald-500/20 text-emerald-500'
-                  : isDirty
-                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                    : 'bg-muted text-muted-foreground cursor-not-allowed'
-              )}
-            >
-              {isSaving ? (
-                <Icon name="loader" size={14} className="animate-spin" />
-              ) : saveSuccess ? (
-                <Icon name="check" size={14} />
-              ) : (
-                <Icon name="edit" size={14} />
-              )}
-              {saveSuccess && !isDirty ? t('common.saved', 'Saved') : t('common.saveChanges', 'Save Changes')}
-            </button>
-          </div>
-        }
-      />
-
+    <div className="space-y-3">
       {loadState === 'loading' && <p role="status">{t('common.loading', 'Loading...')}</p>}
       {loadState === 'error' && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
@@ -136,15 +84,23 @@ export const PromptsView: React.FC = () => {
         </div>
       )}
 
-      <div className="space-y-6 bg-card/40 p-5 rounded-xl border border-border/50">
-        {PROMPT_PREFERENCE_DEFINITIONS.map((definition, index) => (
-          <React.Fragment key={definition.key}>
-            {renderPromptEditor(definition)}
-            {index < PROMPT_PREFERENCE_DEFINITIONS.length - 1 ? (
-              <div className="h-px bg-border/50" />
-            ) : null}
-          </React.Fragment>
-        ))}
+      <div className="divide-y divide-border/60">
+        {PROMPT_PREFERENCE_DEFINITIONS.map(renderPromptEditor)}
+      </div>
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 bg-background">
+        {hasAnyModifiedPrompt && <button type="button" onClick={restoreAll} disabled={isSaving}
+          className="rounded-md px-3 py-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+          {t('prompts.restoreAll', 'Restore All')}
+        </button>}
+        <button type="button" onClick={handleSave}
+          disabled={loadState !== 'ready' || isSaving || !isDirty}
+          className={cn('items-center gap-2 rounded-md px-3 py-2 text-xs font-medium',
+            isDirty || isSaving || saveSuccess ? 'flex' : 'hidden',
+            isDirty ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
+        >
+          {isSaving && <Icon name="loader" size={14} className="animate-spin" />}
+          {saveSuccess && !isDirty ? t('common.saved', 'Saved') : t('common.saveChanges', 'Save Changes')}
+        </button>
       </div>
     </div>
   );

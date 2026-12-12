@@ -1535,7 +1535,8 @@
       "save": "レポートを保存",
       "saveTitle": "診断レポートを保存",
       "saved": "診断レポートを保存しました",
-      "saveFailed": "診断レポートを保存できませんでした"
+      "saveFailed": "診断レポートを保存できませんでした",
+      "details": "レポートの内容"
     },
     "updates": "更新",
     "language": "言語",
@@ -1737,7 +1738,9 @@
       "reservedTokens": "予約トークン",
       "reservedTokensDesc": "空欄なら自動の 20%/20k 予約を使います。",
       "autoPlaceholder": "自動"
-    }
+    },
+    "advanced": "詳細設定",
+    "systemFileBrowser": "システムの既定値"
   },
   "project": {
     "projects": "プロジェクト",
@@ -2524,7 +2527,7 @@
     "changesAutoSave": "変更の自動保存",
     "modeHintChat": "Chat モード: チャットの toolbox で選択した tools が実行前に反映されます。",
     "modeHintDebug": "Debug モード: グローバルで有効な tools はすべてテストに使えます（chat モード制限なし）。",
-    "modeHintAuto": "Architect/Implement: 有効な tools はモデルが必要としたときに自動実行され、使用状況はチャットに inline 表示されます。",
+    "modeHintAuto": "Architect/Operate: 有効な tools はモデルが必要としたときに自動実行され、使用状況はチャットに inline 表示されます。",
     "nativeToolSupportWarning": "現在選択されているプロバイダーまたはモデルはネイティブのツール呼び出しをサポートしていません。ここで tools を設定することはできますが、互換性のあるモデルを選ぶまで inject されません。",
     "agentLoop": {
       "maxTurnsLabel": "エージェント最大ターン数",
@@ -2561,7 +2564,8 @@
       "yoloWarning": "YOLO はチャットのツールに対する Macro の追加承認を無効にします。",
       "yoloConfirmTitle": "YOLO モードを有効にしますか？",
       "yoloConfirmDescription": "Macro はチャットで追加のツール承認を求めなくなります。ツールが要求する固有の保護機能は引き続き適用されます。",
-      "yoloConfirmCta": "YOLO を有効化"
+      "yoloConfirmCta": "YOLO を有効化",
+      "compare": "権限を比較"
     },
     "needNativeToolSupportTooltip": "この tool を使うには、ネイティブのツール呼び出しをサポートするモデルを選択してください。",
     "noCustomMcpServers": "カスタム MCP サーバーが構成されていません。",
@@ -2651,6 +2655,47 @@
         "offline": "オフライン",
         "unconfigured": "未設定"
       }
+    },
+    "labels": {
+      "web_search": "ウェブを検索",
+      "web_fetch": "ウェブページを読む",
+      "question": "質問する",
+      "request_secret": "MCP アクセストークンを要求",
+      "read_file": "添付ファイルを読む",
+      "list": "ファイル一覧を表示",
+      "read": "ファイルを読む",
+      "write": "ファイルに書き込む",
+      "edit": "ファイルを編集",
+      "delete": "ファイルを削除",
+      "glob": "ファイルを検索",
+      "grep": "ファイル内を検索",
+      "git_status": "Git の状態を確認",
+      "git_log": "Git の履歴を表示",
+      "git_branch_list": "ブランチ一覧を表示",
+      "git_diff": "変更を比較",
+      "git_get_tree": "Git ツリーを表示",
+      "git_add": "変更をステージ",
+      "git_commit": "コミットを作成",
+      "git_checkout": "ブランチを切り替え",
+      "git_merge": "ブランチをマージ",
+      "git_reset": "Git の状態をリセット",
+      "git_stash": "変更を退避",
+      "terminal_create_session": "ターミナルを開く",
+      "terminal_run": "コマンドを実行",
+      "terminal_read": "ターミナルの出力を読む",
+      "terminal_kill": "ターミナルを閉じる",
+      "mark_source_passage": "文章に印を付ける",
+      "read_sources": "ソースを読む",
+      "edit_source_passage": "文章を編集",
+      "task_todo_get": "チェックリストを表示",
+      "task_todo_update": "チェックリストを更新",
+      "task_artifact_list": "成果物の一覧を表示",
+      "task_artifact_get": "成果物を読む",
+      "task_artifact_put": "成果物を保存",
+      "agsdl_get": "AGSDL システムを読む",
+      "agsdl_save_version": "AGSDL のバージョンを保存",
+      "agsdl_download": "システムのダウンロードを提案",
+      "agsdl_update": "AGSDL システムを更新"
     }
   },
   "account": {
@@ -2873,8 +2918,8 @@
         "description": "Architect の会話で使う基本システムプロンプト。"
       },
       "promptImplement": {
-        "label": "Implement モード",
-        "description": "Implement の会話で使う基本システムプロンプト。"
+        "label": "Operate モード",
+        "description": "Operate の会話で使う基本システムプロンプト。"
       },
       "promptChat": {
         "label": "Chat モード",
@@ -2886,7 +2931,7 @@
       },
       "promptTaskReviewer": {
         "label": "タスクレビュープロファイル",
-        "description": "Implement タスクのレビュー時に追加する指示。"
+        "description": "Operate タスクのレビュー時に追加する指示。"
       },
       "promptRepoAuditor": {
         "label": "リポジトリ監査プロファイル",
@@ -2905,7 +2950,8 @@
     "title": "システムプロンプト",
     "description": "プラン、レビュー、リポジトリ監査で使用する各モードの基本プロンプトと内部プロファイルをカスタマイズします。",
     "restoreAll": "すべて復元",
-    "saveFailed": "システムプロンプトを保存できませんでした。"
+    "saveFailed": "システムプロンプトを保存できませんでした。",
+    "customized": "カスタマイズ済み"
   },
   "toast": {
     "languageChanged": "言語が次のように変更されました{{language}}",

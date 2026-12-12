@@ -117,8 +117,8 @@
       "andrologicPrivacy": "Andrologic traite l’audio via la passerelle authentifiée de Macro sans le conserver. Les transcriptions sont enregistrées dans les journaux opérationnels.",
       "durationUnit": "secondes",
       "remotePrivacy": "Fournisseur distant : l’audio enregistré est envoyé au point de terminaison configuré.",
-      "providers": "Fournisseurs de reconnaissance vocale",
-      "compatibility": "Prend en charge les points de terminaison de transcription compatibles OpenAI et Deepgram.",
+      "providers": "Reconnaissance vocale",
+      "compatibility": "Services compatibles avec OpenAI ou Deepgram.",
       "addProvider": "Ajouter un fournisseur",
       "keyStored": "Clé API enregistrée localement",
       "managedAuth": "Authentification gérée par Macro",
@@ -1379,7 +1379,7 @@
       "accountMenu": "Options du compte",
       "otherDevices": "Autres appareils",
       "devicesTitle": "Appareils",
-      "automaticDevices": "Les appareils connectés au même compte Macro Connect sont associés automatiquement.",
+      "automaticDevices": "Connectez vos appareils au même compte pour les retrouver ici.",
       "lastActivity": "Dernière activité {{date}}",
       "lastActivityUnknown": "Dernière activité inconnue",
       "activityHelp": "La dernière activité correspond à une requête réussie. Elle ne renseigne pas sur la présence en ligne de l’appareil.",
@@ -1525,9 +1525,9 @@
     },
     "diagnostic": {
       "title": "Rapport de diagnostic local",
-      "description": "Vérifiez un rapport expurgé avant de l’enregistrer pour l’assistance. Rien n’est envoyé automatiquement.",
-      "contents": "Le rapport contient la version de Macro, des réglages effectifs non secrets, l’état de la base et de la récupération, les états MCP et updater, ainsi que des métadonnées de logs bornées.",
-      "exclusions": "Les secrets, prompts, code source, chemins privés, contenus utilisateur et messages de logs bruts sont exclus.",
+      "description": "Vérifiez le rapport avant de l’enregistrer. Aucun envoi automatique.",
+      "contents": "Version de Macro, réglages non confidentiels, état de la base de données, de la récupération, des serveurs MCP et des mises à jour, et métadonnées des journaux.",
+      "exclusions": "Les secrets, les prompts, le code, les chemins privés, vos contenus et les messages des journaux sont exclus.",
       "generate": "Générer l’aperçu",
       "regenerate": "Régénérer l’aperçu",
       "generateFailed": "Impossible de générer le rapport de diagnostic",
@@ -1535,7 +1535,8 @@
       "save": "Enregistrer le rapport",
       "saveTitle": "Enregistrer le rapport de diagnostic",
       "saved": "Rapport de diagnostic enregistré",
-      "saveFailed": "Impossible d’enregistrer le rapport de diagnostic"
+      "saveFailed": "Impossible d’enregistrer le rapport de diagnostic",
+      "details": "Contenu du rapport"
     },
     "updates": "Mises à jour",
     "language": "Langue",
@@ -1569,12 +1570,12 @@
     "metadataAutoPush": "Transmission automatique des métadonnées @macro",
     "metadataAutoPushDesc": "Poussez automatiquement la branche @macro après la création des validations de métadonnées à la fin du flux.",
     "agentLoop": {
-      "limitEnabledLabel": "Limiter les tours agent",
-      "limitEnabledDescription": "Arrête les longues boucles d’outils après un nombre configuré de cycles IA/outils.",
+      "limitEnabledLabel": "Limiter les tours de l’agent",
+      "limitEnabledDescription": "Interrompre l’agent après un nombre défini de cycles de réflexion et d’utilisation des outils.",
       "limitEnabledOn": "Activé",
       "limitEnabledOff": "Désactivé",
-      "maxTurnsLabel": "Tours agent max",
-      "maxTurnsDescription": "Nombre maximal de cycles IA/outils avant que Macro arrête la boucle agent et affiche une notice dans le chat."
+      "maxTurnsLabel": "Nombre maximal de tours",
+      "maxTurnsDescription": "Macro interrompt l’agent à cette limite et vous prévient dans le chat."
     },
     "themeDark": "Sombre",
     "themeLight": "Clair",
@@ -1619,8 +1620,8 @@
       "saved": "Enregistré"
     },
     "prompts": "Prompts système",
-    "providers": "Fournisseurs d'IA",
-    "models": "Modèles d'IA",
+    "providers": "Fournisseurs",
+    "models": "Modèles",
     "notifications": "Notifications",
     "notificationsDelivery": "Diffusion",
     "inAppNotifications": "Notifications intégrées",
@@ -1737,7 +1738,9 @@
       "reservedTokens": "Tokens réservés",
       "reservedTokensDesc": "Vide conserve la réserve automatique 20 %/20k.",
       "autoPlaceholder": "Auto"
-    }
+    },
+    "advanced": "Réglages avancés",
+    "systemFileBrowser": "Par défaut"
   },
   "project": {
     "projects": "Projets",
@@ -2522,10 +2525,10 @@
     "resetConfirm": "Êtes-vous sûr de vouloir réinitialiser tous les outils et serveurs MCP aux valeurs par défaut ?",
     "resetDefaults": "Réinitialiser les valeurs par défaut",
     "changesAutoSave": "Sauvegarde automatique des modifications",
-    "modeHintChat": "Mode Chat : les tools sélectionnés par l'utilisateur dans la toolbox du chat sont respectés avant exécution.",
+    "modeHintChat": "Le chat utilise les outils sélectionnés dans sa boîte à outils.",
     "modeHintDebug": "Mode Debug : tous les tools activés globalement sont disponibles pour les tests (pas de restriction liée au mode chat).",
-    "modeHintAuto": "Architect/Implement : les tools activés peuvent s'exécuter automatiquement quand le modèle en a besoin ; l'usage s'affiche inline dans le chat.",
-    "nativeToolSupportWarning": "Le provider ou modèle sélectionné ne prend pas en charge le tool calling natif. Les tools restent configurables ici, mais ils ne seront injectés qu'après sélection d'un modèle compatible.",
+    "modeHintAuto": "Dans Architect et Operate, les outils activés peuvent s’exécuter automatiquement.",
+    "nativeToolSupportWarning": "Sélectionnez un modèle compatible pour utiliser ces outils.",
     "agentLoop": {
       "maxTurnsLabel": "Tours agent maximum",
       "maxTurnsDescription": "Nombre maximal de cycles IA/outils avant que Macro arrête la boucle agent et affiche une notice dans le chat."
@@ -2534,20 +2537,20 @@
     "architectFullOnly": "Architect complet",
     "security": {
       "title": "Sécurité et approbations",
-      "description": "Choisissez la marge de manœuvre de Macro avant de demander votre validation.",
+      "description": "Quand Macro doit-il demander votre accord ?",
       "strict": "Strict",
       "balanced": "Équilibré",
       "yolo": "YOLO",
       "strictIconLabel": "Sécurité stricte",
       "balancedIconLabel": "Sécurité équilibrée",
       "yoloIconLabel": "Sécurité YOLO",
-      "strictHint": "Observation uniquement par défaut, validation pour les changements, actions d’échappement bloquées.",
-      "balancedHint": "Autorise la plupart des actions, mais demande une validation avant le web, le terminal ou les actions destructives.",
-      "yoloHint": "Aucune invite Macro supplémentaire. Les confirmations natives des outils s’appliquent toujours.",
+      "strictHint": "Lecture seule par défaut. Toute modification demande votre accord. Les actions externes sont bloquées.",
+      "balancedHint": "Accord requis pour le Web, le terminal et les actions destructives.",
+      "yoloHint": "Macro ne demande plus votre accord. Les outils gardent leurs propres confirmations.",
       "group": "Groupe",
       "observeGroup": "Observer",
-      "observeStrict": "Auto dans le workspace",
-      "observeBalanced": "Auto dans le workspace",
+      "observeStrict": "Auto dans le projet",
+      "observeBalanced": "Auto dans le projet",
       "observeYolo": "Auto",
       "changeGroup": "Modifier",
       "changeStrict": "Demander à chaque fois",
@@ -2557,24 +2560,25 @@
       "escapeStrict": "Bloqué",
       "escapeBalanced": "Demander dans le workspace, bloquer hors workspace",
       "escapeYolo": "Auto",
-      "sessionOnly": "Les approbations retenues depuis le footer du chat ne durent que pour la conversation en cours. C’est une couche d’autorisation UX, pas une sandbox OS.",
+      "sessionOnly": "Les autorisations du chat expirent à la fin de la conversation. Elles n’isolent pas Macro du système d’exploitation.",
       "yoloWarning": "YOLO désactive les invites d’approbation supplémentaires de Macro pour les outils dans le chat.",
       "yoloConfirmTitle": "Activer le mode YOLO ?",
       "yoloConfirmDescription": "Macro cessera de demander des approbations supplémentaires pour les outils dans le chat. Les garde-fous natifs des outils s’appliquent toujours lorsqu’un outil les exige.",
-      "yoloConfirmCta": "Activer YOLO"
+      "yoloConfirmCta": "Activer YOLO",
+      "compare": "Comparer les autorisations"
     },
     "needNativeToolSupportTooltip": "Sélectionnez un modèle compatible avec le tool calling natif pour utiliser cet outil.",
     "noCustomMcpServers": "Aucun serveur MCP personnalisé configuré.",
     "tabs": {
-      "webSearch": "Recherche sur le Web",
+      "webSearch": "Recherche web",
       "builtInTools": "Outils intégrés",
       "mcpServers": "Serveurs MCP"
     },
     "webSearch": {
       "title": "Recherche sur le Web",
       "description": "Permettez à l’IA de rechercher sur le Web des informations à jour avec des citations.",
-      "providerLabel": "Provider de recherche",
-      "tavilyRecommended": "Tavily (Recommandé)",
+      "providerLabel": "Moteur de recherche",
+      "tavilyRecommended": "Tavily",
       "braveSearch": "Brave Search",
       "tavilyApiKey": "Clé API Tavily",
       "braveApiKey": "Clé API Brave Search",
@@ -2583,7 +2587,7 @@
       "braveFreeTier": "2000 recherches gratuites/mois",
       "configured": "Configuré",
       "apiKeyRequired": "Clé API requise pour activer la recherche sur le Web",
-      "enableTooltipNeedKey": "Ajoutez une clé API dans les paramètres de recherche Web pour activer cet outil."
+      "enableTooltipNeedKey": "Ajoutez une clé API pour activer la recherche web."
     },
     "mcp": {
       "editServer": "Modifier le serveur MCP",
@@ -2651,6 +2655,47 @@
         "offline": "Hors ligne",
         "unconfigured": "Non configuré"
       }
+    },
+    "labels": {
+      "web_search": "Rechercher sur le Web",
+      "web_fetch": "Lire une page web",
+      "question": "Poser une question",
+      "request_secret": "Demander un jeton d’accès MCP",
+      "read_file": "Lire un fichier joint",
+      "list": "Lister les fichiers",
+      "read": "Lire un fichier",
+      "write": "Écrire un fichier",
+      "edit": "Modifier un fichier",
+      "delete": "Supprimer un fichier",
+      "glob": "Rechercher des fichiers",
+      "grep": "Rechercher dans les fichiers",
+      "git_status": "Consulter l’état Git",
+      "git_log": "Consulter l’historique Git",
+      "git_branch_list": "Lister les branches Git",
+      "git_diff": "Comparer les modifications",
+      "git_get_tree": "Afficher l’arborescence Git",
+      "git_add": "Préparer les modifications",
+      "git_commit": "Créer un commit",
+      "git_checkout": "Changer de branche",
+      "git_merge": "Fusionner des branches",
+      "git_reset": "Réinitialiser l’état Git",
+      "git_stash": "Mettre les modifications de côté",
+      "terminal_create_session": "Ouvrir un terminal",
+      "terminal_run": "Exécuter une commande",
+      "terminal_read": "Lire la sortie du terminal",
+      "terminal_kill": "Fermer un terminal",
+      "mark_source_passage": "Marquer un passage",
+      "read_sources": "Lire les sources",
+      "edit_source_passage": "Modifier un passage",
+      "task_todo_get": "Consulter la liste de suivi",
+      "task_todo_update": "Mettre à jour la liste de suivi",
+      "task_artifact_list": "Lister les livrables",
+      "task_artifact_get": "Lire un livrable",
+      "task_artifact_put": "Enregistrer un livrable",
+      "agsdl_get": "Lire le système AGSDL",
+      "agsdl_save_version": "Enregistrer une version AGSDL",
+      "agsdl_download": "Proposer le système au téléchargement",
+      "agsdl_update": "Modifier le système AGSDL"
     }
   },
   "account": {
@@ -2869,35 +2914,35 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Mode Architect",
+        "label": "Architect",
         "description": "Prompt système de base des conversations Architect."
       },
       "promptImplement": {
-        "label": "Mode Implement",
-        "description": "Prompt système de base des conversations Implement."
+        "label": "Operate",
+        "description": "Prompt système de base des conversations Operate."
       },
       "promptChat": {
-        "label": "Mode Chat",
+        "label": "Chat",
         "description": "Prompt système de base des conversations générales."
       },
       "promptPlanExplorer": {
-        "label": "Profil d’exploration des plans",
+        "label": "Exploration des plans",
         "description": "Consignes supplémentaires pour la planification et l’exploration dans Architect."
       },
       "promptTaskReviewer": {
-        "label": "Profil de revue des tâches",
-        "description": "Consignes supplémentaires pour la revue d’une tâche Implement."
+        "label": "Revue des tâches",
+        "description": "Consignes supplémentaires pour la revue d’une tâche Operate."
       },
       "promptRepoAuditor": {
-        "label": "Profil d’audit du dépôt",
+        "label": "Audit du dépôt",
         "description": "Consignes supplémentaires pour les conflits Git, la finalisation et l’audit du dépôt."
       },
       "promptGoalAuditor": {
-        "label": "Profil d’audit des objectifs",
+        "label": "Audit des objectifs",
         "description": "Consignes supplémentaires pour les audits en lecture seule des objectifs de conversation."
       },
       "smartCommitPrompt": {
-        "label": "Prompt de génération des commits",
+        "label": "Messages de commit",
         "description": "Guide les messages Conventional Commit générés par l’IA. Macro valide le message final et retire les scopes avant le commit."
       }
     },
@@ -2905,7 +2950,8 @@
     "title": "Prompts système",
     "description": "Personnalisez les prompts de base des modes et les profils internes utilisés pendant la planification, la revue et l’audit du dépôt.",
     "restoreAll": "Tout restaurer",
-    "saveFailed": "Impossible d’enregistrer les prompts système."
+    "saveFailed": "Impossible d’enregistrer les prompts système.",
+    "customized": "Personnalisé"
   },
   "toast": {
     "languageChanged": "La langue a été modifiée en {{language}}",

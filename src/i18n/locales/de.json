@@ -1535,7 +1535,8 @@
       "save": "Bericht speichern",
       "saveTitle": "Diagnosebericht speichern",
       "saved": "Diagnosebericht gespeichert",
-      "saveFailed": "Diagnosebericht konnte nicht gespeichert werden"
+      "saveFailed": "Diagnosebericht konnte nicht gespeichert werden",
+      "details": "Berichtsinhalt"
     },
     "updates": "Aktualisierungen",
     "language": "Sprache",
@@ -1737,7 +1738,9 @@
       "reservedTokens": "Reservierte Tokens",
       "reservedTokensDesc": "Leer behält die automatische Reserve von 20 %/20k bei.",
       "autoPlaceholder": "Automatisch"
-    }
+    },
+    "advanced": "Erweiterte Einstellungen",
+    "systemFileBrowser": "Systemstandard"
   },
   "project": {
     "projects": "Projekte",
@@ -2524,7 +2527,7 @@
     "changesAutoSave": "Änderungen werden automatisch gespeichert",
     "modeHintChat": "Chat-Modus: Die vom Benutzer in der Chat-Toolbox ausgewählten Tools werden vor der Ausführung berücksichtigt.",
     "modeHintDebug": "Debug-Modus: Alle global aktivierten Tools stehen zum Testen zur Verfügung (ohne Einschränkung durch den Chat-Modus).",
-    "modeHintAuto": "Architect/Implement: Aktivierte Tools können automatisch laufen, wenn das Modell sie braucht; die Nutzung wird inline im Chat angezeigt.",
+    "modeHintAuto": "Architect/Operate: Aktivierte Tools können automatisch laufen, wenn das Modell sie braucht; die Nutzung wird inline im Chat angezeigt.",
     "nativeToolSupportWarning": "Der ausgewählte Provider oder das Modell unterstützt kein natives Tool-Calling. Die Tools bleiben hier konfigurierbar, werden aber erst nach Auswahl eines kompatiblen Modells injiziert.",
     "agentLoop": {
       "maxTurnsLabel": "Maximale Agent-Turns",
@@ -2561,7 +2564,8 @@
       "yoloWarning": "YOLO deaktiviert zusätzliche Macro-Freigabeabfragen für Chat-Werkzeuge.",
       "yoloConfirmTitle": "YOLO-Modus aktivieren?",
       "yoloConfirmDescription": "Macro fragt im Chat nicht mehr nach zusätzlichen Werkzeugfreigaben. Werkzeugeigene Schutzmaßnahmen gelten bei Bedarf weiterhin.",
-      "yoloConfirmCta": "YOLO aktivieren"
+      "yoloConfirmCta": "YOLO aktivieren",
+      "compare": "Berechtigungen vergleichen"
     },
     "needNativeToolSupportTooltip": "Wähle ein Modell mit nativem Tool-Calling, um dieses Tool zu verwenden.",
     "noCustomMcpServers": "Keine benutzerdefinierten MCP-Server konfiguriert.",
@@ -2651,6 +2655,47 @@
         "offline": "Getrennt",
         "unconfigured": "Nicht konfiguriert"
       }
+    },
+    "labels": {
+      "web_search": "Im Web suchen",
+      "web_fetch": "Webseite lesen",
+      "question": "Frage stellen",
+      "request_secret": "MCP-Zugriffstoken anfordern",
+      "read_file": "Anhang lesen",
+      "list": "Dateien auflisten",
+      "read": "Datei lesen",
+      "write": "Datei schreiben",
+      "edit": "Datei bearbeiten",
+      "delete": "Datei löschen",
+      "glob": "Dateien suchen",
+      "grep": "Dateiinhalte durchsuchen",
+      "git_status": "Git-Status prüfen",
+      "git_log": "Git-Verlauf anzeigen",
+      "git_branch_list": "Git-Branches auflisten",
+      "git_diff": "Änderungen vergleichen",
+      "git_get_tree": "Git-Baum anzeigen",
+      "git_add": "Änderungen vormerken",
+      "git_commit": "Commit erstellen",
+      "git_checkout": "Branch wechseln",
+      "git_merge": "Branches zusammenführen",
+      "git_reset": "Git-Status zurücksetzen",
+      "git_stash": "Änderungen zwischenlagern",
+      "terminal_create_session": "Terminal öffnen",
+      "terminal_run": "Befehl ausführen",
+      "terminal_read": "Terminalausgabe lesen",
+      "terminal_kill": "Terminal schließen",
+      "mark_source_passage": "Textstelle markieren",
+      "read_sources": "Quellen lesen",
+      "edit_source_passage": "Textstelle bearbeiten",
+      "task_todo_get": "Checkliste anzeigen",
+      "task_todo_update": "Checkliste aktualisieren",
+      "task_artifact_list": "Ergebnisse auflisten",
+      "task_artifact_get": "Ergebnis lesen",
+      "task_artifact_put": "Ergebnis speichern",
+      "agsdl_get": "AGSDL-System lesen",
+      "agsdl_save_version": "AGSDL-Version speichern",
+      "agsdl_download": "System zum Download anbieten",
+      "agsdl_update": "AGSDL-System aktualisieren"
     }
   },
   "account": {
@@ -2873,8 +2918,8 @@
         "description": "Basis-Systemprompt für Architect-Unterhaltungen."
       },
       "promptImplement": {
-        "label": "Implement-Modus",
-        "description": "Basis-Systemprompt für Implement-Unterhaltungen."
+        "label": "Operate-Modus",
+        "description": "Basis-Systemprompt für Operate-Unterhaltungen."
       },
       "promptChat": {
         "label": "Chat-Modus",
@@ -2886,7 +2931,7 @@
       },
       "promptTaskReviewer": {
         "label": "Aufgabenprüfer-Profil",
-        "description": "Zusätzliche Anweisungen für die Prüfung einer Implement-Aufgabe."
+        "description": "Zusätzliche Anweisungen für die Prüfung einer Operate-Aufgabe."
       },
       "promptRepoAuditor": {
         "label": "Repository-Auditor-Profil",
@@ -2905,7 +2950,8 @@
     "title": "System-Prompts",
     "description": "Passe die Basis-Prompts der Modi und die internen Profile für Planung, Review und Repository-Audit an.",
     "restoreAll": "Alle wiederherstellen",
-    "saveFailed": "System-Prompts konnten nicht gespeichert werden."
+    "saveFailed": "System-Prompts konnten nicht gespeichert werden.",
+    "customized": "Angepasst"
   },
   "toast": {
     "languageChanged": "Sprache geändert zu {{language}}",

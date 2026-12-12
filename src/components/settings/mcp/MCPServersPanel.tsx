@@ -135,29 +135,22 @@ const MCPServerForm: React.FC<{
               ? t('tools.mcp.editServer', 'Edit MCP server')
               : t('tools.mcp.addServer', 'Add MCP server')}
           </h4>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {t(
-              'tools.mcp.transportHint',
-              'Use stdio for local servers or Streamable HTTP for legacy and stateless remote servers.'
-            )}
-          </p>
         </div>
-        {editing && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-            title={t('common.cancel', 'Cancel')}
-          >
-            <Icon name="x" size={16} />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md p-2 text-muted-foreground hover:bg-accent"
+          title={t('common.cancel', 'Cancel')}
+        >
+          <Icon name="x" size={16} />
+        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)]">
         <div className="space-y-1">
           <Input
             ref={nameInputRef}
+            autoFocus
             placeholder={t('tools.mcp.namePlaceholder', 'Server name')}
             value={draft.name}
             aria-invalid={Boolean(errors.name)}
@@ -199,12 +192,15 @@ const MCPServerForm: React.FC<{
               onChange={(event) => onChange({ ...draft, args: event.target.value })}
               className="font-mono md:col-span-2"
             />
-            <textarea
-              placeholder={t('tools.mcp.envPlaceholder', 'ENV_NAME=value')}
-              value={draft.env}
-              onChange={(event) => onChange({ ...draft, env: event.target.value })}
-              className="min-h-20 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30 md:col-span-2"
-            />
+            <details className="space-y-2 md:col-span-2" open={Boolean(editing && draft.env) || undefined}>
+              <summary className="cursor-pointer text-xs text-muted-foreground">{t('settings.advanced', 'Advanced settings')}</summary>
+              <textarea
+                placeholder={t('tools.mcp.envPlaceholder', 'ENV_NAME=value')}
+                value={draft.env}
+                onChange={(event) => onChange({ ...draft, env: event.target.value })}
+                className="w-full min-h-20 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30 md:col-span-2"
+              />
+            </details>
           </>
         ) : (
           <>
@@ -376,7 +372,7 @@ const MCPServerRow: React.FC<{
             <p className="truncate text-xs text-muted-foreground" title={summarizeMCPServerCommand(server)}>
               {summarizeMCPServerCommand(server)}
             </p>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {(toolCount > 0 || server.discoveredAt) && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span>{t('tools.mcp.toolCount', '{{count}} tools', { count: toolCount })}</span>
               {server.discoveredAt && (
                 <span>
@@ -385,7 +381,7 @@ const MCPServerRow: React.FC<{
                   })}
                 </span>
               )}
-            </div>
+            </div>}
             {server.lastError && (
               <div className="flex flex-wrap items-center gap-2 text-xs text-red-500">
                 <p className="max-w-2xl truncate" title={server.lastError}>
@@ -534,6 +530,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
   onDeleteOAuthClientSecret,
 }) => {
   const { t } = useTranslation();
+  const [adding, setAdding] = useState(false);
   const [editingServerId, setEditingServerId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MCPServerDraft>(emptyDraft);
   const [validationErrors, setValidationErrors] = useState<Partial<Record<'name' | 'endpoint' | 'form', string>>>({});
@@ -552,6 +549,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
   }, [servers, searchQuery]);
 
   const resetDraft = () => {
+    setAdding(false);
     setValidationErrors({});
     setEditingServerId(null);
     setDraft(emptyDraft());
@@ -817,8 +815,8 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
     }
   };
 
-  return (
-    <div className="space-y-3">
+  if (adding || editingServerId) {
+    return (
       <MCPServerForm
         draft={draft}
         editing={Boolean(editingServerId)}
@@ -830,27 +828,33 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
         onSave={() => void saveDraft()}
         errors={validationErrors}
       />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <SettingsCollectionHeader
+        searchPlaceholder={servers.length ? t('tools.searchMcpServers', 'Search MCP servers...') : undefined}
+        action={(
+          <button type="button" onClick={() => setAdding(true)}
+            className="flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            <Icon name="plus" size={14} />
+            {t('tools.mcp.addServer', 'Add MCP server')}
+          </button>
+        )}
+      />
       {servers.length > 0 && (
-        <SettingsCollectionHeader
-          title={t('tools.mcpServers', 'MCP servers')}
-          description={t(
-            'tools.mcpServersDescription',
-            'Manage external tool connections'
-          )}
-          searchPlaceholder={t('tools.searchMcpServers', 'Search MCP servers...')}
-          className="pt-2"
+        <MCPServerList
+          servers={filteredServers}
+          searching={Boolean(searchQuery.trim())}
+          onEdit={beginEditServer}
+          onDelete={(serverId) => void deleteServer(serverId)}
+          onRefresh={(serverId) => void refreshServer(serverId)}
+          onToggle={(serverId) => void toggleServer(serverId)}
+          onAuthorize={(serverId) => void authorizeServer(serverId)}
+          onLogout={(serverId) => void logoutServer(serverId)}
         />
       )}
-      <MCPServerList
-        servers={filteredServers}
-        searching={Boolean(searchQuery.trim())}
-        onEdit={beginEditServer}
-        onDelete={(serverId) => void deleteServer(serverId)}
-        onRefresh={(serverId) => void refreshServer(serverId)}
-        onToggle={(serverId) => void toggleServer(serverId)}
-        onAuthorize={(serverId) => void authorizeServer(serverId)}
-        onLogout={(serverId) => void logoutServer(serverId)}
-      />
     </div>
   );
 };
