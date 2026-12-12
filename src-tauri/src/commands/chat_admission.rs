@@ -31,8 +31,8 @@ pub(crate) async fn chat_admission_close_browser(
         .map_err(Into::into)
 }
 
-// All Operate tabs share the main window. Only reloading the owning webview
-// ends the chat page and its pending work.
+// Operate tabs may share the main window or be detached. Only reloading
+// the owning webview ends the chat page and its pending work.
 pub(crate) fn on_page_load<R: tauri::Runtime>(
     webview: &Webview<R>,
     event: tauri::webview::PageLoadEvent,

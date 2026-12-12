@@ -1,4 +1,6 @@
 pub(crate) mod chrome;
+#[cfg(all(test, target_os = "linux"))]
+mod desktop_test;
 pub(crate) mod detached;
 #[cfg(target_os = "linux")]
 mod gtk_layout;

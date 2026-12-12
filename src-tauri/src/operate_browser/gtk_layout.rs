@@ -89,11 +89,8 @@ fn position(page: Widget, bounds: Rect) -> Option<()> {
 }
 
 #[cfg(test)]
-#[test]
-#[ignore = "Requires a GTK display, e.g. xvfb-run -a cargo test ... -- --ignored"]
-fn pages_overlay_the_shell_without_changing_its_size() {
+pub(super) fn check_allocations() {
     use tauri::{LogicalPosition, LogicalSize};
-    gtk::init().unwrap();
     let window = gtk::OffscreenWindow::new();
     window.set_default_size(800, 600);
     let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
