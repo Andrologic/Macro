@@ -29,8 +29,8 @@ const taskQueueLoader = createModePanelLoader({
   label: 'Task queue',
   mode: 'Implement',
   panel: 'left',
-  importComponent: async () => demoJourney || (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect')
-    ? (await import('../demo/DemoTaskQueue')).default : (await import('../components/tasks/TaskQueue')).default,
+  importComponent: async () => demoJourney ? (await import('../demo/DemoTaskQueue')).default
+    : (await import('../components/operate/OperateNavigator')).default,
 });
 
 const implementCenterLoader = createModePanelLoader({

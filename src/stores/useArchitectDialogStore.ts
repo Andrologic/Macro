@@ -6,7 +6,7 @@ import type { VersionKey } from "../services/ipc/architectLibrary";
  * One host renders them, so a menu action and a header button behave the same.
  */
 export type ArchitectDialog =
-  | { kind: "saveVersion"; blueprintId: string }
+  | { kind: "saveVersion"; blueprintId: string; launch?: boolean }
   | { kind: "adapt"; source: { kind: "version"; key: VersionKey } | { kind: "recoveryDraft"; blueprintId: string };
       name: string; projectId: string; repair: boolean }
   | { kind: "export"; target: { kind: "version"; key: VersionKey } | { kind: "draft"; blueprintId: string }; name: string;

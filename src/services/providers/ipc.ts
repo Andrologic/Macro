@@ -171,7 +171,8 @@ export const listMessages = async (conversationId?: string): Promise<MessagesDto
 export const listTasks = async (options?: { persistedOnly?: boolean }): Promise<TaskCatalogDto> => {
   const taskCatalog = await tauriIpc.workspaceListTasks();
 
-  if (demoWorkflowJourney) return taskCatalog;
+  // The demo supplies the same complete, in-memory catalog on boot and refresh.
+  if (demoWorkflowJourney || (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect')) return taskCatalog;
   return loadImplementTaskCatalog(taskCatalog.tasks as Task[], options);
 };
 

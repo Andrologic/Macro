@@ -20,6 +20,7 @@ it('refuses stopped, terminal, foreign and empty sends before native admission',
   const run = graphless(); const count = requests.length;
   await expect(sendRunMessage030({ ...run, state: { ...run.state, stopping: true } }, 'worker', 'queue', 'hello')).rejects.toThrow();
   await expect(sendRunMessage030({ ...run, state: { ...run.state, verdict: 'succeeded' } }, 'worker', 'queue', 'hello')).rejects.toThrow();
+  await expect(sendRunMessage030({ ...run, state: { ...run.state, paused: true } }, 'worker', 'queue', 'hello')).rejects.toThrow();
   await expect(sendRunMessage030(run, 'foreign', 'queue', 'hello')).rejects.toThrow();
   await expect(sendRunMessage030(run, 'worker', 'queue', ' ')).rejects.toThrow();
   expect(requests.length).toBe(count);

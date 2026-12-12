@@ -24,7 +24,7 @@ const provider: SpeechProviderConfig = {
   updatedAt: '2026-09-05T00:00:00.000Z',
 };
 
-const loadSpeechSettings = async ({ autoStopOnStart = false } = {}) => {
+const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true } = {}) => {
   mock.restore();
   transcribeMock = mock(async () => ({ text: 'Fake transcription result' }));
   cancelRecorderMock = mock(() => undefined);
@@ -35,8 +35,8 @@ const loadSpeechSettings = async ({ autoStopOnStart = false } = {}) => {
   }));
   mock.module('../../../../stores/useSpeechToTextStore', () => ({
     useSpeechToTextStore: () => ({
-      providers: [provider],
-      selectedProviderId: provider.id,
+      providers: configured ? [provider] : [],
+      selectedProviderId: configured ? provider.id : null,
       language: 'en',
       maxDurationSeconds: 120,
       enhancementEnabled: false,
@@ -117,6 +117,17 @@ describe('SpeechSettings microphone test', () => {
     act(() => root?.unmount());
     container.remove();
     mock.restore();
+  });
+
+  it('offers setup without microphone controls until a provider is configured', async () => {
+    const { SpeechSettings } = await loadSpeechSettings({ configured: false });
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<SpeechSettings />);
+    });
+    expect(container.textContent).toContain('Add provider');
+    expect(container.textContent).not.toContain('Test microphone');
+    expect(container.querySelector('input[type=number]')).toBeNull();
   });
 
   it('lets the user replace a duration incrementally before saving', async () => {

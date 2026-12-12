@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { isOperateWorkspace, operateSelectionSnapshot, setOperateGraphOpen } from '../services/operateWorkspace';
 import { ContributionRegistry, type Contribution } from '../domains/shell/contributionRegistry';
 import { shortcutDefinitions, shortcutDefinitionsById, type ShortcutDefinition, type ShortcutId } from './catalog';
 import type { PromptHistoryNavigationMode } from '../stores/useShortcutsStore';
@@ -179,7 +180,13 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     constraints: {},
     contextHints: [],
     handler: ({ appState }) => {
-      appState.setRightPanelOpen(!appState.isRightPanelOpen);
+      const selection = operateSelectionSnapshot();
+      if (isOperateWorkspace(appState.mode) && selection.kind === 'agents') {
+        if (!selection.target) return false;
+        setOperateGraphOpen(!selection.graphOpen);
+      } else {
+        appState.setRightPanelOpen(!appState.isRightPanelOpen);
+      }
       return true;
     },
   }),

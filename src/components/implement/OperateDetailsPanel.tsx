@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useOperateSelection } from '../../services/operateWorkspace';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { getAllProjects } from '../../services/globalProjects';
@@ -19,12 +20,10 @@ import { CodeViewer } from '../ui/CodeViewer';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
-import { demoPrivateAccess } from '../../demo/privateAccess';
 import { OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards';
 
 const TerminalPanel = lazy(() => import('../terminal/TerminalPanel'));
 const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
-const DemoPrivateAccessRequest = lazy(() => import('../../demo/DemoPrivateAccessRequest'));
 
 type WorkspaceTab = 'changes' | 'files';
 type ReadResult<T> = { value: T; failed?: false } | { failed: true };
@@ -239,7 +238,16 @@ function TaskDetails({ taskId, projects, tab, revision, onOpenFile }: {
   </>;
 }
 
+const OperateRunPanel = lazy(() => import('../operate/OperateRunPanel'));
+
 export default function OperateDetailsPanel() {
+  const selection = useOperateSelection();
+  if (selection.kind === 'agents') return selection.target
+    ? <Suspense fallback={null}><OperateRunPanel target={selection.target} details /></Suspense> : null;
+  return <ClassicTaskDetails />;
+}
+
+function ClassicTaskDetails() {
   const taskId = useAppStore(state => state.selectedTaskId);
   return taskId ? <TaskWorkspacePanel key={taskId} taskId={taskId} /> : null;
 }
@@ -376,8 +384,6 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
     </div>
     {task?.workflow_execution && <OperatePrivateAccessCards scope={task.workflow_execution}
       activationIds={new Set(task.workflow_execution.activationIds)} />}
-    {import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' && taskId === demoPrivateAccess.taskId &&
-      <Suspense fallback={loading}><DemoPrivateAccessRequest /></Suspense>}
     {!active && <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="grid min-h-full place-items-center px-5 py-5">
         <div className="w-full max-w-64">

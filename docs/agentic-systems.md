@@ -26,7 +26,7 @@ Macro garde trois modes :
 
 | Mode | Rôle |
 | --- | --- |
-| Architect | Concevoir un système : agents, outils, skills, flow, réglages. L'enregistrer en versions. On n'y lance rien. |
+| Architect | Concevoir un système, l’enregistrer en versions et préparer directement le lancement d’une version. |
 | Operate | Lancer des versions, suivre et déboguer les exécutions, répondre aux agents, programmer des lancements. |
 | Chat | Conversations indépendantes, inchangées par ce chantier. |
 
@@ -69,9 +69,10 @@ Le mode Implement disparaît : Operate le remplace.
   lancement propose la dernière version et permet d'en choisir une autre.
 - Adapter un blueprint crée une copie à partir d'une version précise, en
   conservant sa provenance.
-- On ne lance jamais depuis Architect, pas même un brouillon. Un raccourci
-  « Enregistrer et lancer dans Operate » fige la version et ouvre la fenêtre de
-  lancement dans Operate.
+- Un brouillon doit être enregistré en version avant son lancement. Depuis
+  Architect, « Enregistrer la version et continuer » conserve le contenu du
+  brouillon à cet instant. La note reste facultative. « Lancer » réutilise la
+  version existante si elle correspond au brouillon.
 - La structure exacte des projets reste à affiner. L'hypothèse de départ : un
   projet contient un ou plusieurs blueprints, chacun avec ses versions.
 
@@ -90,7 +91,7 @@ On retire tout ce qui relève du développement logiciel :
 - les plans de développement non AgSDL d'Architect ;
 - le registre de projets en tant que dépôts de code ;
 - le terminal intégré, retiré de l'interface ;
-- le panneau d'exécution d'Architect, puisque les lancements passent par Operate.
+- le panneau d’exécution d’Architect, puisque le suivi reste dans Operate.
 
 On garde le Chat, le moteur AgSDL et Argentic, les fournisseurs, les réglages,
 MCP, les skills, les notifications, Macro Connect, la dictée, les mises à jour
@@ -170,44 +171,74 @@ utilisé, et les programmations s'appuient sur elle.
 
 ### 3.5 La fenêtre de lancement
 
-- Accès par le bouton « Lancer un système » d'Operate, ou par le raccourci
-  d'Architect.
-- Un message de départ en texte libre, avec une indication rédigée par l'auteur.
-  Le champ disparaît si le système n'en a pas besoin.
-- Une ligne de résumé « version · emplacement · moment », dépliable avec
-  « Modifier » : version et notes, machine, moment (maintenant, plus tard,
-  périodique), nom facultatif de l'exécution, dossier si l'auteur l'a demandé.
-- Une zone « À régler avant de lancer », visible seulement s'il manque quelque
-  chose. Chaque ligne se corrige sur place.
-- Une étape d'accord sur les permissions au premier lancement d'une version.
-- Après le lancement, rien ne s'ouvre automatiquement. Une confirmation
-  propose « Voir l'exécution ».
+Dans Architect, « Lancer » ouvre la préparation sur la version choisie.
+L’éditeur reste visible pendant la préparation. Annuler laisse le système
+ouvert. Le projet d’exécution est facultatif et se choisit indépendamment
+du projet de la bibliothèque.
+Dans Operate, « Lancer un système » propose la dernière version du système
+sélectionné. La préparation regroupe sur un écran le projet d’exécution éventuel,
+le message ou les champs requis et les problèmes à régler. Le récapitulatif
+dépliable donne accès à la version, au nom de l’exécution, au dossier et aux
+autres réglages disponibles. Les permissions demandent un accord explicite
+lorsqu’il est nécessaire.
 
-### 3.6 La colonne de gauche d'Operate
+Après un lancement manuel, l’exécution s’ouvre automatiquement. Si l’utilisateur
+a changé de conversation ou de mode pendant le démarrage, une notification
+propose « Voir l’exécution » et préserve le contexte choisi.
 
-Inspirée de T3 Code : ce qui a besoin de l'utilisateur est en haut, le reste
-est rangé et replié.
+#### Essayer les cinq systèmes dans la démo web
 
-| Section | Contenu | Unité affichée |
-| --- | --- | --- |
-| À traiter | Questions, approbations, agents interrompus, erreurs, exécutions terminées | Threads |
-| En cours | Exécutions actives | Exécutions dépliables |
-| Reportés | Threads reportés | Threads |
-| Terminés | Exécutions terminées normalement, terminées par l'utilisateur ou en échec | Exécutions dépliables |
-| Programmés | Programmations et leur prochaine échéance | Programmations |
+Lancez `bun run dev:demo`. Les systèmes sont des documents AGSDL 0.5.0
+que vous pouvez examiner et adapter dans Architect. La démo simule localement
+les réponses des agents et les étapes de ces cinq exemples. Elle ne sollicite
+aucun fournisseur, ne demande aucun jeton et ne crée aucun fichier sur disque.
 
-- Un agent qui finit sa part au milieu d'une exécution ne remonte pas dans
-  « À traiter ».
-- Une question quitte « À traiter » dès qu'on y répond. Une exécution terminée y
-  reste jusqu'à ce qu'on l'ouvre, comme un message non lu.
-- Le plus récent est en haut.
-- Chaque ligne indique l'agent, puis « système · exécution », le motif et le
-  temps écoulé. Cliquer sur la ligne ouvre le thread. Cliquer sur « système ·
-  exécution » ouvre le graphe de l'exécution.
-- Un filtre limite l'affichage à un système et peut afficher les threads masqués.
-  La recherche porte sur les noms des threads et des exécutions.
-- Les exécutions de toutes les machines apparaissent dans la même colonne, avec
-  leur emplacement.
+- **Contrôle du catalogue** — Lancez le brouillon pour contrôler le CSV. Comparez le résultat sur une ligne et sur le fichier entier. Seule l’approbation ouvre le fil qui conserve le rapport.
+- **Revue du portail client** — Dans Operate, répondez aux deux questions du portail 2.5. La synthèse attend les deux contrôles avant de proposer la validation.
+- **Brief de livraison** — Indiquez la livraison, le public puis les changements sur des lignes séparées. Avec le seul titre, le rédacteur demande le public.
+- **Compte rendu vocal** — Collez une transcription. Un prénom marqué `[Ana ?]` déclenche une question avant la rédaction. Sans ambiguïté, la rédaction commence directement.
+- **Accueil des demandes** — Dans Commandes, demandez « Où en est MC-1042 ? ». Dans Retours, essayez « Ma tasse MC-1043 est cassée ». Les deux agents consultent le même registre et conservent chacun leur fil.
+
+#### Créer un plan du jour depuis le chat de démo
+
+Dans **Projet vierge**, choisissez **Nouveau système** et nommez-le « Plan du jour ».
+Dans le chat d’Architect, essayez cette consigne sur le brouillon vide.
+
+> Crée deux agents. Je donne mes tâches au lancement. Le premier repère les urgences marquées ! et le second prépare le plan du jour. Je veux le valider dans Operate.
+
+Le simulateur local reconnaît ce scénario précis. Il ajoute au brouillon
+les agents de tri et de planification, puis la validation si elle est demandée.
+Lancez la première version et saisissez une tâche par ligne. Les lignes qui
+commencent par `!` passent en tête. La décision reste dans le fil d’Operate.
+
+### 3.6 La colonne de gauche d’Operate
+
+Les tâches de tous les systèmes et de toutes les machines partagent une
+liste. Chaque instance d’agent apparaît une seule fois. La carte porte le
+titre de la tâche ou, à défaut, le nom de l’agent. Une tâche ouvre son fil
+au centre. Sans sélection, le centre propose « Lancer un système ».
+
+- Les décisions urgentes passent avant les erreurs et les résultats à lire.
+  Une question perd sa priorité dès qu’on y répond.
+- Pendant le suivi, cliquez sur une tâche en cours pour ouvrir son fil.
+  La liste reste ouverte sur les autres exécutions.
+- Lisez la demande dans le fil. En bas de la conversation, choisissez une
+  réponse et ajoutez un commentaire si nécessaire. Changer de choix conserve le commentaire.
+  Dans le commentaire, la touche Entrée insère un saut de ligne. Seul le
+  bouton de confirmation envoie la réponse.
+  Quand une seule décision de l’exécution est en attente, son raccourci sous
+  la réponse d’une tâche terminée ouvre la demande sans la confirmer.
+- La recherche porte sur les tâches, les agents, les projets, les systèmes
+  et les exécutions. Les filtres permettent de retrouver les tâches reportées
+  ou masquées.
+- « Par exécution » limite la liste à une seule exécution. Le choix reste
+  indépendant de la conversation ouverte. La carte de cette exécution donne
+  accès aux actions de gestion. Fermez le panneau pour retrouver les filtres
+  actifs au-dessus des tâches. La croix retire un seul filtre et laisse la
+  conversation ouverte. « Effacer les filtres » dans le panneau conserve
+  le texte de la recherche.
+- Le bouton « Graphe » du chat ou le menu de la carte affiche le graphe à
+  la demande. Naviguer dans le graphe conserve les filtres de la liste.
 
 ### 3.7 Gestes sur les threads et les exécutions
 
@@ -215,10 +246,10 @@ Chaque geste a un nom distinct :
 
 | Geste | Portée | Effet |
 | --- | --- | --- |
-| Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. Le thread reste dans « À traiter » avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
+| Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. La tâche reste prioritaire avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
 | Mettre en pause | Une exécution, depuis le menu du graphe | Plus aucun travail ne démarre, les travaux en cours sont interrompus. « Reprendre » relance l'exécution là où elle s'était arrêtée. |
 | Suspendre | Une programmation | Plus aucun lancement ne part. La programmation est conservée. |
-| Reporter | Un thread | Le thread passe dans « Reportés » jusqu'au moment choisi. L'exécution n'est pas affectée. |
+| Reporter | Un thread | La tâche passe dans « Reportées » jusqu'au moment choisi. L'exécution n'est pas affectée. |
 | Terminer | Une exécution | Arrêt définitif, avec confirmation, par le Stop du moteur. |
 | Supprimer | Une exécution terminée | Efface ses threads, son dossier propre et la copie de la version gardée par Argentic si plus aucune exécution ne l'utilise. Un dossier choisi par l'utilisateur n'est jamais touché. |
 

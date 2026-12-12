@@ -1,3 +1,5 @@
+import { inspectionFixture030 } from '../services/agsdl/runInspection030.testSupport';
+import { openWorkflowRun030, operateSelectionSnapshot } from '../services/operateWorkspace';
 import { commandRegistry } from '../shortcuts/runtime';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import React from 'react';
@@ -377,6 +379,21 @@ describe('useGlobalShortcuts', () => {
 
     expect(appState.setLeftPanelOpen.mock.calls).toEqual([[false]]);
     expect(appState.setRightPanelOpen.mock.calls).toEqual([[false]]);
+  });
+
+  it('toggles the graph for an open agent without changing task panel preferences', async () => {
+    appState.mode = 'Implement';
+    openWorkflowRun030({ scope: inspectionFixture030().state.scope, instanceId: 'conversation' });
+    try {
+      await renderHook();
+      await dispatchShortcut('app.toggleRightPanel');
+      expect(operateSelectionSnapshot().graphOpen).toBe(true);
+      await dispatchShortcut('app.toggleRightPanel');
+      expect(operateSelectionSnapshot().graphOpen).toBe(false);
+      expect(appState.setRightPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      openWorkflowRun030(null);
+    }
   });
 
   it('executes customized bindings from shortcut settings', async () => {

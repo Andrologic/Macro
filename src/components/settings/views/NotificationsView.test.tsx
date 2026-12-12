@@ -397,6 +397,7 @@ describe('NotificationsView', () => {
       )
     ).toBe(true);
     expect(container?.textContent).toContain('Desktop notifications are unavailable');
+    expect(container?.textContent).not.toContain('Runtime status');
   });
 
   it('renders only the two blueprint panels with matching preview frame shells', async () => {

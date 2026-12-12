@@ -1,7 +1,6 @@
 {
   "chatPrivateCall": {
     "openRequest": "Abrir solicitud",
-    "simulation": "Demostración. Usa un token de prueba. No se envía nada al servicio.",
     "resultShared": "Comparte uno de los resultados indicados con el asistente.",
     "resultChoices": "Resultados posibles",
     "title": "Acceso al servicio",
@@ -361,8 +360,8 @@
       },
       "operate-executions": {
         "title": "Ejecuciones en Operate",
-        "body": "Selecciona una ejecución para ver su estado y sus solicitudes, o una instancia de agente para leer sus mensajes.",
-        "demoBody": "En la demo, usa el botón + para iniciar un flujo de trabajo. Selecciona una tarea para seguir su conversación."
+        "body": "Elige un agente para leer su conversación y responder cuando esté disponible el campo de texto. El grafo sigue accesible a la derecha.",
+        "demoBody": "En Agentes, abre «Service client · Chat libre» para escribir a Commandes o Retours. La pestaña Tareas contiene los ejemplos clásicos."
       },
       "implement-tasks": {
         "title": "Cola de tareas",
@@ -681,7 +680,6 @@
     "loadingConversation": "Restaurando la conversación...",
     "showHistory": "Mostrar historial",
     "hideHistory": "Ocultar historial",
-    "noConversations": "Aún no hay conversaciones",
     "noResults": "No se encontraron conversaciones",
     "deleteConversation": "¿Eliminar esta conversación?",
     "deleteConversationCount_one": "{{count}} La conversación será eliminada.",
@@ -907,9 +905,7 @@
       "dropFilesOrClick": "Suelta archivos aquí o haz clic para añadir",
       "attachedFiles": "Archivos adjuntos",
       "addedLinks": "Enlaces añadidos",
-      "noLinksAdded": "No se agregaron enlaces",
       "pastedText": "Texto pegado",
-      "noPastedText": "No se ha añadido texto pegado",
       "quickActions": "Acciones rápidas",
       "upload": "Subir",
       "addUrl": "Agregar URL",
@@ -968,8 +964,7 @@
       "addSourceToComposer": "Añadir al composer",
       "sourceAlreadyInComposer": "Ya está en el composer",
       "noSourceResults": "No hay resultados para este filtro",
-      "noPassagesMarked": "Sin pasajes marcados",
-      "noPassagesMarkedDescription": "Los pasajes aparecen aquí cuando la IA llama a la herramienta de marcado de fuentes."
+      "noPassagesMarked": "Sin pasajes marcados"
     },
     "conversationActions": "Acciones de conversación",
     "conversationArchived": "Conversación archivada",
@@ -1004,7 +999,6 @@
     "archivedConversationPlaceholder": "Restaura esta conversación para continuar.",
     "noArchivedResults": "Ninguna conversación archivada coincide con esta búsqueda.",
     "noArchivedConversations": "Aún no hay conversaciones archivadas",
-    "noActiveConversations": "No hay conversaciones activas",
     "noActiveConversationsDescription": "Inicia una conversación para verla aquí.",
     "deleteArchivedConversationsTitle": "Eliminar conversaciones archivadas",
     "questionnaireResponseSummaryTitle": "Respuestas al cuestionario",
@@ -1147,8 +1141,6 @@
     "providerErrorSettings": "Revisa la configuración del modelo antes de volver a intentarlo."
   },
   "skills": {
-    "collectionTitle": "Habilidades",
-    "collectionDescription": "Gestiona los skills detectados",
     "empty": "No se detectaron skills",
     "importDialogTitle": "Seleccionar una carpeta de skill",
     "importFailed": "No se pudo importar la skill",
@@ -1157,9 +1149,10 @@
     "created": "Plantilla de habilidad creada",
     "createUnavailable": "Solo se pueden crear habilidades locales en modo de escritorio.",
     "createTitle": "Crear habilidad",
-    "createHint": "Macro creará un SKILL.md mínimo en una carpeta de habilidades compatible.",
     "createNameLabel": "Nombre",
     "createDescriptionLabel": "Descripción",
+    "createDescriptionPlaceholder": "¿Cuándo se debe usar esta skill?",
+    "noDestination": "Añade una carpeta de instalación en las carpetas de skills.",
     "createLocationLabel": "Ubicación",
     "createGlobalLocation": "Habilidades globales",
     "createLocationRequired": "Elige dónde crear la habilidad.",
@@ -1182,9 +1175,7 @@
     "copySkillPath": "Copiar ruta",
     "pathCopied": "Ruta de SKILL.md copiada",
     "copyPathFailed": "No se pudo copiar la ruta",
-    "refreshThisSkill": "Actualizar",
     "fixSkillMd": "Corregir SKILL.md",
-    "noDescription": "Sin descripción",
     "loadFailed": "Macro no pudo cargar la configuración de skills.",
     "resourcesCount": "{{count}} recursos",
     "scriptsCount": "{{count}} scripts",
@@ -1207,7 +1198,6 @@
     "unavailable": {
       "remoteUnsupported": "El modo remoto aún no admite skills.",
       "invalid": "Skill no válida.",
-      "disabled": "Desactivada.",
       "providerUnsupported": "El modelo seleccionado no admite tool calling nativo.",
       "strictScripts": "El modo de riesgo estricto bloquea los scripts de skills.",
       "shadowed": "Oculta por una skill de mayor prioridad. Selecciona esta fuente exacta para usarla.",
@@ -1545,12 +1535,11 @@
       "save": "Guardar informe",
       "saveTitle": "Guardar informe de diagnóstico",
       "saved": "Informe de diagnóstico guardado",
-      "saveFailed": "No se pudo guardar el informe de diagnóstico"
+      "saveFailed": "No se pudo guardar el informe de diagnóstico",
+      "details": "Contenido del informe"
     },
     "updates": "Actualizaciones",
-    "language_region": "Idioma y región",
     "language": "Idioma",
-    "language_desc": "Seleccione su interfaz de idioma preferido",
     "application": "Aplicación",
     "updateChannel": {
       "label": "Canal de actualizaciones",
@@ -1590,18 +1579,14 @@
     },
     "themeDark": "Oscuro",
     "themeLight": "Claro",
-    "notificationChannelsUnsupportedDesc": "Las notificaciones de escritorio no están disponibles en este entorno. Elija notificaciones en la aplicación o desactive la entrega.",
     "desktopNotificationsUnsupportedHint": "Las notificaciones de escritorio no están disponibles en este entorno. Macro utiliza notificaciones en la aplicación.",
     "theme": "Tema",
     "zoom": "Ampliar",
     "zoom_auto": "Automático",
-    "zoom_override": "Anular",
+    "zoom_override": "Manual",
     "zoom_level": "Zoom de interfaz",
     "zoom_reset": "Reiniciar",
-    "zoom_auto_desc": "Utiliza la escala de visualización de su sistema (Wayland/X11/macOS/Windows).",
-    "zoom_override_desc": "Configure manualmente el zoom de la interfaz del 75% al 200%.",
     "codeOverflow": "Desbordamiento del código",
-    "codeOverflowDesc": "Elige cómo se comportan las líneas largas en los visores de código y editores de diff.",
     "codeOverflowWrap": "Ajustar líneas",
     "codeOverflowScroll": "Desplazamiento horizontal",
     "architectGitFlow": {
@@ -1643,7 +1628,6 @@
     "inAppNotificationsUpdateFailed": "No se pudieron actualizar las preferencias de notificaciones dentro de la app",
     "inAppNotificationsScopedDesc": "Controla las notificaciones dentro de la app sin categoría que no están cubiertas por las reglas de canales siguientes.",
     "notificationChannels": "Canales de notificación",
-    "notificationChannelsDesc": "Elige cómo debe entregarse cada evento importante del flujo de trabajo: toast, escritorio, ambos o desactivado.",
     "desktopNotificationsPermissionHint": "Macro solicita permiso para las notificaciones de escritorio la primera vez que se envía una notificación elegible en segundo plano.",
     "notificationCategoryTaskAttention": "Solicitudes de atención en tareas",
     "notificationCategoryTaskAttentionDesc": "Ramas faltantes u otros problemas de tarea que requieren una acción explícita del usuario.",
@@ -1754,7 +1738,9 @@
       "reservedTokens": "Tokens reservados",
       "reservedTokensDesc": "Vacío mantiene la reserva automática 20 %/20k.",
       "autoPlaceholder": "Automático"
-    }
+    },
+    "advanced": "Ajustes avanzados",
+    "systemFileBrowser": "Predeterminado del sistema"
   },
   "project": {
     "projects": "Proyectos",
@@ -2398,8 +2384,6 @@
   },
   "providers": {
     "backToProviders": "Volver a los proveedores",
-    "collectionTitle": "Proveedores",
-    "collectionDescription": "Gestiona las conexiones configuradas",
     "emptyDescription": "Añade un proveedor para conectar Macro con un servicio de IA.",
     "macroAi": {
       "included": "IA incluida con la beta de Macro",
@@ -2543,7 +2527,7 @@
     "changesAutoSave": "Cambios guardados automáticamente",
     "modeHintChat": "Modo Chat: las tools seleccionadas por el usuario en la toolbox del chat se respetan antes de ejecutar.",
     "modeHintDebug": "Modo Debug: todas las tools habilitadas globalmente están disponibles para pruebas (sin restricción del modo chat).",
-    "modeHintAuto": "Architect/Implement: las tools habilitadas pueden ejecutarse automáticamente cuando el modelo las necesita; el uso se muestra inline en el chat.",
+    "modeHintAuto": "Architect/Operate: las tools habilitadas pueden ejecutarse automáticamente cuando el modelo las necesita; el uso se muestra inline en el chat.",
     "nativeToolSupportWarning": "El provider o modelo seleccionado no soporta tool calling nativo. Las tools siguen configurables aquí, pero no se inyectarán hasta elegir un modelo compatible.",
     "agentLoop": {
       "maxTurnsLabel": "Turnos máximos del agente",
@@ -2580,7 +2564,8 @@
       "yoloWarning": "YOLO desactiva las aprobaciones adicionales de Macro para herramientas del chat.",
       "yoloConfirmTitle": "¿Activar modo YOLO?",
       "yoloConfirmDescription": "Macro dejará de pedir aprobaciones adicionales para herramientas del chat. Se mantienen las protecciones propias de cada herramienta.",
-      "yoloConfirmCta": "Activar YOLO"
+      "yoloConfirmCta": "Activar YOLO",
+      "compare": "Comparar permisos"
     },
     "needNativeToolSupportTooltip": "Selecciona un modelo compatible con tool calling nativo para usar esta tool.",
     "noCustomMcpServers": "No hay servidores MCP personalizados configurados.",
@@ -2670,6 +2655,47 @@
         "offline": "Sin conexión",
         "unconfigured": "Sin configurar"
       }
+    },
+    "labels": {
+      "web_search": "Buscar en la web",
+      "web_fetch": "Leer una página web",
+      "question": "Hacer una pregunta",
+      "request_secret": "Solicitar un token de acceso MCP",
+      "read_file": "Leer un archivo adjunto",
+      "list": "Listar archivos",
+      "read": "Leer un archivo",
+      "write": "Escribir un archivo",
+      "edit": "Editar un archivo",
+      "delete": "Eliminar un archivo",
+      "glob": "Buscar archivos",
+      "grep": "Buscar en archivos",
+      "git_status": "Ver el estado de Git",
+      "git_log": "Ver el historial de Git",
+      "git_branch_list": "Listar ramas de Git",
+      "git_diff": "Comparar cambios",
+      "git_get_tree": "Ver el árbol de Git",
+      "git_add": "Preparar cambios",
+      "git_commit": "Crear un commit",
+      "git_checkout": "Cambiar de rama",
+      "git_merge": "Fusionar ramas",
+      "git_reset": "Restablecer el estado de Git",
+      "git_stash": "Apartar cambios",
+      "terminal_create_session": "Abrir una terminal",
+      "terminal_run": "Ejecutar un comando",
+      "terminal_read": "Leer la salida de la terminal",
+      "terminal_kill": "Cerrar una terminal",
+      "mark_source_passage": "Marcar un pasaje",
+      "read_sources": "Leer fuentes",
+      "edit_source_passage": "Editar un pasaje",
+      "task_todo_get": "Ver la lista de control",
+      "task_todo_update": "Actualizar la lista de control",
+      "task_artifact_list": "Listar entregables",
+      "task_artifact_get": "Leer un entregable",
+      "task_artifact_put": "Guardar un entregable",
+      "agsdl_get": "Leer el sistema AGSDL",
+      "agsdl_save_version": "Guardar una versión AGSDL",
+      "agsdl_download": "Ofrecer la descarga del sistema",
+      "agsdl_update": "Actualizar el sistema AGSDL"
     }
   },
   "account": {
@@ -2892,8 +2918,8 @@
         "description": "Prompt de sistema base para conversaciones de Architect."
       },
       "promptImplement": {
-        "label": "Modo Implement",
-        "description": "Prompt de sistema base para conversaciones de Implement."
+        "label": "Modo Operate",
+        "description": "Prompt de sistema base para conversaciones de Operate."
       },
       "promptChat": {
         "label": "Modo Chat",
@@ -2905,7 +2931,7 @@
       },
       "promptTaskReviewer": {
         "label": "Perfil de revisión de tareas",
-        "description": "Instrucciones adicionales para revisar una tarea de Implement."
+        "description": "Instrucciones adicionales para revisar una tarea de Operate."
       },
       "promptRepoAuditor": {
         "label": "Perfil de auditoría del repositorio",
@@ -2924,7 +2950,8 @@
     "title": "Prompts del sistema",
     "description": "Personaliza los prompts base de los modos y los perfiles internos usados durante la planificación, la revisión y la auditoría del repositorio.",
     "restoreAll": "Restaurar todo",
-    "saveFailed": "No se pudieron guardar los prompts del sistema."
+    "saveFailed": "No se pudieron guardar los prompts del sistema.",
+    "customized": "Personalizado"
   },
   "toast": {
     "languageChanged": "Idioma cambiado a {{language}}",
@@ -2975,8 +3002,6 @@
   "models": {
     "catalogSuggestions": "Sugerencias del catálogo",
     "catalogSuggestionsHint": "Busca por ID o nombre en el catálogo del proveedor, o introduce cualquier ID de modelo.",
-    "collectionTitle": "Modelos",
-    "collectionDescription": "Gestiona los modelos por proveedor",
     "searchPlaceholder": "Buscar modelos...",
     "noProviders": "Todavía no hay providers configurados. Añade primero un provider.",
     "noProvidersTitle": "Añade un proveedor antes de añadir modelos",
@@ -3071,8 +3096,6 @@
     "learnedContextLimitResetFailed": "No se pudo restablecer el límite de contexto aprendido"
   },
   "shortcuts": {
-    "collectionTitle": "Atajos",
-    "collectionDescription": "Busca y personaliza los atajos de teclado",
     "categories": {
       "app": "Solicitud",
       "mode": "Modos",

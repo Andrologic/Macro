@@ -12,6 +12,7 @@ export type OperateRunStatus = 'active' | 'paused' | 'stopping' | 'succeeded' | 
 export type OperateLocation = { kind: 'local' } | { kind: 'remote'; machineId: string; label: string };
 
 export interface OperateRunTarget {
+  location?: OperateLocation;
   scope: RunScope030;
   conversationId?: string;
 }
@@ -19,6 +20,7 @@ export interface OperateRunInput extends OperateRunTarget {
   location: OperateLocation;
   systemLabel: string;
   projectLabel?: string;
+  projectId?: string;
   runName?: string;
   status: OperateRunStatus;
   facts?: OperateRunFacts;
@@ -30,6 +32,7 @@ export interface OperateRunInput extends OperateRunTarget {
     agentId: string;
     agentLabel: string;
     taskLabel?: string;
+    idle?: 'available' | 'done';
     requests: readonly RunHumanRequest030[];
     reason?: 'error' | 'interrupted';
     operatorAction?: ObservedOperatorAction030;
@@ -72,6 +75,7 @@ export interface OperateThreadRow extends OperateRunTarget {
   agentId: string;
   agentLabel: string;
   taskLabel?: string;
+  idle?: 'available' | 'done';
   systemLabel: string;
   projectLabel?: string;
   runLabel: string;
@@ -106,6 +110,7 @@ export type OperateAttentionRow = OperateThreadRow | {
 };
 export interface OperateInboxFilter {
   systemId?: string;
+  runKey?: string;
   query?: string;
   showHidden?: boolean;
 }
@@ -115,6 +120,7 @@ export interface OperateInboxSections {
   snoozed: readonly OperateThreadRow[];
   finished: readonly OperateRunRow[];
   scheduled: readonly ScheduledLaunch[];
+  executions: readonly { key: string; label: string; system: string; machine?: string; startedAtMs: number | null }[];
   systems: readonly { id: string; label: string }[];
 }
 
@@ -155,6 +161,10 @@ export function isOperateRequestSnoozed(inspection: RunInspection030 | undefined
   const instances = workflowHumanInstances030(inspection, request);
   return instances.size > 0 && [...instances].every(id =>
     snoozeState(inspection.inbox?.threads.find(thread => thread.instanceId === id), now) === 'snoozed');
+}
+
+export function operateRunKey({ location, scope }: Pick<OperateRunInput, 'location' | 'scope'>) {
+  return JSON.stringify([location.kind === 'remote' ? location.machineId : null, runCaptureKey030(scope)]);
 }
 
 const requestReason = (request: RunHumanRequest030) =>
@@ -206,7 +216,7 @@ function responseDeadline(requests: readonly RunHumanRequest030[]): number | nul
 }
 
 /** Show an approval before a question, with the nearest known approval deadline first. */
-function surfacedRequest(requests: readonly RunHumanRequest030[]): RunHumanRequest030 | undefined {
+export function surfacedRequest(requests: readonly RunHumanRequest030[]): RunHumanRequest030 | undefined {
   const approvals = requests.filter(item => item.content.kind !== 'question');
   const pool = approvals.length ? approvals : requests;
   return pool.reduce<RunHumanRequest030 | undefined>((best, item) =>
@@ -226,6 +236,7 @@ export function selectOperateInbox(
 ): OperateInboxSections {
   const attention: { row: OperateAttentionRow; at: number | null; deadline: number | null }[] = [];
   const active: OperateRunRow[] = [], snoozed: OperateThreadRow[] = [], finished: OperateRunRow[] = [];
+  const executions: OperateInboxSections['executions'][number][] = [];
   const systems = new Map<string, string>();
   const query = searchKey(filter.query?.trim() ?? '');
 
@@ -234,9 +245,12 @@ export function selectOperateInbox(
     const systemId = scope.source.owner.planId;
     systems.set(systemId, systemLabel);
     if (filter.systemId && filter.systemId !== systemId) continue;
-    const key = JSON.stringify([location.kind === 'remote' ? location.machineId : null, runCaptureKey030(scope)]);
+    const key = operateRunKey(input);
     const startedAtMs = facts?.startedAtMs ?? null, finishedAtMs = facts?.finishedAtMs ?? null;
     const runLabel = input.runName?.trim() || (startedAtMs === null ? scope.systemStartId : formatStart(startedAtMs));
+    executions.push({ key, label: runLabel, system: systemLabel, startedAtMs,
+      machine: location.kind === 'remote' ? location.label : undefined });
+    if (filter.runKey && filter.runKey !== key) continue;
     const runMatches = !query || searchKey([projectLabel, systemLabel, runLabel].filter(Boolean).join(' ')).includes(query);
     const terminal = isFinishedOperateRun(status);
     const canAct = !terminal && !stale && facts !== undefined && location.kind === 'local';
@@ -264,7 +278,7 @@ export function selectOperateInbox(
         : meta?.activityAtMs ?? startedAtMs;
       const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key,
         scope, conversationId, location, systemLabel, projectLabel, runLabel, instanceId: thread.instanceId,
-        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel, hidden: hidden.has(thread.agentId), stale,
+        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel, idle: thread.idle, hidden: hidden.has(thread.agentId), stale,
         reason, requestId: request?.id, request: summary, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
         facts: meta, responseDeadlineMs: responseDeadline(thread.requests) };
       const visible = !item.hidden || filter.showHidden;
@@ -295,7 +309,7 @@ export function selectOperateInbox(
   const scheduled = schedules.filter(schedule => {
     const systemId = schedule.version.blueprintId;
     systems.set(systemId, schedule.systemLabel);
-    return (!filter.systemId || systemId === filter.systemId) && (!query || searchKey(schedule.systemLabel).includes(query));
+    return !filter.runKey && (!filter.systemId || systemId === filter.systemId) && (!query || searchKey(schedule.systemLabel).includes(query));
   });
   for (const schedule of scheduled) {
     if (schedule.issueCode) attention.push({ row: { kind: 'scheduleAttention', key: schedule.id, schedule,
@@ -310,5 +324,6 @@ export function selectOperateInbox(
     active: active.sort((a, b) => newestFirst(a.startedAtMs, b.startedAtMs)),
     snoozed: snoozed.sort((a, b) => newestFirst(a.activityAtMs, b.activityAtMs)),
     finished: finished.sort((a, b) => newestFirst(a.finishedAtMs, b.finishedAtMs)),
+    executions: executions.sort((a, b) => newestFirst(a.startedAtMs, b.startedAtMs)),
     scheduled, systems: [...systems].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)) };
 }

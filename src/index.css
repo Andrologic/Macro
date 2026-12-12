@@ -22,6 +22,9 @@
     --popover-foreground: 250 250 250;
     --primary: 99 102 241;
     --primary-foreground: 250 250 250;
+    --control-label: 250 250 250;
+    --control-caption: 161 161 170;
+    --control-action: 94 97 229;
     --secondary: 39 39 42;
     --secondary-foreground: 250 250 250;
     --muted: 39 39 42;
@@ -131,6 +134,17 @@
 }
 
 @layer components {
+  /* Preserve the theme palette outside dense controls and their captions. */
+  .readable-controls {
+    --foreground: var(--control-label);
+    --muted-foreground: var(--control-caption);
+  }
+
+  .readable-controls button[type="submit"],
+  .readable-controls button.is-primary {
+    --primary: var(--control-action);
+  }
+
   .operate-scroll {
     scrollbar-width: none;
   }

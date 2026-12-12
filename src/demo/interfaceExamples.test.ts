@@ -75,6 +75,11 @@ describe('interface examples', () => {
     const payload = rendered.questionnaire!;
     const artifacts = buildQuestionnaireResponseArtifacts(message.id, payload, { 'first-name': 'Ana', 'second-name': 'Maël' });
     const runtime = createDemoRuntime();
+    const question = { conversationId: task.conversation_id, kind: 'question', id: message.id };
+    await expect(runtime.invoke('chat_admission_begin_intent', { identity: question })).resolves.toEqual({ kind: 'conversation' });
+    await expect(runtime.invoke('chat_admission_begin_intent', { identity: { ...question, id: 'unknown' } })).rejects.toThrow();
+    await expect(runtime.invoke('chat_admission_begin', { conversationId: question.conversationId })).resolves.toEqual({ kind: 'conversation' });
+    await expect(runtime.invoke('db_get_message', { messageId: message.id })).resolves.toMatchObject({ id: message.id });
     const identity = { conversationId: task.conversation_id, kind: 'recovery', id: 'questionnaire-draft' };
     await expect(runtime.invoke('chat_admission_begin_intent', { identity, mutation: 'retain' })).resolves.toEqual({ kind: 'conversation' });
     await expect(runtime.invoke('chat_admission_begin_intent', { identity, mutation: 'remove' })).resolves.toEqual({ kind: 'conversation' });

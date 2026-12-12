@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
+import { openClassicTasks, openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
@@ -227,6 +229,7 @@ describe('App layout containment', () => {
     }
 
     root = null;
+    openWorkflowRun030(null);
     container?.remove();
     container = null;
     useConversationArchiveStore.setState({ hydrateArchivedConversationIds });
@@ -293,7 +296,29 @@ describe('App layout containment', () => {
     expect(hydrateArchivedConversationIdsMock).toHaveBeenCalledTimes(1);
   });
 
-  it('only reserves space for the Operate right panel while a task is selected', async () => {
+  it('shows the graph on request and restores the agent list in a narrow window', async () => {
+    appState.mode = 'Implement';
+    appState.selectedTaskId = 'previous-task';
+    appState.rightPanelWidth = window.innerWidth;
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    openWorkflowRun030({ scope: inspectionFixture030().state.scope });
+    await act(async () => { root?.render(<App />); });
+    expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
+    expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+    await act(async () => setOperateGraphOpen(true));
+    expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
+    expect(container.querySelector('[data-tour-id="left-panel"]')).toBeNull();
+    await act(async () => setOperateGraphOpen(false));
+    expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
+    expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+    expect(appState.isRightPanelOpen).toBe(true);
+  });
+
+  it('only reserves space for the Operate task panel while a classic task is selected', async () => {
+    openClassicTasks();
     appState.mode = 'Implement';
     const { default: App } = await loadApp();
     container = document.createElement('div');

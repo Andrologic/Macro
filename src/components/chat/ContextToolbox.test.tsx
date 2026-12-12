@@ -804,10 +804,22 @@ describe('ContextToolbox', () => {
       findButtonByText(container!, 'Prior decision').click();
       await Promise.resolve();
     });
+    await act(async () => { root?.render(<ContextToolbox />); });
+    expect(container?.textContent?.match(/Prior decision/g)).toHaveLength(1);
+    expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeNull();
     expect(addComposerContextRefMock).toHaveBeenCalledWith({
       id: 'source-conv', kind: 'conversation', title: 'Prior decision',
       data: { conversationId: 'source-conv' },
     });
+  });
+
+  it('keeps search available when more than six conversations qualify', async () => {
+    conversationsMock = ['chat-conv', ...Array.from({ length: 7 }, (_, index) => String(index))].map(id => ({
+      id, title: 'Topic ' + id, project_id: 'project-1', updated_at: '2026-09-28T12:00:00Z',
+    }));
+    const { ContextToolbox } = await loadContextToolbox();
+    await act(async () => { root?.render(<ContextToolbox />); });
+    expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeTruthy();
   });
 
   it('shows source composer references as already added', async () => {
@@ -1076,7 +1088,10 @@ describe('ContextToolbox', () => {
 
     await clickActionForText(container!, 'Clipboard text', 'x');
     expect(removeCitationMock).toHaveBeenCalledWith('citation-new-4');
-    expect(container?.textContent).toContain('No pasted text added');
+    expect(container?.textContent).not.toContain('Clipboard text');
+    expect(container?.textContent).not.toContain('No pasted text added');
+    expect(container?.textContent).not.toContain('No links added');
+    expect(container?.querySelector('[data-tour-id="chat-context-paste"]')).toBeTruthy();
   });
 
   it('renders only inline favicons without contacting a third-party image host', async () => {

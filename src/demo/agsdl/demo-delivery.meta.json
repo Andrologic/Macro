@@ -22,6 +22,21 @@
   "display": {
     "title": "Livraison multi-OS",
     "cards": {
+      "/agents/scene-evidenceReview-check": {
+        "title": "Contrôle des critères"
+      },
+      "/agents/scene-packageReview-prepare": {
+        "title": "Préparation des critères"
+      },
+      "/agents/scene-packageReview-check": {
+        "title": "Contrôle du paquet"
+      },
+      "/agents/scene-main-approval": {
+        "title": "Responsable de publication"
+      },
+      "/agents/scene-main-publish": {
+        "title": "Publication"
+      },
       "/agents/coordinator": {
         "title": "Coordinateur de livraison"
       },

@@ -82,10 +82,9 @@ it("opens the item's card on click and says plainly when there is none", async (
 const adding = (patch: Partial<ComponentAdding> = {}): ComponentAdding => ({ target: { blueprintId: "bp" }, projectFiles: true, ...patch });
 const addButton = (host: HTMLElement, label: string) => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === label);
 
-it("explains an empty kind and offers the first addition in the same place", async () => {
+it("offers the first addition without repeating the action in an empty state", async () => {
   const host = await mount("agents", [], [], () => {}, adding());
-  expect(host.textContent).toContain("This system contains no agent.");
-  expect(host.textContent).toContain("Add one, then place it in the flow.");
+  expect(host.textContent?.trim()).toBe("Add an agent");
   expect(host.querySelector("ul")).toBeNull();
   await click(addButton(host, "Add an agent"));
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("New agent");

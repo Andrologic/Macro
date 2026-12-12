@@ -290,6 +290,10 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
+    expect(container?.querySelector('input[placeholder="Server name"]')).toBeNull();
+    await act(async () => {
+      Array.from(container!.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add MCP server')!.click();
+    });
     const addButton = Array.from(container?.querySelectorAll('button') ?? []).find(
       (button) => button.textContent?.trim() === 'Add'
     );
@@ -325,6 +329,10 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
+    expect(container?.querySelector('input[placeholder="Server name"]')).toBeNull();
+    await act(async () => {
+      Array.from(container!.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add MCP server')!.click();
+    });
     const setValue = async (selector: string, value: string) => {
       const input = container?.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement | null;
       expect(input).toBeTruthy();
@@ -434,6 +442,10 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
+    expect(container?.querySelector('input[placeholder="Server name"]')).toBeNull();
+    await act(async () => {
+      Array.from(container!.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add MCP server')!.click();
+    });
     const changeValue = async (
       element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
       value: string

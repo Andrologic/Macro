@@ -1,3 +1,4 @@
+import { isDemoBuild } from '../demoMode';
 import snapshot from '../shared/ai/modelsDevSnapshot.json';
 import { parseModelsDevProviders, validCatalogDate, type ModelsDevModel, type ModelsDevProvider } from '../shared/ai/modelsDevSchema';
 import type { tauriFetch } from './tauriHttp';
@@ -330,6 +331,8 @@ export const refreshModelContextCatalog = async (params: {
   force?: boolean;
   fetchImpl?: typeof tauriFetch;
 } = {}): Promise<ModelContextCatalogStatus> => {
+  // The isolated demo uses the bundled snapshot and has no external transport.
+  if (isDemoBuild) return getModelContextCatalogStatus();
   const cached = readCachedCatalog();
   if (!params.force && cached && isFresh(cached)) {
     loadedCatalogSource = 'cache';

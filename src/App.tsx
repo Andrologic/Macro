@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
+import { isOperateWorkspace, operatePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
@@ -14,6 +15,7 @@ import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
 import { useAppStore } from "./stores/useAppStore";
+import { useArchitectLaunchStore } from "./stores/useArchitectLaunchStore";
 import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
 import { useConversationArchiveStore } from "./stores/useConversationArchiveStore";
 import { Skeleton } from "./components/shared/Skeleton";
@@ -40,6 +42,7 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 // =============================================================================
 // These modals are not needed immediately on startup and can be loaded on-demand
 
+const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
 const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
 const ProjectNavigator = lazy(() =>
@@ -199,10 +202,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   }, [application]);
 
   const [
-    isLeftOpen,
-    isRightOpen,
+    leftPanelOpen,
+    panelOpen,
     setLeftOpen,
-    setRightOpen,
+    setPanelOpen,
     leftPanelWidth,
     architectLeftPanelWidth,
     rightPanelWidth,
@@ -230,6 +233,17 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     ]),
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
+  const operating = useAppStore(state => isOperateWorkspace(state.mode));
+  const selection = useOperateSelection();
+  const launch = useArchitectLaunchStore(state => state.window);
+  const agentView = operating && selection.kind === 'agents';
+  const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
+  const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
+  const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
+  const [narrow, setNarrow] = useState(() => window.innerWidth < dualPanelWidth);
+  // A requested graph temporarily takes the navigator's place on smaller screens.
+  // Leave the stored left-panel preference untouched so closing it brings the agents back.
+  const isLeftOpen = leftPanelOpen && !(agentView && hasRightPanel && isRightOpen && narrow);
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
   const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
@@ -307,6 +321,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       const width = window.innerWidth;
       const lastWidth = lastWidthRef.current;
       lastWidthRef.current = width;
+      setNarrow(width < dualPanelWidth);
 
       // 1. COLLAPSE LOGIC (Window shrinking)
       if (width < 640 && lastWidth >= 640) {
@@ -319,17 +334,22 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (width < 1024 && lastWidth >= 1024) {
-        // Entering tablet (640px - 1024px): if both open, collapse left and remember it
+      } else if (!agentView && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
         if (isLeftOpen && hasRightPanel && isRightOpen) {
-          autoCollapseRef.current.left = true;
-          setLeftOpen(false);
+          // Keep the agent list when opening a conversation in a narrow window.
+          if (operating) {
+            autoCollapseRef.current.right = true;
+            setRightOpen(false);
+          } else {
+            autoCollapseRef.current.left = true;
+            setLeftOpen(false);
+          }
         }
       }
 
       // 2. RESTORE LOGIC (Window growing)
-      if (width >= 1024 && lastWidth < 1024) {
-        // Returning to desktop (>= 1024px): restore left if it was auto-collapsed
+      if (width >= dualPanelWidth && lastWidth < dualPanelWidth) {
+        // Returning to desktop: restore left if it was auto-collapsed
         if (autoCollapseRef.current.left && !isLeftOpen) {
           setLeftOpen(true);
         }
@@ -339,7 +359,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         // Reset memory once we are in a state that supports both
         autoCollapseRef.current = { left: false, right: false };
       } else if (width >= 640 && lastWidth < 640) {
-        // Returning to tablet (640px - 1024px): restore ONE panel
+        // Returning to tablet: restore ONE panel
         // Prioritize right panel restoration in tablet mode
         if (autoCollapseRef.current.right && !isRightOpen) {
           setRightOpen(true);
@@ -351,9 +371,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       }
     };
 
+    if (operating) handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
   const handleToggleLeft = () => {
@@ -362,8 +383,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.left = false; // Manually toggled, clear memory
 
     // If opening left in tablet mode, toggle right to auto-collapse
-    if (nextState && window.innerWidth < 1024 && hasRightPanel && isRightOpen) {
-      autoCollapseRef.current.right = true;
+    if (nextState && window.innerWidth < dualPanelWidth && hasRightPanel && isRightOpen) {
+      autoCollapseRef.current.right = !agentView;
       setRightOpen(false);
     }
   };
@@ -374,7 +395,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
 
     // If opening right in tablet mode, toggle left to auto-collapse
-    if (nextState && window.innerWidth < 1024 && isLeftOpen) {
+    if (nextState && !agentView && window.innerWidth < dualPanelWidth && isLeftOpen) {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
@@ -692,6 +713,11 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           </>
         )}
       </div>
+
+      {/* Keep the current workspace visible until the manual launch succeeds. */}
+      {launch && <Suspense fallback={null}>
+        <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
+      </Suspense>}
 
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>

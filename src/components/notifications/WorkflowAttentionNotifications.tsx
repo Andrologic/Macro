@@ -241,7 +241,7 @@ export const WorkflowAttentionNotifications = () => {
               useAppStore.getState().setMode('Implement');
               openWorkflowRun030({
                 scope: { source: prompt.source, systemStartId: prompt.systemStartId },
-                conversationId: prompt.source.owner.planId,
+                conversationId: prompt.source.owner.planId, activationId: prompt.activationId,
               });
             },
           }],

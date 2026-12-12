@@ -27,7 +27,7 @@ export function BlueprintNameDialog({ title, actionLabel, initialName = "", dest
   return <LibraryActionDialog title={title} actionLabel={actionLabel} onClose={onClose}
     disabled={!name.trim() || (!!destinations && !projectId)} onSave={() => onSave(name.trim(), projectId)}>
     {children}
-    {destinations && <label className="agsdl-edit-field">{t("agsdl.library.project")}
+    {destinations && <label className="agsdl-edit-field">{t("agsdl.library.systemProject")}
       <select value={projectId} onChange={event => setProjectId(event.target.value)} required>
         <option value="" disabled>{t("agsdl.library.chooseProject")}</option>
         {destinations.projects.map(item => <option key={item.id} value={item.id}>{architectLibraryLabel(item, destinations.projects)}</option>)}
@@ -76,7 +76,7 @@ export function LibraryActionDialog({ title, actionLabel, disabled, children, on
       setBusy(false);
     }
   };
-  return <Dialog title={title} onClose={() => { if (!busy) onClose(); }} closeOnBackdropClick panelClassName="agsdl-detail-modal">
+  return <Dialog title={title} onClose={() => { if (!busy) onClose(); }} closeOnBackdropClick panelClassName="agsdl-detail-modal readable-controls">
     <header><strong>{title}</strong></header>
     <form id={formId} className="agsdl-inspector-body space-y-3" onSubmit={event => void submit(event)}>
       <fieldset className="space-y-3" disabled={busy}>{children}</fieldset>

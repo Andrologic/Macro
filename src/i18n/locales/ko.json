@@ -1,7 +1,6 @@
 {
   "chatPrivateCall": {
     "openRequest": "요청 열기",
-    "simulation": "데모입니다. 샘플 토큰을 사용하세요. 서비스로 전송되는 데이터는 없습니다.",
     "resultShared": "목록에 있는 결과 중 하나를 어시스턴트와 공유합니다.",
     "resultChoices": "가능한 결과",
     "title": "서비스 액세스",
@@ -361,8 +360,8 @@
       },
       "operate-executions": {
         "title": "Operate의 실행 목록",
-        "body": "실행을 선택해 상태와 요청을 확인하거나 에이전트 인스턴스를 선택해 메시지를 읽으세요.",
-        "demoBody": "데모에서는 + 버튼으로 워크플로를 시작합니다. 작업을 선택하면 해당 대화를 확인할 수 있습니다."
+        "body": "에이전트를 선택해 대화를 읽고 입력창이 활성화되면 답하세요. 그래프는 오른쪽에서 확인할 수 있습니다.",
+        "demoBody": "에이전트에서 «Service client · Chat libre»를 열고 Commandes 또는 Retours에 메시지를 보내세요. 기존 예제는 작업 탭에 있습니다."
       },
       "implement-tasks": {
         "title": "작업 대기열",
@@ -681,7 +680,6 @@
     "loadingConversation": "대화를 복원하는 중...",
     "showHistory": "기록 표시",
     "hideHistory": "기록 숨기기",
-    "noConversations": "아직 대화가 없습니다.",
     "noResults": "대화를 찾을 수 없습니다.",
     "deleteConversation": "이 대화를 삭제하시겠습니까?",
     "deleteConversationCount_one": "{{count}}대화가 삭제됩니다.",
@@ -907,9 +905,7 @@
       "dropFilesOrClick": "파일을 여기에 놓거나 클릭하여 추가",
       "attachedFiles": "첨부파일",
       "addedLinks": "링크를 추가했습니다.",
-      "noLinksAdded": "추가된 링크가 없습니다.",
       "pastedText": "붙여넣은 텍스트",
-      "noPastedText": "추가된 붙여넣은 텍스트 없음",
       "quickActions": "빠른 작업",
       "upload": "업로드",
       "addUrl": "URL 추가",
@@ -968,8 +964,7 @@
       "addSourceToComposer": "컴포저에 추가",
       "sourceAlreadyInComposer": "이미 컴포저에 있음",
       "noSourceResults": "이 필터에 대한 결과가 없습니다",
-      "noPassagesMarked": "표시된 구절 없음",
-      "noPassagesMarkedDescription": "AI가 소스 표시 도구를 호출하면 여기에 구절이 나타납니다."
+      "noPassagesMarked": "표시된 구절 없음"
     },
     "conversationActions": "대화 작업",
     "conversationArchived": "대화 보관됨",
@@ -1004,7 +999,6 @@
     "archivedConversationPlaceholder": "계속하려면 이 대화를 복원하세요.",
     "noArchivedResults": "검색과 일치하는 보관된 대화가 없습니다.",
     "noArchivedConversations": "아직 보관된 대화가 없습니다",
-    "noActiveConversations": "활성 대화 없음",
     "noActiveConversationsDescription": "새 대화를 시작하면 여기에 표시됩니다.",
     "deleteArchivedConversationsTitle": "보관된 대화 삭제",
     "questionnaireResponseSummaryTitle": "질문지 응답",
@@ -1147,8 +1141,6 @@
     "providerErrorSettings": "다시 시도하기 전에 모델 설정을 확인하세요."
   },
   "skills": {
-    "collectionTitle": "스킬",
-    "collectionDescription": "검색된 스킬을 관리합니다",
     "empty": "검색된 스킬이 없습니다",
     "importDialogTitle": "Skill 폴더 선택",
     "importFailed": "Skill을 가져올 수 없습니다",
@@ -1157,9 +1149,10 @@
     "created": "스킬 템플릿 생성됨",
     "createUnavailable": "로컬 스킬은 데스크톱 모드에서만 만들 수 있습니다.",
     "createTitle": "스킬 만들기",
-    "createHint": "Macro가 지원되는 스킬 폴더에 최소한의 SKILL.md를 만듭니다.",
     "createNameLabel": "이름",
     "createDescriptionLabel": "설명",
+    "createDescriptionPlaceholder": "이 스킬은 언제 사용하나요?",
+    "noDestination": "스킬 폴더에서 설치 경로를 추가하세요.",
     "createLocationLabel": "위치",
     "createGlobalLocation": "전역 스킬",
     "createLocationRequired": "스킬을 만들 위치를 선택하세요.",
@@ -1182,9 +1175,7 @@
     "copySkillPath": "경로 복사",
     "pathCopied": "SKILL.md 경로 복사됨",
     "copyPathFailed": "경로를 복사하지 못했습니다",
-    "refreshThisSkill": "새로 고침",
     "fixSkillMd": "SKILL.md 수정",
-    "noDescription": "설명 없음",
     "loadFailed": "Macro가 스킬 설정을 불러오지 못했습니다.",
     "resourcesCount": "{{count}}개 리소스",
     "scriptsCount": "{{count}}개 스크립트",
@@ -1207,7 +1198,6 @@
     "unavailable": {
       "remoteUnsupported": "Remote 모드는 아직 skills를 지원하지 않습니다.",
       "invalid": "유효하지 않은 skill입니다.",
-      "disabled": "비활성화됨.",
       "providerUnsupported": "선택한 모델이 네이티브 tool calling을 지원하지 않습니다.",
       "strictScripts": "Strict 위험 모드에서는 skill scripts가 차단됩니다.",
       "shadowed": "우선순위가 더 높은 skill에 가려졌습니다. 사용하려면 이 정확한 소스를 선택하세요.",
@@ -1545,12 +1535,11 @@
       "save": "보고서 저장",
       "saveTitle": "진단 보고서 저장",
       "saved": "진단 보고서가 저장되었습니다",
-      "saveFailed": "진단 보고서를 저장하지 못했습니다"
+      "saveFailed": "진단 보고서를 저장하지 못했습니다",
+      "details": "보고서 내용"
     },
     "updates": "업데이트",
-    "language_region": "언어 및 지역",
     "language": "언어",
-    "language_desc": "선호하는 언어 인터페이스를 선택하세요",
     "application": "애플리케이션",
     "updateChannel": {
       "label": "업데이트 채널",
@@ -1590,18 +1579,14 @@
     },
     "themeDark": "어두움",
     "themeLight": "밝음",
-    "notificationChannelsUnsupportedDesc": "이 환경에서는 데스크톱 알림을 사용할 수 없습니다. 앱 내 알림을 선택하거나 알림을 끄세요.",
     "desktopNotificationsUnsupportedHint": "이 환경에서는 데스크톱 알림을 사용할 수 없습니다. Macro는 앱 내 알림을 사용합니다.",
     "theme": "주제",
     "zoom": "줌",
     "zoom_auto": "자동",
-    "zoom_override": "보수",
+    "zoom_override": "수동",
     "zoom_level": "인터페이스 줌",
     "zoom_reset": "다시 놓기",
-    "zoom_auto_desc": "시스템 디스플레이 크기 조정(Wayland/X11/macOS/Windows)을 사용합니다.",
-    "zoom_override_desc": "인터페이스 확대/축소를 75%에서 200%까지 수동으로 설정합니다.",
     "codeOverflow": "코드 오버플로",
-    "codeOverflowDesc": "코드 뷰어와 diff 편집기에서 긴 줄을 어떻게 표시할지 선택합니다.",
     "codeOverflowWrap": "줄 바꿈",
     "codeOverflowScroll": "가로 스크롤",
     "architectGitFlow": {
@@ -1643,7 +1628,6 @@
     "inAppNotificationsUpdateFailed": "앱 내 알림 환경설정을 업데이트하지 못했습니다.",
     "inAppNotificationsScopedDesc": "아래 채널 규칙에 포함되지 않는 미분류 앱 내 알림을 제어합니다.",
     "notificationChannels": "알림 채널",
-    "notificationChannelsDesc": "중요한 각 워크플로 이벤트를 토스트, 데스크톱, 둘 다 또는 끔으로 전달할지 선택합니다.",
     "desktopNotificationsPermissionHint": "Macro는 자격이 있는 백그라운드 알림을 처음 보낼 때 데스크톱 알림 권한을 요청합니다.",
     "notificationCategoryTaskAttention": "작업 주의 필요",
     "notificationCategoryTaskAttentionDesc": "누락된 브랜치 등 명시적인 사용자 조치가 필요한 작업 문제입니다.",
@@ -1754,7 +1738,9 @@
       "reservedTokens": "예약 토큰",
       "reservedTokensDesc": "비워 두면 자동 20%/20k 예약을 유지합니다.",
       "autoPlaceholder": "자동"
-    }
+    },
+    "advanced": "고급 설정",
+    "systemFileBrowser": "시스템 기본값"
   },
   "project": {
     "projects": "프로젝트",
@@ -2398,8 +2384,6 @@
   },
   "providers": {
     "backToProviders": "공급자 목록으로 돌아가기",
-    "collectionTitle": "공급자",
-    "collectionDescription": "구성된 연결을 관리합니다",
     "emptyDescription": "공급자를 추가하여 Macro를 AI 서비스에 연결하세요.",
     "macroAi": {
       "included": "Macro 베타에 AI 포함",
@@ -2543,7 +2527,7 @@
     "changesAutoSave": "자동 저장 변경사항",
     "modeHintChat": "Chat 모드: 채팅 toolbox 에서 선택한 tools 가 실행 전에 반영됩니다.",
     "modeHintDebug": "Debug 모드: 전역으로 활성화된 tools 는 모두 테스트에 사용할 수 있습니다(채팅 모드 제한 없음).",
-    "modeHintAuto": "Architect/Implement: 활성화된 tools 는 모델이 필요로 할 때 자동 실행될 수 있고, 사용 내역은 채팅에 inline 으로 표시됩니다.",
+    "modeHintAuto": "Architect/Operate: 활성화된 tools 는 모델이 필요로 할 때 자동 실행될 수 있고, 사용 내역은 채팅에 inline 으로 표시됩니다.",
     "nativeToolSupportWarning": "현재 선택된 프로바이더 또는 모델은 네이티브 도구 호출을 지원하지 않습니다. 여기서 tools 를 설정할 수는 있지만, 호환되는 모델을 선택하기 전까지는 inject 되지 않습니다.",
     "agentLoop": {
       "maxTurnsLabel": "최대 에이전트 턴",
@@ -2580,7 +2564,8 @@
       "yoloWarning": "YOLO는 채팅 도구에 대한 Macro의 추가 승인 요청을 비활성화합니다.",
       "yoloConfirmTitle": "YOLO 모드를 활성화할까요?",
       "yoloConfirmDescription": "Macro가 채팅에서 도구에 대한 추가 승인을 요청하지 않습니다. 도구 자체의 보호 장치는 계속 적용됩니다.",
-      "yoloConfirmCta": "YOLO 활성화"
+      "yoloConfirmCta": "YOLO 활성화",
+      "compare": "권한 비교"
     },
     "needNativeToolSupportTooltip": "이 tool 을 사용하려면 네이티브 도구 호출을 지원하는 모델을 선택하세요.",
     "noCustomMcpServers": "사용자 정의 MCP 서버가 구성되지 않았습니다.",
@@ -2670,6 +2655,47 @@
         "offline": "오프라인",
         "unconfigured": "미설정"
       }
+    },
+    "labels": {
+      "web_search": "웹 검색",
+      "web_fetch": "웹 페이지 읽기",
+      "question": "질문하기",
+      "request_secret": "MCP 액세스 토큰 요청",
+      "read_file": "첨부 파일 읽기",
+      "list": "파일 목록 보기",
+      "read": "파일 읽기",
+      "write": "파일 쓰기",
+      "edit": "파일 편집",
+      "delete": "파일 삭제",
+      "glob": "파일 검색",
+      "grep": "파일 내용 검색",
+      "git_status": "Git 상태 확인",
+      "git_log": "Git 기록 보기",
+      "git_branch_list": "브랜치 목록 보기",
+      "git_diff": "변경 사항 비교",
+      "git_get_tree": "Git 트리 보기",
+      "git_add": "변경 사항 스테이징",
+      "git_commit": "커밋 만들기",
+      "git_checkout": "브랜치 전환",
+      "git_merge": "브랜치 병합",
+      "git_reset": "Git 상태 재설정",
+      "git_stash": "변경 사항 임시 저장",
+      "terminal_create_session": "터미널 열기",
+      "terminal_run": "명령 실행",
+      "terminal_read": "터미널 출력 읽기",
+      "terminal_kill": "터미널 닫기",
+      "mark_source_passage": "구절 표시",
+      "read_sources": "출처 읽기",
+      "edit_source_passage": "구절 편집",
+      "task_todo_get": "체크리스트 보기",
+      "task_todo_update": "체크리스트 업데이트",
+      "task_artifact_list": "결과물 목록 보기",
+      "task_artifact_get": "결과물 읽기",
+      "task_artifact_put": "결과물 저장",
+      "agsdl_get": "AGSDL 시스템 읽기",
+      "agsdl_save_version": "AGSDL 버전 저장",
+      "agsdl_download": "시스템 다운로드 제공",
+      "agsdl_update": "AGSDL 시스템 업데이트"
     }
   },
   "account": {
@@ -2892,8 +2918,8 @@
         "description": "Architect 대화의 기본 시스템 프롬프트입니다."
       },
       "promptImplement": {
-        "label": "Implement 모드",
-        "description": "Implement 대화의 기본 시스템 프롬프트입니다."
+        "label": "Operate 모드",
+        "description": "Operate 대화의 기본 시스템 프롬프트입니다."
       },
       "promptChat": {
         "label": "Chat 모드",
@@ -2905,7 +2931,7 @@
       },
       "promptTaskReviewer": {
         "label": "작업 검토 프로필",
-        "description": "Implement 작업 검토에 추가되는 지침입니다."
+        "description": "Operate 작업 검토에 추가되는 지침입니다."
       },
       "promptRepoAuditor": {
         "label": "저장소 감사 프로필",
@@ -2924,7 +2950,8 @@
     "title": "시스템 프롬프트",
     "description": "계획, 검토, 저장소 감사 흐름에서 사용하는 모드별 기본 프롬프트와 내부 프로필을 사용자 지정합니다.",
     "restoreAll": "모두 복원",
-    "saveFailed": "시스템 프롬프트를 저장하지 못했습니다."
+    "saveFailed": "시스템 프롬프트를 저장하지 못했습니다.",
+    "customized": "사용자 지정됨"
   },
   "toast": {
     "languageChanged": "언어가 다음으로 변경되었습니다.{{language}}",
@@ -2975,8 +3002,6 @@
   "models": {
     "catalogSuggestions": "카탈로그 추천",
     "catalogSuggestionsHint": "공급자 카탈로그에서 ID나 이름으로 검색하거나 모델 ID를 직접 입력하세요.",
-    "collectionTitle": "모델",
-    "collectionDescription": "공급자별로 모델을 관리합니다",
     "searchPlaceholder": "모델 검색...",
     "noProviders": "아직 설정된 프로바이더가 없습니다. 먼저 프로바이더를 추가하세요.",
     "noProvidersTitle": "모델을 추가하기 전에 프로바이더를 추가하세요",
@@ -3071,8 +3096,6 @@
     "learnedContextLimitResetFailed": "학습된 컨텍스트 제한을 재설정하지 못했습니다"
   },
   "shortcuts": {
-    "collectionTitle": "단축키",
-    "collectionDescription": "키보드 단축키를 검색하고 사용자 지정합니다",
     "categories": {
       "app": "애플리케이션",
       "mode": "모드",

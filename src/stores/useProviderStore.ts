@@ -1,3 +1,4 @@
+import { isDemoBuild } from '../demoMode';
 import { createLifecycleScope, type LifecycleContext } from '../services/lifecycleScope';
 import { create } from 'zustand';
 import { listen, type UnlistenFn } from '../services/tauriRuntimeBridge';
@@ -1163,6 +1164,8 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       for (const provider of providerConfigs) {
         await loadProviderModels(provider.id, lifecycle);
         lifecycle?.assertActive();
+        // The demo supplies local models without a live provider endpoint.
+        if (isDemoBuild) continue;
         const models = get().modelsByProvider[provider.id] || [];
 
         if (provider.id === selectedProviderId) {

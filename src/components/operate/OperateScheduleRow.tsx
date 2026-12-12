@@ -30,17 +30,17 @@ export function OperateScheduleRow({ schedule, attention = false, nowMs, open, r
     : issueCode === "SCHEDULE_INTERRUPTED" ? t("agsdl.schedule.interrupted") : t("agsdl.schedule.failed");
   const versionNote = t("agsdl.library.version", { number: version.number });
   const note = invalid ? reason : hasUpdate ? t("agsdl.schedule.newVersion", { number: latestNumber }) : versionNote;
-  return <OperateRow status={attention ? { icon: "triangle-alert", tone: "amber" }
-    : { icon: suspended ? "pause" : "clock", tone: "muted" }} prominent={attention}
+  return <OperateRow status={attention ? { icon: "triangle-alert", tone: "primary" }
+    : { icon: suspended ? "pause" : "clock", tone: "muted" }}
     title={systemLabel}
     context={<OperateContext system={attention ? reason : t("agsdl.schedule.timing")} />}
     time={attention && issueAtMs !== null ? <OperateElapsed ms={nowMs - issueAtMs} at={issueAtMs} /> : undefined}
     meta={!attention && <OperateMeta parts={[<span key="detail" title={detail}>{detail}</span>]} />}
-    end={!attention && <OperateChip label={note} tone={invalid || hasUpdate ? "amber" : "muted"} title={note} />}
+    end={(!attention || hasUpdate) && <OperateChip label={note} tone={invalid || hasUpdate ? "primary" : "muted"} title={note} />}
     openLabel={attention ? `${t("agsdl.inbox.action.review")} · ${systemLabel}` : t("agsdl.schedule.configure")}
     openTitle={`${systemLabel} · ${attention ? reason : t("agsdl.schedule.configure")}`} menuLabel={t("agsdl.schedule.configure")}
     onOpen={invalid ? undefined : configure}
-    quickAction={hasUpdate && !attention ? { icon: "arrow-up", label: t("agsdl.schedule.update"), onClick: update } : undefined}
+    quickAction={hasUpdate ? { icon: "arrow-up", label: t("agsdl.schedule.update"), onClick: update } : undefined}
     renderMenu={close => <>
       {hasUpdate && <OperateMenuItem icon="arrow-up" onClick={() => { close(); update(); }}>{t("agsdl.schedule.update")}</OperateMenuItem>}
       {!invalid && (nextAtMs !== null || starting) && <OperateMenuItem icon={suspended ? "play" : "pause"}

@@ -81,7 +81,7 @@ function crossings(upper: LayerNode[], lower: LayerNode[], links: LayerLink[]) {
  * stretch the process into one column. A connection skipping one row gets an
  * inner lane; longer ones and returns follow side rails shared per target.
  */
-export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: Readonly<Record<string, number>> = {}, frames: string[][] = [], compact = false) {
+export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: Readonly<Record<string, number>> = {}, frames: string[][] = [], compact = false, availableWidth = Infinity) {
   const byPath = new Map(cards.map(card => [card.path, card]));
   const cardIndex = new Map(cards.map((card, index) => [card.path, index]));
   const flow = edges.filter(edge => !edge.exchangeOnly && byPath.has(edge.source) && byPath.has(edge.target));
@@ -220,7 +220,12 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
   best.forEach((layer, index) => { layers[index] = layer; layer.forEach((node, order) => { node.order = order; }); });
 
   // Coordinates: children align with their parents, then parents settle over their children.
-  const width = (node: LayerNode) => node.card ? VIEWER_CARD_WIDTH : 0;
+  // Fit parallel cards to a side panel before scaling the canvas. A single
+  // column keeps the normal width. Reserve room for the tile, text and action.
+  const columns = Math.max(1, ...layers.map(layer => layer.filter(node => node.card).length));
+  const cardWidth = columns === 1 ? VIEWER_CARD_WIDTH
+    : Math.max(184, Math.min(VIEWER_CARD_WIDTH, Math.floor((availableWidth - (columns - 1) * CARD_GAP) / columns)));
+  const width = (node: LayerNode) => node.card ? cardWidth : 0;
   const framing = (left: LayerNode, right: LayerNode) => frameOf.get(left.id) === frameOf.get(right.id) ? 0
     : VIEWER_FRAME.padding * (Number(frameOf.has(left.id)) + Number(frameOf.has(right.id)));
   const separation = (left: LayerNode, right: LayerNode) => (width(left) + width(right)) / 2 + (left.card && right.card ? CARD_GAP : LANE_GAP) + framing(left, right);
@@ -237,12 +242,12 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
   // Alternatives settle beside the main continuation instead of pulling it aside.
   const above = (node: LayerNode) => (predecessors.get(node.id) ?? []).map(item => {
     const parent = nodes.get(item.from)!, lead = leads.get(parent.id);
-    const offset = node.card && lead && lead !== node.id ? (node.order - nodes.get(lead)!.order) * (VIEWER_CARD_WIDTH + CARD_GAP) : 0;
+    const offset = node.card && lead && lead !== node.id ? (node.order - nodes.get(lead)!.order) * (cardWidth + CARD_GAP) : 0;
     return { x: parent.x + offset, weight: item.weight };
   });
   const below = (node: LayerNode) => (successors.get(node.id) ?? []).map(item => {
     const child = nodes.get(item.to)!, lead = leads.get(node.id);
-    const offset = child.card && lead && lead !== child.id ? (child.order - nodes.get(lead)!.order) * (VIEWER_CARD_WIDTH + CARD_GAP) : 0;
+    const offset = child.card && lead && lead !== child.id ? (child.order - nodes.get(lead)!.order) * (cardWidth + CARD_GAP) : 0;
     return { x: child.x - offset, weight: item.weight };
   });
   const place = () => {
@@ -264,7 +269,7 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
     const xs = [...nodes.values()].map(item => item.x);
     const center = (Math.min(...xs) + Math.max(...xs)) / 2;
     const sources = rails.filter(edge => edge.target === target).map(edge => nodes.get(edge.source)!);
-    const lean = Math.abs(node.x - center) >= VIEWER_CARD_WIDTH / 4 ? node.x - center
+    const lean = Math.abs(node.x - center) >= cardWidth / 4 ? node.x - center
       : sources.reduce((sum, item) => sum + item.x, 0) / sources.length - center;
     return lean >= 0 ? 1 : -1;
   };
@@ -412,14 +417,14 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
   const spans = frames.flatMap((_, index) => {
     const inside = [...nodes.values()].filter(node => node.card && frameOf.get(node.id) === index);
     return inside.length ? [{ index, first: Math.min(...inside.map(node => node.layer)), last: Math.max(...inside.map(node => node.layer)),
-      x1: Math.min(...inside.map(node => node.x)) - VIEWER_CARD_WIDTH / 2 - VIEWER_FRAME.padding, x2: Math.max(...inside.map(node => node.x)) + VIEWER_CARD_WIDTH / 2 + VIEWER_FRAME.padding }] : [];
+      x1: Math.min(...inside.map(node => node.x)) - cardWidth / 2 - VIEWER_FRAME.padding, x2: Math.max(...inside.map(node => node.x)) + cardWidth / 2 + VIEWER_FRAME.padding }] : [];
   });
   // A rail leaving beside a frame drops below it when its own column is clear, instead of crossing it.
   const exitRow = (source: LayerNode, x: number) => {
     const crossed = spans.filter(span => frameOf.get(source.id) !== span.index && span.first <= source.layer && source.layer < span.last
       && Math.min(source.x, x) < span.x1 && span.x2 < Math.max(source.x, x));
     const last = Math.max(source.layer, ...crossed.map(span => span.last));
-    const blocked = layers.slice(source.layer + 1, last + 1).flat().some(node => node.card && Math.abs(node.x - source.x) < VIEWER_CARD_WIDTH);
+    const blocked = layers.slice(source.layer + 1, last + 1).flat().some(node => node.card && Math.abs(node.x - source.x) < cardWidth);
     return blocked ? source.layer : last;
   };
   // A loop inside a frame turns back within the frame's bottom padding.
@@ -441,14 +446,14 @@ export function layoutViewer(cards: ViewerCard[], edges: ViewerEdge[], heights: 
 
   const layout = cards.map(card => {
     const node = nodes.get(card.path)!;
-    return { card, position: { x: node.x - VIEWER_CARD_WIDTH / 2, y: rowTop[node.layer] }, height: cardHeight(card) };
+    return { card, position: { x: node.x - cardWidth / 2, y: rowTop[node.layer] }, height: cardHeight(card) };
   });
-  return { nodes: layout, edges, routes, maxFrameDepth };
+  return { nodes: layout, edges, routes, maxFrameDepth, cardWidth };
 }
 
 /** Area covered by the blocks and the side rails, so fitting the graph never cuts a rail. */
-export function viewerLayoutBounds(layout: { nodes: ViewerLayoutNode[]; routes: Map<string, ViewerEdgeRoute>; maxFrameDepth?: number }) {
-  const xs = layout.nodes.flatMap(node => [node.position.x, node.position.x + VIEWER_CARD_WIDTH]);
+export function viewerLayoutBounds(layout: { nodes: ViewerLayoutNode[]; routes: Map<string, ViewerEdgeRoute>; maxFrameDepth?: number; cardWidth?: number }) {
+  const xs = layout.nodes.flatMap(node => [node.position.x, node.position.x + (layout.cardWidth ?? VIEWER_CARD_WIDTH)]);
   const ys = layout.nodes.flatMap(node => [node.position.y, node.position.y + node.height]);
   for (const route of layout.routes.values()) for (const step of route.steps) {
     if (step.x !== undefined) xs.push(step.x);
@@ -461,7 +466,7 @@ export function viewerLayoutBounds(layout: { nodes: ViewerLayoutNode[]; routes: 
 }
 
 /** Fallback for connections outside the reading layout, such as revealed exchanges. */
-export function routeViewerEdge(nodes: ViewerLayoutNode[], edge: ViewerEdge): ViewerEdgeRoute | undefined {
+export function routeViewerEdge(nodes: ViewerLayoutNode[], edge: ViewerEdge, cardWidth = VIEWER_CARD_WIDTH): ViewerEdgeRoute | undefined {
   const source = nodes.find(node => node.card.path === edge.source);
   const target = nodes.find(node => node.card.path === edge.target);
   if (!source || !target) return undefined;
@@ -470,7 +475,7 @@ export function routeViewerEdge(nodes: ViewerLayoutNode[], edge: ViewerEdge): Vi
   if (target.position.y > source.position.y && target.position.y === nextRow) {
     return { kind: "orthogonal", steps: [{ y: (rowBottom + target.position.y) / 2 }] };
   }
-  const outsideX = Math.max(...nodes.map(node => node.position.x + VIEWER_CARD_WIDTH)) + SIDE_MARGIN;
+  const outsideX = Math.max(...nodes.map(node => node.position.x + cardWidth)) + SIDE_MARGIN;
   return { kind: "orthogonal", loop: target.position.y <= source.position.y, steps: [{ y: rowBottom + LOOP_OFFSET + 14, x: outsideX }, { y: target.position.y - LOOP_OFFSET - 14 }] };
 }
 

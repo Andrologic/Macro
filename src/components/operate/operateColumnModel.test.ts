@@ -2,8 +2,7 @@ import { expect, it } from 'bun:test';
 import type { OperateRunRow, OperateThreadRow } from '../../services/operateInboxModel';
 import {
   defaultOperateSnoozeInput, formatOperateElapsed, operateElapsed, operateRunAttentionGesture, operateSnoozeOptions,
-  operateThreadGesture, operateThreadState, parseOperateSnoozeInput, pruneOperateExpansion,
-  visibleFinishedRuns,
+  operateThreadGesture, operateThreadState, parseOperateSnoozeInput,
 } from './operateColumnModel';
 
 const local = (...parts: [number, number, number, number, number]) => new Date(...parts).getTime();
@@ -18,19 +17,6 @@ it('keeps elapsed time to one short unit and calls anything under a minute "now"
   expect(operateElapsed(-5)).toBeNull();
   expect(formatOperateElapsed(30_000, 'fr')).toBeNull();
   expect(formatOperateElapsed(3 * HOUR, 'fr')).toContain('3');
-});
-
-it('shows the five most recent finished runs, or all of them when asked or searching', () => {
-  const runs = Array.from({ length: 8 }, (_, index) => index);
-  expect(visibleFinishedRuns(runs, false, false)).toEqual({ shown: [0, 1, 2, 3, 4], older: 3 });
-  expect(visibleFinishedRuns(runs, true, false)).toEqual({ shown: runs, older: 0 });
-  expect(visibleFinishedRuns(runs, false, true)).toEqual({ shown: runs, older: 0 });
-  expect(visibleFinishedRuns(runs.slice(0, 5), false, false).older).toBe(0);
-});
-
-it('forgets unfolded runs that no longer exist, never sections', () => {
-  const kept = pruneOperateExpansion(['section:finished', 'run:a', 'run:gone'], new Set(['a']));
-  expect(kept).toEqual(['section:finished', 'run:a']);
 });
 
 it('offers snooze choices that fit the moment of the day', () => {

@@ -56,23 +56,23 @@ export function BackupSettingsSection() {
   };
   const unavailable = !isTauriAvailable();
   return <section className="min-w-0 space-y-3 rounded-lg border border-border bg-card/40 p-4">
-    <div className="space-y-1">
-      <h3 className="text-sm font-semibold">{t('backup.title')}</h3>
+    <details className="space-y-3">
+      <summary className="cursor-pointer text-sm font-semibold">{t('backup.title')}</summary>
       <p className="text-xs text-muted-foreground">{t('backup.scope')}</p>
-    </div>
-    <p className="text-xs text-muted-foreground">{t('backup.exclusions')}</p>
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer">{t('backup.limitsTitle')}</summary>
-      <div className="mt-2 space-y-2"><p>{t('backup.limits')}</p><p>{t('backup.secrets')}</p></div>
+      <p className="text-xs text-muted-foreground">{t('backup.exclusions')}</p>
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer">{t('backup.limitsTitle')}</summary>
+        <div className="mt-2 space-y-2"><p>{t('backup.limits')}</p><p>{t('backup.secrets')}</p></div>
+      </details>
+      <div className="divide-y divide-border">
+        {(['export', 'restore'] as const).map(operation => <div key={operation} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{t(operation === 'export' ? 'backup.exportHelp' : 'backup.restoreHelp')}</p>
+          <Button size="sm" variant="secondary" disabled={busy || scheduled || unavailable} onClick={() => void chooseFile(operation)}>{t(`backup.${operation}`)}</Button>
+        </div>)}
+      </div>
+      {unavailable && <p className="text-xs text-muted-foreground">{t('backup.desktopRequired')}</p>}
     </details>
     {Object.entries(issues).map(([key, message]) => <div role="alert" key={key} className="text-xs text-destructive"><span className="font-medium">{t('backup.recovery')}</span><details><summary>{t('backup.diagnostics')}</summary><pre className="whitespace-pre-wrap break-all">{message}</pre></details></div>)}
-    <div className="divide-y divide-border">
-      {(['export', 'restore'] as const).map(operation => <div key={operation} className="flex flex-wrap items-center justify-between gap-3 py-3">
-        <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{t(operation === 'export' ? 'backup.exportHelp' : 'backup.restoreHelp')}</p>
-        <Button size="sm" variant="secondary" disabled={busy || scheduled || unavailable} onClick={() => void chooseFile(operation)}>{t(`backup.${operation}`)}</Button>
-      </div>)}
-    </div>
-    {unavailable && <p className="text-xs text-muted-foreground">{t('backup.desktopRequired')}</p>}
     {scheduled && <div role="status" className="space-y-1 rounded border border-border bg-background p-3 text-xs"><p className="font-medium">{t('backup.scheduledTitle')}</p><p>{t('backup.scheduled')}</p><p className="break-all">{path}</p></div>}
     {status && !action && <BackupRecoveryStatus status={status} />}
     {action && <Dialog title={t(action === 'restore' ? 'backup.restore' : 'backup.export')} onClose={() => { if (!busy) setAction(null); }} initialFocusRef={cancelRef} ariaDescribedBy={descriptionId} panelClassName="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-background p-5 shadow-xl">

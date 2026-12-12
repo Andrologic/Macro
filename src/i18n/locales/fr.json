@@ -1,7 +1,6 @@
 {
   "chatPrivateCall": {
     "openRequest": "Ouvrir la demande",
-    "simulation": "Démo. Utilisez un jeton fictif. Rien n’est envoyé au service.",
     "resultShared": "Partage l’un des résultats proposés avec l’assistant.",
     "resultChoices": "Résultats possibles",
     "title": "Accès au service",
@@ -118,8 +117,8 @@
       "andrologicPrivacy": "Andrologic traite l’audio via la passerelle authentifiée de Macro sans le conserver. Les transcriptions sont enregistrées dans les journaux opérationnels.",
       "durationUnit": "secondes",
       "remotePrivacy": "Fournisseur distant : l’audio enregistré est envoyé au point de terminaison configuré.",
-      "providers": "Fournisseurs de reconnaissance vocale",
-      "compatibility": "Prend en charge les points de terminaison de transcription compatibles OpenAI et Deepgram.",
+      "providers": "Reconnaissance vocale",
+      "compatibility": "Services compatibles avec OpenAI ou Deepgram.",
       "addProvider": "Ajouter un fournisseur",
       "keyStored": "Clé API enregistrée localement",
       "managedAuth": "Authentification gérée par Macro",
@@ -361,8 +360,8 @@
       },
       "operate-executions": {
         "title": "Exécutions dans Operate",
-        "body": "Sélectionnez une exécution pour consulter son état et ses demandes, ou choisissez une instance d’agent pour lire ses messages.",
-        "demoBody": "Dans la démo, le bouton + lance un workflow. Sélectionnez une tâche pour suivre sa conversation."
+        "body": "Choisissez un agent pour lire son fil et lui répondre quand la saisie est disponible. Le graphe reste accessible à droite.",
+        "demoBody": "Dans Agents, ouvrez « Service client · Chat libre » pour écrire à Commandes ou à Retours. L’onglet Tâches regroupe les exemples classiques."
       },
       "implement-tasks": {
         "title": "File de tâches",
@@ -681,7 +680,6 @@
     "loadingConversation": "Restaurer la conversation...",
     "showHistory": "Afficher l'historique",
     "hideHistory": "Masquer l'historique",
-    "noConversations": "Aucune conversation pour l'instant",
     "noResults": "Aucune conversation trouvée",
     "deleteConversation": "Supprimer cette conversation ?",
     "deleteConversationCount_one": "{{count}} la conversation sera supprimée.",
@@ -906,12 +904,10 @@
       "dropFilesHere": "Déposez les fichiers ici",
       "dropFilesOrClick": "Déposez les fichiers ici ou cliquez pour ajouter",
       "attachedFiles": "Fichiers joints",
-      "addedLinks": "Liens ajoutés",
-      "noLinksAdded": "Aucun lien ajouté",
+      "addedLinks": "Liens",
       "pastedText": "Texte collé",
-      "noPastedText": "Aucun texte collé ajouté",
       "quickActions": "Actions rapides",
-      "upload": "Télécharger",
+      "upload": "Joindre",
       "addUrl": "Ajouter une URL",
       "paste": "Coller",
       "screenshot": "Capture d'écran",
@@ -968,8 +964,7 @@
       "addSourceToComposer": "Ajouter au composer",
       "sourceAlreadyInComposer": "Déjà dans le composer",
       "noSourceResults": "Aucun résultat pour ce filtre",
-      "noPassagesMarked": "Pas de passages balisés",
-      "noPassagesMarkedDescription": "Les passages apparaissent ici lorsque l'IA appelle l'outil de marquage de source."
+      "noPassagesMarked": "Aucun passage enregistré."
     },
     "conversationActions": "Actions de conversation",
     "conversationArchived": "Conversation archivée",
@@ -1004,7 +999,6 @@
     "archivedConversationPlaceholder": "Restaurez cette conversation pour continuer.",
     "noArchivedResults": "Aucune conversation archivée ne correspond à cette recherche",
     "noArchivedConversations": "Aucune conversation archivée pour le moment",
-    "noActiveConversations": "Aucune conversation active",
     "noActiveConversationsDescription": "Vos conversations sont actuellement dans les archives.",
     "deleteArchivedConversationsTitle": "Supprimer les conversations archivées",
     "questionnaireResponseSummaryTitle": "Réponses au questionnaire",
@@ -1151,20 +1145,19 @@
     "importFailed": "Impossible d’importer la skill",
     "imported": "Skill importée",
     "createFailed": "Impossible de créer la skill",
-    "created": "Template de skill créé",
-    "createUnavailable": "La création locale de skills est disponible uniquement en mode desktop.",
+    "created": "Skill créée",
+    "createUnavailable": "Créez vos skills dans l’application de bureau.",
     "createTitle": "Créer une skill",
-    "createHint": "Macro créera un SKILL.md minimal dans un dossier de skills supporté.",
     "createNameLabel": "Nom",
     "createDescriptionLabel": "Description",
+    "createDescriptionPlaceholder": "Quand utiliser cette skill ?",
+    "noDestination": "Ajoutez un emplacement dans « Dossiers des skills ».",
     "createLocationLabel": "Emplacement",
     "createGlobalLocation": "Skills globales",
     "createLocationRequired": "Choisissez où créer la skill.",
     "createAction": "Créer",
-    "modeHint": "Les skills ajoutent des instructions agent réutilisables depuis ~/.agents/skills et les dossiers .agents/skills du projet. Activez les skills volontairement et autorisez les scripts seulement si nécessaire.",
-    "searchPlaceholder": "Rechercher des skills...",
-    "collectionTitle": "Skills",
-    "collectionDescription": "Gérez les skills détectés",
+    "modeHint": "Vérifiez les instructions avant d’activer cette skill.",
+    "searchPlaceholder": "Rechercher une skill…",
     "empty": "Aucune skill détectée",
     "import": "Importer",
     "newSkill": "Nouvelle skill",
@@ -1182,15 +1175,13 @@
     "copySkillPath": "Copier le chemin",
     "pathCopied": "Chemin SKILL.md copié",
     "copyPathFailed": "Impossible de copier le chemin",
-    "refreshThisSkill": "Actualiser",
     "fixSkillMd": "Corriger SKILL.md",
-    "noDescription": "Aucune description",
     "loadFailed": "Macro n’a pas pu charger la configuration des skills.",
     "resourcesCount": "{{count}} ressources",
     "scriptsCount": "{{count}} scripts",
     "enabled": "Activée",
     "scripts": "Scripts",
-    "scriptsHelp": "Les scripts peuvent s’exécuter uniquement si cette skill est activée et si l’accès aux scripts est autorisé.",
+    "scriptsHelp": "Les scripts nécessitent une skill active et votre autorisation.",
     "loading": "Chargement des skills...",
     "noneFound": "Aucune skill trouvée.",
     "addToComposer": "Ajouter une skill à ce message",
@@ -1202,12 +1193,11 @@
     "enableInSettings": "Activez cette skill dans les paramètres avant de l’utiliser.",
     "openSettings": "Ouvrir les paramètres",
     "nativeToolRequiredWarning": "Les skills nécessitent un modèle/provider compatible avec le tool calling natif.",
-    "nativeToolSupportWarning": "Le provider ou modèle sélectionné ne prend pas en charge le tool calling natif. Les skills restent configurables ici, mais elles ne seront injectées qu'après sélection d'un modèle compatible.",
-    "remoteUnsupportedWarning": "Les skills ne sont pas encore prises en charge en mode remote.",
+    "nativeToolSupportWarning": "Ce modèle permet de sélectionner une skill manuellement. Le chargement automatique, les ressources et les scripts nécessitent un modèle compatible.",
+    "remoteUnsupportedWarning": "Les skills sont indisponibles en mode distant.",
     "unavailable": {
-      "remoteUnsupported": "Le mode remote ne prend pas encore en charge les skills.",
+      "remoteUnsupported": "Les skills sont indisponibles en mode distant.",
       "invalid": "Skill invalide.",
-      "disabled": "Désactivée.",
       "providerUnsupported": "Le modèle sélectionné ne prend pas en charge le tool calling natif.",
       "strictScripts": "Le mode de risque strict bloque les scripts de skills.",
       "shadowed": "Masquée par une skill plus prioritaire. Sélectionnez cette source exacte pour l’utiliser.",
@@ -1221,12 +1211,12 @@
     },
     "sources": {
       "saveFailed": "Impossible de mettre à jour les sources de skills",
-      "title": "Racines de découverte et destinations d’installation",
-      "scope": "Portée de configuration",
+      "title": "Dossiers des skills",
+      "scope": "Appliquer à",
       "userScope": "Utilisateur",
-      "conventional": "Racines conventionnelles",
-      "customRoots": "Racines locales personnalisées",
-      "destinations": "Destinations d’installation",
+      "conventional": "Sources",
+      "customRoots": "Autres dossiers",
+      "destinations": "Installation",
       "defaultGlobal": "Destination globale par défaut",
       "defaultProject": "Destination projet par défaut"
     },
@@ -1389,7 +1379,7 @@
       "accountMenu": "Options du compte",
       "otherDevices": "Autres appareils",
       "devicesTitle": "Appareils",
-      "automaticDevices": "Les appareils connectés au même compte Macro Connect sont associés automatiquement.",
+      "automaticDevices": "Connectez vos appareils au même compte pour les retrouver ici.",
       "lastActivity": "Dernière activité {{date}}",
       "lastActivityUnknown": "Dernière activité inconnue",
       "activityHelp": "La dernière activité correspond à une requête réussie. Elle ne renseigne pas sur la présence en ligne de l’appareil.",
@@ -1535,9 +1525,9 @@
     },
     "diagnostic": {
       "title": "Rapport de diagnostic local",
-      "description": "Vérifiez un rapport expurgé avant de l’enregistrer pour l’assistance. Rien n’est envoyé automatiquement.",
-      "contents": "Le rapport contient la version de Macro, des réglages effectifs non secrets, l’état de la base et de la récupération, les états MCP et updater, ainsi que des métadonnées de logs bornées.",
-      "exclusions": "Les secrets, prompts, code source, chemins privés, contenus utilisateur et messages de logs bruts sont exclus.",
+      "description": "Vérifiez le rapport avant de l’enregistrer. Aucun envoi automatique.",
+      "contents": "Version de Macro, réglages non confidentiels, état de la base de données, de la récupération, des serveurs MCP et des mises à jour, et métadonnées des journaux.",
+      "exclusions": "Les secrets, les prompts, le code, les chemins privés, vos contenus et les messages des journaux sont exclus.",
       "generate": "Générer l’aperçu",
       "regenerate": "Régénérer l’aperçu",
       "generateFailed": "Impossible de générer le rapport de diagnostic",
@@ -1545,18 +1535,17 @@
       "save": "Enregistrer le rapport",
       "saveTitle": "Enregistrer le rapport de diagnostic",
       "saved": "Rapport de diagnostic enregistré",
-      "saveFailed": "Impossible d’enregistrer le rapport de diagnostic"
+      "saveFailed": "Impossible d’enregistrer le rapport de diagnostic",
+      "details": "Contenu du rapport"
     },
     "updates": "Mises à jour",
-    "language_region": "Langue et région",
     "language": "Langue",
-    "language_desc": "Sélectionnez votre interface linguistique préférée",
     "application": "Application",
     "updateChannel": {
       "label": "Canal de mise à jour",
       "currentVersion": "Version actuelle",
       "stable": "Stable",
-      "preview": "Préversion (version nocturne)",
+      "preview": "Préversion (nightly)",
       "stableDescription": "Recevoir uniquement les versions de production.",
       "previewDescription": "Recevoir les versions nocturnes validées et les versions candidates. Revenir au canal Stable peut installer une version antérieure.",
       "upToDate": "Macro est à jour sur le canal sélectionné.",
@@ -1581,27 +1570,23 @@
     "metadataAutoPush": "Transmission automatique des métadonnées @macro",
     "metadataAutoPushDesc": "Poussez automatiquement la branche @macro après la création des validations de métadonnées à la fin du flux.",
     "agentLoop": {
-      "limitEnabledLabel": "Limiter les tours agent",
-      "limitEnabledDescription": "Arrête les longues boucles d’outils après un nombre configuré de cycles IA/outils.",
+      "limitEnabledLabel": "Limiter les tours de l’agent",
+      "limitEnabledDescription": "Interrompre l’agent après un nombre défini de cycles de réflexion et d’utilisation des outils.",
       "limitEnabledOn": "Activé",
       "limitEnabledOff": "Désactivé",
-      "maxTurnsLabel": "Tours agent max",
-      "maxTurnsDescription": "Nombre maximal de cycles IA/outils avant que Macro arrête la boucle agent et affiche une notice dans le chat."
+      "maxTurnsLabel": "Nombre maximal de tours",
+      "maxTurnsDescription": "Macro interrompt l’agent à cette limite et vous prévient dans le chat."
     },
     "themeDark": "Sombre",
     "themeLight": "Clair",
-    "notificationChannelsUnsupportedDesc": "Les notifications de bureau sont indisponibles dans cet environnement. Choisissez les notifications intégrées ou désactivez la diffusion.",
-    "desktopNotificationsUnsupportedHint": "Les notifications de bureau sont indisponibles dans cet environnement. Macro utilise les notifications intégrées à l’application.",
+    "desktopNotificationsUnsupportedHint": "Les notifications de bureau sont indisponibles ici. Les alertes activées apparaissent dans Macro.",
     "theme": "Thème",
-    "zoom": "Zoomer",
+    "zoom": "Zoom",
     "zoom_auto": "Automatique",
-    "zoom_override": "Remplacer",
+    "zoom_override": "Manuel",
     "zoom_level": "Zoom de l'interface",
     "zoom_reset": "Réinitialiser",
-    "zoom_auto_desc": "Utilise la mise à l'échelle de l'affichage de votre système (Wayland/X11/macOS/Windows).",
-    "zoom_override_desc": "Réglez manuellement le zoom de l'interface de 75 % à 200 %.",
-    "codeOverflow": "Débordement du code",
-    "codeOverflowDesc": "Choisissez le comportement des longues lignes dans les viewers de code et les éditeurs de diff.",
+    "codeOverflow": "Lignes de code longues",
     "codeOverflowWrap": "Retour à la ligne",
     "codeOverflowScroll": "Défilement horizontal",
     "architectGitFlow": {
@@ -1634,32 +1619,31 @@
       "save": "Enregistrer les modifications",
       "saved": "Enregistré"
     },
-    "prompts": "Invites",
-    "providers": "Fournisseurs d'IA",
-    "models": "Modèles d'IA",
+    "prompts": "Prompts système",
+    "providers": "Fournisseurs",
+    "models": "Modèles",
     "notifications": "Notifications",
     "notificationsDelivery": "Diffusion",
     "inAppNotifications": "Notifications intégrées",
     "inAppNotificationsUpdateFailed": "Échec de la mise à jour des préférences de notifications intégrées",
-    "inAppNotificationsScopedDesc": "Contrôler les notifications intégrées non catégorisées qui ne sont pas couvertes par les règles de canaux ci-dessous.",
+    "inAppNotificationsScopedDesc": "Pour les événements sans règle ci-dessous.",
     "notificationChannels": "Canaux de notification",
-    "notificationChannelsDesc": "Choisissez comment chaque événement important du workflow doit être diffusé : toast, bureau, les deux ou désactivé.",
-    "desktopNotificationsPermissionHint": "Macro demande l’autorisation des notifications bureau lors du premier envoi admissible quand l’application est en arrière-plan.",
-    "notificationCategoryTaskAttention": "Demandes d’attention sur les tâches",
-    "notificationCategoryTaskAttentionDesc": "Branches manquantes ou autres problèmes de tâche nécessitant une action explicite.",
-    "notificationCategoryTaskRunCompleted": "Commandes de tâche terminées",
-    "notificationCategoryTaskRunCompletedDesc": "Les commandes longues sur les projets de la tâche se sont terminées avec succès.",
+    "desktopNotificationsPermissionHint": "Macro demandera votre autorisation lors du premier envoi en arrière-plan.",
+    "notificationCategoryTaskAttention": "Tâches à vérifier",
+    "notificationCategoryTaskAttentionDesc": "Branche manquante ou autre problème à résoudre.",
+    "notificationCategoryTaskRunCompleted": "Commandes terminées",
+    "notificationCategoryTaskRunCompletedDesc": "Fin des commandes longues lancées par une tâche.",
     "notificationCategoryTaskCompleted": "Tâches terminées",
-    "notificationCategoryTaskCompletedDesc": "Une tâche a été terminée avec succès.",
+    "notificationCategoryTaskCompletedDesc": "La tâche a réussi.",
     "notificationCategoryGitSyncCompleted": "Synchronisation Git terminée",
-    "notificationCategoryGitSyncCompletedDesc": "Les opérations de pull/push du code et de synchro @macro se sont terminées avec succès.",
-    "notificationCategoryGitSyncAttention": "Attention requise sur la synchro Git",
-    "notificationCategoryGitSyncAttentionDesc": "Des conflits, échecs ou actions de synchronisation de métadonnées en attente nécessitent votre attention.",
+    "notificationCategoryGitSyncCompletedDesc": "Envoi ou récupération du code et des métadonnées.",
+    "notificationCategoryGitSyncAttention": "Synchronisation Git à vérifier",
+    "notificationCategoryGitSyncAttentionDesc": "Conflit, échec ou opération en attente.",
     "notificationChannelMode": {
       "off": "Désactivé",
-      "toast": "Toast",
+      "toast": "Dans Macro",
       "desktop": "Bureau",
-      "both": "Toast + Bureau"
+      "both": "Macro et bureau"
     },
     "notificationsDebug": {
       "sectionTitle": "Debug",
@@ -1754,7 +1738,9 @@
       "reservedTokens": "Tokens réservés",
       "reservedTokensDesc": "Vide conserve la réserve automatique 20 %/20k.",
       "autoPlaceholder": "Auto"
-    }
+    },
+    "advanced": "Réglages avancés",
+    "systemFileBrowser": "Par défaut"
   },
   "project": {
     "projects": "Projets",
@@ -2408,12 +2394,10 @@
     "updated": "Provider mis à jour",
     "delete": "Supprimer le provider",
     "deleted": "Provider supprimé",
-    "searchPlaceholder": "Rechercher des providers...",
-    "collectionTitle": "Fournisseurs",
-    "collectionDescription": "Gérez les connexions configurées",
+    "searchPlaceholder": "Rechercher un fournisseur…",
     "emptyDescription": "Ajoutez un fournisseur pour connecter Macro à un service d’IA.",
-    "configuredTitle": "Providers configurés",
-    "unconfiguredTitle": "Providers à configurer",
+    "configuredTitle": "Fournisseurs configurés",
+    "unconfiguredTitle": "Fournisseurs à configurer",
     "connectionModelsFound_one": "Connexion réussie. {{count}} modèle trouvé.",
     "connectionModelsFound_other": "Connexion réussie. {{count}} modèles trouvés.",
     "connectionLmStudioModelsFound_one": "Connexion réussie. {{count}} modèle LM Studio trouvé.",
@@ -2541,10 +2525,10 @@
     "resetConfirm": "Êtes-vous sûr de vouloir réinitialiser tous les outils et serveurs MCP aux valeurs par défaut ?",
     "resetDefaults": "Réinitialiser les valeurs par défaut",
     "changesAutoSave": "Sauvegarde automatique des modifications",
-    "modeHintChat": "Mode Chat : les tools sélectionnés par l'utilisateur dans la toolbox du chat sont respectés avant exécution.",
+    "modeHintChat": "Le chat utilise les outils sélectionnés dans sa boîte à outils.",
     "modeHintDebug": "Mode Debug : tous les tools activés globalement sont disponibles pour les tests (pas de restriction liée au mode chat).",
-    "modeHintAuto": "Architect/Implement : les tools activés peuvent s'exécuter automatiquement quand le modèle en a besoin ; l'usage s'affiche inline dans le chat.",
-    "nativeToolSupportWarning": "Le provider ou modèle sélectionné ne prend pas en charge le tool calling natif. Les tools restent configurables ici, mais ils ne seront injectés qu'après sélection d'un modèle compatible.",
+    "modeHintAuto": "Dans Architect et Operate, les outils activés peuvent s’exécuter automatiquement.",
+    "nativeToolSupportWarning": "Sélectionnez un modèle compatible pour utiliser ces outils.",
     "agentLoop": {
       "maxTurnsLabel": "Tours agent maximum",
       "maxTurnsDescription": "Nombre maximal de cycles IA/outils avant que Macro arrête la boucle agent et affiche une notice dans le chat."
@@ -2553,20 +2537,20 @@
     "architectFullOnly": "Architect complet",
     "security": {
       "title": "Sécurité et approbations",
-      "description": "Choisissez la marge de manœuvre de Macro avant de demander votre validation.",
+      "description": "Quand Macro doit-il demander votre accord ?",
       "strict": "Strict",
       "balanced": "Équilibré",
       "yolo": "YOLO",
       "strictIconLabel": "Sécurité stricte",
       "balancedIconLabel": "Sécurité équilibrée",
       "yoloIconLabel": "Sécurité YOLO",
-      "strictHint": "Observation uniquement par défaut, validation pour les changements, actions d’échappement bloquées.",
-      "balancedHint": "Autorise la plupart des actions, mais demande une validation avant le web, le terminal ou les actions destructives.",
-      "yoloHint": "Aucune invite Macro supplémentaire. Les confirmations natives des outils s’appliquent toujours.",
+      "strictHint": "Lecture seule par défaut. Toute modification demande votre accord. Les actions externes sont bloquées.",
+      "balancedHint": "Accord requis pour le Web, le terminal et les actions destructives.",
+      "yoloHint": "Macro ne demande plus votre accord. Les outils gardent leurs propres confirmations.",
       "group": "Groupe",
       "observeGroup": "Observer",
-      "observeStrict": "Auto dans le workspace",
-      "observeBalanced": "Auto dans le workspace",
+      "observeStrict": "Auto dans le projet",
+      "observeBalanced": "Auto dans le projet",
       "observeYolo": "Auto",
       "changeGroup": "Modifier",
       "changeStrict": "Demander à chaque fois",
@@ -2576,24 +2560,25 @@
       "escapeStrict": "Bloqué",
       "escapeBalanced": "Demander dans le workspace, bloquer hors workspace",
       "escapeYolo": "Auto",
-      "sessionOnly": "Les approbations retenues depuis le footer du chat ne durent que pour la conversation en cours. C’est une couche d’autorisation UX, pas une sandbox OS.",
+      "sessionOnly": "Les autorisations du chat expirent à la fin de la conversation. Elles n’isolent pas Macro du système d’exploitation.",
       "yoloWarning": "YOLO désactive les invites d’approbation supplémentaires de Macro pour les outils dans le chat.",
       "yoloConfirmTitle": "Activer le mode YOLO ?",
       "yoloConfirmDescription": "Macro cessera de demander des approbations supplémentaires pour les outils dans le chat. Les garde-fous natifs des outils s’appliquent toujours lorsqu’un outil les exige.",
-      "yoloConfirmCta": "Activer YOLO"
+      "yoloConfirmCta": "Activer YOLO",
+      "compare": "Comparer les autorisations"
     },
     "needNativeToolSupportTooltip": "Sélectionnez un modèle compatible avec le tool calling natif pour utiliser cet outil.",
     "noCustomMcpServers": "Aucun serveur MCP personnalisé configuré.",
     "tabs": {
-      "webSearch": "Recherche sur le Web",
+      "webSearch": "Recherche web",
       "builtInTools": "Outils intégrés",
       "mcpServers": "Serveurs MCP"
     },
     "webSearch": {
       "title": "Recherche sur le Web",
       "description": "Permettez à l’IA de rechercher sur le Web des informations à jour avec des citations.",
-      "providerLabel": "Provider de recherche",
-      "tavilyRecommended": "Tavily (Recommandé)",
+      "providerLabel": "Moteur de recherche",
+      "tavilyRecommended": "Tavily",
       "braveSearch": "Brave Search",
       "tavilyApiKey": "Clé API Tavily",
       "braveApiKey": "Clé API Brave Search",
@@ -2602,7 +2587,7 @@
       "braveFreeTier": "2000 recherches gratuites/mois",
       "configured": "Configuré",
       "apiKeyRequired": "Clé API requise pour activer la recherche sur le Web",
-      "enableTooltipNeedKey": "Ajoutez une clé API dans les paramètres de recherche Web pour activer cet outil."
+      "enableTooltipNeedKey": "Ajoutez une clé API pour activer la recherche web."
     },
     "mcp": {
       "editServer": "Modifier le serveur MCP",
@@ -2670,6 +2655,47 @@
         "offline": "Hors ligne",
         "unconfigured": "Non configuré"
       }
+    },
+    "labels": {
+      "web_search": "Rechercher sur le Web",
+      "web_fetch": "Lire une page web",
+      "question": "Poser une question",
+      "request_secret": "Demander un jeton d’accès MCP",
+      "read_file": "Lire un fichier joint",
+      "list": "Lister les fichiers",
+      "read": "Lire un fichier",
+      "write": "Écrire un fichier",
+      "edit": "Modifier un fichier",
+      "delete": "Supprimer un fichier",
+      "glob": "Rechercher des fichiers",
+      "grep": "Rechercher dans les fichiers",
+      "git_status": "Consulter l’état Git",
+      "git_log": "Consulter l’historique Git",
+      "git_branch_list": "Lister les branches Git",
+      "git_diff": "Comparer les modifications",
+      "git_get_tree": "Afficher l’arborescence Git",
+      "git_add": "Préparer les modifications",
+      "git_commit": "Créer un commit",
+      "git_checkout": "Changer de branche",
+      "git_merge": "Fusionner des branches",
+      "git_reset": "Réinitialiser l’état Git",
+      "git_stash": "Mettre les modifications de côté",
+      "terminal_create_session": "Ouvrir un terminal",
+      "terminal_run": "Exécuter une commande",
+      "terminal_read": "Lire la sortie du terminal",
+      "terminal_kill": "Fermer un terminal",
+      "mark_source_passage": "Marquer un passage",
+      "read_sources": "Lire les sources",
+      "edit_source_passage": "Modifier un passage",
+      "task_todo_get": "Consulter la liste de suivi",
+      "task_todo_update": "Mettre à jour la liste de suivi",
+      "task_artifact_list": "Lister les livrables",
+      "task_artifact_get": "Lire un livrable",
+      "task_artifact_put": "Enregistrer un livrable",
+      "agsdl_get": "Lire le système AGSDL",
+      "agsdl_save_version": "Enregistrer une version AGSDL",
+      "agsdl_download": "Proposer le système au téléchargement",
+      "agsdl_update": "Modifier le système AGSDL"
     }
   },
   "account": {
@@ -2888,35 +2914,35 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Mode Architect",
+        "label": "Architect",
         "description": "Prompt système de base des conversations Architect."
       },
       "promptImplement": {
-        "label": "Mode Implement",
-        "description": "Prompt système de base des conversations Implement."
+        "label": "Operate",
+        "description": "Prompt système de base des conversations Operate."
       },
       "promptChat": {
-        "label": "Mode Chat",
+        "label": "Chat",
         "description": "Prompt système de base des conversations générales."
       },
       "promptPlanExplorer": {
-        "label": "Profil d’exploration des plans",
+        "label": "Exploration des plans",
         "description": "Consignes supplémentaires pour la planification et l’exploration dans Architect."
       },
       "promptTaskReviewer": {
-        "label": "Profil de revue des tâches",
-        "description": "Consignes supplémentaires pour la revue d’une tâche Implement."
+        "label": "Revue des tâches",
+        "description": "Consignes supplémentaires pour la revue d’une tâche Operate."
       },
       "promptRepoAuditor": {
-        "label": "Profil d’audit du dépôt",
+        "label": "Audit du dépôt",
         "description": "Consignes supplémentaires pour les conflits Git, la finalisation et l’audit du dépôt."
       },
       "promptGoalAuditor": {
-        "label": "Profil d’audit des objectifs",
+        "label": "Audit des objectifs",
         "description": "Consignes supplémentaires pour les audits en lecture seule des objectifs de conversation."
       },
       "smartCommitPrompt": {
-        "label": "Prompt de génération des commits",
+        "label": "Messages de commit",
         "description": "Guide les messages Conventional Commit générés par l’IA. Macro valide le message final et retire les scopes avant le commit."
       }
     },
@@ -2924,7 +2950,8 @@
     "title": "Prompts système",
     "description": "Personnalisez les prompts de base des modes et les profils internes utilisés pendant la planification, la revue et l’audit du dépôt.",
     "restoreAll": "Tout restaurer",
-    "saveFailed": "Impossible d’enregistrer les prompts système."
+    "saveFailed": "Impossible d’enregistrer les prompts système.",
+    "customized": "Personnalisé"
   },
   "toast": {
     "languageChanged": "La langue a été modifiée en {{language}}",
@@ -2977,12 +3004,10 @@
     "catalogSuggestionsHint": "Recherchez par ID ou nom dans le catalogue du fournisseur, ou saisissez un ID de modèle libre.",
     "noProviders": "Aucun provider configuré pour l'instant. Ajoutez d'abord un provider.",
     "noProvidersTitle": "Ajoutez un fournisseur avant d’ajouter des modèles",
-    "collectionTitle": "Modèles",
-    "collectionDescription": "Gérez les modèles par fournisseur",
     "searchPlaceholder": "Rechercher des modèles...",
     "total": "total",
     "enabled": "activé",
-    "providerSummary": "{{total}} total • {{enabled}} activé",
+    "providerSummary": "Modèles actifs · {{enabled}} sur {{total}}",
     "addModel": "Ajouter un modèle",
     "freeOnly": "Gratuit uniquement",
     "enableAll": "Activer tout",
@@ -3021,7 +3046,7 @@
     "metadataGenerationTitle": "Génération des métadonnées",
     "metadataPreferenceLoadFailed": "Impossible de charger la préférence du modèle de métadonnées.",
     "metadataPreferenceSaveFailed": "Impossible d’enregistrer la préférence du modèle de métadonnées.",
-    "metadataGenerationDescription": "Choisissez quel modèle Macro utilise pour les messages de commit, noms de plan, titres de conversation, résumés et slugs de feature générés.",
+    "metadataGenerationDescription": "Ce modèle rédige les titres, résumés et messages de commit, et nomme les plans et les fonctionnalités.",
     "metadataUseConversationModel": "Utiliser le modèle de la conversation",
     "metadataUseDedicatedModel": "Utiliser un modèle dédié",
     "commitPromptLabel": "Prompt de génération des commits",
@@ -3072,30 +3097,28 @@
   },
   "shortcuts": {
     "categories": {
-      "app": "Demande",
+      "app": "Application",
       "mode": "Modes",
       "layout": "Disposition",
       "chat": "Chat",
       "ai": "IA"
     },
     "contextHints": {
-      "settingsOpen": "Uniquement lorsque les réglages sont ouverts",
+      "settingsOpen": "Paramètres ouverts",
       "chatMode": "Mode Chat uniquement",
-      "outsideSettings": "Désactivé dans les réglages",
+      "outsideSettings": "Hors des paramètres",
       "streaming": "Uniquement pendant une réponse",
       "composerShortcutMode": "Compositeur focus et mode historique par raccourci"
     },
     "searchPlaceholder": "Rechercher des raccourcis...",
     "noMatching": "Aucun raccourci ne correspond à votre recherche.",
-    "collectionTitle": "Raccourcis",
-    "collectionDescription": "Recherchez et personnalisez les raccourcis clavier",
     "resetAll": "Tout réinitialiser",
     "recordingHint": "Appuyez sur votre raccourci maintenant... (Esc pour annuler)",
     "promptHistoryBehavior": "Comportement de l'historique des prompts",
     "promptHistoryBehaviorDesc": "Utilisez des raccourcis dédiés (Ctrl/Cmd + ArrowUp/ArrowDown) au lieu des ArrowUp/ArrowDown contextuels.",
     "activeTurnSendBehavior": "Action par défaut pendant une réponse",
-    "activeTurnSendBehaviorSteer": "Entrée oriente le tour actif. Le raccourci secondaire met le message en file d’attente.",
-    "activeTurnSendBehaviorQueue": "Entrée met le message en file d’attente. Le raccourci secondaire oriente le tour actif.",
+    "activeTurnSendBehaviorSteer": "Entrée oriente la réponse en cours. Le raccourci secondaire met le message en attente.",
+    "activeTurnSendBehaviorQueue": "Entrée met le message en attente. Le raccourci secondaire oriente la réponse en cours.",
     "queue": "File d’attente",
     "steer": "Orienter",
     "disabledInContextualMode": "Désactivé lorsque le mode contextuel ArrowUp/ArrowDown est actif.",
@@ -3112,7 +3135,7 @@
       },
       "appCloseSettings": {
         "label": "Fermer les paramètres",
-        "description": "Fermer les paramètres modale"
+        "description": "Fermer la fenêtre des paramètres"
       },
       "chatNewConversation": {
         "label": "Nouvelle conversation",
@@ -3151,23 +3174,23 @@
         "description": "Passer au modèle activé suivant"
       },
       "stopStreaming": {
-        "label": "Stopper le streaming",
+        "label": "Arrêter la réponse",
         "description": "Arrêter la réponse actuelle de l'assistant"
       },
       "focusInput": {
-        "label": "Concentrez la saisie du chat",
+        "label": "Placer le curseur dans le chat",
         "description": "Déplacer le curseur vers le compositeur du chat"
       },
       "historyPrevious": {
         "label": "Prompt précédent",
-        "description": "Naviguer vers le prompt précédent dans le chat input"
+        "description": "Revenir au message précédent dans le champ de saisie"
       },
       "historyNext": {
         "label": "Prompt suivant",
-        "description": "Naviguer vers le prompt suivant dans le chat input"
+        "description": "Passer au message suivant dans le champ de saisie"
       },
       "secondarySend": {
-        "label": "Action secondaire du composer",
+        "label": "Action d’envoi secondaire",
         "description": "Utiliser l’autre action pendant qu’une réponse est en cours"
       }
     }

@@ -70,6 +70,38 @@ export function hexToRgb(hex: string): string {
   return `${red} ${green} ${blue}`;
 }
 
+function relativeLuminance(hex: string) {
+  const { red, green, blue } = hexToRgbObject(hex);
+  const linear = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+}
+
+/** Leave readable theme colors intact. For small labels, move only as far as
+ * needed toward the higher-contrast end of the same tint. */
+function readableTint(color: string, surfaces: string[]) {
+  const backgrounds = surfaces.map(relativeLuminance);
+  const target = backgrounds[0] > 0.179 ? '#000000' : '#ffffff';
+  for (let step = 0; step < 40; step++) {
+    const tint = step === 0 ? color : mixHex(color, target, step / 40);
+    const ink = relativeLuminance(tint);
+    if (backgrounds.every(bg => (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05) >= 4.5)) return tint;
+  }
+  return target;
+}
+
+export function deriveControlTheme({ colors }: Theme) {
+  const surfaces = [colors.background, colors.card, mixHex(colors.background, colors.primary, 0.1),
+    mixHex(colors.card, colors.primary, 0.1), mixHex(colors.background, colors.muted, 0.25)];
+  return {
+    label: readableTint(colors.foreground, surfaces),
+    caption: readableTint(colors.mutedForeground, surfaces),
+    action: readableTint(colors.primary, [colors.primaryForeground]),
+  };
+}
+
 export function deriveTitlebarTheme(theme: Theme): TitlebarThemeTokens {
   const baseBackground = normalizeHex(theme.colors.background);
   const isDark = theme.type === 'dark';
@@ -135,6 +167,10 @@ export function applyTheme(theme: Theme) {
   setRgbVar('border', theme.colors.border);
   setRgbVar('input', theme.colors.input);
   setRgbVar('ring', theme.colors.ring);
+  const controls = deriveControlTheme(theme);
+  setRgbVar('control-label', controls.label);
+  setRgbVar('control-caption', controls.caption);
+  setRgbVar('control-action', controls.action);
 
   root.style.setProperty('--macro-titlebar-bg-start', titlebarTheme.backgroundStart);
   root.style.setProperty('--macro-titlebar-bg-mid', titlebarTheme.backgroundMid);

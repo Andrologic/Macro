@@ -32,7 +32,7 @@ afterEach(async () => {
 
 describe('interface zoom accessibility', () => {
   for (const zoomMode of ['auto', 'override'] as const) {
-    it(`associates the visible translated label with the slider in ${zoomMode} mode`, async () => {
+    it(`shows manual zoom controls only when applicable in ${zoomMode} mode`, async () => {
       mode = zoomMode;
       globalThis.fetch = mock(async () => new Response(JSON.stringify({ themes: [] }))) as unknown as typeof fetch;
       container = document.createElement('div');
@@ -40,16 +40,18 @@ describe('interface zoom accessibility', () => {
       root = createRoot(container);
       await act(async () => root.render(<AppearanceView />));
       const slider = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+      if (zoomMode === 'auto') {
+        expect(slider).toBeNull();
+        return;
+      }
       const label = container.querySelector<HTMLLabelElement>('label')!;
       expect(label.htmlFor).toBe(slider.id);
       expect(slider.id).not.toBe('');
       expect(label.textContent).toBe("Zoom de l'interface");
-      expect(slider.disabled).toBe(zoomMode === 'auto');
+      expect(slider.disabled).toBe(false);
       expect(slider.value).toBe('100');
-      if (zoomMode === 'override') {
-        slider.focus();
-        expect(document.activeElement).toBe(slider);
-      }
+      slider.focus();
+      expect(document.activeElement).toBe(slider);
     });
   }
 });

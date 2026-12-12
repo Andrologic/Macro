@@ -14,8 +14,8 @@ export function LaunchReach({ preview }: { preview: LaunchPreview }) {
   if (!unreached.length) return null;
   const none = unreached.length === declared.length;
   const title = none ? t("agsdl.launch.reach.noneTitle") : t("agsdl.launch.reach.someTitle", { count: unreached.length });
-  return <section aria-label={title} className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
-    <h3 className="!m-0 flex items-center gap-2 text-xs font-medium text-amber-500">
+  return <section aria-label={title} className="space-y-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
+    <h3 className="!m-0 flex items-center gap-2 text-xs font-medium text-foreground">
       <Icon name="triangle-alert" size={13} aria-hidden="true" />
       {title}
     </h3>

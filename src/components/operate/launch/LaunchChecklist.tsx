@@ -74,7 +74,7 @@ export function SecretRow({ version, secret, configuration, stdio, remote, disab
       </Button>
     </div>
     <p className="!m-0 pl-5 text-[11px] text-muted-foreground">{t(stdio ? "agsdl.launch.stdioSecretHelp" : "agsdl.launch.secretHelp")}</p>
-    {failed && <p role="alert" className="!m-0 pl-5 text-red-500">{t("agsdl.launch.secretFailed")}</p>}
+    {failed && <p role="alert" className="!m-0 pl-5 text-destructive">{t("agsdl.launch.secretFailed")}</p>}
   </form>;
 }
 
@@ -93,7 +93,7 @@ export function ModelRow({ agent, availableModels, overrides, disabled, onOverri
   return <div className="space-y-1">
     <p className="!m-0 flex items-start gap-2">
       <Icon name={resolved ? "check-circle" : "triangle-alert"} size={13}
-        className={`mt-0.5 shrink-0 ${resolved ? "text-emerald-500" : "text-amber-500"}`} aria-hidden="true" />
+        className={`mt-0.5 shrink-0 ${resolved ? "text-muted-foreground" : "text-foreground"}`} aria-hidden="true" />
       <span className="min-w-0 break-words">{t(resolved ? "agsdl.launch.modelReplaced" : "agsdl.launch.modelMissing", { agent })}</span>
     </p>
     {availableModels.length > 0 ? <div className="pl-5">
@@ -127,8 +127,8 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
   const rows = missing.length + blockers.length + (preview.folderReuseToken ? 1 : 0);
   if (!rows) return null;
   const recheckable = blockers.some(({ view }) => view.kind === "author" || view.kind === "codex");
-  return <section aria-label={t("agsdl.launch.blockers")} className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
-    <h3 className="!m-0 flex items-center gap-2 text-xs font-medium text-amber-500">
+  return <section aria-label={t("agsdl.launch.blockers")} className="space-y-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
+    <h3 className="!m-0 flex items-center gap-2 text-xs font-medium text-foreground">
       <Icon name="triangle-alert" size={13} aria-hidden="true" />{t("agsdl.launch.blockers")}
     </h3>
     <ul className="space-y-3">
@@ -144,14 +144,14 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
         {view.kind === "mcpRemote" && <RemoteMcpBlocker server={view.server} technical={view.technical} textKey={view.textKey}
           definition={preview.permissions.mcpServers[view.server]} configurable={Object.hasOwn(preview.remoteMcpSetup, view.server)} />}
         {view.kind === "author" && <div className="space-y-1">
-          <p className="!m-0 flex items-start gap-2"><Icon name="circle-x" size={13} className="mt-0.5 shrink-0 text-red-500" aria-hidden="true" />
+          <p className="!m-0 flex items-start gap-2"><Icon name="circle-x" size={13} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
             <span className="min-w-0 break-words">{t(`agsdl.launch.blocker.${view.textKey}`, { subject: view.subject })}</span></p>
           <p className="!m-0 pl-5 text-[11px] text-muted-foreground">{t("agsdl.launch.authorMustFix")}</p>
           <Technical technical={view.technical} />
         </div>}
       </li>)}
       {preview.folderReuseToken && <li className="space-y-1">
-        <p className="!m-0 flex items-start gap-2"><Icon name="triangle-alert" size={13} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+        <p className="!m-0 flex items-start gap-2"><Icon name="triangle-alert" size={13} className="mt-0.5 shrink-0 text-foreground" aria-hidden="true" />
           <span>{t("agsdl.launch.folderInUse")}</span></p>
         {preview.configuration.workingFolder && <p className="!m-0 break-all pl-5 font-mono text-[11px]">{preview.configuration.workingFolder}</p>}
         <label className="flex items-center gap-2 pl-5">
@@ -185,7 +185,7 @@ function CodexBlockerRow({ view, onOpenGuide }: {
   const guide = view.guide && codexGuides[view.guide];
   return <div className="space-y-1">
     <p className="!m-0 flex items-start gap-2">
-      <Icon name="triangle-alert" size={13} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+      <Icon name="triangle-alert" size={13} className="mt-0.5 shrink-0 text-foreground" aria-hidden="true" />
       <span>{t("agsdl.launch.blocker." + view.textKey)}</span>
     </p>
     {guide && <div className="pl-5">
@@ -209,7 +209,7 @@ function RemoteMcpBlocker({ server, technical, definition, textKey, configurable
   const names = configurable ? [] : definition?.requiredSecrets ?? [];
   return <div className="space-y-1">
     <p className="!m-0 flex items-start gap-2">
-      <Icon name="circle-x" size={13} className="mt-0.5 shrink-0 text-red-500" aria-hidden="true" />
+      <Icon name="circle-x" size={13} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
       <span>{t("agsdl.launch.blocker." + textKey, { subject: server })}</span>
     </p>
     {endpoint && <p className="!m-0 break-all pl-5 font-mono text-[11px]">{endpoint}</p>}

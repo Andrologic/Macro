@@ -1,3 +1,4 @@
+import { matchesOperateRun, operateMachine, setOperateGraphOpen } from '../services/operateWorkspace';
 import { create } from 'zustand';
 import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
@@ -39,14 +40,23 @@ export const useOperateInboxStore = create<OperateInboxState>(set => ({
   setHiddenAgents: hiddenAgents => set({ hiddenAgents }),
 }));
 
-function requestStepLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
+function executionLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
   const { scope, occurrences, revision } = inspection.state;
-  if (!requests.length || occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
+  if (occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
   try {
     const source = inspection.capture.authoredSource;
     const semantics = projectStaticSemantics030(source, undefined, true);
     const stepLabels = runStepLabels030(source, semantics);
-    const visits = new Map(projectRunGraph030(scope, semantics, occurrences.value).map(visit => [visit.activationId, visit.staticOccurrenceId]));
+    const graph = projectRunGraph030(scope, semantics, occurrences.value);
+    const visits = new Map(graph.map(visit => [visit.activationId, visit.staticOccurrenceId]));
+    const titles = new Map<string, Set<string>>();
+    for (const visit of graph) {
+      const instance = visit.occurrence.activation.instanceId;
+      const title = visit.staticOccurrenceId && stepLabels.get(visit.staticOccurrenceId);
+      if (!instance || !title) continue;
+      if (!titles.has(instance)) titles.set(instance, new Set());
+      titles.get(instance)!.add(title);
+    }
     const captureKey = runCaptureKey030(scope);
     const labels = new Map<string, string>();
     for (const request of requests) {
@@ -57,7 +67,10 @@ function requestStepLabels(inspection: RunInspection030, requests: readonly RunH
       const label = stepId && stepLabels.get(stepId);
       if (label) labels.set(request.id, label);
     }
-    return labels;
+    return { requests: labels, instance: (id: string) => {
+      const names = titles.get(id);
+      return names?.size === 1 ? [...names][0] : undefined;
+    } };
   } catch {
     // The execution name is available even when its captured source cannot be read.
     return undefined;
@@ -99,21 +112,26 @@ function readRunInputs(
     const systemLabel = registration.systemLabel ?? (state?.instances[0]
       ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? scope.source.owner.planId;
     const archiveRun = registration.archiveRuns?.get(id);
-    const projectLabel = projects.get(archiveRun?.projectId ?? scope.source.owner.projectId);
+    const projectId = archiveRun?.projectId ?? scope.source.owner.projectId;
+    const projectLabel = projects.get(projectId);
     const failures = new Set(facts?.failedInstanceIds);
+    const labels = inspection && executionLabels(inspection, openRequests);
     return [{
       scope, conversationId: registration.scope.conversationId,
       location: registration.location ?? { kind: 'local' },
-      systemLabel, projectLabel, runName: archiveRun?.runName ?? undefined,
+      systemLabel, projectLabel, projectId, runName: archiveRun?.runName ?? undefined,
       status: operateRunStatus(verdict, physicalPending, stopping ?? false, facts?.stoppedByUser ?? false, paused),
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
       unlinkedRequests,
-      requestTaskLabels: inspection ? requestStepLabels(inspection, openRequests) : undefined,
+      requestTaskLabels: labels?.requests,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
-        agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,
-        taskLabel: tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
+        agentLabel: [archiveRun?.agentNames?.[instance.agent] || instance.agent, instance.selectorName].filter(Boolean).join(' · '),
+        idle: !instance.currentActivationId && !instance.queueActivationIds.length
+          ? instance.selectorKind === 'shared' && !instance.discarded && !paused ? 'available' as const : 'done' as const
+          : undefined,
+        taskLabel: labels?.instance(instance.id) || tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
         reason: inspection && instanceOperatorState030(inspection, instance)
           ? 'interrupted' : failures.has(instance.id) ? 'error' : undefined,
         operatorAction: inspection ? threadOperatorAction030(inspection, instance) : undefined,
@@ -122,8 +140,17 @@ function readRunInputs(
   });
 }
 
-/** Follow the same catalogue used by the existing Operate polling lifecycle. */
+// The workspace stays live when either side panel is collapsed.
+let inboxObservers = 0;
+let releaseInbox: (() => void) | undefined;
 export function subscribeOperateInbox(): () => void {
+  if (++inboxObservers === 1) releaseInbox = observeOperateInbox();
+  return () => {
+    if (--inboxObservers === 0) { releaseInbox?.(); releaseInbox = undefined; }
+  };
+}
+
+function observeOperateInbox(): () => void {
   let subscriptions: (() => void)[] = [];
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
   const tick = () => {
@@ -206,7 +233,7 @@ export function subscribeOperateInbox(): () => void {
 function accessFor(target: OperateRunTarget) {
   const key = runCaptureKey030(target.scope);
   return workflowRunAccessSnapshot030().find(registration => {
-    if (registration.scope.conversationId !== target.conversationId) return false;
+    if (operateMachine(registration.location) !== operateMachine(target.location) || registration.scope.conversationId !== target.conversationId) return false;
     const snapshot = registration.access.getSnapshot();
     const { systemStartId } = target.scope;
     const read = snapshot.runs[systemStartId];
@@ -233,12 +260,19 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
 }
 
 export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, requestId });
+  openWorkflowRun030({ scope: target.scope, machineId: operateMachine(target.location), conversationId: target.conversationId, requestId });
+}
+
+export function showOperateGraph(target: OperateRunTarget) {
+  const selected = workflowRunTargetSnapshot030();
+  if (!selected || !matchesOperateRun(selected, target))
+    openOperateRun(target);
+  setOperateGraphOpen(true);
 }
 
 export async function inspectOperateThread(thread: OperateThreadRow) {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
-  openWorkflowRun030({ scope, conversationId, instanceId, requestId });
+  openWorkflowRun030({ scope, machineId: operateMachine(thread.location), conversationId, instanceId, requestId });
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,
       untilMs: facts.snoozeUntilMs, snoozedAtActivity: facts.snoozedAtActivity });
@@ -315,8 +349,9 @@ export async function deleteOperateRun(run: OperateRunRow): Promise<void> {
   } finally {
     if (removed) {
       const selected = workflowRunTargetSnapshot030();
-      if (selected && sameHumanScope030(selected.scope, run.scope)) openWorkflowRun030(null);
+      if (selected && matchesOperateRun(selected, run)) openWorkflowRun030(null);
       useOperateInboxStore.setState(state => ({
+        filter: state.filter.runKey === run.key ? { ...state.filter, runKey: undefined } : state.filter,
         runs: state.runs.filter(item => item.location.kind !== 'local' || runCaptureKey030(item.scope) !== runCaptureKey030(run.scope)),
       }));
       await access?.refreshHistory().catch(() => {});

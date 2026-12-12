@@ -1,3 +1,4 @@
+import { planFromChat } from './chatPlan';
 import { macroNativeModelEdition } from '../services/agsdl/nativeModelEdition';
 import { parseQuestionnairePayloadFromHiddenContext } from '../services/chatQuestionnaires';
 import type { ConversationMetadata } from '../types/generated/ipc';
@@ -13,7 +14,6 @@ import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessage
 import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { demoNavigationPreferences } from './navigationExamples';
 import { createDemoOperateExamples } from './operateExamples';
-import { demoPrivateAccess } from './privateAccess';
 import { sharedDemoBlueprints } from './sharedBlueprints';
 import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGraph';
 type Args = Record<string, unknown>;
@@ -25,42 +25,23 @@ export class DemoUnsupportedCommand extends Error {
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false, clock = Date.now } = {}) {
   const library = architect ? createDemoArchitectLibrary() : undefined;
-  const operate = library && createDemoOperateExamples(library.version, id => library.listVersions(id)[0]?.number, clock);
+  const operate = library && createDemoOperateExamples(library, clock);
   const projects = structuredClone(demoProjects);
-  const tasks = structuredClone(demoTasks);
+  const tasks = structuredClone(architect ? [] : demoTasks);
   const plans = structuredClone(demoPlans);
-  const taskGraphs = initialDemoTaskGraphs(demoExecutionGraphs);
+  const taskGraphs = initialDemoTaskGraphs(architect ? [] : demoExecutionGraphs);
   const conversations = library?.conversations ?? [];
-  conversations.unshift(...structuredClone(demoConversations));
+  const seeds = architect ? demoConversations.filter(item => item.scope_mode === 'Chat') : demoConversations;
+  conversations.unshift(...structuredClone(seeds));
   const messages = library?.messages ?? [];
-  messages.unshift(...structuredClone(demoMessages));
-  if (architect) {
-    const { taskId, projectId } = demoPrivateAccess;
-    const conversationId = `${taskId}-chat`;
-    const title = 'Vérifier l’accès au catalogue';
-    const objective = 'Vérifie si le service de catalogue répond avant de lancer le contrôle des références.';
-    tasks.unshift({
-      id: taskId, plan_id: 'catalogue', project_id: projectId, title, description: objective,
-      conversation_id: conversationId, status: 'AwaitingResponse', dependencies: [], estimated_changes: [],
-      task_source: 'standalone',
-      execution_targets: [{ projectId, branchName: '', executionMode: 'direct', executionKind: 'repository_root', worktreeKey: taskId }],
-    });
-    conversations.unshift({
-      id: conversationId, title, project_id: projectId, task_id: taskId, scope_mode: 'Implement', group_id: null,
-      provider_id: demoProvider.id, model_id: demoModel.id, reasoning_effort: null, description: null,
-      created_at: DEMO_DATE, updated_at: DEMO_DATE, message_count: 2, last_message: null, is_pinned: false,
-    });
-    messages.push(
-      demoMessage(conversationId, 'user', objective),
-      demoMessage(conversationId, 'assistant', 'Le service demande un jeton pour vérifier son état. La demande privée est ouverte dans le panneau de droite.'),
-    );
-  }
+  messages.unshift(...structuredClone(architect ? demoMessages.filter(message =>
+    seeds.some(conversation => conversation.id === message.conversation_id)) : demoMessages));
   const readRevisions = new Map(conversations.map(conversation => [conversation.id,
     messages.filter(message => message.conversation_id === conversation.id && message.role === 'assistant').length,
   ]));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
-  const waitingTools = new Map<string, { name: string; callId: string }>();
+  const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[] }>();
   const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: 'demo-luma', lastOpenProjectPath: '/demo/luma', isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
   const settings = new Map<string, string>();
   const catalog = (): DemoBlueprint[] => plans.filter(plan => plan.status !== 'archived' && plan.status !== 'deleted' && plan.agsdl?.source?.trim() && (plan.agsdl.design?.kind === 'blueprint' || plan.projectId === DEMO_MACRO_LIBRARY_ID)).map(plan => {
@@ -152,15 +133,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     const request = object(args.request);
     if (operate) {
       switch (command) {
-        case 'execution_submit_human030': {
-          const receipt = await operate(command, args);
-          const input = object(args.input);
-          if (object(input.scope).systemStartId === demoPrivateAccess.runId && input.requestId === demoPrivateAccess.requestId) {
-            const task = tasks.find(item => item.id === demoPrivateAccess.taskId);
-            if (task) task.status = object(input.answer).choice === demoPrivateAccess.allow ? 'InProgress' : 'Pending';
-          }
-          return structuredClone(receipt);
-        }
+        case 'execution_submit_human030':
         case 'architect_launch_prepare':
         case 'architect_launch_get_automatic_folder':
         case 'architect_launch_set_automatic_folder':
@@ -176,6 +149,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'execution_read_runtime_projection030':
         case 'execution_read_humans030':
         case 'execution_read_run_correlation030':
+        case 'execution_deliver030':
         case 'execution_control030':
         case 'execution_stop':
         case 'execution_delete030':
@@ -186,8 +160,16 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     if (library && command.startsWith('architect_')) return structuredClone(library.invoke(command, args));
     switch (command) {
       case 'demo_blueprint_catalog': return catalog();
+      case 'chat_admission_open_browser':
+      case 'chat_admission_close_browser': return;
+      case 'chat_admission_mode': return null;
+      case 'chat_admission_begin':
+        if (conversations.some(item => item.id === args.conversationId)) return { kind: 'conversation' };
+        throw new DemoUnsupportedCommand(command);
       case 'chat_admission_begin_intent': {
         const identity = object(args.identity);
+        if (identity.kind === 'question' && messages.some(item => item.conversation_id === identity.conversationId &&
+          item.id === identity.id && item.role === 'assistant')) return { kind: 'conversation' };
         if (identity.kind === 'recovery' && (identity.id === 'composer-draft' || identity.id === 'questionnaire-draft') &&
           (args.mutation === 'remove' || (args.mutation === 'retain' && conversations.some(item => item.id === identity.conversationId)))) {
           return { kind: 'conversation' };
@@ -284,6 +266,12 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'web_search_get_secret_status': return { provider: args.provider, hasSecret: false, secretRef: 'demo' };
       case 'plugin:app|version': return '0.0.0-demo';
       case 'window_maximize': return;
+      case 'mcp_runtime_connect': {
+        const selector = object(args.selector);
+        return { key: { serverId: selector.serverId, projectId: null, projectIds: selector.projectIds ?? [], configGeneration: 1 },
+          status: 'ready', updatedAt: DEMO_DATE };
+      }
+      case 'mcp_runtime_refresh_catalog': return { key: args.key, tools: [], refreshedAt: DEMO_DATE };
       case 'mcp_runtime_open_interaction_port': return 'demo-port';
       case 'mcp_runtime_close_interaction_port': return;
       case 'mcp_runtime_get_snapshot': return { generatedAt: DEMO_DATE, servers: [] };
@@ -503,6 +491,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'db_get_chat_snapshot': return { conversations, messages };
       case 'db_get_chat_bootstrap_snapshot': return { conversations, messages_by_conversation_id: Object.fromEntries(conversations.map(c => [c.id, messages.filter(m => m.conversation_id === c.id)])) };
       case 'db_list_messages_bounded':
+      case 'db_get_message': return structuredClone(messages.find(item => item.id === args.messageId) ?? null);
       case 'db_list_messages': return messages.filter(m => m.conversation_id === args.conversationId);
       case 'db_get_conversation': return conversations.find(c => c.id === args.id) ?? null;
       case 'db_create_conversation': {
@@ -612,21 +601,28 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'ai_provision_macro_ai': return { status: 'ready', provider_id: 'demo-provider' };
       case 'ai_stream_chat': {
         const id = string(request.requestId ?? request.request_id);
-        const isArchitect = plans.some(plan => plan.conversationId === (request.conversationId ?? request.conversation_id));
+        const conversationId = request.conversationId ?? request.conversation_id;
+        const isBlueprint = library && conversations.some(item => item.id === conversationId && item.scope_mode === 'Architect');
+        const isArchitect = isBlueprint || plans.some(plan => plan.conversationId === conversationId);
         const user = Array.isArray(request.messages) ? request.messages.map(object).reverse().find(message => message.role === 'user') : undefined;
         const prompt = (typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content ?? '')).toLowerCase();
+        const draft = isBlueprint && library?.forConversation(string(conversationId));
+        const plan = draft && !draft.origin ? planFromChat(prompt, draft.document.source) : undefined;
         const download = /télécharg|export|download/.test(prompt);
         const freeze = /(?:enregistr|fig[eé]|sav[eé]|cr[eé]|freeze).*version/.test(prompt);
-        const tool = isArchitect && (download || freeze) ? download ? 'agsdl_download' : 'agsdl_save_version' : undefined;
+        const tool = plan ? 'agsdl_get' : isArchitect && (download || freeze)
+          ? download ? 'agsdl_download' : isBlueprint ? 'agsdl_get' : 'agsdl_save_version'
+          : undefined;
         activeStreams.set(id, setTimeout(() => {
           activeStreams.delete(id);
           if (tool) {
             const callId = crypto.randomUUID();
             const match = prompt.match(/\b(?:version\s+|v)(\d+)\b/);
-            const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1] : undefined;
-            waitingTools.set(id, { name: tool, callId });
+            const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1]?.trim() : undefined;
+            waitingTools.set(id, { name: tool, callId, note, plan });
             emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: tool,
-              args: tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
+              args: tool === 'agsdl_get' ? { section: 'files' }
+                : tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
             return;
           }
           const text = 'Dans cette démonstration, je peux vous aider à explorer le système et les écrans de Macro. Les réponses sont simulées localement. Aucun fichier réel ni fournisseur IA n’est utilisé.';
@@ -641,11 +637,39 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         if (!tool || request.tool_call_id !== tool.callId) return;
         waitingTools.delete(id);
         const result = string(request.result);
-        const text = request.is_error ? result : tool.name === 'agsdl_download'
+        const submissions = tool.submissions ?? [];
+        if (typeof request.submission_id === 'string') submissions.push(request.submission_id);
+        // A library draft has a live revision. Read it through the same tools as a provider.
+        if (tool.name === 'agsdl_get' && !request.is_error) {
+          let revision: string | undefined;
+          let blueprintId: string | undefined;
+          try {
+            const info = object(JSON.parse(result));
+            revision = string(info.revision);
+            blueprintId = string(info.blueprint_id);
+          } catch { /* No usable revision. */ }
+          if (revision && tool.plan && blueprintId) {
+            const callId = crypto.randomUUID();
+            const { file_operations, macro_settings } = tool.plan;
+            waitingTools.set(id, { name: 'agsdl_update', callId, submissions, plan: tool.plan });
+            emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: 'agsdl_update',
+              args: { blueprint_id: blueprintId, expected_revision: revision, file_operations, macro_settings } });
+            return;
+          }
+          if (revision && !tool.plan) {
+            const callId = crypto.randomUUID();
+            waitingTools.set(id, { name: 'agsdl_save_version', callId, submissions });
+            emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: 'agsdl_save_version',
+              args: { expected_revision: revision, ...(tool.note ? { note: tool.note } : {}) } });
+            return;
+          }
+        }
+        const text = request.is_error ? result : tool.name === 'agsdl_update' && tool.plan ? tool.plan.reply : tool.name === 'agsdl_get'
+          ? 'Impossible de lire la révision du brouillon. Aucune version n’a été enregistrée.' : tool.name === 'agsdl_download'
           ? 'Vous pouvez télécharger cette version du système.' : 'Cette version du système est enregistrée.';
         emit('ai:stream', { request_id: id, delta: text });
         emit('ai:done', { request_id: id, output_text: text, visible_text: text, tool_calls: [], completion_reason: 'completed',
-          accepted_submission_ids: typeof request.submission_id === 'string' ? [request.submission_id] : [] });
+          accepted_submission_ids: submissions });
         return;
       }
       case 'ai_cancel_stream': {

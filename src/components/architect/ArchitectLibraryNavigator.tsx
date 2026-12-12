@@ -13,7 +13,9 @@ import { SearchBar } from "../ui/SearchBar";
 import { SidebarMenu, isSidebarTextInput, sidebarMenuPosition, type SidebarMenuPosition } from "../ui/SidebarMenu";
 import { cn } from "../../utils/cn";
 import { ArchitectLibraryDialogs } from "./ArchitectLibraryDialogs";
-import { chooseImport, downloadOriginal, importSystemResources } from "./architectLibraryActions";
+import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
+import { canImportResources, useResourcePicker } from "./useResourcePicker";
+import { chooseImport, downloadOriginal } from "./architectLibraryActions";
 import {
   archivedEntries, blueprintMenu, createMenu, importMenu, libraryEntries, projectMenu, type MenuAction,
 } from "./architectLibraryNavigatorModel";
@@ -44,8 +46,6 @@ export default function ArchitectLibraryNavigator() {
   const recovery = selectedDocument?.storageState === "recovery";
   const missingMigrationFiles = (session?.project?.saved ?? selectedDocument?.project)?.diagnostics.some(issue => issue.code === "MIGRATION_RESOURCE");
   const importBusy = useRef(false);
-  const resourceInput = useRef<HTMLInputElement>(null);
-  const resourceTarget = useRef<{ blueprintId: string; version: string } | undefined>(undefined);
   const [expanded, setExpanded] = useState(readExpanded);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -84,6 +84,7 @@ export default function ArchitectLibraryNavigator() {
     setError("");
     try { await work(); } catch (failure) { setError(agsdlErrorText(failure, t)); }
   };
+  const resources = useResourcePicker(guarded);
   const startImport = (directory: boolean, destination: string | undefined) => {
     const target = destination ?? projectId ?? projectList[0]?.id;
     if (!target || importBusy.current) return;
@@ -96,9 +97,10 @@ export default function ArchitectLibraryNavigator() {
     if (draft?.id !== blueprint.id || !selectedDocument) return;
     const open = useArchitectDialogStore.getState().open;
     const key = versionNumber === null ? null : { blueprintId: draft.id, number: versionNumber };
-    if (action === "addResources" && session) {
-      resourceTarget.current = { blueprintId: draft.id, version: session.version };
-      resourceInput.current?.click();
+    if (action === "launch" && key && selectedDocument.storageState === "archive") {
+      useArchitectLaunchStore.getState().open(key);
+    } else if (action === "addResources" && session) {
+      resources.open(draft.id, session.version);
     } else if (action === "adapt" || action === "adaptRepair") {
       open({ kind: "adapt", name: draft.name, projectId: draft.projectId, repair: recovery,
         source: key ? { kind: "version", key } : { kind: "recoveryDraft", blueprintId: draft.id } });
@@ -135,8 +137,10 @@ export default function ArchitectLibraryNavigator() {
     const actions = blueprintMenu(blueprint);
     if (draft?.id !== blueprint.id || !selectedDocument) return actions;
     if (versionNumber === null && library.draftStatus === "idle" && !recovery &&
-        session?.status === "draft" && session.project && !session.saving && !session.dirty && !session.draftConflict)
+        canImportResources(session))
       actions.push({ id: "addResources", icon: "upload", labelKey: "agsdl.architect.resources.add" });
+    if (versionNumber !== null && selectedDocument.storageState === "archive")
+      actions.push({ id: "launch", icon: "play", labelKey: "agsdl.launch.prepareVersion" });
     if (recovery || versionNumber !== null)
       actions.push({ id: recovery ? "adaptRepair" : "adapt", icon: "copy" });
     if (recovery || missingMigrationFiles) actions.push({ id: "downloadOriginal", icon: "download" });
@@ -203,15 +207,7 @@ export default function ArchitectLibraryNavigator() {
   const nothingFound = !empty && projects.status === "ready" && searching && !entries.length && !archived.length;
   return <nav className="flex h-full min-h-0 flex-col border-r border-border bg-background text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
     onContextMenu={event => { if (isSidebarTextInput(event.target)) return; event.preventDefault(); openMenu({ kind: "create" }, sidebarMenuPosition(event)); }}>
-    <input type="file" multiple hidden ref={resourceInput} data-testid="architect-resource-input"
-      accept="text/*,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.xml,.toml"
-      onChange={event => {
-        const files = Array.from(event.currentTarget.files ?? []);
-        const target = resourceTarget.current;
-        resourceTarget.current = undefined;
-        event.currentTarget.value = "";
-        if (target && files.length) void guarded(() => importSystemResources(files, target));
-      }} />
+    {resources.input}
     {menu && <SidebarMenu position={menu.position} onClose={() => setMenu(undefined)} aria-label={menuLabel(menu.target)} className="w-56">
       {menu.target.kind === "blueprint" && <div className="mb-1 border-b border-border px-2 py-1.5 text-xs">
         <div className="truncate font-semibold" title={menu.target.blueprint.name}>{menu.target.blueprint.name}</div>
@@ -245,12 +241,12 @@ export default function ArchitectLibraryNavigator() {
       {projects.status === "error" && <LibraryReadFailure retry={library.refreshProjects} />}
       {loading && projects.status !== "error" && <div role="status" className="space-y-1.5">
         <span className="sr-only">{t("agsdl.library.loading")}</span><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>}
-      {empty && <PanelEmptyState compact icon="folder" description={t("agsdl.architect.tree.empty")} action={
+      {empty && <div className="flex justify-center p-3">
         <button type="button" className="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
           onClick={() => setCreation({ kind: "project" })}>
           <Icon name="plus" size={12} />{t("agsdl.library.newProject")}
         </button>
-      } />}
+      </div>}
       {nothingFound && <PanelEmptyState compact icon="search" description={t("agsdl.architect.tree.noResults")} />}
       {entries.map(({ project, blueprints, matched }) => {
         const open = matched || isOpen(`p:${project.id}`, false);
@@ -268,8 +264,7 @@ export default function ArchitectLibraryNavigator() {
           {open && <div className="ml-7 space-y-0.5 py-0.5">
             {read?.status === "error" && <LibraryReadFailure retry={() => library.refreshProjectBlueprints(project.id)} />}
             {(!read || read.status === "loading") && <Skeleton className="mx-2 h-6" />}
-            {read?.status === "ready" && !blueprints.length && !searching && <div className="mb-2 mr-1 mt-1 space-y-1.5">
-              <p className="text-[11px] text-muted-foreground">{t("agsdl.library.noBlueprints")}</p>
+            {read?.status === "ready" && !blueprints.length && !searching && <div className="mb-2 mr-1 mt-1">
               <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70"
                 onClick={() => setCreation({ kind: "blueprint", projectId: project.id })}>
                 <Icon name="plus" size={12} className="shrink-0" />{t("agsdl.library.newBlueprint")}

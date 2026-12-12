@@ -7,6 +7,8 @@ import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { Icon } from "../ui/Icon";
 import { cn } from "../../utils/cn";
 import { SYSTEM_RESOURCES_DIRECTORY } from "../../services/agsdl/systemResources";
+import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
+import { canImportResources, useResourcePicker } from "./useResourcePicker";
 import { readResourceTable } from "./resourceTable";
 
 /**
@@ -25,6 +27,11 @@ export function ArchitectResourcesInspector({ target }: { target: BlueprintDocum
   }, [project]);
   const [chosen, setChosen] = useState<string>();
   const [error, setError] = useState("");
+  const editable = useArchitectLibraryStore(state => state.draftStatus === "idle" && state.draft?.id === target.blueprintId && !state.draft.archived);
+  const picker = useResourcePicker(async work => {
+    setError("");
+    try { await work(); } catch (failure) { setError(agsdlErrorText(failure, t)); }
+  });
   const selected = files.some(file => file.path === chosen) ? chosen : files[0]?.path;
   const content = selected ? project?.buffers.get(selected) : undefined;
   const revision = session?.persistedRevision;
@@ -40,12 +47,17 @@ export function ArchitectResourcesInspector({ target }: { target: BlueprintDocum
   }, [selected, revision, target, t]);
 
   if (!session) return <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
-  if (!files.length) return <div className="agsdl-empty text-center text-xs">
-    <p>{t("agsdl.architect.resources.empty")}</p>
-    {target.number === undefined && session.status === "draft" && project &&
-      <p className="text-muted-foreground">{t("agsdl.architect.resources.emptyDraft")}</p>}
+  if (!files.length) return <div data-empty-resources className="p-3 text-center text-xs">
+    {target.number === undefined && editable && session.status === "draft" && project ? <>
+      {picker.input}
+      <button type="button" disabled={!canImportResources(session)} onClick={() => picker.open(target.blueprintId, session.version)}
+        className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-border px-3 py-3 hover:bg-accent disabled:opacity-50">
+        <Icon name="plus" size={14} />{t("agsdl.architect.resources.add")}
+      </button>
+      {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}
+    </> : <p className="text-muted-foreground">{t("agsdl.architect.resources.empty")}</p>}
   </div>;
-  return <div className="flex min-h-0 flex-1 flex-col text-xs sm:flex-row">
+  return <div className="flex h-[min(68vh,530px)] min-h-0 flex-col text-xs sm:flex-row">
     <nav aria-label={t("agsdl.architect.views.resources")} className="max-h-[30%] shrink-0 overflow-y-auto border-b border-border bg-muted/20 p-2 sm:max-h-none sm:w-48 sm:border-b-0 sm:border-r">
       <ul className="space-y-1">{files.map(file => {
         const path = file.path.slice(SYSTEM_RESOURCES_DIRECTORY.length);

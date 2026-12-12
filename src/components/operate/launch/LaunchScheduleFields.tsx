@@ -114,7 +114,7 @@ export function LaunchScheduleFields({ value, onChange, editing, sharedFolder, d
           onChange={event => onChange({ ...value, policy: { ...value.policy, [policy]: event.target.checked } })} />
         <span>{t(`agsdl.schedule.${policy}`)}
           {policy === "allowOverlap" && value.policy.allowOverlap && sharedFolder &&
-            <span className="block text-amber-500">{t("agsdl.schedule.sharedFolder")}</span>}
+            <span className="block text-foreground">{t("agsdl.schedule.sharedFolder")}</span>}
         </span>
       </label>)}
       </div>

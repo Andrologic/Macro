@@ -289,7 +289,12 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     const previousEntries = retainedRunValue030(previous);
     const previousById = new Map(previousEntries?.map(item => [item.scope.systemStartId, item]));
     let admissionError: RunInspectionReadError030 | undefined;
-    publish({ ...snapshot, history: { kind: 'loading', retained: retainedRunValue030(previous) } });
+    // A background catalog refresh publishes all runs together. Keep the last
+    // complete snapshot until then so a poll does not disable focused controls.
+    // Initial reads, explicit history requests and failures still expose their state.
+    if (!includeRuns || previous.kind !== 'ready') {
+      publish({ ...snapshot, history: { kind: 'loading', retained: previousEntries } });
+    }
     try {
       const runs = await summaries(), history: RunHistoryEntry030[] = [];
       invalidateRetained(runs);

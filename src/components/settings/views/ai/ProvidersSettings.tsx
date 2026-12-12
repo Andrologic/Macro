@@ -1008,11 +1008,6 @@ export const ProvidersSettings: React.FC = () => {
         <>
           <SettingsCollectionHeader
             wrapActions
-            title={t('providers.collectionTitle', 'Providers')}
-            description={t(
-              'providers.collectionDescription',
-              'Manage configured connections'
-            )}
             searchPlaceholder={t('providers.searchPlaceholder', 'Search providers...')}
             action={(
               <Button

@@ -40,17 +40,25 @@ système. Les versions sauvegardées gardent leurs propres ressources. Les
 conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
 exécution.
 
-Dans la même session, passer à **Operate** pour examiner huit exécutions liées
-aux versions enregistrées. Les exemples montrent une relecture en parallèle,
+Dans la même session, ouvrir **Operate** pour examiner dix
+exécutions liées aux versions enregistrées. Les exemples montrent une relecture en parallèle,
 un accord attendu, une question sur le public d’un brief, un rappel reporté,
 une exécution en pause, un rapport terminé et un fichier d’import illisible.
-La section **Planifiées** contient un contrôle du catalogue prévu le lendemain.
+Dans la liste des tâches, ouvrir **Commandes** de **Service client · Chat libre**.
+Saisir une question, passer à **Retours** et revenir à **Commandes** pour
+retrouver le brouillon. Une fois envoyé, le message et la réponse simulée
+apparaissent dans ce seul fil. Les étapes pilotées par un graphe peuvent
+être en lecture seule ou attendre une réponse précise.
+
+La liste contient aussi un contrôle du catalogue prévu le lendemain.
 Dans Operate, tu peux répondre aux demandes préchargées, reporter un rappel,
 mettre une exécution en pause, la reprendre, la terminer ou supprimer un
 résultat terminé. Le lanceur permet de préparer une version et de créer une
 exécution simulée. Dans Operate, lance **Revue du portail client**, version 1,
 pour suivre le cadrage, les deux contrôles simultanés et la synthèse. Le bilan
-attend ta validation avant de terminer. **Compte rendu vocal**, version 1,
+attend ta décision. Choisis « Approuver » ou « Refuser », ajoute un commentaire
+si nécessaire puis confirme. Les deux réponses terminent la revue. Le fil
+conserve le choix et le commentaire. **Compte rendu vocal**, version 1,
 attend la confirmation des prénoms avant de rédiger. Les étapes avancent au
 rythme de l’actualisation d’Operate et respectent les pauses. Les planifications
 s’enregistrent et se modifient dans la démo. Leur échéance reste illustrative.
@@ -129,11 +137,10 @@ Architect, Operate et les parcours d'export dans l'application elle-même.
 Toutes les commandes de Macro ne sont pas encore simulées. Les opérations
 inconnues échouent explicitement, sans transfert vers le backend réel. Architect
 reste consacré à la conception. Son en-tête propose l’export à gauche de
-l’agrandissement. Les blueprints sont créés dans les données fictives ; les exports
-téléchargent réellement un fichier local. Le graphe d’exécution est accessible
-depuis le menu d’une tâche dans Operate. Une exécution AgSDL complète, les approbations,
-les intégrations externes, la dictée, la sauvegarde et la mise à jour de
-l'application ne sont pas reproduites. Les réponses du chat sont prédéfinies.
+l’agrandissement. Les blueprints sont créés dans les données fictives. Les exports
+téléchargent réellement un fichier local. Les réponses du chat, les décisions
+et les transitions d’étapes sont simulées. Les intégrations externes, la dictée,
+la sauvegarde et la mise à jour de l’application ne sont pas reproduites.
 
 Ne pas qualifier ce mode de démonstration exhaustive avant d'avoir simulé et
 vérifié ces parcours. Les journaux `[demo:unsupported]` identifient les commandes
@@ -164,13 +171,28 @@ sans bloc de préparation au-dessus. Les instructions des agents se modifient
 à partir des blocs ou dans le chat. Les attentes de lancement des exemples restent
 conservées dans les métadonnées du blueprint.
 
-Dans la démo, Operate affiche la liste des tâches simulées à gauche et la
-conversation de l’agent sélectionné au centre. Les cartes ne présentent plus la classification historique
-Direct, Feature, Bugfix ou Hotfix. Les tâches des scénarios et des nouveaux
-workflows ne reçoivent plus ces types de tâche Git. Les écrans expérimentaux de
-préparation et de simulation qui avaient remplacé ces panneaux ont été retirés. La préparation d’un workflow
-se fait depuis le bouton d’ajout d’Operate, sans quitter cette disposition.
+Dans Architect, choisir **Lancer**. Si le brouillon a changé, enregistrer une
+version pour continuer. Pour partir d’une version précise, la choisir dans
+**Versions** avant de cliquer sur **Lancer**. La préparation s’ouvre dans
+Operate. Elle regroupe le projet éventuel, les champs requis et les vérifications.
+Déplier **Modifier** pour changer le nom ou les autres réglages.
 
+On peut aussi partir d’Operate. Sans sélection, **Lancer un système** apparaît
+au centre. Après le choix du système, la dernière version est proposée.
+
+Dans **Tâches**, choisir une carte pour ouvrir son chat au centre. Les autres
+conversations restent accessibles. Utiliser **Par exécution** dans les filtres
+ou dans le menu d’une carte pour isoler une exécution. Retirer le filtre
+avec la croix pour retrouver la liste complète en gardant le même fil ouvert.
+Le bouton **Graphe** du chat ou le menu contextuel de la carte
+affiche le graphe à la demande. Sur une fenêtre étroite, il prend la place de
+la liste. Sélectionner un nœud déjà parcouru pour retrouver le fil correspondant.
+Après le lancement, l’exécution s’ouvre automatiquement. Si l’utilisateur a
+changé de conversation ou de mode pendant le démarrage, une notification
+propose **Voir l’exécution**.
+
+La variante historique lancée avec `bun run dev:demo:legacy` conserve le
+graphe simulé accessible depuis le menu des tâches.
 
 ## Blueprints communs à Macro
 
@@ -223,14 +245,14 @@ Le lancement ajoute une carte indépendante et une conversation par étape de tr
 l’interface existante d’Operate. Les tâches restent affichées individuellement,
 avec leurs statuts et leurs dépendances. La liste ne comporte pas de titres de
 catégories : l’ordre est À lancer, En attente, En cours, puis Terminées, comme
-les filtres du haut. Le bouton filtre propose « Archives », « Sans interaction »
+les filtres du haut. Le bouton filtre propose « Archives », « Sans action requise »
 et « Tâches bloquées ». Ces cases se combinent et restent mémorisées entre les
 modes. Les tâches bloquées sont masquées par défaut, sans entrée parent ni
 regroupement par workflow. Elles réapparaissent lorsqu’elles peuvent démarrer.
 Les tâches sans interaction sont masquées par défaut. Les exécutions déjà présentes sont des captures de situations, sans fournisseur actif. Les nouveaux lancements suivent leur simulation écrite. Les questions,
 approbations, erreurs et actions de lancement restent visibles. Les archives
 peuvent s’ajouter à la liste avec une pastille dédiée. Les compteurs de statuts
-suivent les filtres sans doublons ; ceux des projets dénombrent les tâches actives.
+suivent les filtres sans doublons. Les compteurs des projets indiquent le nombre de tâches actives.
 
 Le clic droit d’une tâche, ou son menu à trois points, propose « Voir le workflow ». Le graphe s’ouvre en modal avec le bloc concerné sélectionné et les états des tâches visibles. Les associations des exemples sont explicites. Pour un workflow lancé, le graphe est capturé au lancement : modifier ensuite le blueprint dans Architect ne change pas cette capture. Chaque tâche appartient au vrai graphe de son blueprint, y compris les exemples de la Bibliothèque Macro exécutés dans un projet. Une ancienne édition conserve ses propres associations et ne renvoie pas aux tâches de l’édition actuelle. Les appels de composition sont liés aux blocs du graphe principal, sans inventer un état unique pour leur modèle partagé. Les étapes techniques déjà parcourues ont un indicateur dans le graphe et ne créent pas de tâche dans la liste.
 
@@ -297,7 +319,7 @@ ou menu alternatif n’est réservé à la démo.
 | Questions | Clarifier les passages ambigus | Deux questions, choix proposés, réponse libre, navigation et conservation du récapitulatif après rechargement des messages. |
 | Deux usages d’un blueprint | Remboursement accompagné, commandes 1042 et 1049 | Accord encore attendu dans l’un ; refus et proposition d’échange à relire dans l’autre. Les graphes ne mélangent pas leurs tâches. |
 | Erreur d’un outil externe | Publication à double accord · Service indisponible | Deux accords terminés, publication échouée, tâche de reprise visible et aucune fausse confirmation de publication. |
-| Filtres combinés | Archives, Sans interaction et Tâches bloquées | Accès aux étapes secondaires et à l’édition archivée, sans créer de catégories ni de doublons dans la liste. |
+| Filtres combinés | Archives, Sans action requise et Tâches bloquées | Accès aux étapes secondaires et à l’édition archivée, sans créer de catégories ni de doublons dans la liste. |
 
 Les conversations utilisent aussi les questionnaires structurés du chat réel.
 Le backend de démo conserve leur contexte caché et les références de contexte lors

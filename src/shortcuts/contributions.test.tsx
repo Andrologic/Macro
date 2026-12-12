@@ -105,17 +105,17 @@ describe('command contributions', () => {
     try {
       await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
       await act(async () => { commandRegistry.register({ ...entry('test.ui'), available: ({ mode }) => mode === 'Chat' }); });
-      expect(container.textContent).toContain('Description test.ui');
+      expect(container.querySelector('[title="Description test.ui"]')?.textContent).toBe('test.ui');
       await act(async () => useAppStore.setState({ mode: 'Architect' }));
-      expect(container.textContent).not.toContain('Description test.ui');
+      expect(container.textContent).not.toContain('test.ui');
       await act(async () => useAppStore.setState({ mode: 'Chat' }));
-      expect(container.textContent).toContain('Description test.ui');
+      expect(container.textContent).toContain('test.ui');
       await act(async () => commandRegistry.setActive('test.ui', false));
-      expect(container.textContent).not.toContain('Description test.ui');
+      expect(container.textContent).not.toContain('test.ui');
       await act(async () => commandRegistry.setActive('test.ui', true));
-      expect(container.textContent).toContain('Description test.ui');
+      expect(container.textContent).toContain('test.ui');
       await act(async () => commandRegistry.removeOwner('test.commands'));
-      expect(container.textContent).not.toContain('Description test.ui');
+      expect(container.textContent).not.toContain('test.ui');
     } finally {
       await act(async () => root.unmount());
       container.remove();

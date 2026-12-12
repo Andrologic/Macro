@@ -22,6 +22,21 @@
   "display": {
     "title": "Revue avant livraison",
     "cards": {
+      "/agents/scene-main-fork": {
+        "title": "Coordination des contrôles"
+      },
+      "/agents/scene-main-join": {
+        "title": "Synthèse des rapports"
+      },
+      "/agents/scene-main-approval": {
+        "title": "Responsable de livraison"
+      },
+      "/agents/scene-main-deliver": {
+        "title": "Livraison"
+      },
+      "/agents/scene-main-corrections": {
+        "title": "Relais de correction"
+      },
       "/agents/scope": {
         "title": "Responsable qualité"
       },

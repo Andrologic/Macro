@@ -114,6 +114,31 @@ describe('isolated Macro demo runtime', () => {
     expect(events[2]?.payload).toMatchObject({ accepted_submission_ids: ['download-receipt'] });
   });
 
+  test('saves an adapted system from its own chat using the current library revision', async () => {
+    const events: { name: string; payload: unknown }[] = [];
+    const demo = createDemoRuntime((name, payload) => events.push({ name, payload }), { architect: true });
+    const draft = await demo.invoke('architect_adapt_version', {
+      key: { blueprintId: 'portal-review', number: 1 }, projectId: 'demo-studio', name: 'Revue avant publication',
+    }) as { id: string };
+    const chat = await demo.invoke('architect_ensure_conversation', { blueprintId: draft.id }) as { conversationId: string };
+    await demo.invoke('ai_stream_chat', { request: {
+      request_id: 'save', conversation_id: chat.conversationId,
+      messages: [{ role: 'user', content: 'Enregistre une version « Vérification du portail ».' }],
+    } });
+    await new Promise(resolve => setTimeout(resolve, 650));
+    const reply = (index: number, result: string) => demo.invoke('ai_submit_tool_result', { request: {
+      request_id: 'save', tool_call_id: (events[index].payload as { tool_call_id: string }).tool_call_id,
+      result, submission_id: 'receipt-' + index,
+    } });
+    expect(events[0]).toMatchObject({ name: 'ai:tool-request', payload: { tool_name: 'agsdl_get' } });
+    await reply(0, JSON.stringify({ revision: 'current-draft' }));
+    expect(events[1]).toMatchObject({ name: 'ai:tool-request', payload: {
+      tool_name: 'agsdl_save_version', args: { expected_revision: 'current-draft', note: 'Vérification du portail' },
+    } });
+    await reply(1, 'Version 1 saved.');
+    expect(events.at(-1)).toMatchObject({ name: 'ai:done', payload: { accepted_submission_ids: ['receipt-0', 'receipt-1'] } });
+  });
+
   test('never forwards unknown commands or arbitrary native HTTP requests', async () => {
     const demo = createDemoRuntime();
     await expect(demo.invoke('shell_execute', { command: 'anything' })).rejects.toBeInstanceOf(DemoUnsupportedCommand);

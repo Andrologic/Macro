@@ -1,3 +1,4 @@
+import { isWorkflowAgentTask } from '../../services/workflowAgentTasks';
 import { demoWorkflowJourney } from "../../services/operateWorkspace";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { captureAgsdlChatContext, getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
@@ -71,6 +72,8 @@ import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { PrivateAccessCard } from '../ui/PrivateAccessCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
+import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatWorkflowBadge, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -878,38 +881,31 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
       )}
       style={{ transform: `translateY(${virtualMessage.start}px)` }}
     >
-      <div
-        className={cn(
-          'relative transition-all duration-200',
-          message.role === 'user'
-            ? isArchitectActionMessage
-              ? 'mx-auto max-w-2xl'
-              : 'ml-auto mr-0 max-w-lg'
-            : 'mr-auto ml-0 max-w-none'
-        )}
-      >
-        <div
-          data-chat-message-bubble="true"
-          className={cn(
-            'relative rounded-lg group',
-            message.role === 'user'
-              ? isQuestionnaireResponseMessage || isArchitectActionMessage
-                ? 'bg-transparent border-0'
-                : 'bg-muted/80 border border-border/50'
-              : 'bg-transparent border-0',
-            isEditing
-              ? 'p-2'
-              : message.role === 'assistant'
-                ? hasAssistantPersistenceFailure
-                  ? 'p-2 pb-2'
-                  : hasAssistantCompletionNotice
-                  ? 'p-2 pb-10'
-                  : 'p-2 pb-6'
-                : isArchitectActionMessage
-                  ? 'p-0'
-                : 'p-2 pb-9'
-          )}
-        >
+      <ChatTurn role={message.role} centered={isArchitectActionMessage}
+        transparent={isQuestionnaireResponseMessage || isArchitectActionMessage}
+        padding={isEditing || hasAssistantPersistenceFailure ? 'p-2'
+          : isArchitectActionMessage ? 'p-0' : hasAssistantCompletionNotice ? 'p-2 pb-10' : undefined}
+        copied={isCopied}
+        onCopy={isEditing || isArchitectActionMessage || hasAssistantPersistenceFailure ? undefined
+          : () => void onCopy(message.content, message.id)}
+        actions={message.role === 'user' && !message.portable_history && (
+          <>
+            <button
+              onClick={() => onEditStart(message)}
+              className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
+              title={t('common.edit')}
+            >
+              <Icon name="edit" size={12} className="text-muted-foreground hover:text-foreground transition-colors" />
+            </button>
+            <button
+              onClick={() => void onRegenerate(message.id, message.content)}
+              className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
+              title={t('common.regenerate') || 'Regenerate'}
+            >
+              <Icon name="refresh-cw" size={12} className="text-muted-foreground hover:text-foreground transition-colors" />
+            </button>
+          </>
+        )}>
           {isEditing ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Icon name="edit" size={12} className="shrink-0 text-muted-foreground/80" />
@@ -1070,64 +1066,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
               )}
             </div>
           )}
-
-          {message.role === 'user' && !isEditing && !architectActionMessage && (
-            <div className="absolute bottom-2 right-2 flex items-center gap-1">
-              <button
-                onClick={() => void onCopy(message.content, message.id)}
-                className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
-                title={t('common.copy') || 'Copy'}
-              >
-                <Icon
-                  name="copy"
-                  size={12}
-                  className={cn(
-                    'transition-colors',
-                    isCopied ? 'text-green-500' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                />
-              </button>
-              {!message.portable_history && (
-                <>
-                  <button
-                    onClick={() => onEditStart(message)}
-                    className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
-                    title={t('common.edit')}
-                  >
-                    <Icon name="edit" size={12} className="text-muted-foreground hover:text-foreground transition-colors" />
-                  </button>
-                  <button
-                    onClick={() => void onRegenerate(message.id, message.content)}
-                    className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
-                    title={t('common.regenerate') || 'Regenerate'}
-                  >
-                    <Icon name="refresh-cw" size={12} className="text-muted-foreground hover:text-foreground transition-colors" />
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-
-          {message.role === 'assistant' && !isEditing && !hasAssistantPersistenceFailure && (
-            <div className="absolute bottom-1 right-2 flex items-center gap-1">
-              <button
-                onClick={() => void onCopy(message.content, message.id)}
-                className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
-                title={t('common.copy') || 'Copy raw'}
-              >
-                <Icon
-                  name="copy"
-                  size={12}
-                  className={cn(
-                    'transition-colors',
-                    isCopied ? 'text-green-500' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                />
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+      </ChatTurn>
       {privateCall && <PrivateAccessCard key={privateCall.id} request={privateCall}
         onReply={value => replyToChatPrivateCall(privateCall.id, value)} />}
       {message.role === 'user' && !message.portable_history && standaloneLaunchProgress && (
@@ -1423,11 +1362,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const [goalComposerEditSession, setGoalComposerEditSession] =
     useState<GoalComposerEditSession | null>(null);
   const goalComposerEditSessionRef = useRef<GoalComposerEditSession | null>(null);
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-  const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (copyFeedbackTimeoutRef.current !== null) clearTimeout(copyFeedbackTimeoutRef.current);
-  }, []);
+  const { copiedMessageId, copy } = useMessageCopyFeedback();
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [composerImages, setComposerImages] = useState<MessageImageAttachment[]>([]);
   const [isAttachingFiles, setIsAttachingFiles] = useState(false);
@@ -2580,9 +2515,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [isTaskTodoDropdownOpen]);
 
   const architectEmptyHint = useMemo(() => {
-    if (mode !== 'Architect' || !activePlanContext) {
-      return t('chat.typeMessage');
-    }
+    if (libraryMode || mode !== 'Architect' || !activePlanContext) return null;
     if (activePlanContext.planKind === 'release') {
       return t(
         'architect.typedPlan.releaseEmptyHint',
@@ -2601,8 +2534,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         'Describe the bug. Macro will infer the repositories and propose a bugfix slug before asking you to confirm.'
       );
     }
-    return t('chat.typeMessage');
-  }, [activePlanContext, mode, t]);
+    return null;
+  }, [activePlanContext, libraryMode, mode, t]);
 
   const privateCall = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
   const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
@@ -3730,8 +3663,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
     try {
       await submitActiveQuestionnaire(selectedConversationId);
-    } catch {
-      // The store exposes the visible error state.
+    } catch (error) {
+      notify.error(t('chat.activeTurnSendFailed', 'Message not sent'), { description: toServiceError(error).message });
     }
   };
 
@@ -3846,15 +3779,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     return () => window.removeEventListener('macro:composer-secondary-send', handleSecondarySend);
   });
 
-  const handleCopy = useMessageAction(async (content: string, messageId: string) => {
-    await navigator.clipboard.writeText(content);
-    if (copyFeedbackTimeoutRef.current !== null) clearTimeout(copyFeedbackTimeoutRef.current);
-    setCopiedMessageId(messageId);
-    copyFeedbackTimeoutRef.current = setTimeout(() => {
-      copyFeedbackTimeoutRef.current = null;
-      setCopiedMessageId(null);
-    }, 2000);
-  });
+  const handleCopy = useMessageAction(copy);
 
   const handleRetryAssistantPersistence = useCallback(async (messageId: string) => {
     try {
@@ -4050,38 +3975,16 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   );
 
   return (
-    <main
-      className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background"
-      data-tour-id="chat-surface"
-    >
-      {/* Main Chat Area */}
-      <div
-        className="flex-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
-        data-chat-conversation-panel
-      >
+    <ChatSurface>
+      <ChatConversationPanel>
         {/* Header */}
-        <header
-          className={cn(
-            "flex items-center justify-between px-4 bg-card/30",
-            libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50",
-          )}
-          data-tour-id="mode-context-header"
-          data-chat-conversation-header
-        >
+        <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
           <div className="flex items-center gap-3 min-w-0">
-            {mode === 'Implement' && selectedTask ? (
-              <button
-                type="button"
-                onClick={() => setExecutionGraphTask(selectedTask)}
-                aria-label={t('implement.viewExecutionGraph', 'View workflow')}
-                title={t('implement.viewExecutionGraph', 'View workflow')}
-                aria-haspopup="dialog"
-                className="h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-              >
-                <Icon name={modeHeader.icon} size={14} className="text-primary" />
-              </button>
+            {mode === 'Implement' && selectedTask && (demoWorkflowJourney || isWorkflowAgentTask(selectedTask)) ? (
+              <ChatWorkflowBadge icon={modeHeader.icon} onClick={() => setExecutionGraphTask(selectedTask)}
+                label={t('implement.viewExecutionGraph', 'View workflow')} />
             ) : (
-              <div className="h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+              <div className={chatHeaderIconClass}>
                 <Icon name={modeHeader.icon} size={14} className="text-primary" />
               </div>
             )}
@@ -4165,7 +4068,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             )}
             {headerActions}
           </div>
-        </header>
+        </ChatHeader>
 
         {activeConversationGoal && (
           <Suspense fallback={null}>
@@ -4180,17 +4083,16 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         )}
 
         {/* Conversation Content */}
-        <div
+        <ChatTranscript
           ref={scrollContainerRef}
           className={cn(
-            "min-h-0 flex-1 overflow-y-auto",
-            (isConversationPending || !isArchitectLibrarySelectionMissing) && "px-12 pt-8 pb-4",
+            "flex-1",
+            (isConversationPending || !isArchitectLibrarySelectionMissing) && chatTranscriptPaddingClass,
             ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
           )}
           style={{
             overflowAnchor: separatorState === 'detached' ? 'none' : undefined,
           }}
-          data-tour-id="chat-transcript"
         >
           {isConversationPending ? (
             <div className="flex items-center justify-center h-full">
@@ -4263,7 +4165,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               )}
             />
           ) : selectedConversationId && transcriptItems.length > 0 ? (<>
-            <div className={cn("mx-auto relative", transcriptDemo ? "max-w-3xl" : "max-w-4xl")} style={{ height: renderedMessageTotalSize }}>
+            <ChatTranscriptContent className={cn("relative", transcriptDemo && "max-w-3xl")} style={{ height: renderedMessageTotalSize }}>
               {renderedMessageItems.map((virtualItem) => {
                 if (virtualItem.item.kind === 'compaction_boundary') {
                   const previousItem = transcriptItems[virtualItem.index - 1];
@@ -4331,7 +4233,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   />
                 );
               })}
-            </div>
+            </ChatTranscriptContent>
             {releaseDemo && transcriptItems.length === 2 && (
               <div className="mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-3 py-3">
                 <div className="min-w-0 flex-1">
@@ -4370,7 +4272,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
               </div>
             )}
-          </>) : (
+          </>) : selectedConversationId && !architectEmptyHint ? null : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-xl bg-card border border-border flex items-center justify-center">
@@ -4395,7 +4297,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     </p>
                   ) : (
                     <div>
-                      <p className="text-muted-foreground text-sm mb-1">{t('chat.selectProvider')}</p>
                       <button
                         onClick={() => createConversation(t('chat.newConversation'), null, null)}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors"
@@ -4409,7 +4310,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             </div>
           )}
-        </div>
+        </ChatTranscript>
 
         <ChatComposerNoticeStack>
           <UnresolvedToolInvocationsNotice
@@ -4524,8 +4425,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <footer className={cn("bg-card/30 py-3", activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3")} data-tour-id="chat-footer">
-          <div className={cn("mx-auto flex w-full flex-col gap-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire && mode !== 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
+        <ChatFooter className={activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3"}>
+          <div className={cn("flex flex-col gap-3", transcriptDemo ? "mx-auto w-full max-w-3xl px-2" : activeQuestionnaire && mode !== 'Implement' ? "mx-auto w-full max-w-4xl px-2" : chatComposerWidthClass)}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4740,25 +4641,23 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                       <Icon name={isAttachingFiles ? 'loader' : 'paperclip'} size={16} className={isAttachingFiles ? 'animate-spin' : undefined} />
                     </button>
                   )}
-                <div
+                <ChatComposerFrame
                   data-chat-composer-editing={
                     composerEditSession ? 'true' : undefined
                   }
                   data-chat-composer-goal={isGoalComposerDraft ? 'true' : undefined}
-                  className={cn(
-                    'relative flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-2 py-1.5 transition-[border-color,background-color,box-shadow] duration-200',
+                  className={
                     isGoalComposerDraft
                       ? 'border-primary/40 bg-[linear-gradient(105deg,rgb(var(--primary)/0.11),rgb(var(--card)/0.88)_32%,rgb(var(--card)/0.82))] shadow-[inset_0_1px_0_rgb(var(--primary)/0.12),0_0_0_1px_rgb(var(--primary)/0.04),0_8px_28px_-20px_rgb(var(--primary)/0.65)]'
                       : composerEditSession
                         ? 'border-border bg-card/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
                         : 'border-border bg-card/80'
-                  )}
+                  }
                   onPasteCapture={handleComposerPaste}
                   onDragOver={(event) => {
                     if (event.dataTransfer.types.includes('Files')) event.preventDefault();
                   }}
                   onDrop={handleComposerDrop}
-                  data-tour-id="chat-composer"
                 >
                   <div
                     className={cn('min-w-0 flex-1', showSpeechRecordingBar && 'hidden')}
@@ -4803,8 +4702,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             ? t('implement.executionNotesPlaceholder', 'Optional guidance for this task kickoff')
                             : !selectedProviderId || !selectedModelId
                               ? t('chat.selectProvider')
-                              : libraryMode && libraryVersionNumber !== null && !isComposerDisabled
-                                ? agsdlT("agsdl.library.messageDraft")
+                              : libraryMode && !isComposerDisabled
+                                ? libraryVersionNumber !== null
+                                  ? agsdlT('agsdl.library.messageDraft')
+                                  : transcriptItems.length
+                                    ? agsdlT('agsdl.library.writeMessage')
+                                    : agsdlT(libraryDraft?.origin ? 'agsdl.library.adaptHint' : 'agsdl.library.createHint')
                                 : t('chat.typeMessage')
                         }
                         onTextChange={(text, origin) => {
@@ -4897,10 +4800,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                           }}
                         />
                       )}
-                      <button
-                        type="button"
+                      <ChatSendButton
                         onClick={handleSend}
-                        data-tour-id="chat-send-button"
+                        icon={composerEditSession ? 'check' : 'arrow-up'}
                         aria-label={isStreaming
                           ? t('chat.sendDuringActiveTurn', 'Send during active turn')
                           : sendLabel}
@@ -4910,23 +4812,15 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             : t('chat.queueNextTurn', 'Queue for next turn')}. ${t('chat.secondaryAction', 'Alternate action')}: ${formatBindingForDisplay(secondarySendBinding)}`
                           : sendLabel}
                         disabled={speechDictation.isBusy || !canSend || !selectedProviderId || !selectedModelId || isComposerDisabled}
-                        className={cn(
-                          'rounded-lg px-3 h-9 flex items-center transition-colors',
-                          speechDictation.isBusy || !canSend || !selectedProviderId || !selectedModelId || isComposerDisabled
-                            ? 'bg-muted text-muted-foreground cursor-not-allowed'
-                            : 'bg-primary hover:bg-primary/90 text-primary-foreground'
-                        )}
-                      >
-                        <Icon name={composerEditSession ? 'check' : 'arrow-up'} size={14} />
-                      </button>
+                      />
                     </>
                   ) : null}
-                </div>
+                </ChatComposerFrame>
               </div>
             )}
           </div>
-        </footer>
-      </div>
+        </ChatFooter>
+      </ChatConversationPanel>
 
       {pendingReplayConfirmation && (
         <Suspense fallback={null}>
@@ -5003,7 +4897,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             />
           </Suspense>
         )}
-    </main>
+    </ChatSurface>
   );
 };
 

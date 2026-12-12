@@ -108,21 +108,20 @@ it("shows a loading state, then the projects collapsed", async () => {
 it("invites to create the first project when the library is empty", async () => {
   projects = [];
   await mount();
-  const emptyState = nav().querySelector('[data-empty-state="panel"]');
-  expect(emptyState?.textContent).toContain("No project yet.");
+  expect(nav().textContent).not.toContain("No project yet.");
   expect(nav().querySelector('button[aria-label="Import…"]')).toBeNull();
   expect(nav().querySelector('button[aria-label="Search projects and systems…"]')).toBeNull();
-  await click(byText("button", "New project", emptyState!));
+  await click(byText("button", "New project", nav()));
   expect(dialogText()).toContain("New project");
 });
 
-it("opens a project to show its blueprints, and says when a project has none", async () => {
+it("opens a project to show its blueprints, and offers creation directly in an empty project", async () => {
   await mount();
   await open("Mes systèmes");
   expect(rows()).toEqual(["Revue de code", "Veille"]);
   await open("Essais");
-  expect(nav().textContent).toContain("No systems in this project.");
-  await click(byText("button", "New system", nav()));
+  expect(nav().textContent).not.toContain("No systems in this project.");
+  await click(byText("button", "New system", nav().querySelector('section[aria-label="Essais"]')!));
   expect(dialogText()).toContain("New system");
   await click(byText("button", "Cancel", document.querySelector('[role="dialog"]')!));
   await click(projectButton("Mes systèmes"));
@@ -214,6 +213,8 @@ it("adapts a version into a new blueprint named after it, in the chosen project"
   }));
   expect(dialogText()).toContain("Adapt version 2");
   expect(dialogText()).toContain("The original does not change");
+  expect(dialogText()).toContain("Revue de code");
+  expect(dialogText()).toContain("Project in Architect");
   expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')!.value).toBe("Revue de code (adapted)");
   const select = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
   await act(async () => { select.value = "p2"; select.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -221,7 +222,8 @@ it("adapts a version into a new blueprint named after it, in the chosen project"
   await flush();
   expect(calls.find(call => call.command === "architect_adapt_version")?.args)
     .toEqual({ key: { blueprintId: "bp1", number: 2 }, projectId: "p2", name: "Revue de code (adapted)" });
-  expect(success).toHaveBeenCalledWith("Blueprint “Revue de code (adapted)” created");
+  expect(useArchitectLibraryStore.getState().draft).toMatchObject({ id: "copy", projectId: "p2", name: "Revue de code (adapted)" });
+  expect(success).not.toHaveBeenCalled();
 });
 
 it("imports a chosen file through a preview, into the project the menu belongs to", async () => {

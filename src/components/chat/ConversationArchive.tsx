@@ -1464,9 +1464,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           ) : !hasAnyChatConversations ? (
             <div className="flex flex-col items-center justify-center h-48 text-center px-4">
               <Icon name="message-circle" size={32} className="text-muted-foreground/50 mb-3" />
-              <p className="text-sm text-muted-foreground mb-2">
-                {t('chat.noConversations', 'No conversations yet')}
-              </p>
               <button onClick={handleNewChat} className="text-xs text-primary hover:underline">
                 {t('chat.startNew', 'Start a new conversation')}
               </button>
@@ -1474,9 +1471,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           ) : hasNoActiveConversations ? (
             <div className="flex flex-col items-center justify-center h-48 text-center px-4">
               <Icon name="archive" size={32} className="text-muted-foreground/50 mb-3" />
-              <p className="text-sm text-muted-foreground mb-2">
-                {t('chat.noActiveConversations', 'No active conversations')}
-              </p>
               <p className="text-xs text-muted-foreground">
                 {t('chat.noActiveConversationsDescription', 'Your conversations are currently in Archives.')}
               </p>

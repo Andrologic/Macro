@@ -59,6 +59,6 @@ export function OperateMenuItem({ icon, children, danger, ...props }: React.Butt
   icon: IconName; children: ReactNode; danger?: boolean;
 }) {
   return <button role="menuitem" type="button" {...props}
-    className={cn(operateMenuItemClass, danger && 'text-red-400 hover:bg-red-500/10')}>
+    className={cn(operateMenuItemClass, danger && 'text-destructive hover:bg-destructive/10')}>
     <Icon name={icon} size={11} className="shrink-0" />{children}</button>;
 }

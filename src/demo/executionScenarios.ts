@@ -12,6 +12,7 @@ interface SceneTask {
   path: string;
   status: TaskStatus;
   description: string;
+  subject?: string;
   reply: string;
   after: string[];
   interaction?: 'question' | 'approval';
@@ -22,7 +23,7 @@ interface Scene { label?: string; failedSteps?: string[]; id: string; planId: st
 /** A step inside a composition use, as the graph shows it once that use is unfolded. */
 const inside = (use: string, composition: string, name: string) => expandedStepPath(`/flow/steps/${use}`, `/compositions/${composition}/steps/${name}`);
 const stepPath = (name: string) => name.startsWith('/') ? name : `/flow/steps/${name}`;
-const step = (id: string, path: string, status: TaskStatus, description: string, reply: string, after: string[] = [], extra: Pick<SceneTask, 'interaction' | 'reviewAfter' | 'finishAfter'> = {}): SceneTask => ({ id, path: stepPath(path), status, description, reply, after, ...extra });
+const step = (id: string, path: string, status: TaskStatus, description: string, reply: string, after: string[] = [], extra: Pick<SceneTask, 'subject' | 'interaction' | 'reviewAfter' | 'finishAfter'> = {}): SceneTask => ({ id, path: stepPath(path), status, description, reply, after, ...extra });
 
 /** Chosen, authored demo routes. These scenes are examples, not an AgSDL interpreter. */
 export const demoExecutionScenes: Scene[] = [
@@ -105,7 +106,7 @@ export const demoExecutionScenes: Scene[] = [
     step('demo-crisis-report', 'report', 'Blocked', 'Présenter la clôture de l’incident.', 'Le rapport attend l’audit des preuves.', ['demo-crisis-closure']),
   ], completedSteps: ['launch', 'first'] },
   { id: 'fix', planId: 'demo-fix', tasks: [
-    step('demo-fix-triage', 'triage', 'Completed', 'Le ticket est un correctif.', 'Le formulaire de contact perd la pièce jointe après une erreur de validation. Le ticket est qualifié comme correctif.'),
+    step('demo-fix-triage', 'triage', 'Completed', 'Le ticket est un correctif.', 'Le formulaire de contact perd la pièce jointe après une erreur de validation. Le ticket est qualifié comme correctif.', [], { subject: 'Pièce jointe' }),
     step('demo-fix-develop', 'change', 'Completed', 'Les tests du formulaire passent à la deuxième tentative.', 'Première exécution : deux tests en échec sur la conservation du fichier. Le développeur a repris le correctif avec ces échecs ; la suite du portail passe désormais.', ['demo-fix-triage']),
     step('demo-fix-review', 'review', 'InReview', 'Relire le correctif et ses tests.', 'Le changement conserve la pièce jointe dans l’état du formulaire. Choisissez accepter ou reprendre ; une reprise renverra vos remarques au même développeur.', ['demo-fix-develop'], { reviewAfter: true }),
     step('demo-fix-approval', 'releaseApproval', 'Blocked', 'Autoriser la publication du correctif.', 'L’accord sera demandé après une relecture acceptée. Rien n’a été publié.', ['demo-fix-review'], { interaction: 'approval' }),
@@ -130,7 +131,7 @@ demoExecutionScenes.push(
     step('demo-refund-denied-notify', 'notify', 'Blocked', 'Informer le client après relecture de l’alternative.', 'La réponse attend votre relecture de la proposition d’échange.', ['demo-refund-alternative']),
   ], completedSteps: ['lookup', 'eligible'] },
   { id: 'fix-tests-down', label: 'Correctif piloté par les tests · Suite indisponible', planId: 'demo-fix', tasks: [
-    step('demo-fix-down-triage', 'triage', 'Completed', 'Le ticket est un correctif.', 'L’export CSV des factures ignore le filtre de période. Le ticket est qualifié comme correctif.'),
+    step('demo-fix-down-triage', 'triage', 'Completed', 'Le ticket est un correctif.', 'L’export CSV des factures ignore le filtre de période. Le ticket est qualifié comme correctif.', [], { subject: 'Export CSV' }),
     step('demo-fix-down-design', 'design', 'Completed', 'Le correctif est cadré.', 'Le filtre de période doit être transmis à la requête d’export.', ['demo-fix-down-triage']),
     step('demo-fix-down-develop', 'change', 'Completed', 'Le correctif de l’export est prêt.', 'La requête d’export reçoit désormais la période sélectionnée.', ['demo-fix-down-design']),
     step('demo-fix-recovery', 'recovery', 'AwaitingResponse', 'Choisir la suite après l’échec du lancement des tests.', 'La suite de tests n’a pas pu démarrer : le service a refusé la connexion. Aucun test n’a été exécuté. Souhaitez-vous relancer plus tard ou faire relire le correctif sans résultat de tests ?', ['demo-fix-down-develop'], { interaction: 'question' }),
@@ -190,7 +191,7 @@ export function buildDemoExecutions(plans: Plan[], date: string) {
       const card = sceneCard(plan, entry.path);
       if (!card) throw new Error(`Missing demo component: ${scene.planId}${entry.path}`);
       taskPaths[entry.path] = entry.id;
-      tasks.push({ id: entry.id, plan_id: plan.id, project_id: scene.projectId ?? plan.projectId, title: card.title, description: entry.description,
+      tasks.push({ id: entry.id, plan_id: plan.id, project_id: scene.projectId ?? plan.projectId, title: entry.subject ? `${card.title} · ${entry.subject}` : card.title, description: entry.description,
         status: entry.status, dependencies: entry.after, blocked_by_task_ids: entry.status === 'Blocked' ? entry.after.filter(id => scene.tasks.find(task => task.id === id)?.status !== 'Completed') : [],
         is_blocked: entry.status === 'Blocked', is_ready: entry.status === 'Pending', estimated_changes: [], task_source: 'standalone',
         execution_targets: [{ projectId: scene.projectId ?? plan.projectId, branchName: '', executionMode: 'direct', executionKind: 'repository_root', worktreeKey: `${scene.projectId ?? plan.projectId}:${scene.id}` }],

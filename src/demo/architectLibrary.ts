@@ -1,6 +1,8 @@
+import { validateDocumentBytes } from '../services/agsdl/document';
 import { AGSDL_CONTRACT } from '../services/agsdl/contract';
 import type { ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, MacroProjectSettings, ProjectBatch, ProjectTarget, ProjectView, VersionKey } from '../services/ipc/architectLibrary';
 import type { DbConversation } from '../services/tauriIpc';
+import { orders, transcriptSample } from './scenarioResults';
 import { demoConversations, demoMessage } from './fixtures';
 
 export const demoArchitectSelection = { projectId: 'demo-operations', blueprintId: 'catalogue', versionNumber: null };
@@ -62,18 +64,17 @@ export function createDemoArchitectLibrary() {
   } as const;
   const catalogueFiles = {
     'resources/catalogue.csv': 'sku,libelle,prix\nMUG-01,Tasse grès,12.00\nBAG-02,Sac toile,\nMUG-01,Tasse grès,12.00\n',
-    'resources/criteres.md': '# Critères qualité\n\n- Chaque référence doit être unique.\n- Le prix doit être renseigné.\n- Signaler les lignes concernées dans le rapport.\n',
+    'resources/criteres.md': '# Critères qualité\n\n- Chaque référence doit être unique.\n- Le prix doit être renseigné.\n- Lire resources/catalogue.csv et signaler les lignes concernées dans le rapport. La première ligne contient les en-têtes.\n',
   };
   const catalogueAgents = {
     auditor: { harness: 'codex', permissions: 'read-only', instructions: 'Repère les références en double et les prix manquants dans le catalogue.' },
   };
   const review = {
     agents: {
-      auditor: { ...catalogueAgents.auditor, instructions: [{ uri: 'resources/criteres.md' }], skills: ['controle'], mcpServers: ['catalogue-registry'] },
+      auditor: { ...catalogueAgents.auditor, instructions: [{ uri: 'resources/criteres.md' }], skills: ['controle'] },
       reviewer: { harness: 'codex', permissions: 'read-only', instructions: 'Résume les anomalies et les corrections proposées.' },
     },
     skills: { controle: { uri: 'skills/controle/SKILL.md' } },
-    mcpServers: { 'catalogue-registry': { url: 'https://catalogue.example.test/mcp' } },
     files: { ...catalogueFiles, 'skills/controle/SKILL.md': '---\nname: controle\ndescription: Vérifier un catalogue produit.\n---\n\nCite la référence et la valeur en cause.\n' },
     settings: { ...catalogueSettings, launchFields: { version: 'macro-launch-fields/1', fields: [
       { key: 'catalogue', label: 'Nom du catalogue', type: 'text', required: true },
@@ -88,8 +89,8 @@ export function createDemoArchitectLibrary() {
   };
   addSystem({
     id: 'catalogue', projectId: demoArchitectSelection.projectId, title: 'Contrôle du catalogue',
-    transcript: ['Peux-tu préparer un contrôle du catalogue avant publication ? Je veux repérer les doublons et les prix manquants.',
-      'Le **brouillon** vérifie le catalogue, prépare un rapport et attend ta validation avant l’archivage. La **version 2** s’arrête au rapport et la **version 1** contient uniquement le contrôle.\n\nDans le menu **⋯** à droite, ouvre **Versions** pour les comparer, **Ressources** pour lire le CSV et les critères, ou **Lancement** pour voir les informations à préparer.'],
+    transcript: ['Peut-on importer le catalogue fournisseur sans créer de doublons ni publier un article sans prix ?',
+      'Le contrôle porte sur les trois produits de catalogue.csv. Vous recevrez les lignes à corriger. Votre accord permettra d’archiver le rapport, sans publier les produits.'],
     snapshots: [
       { agents: catalogueAgents, flow: { entry: 'scan', steps: { scan } },
         files: { 'resources/catalogue.csv': catalogueFiles['resources/catalogue.csv'] }, settings: catalogueSettings, note: 'Premier contrôle des doublons et des prix.' },
@@ -97,7 +98,7 @@ export function createDemoArchitectLibrary() {
       { ...review,
         agents: { ...review.agents, archivist: { harness: 'codex', permissions: 'workspace', instructions: 'Archive le rapport après validation dans le dossier de l’exécution.' } },
         flow: { entry: 'scan', steps: { ...reviewSteps, summarize: { ...reviewSteps.summarize, next: 'verify' },
-          verify: { type: 'approval', title: 'Valider le rapport', description: 'Relisez le rapport et décidez s’il peut être archivé. Un refus arrête le Flow.', next: { approuver: ['archive'], refuser: [] } },
+          verify: { type: 'approval', title: 'Valider le rapport', description: 'Votre accord archive le rapport sans modifier les produits. Un refus termine la revue sans archivage.', next: { approuver: ['archive'], refuser: [] } },
           archive: { type: 'agent', title: 'Archiver le rapport', agent: 'archivist', description: 'Enregistre le rapport validé dans le dossier de l’exécution.' } } } },
     ],
   });
@@ -105,12 +106,12 @@ export function createDemoArchitectLibrary() {
     agents: { writer: { harness: 'codex', permissions: 'read-only', instructions: [{ uri: 'resources/modele-brief.md' }] } },
     flow: { entry: 'write', steps: { write: { type: 'agent', title: 'Rédiger le brief', agent: 'writer' } } },
     files: { 'resources/modele-brief.md': '# Brief de livraison\n\n## Public\n\n## Changements\n\n## Points d’attention\n' },
-    settings: { workingFolderMode: 'perExecution', agentNames: { writer: 'Rédaction' }, startMessageRequired: true, entryMessageHint: 'Indique le nom de la livraison, son public et les changements à annoncer.' },
+    settings: { workingFolderMode: 'perExecution', agentNames: { writer: 'Rédaction' }, startMessageRequired: true, entryMessageHint: 'Une ligne par élément : nom de la livraison, public, puis changements à annoncer.' },
   } as const;
   addSystem({
     id: 'brief', projectId: 'demo-studio', title: 'Brief de livraison',
-    transcript: ['Prépare un brief de livraison à partir de mes notes.',
-      'Le système demande le nom de la livraison, le public visé et les changements à annoncer. Il rédige le brief à partir du **modèle** dans les ressources. Chaque lancement dispose de son propre dossier.'],
+    transcript: ['Je dois annoncer la reprise audio hors ligne aux bêta-testeurs de Luma. Comment préparer le brief ?',
+      'À chaque lancement, saisissez un élément par ligne. Par exemple\n\nLuma 2.6\nBêta-testeurs\nReprendre une note sans réseau\nRetrouver sa position après une interruption\n\nLa rédaction reprendra ces éléments dans le modèle de livraison.'],
     snapshots: [{ ...brief, note: 'Première version du modèle de brief.' }, { ...brief, files: {
       ...brief.files, 'resources/modele-brief.md': brief.files['resources/modele-brief.md'] + '\n## Vérifications avant envoi\n',
     } }],
@@ -119,9 +120,9 @@ export function createDemoArchitectLibrary() {
   const readOnlyAgent = (instructions: string) => ({ harness: 'codex', permissions: 'read-only', instructions });
   const portal = {
     agents: {
-      coordinator: readOnlyAgent('Définis le périmètre de la revue du portail.'),
-      accessibility: readOnlyAgent('Vérifie le parcours au clavier et relève les problèmes de focus.'),
-      copy: readOnlyAgent('Relis les libellés, les messages d’erreur et les liens d’aide.'),
+      coordinator: readOnlyAgent('Lis resources/recette.md et répartis les constats de connexion entre la navigation au clavier et la relecture.'),
+      accessibility: readOnlyAgent('Examine le relevé de recette pour la navigation au clavier et le retour du focus après une erreur.'),
+      copy: readOnlyAgent('Compare les libellés du menu aux liens d’aide dans le relevé de recette.'),
       reporter: readOnlyAgent('Prépare le bilan de la revue en indiquant les points qui bloquent la livraison.'),
     },
     flow: { entry: 'scope', steps: {
@@ -132,6 +133,7 @@ export function createDemoArchitectLibrary() {
       report: { type: 'agent', title: 'Préparer le bilan', agent: 'reporter', next: 'approve' },
       approve: { type: 'approval', title: 'Valider le bilan', next: { approuver: [], refuser: [] } },
     } },
+    files: { 'resources/recette.md': 'Clavier — Après une erreur, le focus revient au champ de connexion. Le menu est accessible par tabulation.\nTextes — Le menu et le lien d’aide indiquent tous deux « Mon espace ».\n' },
     settings: { workingFolderMode: 'perExecution', agentNames: {
       coordinator: 'Coordination', accessibility: 'Accessibilité', copy: 'Relecture', reporter: 'Synthèse',
     } },
@@ -139,24 +141,26 @@ export function createDemoArchitectLibrary() {
   addSystem({
     id: 'portal-review', projectId: 'demo-studio', title: 'Revue du portail client',
     transcript: ['Peut-on relire les textes et vérifier la navigation au clavier en même temps ?',
-      'Les deux contrôles démarrent après le cadrage. La synthèse attend leurs résultats, puis te présente le bilan à valider.'],
+      'Deux agents examinent en parallèle le relevé de recette de la connexion. La synthèse attend leurs deux avis avant de vous demander si le bilan est prêt.'],
     snapshots: [{ ...portal, note: 'Revue parallèle et validation du bilan.' }, { ...portal, settings: {
       ...portal.settings, launchFields: { version: 'macro-launch-fields/1', fields: [
         { key: 'release', label: 'Version du portail', type: 'text', required: true },
       ] },
     } }],
   });
+  const support = {
+    agents: {
+      orders: readOnlyAgent('Consulte resources/commandes.json. Si la référence manque, demande-la. Indique le statut et les actions encore possibles.'),
+      returns: readOnlyAgent('Consulte resources/commandes.json. Distingue une annulation avant expédition, un retour et un remplacement pour casse. Ne déclenche aucun envoi.'),
+    },
+    files: { 'resources/commandes.json': JSON.stringify(orders, null, 2) },
+    settings: { workingFolderMode: 'perExecution', agentNames: { orders: 'Commandes', returns: 'Retours' } },
+  } as const;
   addSystem({
     id: 'support-desk', projectId: 'demo-support', title: 'Accueil des demandes',
     transcript: ['Je veux pouvoir interroger séparément le référent commandes et le référent retours.',
-      'Chaque agent est disponible à la demande. Le référent commandes demande une référence si elle manque. Le référent retours explique la procédure à partir des informations fournies.'],
-    snapshots: [{
-      agents: {
-        orders: readOnlyAgent('Demande la référence de commande si elle manque. Réponds avec les informations fournies.'),
-        returns: readOnlyAgent('Explique la procédure de retour à partir des informations fournies.'),
-      },
-      settings: { workingFolderMode: 'perExecution', agentNames: { orders: 'Commandes', returns: 'Retours' } },
-    }],
+      'Dans Commandes, demandez « Où en est MC-1042 ? ». Dans Retours, essayez « Ma tasse MC-1043 est cassée ». Les deux agents consultent le même registre et gardent des conversations séparées.'],
+    snapshots: [{ ...support, note: 'Deux agents disponibles à la demande.' }, support],
   });
   const meeting = {
     agents: {
@@ -168,15 +172,15 @@ export function createDemoArchitectLibrary() {
       clarify: { type: 'agent', title: 'Confirmer les noms entendus', agent: 'writer', next: 'write' },
       write: { type: 'agent', title: 'Rédiger le compte rendu', agent: 'writer' },
     } },
-    files: { 'resources/transcription.txt': '04:12 — Je donne la parole à Ana pour la présentation du prototype audio.\n11:38 — Maël relira le compte rendu.\n' },
+    files: { 'resources/transcription.txt': transcriptSample },
     settings: { workingFolderMode: 'perExecution', agentNames: { transcriber: 'Transcription', writer: 'Compte rendu' } },
   } as const;
   addSystem({
     id: 'voice-notes', projectId: 'demo-studio', title: 'Compte rendu vocal',
     transcript: ['Prépare le compte rendu de la revue produit à partir de la transcription.',
-      'Le système vérifie d’abord les noms des participants. Si leur orthographe reste incertaine, il te demande de la confirmer avant de rédiger.'],
+      'Le compte rendu sépare la décision des actions à mener. Les prénoms entre crochets suivis d’un point d’interrogation vous seront soumis avant rédaction.'],
     snapshots: [{ ...meeting, note: 'Clarification avant rédaction lorsque des noms sont ambigus.' }, { ...meeting, settings: {
-      ...meeting.settings, entryMessageHint: 'Indique le nom de la réunion et joins sa transcription.', startMessageRequired: true,
+      ...meeting.settings, entryMessageHint: 'Collez la transcription. Notez les prénoms incertains sous la forme [Ana ?].', startMessageRequired: true,
     } }],
   });
 
@@ -204,7 +208,20 @@ export function createDemoArchitectLibrary() {
     const record = draft(id);
     if (expectedRevision !== record.revision) throw new Error('Le brouillon a changé.');
     const annexes = { ...record.document.annexes };
+    let source = record.document.source;
     for (const change of batch.files) {
+      if (change.path === 'agsdl.json' && change.kind === 'write') {
+        const previous = JSON.parse(source);
+        if (previous.flow || Object.keys(previous.agents).length || record.origin)
+          throw new Error('Dans la démo, la création par chat nécessite un système vide.');
+        const { projectFormat, ...system } = JSON.parse(change.text);
+        if (projectFormat !== 'agsdl-project-2' || system.contract !== AGSDL_CONTRACT || system.id !== previous.id)
+          throw new Error('Le manifeste doit conserver le contrat et l’identité du système.');
+        source = JSON.stringify(system);
+        if (!validateDocumentBytes(new TextEncoder().encode(source)).valid)
+          throw new Error('Le système proposé est invalide.');
+        continue;
+      }
       const parts = change.path.split('/');
       if (parts[0] !== 'resources' || parts.length < 2 || parts.some(part => !part || part === '.' || part === '..' || part.includes('\\')))
         throw new Error('Seules les ressources texte peuvent être modifiées dans cette démo.');
@@ -212,10 +229,11 @@ export function createDemoArchitectLibrary() {
       else delete annexes[change.path];
     }
     const project = { ...record.project, revision: record.revision + 1,
+      projection: { source, origins: record.project.projection?.origins ?? {} },
       settings: { ...record.project.settings, ...batch.settings },
       files: Object.entries(annexes).map(([path, body]) => fileEntry(path, body)),
     };
-    return { ...record, project, revision: project.revision, document: { ...record.document, annexes } };
+    return { ...record, project, revision: project.revision, document: { ...record.document, source, annexes } };
   }
   function newDraft(projectId: string, name: string, document: BlueprintDocument, origin: VersionKey | null = null, settings?: MacroProjectSettings) {
     if (!projects.some(project => project.id === projectId)) throw new Error('Projet de démo introuvable.');
@@ -231,7 +249,9 @@ export function createDemoArchitectLibrary() {
   }
   const listVersions = (id: string) => versions.get(id) ?? [];
 
-  return { conversations, messages, version, listVersions, invoke(command: string, args: Record<string, unknown>) {
+  return { conversations, messages, version, listVersions,
+    forConversation: (id: string) => [...drafts.values()].find(record => record.conversationId === id),
+    blueprintName: (id: string) => draft(id).name, invoke(command: string, args: Record<string, unknown>) {
     const id = args.blueprintId as string;
     const key = args.key as VersionKey;
     switch (command) {
