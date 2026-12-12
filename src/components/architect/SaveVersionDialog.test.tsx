@@ -51,9 +51,9 @@ afterEach(() => {
   useAgsdlStore.setState({ sessions: {} });
 });
 
-const mount = async (onShow?: (view: string) => void, onClose = () => {}) => {
+const mount = async (onShow?: (view: string) => void, onClose = () => {}, launch = false) => {
   view = createHost();
-  await view.render(<SaveVersionDialog blueprintId="bp" onClose={onClose} onShow={onShow} />);
+  await view.render(<SaveVersionDialog blueprintId="bp" launch={launch} onClose={onClose} onShow={onShow} />);
   await flush();
 };
 const primary = () => document.querySelector<HTMLButtonElement>('[role="dialog"] footer button.is-primary')!;
@@ -181,6 +181,13 @@ it("saves with the note, announces the number Macro really assigned and closes",
   expect(calls.find(call => call.command === "architect_save_version")?.args).toMatchObject({ blueprintId: "bp", note: "Added the reviewer" });
   expect(success).toHaveBeenCalledWith("Version 3 saved", { description: "Added the reviewer" });
   expect(closed).toBe(1);
+});
+
+it("offers only the requested action when starting a changed draft", async () => {
+  open(modern, projectViewFixture(modern));
+  await mount(undefined, undefined, true);
+  expect(primary().textContent).toBe("Save and continue");
+  expect(document.querySelectorAll("footer button")).toHaveLength(2);
 });
 
 it("saves and opens the launch window on the version Macro really assigned", async () => {

@@ -89,7 +89,7 @@ export function createDemoArchitectLibrary() {
   addSystem({
     id: 'catalogue', projectId: demoArchitectSelection.projectId, title: 'Contrôle du catalogue',
     transcript: ['Peux-tu préparer un contrôle du catalogue avant publication ? Je veux repérer les doublons et les prix manquants.',
-      'Le **brouillon** vérifie le catalogue, prépare un rapport et attend ta validation avant l’archivage. La **version 2** s’arrête au rapport et la **version 1** contient uniquement le contrôle.\n\nDans le menu **⋯** à droite, ouvre **Versions** pour les comparer, **Ressources** pour lire le CSV et les critères, ou **Lancement** pour voir les informations à préparer.'],
+      'Le système repère les doublons et les prix manquants, puis te soumet le rapport avant de l’archiver.\n\nClique sur **Lancer** pour préparer le contrôle.'],
     snapshots: [
       { agents: catalogueAgents, flow: { entry: 'scan', steps: { scan } },
         files: { 'resources/catalogue.csv': catalogueFiles['resources/catalogue.csv'] }, settings: catalogueSettings, note: 'Premier contrôle des doublons et des prix.' },

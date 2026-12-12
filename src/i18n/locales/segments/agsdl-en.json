@@ -90,6 +90,7 @@
     "folderInUse": "Another active run uses this folder.",
     "blockers": "Before you launch",
     "checking": "Checking…",
+    "saveAndContinue": "Save and continue",
     "saveAndLaunch": "Save and launch in Operate",
     "continue": "Continue",
     "approve": "Allow and launch",

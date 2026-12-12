@@ -90,6 +90,7 @@
     "folderInUse": "Otra ejecución activa usa esta carpeta.",
     "blockers": "Antes de ejecutar",
     "checking": "Comprobando…",
+    "saveAndContinue": "Guardar y continuar",
     "saveAndLaunch": "Guardar y ejecutar en Operate",
     "continue": "Continuar",
     "approve": "Autorizar y ejecutar",

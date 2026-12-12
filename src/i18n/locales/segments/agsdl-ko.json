@@ -90,6 +90,7 @@
     "folderInUse": "다른 실행이 이 폴더를 사용 중입니다.",
     "blockers": "실행 전에 필요한 설정",
     "checking": "확인 중…",
+    "saveAndContinue": "저장 후 계속",
     "saveAndLaunch": "저장하고 Operate에서 실행",
     "continue": "계속",
     "approve": "허용하고 실행",

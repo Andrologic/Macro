@@ -90,6 +90,7 @@
     "folderInUse": "Eine andere aktive Ausführung verwendet diesen Ordner.",
     "blockers": "Vor dem Start zu erledigen",
     "checking": "Wird geprüft…",
+    "saveAndContinue": "Speichern und weiter",
     "saveAndLaunch": "Speichern und in Operate starten",
     "continue": "Weiter",
     "approve": "Erlauben und starten",

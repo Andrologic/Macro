@@ -52,8 +52,9 @@ export function ItemIssueList({ issues, onShow }: { issues: ItemIssue[]; onShow?
   </>;
 }
 
-export function SaveVersionDialog({ blueprintId, onClose, onShow }: {
+export function SaveVersionDialog({ blueprintId, launch: launching = false, onClose, onShow }: {
   blueprintId: string;
+  launch?: boolean;
   onClose: () => void;
   /** Leaves the dialog and shows the part of the system an issue belongs to. */
   onShow?: (view: IssueView) => void;
@@ -108,7 +109,7 @@ export function SaveVersionDialog({ blueprintId, onClose, onShow }: {
     try {
       const key = await useArchitectLibraryStore.getState().saveVersion(blueprintId, note);
       const saved = key.number;
-      notify.success(t("agsdl.architect.saveVersion.done", { number: saved }), { description: note.trim().slice(0, 120) || draftName || undefined });
+      if (!launching) notify.success(t("agsdl.architect.saveVersion.done", { number: saved }), { description: note.trim().slice(0, 120) || draftName || undefined });
       onClose();
       if (launch) useArchitectLaunchStore.getState().open({ blueprintId: key.blueprintId, number: key.number });
     } catch (error) {
@@ -126,12 +127,12 @@ export function SaveVersionDialog({ blueprintId, onClose, onShow }: {
     footer={<>
       <span className="mr-auto self-center text-[11px] text-muted-foreground">{reason}</span>
       <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.cancel")}</button>
-      <button type="button" disabled={busy || !!reason || !!session?.saving} title={reason}
-        onClick={() => void submit(true)}>{t("agsdl.launch.saveAndLaunch")}</button>
-      <button type="button" className="agsdl-action-button is-primary" disabled={busy || !!reason || !!session?.saving} title={reason}
+      <button type="button" className={launching ? "agsdl-action-button is-primary" : undefined} disabled={busy || !!reason || !!session?.saving} title={reason}
+        onClick={() => void submit(true)}>{t(launching ? "agsdl.launch.saveAndContinue" : "agsdl.launch.saveAndLaunch")}</button>
+      {!launching && <button type="button" className="agsdl-action-button is-primary" disabled={busy || !!reason || !!session?.saving} title={reason}
         onClick={() => void submit()}>
         {busy && <SpinnerIcon size={12} />}{t(busy ? "agsdl.saving" : "agsdl.architect.saveVersion.action", { number })}
-      </button>
+      </button>}
     </>}>
     <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
       <textarea className="!min-h-[72px]" rows={3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
@@ -146,13 +147,13 @@ export function SaveVersionDialog({ blueprintId, onClose, onShow }: {
         <p className="!m-0 text-muted-foreground">{t("agsdl.architect.saveVersion.convertDetails")}</p>
       </details>
     </InfoBlock>}
-    {shown.length > 0 && <div role="alert" className="rounded-md border border-red-500/40 bg-red-500/5 px-3 py-2">
-      <p className="!m-0 font-medium text-red-500">{issuesTitle}</p>
+    {shown.length > 0 && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
+      <p className="!m-0 font-medium text-destructive">{issuesTitle}</p>
       <p className="!mb-1">{t("agsdl.architect.saveVersion.issueCount", { count: shown.length })}</p>
       <ItemIssueList issues={shown} onShow={onShow && (view => { onClose(); onShow(view); })} />
     </div>}
-    {check.status === "done" && (check.reach.none || check.reach.agents.length > 0) && <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
-      <p className="!m-0 flex items-center gap-2 font-medium text-amber-500"><Icon name="triangle-alert" size={13} />
+    {check.status === "done" && (check.reach.none || check.reach.agents.length > 0) && <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
+      <p className="!m-0 flex items-center gap-2 font-medium text-foreground"><Icon name="triangle-alert" size={13} />
         {check.reach.none ? t("agsdl.architect.saveVersion.reach.noneTitle") : t("agsdl.architect.saveVersion.reach.someTitle", { count: check.reach.agents.length })}</p>
       <p className="!m-0 !mt-1 break-words">{check.reach.none ? t("agsdl.architect.saveVersion.reach.none")
         : t("agsdl.architect.saveVersion.reach.some", { names: check.reach.agents.map(id => agentNames?.[id] ?? id).join(", ") })}</p>
@@ -164,10 +165,10 @@ export function SaveVersionDialog({ blueprintId, onClose, onShow }: {
         <ul className="space-y-1 font-mono text-[11px]">{check.reach.technical.map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>
       </details>
     </div>}
-    {check.status === "done" && check.warnings.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
-      <p className="!m-0 flex items-center gap-2 font-medium text-amber-500"><Icon name="triangle-alert" size={13} />{t("agsdl.architect.saveVersion.warnings", { count: check.warnings.length })}</p>
+    {check.status === "done" && check.warnings.length > 0 && <div className="rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
+      <p className="!m-0 flex items-center gap-2 font-medium text-foreground"><Icon name="triangle-alert" size={13} />{t("agsdl.architect.saveVersion.warnings", { count: check.warnings.length })}</p>
       <ItemIssueList issues={check.warnings} />
     </div>}
-    {failure && "message" in failure && <p role="alert" className="!m-0 whitespace-pre-line break-words text-red-500">{failure.message}</p>}
+    {failure && "message" in failure && <p role="alert" className="!m-0 whitespace-pre-line break-words text-destructive">{failure.message}</p>}
   </ArchitectDialogShell>;
 }

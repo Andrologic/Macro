@@ -221,7 +221,8 @@ it("adapts a version into a new blueprint named after it, in the chosen project"
   await flush();
   expect(calls.find(call => call.command === "architect_adapt_version")?.args)
     .toEqual({ key: { blueprintId: "bp1", number: 2 }, projectId: "p2", name: "Revue de code (adapted)" });
-  expect(success).toHaveBeenCalledWith("Blueprint “Revue de code (adapted)” created");
+  expect(useArchitectLibraryStore.getState().draft).toMatchObject({ id: "copy", projectId: "p2", name: "Revue de code (adapted)" });
+  expect(success).not.toHaveBeenCalled();
 });
 
 it("imports a chosen file through a preview, into the project the menu belongs to", async () => {

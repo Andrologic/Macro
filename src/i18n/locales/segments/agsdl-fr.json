@@ -90,6 +90,7 @@
     "folderInUse": "Une autre exécution active utilise ce dossier.",
     "blockers": "À régler avant de lancer",
     "checking": "Vérification…",
+    "saveAndContinue": "Enregistrer et continuer",
     "saveAndLaunch": "Enregistrer et lancer dans Operate",
     "continue": "Continuer",
     "approve": "Autoriser et lancer",

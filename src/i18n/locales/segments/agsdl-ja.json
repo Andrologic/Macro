@@ -90,6 +90,7 @@
     "folderInUse": "別の実行がこのフォルダーを使用中です。",
     "blockers": "起動前に必要な設定",
     "checking": "確認中…",
+    "saveAndContinue": "保存して続ける",
     "saveAndLaunch": "保存して Operate で起動",
     "continue": "続ける",
     "approve": "許可して起動",

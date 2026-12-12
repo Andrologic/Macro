@@ -6,6 +6,7 @@ import type { BlueprintDraft, BlueprintVersionSummary, MacroProjectSettings, Pro
 import { useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
+import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { useArchitectViewStore } from "../../stores/useArchitectViewStore";
 import ArchitectLibraryNavigator from "./ArchitectLibraryNavigator";
 import ArchitectStrategyPanel from "./ArchitectStrategyPanel";
@@ -19,6 +20,7 @@ let revision: number;
 let versions: BlueprintVersionSummary[];
 let draftState: Partial<BlueprintDraft>;
 const initialLibrary = useArchitectLibraryStore.getState();
+const initialLaunch = useArchitectLaunchStore.getState();
 
 const projectView = (): ProjectView => ({
   revision, settings, files: [{ path: "agsdl.json", size: 10, executable: false }, { path: "agents/implement.json", size: 20, executable: false }],
@@ -33,6 +35,7 @@ beforeEach(() => {
   revision = 1;
   versions = [];
   draftState = {};
+  useArchitectLaunchStore.setState({ window: null, open: version => useArchitectLaunchStore.setState({ window: { version } }) });
   installNative(async (command, args) => {
     calls.push({ command, args });
     switch (command) {
@@ -59,6 +62,7 @@ afterEach(() => {
   useArchitectLibraryStore.setState(initialLibrary);
   useAgsdlStore.setState({ sessions: {} });
   useArchitectDialogStore.setState({ dialog: null });
+  useArchitectLaunchStore.setState(initialLaunch);
   useArchitectViewStore.setState({ views: {} });
   try { localStorage.clear(); } catch { /* not available */ }
 });
@@ -79,6 +83,40 @@ const openDetails = async (label: string) => {
   await click(byText('[role="menuitem"]', label));
 };
 const headerButtons = () => [...panel().querySelectorAll("header button")].map(button => button.textContent?.trim()).filter(Boolean);
+
+it("opens version saving from a changed draft and launches an unchanged draft directly", async () => {
+  await mount();
+  await click(byText("button", "Launch", panel()));
+  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "saveVersion", blueprintId: "bp", launch: true });
+  await act(async () => useArchitectDialogStore.getState().close());
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" }];
+  await act(async () => useArchitectLibraryStore.getState().refreshVersions());
+  await click(byText("button", "Launch", panel()));
+  expect(useArchitectLaunchStore.getState().window).toEqual({ version: { blueprintId: "bp", number: 2 } });
+});
+
+it("offers adaptation directly in the versions menu and launches a selected version", async () => {
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" }];
+  await mount();
+  await click(panel().querySelector('button[aria-label="Versions"]'));
+  await click(document.querySelector('button[aria-label="Adapt version 2"]'));
+  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "adapt", name: "Revue de code", projectId: "p", repair: false,
+    source: { kind: "version", key: { blueprintId: "bp", number: 2 } } });
+  await act(async () => useArchitectDialogStore.getState().close());
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
+  await click(byText("button", "Launch", panel()));
+  expect(useArchitectLaunchStore.getState().window).toEqual({ version: { blueprintId: "bp", number: 2 } });
+});
+
+it("does not offer launch for a version that needs repair", async () => {
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "recovery" }];
+  await mount();
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
+  expect(byText<HTMLButtonElement>("button", "Launch", panel())?.disabled).toBe(true);
+  await click(panel().querySelector('button[aria-label="Versions"]'));
+  await click(document.querySelector('button[aria-label="Adapt version 2"]'));
+  expect(useArchitectDialogStore.getState().dialog).toMatchObject({ kind: "adapt", repair: true });
+});
 
 it("shows what the AgSDL viewer contains before any system is opened", async () => {
   view = createHost();
@@ -186,11 +224,8 @@ it("keeps the flow mounted and excludes source files from the resources view", a
 it("shows a saved version and its note without management actions in the panel", async () => {
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
-  await openDetails("Versions");
-  const back = document.querySelector('[role="menuitem"][aria-label="Back to system actions"]');
-  await click(back);
-  expect(byText('[role="menuitem"]', "Launch preview")).toBeDefined();
-  await click(byText('[role="menuitem"]', "Versions"));
+  await click(panel().querySelector('button[aria-label="Versions"]'));
+  expect(document.querySelector('[aria-label="Back to system actions"]')).toBeNull();
   expect(byText('[role="menuitemradio"]', "Draft")?.getAttribute("aria-checked")).toBe("true");
   expect(document.querySelector('[role="menuitemradio"][aria-checked="false"]')?.textContent).toContain("Nov 22");
   await click(document.querySelector('[role="menuitemradio"][aria-checked="false"]'));
@@ -205,11 +240,11 @@ it("shows a saved version and its note without management actions in the panel",
   expect(system.getAttribute("aria-current")).toBe("page");
   await click(system);
   expect(useArchitectLibraryStore.getState().versionNumber).toBe(2);
-  await openDetails("Versions");
+  await click(panel().querySelector('button[aria-label="Versions"]'));
   expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toContain("Version 2");
   await click(byText('[role="menuitemradio"]', "Draft"));
   expect(panel().querySelector('header [role="status"]')?.textContent).toContain("Draft");
-  await openDetails("Versions");
+  await click(panel().querySelector('button[aria-label="Versions"]'));
   await click(document.querySelector('[role="menuitemradio"][aria-checked="false"]'));
   await click(byText("button", "Show more", header));
   await click(byText("button", "Back to draft", header));
@@ -490,7 +525,7 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
 
   const conversationId = useArchitectLibraryStore.getState().draft?.conversationId;
   expect(conversationId).toBeTruthy();
-  await openDetails("Versions");
+  await click(panel().querySelector('button[aria-label="Versions"]'));
   await click([...document.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent?.startsWith("Version 1")));
   await flush();
   expect(useArchitectLibraryStore.getState().versionNumber).toBe(1);
