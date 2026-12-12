@@ -23,6 +23,7 @@ import { instanceOperatorState030, runOperatorAction030, threadOperatorAction030
 import type { RunOperatorAction030 } from '../services/ipc/agsdlExecution030';
 import { useAppStore } from './useAppStore';
 import { useTaskStore } from './useTaskStore';
+import { useOperateTabsStore } from './useOperateTabsStore';
 
 interface OperateInboxState {
   runs: readonly OperateRunInput[];
@@ -348,6 +349,9 @@ export async function deleteOperateRun(run: OperateRunRow): Promise<void> {
     throw error;
   } finally {
     if (removed) {
+      const tabs = useOperateTabsStore.getState();
+      const prefix = workflowAgentTaskId(run.scope.systemStartId, '');
+      for (const id of tabs.byTask.keys()) if (id.startsWith(prefix)) tabs.clearTask(id);
       const selected = workflowRunTargetSnapshot030();
       if (selected && matchesOperateRun(selected, run)) openWorkflowRun030(null);
       useOperateInboxStore.setState(state => ({

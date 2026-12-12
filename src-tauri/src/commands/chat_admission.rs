@@ -1,17 +1,17 @@
 use super::{command_error, get_pool, CommandResult, DbPool};
 use crate::ai::provider_work::ProviderAdmission;
 use crate::db::chat_admission::runtime::{ChatAdmissionContext, ChatAdmissionRuntime};
-use tauri::{Manager, State, WebviewWindow};
+use tauri::{Manager, State, Webview};
 
 #[tauri::command]
 pub(crate) async fn chat_admission_open_browser<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     runtime: String,
 ) -> CommandResult<()> {
     admission_runtime
-        .open_browser(pool.inner().clone(), window.label(), &runtime)
+        .open_browser(pool.inner().clone(), webview.label(), &runtime)
         .await
         .map_err(Into::into)
 }
@@ -22,17 +22,31 @@ pub(crate) async fn chat_admission_close_browser(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
     http: State<'_, crate::ai::admitted_http::AdmittedHttp>,
-    window: WebviewWindow,
+    webview: Webview,
     runtime: String,
 ) -> CommandResult<()> {
     admission_runtime
-        .close_browser(&pool, &ai_state, &http, window.label(), &runtime)
+        .close_browser(&pool, &ai_state, &http, webview.label(), &runtime)
         .await
         .map_err(Into::into)
 }
 
+// Operate tabs may share the main window or be detached. Only reloading
+// the owning webview ends the chat page and its pending work.
+pub(crate) fn on_page_load<R: tauri::Runtime>(
+    webview: &Webview<R>,
+    event: tauri::webview::PageLoadEvent,
+) {
+    if webview.label() == "main" && event == tauri::webview::PageLoadEvent::Started {
+        retire_browser_from_native(webview.app_handle(), webview.label());
+    }
+}
+
 /// Native lifecycle owns this task even when no JavaScript waiter survives.
-pub(crate) fn retire_browser_from_native(app: &tauri::AppHandle, caller: &str) {
+pub(crate) fn retire_browser_from_native<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    caller: &str,
+) {
     if let Some(ai) = app.try_state::<crate::ai::AiState>() {
         ai.argentic_chat.cancel_webview(caller);
     }
@@ -70,14 +84,14 @@ pub(crate) async fn chat_admission_begin<R: tauri::Runtime>(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
     http: State<'_, crate::ai::admitted_http::AdmittedHttp>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     runtime: String,
     conversation_id: String,
     turn_id: String,
     attempt_id: String,
     purpose: crate::db::chat_admission::RootWorkKind,
 ) -> CommandResult<ProviderAdmission> {
-    let page = admission_runtime.current_page(window.label());
+    let page = admission_runtime.current_page(webview.label());
     let database = get_pool(&pool).await?;
     let global: Option<i64> = sqlx::query_scalar("SELECT CASE WHEN scope_mode='Chat' AND project_id IS NULL AND group_id IS NULL AND task_id IS NULL THEN 1 ELSE 0 END FROM conversations WHERE id=?")
         .bind(&conversation_id).fetch_optional(&database).await.map_err(|error| command_error(error.to_string()))?;
@@ -87,14 +101,14 @@ pub(crate) async fn chat_admission_begin<R: tauri::Runtime>(
         _ => return Err(command_error("chat_admission_conversation_missing")),
     }
     admission_runtime
-        .open_browser_on_page(pool.inner().clone(), window.label(), &runtime, &page)
+        .open_browser_on_page(pool.inner().clone(), webview.label(), &runtime, &page)
         .await?;
     admission_runtime
         .retire_previous_unknown_turns(
             &pool,
             &ai_state,
             &http,
-            window.label(),
+            webview.label(),
             &runtime,
             &conversation_id,
             &turn_id,
@@ -103,7 +117,7 @@ pub(crate) async fn chat_admission_begin<R: tauri::Runtime>(
     admission_runtime
         .begin_root(
             pool.inner().clone(),
-            window.label(),
+            webview.label(),
             &runtime,
             &conversation_id,
             &turn_id,
@@ -119,7 +133,7 @@ pub(crate) async fn chat_admission_begin<R: tauri::Runtime>(
 pub(crate) async fn chat_admission_close_preparation<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     context: ChatAdmissionContext,
     conversation_id: String,
 ) -> CommandResult<()> {
@@ -127,7 +141,7 @@ pub(crate) async fn chat_admission_close_preparation<R: tauri::Runtime>(
         crate::db::chat_admission::runtime::completion_fingerprint("preparation", &())?;
     if crate::db::chat_admission::runtime::replay_completion(
         &pool,
-        window.label(),
+        webview.label(),
         &context,
         &conversation_id,
         &fingerprint,
@@ -137,12 +151,12 @@ pub(crate) async fn chat_admission_close_preparation<R: tauri::Runtime>(
         return Ok(());
     }
     let result = admission_runtime
-        .close_preparation(window.label(), &context, &conversation_id)
+        .close_preparation(webview.label(), &context, &conversation_id)
         .await;
     if result.is_err()
         && crate::db::chat_admission::runtime::replay_completion(
             &pool,
-            window.label(),
+            webview.label(),
             &context,
             &conversation_id,
             &fingerprint,
@@ -165,13 +179,13 @@ pub(crate) struct ProviderJoinReceipt {
 pub(crate) async fn chat_admission_join_provider(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
     request_id: String,
 ) -> CommandResult<ProviderJoinReceipt> {
     let parent = admission_runtime
-        .parent(window.label(), &context, &conversation_id)
+        .parent(webview.label(), &context, &conversation_id)
         .await?;
     // No transaction is held while awaiting the real provider task.
     let joined = ai_state.join_stream_task(&request_id).await;
@@ -198,7 +212,7 @@ pub(crate) async fn chat_admission_http_start(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
     http: State<'_, crate::ai::admitted_http::AdmittedHttp>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
     request: AdmittedHttpRequest,
@@ -211,7 +225,7 @@ pub(crate) async fn chat_admission_http_start(
         crate::ai::provider_work::ProviderWork::admit(
             &database,
             &admission_runtime,
-            window.label(),
+            webview.label(),
             ProviderAdmission::GlobalChat { context },
             Some(&conversation_id),
             &request.request_id,
@@ -255,7 +269,7 @@ pub(crate) async fn chat_admission_http_start(
         }
     };
     http.start(
-        window.label(),
+        webview.label(),
         request.request_id,
         reservation,
         work,
@@ -270,10 +284,10 @@ pub(crate) async fn chat_admission_http_start(
 #[tauri::command]
 pub(crate) async fn chat_admission_http_read(
     http: State<'_, crate::ai::admitted_http::AdmittedHttp>,
-    window: WebviewWindow,
+    webview: Webview,
     request_id: String,
 ) -> CommandResult<crate::ai::admitted_http::HttpPart> {
-    http.read(window.label(), &request_id)
+    http.read(webview.label(), &request_id)
         .await
         .map_err(command_error)
 }
@@ -283,23 +297,23 @@ pub(crate) async fn chat_admission_http_finish(
     http: State<'_, crate::ai::admitted_http::AdmittedHttp>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
     request_id: String,
     outcome: crate::ai::admitted_http::HttpOutcome,
 ) -> CommandResult<ProviderJoinReceipt> {
     let parent = admission_runtime
-        .parent(window.label(), &context, &conversation_id)
+        .parent(webview.label(), &context, &conversation_id)
         .await?;
     // Check the exact parent/request relation before stopping any task.
     parent.provider_invocation_phase(&request_id).await?;
-    http.finish(window.label(), &request_id, outcome)
+    http.finish(webview.label(), &request_id, outcome)
         .await
         .map_err(command_error)?;
     let joined = ai_state.join_stream_task(&request_id).await;
     let phase = parent.provider_invocation_phase(&request_id).await?;
-    http.remove(window.label(), &request_id).await;
+    http.remove(webview.label(), &request_id).await;
     Ok(ProviderJoinReceipt {
         phase,
         task_error: joined.and_then(Result::err),
@@ -310,7 +324,7 @@ pub(crate) async fn chat_admission_http_finish(
 pub(crate) async fn chat_admission_finish_response<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     context: ChatAdmissionContext,
     conversation_id: String,
     mut params: super::DbUpdateMessageParams,
@@ -320,7 +334,7 @@ pub(crate) async fn chat_admission_finish_response<R: tauri::Runtime>(
         crate::db::chat_admission::runtime::completion_fingerprint("response", &input)?;
     if crate::db::chat_admission::runtime::replay_completion(
         &pool,
-        window.label(),
+        webview.label(),
         &context,
         &conversation_id,
         &fingerprint,
@@ -330,12 +344,12 @@ pub(crate) async fn chat_admission_finish_response<R: tauri::Runtime>(
         return Ok(());
     }
     let result = admission_runtime
-        .finish_response(window.label(), &context, &conversation_id, input)
+        .finish_response(webview.label(), &context, &conversation_id, input)
         .await;
     if result.is_err()
         && crate::db::chat_admission::runtime::replay_completion(
             &pool,
-            window.label(),
+            webview.label(),
             &context,
             &conversation_id,
             &fingerprint,
@@ -351,7 +365,7 @@ pub(crate) async fn chat_admission_finish_response<R: tauri::Runtime>(
 pub(crate) async fn chat_admission_finish_compaction(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
     input: Option<crate::db::models::UpsertConversationCompactionStateInput>,
@@ -360,7 +374,7 @@ pub(crate) async fn chat_admission_finish_compaction(
         crate::db::chat_admission::runtime::completion_fingerprint("compaction", &input)?;
     if crate::db::chat_admission::runtime::replay_completion(
         &pool,
-        window.label(),
+        webview.label(),
         &context,
         &conversation_id,
         &fingerprint,
@@ -370,12 +384,12 @@ pub(crate) async fn chat_admission_finish_compaction(
         return Ok(());
     }
     let result = admission_runtime
-        .finish_compaction(window.label(), &context, &conversation_id, input)
+        .finish_compaction(webview.label(), &context, &conversation_id, input)
         .await;
     if result.is_err()
         && crate::db::chat_admission::runtime::replay_completion(
             &pool,
-            window.label(),
+            webview.label(),
             &context,
             &conversation_id,
             &fingerprint,
@@ -391,12 +405,12 @@ pub(crate) async fn chat_admission_finish_compaction(
 pub(crate) async fn chat_admission_acknowledge_completion(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
 ) -> CommandResult<()> {
     admission_runtime
-        .acknowledge_completion(&pool, window.label(), &context, &conversation_id)
+        .acknowledge_completion(&pool, webview.label(), &context, &conversation_id)
         .await
         .map_err(Into::into)
 }
@@ -444,12 +458,12 @@ pub(crate) enum IntentAdmission {
 pub(crate) async fn chat_admission_begin_intent<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     runtime: String,
     identity: crate::db::chat_admission::intents::IntentIdentity,
     mutation: crate::db::chat_admission::intents::IntentMutation,
 ) -> CommandResult<IntentAdmission> {
-    let page = admission_runtime.current_page(window.label());
+    let page = admission_runtime.current_page(webview.label());
     let database = get_pool(&pool).await?;
     let mut connection = database
         .acquire()
@@ -469,10 +483,10 @@ pub(crate) async fn chat_admission_begin_intent<R: tauri::Runtime>(
         _ => return Ok(IntentAdmission::Conversation),
     }
     admission_runtime
-        .open_browser_on_page(pool.inner().clone(), window.label(), &runtime, &page)
+        .open_browser_on_page(pool.inner().clone(), webview.label(), &runtime, &page)
         .await?;
     let receipt = admission_runtime
-        .begin_intent(&pool, window.label(), &runtime, identity, mutation)
+        .begin_intent(&pool, webview.label(), &runtime, identity, mutation)
         .await?;
     Ok(IntentAdmission::GlobalChat { receipt })
 }
@@ -481,11 +495,11 @@ pub(crate) async fn chat_admission_begin_intent<R: tauri::Runtime>(
 pub(crate) async fn chat_admission_finish_intent<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     receipt: crate::db::chat_admission::intents::IntentReceipt,
 ) -> CommandResult<()> {
     admission_runtime
-        .finish_intent(&pool, window.label(), &receipt)
+        .finish_intent(&pool, webview.label(), &receipt)
         .await
         .map_err(Into::into)
 }
@@ -493,7 +507,7 @@ pub(crate) async fn chat_admission_finish_intent<R: tauri::Runtime>(
 #[tauri::command]
 pub(crate) async fn chat_admission_write_approval_registry(
     pool: State<'_, DbPool>,
-    window: WebviewWindow,
+    webview: Webview,
     conversation_id: String,
     receipt: Option<crate::db::chat_admission::intents::IntentReceipt>,
     expected_value_json: Option<String>,
@@ -501,7 +515,7 @@ pub(crate) async fn chat_admission_write_approval_registry(
 ) -> CommandResult<()> {
     crate::db::chat_admission::intents::write_approval_registry(
         &pool,
-        window.label(),
+        webview.label(),
         &conversation_id,
         receipt.as_ref(),
         expected_value_json.as_deref(),
@@ -514,18 +528,18 @@ pub(crate) async fn chat_admission_write_approval_registry(
 #[tauri::command]
 pub(crate) async fn chat_admission_complete_steer_handoff(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
     request_id: String,
     receipts: Vec<crate::db::chat_admission::intents::IntentReceipt>,
 ) -> CommandResult<()> {
     let parent = admission_runtime
-        .parent(window.label(), &context, &conversation_id)
+        .parent(webview.label(), &context, &conversation_id)
         .await?;
     crate::db::chat_admission::intents::complete_steer_handoff(
         &parent,
-        window.label(),
+        webview.label(),
         &request_id,
         &receipts,
     )
@@ -536,18 +550,18 @@ pub(crate) async fn chat_admission_complete_steer_handoff(
 #[tauri::command]
 pub(crate) async fn chat_admission_complete_question_handoff(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow,
+    webview: Webview,
     context: ChatAdmissionContext,
     conversation_id: String,
     response_message_id: String,
     receipt: crate::db::chat_admission::intents::IntentReceipt,
 ) -> CommandResult<()> {
     let parent = admission_runtime
-        .parent(window.label(), &context, &conversation_id)
+        .parent(webview.label(), &context, &conversation_id)
         .await?;
     crate::db::chat_admission::intents::complete_question_handoff(
         &parent,
-        window.label(),
+        webview.label(),
         &receipt,
         &response_message_id,
     )
@@ -558,15 +572,15 @@ pub(crate) async fn chat_admission_complete_question_handoff(
 #[tauri::command]
 pub(crate) async fn chat_admission_reserve_response<R: tauri::Runtime>(
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     context: ChatAdmissionContext,
     conversation_id: String,
     message_id: String,
 ) -> CommandResult<crate::db::chat_admission::intents::IntentReceipt> {
     let parent = admission_runtime
-        .parent(window.label(), &context, &conversation_id)
+        .parent(webview.label(), &context, &conversation_id)
         .await?;
-    crate::db::chat_admission::intents::reserve_response(&parent, window.label(), &message_id)
+    crate::db::chat_admission::intents::reserve_response(&parent, webview.label(), &message_id)
         .await
         .map_err(Into::into)
 }
@@ -575,13 +589,13 @@ pub(crate) async fn chat_admission_reserve_response<R: tauri::Runtime>(
 pub(crate) async fn chat_admission_prepare_response_recovery<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     runtime: String,
     conversation_id: String,
     message_id: String,
     mutation: crate::db::chat_admission::intents::IntentMutation,
 ) -> CommandResult<IntentAdmission> {
-    let page = admission_runtime.current_page(window.label());
+    let page = admission_runtime.current_page(webview.label());
     let database = get_pool(&pool).await?;
     let mut connection = database
         .acquire()
@@ -598,7 +612,7 @@ pub(crate) async fn chat_admission_prepare_response_recovery<R: tauri::Runtime>(
         return Ok(IntentAdmission::Conversation);
     }
     admission_runtime
-        .open_browser_on_page(pool.inner().clone(), window.label(), &runtime, &page)
+        .open_browser_on_page(pool.inner().clone(), webview.label(), &runtime, &page)
         .await?;
     let identity = crate::db::chat_admission::intents::response_recovery_identity(
         &pool,
@@ -607,7 +621,7 @@ pub(crate) async fn chat_admission_prepare_response_recovery<R: tauri::Runtime>(
     )
     .await?;
     let receipt = admission_runtime
-        .begin_intent(&pool, window.label(), &runtime, identity, mutation)
+        .begin_intent(&pool, webview.label(), &runtime, identity, mutation)
         .await?;
     Ok(IntentAdmission::GlobalChat { receipt })
 }
@@ -615,13 +629,13 @@ pub(crate) async fn chat_admission_prepare_response_recovery<R: tauri::Runtime>(
 #[tauri::command]
 pub(crate) async fn chat_admission_recover_response<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     receipt: crate::db::chat_admission::intents::IntentReceipt,
     mut params: super::DbUpdateMessageParams,
 ) -> CommandResult<()> {
     crate::db::chat_admission::intents::recover_response(
         &pool,
-        window.label(),
+        webview.label(),
         &receipt,
         params.take_input(),
     )
@@ -633,12 +647,12 @@ pub(crate) async fn chat_admission_recover_response<R: tauri::Runtime>(
 pub(crate) async fn chat_admission_begin_reconciliation<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     runtime: String,
     conversation_id: String,
 ) -> CommandResult<String> {
     admission_runtime
-        .begin_reconciliation(&pool, window.label(), &runtime, &conversation_id)
+        .begin_reconciliation(&pool, webview.label(), &runtime, &conversation_id)
         .await
         .map_err(Into::into)
 }
@@ -647,13 +661,13 @@ pub(crate) async fn chat_admission_begin_reconciliation<R: tauri::Runtime>(
 pub(crate) async fn chat_admission_complete_reconciliation<R: tauri::Runtime>(
     pool: State<'_, DbPool>,
     admission_runtime: State<'_, ChatAdmissionRuntime>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     runtime: String,
     handle: String,
     observed: crate::db::chat_admission::reconciliation::BrowserInspection,
 ) -> CommandResult<()> {
     admission_runtime
-        .complete_reconciliation(&pool, window.label(), &runtime, &handle, &observed)
+        .complete_reconciliation(&pool, webview.label(), &runtime, &handle, &observed)
         .await
         .map_err(Into::into)
 }

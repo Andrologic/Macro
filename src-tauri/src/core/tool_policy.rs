@@ -126,6 +126,8 @@ fn implement_allowed_tool_ids() -> &'static [&'static str] {
         "terminal_run",
         "terminal_read",
         "terminal_kill",
+        "preview_snapshot",
+        "preview_act",
     ]
 }
 

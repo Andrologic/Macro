@@ -21,7 +21,7 @@ mod native_quit_consent {
     extern "C" fn should_terminate(_: *mut AnyObject, _: Sel, _: *mut AnyObject) -> usize {
         let phase = crate::app_shutdown::Phase::begin("appkit_quit_request");
         if let Some(app) = APP.get() {
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_window("main") {
                 if let Err(error) = window.close() {
                     tracing::error!(%error, "Failed to request guarded application close");
                 }
@@ -165,6 +165,7 @@ mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
 mod macos_window_menu;
 mod operate_browser;
+pub use operate_browser::chrome::host::run_operate_chrome_host;
 mod secrets;
 mod speech;
 mod state_manager;
@@ -403,7 +404,7 @@ fn sanitize_frontend_log_message(scope: &str, message: &str) -> String {
 
 // Command to show the main window explicitly from frontend
 #[tauri::command]
-async fn show_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn show_main_window(window: tauri::Window) -> Result<(), String> {
     let app_quit_state = window.state::<AppQuitState>();
     if app_quit_state.is_quitting() {
         tracing::info!(
@@ -449,27 +450,27 @@ async fn frontend_log(level: String, scope: String, message: String) -> Result<(
 }
 
 #[tauri::command]
-async fn window_close(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn window_close(window: tauri::Window) -> Result<(), String> {
     window.close().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_minimize(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn window_minimize(window: tauri::Window) -> Result<(), String> {
     window.minimize().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_maximize(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn window_maximize(window: tauri::Window) -> Result<(), String> {
     window.maximize().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_unmaximize(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn window_unmaximize(window: tauri::Window) -> Result<(), String> {
     window.unmaximize().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_toggle_maximize(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn window_toggle_maximize(window: tauri::Window) -> Result<(), String> {
     if window.is_maximized().map_err(|error| error.to_string())? {
         window.unmaximize().map_err(|error| error.to_string())
     } else {
@@ -478,30 +479,26 @@ async fn window_toggle_maximize(window: tauri::WebviewWindow) -> Result<(), Stri
 }
 
 #[tauri::command]
-async fn window_is_maximized(window: tauri::WebviewWindow) -> Result<bool, String> {
+async fn window_is_maximized(window: tauri::Window) -> Result<bool, String> {
     window.is_maximized().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_set_size(
-    window: tauri::WebviewWindow,
-    width: f64,
-    height: f64,
-) -> Result<(), String> {
+async fn window_set_size(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
     window
         .set_size(tauri::LogicalSize::new(width, height))
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_set_position(window: tauri::WebviewWindow, x: f64, y: f64) -> Result<(), String> {
+async fn window_set_position(window: tauri::Window, x: f64, y: f64) -> Result<(), String> {
     window
         .set_position(tauri::PhysicalPosition::new(x, y))
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_outer_size(window: tauri::WebviewWindow) -> Result<WindowSizePayload, String> {
+async fn window_outer_size(window: tauri::Window) -> Result<WindowSizePayload, String> {
     let size = window.outer_size().map_err(|error| error.to_string())?;
     Ok(WindowSizePayload {
         width: size.width,
@@ -510,9 +507,7 @@ async fn window_outer_size(window: tauri::WebviewWindow) -> Result<WindowSizePay
 }
 
 #[tauri::command]
-async fn window_outer_position(
-    window: tauri::WebviewWindow,
-) -> Result<WindowPositionPayload, String> {
+async fn window_outer_position(window: tauri::Window) -> Result<WindowPositionPayload, String> {
     let position = window.outer_position().map_err(|error| error.to_string())?;
     Ok(WindowPositionPayload {
         x: position.x,
@@ -521,29 +516,32 @@ async fn window_outer_position(
 }
 
 #[tauri::command]
-async fn window_scale_factor(window: tauri::WebviewWindow) -> Result<f64, String> {
+async fn window_scale_factor<R: tauri::Runtime>(window: tauri::Window<R>) -> Result<f64, String> {
     window.scale_factor().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn window_set_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
-    window.set_zoom(scale).map_err(|error| error.to_string())
+async fn window_set_zoom<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    scale: f64,
+) -> Result<(), String> {
+    webview.set_zoom(scale).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 async fn window_set_traffic_light_position(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     x: f64,
     y: f64,
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        macos_traffic_lights::set_traffic_light_position(window, x, y).await
+        macos_traffic_lights::set_traffic_light_position(webview, x, y).await
     }
 
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (window, x, y);
+        let _ = (webview, x, y);
         Ok(())
     }
 }
@@ -611,14 +609,17 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::Prof
             "Failed to install the macOS quit handler",
             native_quit_consent::install(app.handle()),
         )?;
-        if let Some(window) = app.get_webview_window("main") {
+        if let Some(webview) = app.get_webview("main") {
+            let window = webview.window();
             ProfileRecovery::startup_step(
                 "Failed to configure the macOS title bar",
                 (|| {
                     window.set_decorations(true)?;
                     window.set_title_bar_style(TitleBarStyle::Overlay)?;
-                    window.set_background_color(Some(Color::from((9, 9, 11, 255))))?;
-                    macos_traffic_lights::install_fullscreen_recovery(&window)?;
+                    let background = Some(Color::from((9, 9, 11, 255)));
+                    window.set_background_color(background)?;
+                    webview.set_background_color(background)?;
+                    macos_traffic_lights::install_fullscreen_recovery(&webview)?;
                     Ok::<(), Box<dyn std::error::Error>>(())
                 })(),
             )?;
@@ -781,7 +782,7 @@ pub fn run() {
     let setup_pending_downgrade_activation = pending_downgrade_activation.clone();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_window("main") {
                 let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -799,14 +800,14 @@ pub fn run() {
 
     let app = builder
         .on_page_load(|webview, payload| {
-            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-                commands::chat_admission::retire_browser_from_native(
-                    webview.app_handle(),
-                    webview.window().label(),
-                );
-            }
+            commands::chat_admission::on_page_load(webview, payload.event());
+            operate_browser::on_page_load(webview, payload.event());
         })
         .manage(AppQuitState::default())
+        .manage(operate_browser::chrome::ChromeLink::default())
+        .manage(operate_browser::preview::Previews::default())
+        .manage(operate_browser::preview::recording::Review::default())
+        .manage(operate_browser::profiles::Profiles::default())
         .manage(DbPool::default())
         .manage(db::connect_transfer::reader_runtime::ArchiveReaderRuntime::default())
         .manage(diagnostics::DiagnosticReportStore::default())
@@ -1030,6 +1031,24 @@ pub fn run() {
             commands::db_list_messages,
             operate_browser::operate_browser_sync,
             operate_browser::operate_browser_close,
+            operate_browser::detached::operate_browser_focus,
+            operate_browser::navigation::operate_browser_navigate,
+            operate_browser::navigation::operate_browser_find,
+            operate_browser::navigation::operate_browser_open_chrome,
+            operate_browser::chrome::install::operate_chrome_setup,
+            operate_browser::chrome::operate_chrome_pair,
+            operate_browser::chrome::operate_chrome_control,
+            operate_browser::preview::operate_browser_capture,
+            operate_browser::preview::diagnostics::operate_browser_diagnostics,
+            operate_browser::preview::recording::operate_browser_record,
+            operate_browser::preview::recording::operate_browser_finish_recording,
+            operate_browser::preview::recording::operate_browser_save_recording,
+            operate_browser::profiles::operate_browser_profiles,
+            operate_browser::preview::access::operate_browser_grant,
+            operate_browser::preview::access::operate_browser_revoke,
+            operate_browser::preview::access::operate_browser_agent_check,
+            operate_browser::preview::access::operate_browser_observe,
+            operate_browser::preview::access::operate_browser_act,
             commands::agsdl_execution::architect_launch_prepare,
             commands::agsdl_execution::architect_launch_install_argentic_config,
             commands::agsdl_execution::architect_launch_get_automatic_folder,
@@ -1411,7 +1430,10 @@ pub fn run() {
             event: tauri::WindowEvent::Destroyed,
             label,
             ..
-        } => {
+        } if !operate_browser::detached::is_detached(&label) => {
+            if label == "main" {
+                operate_browser::detached::close_all(app_handle);
+            }
             tracing::info!(
                 event = "app_shutdown_window_destroyed",
                 main = label == "main"
@@ -1429,7 +1451,7 @@ pub fn run() {
         {
             tracing::info!(event = "app_shutdown_exit_request", explicit = false);
             api.prevent_exit();
-            if let Some(window) = app_handle.get_webview_window("main") {
+            if let Some(window) = app_handle.get_window("main") {
                 if let Err(error) = window.close() {
                     tracing::error!(%error, "Failed to request guarded application close");
                 }

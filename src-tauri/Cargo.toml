@@ -55,6 +55,7 @@ argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "
 libsqlite3-sys = "=0.40.0"
 keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }
 tempfile = "3"
+dirs = "=7.0.0"
 tauri = { version = "=2.12.5", features = ["macos-private-api", "image-png", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-http = { version = "=2.5.9", path = "vendor/tauri-plugin-http" }
@@ -68,6 +69,7 @@ unicode-normalization = "0.1"
 unicode-general-category = "1"
 unicase = "2"
 percent-encoding = "2"
+png = "0.18.1"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "uuid"] }
@@ -147,17 +149,27 @@ rmcp = { version = "=3.1.3", default-features = false, features = ["client", "se
 
 tauri = { version = "=2.12.5", features = ["test"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "=0.18.2"
+webkit2gtk = "=2.0.2"
+cairo-rs = { version = "=0.18.5", features = ["png"] }
+
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSGeometry", "NSThread", "NSNotification", "NSDistributedNotificationCenter", "objc2-core-foundation"] }
+block2 = "=0.6.2"
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-app-kit", "WKWebView", "WKNavigation", "block2", "WKSnapshotConfiguration"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSThread", "NSNotification", "NSDistributedNotificationCenter", "objc2-core-foundation"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSView", "NSWindow", "NSWorkspace"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+windows-registry = "=0.6.1"
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_WindowsProgramming", "Wdk_System_SystemInformation"] }
 
 

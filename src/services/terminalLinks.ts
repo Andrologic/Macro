@@ -1,7 +1,8 @@
 import type { IBufferLine, ILink, ILinkProvider } from 'xterm';
+import { isLocalPreview, parseBrowserAddress } from './operateBrowserAddress';
 
 const TERMINAL_URL_PATTERN =
-  /\b(?:https?:\/\/|www\.|(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5})[^\s<>"'`{}|\\^]*/gi;
+  /(?:\b(?:https?:\/\/|www\.|(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0):\d{1,5})|\[::1\]:\d{1,5})[^\s<>"'`{}|\\^]*/gi;
 const SIMPLE_TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?']);
 const BALANCED_CLOSERS: Record<string, string> = {
   ')': '(',
@@ -56,7 +57,7 @@ export const normalizeTerminalUrl = (rawToken: string): string | null => {
   const candidate =
     lowerTrimmed.startsWith('www.')
       ? `https://${trimmed}`
-      : /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}(?:[/?#].*)?$/i.test(trimmed)
+      : /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]):\d{1,5}(?:[/?#].*)?$/i.test(trimmed)
         ? `http://${trimmed}`
         : trimmed;
 
@@ -73,6 +74,18 @@ export const normalizeTerminalUrl = (rawToken: string): string | null => {
     return null;
   }
 };
+
+/** Used for both terminal text and explicit OSC 8 links. The latter already
+ * have an exact destination, including significant trailing punctuation. */
+export function terminalPreviewAddress(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.hostname === '0.0.0.0') url.hostname = 'localhost';
+    return isLocalPreview(url) ? parseBrowserAddress(url.href) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const detectTerminalLinksInLine = (
   lineText: string,

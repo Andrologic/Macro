@@ -1,4 +1,4 @@
-import { expect, it, mock } from 'bun:test';
+import { expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { modePanelLoaders } from '../../composition/workspaceViews';
@@ -159,6 +159,19 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser', 'terminal']);
     expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
     expect(getTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.operateSurface).toBe('files');
+
+    // The agent view keeps the classic task selected, even when its panel is hidden.
+    const browser = useOperateTabsStore.getState().byTask.get('demo-audio')!.tabs.find(tab => tab.kind === 'browser')!;
+    const detach = spyOn(browser.session, 'setDetached');
+    await act(async () => openWorkflowRun030(null));
+    expect(useAppStore.getState().selectedTaskId).toBe('demo-audio');
+    expect(detach).toHaveBeenCalledWith(false);
+    expect(host.querySelector('iframe')).toBeNull();
+    await act(async () => openClassicTasks());
+    details = host.querySelector('aside')!;
+    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
+    expect(useOperateTabsStore.getState().byTask.get('demo-audio')!.tabs).toContain(browser);
+
     for (const tab of getTabs()) {
       await act(async () => {
         tab.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));

@@ -12,7 +12,7 @@ import {
   type TerminalSearchDirection,
   type TerminalSearchResult,
 } from './terminalSearch';
-import { createTerminalUrlLinkProvider } from './terminalLinks';
+import { createTerminalUrlLinkProvider, terminalPreviewAddress } from './terminalLinks';
 import { buildTerminalTheme, getTerminalThemeSignature } from './terminalTheme';
 
 const FIT_RETRY_LIMIT = 8;
@@ -28,6 +28,7 @@ type RuntimeHandlers = {
   onInput: (input: string) => void;
   onResize: (cols: number, rows: number) => void;
   onClear?: () => void;
+  onPreview?: (url: string) => void;
 };
 
 type RuntimeSession = {
@@ -116,8 +117,8 @@ const getWindowsPtyOptions = (): { backend: 'conpty' } | undefined => {
 
 const buildTerminalOptions = (
   hasLiveSession: boolean,
-  theme?: Theme | null,
-  isActive: () => boolean = () => true,
+  theme: Theme | null | undefined,
+  openLink: (url: string) => void,
 ): ITerminalOptions => {
   const terminalOptions: ITerminalOptions & { rescaleOverlappingGlyphs?: boolean } = {
     fontFamily: 'JetBrains Mono, monospace',
@@ -135,14 +136,12 @@ const buildTerminalOptions = (
     linkHandler: {
       allowNonHttpProtocols: false,
       activate: (event, text) => {
-        if (!isActive() || event.button !== 0) {
+        if (event.button !== 0) {
           return;
         }
         event.preventDefault();
         event.stopPropagation();
-        void openExternalUrl(text).catch((error) => {
-          console.warn('Failed to open terminal hyperlink:', error);
-        });
+        openLink(text);
       },
     },
     theme: buildTerminalTheme(theme),
@@ -371,6 +370,7 @@ const updateSessionState = (
     onInput: params.onInput,
     onResize: params.onResize,
     onClear: params.onClear,
+    onPreview: params.onPreview,
   };
   session.hasLiveSession = params.hasLiveSession;
   session.terminal.options.disableStdin = !params.hasLiveSession;
@@ -399,24 +399,25 @@ const createRuntimeSession = (tabId: string): RuntimeSession => {
 
   const scope = createLifecycleScope();
   try {
-    const terminal = new Terminal(buildTerminalOptions(false, undefined, scope.isActive));
+    let session: RuntimeSession;
+    const openLink = (url: string) => {
+      if (!scope.isActive() || !session?.host) return;
+      const preview = terminalPreviewAddress(url);
+      if (preview && session.handlers.onPreview) session.handlers.onPreview(preview);
+      else void openExternalUrl(url).catch(() => console.warn('Failed to open terminal URL'));
+    };
+    const terminal = new Terminal(buildTerminalOptions(false, undefined, openLink));
     scope.own(() => terminal.dispose());
     const fitAddon = new FitAddon();
     // xterm owns a successfully loaded addon, including its disposal.
     try { terminal.loadAddon(fitAddon); }
     catch (error) { fitAddon.dispose(); throw error; }
     const linkProviderDisposable = terminal.registerLinkProvider(
-      createTerminalUrlLinkProvider(terminal, (url) => {
-        if (!scope.isActive()) return;
-        void openExternalUrl(url).catch((error) => {
-          console.warn('Failed to open terminal URL:', error);
-        });
-      })
+      createTerminalUrlLinkProvider(terminal, openLink)
     );
 
     scope.own(() => linkProviderDisposable.dispose());
 
-    let session: RuntimeSession;
     session = {
       scope,
       tabId,

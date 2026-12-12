@@ -15,9 +15,10 @@ import terminalRuntime from '../../services/terminalRuntime';
 
 interface TerminalPanelProps {
   className?: string;
+  onPreview?: (url: string) => void;
 }
 
-export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className }) => {
+export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPreview }) => {
   const { t } = useTranslation();
   const tabs = useTerminalStore((state) => state.tabs);
   const tabOrder = useTerminalStore((state) => state.tabOrder);
@@ -565,6 +566,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className }) => {
         )}
         <TerminalViewport
           tab={activeTab}
+          onPreview={activeTab.taskId && activeTab.taskId === selectedTaskId ? onPreview : undefined}
           onInput={(input) => {
             void writeInput(activeTab.id, input).catch((error) => {
               const message =

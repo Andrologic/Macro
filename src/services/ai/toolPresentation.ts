@@ -40,6 +40,10 @@ export const formatToolTraceDetail = (toolName: string, args: Record<string, unk
     return typeof args.url === 'string' ? args.url : undefined;
   }
 
+  if (toolName === 'preview_act') {
+    return typeof args.kind === 'string' ? args.kind : undefined;
+  }
+
   if (toolName === 'mark_source_passage') {
     const title = typeof args.title === 'string' ? args.title.trim() : '';
     const kind = typeof args.kind === 'string' ? args.kind.trim() : '';

@@ -4,11 +4,12 @@ import { admitToolApprovalRecovery, persistToolApprovalRecovery } from "./toolAp
 
 /** Keep the recovery action until both the closed trace and its marker are durable. */
 export async function requestChatToolApproval({
-  ports, pendingApproval, approvalEpoch, isCurrentOperation, revalidate,
+  ports, pendingApproval, approvalEpoch, isCurrentOperation, revalidate, cancelSignal,
 }: {
   ports: Pick<ChatToolExecutionPorts, "runtime" | "approvals">;
   pendingApproval: PendingToolApproval;
   approvalEpoch: number;
+  cancelSignal?: AbortSignal;
   isCurrentOperation(): boolean;
   revalidate(result: PendingToolApprovalResolution): Promise<PendingToolApprovalResolution>;
 }): Promise<PendingToolApprovalResolution> {
@@ -16,6 +17,7 @@ export async function requestChatToolApproval({
   return ports.approvals.serialize(
     conversationId,
     async () => {
+      if (cancelSignal?.aborted) return { kind: "deny" } as PendingToolApprovalResolution;
       if (!isCurrentOperation()) {
         return Promise.resolve<PendingToolApprovalResolution>({ kind: "expired" });
       }
@@ -60,6 +62,8 @@ export async function requestChatToolApproval({
           },
         );
       });
+      const cancel = () => ports.approvals.resolvers.get(resolverKey)?.({ kind: "deny" });
+      cancelSignal?.addEventListener("abort", cancel, { once: true });
       const settlement = decision.then(async (result) => {
         try {
           if (result.kind === "expired" || approvalEpoch !== ports.approvals.epoch) return { kind: "expired" } as PendingToolApprovalResolution;
@@ -82,6 +86,7 @@ export async function requestChatToolApproval({
           ports.approvals.publish(conversationId, { ...pendingApproval, recoveryState: "interrupted", canApproveForConversation: false }, pendingApproval);
           throw error;
         } finally {
+          cancelSignal?.removeEventListener("abort", cancel);
           if (approvalEpoch === ports.approvals.epoch) ports.approvals.resolvers.delete(resolverKey);
           if (ports.approvals.settlements?.get(resolverKey) === settlement) {
             ports.approvals.beforeEffects?.delete(resolverKey);
@@ -91,6 +96,7 @@ export async function requestChatToolApproval({
       });
       ports.approvals.settlements?.set(resolverKey, settlement);
       ports.approvals.publish(conversationId, pendingApproval);
+      if (cancelSignal?.aborted) cancel();
       return settlement;
     },
   );

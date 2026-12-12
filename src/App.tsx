@@ -667,7 +667,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       />
 
       {/* Main Content Area */}
-      <div className="flex h-full min-h-0 min-w-0 overflow-hidden">
+      <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
         {/* Left Panel - Mode-specific content */}
         {hasLeftPanel && isLeftOpen && (
           <>

@@ -183,6 +183,9 @@ export const collectAllowedTools = (params: {
   if (allowedTools.has('terminal_run')) tools.push(TERMINAL_RUN_TOOL);
   if (allowedTools.has('terminal_read')) tools.push(TERMINAL_READ_TOOL);
   if (allowedTools.has('terminal_kill')) tools.push(TERMINAL_KILL_TOOL);
+  for (const id of ['preview_snapshot', 'preview_act']) {
+    if (allowedTools.has(id)) tools.push(toFunctionToolShape(requireMacroToolRegistryEntry(id)));
+  }
   if (
     allowedTools.has('web_search') &&
     enableWebSearch &&

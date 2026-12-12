@@ -21,6 +21,11 @@ export const ImplementCenter: React.FC = () => {
   const { t } = useAgsdlTranslation();
   const taskId = useAppStore(state => state.selectedTaskId);
 
+  React.useLayoutEffect(() => {
+    if (selection.kind !== 'tasks' || !taskId) return;
+    return () => useOperateTabsStore.getState().attachWindows(taskId);
+  }, [selection.kind, taskId]);
+
   React.useEffect(() => demoWorkflowJourney ? undefined : subscribeOperateInbox(), []);
   React.useEffect(() => {
     if (selection.kind !== 'tasks') {

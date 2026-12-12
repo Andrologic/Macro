@@ -24,7 +24,7 @@ const READ_ONLY_TOOLS = new Set([
   'skill_activate', 'skill_read_resource', 'task_artifact_get', 'task_artifact_list',
   'task_todo_get', 'strategy_get', 'agsdl_get', 'agsdl_download', 'plan_get', 'plan_list', 'list', 'read',
   'glob', 'grep', 'ast_grep', 'git_status', 'git_log', 'git_branch_list',
-  'git_diff', 'git_get_tree', 'terminal_read',
+  'git_diff', 'git_get_tree', 'terminal_read', 'preview_snapshot',
 ]);
 const WORKSPACE_MUTATIONS = new Set([
   'write', 'edit', 'delete', 'apply_patch', 'agsdl_update', 'agsdl_save_version', 'git_add', 'git_commit',

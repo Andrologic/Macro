@@ -65,6 +65,10 @@ const isAllowedTechnicalLiteral = (literal: string): boolean =>
 // A kind comparison uses a tagged union identifier rather than user-facing copy.
 const isKindComparison = (prefix: string): boolean => /\.kind\s*(?:===|!==)\s*$/.test(prefix);
 
+// Tagged union declarations and Extract<T, { kind: ... }> use the same protocol identifiers.
+const isKindTag = (prefix: string, literal: string, suffix: string): boolean =>
+  /(?:^|[{;])\s*kind\s*:\s*$/.test(prefix) && /^[a-z][\w-]*$/.test(literal) && /^\s*[;}]/.test(suffix);
+
 const isPropertyName = (prefix: string, suffix: string): boolean =>
   (/[\w$.)\]]\s*\[\s*$/.test(prefix) && /^\s*\]/.test(suffix)) ||
   (/(?:^|[,{;])\s*$/.test(prefix) && /^\s*\??\s*:/.test(suffix));
@@ -130,6 +134,15 @@ describe('french hardcoded copy', () => {
     expect(isKindComparison('notify.info(')).toBe(false);
   });
 
+  it('recognizes protocol tags without hiding French labels or sentences', () => {
+    expect(isKindTag('| { kind: ', 'selection', '; text: string }')).toBe(true);
+    expect(isKindTag('Extract<Event, { kind: ', 'selection', ' }>')).toBe(true);
+    expect(isKindTag('{ label: ', 'selection', ' }')).toBe(false);
+    expect(isKindTag('enabled ? kind : ', 'selection', ';')).toBe(false);
+    expect(isKindTag('{ kind: ', 'votre selection', ' }')).toBe(false);
+    expect(isKindTag('notify.info(', 'selection', ')')).toBe(false);
+  });
+
   it('ignores property keys and indices while checking displayed copy', () => {
     expect(isPropertyName('type Model = { ', '?: string }')).toBe(true);
     expect(isPropertyName('ContentModelCatalog[', ']')).toBe(true);
@@ -164,7 +177,9 @@ describe('french hardcoded copy', () => {
 
         for (const match of line.matchAll(STRING_LITERAL_PATTERN)) {
           const literal = match[2];
-          if (isKindComparison(line.slice(0, match.index)) || isPropertyName(line.slice(0, match.index), line.slice(match.index! + match[0].length))) {
+          const prefix = line.slice(0, match.index);
+          const suffix = line.slice(match.index! + match[0].length);
+          if (isKindComparison(prefix) || isKindTag(prefix, literal, suffix) || isPropertyName(prefix, suffix)) {
             continue;
           }
           if (!literal || !/[A-Za-z]/.test(literal)) {

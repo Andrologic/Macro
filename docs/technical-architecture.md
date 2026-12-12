@@ -1065,6 +1065,70 @@ Le runtime Tauri utilise une version qui vérifie l'origine des requêtes IPC et
 applique les capacités aux commandes personnalisées provenant d'une origine
 distante. Il lie aussi les grandes réponses de canal à leur WebView d'origine.
 La capacité de la fenêtre principale n'accorde aucun accès distant.
+
+Dans Operate, la fenêtre principale héberge la vue `main` et les vues enfants
+du navigateur. Les commandes de fenêtre utilisent `Window`. Les commandes qui
+identifient l’appelant ou règlent le zoom utilisent `Webview`. Tauri ne peut
+plus fournir `WebviewWindow` dès qu’une vue enfant est présente, même masquée.
+Les vues du navigateur n’ont pas accès aux commandes de Macro. Seul le début
+d’un chargement de la vue `main` déclenche le nettoyage du chat et des lecteurs
+d’archives lors d’une navigation. La destruction de la fenêtre conserve son
+propre traitement de fermeture.
+
+`OperateBrowserSession` appartient à l’onglet de la tâche. Les composants
+fournissent les dimensions de la surface visible. Les événements natifs sont
+adressés à `main` par identifiant de vue. Les onglets masqués ne mesurent
+plus leur position. Une navigation réelle de `main` ferme les vues orphelines.
+Sous Linux, Wry prépare un conteneur vertical. Un `GtkOverlay` place les pages
+aux coordonnées du panneau sans réduire la surface du document principal.
+
+Le détachement déplace la même `Webview` dans une `Window` sans document
+Macro. La file de synchronisation de l’onglet sérialise le changement de
+parent, la navigation et la fermeture. L’identifiant de fenêtre permet
+d’ignorer une demande de rattachement devenue obsolète. La fermeture de cette
+fenêtre ne déclenche pas les opérations d’arrêt de la fenêtre principale.
+Les fenêtres restantes sont détruites au rechargement ou à la fermeture de
+`main`.
+
+Le catalogue des profils nommés dans `app_settings` contient uniquement les
+noms et les UUID créés par Macro. Windows et Linux utilisent un répertoire
+de données local par UUID. macOS 14 et les versions ultérieures utilisent
+un magasin WebKit par UUID. Une vue conserve son affectation même masquée.
+Le backend refuse la suppression d’un profil utilisé et réserve les fonctions
+de capture et de partage aux vues temporaires.
+
+Les captures proviennent de la surface native de la vue enfant. `Previews`
+associe les vues visibles à des identifiants de document renouvelés lors des
+chargements. Le partage de développement est limité à la boucle locale. Il
+utilise un identifiant temporaire lié à la tâche et au document. Le contexte
+d’exécution du chat fige ce droit au moment de l’envoi et le contrôle à nouveau
+après approbation. `preview_snapshot` renvoie des données visibles bornées.
+`preview_act` passe par l’approbation unitaire et consomme les références
+existantes. Le script fixe vérifie le nœud, son contenu et sa géométrie au
+moment de l’action. L’agent ne fournit ni script ni sélecteur. La page ne
+reçoit ni identifiant d’autorisation natif, ni accès au chat.
+
+Pour l’enregistrement, le client demande une image à la fois. Rust vérifie
+le document avant et après chaque capture native. La limite est de 120 prises
+en 30 secondes, 4 194 304 pixels par image et 24 Mio de PNG en mémoire.
+L’encodeur hors du fil graphique fusionne les images identiques consécutives
+et produit un PNG animé de 32 Mio au maximum. Seule la séquence terminée
+survit au masquage par le dialogue de relecture. Le sélecteur de fichier
+natif exporte les octets relus. La fermeture du dialogue ou le rechargement
+de la vue principale libère la séquence.
+
+Le connecteur facultatif utilise [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
+L’application embarque les fichiers de l’extension Manifest V3. L’installation
+explicite écrit le manifeste hôte de Google Chrome pour l’utilisateur courant.
+L’exécutable reconnaît l’origine de l’extension avant le démarrage de Tauri.
+Le processus auxiliaire transmet des trames de 8 Kio au maximum via un socket
+Unix privé ou un canal nommé Windows local. Un code temporaire désigne le
+canal. La confirmation est liée à une tentative, une tâche et un onglet Macro.
+L’extension demande [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)
+et injecte le sélecteur uniquement sur demande. Le protocole sépare l’origine,
+le retour au premier plan et les extraits relus. Aucune commande ne pilote les
+formulaires Chrome. Le chat reçoit un extrait uniquement sur action explicite.
+
 Les anciennes commandes `mcp_discover_tools` et `mcp_call_tool`, qui acceptaient
 une définition de serveur fournie par l'appelant, ne sont plus enregistrées.
 L'interface passe par le runtime MCP persistant et sa politique d'outils.

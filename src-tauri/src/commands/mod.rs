@@ -169,7 +169,7 @@ pub async fn ai_get_dev_provider_overrides(
 pub async fn tool_execute_workspace(
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     workspace_root: State<'_, WorkspaceRoot>,
     workspace_metadata_root: State<'_, WorkspaceMetadataRoot>,
@@ -191,7 +191,7 @@ pub async fn tool_execute_workspace(
         let (reservation, work) = self::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await?;

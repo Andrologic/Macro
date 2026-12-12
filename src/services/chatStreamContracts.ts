@@ -57,6 +57,7 @@ export type StreamContextDiagnosticsBaselineSeed = Omit<
  * selected when the provider responds.
  */
 export interface FrozenToolCallContext {
+  previewGrantId?: string;
   providerAdmission: ProviderAdmission;
   architectPlanAtSend?: { planId: string; targetBranch: string };
   conversationId: string;
@@ -75,6 +76,7 @@ export interface FrozenToolCallContext {
 }
 
 export interface AssistantStreamLaunch {
+    previewGrantId?: string;
     resources?: ChatRequestResources;
     completeMetadata?: () => Promise<void>;
     providerAdmission: ProviderAdmission;
@@ -136,12 +138,14 @@ export interface AssistantStreamLaunch {
 
 /** Authority reused when compacting and restarting the same assistant turn. */
 export type ChatTurnCapabilities = Pick<AssistantStreamLaunch,
+  "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "mcpServers" | "mcpTools" |
   "internalAgentProfile" | "skillToolIds" | "runnableSkillToolIds" | "guidedToolRetry" |
   "showToolTraces" | "enableWebSearch" | "enableWebFetch" | "webSearchOptions" | "maxTurns" | "architectPlanContext"
 >;
 
 export interface PrepareAssistantStreamParams {
+    previewGrantId?: string;
     providerAdmission: ProviderAdmission;
   architectPlanAtSend?: { planId: string; targetBranch: string };
     turnCapabilities?: ChatTurnCapabilities;

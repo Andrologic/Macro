@@ -14,6 +14,7 @@ un fournisseur d’IA, créerez un système AgSDL dans un projet d’essai et su
 
 ## Pour aller plus loin
 
+- [Tester une page dans Operate et lier un onglet Chrome](operate-browser.md).
 - [Installer Macro ou le compiler](../../INSTALL.md).
 - [Comprendre les fichiers de configuration](../configuration.md).
 - [Signaler un problème](../../SUPPORT.md).

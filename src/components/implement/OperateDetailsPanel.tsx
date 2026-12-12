@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useOperateSelection } from '../../services/operateWorkspace';
 import { useTranslation } from 'react-i18next';
+import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { getAllProjects } from '../../services/globalProjects';
 import { getProjectCapabilities } from '../../services/projectCapabilities';
@@ -13,7 +14,7 @@ import { directReviewFile, directReviewSnapshot, fsListDir, fsReadFileWithOption
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore, type ImplementTask } from '../../stores/useTaskStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
-import { EMPTY_OPERATE_TABS, useOperateTabsStore, type OperateSurface, type OperateSurfaceKind } from '../../stores/useOperateTabsStore';
+import { browserTab, EMPTY_OPERATE_TABS, useOperateTabsStore, type OperateSurface, type OperateSurfaceKind } from '../../stores/useOperateTabsStore';
 import type { GitReviewChangeDto, GitReviewDiffHunkDto } from '../../types/generated/ipc';
 import { cn } from '../../utils/cn';
 import { CodeViewer } from '../ui/CodeViewer';
@@ -24,6 +25,8 @@ import { OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards'
 
 const TerminalPanel = lazy(() => import('../terminal/TerminalPanel'));
 const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
+const OperateRunPanel = lazy(() => import('../operate/OperateRunPanel'));
+const noSubscription = () => () => undefined;
 
 type WorkspaceTab = 'changes' | 'files';
 type ReadResult<T> = { value: T; failed?: false } | { failed: true };
@@ -238,7 +241,17 @@ function TaskDetails({ taskId, projects, tab, revision, onOpenFile }: {
   </>;
 }
 
-const OperateRunPanel = lazy(() => import('../operate/OperateRunPanel'));
+function BrowserTabName({ tab }: { tab: Extract<OperateSurface, { kind: 'browser' }> }) {
+  const { t } = useTranslation();
+  const { phase, title, location, target, detached } = useStore(tab.session.state);
+  const host = target || location ? new URL(target || location).host : t('implement.operatePanel.browser');
+  const label = title && !target ? title + ' · ' + host : host;
+  return <>
+    <Icon name={phase === 'loading' ? 'loader' : phase === 'suspended' ? 'pause' : detached ? 'arrow-up-right' : 'globe'} size={14}
+      className={cn('shrink-0', phase === 'loading' && 'animate-spin')} />
+    <bdi title={label} className="truncate">{label}</bdi>
+  </>;
+}
 
 export default function OperateDetailsPanel() {
   const selection = useOperateSelection();
@@ -297,6 +310,10 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   } as const;
   const views = Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>;
   const active = tabs.find(tab => tab.id === activeId);
+  const browser = active?.kind === 'browser' ? active.session.state : null;
+  const detached = useSyncExternalStore(browser?.subscribe ?? noSubscription, () => browser?.getState().detached);
+  const [expandedTab, setExpandedTab] = useState<string | null>(null);
+  const expanded = active?.kind === 'browser' && !detached && expandedTab === activeId;
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
   const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
   const open = (surface: OperateSurface) => {
@@ -307,7 +324,7 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   };
   const openKind = (kind: OperateSurfaceKind) => {
     if (unavailable[kind]) return;
-    if (kind === 'browser') open({ id: `browser-${crypto.randomUUID()}`, kind });
+    if (kind === 'browser') open(browserTab());
     else open({ id: kind, kind });
   };
   const activate = (tab: OperateSurface) => {
@@ -327,7 +344,11 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   };
   const openFile: OpenWorkspaceFile = file => open({ ...file, id: `file-${encodeURIComponent(JSON.stringify([file.root, file.path]))}`, kind: 'file' });
 
-  return <aside aria-label={t('implement.operatePanel.label')} className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
+  return <aside aria-label={t('implement.operatePanel.label')}
+    className={cn('flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card', expanded && 'absolute inset-0 z-20')}
+    onKeyDown={event => {
+      if (expanded && event.key === 'Escape' && !event.defaultPrevented) setExpandedTab(null);
+    }}>
     <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-muted/25 px-2">
       {tabs.length === 0 && <div className="flex min-w-0 items-center gap-2 px-2 text-sm font-medium">
         <Icon name="layers" size={15} className="shrink-0 text-primary" />
@@ -336,8 +357,7 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
       {tabs.length > 0 && <div role="tablist" aria-label={t('implement.operatePanel.label')} className="flex h-full min-w-0 items-stretch overflow-x-auto px-px [scrollbar-width:none]">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeId;
-          const label = tab.kind === 'file' ? tab.name
-            : tab.kind === 'browser' && tab.url ? new URL(tab.url).host : options[tab.kind].label;
+          const label = tab.kind === 'file' ? tab.name : options[tab.kind].label;
           const icon = tab.kind === 'file' ? 'file-code' : options[tab.kind].icon;
           return <div key={tab.id} role="presentation" className={cn('group relative flex max-w-full shrink-0 items-center border-b-2 pr-1',
             selected ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground')}>
@@ -362,11 +382,13 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
                 focusTab(tabs[next].id);
               }}
               className="flex max-w-36 min-w-0 items-center gap-2 rounded-md py-2 pl-2.5 pr-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary">
-              <Icon name={icon} size={14} className={cn('shrink-0', selected && 'text-primary')} />
-              <span className="truncate">{label}</span>
+              {tab.kind === 'browser' ? <BrowserTabName tab={tab} /> : <>
+                <Icon name={icon} size={14} className={cn('shrink-0', selected && 'text-primary')} />
+                <span className="truncate">{label}</span>
+              </>}
             </button>
             <button type="button" tabIndex={selected ? 0 : -1} aria-label={t('implement.operatePanel.closeTab', { name: label })}
-              onClick={() => closeTab(tab.id)}
+              aria-describedby={`${id}-${tab.id}`} onClick={() => closeTab(tab.id)}
               className={cn('grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary',
                 !selected && '[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}>
               <Icon name="x" size={12} />
@@ -381,6 +403,9 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         }} />}
       {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
         <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
+      {active?.kind === 'browser' && !detached && <PanelHeaderIconButton icon={expanded ? 'minimize' : 'expand'}
+        label={t(expanded ? 'implement.operatePanel.restore' : 'implement.operatePanel.expand')}
+        className={cn(toolbarButtonClass, 'ml-auto')} pressed={expanded} onClick={() => setExpandedTab(expanded ? null : activeId)} />}
     </div>
     {task?.workflow_execution && <OperatePrivateAccessCards scope={task.workflow_execution}
       activationIds={new Set(task.workflow_execution.activationIds)} />}
@@ -423,10 +448,11 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         <WorkspaceFilePreview root={tab.root} path={tab.path} revision={revision} />
       </div>}
       {tab.kind === 'terminal' && tab.id === activeId && (canOpenTerminal
-        ? <Suspense fallback={loading}><TerminalPanel className="border-t-0" /></Suspense>
+        ? <Suspense fallback={loading}><TerminalPanel className="border-t-0" onPreview={url => open(browserTab(url))} /></Suspense>
         : <PanelMessage>{terminalUnavailable}</PanelMessage>)}
       {tab.kind === 'browser' && <Suspense fallback={loading}>
-        <BrowserPanel initialUrl={tab.url} onNavigate={url => useOperateTabsStore.getState().navigate(taskId, tab.id, url)} />
+        <BrowserPanel task={taskId} taskTitle={task?.title || taskId} session={tab.session} active={tab.id === activeId}
+          onNewTab={(url, profile) => open(browserTab(url, profile))} />
       </Suspense>}
     </div>)}
   </aside>;

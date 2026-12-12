@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Macro · Operate",
+  "version": "1.0.0",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfGIAXf7YnIgVBub8qDWIjViJRJ511IJb1QUfAMmmweZ/yKOxmvNJn9f1Dn5QMVKLfpLfm3aDl7JXy9FHOgXQ8cPQ8f5z8ObKKPQmmvbFFFS0xmmTB07nT7lrkrsASj/qoHUBv6qH0SKMft9Q4nkKLIAkFZ9ZXMvoXkPSfXLwNrFERi/wHn1A+DBSuZfWCirP0CffivgQDMX/6jUX4CSq0iXoMo6mALszjUZ3yvgUFlu9GjFVtUdWcEnmVtmYZvVCGapu/FSxP9EIeXRdbS2PAcyE4ESu7umyBfBi9SmMGEgJ0880aSD3DJL3HkMmJg6QeAA/fmf4Zdp/H8+vVeZIQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Macro · Operate"
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  }
+}

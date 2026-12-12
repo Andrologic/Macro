@@ -1,94 +1,85 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
-import { closeOperateBrowser, listenToOperateBrowserPage, syncOperateBrowser } from '../../services/tauriIpc';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import type { OperateBrowserSession } from '../../services/operateBrowserSession';
 import { useAppStore } from '../../stores/useAppStore';
 import { getEffectiveUiZoomScale } from '../../utils/uiZoom';
 import { hasOpenDialog } from '../ui/dialogPresence';
 
-type Navigation = { url: string; reload: boolean };
+const overlay = '[role="menu"],[role="dialog"][aria-modal="true"],[data-macro-dialog-root]';
 
-export default function NativeOperateBrowserView({ navigation, onPage, onError }: {
-  navigation: Navigation;
-  onPage: (url: string) => void;
-  onError: () => void;
+function touchesOverlay(records: MutationRecord[]) {
+  return records.some(record => record.type === 'attributes' ||
+    [...record.addedNodes, ...record.removedNodes].some(node =>
+      node instanceof window.Element && (node.matches(overlay) || node.querySelector(overlay))));
+}
+
+export default function NativeOperateBrowserView({ session, active, pageZoom, position }: {
+  session: OperateBrowserSession;
+  active: boolean;
+  pageZoom: number;
+  position?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const syncNavigation = useRef<() => void>(null);
+  const schedule = useRef<() => void>(null);
   const zoom = useAppStore(state => getEffectiveUiZoomScale(state.uiZoomMode, state.uiZoomLevel));
-  const readNavigation = useEffectEvent(() => navigation);
-  const readZoom = useEffectEvent(() => zoom);
-  const receivePage = useEffectEvent(onPage);
-  const reportFailure = useEffectEvent(onError);
+  const scales = useEffectEvent(() => ({ zoom, pageZoom }));
 
-  useEffect(() => {
-    const node = host.current!;
-    const label = `operate-browser-${crypto.randomUUID()}`;
-    let active = true;
-    let loaded: Navigation | undefined;
-    let lastBounds = '';
-    let pending = false;
+  useLayoutEffect(() => {
+    const node = host.current;
+    if (!active || !node) return;
     let frame = 0;
-    let request = Promise.resolve();
-    const listener = listenToOperateBrowserPage(label, url => {
-      if (active) receivePage(url);
-    }).catch(() => undefined);
-
-    const schedule = () => {
-      if (active && !frame) frame = requestAnimationFrame(sync);
-    };
+    let masked = false;
     const sync = () => {
       frame = 0;
-      if (!active || pending) return;
+      if (masked) return;
       const { x, y, width, height } = node.getBoundingClientRect();
-      const visible = width > 0 && height > 0 && !hasOpenDialog() && !document.querySelector('[role="menu"]');
-      const scale = readZoom();
-      const bounds = visible ? { x: x * scale, y: y * scale, width: width * scale, height: height * scale } : null;
-      const boundsKey = JSON.stringify(bounds);
-      const next = readNavigation();
-      const changed = visible && next !== loaded;
-      if (boundsKey === lastBounds && !changed) return;
-
-      pending = true;
-      request = listener.then(async () => {
-        if (!active) return;
-        try {
-          await syncOperateBrowser({
-            label, bounds,
-            url: changed ? next.url : null,
-            reload: changed && next.reload,
-          });
-          lastBounds = boundsKey;
-          if (changed) loaded = next;
-          schedule();
-        } catch {
-          lastBounds = boundsKey;
-          if (changed) loaded = next;
-          if (active) reportFailure();
-        } finally {
-          pending = false;
-        }
-      });
+      const scale = scales();
+      session.present(width > 0 && height > 0 ? {
+        bounds: {
+          x: Math.max(0, x) * scale.zoom, y: Math.max(0, y) * scale.zoom,
+          width: width * scale.zoom, height: height * scale.zoom,
+        },
+        zoom: Math.min(4, Math.max(0.1, scale.pageZoom * scale.zoom)),
+      } : null);
     };
-
-    const resize = new ResizeObserver(schedule);
+    const request = () => {
+      if (!frame && !masked) frame = requestAnimationFrame(sync);
+    };
+    const visibility = () => {
+      const next = document.hidden || hasOpenDialog() || Boolean(document.querySelector('[role="menu"]'));
+      if (masked === next) return;
+      masked = next;
+      if (masked) session.present(null);
+      else request();
+    };
+    const resize = new ResizeObserver(request);
     resize.observe(node);
-    const overlays = new MutationObserver(schedule);
-    overlays.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', schedule);
-    syncNavigation.current = schedule;
-    schedule();
+    const overlays = new MutationObserver(records => { if (touchesOverlay(records)) visibility(); });
+    overlays.observe(document.body, {
+      childList: true, subtree: true, attributes: true, attributeFilter: ['role', 'aria-modal', 'data-macro-dialog-root'],
+    });
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('resize', request);
+    window.addEventListener('transitionend', request);
+    schedule.current = request;
+    visibility();
+    request();
+
+    // History API mutations may not trigger a page load. Ask the engine only
+    // while the tab can be seen, without installing a bridge in the page.
+    const history = window.setInterval(() => { if (!masked) void session.navigate('status'); }, 1500);
     return () => {
-      active = false;
-      syncNavigation.current = null;
+      schedule.current = null;
       cancelAnimationFrame(frame);
+      window.clearInterval(history);
       resize.disconnect();
       overlays.disconnect();
-      window.removeEventListener('resize', schedule);
-      void listener.then(unlisten => unlisten?.());
-      void request.then(() => closeOperateBrowser(label)).catch(() => undefined);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('resize', request);
+      window.removeEventListener('transitionend', request);
+      session.present(null);
     };
-  }, []);
+  }, [active, session]);
 
-  useEffect(() => { syncNavigation.current?.(); }, [navigation, zoom]);
-
-  return <div ref={host} className="min-h-0 flex-1" />;
+  useEffect(() => { schedule.current?.(); }, [zoom, pageZoom, position]);
+  return <div ref={host} className="min-h-0 min-w-0 flex-1" />;
 }

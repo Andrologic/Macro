@@ -356,6 +356,19 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     summary: "Run a terminal command",
     alwaysAsk: true,
   },
+  preview_snapshot: {
+    actionGroup: "observe",
+    rememberStrategy: "tool",
+    destructiveStrategy: "never",
+    summary: "Inspect the shared local preview",
+  },
+  preview_act: {
+    actionGroup: "escape",
+    rememberStrategy: "tool",
+    destructiveStrategy: "always",
+    summary: "Interact with the shared local preview",
+    alwaysAsk: true,
+  },
   terminal_read: {
     actionGroup: "observe",
     rememberStrategy: "terminal_prefix",
@@ -424,10 +437,14 @@ export interface NormalizedToolSecurityCall {
 export const getToolSecuritySummaryPresentation = (
   call: Pick<NormalizedToolSecurityCall, 'toolId' | 'summary'>,
   translate: (key: string, fallback: string) => string,
-): string =>
-  call.toolId === 'edit_source_passage' && call.summary === TOOL_SECURITY_DEFINITIONS.edit_source_passage.summary
+): string => {
+  if (call.toolId === 'preview_act') {
+    return translate('implement.operatePanel.agentApproval', 'Allow this action on the shared local preview?');
+  }
+  return call.toolId === 'edit_source_passage' && call.summary === TOOL_SECURITY_DEFINITIONS.edit_source_passage.summary
     ? translate('chat.sourcePassageEditApproval', 'Edit a saved source passage')
     : call.summary;
+};
 
 export interface ToolSecurityEvaluation {
   decision: ToolSecurityDecision;

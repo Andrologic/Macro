@@ -291,6 +291,30 @@ The tracked `pre-push` hook enforces the same command. Install it with
 `bun run hooks:install`; bypassing it with `--no-verify` is reserved for an
 explicitly authorized emergency.
 
+### Native Operate browser test on Linux
+
+The ignored WebKitGTK test needs a display, a D-Bus session and the usual
+Tauri development libraries. Run it in its own process with Xvfb. If this
+checkout has no runtime sidecars, build them with `bun run build:ai-runtime`
+first.
+
+```bash
+xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml \
+  --lib operate_browser::desktop_test::webkit_operate_round_trip -- --ignored --exact
+```
+
+The test serves a synthetic page on a temporary loopback port and uses private
+webviews. It checks GTK layout, commands from the main view with a child present,
+an approved interaction and its revocation, binary recording playback, and
+detaching and reattaching the live page. It also checks that a hidden or
+detached page cannot be captured. It uses no Chrome profile or model provider.
+To repeat the check at 200% scale, replace `xvfb-run -a` with
+`GDK_SCALE=2 xvfb-run -a --server-args='-screen 0 2400x1600x24'`. The DOM
+geometry stays in CSS pixels while the recording uses physical pixels.
+
+Run `bun run test operate-chrome-extension operateChrome` for the Chrome worker,
+picker and pairing checks. These use simulated tabs and local fixtures.
+
 ## Project Map
 
 - `src/` - React and TypeScript frontend.

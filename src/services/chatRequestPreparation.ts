@@ -22,6 +22,7 @@ import { toServiceError } from "./contracts/errors";
 import { selectInjectableMCPToolIds } from "./mcp/injection";
 import { isMCPToolId } from "./mcpToolNames";
 import { filterDeniedToolIdsForRiskLevel } from "./toolSecurityPolicy";
+import { restrictPreviewTools, type PreviewGrant } from "./toolModePolicy";
 import {
   cloneStreamMessage, normalizeMessagesForProviderContext, shouldCountProviderInputItemsForContext,
 } from "./chatStreamCompactionMessages";
@@ -39,6 +40,7 @@ import { shouldProactivelyCompactContext } from "./contextCompactionPlanner";
 import { getCompactionEventTrigger, type ConversationCompactionStatus } from "./contextCompactionSession";
 
 export type PreparedAssistantStreamLaunch = Pick<AssistantStreamLaunch,
+  "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "showToolTraces" |
   "messagesForRequest" | "contextDiagnosticsBaselineSeed" | "executionContext" |
   "fileToolContext" | "internalAgentProfile" | "enableWebSearch" | "enableWebFetch" |
@@ -81,6 +83,7 @@ export interface ChatRequestPreparationPorts {
   };
   tools: {
     canOfferPrivateCall?(config: ScopedTurnConfiguration | null): boolean;
+    previewGrantForTask?(taskId: string): PreviewGrant | undefined;
     ensureLoaded(): Promise<void>;
     loadStatus(): { lastError: string | null; hasInternalTools: boolean };
     /** Capture one registry version; read enabled tools only on the legacy path. */
@@ -295,6 +298,11 @@ export const prepareAssistantStreamLaunch = async (
     );
     mcpServers = scopedMcpRuntime.servers;
   }
+  const requestedGrant = captured ? captured.previewGrantId : params.previewGrantId;
+  const activeGrant = requestedGrant && params.modeAtSend === "Implement" && params.agentTypeAtSend !== "plan"
+    ? ports.tools.previewGrantForTask?.(params.resolvedTaskId) : undefined;
+  const previewGrant = activeGrant?.id === requestedGrant ? activeGrant : undefined;
+  allowedToolIds = restrictPreviewTools(allowedToolIds, previewGrant);
   const showToolTraces = captured?.showToolTraces ?? false;
   const skillPermissionSnapshot = ports.skills.createPermissionSnapshot(params.conversationId, params.replyToMessageId);
   const preparedRequest = await ports.context.prepareMessages(
@@ -552,6 +560,7 @@ export const prepareAssistantStreamLaunch = async (
 
   return {
     resources: preparedRequest.resources,
+    previewGrantId: previewGrant?.id,
     allowedToolIds,
     riskLevel,
     scopedTurnConfiguration,

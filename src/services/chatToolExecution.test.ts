@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, mock, test, type Mock } from "bun:test";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { previewGrantForTask, startPreviewAccess, stopPreviewAccess } from "./operatePreviewAccess";
 import type { ChatMessage, ConversationApprovalGrant, PendingToolApproval, ToolRiskLevel } from "../types";
 import type { ChatToolExecutionPorts, PendingToolApprovalResolution } from "./chatToolExecutionContracts";
 import type { FrozenToolCallContext } from "./chatStreamContracts";
@@ -139,6 +141,52 @@ beforeEach(() => {
 });
 
 describe("chat tool execution policy and frozen ownership", () => {
+  test("requires one approval per preview action and cancels pending requests when the user takes over", async () => {
+    let grants = 0;
+    const actions: unknown[] = [];
+    mockIPC((command, value) => {
+      if (command === 'operate_browser_grant') return 'grant' + ++grants;
+      if (command === 'operate_browser_act') actions.push(value);
+      if (command === 'operate_browser_observe') return {
+        origin: 'http://localhost:3000', width: 800, height: 600,
+        elements: [{ tag: 'button', text: 'Show more', reference: 'control', x: 10, y: 20, w: 70, h: 32 }],
+      };
+    });
+    const start = () => startPreviewAccess('tab', 'task', 'http://localhost:3000/page?q=value', 'interact');
+    try {
+      const f = setup("preview_act");
+      f.operation.allowedToolIds = ['preview_snapshot', 'preview_act'];
+      await start();
+      expect(await f.run({ kind: 'scroll_down' })).toMatchObject({ isError: true });
+      f.operation.previewGrantId = previewGrantForTask('task')?.id;
+      const data = await f.execute(f.operation, "preview_snapshot", {}, "read");
+      expect(String(data)).toContain("Show more");
+      expect(String(data)).not.toContain("page?q=");
+      const click = { kind: 'click', reference: 'control' };
+      expect(await f.run({ ...click, selector: 'button' })).toMatchObject({ isError: true });
+      const pending = f.run(click);
+      await checkpoint();
+      const prompt = f.pending.get('conversation');
+      expect(prompt?.canApproveForConversation).toBe(false);
+      expect(prompt?.detail).toContain("Show more");
+      expect(actions).toBeEmpty();
+      f.resolve({ kind: "allow_once" });
+      expect(String(await pending)).toContain("Action dispatched");
+      expect(actions).toEqual([{ scope: { label: 'tab', task: 'task', id: 'grant1' }, action: click }]);
+      expect(await f.run(click)).toMatchObject({ isError: true });
+      const next = f.run({ kind: 'scroll_down' });
+      await checkpoint();
+      expect(f.pending.get('conversation')?.canApproveForConversation).toBe(false);
+      stopPreviewAccess('tab');
+      await start();
+      expect(await next).toMatchObject({ isError: true });
+      expect(f.pending.size).toBe(0);
+      expect(await f.run({ kind: 'scroll_down' })).toMatchObject({ isError: true });
+      expect(actions).toHaveLength(1);
+      expect(f.grants.size).toBe(0);
+    } finally { stopPreviewAccess('tab'); clearMocks(); }
+  });
+
   test("routes skill scripts with the frozen workspace after navigation during policy lookup", async () => {
     const f = setup("skill_run_script");
     const enabled = deferred<boolean>();

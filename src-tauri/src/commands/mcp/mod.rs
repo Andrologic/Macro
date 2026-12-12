@@ -262,7 +262,7 @@ pub async fn mcp_runtime_refresh_catalog(
 pub async fn mcp_runtime_call_tool(
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     runtime: State<'_, McpRuntimeManager>,
     key: McpRuntimeKey,
@@ -274,7 +274,7 @@ pub async fn mcp_runtime_call_tool(
         let (reservation, work) = super::chat_admission::admit_tool(
             &admission_runtime,
             &ai_state,
-            window.label(),
+            webview.label(),
             admission,
         )
         .await

@@ -1,0 +1,21 @@
+{
+  "description": {"message": "Chrome 탭 하나를 Macro에 연결하고 선택한 요소를 공유하기 전에 검토합니다."},
+  "intro": {"message": "먼저 로그인하세요. 연결할 때 위의 사이트 주소만 전송됩니다."},
+  "code": {"message": "Operate 페어링 코드"},
+  "connect": {"message": "이 탭 연결"},
+  "invalid": {"message": "코드 12자를 확인하세요."},
+  "pending": {"message": "Macro에서 사이트를 확인하세요."},
+  "connected": {"message": "연결되었습니다. 다른 페이지로 이동하면 연결이 종료됩니다."},
+  "other": {"message": "다른 탭이 연결되어 있습니다. 해당 탭으로 돌아가거나 연결을 해제하세요."},
+  "pick": {"message": "요소 선택"},
+  "instruction": {"message": "요소를 클릭한 뒤 확장 프로그램을 다시 열어 검토하세요. Esc로 취소합니다."},
+  "review": {"message": "공유하기 전에 발췌문에 개인 정보가 없는지 확인하세요."},
+  "share": {"message": "Macro와 공유"},
+  "shared": {"message": "검토를 위해 Macro로 보냈습니다."},
+  "discard": {"message": "발췌문 삭제"},
+  "disconnect": {"message": "연결 해제"},
+  "privatePage": {"message": "이 페이지 또는 폼에서는 선택할 수 없습니다."},
+  "unavailable": {"message": "일반 HTTPS 탭 또는 로컬 미리보기를 여세요."},
+  "failed": {"message": "Macro가 열려 있고 커넥터가 설치되어 있으며 코드가 유효한지 확인하세요."},
+  "ended": {"message": "연결이 종료되었습니다. Operate에서 새 코드를 요청하세요."}
+}

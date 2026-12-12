@@ -1,23 +1,38 @@
 import { create } from 'zustand';
+import { OperateBrowserSession } from '../services/operateBrowserSession';
+import type { BrowserProfile } from '../services/tauriIpc';
 
 export type OperateSurfaceKind = 'changes' | 'files' | 'terminal' | 'browser';
 export type OperateSurface =
   | { id: string; kind: 'changes' | 'files' | 'terminal' }
-  | { id: string; kind: 'browser'; url?: string }
+  | { id: string; kind: 'browser'; session: OperateBrowserSession }
   | { id: string; kind: 'file'; root: string; path: string; name: string };
 
 type TabGroup = { tabs: OperateSurface[]; activeId: string | null };
 export const EMPTY_OPERATE_TABS: TabGroup = { tabs: [], activeId: null };
+
+export function browserTab(initial?: string, profile?: BrowserProfile) {
+  const session = new OperateBrowserSession(initial, undefined, profile);
+  return { id: session.label, kind: 'browser' as const, session };
+}
+
+export function isBrowserProfileSelected(id: string) {
+  for (const { tabs } of useOperateTabsStore.getState().byTask.values()) {
+    if (tabs.some(tab => tab.kind === 'browser' && tab.session.state.getState().profile?.id === id)) return true;
+  }
+  return false;
+}
 
 interface OperateTabsStore {
   byTask: Map<string, TabGroup>;
   open: (taskId: string, surface: OperateSurface) => void;
   activate: (taskId: string, id: string) => void;
   close: (taskId: string, id: string) => void;
-  navigate: (taskId: string, id: string, url: string) => void;
+  attachWindows: (taskId: string) => void;
+  clearTask: (taskId: string) => void;
 }
 
-export const useOperateTabsStore = create<OperateTabsStore>(set => {
+export const useOperateTabsStore = create<OperateTabsStore>((set, get) => {
   const update = (taskId: string, change: (group: TabGroup) => TabGroup) =>
     set(state => {
       const byTask = new Map(state.byTask);
@@ -37,12 +52,19 @@ export const useOperateTabsStore = create<OperateTabsStore>(set => {
     close: (taskId, id) => update(taskId, group => {
       const index = group.tabs.findIndex(tab => tab.id === id);
       if (index < 0) return group;
+      const tab = group.tabs[index];
+      if (tab.kind === 'browser') tab.session.close();
       const tabs = group.tabs.filter(tab => tab.id !== id);
       return { tabs, activeId: group.activeId === id ? (tabs[index] ?? tabs.at(-1))?.id ?? null : group.activeId };
     }),
-    navigate: (taskId, id, url) => update(taskId, group => ({
-      ...group,
-      tabs: group.tabs.map(tab => tab.kind === 'browser' && tab.id === id ? { ...tab, url } : tab),
-    })),
+    attachWindows: taskId => {
+      for (const tab of get().byTask.get(taskId)?.tabs ?? []) {
+        if (tab.kind === 'browser') tab.session.setDetached(false);
+      }
+    },
+    clearTask: taskId => update(taskId, group => {
+      for (const tab of group.tabs) if (tab.kind === 'browser') tab.session.close();
+      return EMPTY_OPERATE_TABS;
+    }),
   };
 });

@@ -139,6 +139,7 @@ import {
   getToolModePolicy as getLocalToolModePolicy,
   isGitToolId, isRepositoryToolId,
   isToolAllowedForImplementAgent,
+  restrictPreviewTools,
 } from "../services/toolModePolicy";
 import { resolveProjectExecutionMode } from '../services/projectExecutionMode';
 import {
@@ -213,6 +214,7 @@ import {
   resolveTaskArtifactTarget,
 } from "../services/architectPlanArtifactService";
 import { DEFAULT_TOOL_RISK_LEVEL, filterDeniedToolIdsForRiskLevel } from "../services/toolSecurityPolicy";
+import { previewGrantForTask } from "../services/operatePreviewAccess";
 import {
   createAssistantPlaceholderMessage,
   createUserMessage,
@@ -7136,7 +7138,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     };
     const finalizeAllowedToolIds = (toolIds: string[]): string[] => {
       const uniqueToolIds = filterStrategyMutationToolsForActivePlan(
-        Array.from(new Set(toolIds)),
+        restrictPreviewTools(Array.from(new Set(toolIds)), previewGrantForTask(appState.selectedTaskId)),
       );
       const providerToolIds = filterForSelectedProvider(uniqueToolIds);
       const filteredToolIds = filterToolIdsForInternalAgentProfile(
@@ -8315,6 +8317,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       },
       tools: {
         canOfferPrivateCall: canOfferChatPrivateCall,
+        previewGrantForTask,
         ensureLoaded: ensureToolsLoaded,
         loadStatus: () => {
           const tools = useToolsStore.getState();
@@ -14000,6 +14003,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const pilotTaskId = pilotTarget?.taskId ?? pilotConversation?.task_id ?? null;
       if (pilotTaskId) assertPilotTaskActionAllowed(pilotTaskId, pilotTarget?.actionToken);
       const deferredSubmission = queuedSubmission ?? continuation;
+      const previewGrantId = deferredSubmission || pilotTarget || payload.persistedUserMessage
+        ? undefined : previewGrantForTask(useAppStore.getState().selectedTaskId)?.id;
       const conflict = getConflictAssistantContext(payload.conversationId);
       if (conflict) await assertConflictAssistantSend(payload.conversationId, payload.taskId);
       if (conflict && deferredSubmission && (deferredSubmission.intent.mode !== 'Implement' ||
@@ -14222,7 +14227,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             ), ownerSessionId: current.sessionId ?? undefined, ownerTurnId: current.turnId ?? undefined });
             const captured = continuationIntents.get(request.conversationId)!;
             if (captured) await queueRuntime?.bindDirectionIntent(request.conversationId, captured.ownerSessionId!, captured.ownerTurnId!, captured.intent);
-            return prepareAssistantStreamLaunch(request, pilotTarget?.beforeEffect);
+            return prepareAssistantStreamLaunch({ ...request, previewGrantId }, pilotTarget?.beforeEffect);
           },
           start: (request, launch) => startAssistantStream({
             ...launch,

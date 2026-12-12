@@ -12,7 +12,7 @@ use std::{
     sync::Mutex,
     time::Duration,
 };
-use tauri::{ipc::Channel, State, WebviewWindow};
+use tauri::{ipc::Channel, State, Webview};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -182,7 +182,7 @@ pub(crate) async fn mcp_private_call(
     calls: State<'_, PrivateCalls>,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
-    window: WebviewWindow,
+    webview: Webview,
     selector: McpRuntimeSelector,
     tool_name: String,
     arguments: Value,
@@ -217,7 +217,7 @@ pub(crate) async fn mcp_private_call(
     let id = uuid::Uuid::new_v4().to_string();
     let (answer, received) = oneshot::channel();
     let cancel = CancellationToken::new();
-    let owner = window.label();
+    let owner = webview.label();
     {
         let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
         if pending.contains_key(owner) {
@@ -325,13 +325,13 @@ fn bearer_header(value: &str) -> Option<http::HeaderValue> {
 #[tauri::command]
 pub(crate) fn mcp_private_reply(
     calls: State<'_, PrivateCalls>,
-    window: WebviewWindow,
+    webview: Webview,
     id: String,
     value: Option<String>,
 ) -> Result<(), McpRuntimeError> {
     let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
     let call = pending
-        .get_mut(window.label())
+        .get_mut(webview.label())
         .filter(|call| call.id == id)
         .ok_or_else(unavailable)?;
     let Some(value) = value else {

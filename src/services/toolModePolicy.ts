@@ -8,6 +8,16 @@ export interface ToolModePolicy {
   enforceMacroOnlyWrites: boolean;
 }
 
+export type PreviewGrant = { id: string; canInteract: boolean };
+export const isPreviewTool = (name: string) => name === "preview_snapshot" || name === "preview_act";
+
+export function restrictPreviewTools(tools: string[], grant?: PreviewGrant) {
+  const enabled = grant && tools.includes("preview_snapshot");
+  return tools.filter(name => !isPreviewTool(name) || (enabled && (
+    name === "preview_snapshot" || grant.canInteract
+  )));
+}
+
 const SKILL_READ_TOOLS = [
   "skill_activate",
   "skill_read_resource",
@@ -123,6 +133,8 @@ export const getToolModePolicy = (
       ...IMPLEMENT_TASK_ARTIFACT_TOOLS,
       ...GIT_TOOLS,
       ...TERMINAL_TOOLS,
+      "preview_snapshot",
+      "preview_act",
     ],
     enforceMacroOnlyWrites: false,
   };

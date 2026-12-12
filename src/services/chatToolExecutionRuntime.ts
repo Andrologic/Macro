@@ -4,9 +4,10 @@ import type { ToolCallResolution } from "./streamingChat";
 import type { PendingToolApproval } from "../types";
 import type { ChatToolExecutionPorts, PendingToolApprovalResolution } from "./chatToolExecutionContracts";
 import { requestChatToolApproval } from "./chatToolApproval";
+import { preparePreviewCall } from "./operatePreviewAccess";
 import { executeChatAgentTerminal } from "./chatAgentTerminal";
 import { isRetiredArchitectToolId, normalizeArchitectToolId } from "./architectToolNames";
-import { isToolAllowedForImplementAgent } from "./toolModePolicy";
+import { isPreviewTool, isToolAllowedForImplementAgent } from "./toolModePolicy";
 import { buildMCPToolId, isMCPToolId } from "./mcpToolNames";
 import { applyScopedToolRestrictions, loadScopedTurnConfiguration } from "./configurationClient";
 import { evaluateToolSecurity } from "./toolSecurityPolicy";
@@ -215,6 +216,13 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           : TOOL_EXECUTION_ABORTED_RESULT;
       }
     }
+    const preview = isPreviewTool(normalizedToolName) && modeAtSend === "Implement"
+      ? preparePreviewCall(taskIdAtSend, operation.previewGrantId, normalizedToolName, args)
+      : null;
+    if (isPreviewTool(normalizedToolName) && !preview) {
+      return toolFailure("Preview access or control is no longer available for this turn.", "permission");
+    }
+
     let approvalScope: string | null = null;
     if (
       normalizedToolName === "write" ||
@@ -305,7 +313,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         riskLevel,
         isDestructive: securityEvaluation.normalizedCall.isDestructive,
         summary: securityEvaluation.normalizedCall.summary,
-        detail: securityEvaluation.normalizedCall.detail,
+        detail: preview?.detail ?? securityEvaluation.normalizedCall.detail,
         args,
         rememberKey: securityEvaluation.normalizedCall.rememberKey,
         canApproveForConversation:
@@ -313,7 +321,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       };
 
       const resolution = await requestChatToolApproval({
-        ports, pendingApproval, approvalEpoch, isCurrentOperation,
+        ports, pendingApproval, approvalEpoch, isCurrentOperation, cancelSignal: preview?.signal,
         revalidate: async (result) => {
           const currentExecutionContext = ports.policy.executionContext(conversationId);
           const currentConfiguration = await loadScopedTurnConfiguration({
@@ -401,6 +409,13 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           "running",
         );
       }
+    }
+
+    if (preview) {
+      if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
+      const result = await preview.execute();
+      if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
+      return result ?? toolFailure("Preview stopped or changed. Check with the user before retrying.", "permission");
     }
 
     if (normalizedToolName === "question") {
