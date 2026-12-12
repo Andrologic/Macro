@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react
 import {
   isFinishedOperateRun, operateAttentionTier, selectOperateInbox, type OperateThreadRow, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
+import { matchesOperateRun, useOperateSelection } from '../../services/operateWorkspace';
 import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 import TaskQueue, { type WorkflowQueueRow } from '../tasks/TaskQueue';
@@ -72,6 +73,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const chip = (label: string, onRemove: () => void) =>
     <FilterChip label={label} remove={t('agsdl.inbox.removeFilter', { filter: label })} onRemove={onRemove} />;
 
+  const { followedRun } = useOperateSelection();
   const rows: WorkflowQueueRow[] = [];
   const completed = new Set(sections.finished.map(run => run.key));
   const listed = new Set<string>();
@@ -101,7 +103,12 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   for (const thread of sections.snoozed) addThread(thread, 3);
   for (const run of [...sections.active, ...sections.finished]) {
     const done = completed.has(run.key);
-    for (const thread of run.threads) addThread(thread, done || thread.idle === 'done' ? 5 : 3);
+    // During live follow-up, keep the current work near the top without changing
+    // the filter. Requests with a deadline still take precedence in the queue.
+    const live = followedRun && !filter.runKey && run.status === 'active' && !run.stale && matchesOperateRun(followedRun, run);
+    for (const thread of run.threads) {
+      addThread(thread, done || thread.idle === 'done' ? 5 : live && !thread.idle ? 0 : 3);
+    }
     if (!selectedRun && !represented.has(run.key)) {
       rows.push({ id: 'run:' + run.key, priority: done ? 5 : 3, status: done ? 'completed' : 'in_progress',
         activityAt: (run.finishedAtMs ?? run.startedAtMs) ?? undefined, content: <OperateRunRowView run={run} nowMs={nowMs} /> });

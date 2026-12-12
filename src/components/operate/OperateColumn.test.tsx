@@ -129,6 +129,36 @@ it('keeps both runs visible on selection and scopes only when asked, even for id
   expect(cards()[1].getAttribute('aria-current')).toBe('page');
 });
 
+it('surfaces the live step while following a run, keeping other work visible and deadlines first', async () => {
+  const started = run('new', { facts: facts({ startedAtMs: now }), threads: [thread('scope', 'Scope')] });
+  const other = run('other', { threads: [thread('ask', 'Question', { requests: [question] }),
+    thread('soon', 'Urgent', { requests: [approval()] }), thread('work', 'Writing')] });
+  openWorkflowRun030({ scope: started.scope });
+  await mount({ runs: [started, other] });
+  expect(rowTitles(host)).toEqual(['Urgent', 'Scope', 'Question', 'Writing']);
+  expect(host.querySelector('[data-operate-run]')).toBeNull();
+  await click(host.querySelectorAll('[data-operate-open-thread]')[1]);
+  expect(workflowRunTargetSnapshot030()?.instanceId).toBe('scope');
+  expect(rowTitles(host)).toEqual(['Urgent', 'Scope', 'Question', 'Writing']);
+  await act(async () => openWorkflowRun030(null));
+  expect(rowTitles(host)).toEqual(['Urgent', 'Question', 'Scope', 'Writing']);
+});
+
+it('highlights a single decision already shown in the overview and keeps its run name visible', async () => {
+  const ask = humanFixture030();
+  const active = run('new', { runName: 'Portal 3.1', unlinkedRequests: [ask], requestTaskLabels: new Map([[ask.id, 'Review']]) });
+  openWorkflowRun030({ scope: active.scope });
+  await mount({ runs: [active, run('other', { runName: 'Portal 2.4', threads: [thread('work', 'Writing')] })] });
+  const current = () => host.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread][aria-current=page]');
+  expect(current()).toHaveLength(1);
+  expect(current()[0].textContent).toContain('Portal 3.1');
+  expect(current()[0].textContent).toContain('Review');
+  await toggleFilters();
+  await choose('filterRun', 'Portal 3.1');
+  expect(current()).toHaveLength(1);
+  expect(current()[0].textContent).toContain('Review');
+});
+
 it('opens the chat from the whole row and keeps the graph in its actions', async () => {
   const runs = [run('run-a', {
     projectLabel: 'Magazine', location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },

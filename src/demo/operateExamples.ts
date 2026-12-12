@@ -41,9 +41,9 @@ const scenes: Scene[] = [
       { step: 'keyboard', agent: 'accessibility', phase: 'done', note: 'Le focus revient au champ en erreur.' },
       { step: 'copy', agent: 'copy', phase: 'done', note: 'Les liens d’aide pointent vers les bonnes rubriques.' },
       { step: 'gather', phase: 'done' },
-      { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Le bilan est prêt à être validé.' },
+      { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
-    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Contrôles du portail 2.4', description: 'Les deux contrôles sont terminés. Le bilan peut-il être transmis à l’équipe de livraison ?', choices: ['approuver', 'refuser'] } },
+    ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.', description: 'Votre décision clôt la revue.', choices: ['approuver', 'refuser'] } },
   { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
@@ -307,7 +307,7 @@ function launchPreview(key: VersionKey, version: BlueprintVersion, configuration
 
 interface DemoFlow {
   entry: string;
-  steps: Record<string, { type: string; agent?: string; title?: string; next?: string | string[] | Record<string, string | string[]> }>;
+  steps: Record<string, { type: string; agent?: string; title?: string; description?: string; next?: string | string[] | Record<string, string | string[]> }>;
 }
 interface Playback {
   authoredId: string;
@@ -321,7 +321,7 @@ const portalResults: Record<string, string> = {
   scope: 'La revue couvre la connexion et la navigation. Je confie le parcours clavier et les libellés aux deux spécialistes.',
   keyboard: 'Le focus revient au champ en erreur. La connexion et le menu sont accessibles au clavier.',
   copy: 'Les liens d’aide et les messages d’erreur utilisent les mêmes termes que le menu.',
-  report: 'Les deux contrôles sont terminés. Aucun point bloquant relevé dans ce scénario. Le bilan est prêt à valider.',
+  report: 'La navigation au clavier et les textes ont été vérifiés. Aucun point bloquant.',
 };
 const stepDelay = 4_000;
 const asSteps = (next: string | string[] | undefined) => typeof next === 'string' ? [next] : next ?? [];
@@ -336,12 +336,14 @@ function startStage(run: DemoRun, playback: Playback, steps: string[], now: numb
     return;
   }
   for (const step of playback.current) {
-    const { type, agent, title, next } = playback.flow.steps[step];
+    const { type, agent, title, description, next } = playback.flow.steps[step];
+    const portalReview = playback.authoredId === 'portal-review';
     const request: HumanContent030 | undefined = type === 'approval'
-      ? { kind: 'approval', title: title ?? step, message: 'Contrôles simulés terminés.',
-        description: 'Choisis la suite de cette exécution de démonstration.', choices: Object.keys(next ?? {}) }
+      ? { kind: 'approval', title: title ?? step, message: portalReview && step === 'approve' ? portalResults.report : '',
+        description: description ?? '', choices: Object.keys(next ?? {}) }
       : playback.authoredId === 'voice-notes' && step === 'clarify' ? voiceQuestion : undefined;
-    const input = step === playback.flow.entry && playback.startMessage ? playback.startMessage : agent ? title : undefined;
+    const input = step === playback.flow.entry && playback.startMessage ? playback.startMessage
+      : portalReview && step === 'report' ? 'Un problème bloque-t-il la livraison du portail ?' : agent ? title : undefined;
     appendSteps(run, [{ step, agent, input, phase: request ? 'waiting' : 'running' }], now, request);
   }
   updateRun(run);

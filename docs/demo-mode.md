@@ -56,7 +56,9 @@ mettre une exécution en pause, la reprendre, la terminer ou supprimer un
 résultat terminé. Le lanceur permet de préparer une version et de créer une
 exécution simulée. Dans Operate, lance **Revue du portail client**, version 1,
 pour suivre le cadrage, les deux contrôles simultanés et la synthèse. Le bilan
-attend ta validation avant de terminer. **Compte rendu vocal**, version 1,
+attend ta décision. Choisis « Approuver » ou « Refuser », ajoute un commentaire
+si nécessaire puis confirme. Les deux réponses terminent la revue. Le fil
+conserve le choix et le commentaire. **Compte rendu vocal**, version 1,
 attend la confirmation des prénoms avant de rédiger. Les étapes avancent au
 rythme de l’actualisation d’Operate et respectent les pauses. Les planifications
 s’enregistrent et se modifient dans la démo. Leur échéance reste illustrative.

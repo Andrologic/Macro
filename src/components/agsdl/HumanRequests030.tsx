@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatTextTurn } from '../chat/ChatTurn';
+import { ConversationDecision030, decisionLabels } from './ConversationDecision030';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
 import type { RunAttestedHumanAnswer030, RunHumanOccurrence030, RunHumanRequest030, RunRead030 } from '../../types/agsdlRunUi030';
 import {
@@ -30,6 +31,7 @@ export interface HumanRequests030Props {
   conversation?: {
     composer: HTMLDivElement | null;
     requestId?: string;
+    title?: string;
     onRequestSelect: (id: string) => void;
     renderTranscript: (entries: readonly ConversationRequestEntry030[], notice?: ReactNode, replying?: boolean) => ReactNode;
   };
@@ -184,9 +186,11 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
   if (conversation) {
     const active = request.state.kind === 'open' && request.id === conversation.requestId;
     const isQuestion = view.kind === 'question';
-    const choices = view.kind === 'approval' ? view.choices : isQuestion ? [] : [
-      { value: 'yes', label: t('agsdl.human030.approve') }, { value: 'no', label: t('agsdl.human030.reject') },
-    ];
+    const approve = t('agsdl.human030.approve');
+    const reject = t('agsdl.human030.reject');
+    const choices = decisionLabels(view.kind === 'approval' ? view.choices : isQuestion ? [] : [
+      { value: 'yes', label: approve }, { value: 'no', label: reject },
+    ], approve, reject);
     const choice = choices.find(option => option.value === draft.choice);
     const submit = () => {
       if (isQuestion) { void send({ kind: 'question', answer: draft.text }); return; }
@@ -197,44 +201,54 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
     };
     const message = view.kind === 'approval' ? approvalMessage(view.message) : undefined;
     const recorded = answer?.answer;
+    const decision = recorded?.kind === 'approval' ? choices.find(option => option.value === recorded.choice)?.action
+      : recorded?.kind === 'decision' ? recorded.decision : undefined;
+    const consumed = state.kind === 'consumed' && resolution?.accepted && resolution.reason === 'person';
+    const answerLabel = consumed && decision ? t('agsdl.human030.decision.' + decision)
+      : recorded?.kind === 'approval' ? recorded.choice : decision === 'yes' ? approve : reject;
     const reply = recorded?.kind === 'question' ? recorded.answerJson
-      : recorded && [recorded.kind === 'approval' ? recorded.choice
-        : t(recorded.decision === 'yes' ? 'agsdl.human030.approve' : 'agsdl.human030.reject'), recorded.comment].filter(Boolean).join('\n\n');
-    return <article tabIndex={-1} data-human-request={request.id} className="space-y-4 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
-      <p className="text-xs font-medium text-muted-foreground" role="status">{t('agsdl.human030.state.' + state.kind)}</p>
-      <ChatTextTurn role="assistant" content={isQuestion ? view.message : view.title}>
-        {message && message !== view.title && message !== view.description && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
-        {view.description && <p className="mt-1 whitespace-pre-wrap">{view.description}</p>}
-        {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
-        {view.kind === 'actionApproval' && <div className="mt-2 text-xs">
-          {actionDetails}
-          {!command && !mcp && <details>
-            <DisclosureSummary>{t('agsdl.human030.actionDetails')}</DisclosureSummary>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{view.message}</pre>
-          </details>}
-        </div>}
-        {!active && qualified && request.state.kind === 'open' && <button type="button" className="mt-2 text-xs text-primary hover:underline"
-          aria-label={[t('agsdl.inbox.action.answer'), view.title, view.message].filter(Boolean).join(' · ')}
-          onClick={() => conversation.onRequestSelect(request.id)}>{t('agsdl.inbox.action.answer')}</button>}
-        {!qualified && <p role="status" className="text-xs text-muted-foreground">
-          {t(isQuestion ? 'agsdl.human030.questionUnavailable' : 'agsdl.human030.purposeUnavailable')}
-        </p>}
-      </ChatTextTurn>
-      {reply !== undefined && <ChatTextTurn role="user" content={reply} />}
-      {active && conversation.composer && createPortal(
-        <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
-          disabled={!editable} sendDisabled={!open || (!isQuestion && !choice)} busy={busy}
-          allowEmpty={!isQuestion && !!choice} submitLabel={isQuestion ? undefined : t('agsdl.human030.submit')}
-          placeholder={isQuestion ? t('agsdl.human030.answer') : t('agsdl.human030.comment')}>
-          {!isQuestion && <div role="group" aria-label={t('agsdl.human030.choice')} className="mb-1 flex flex-wrap items-center gap-2">
-            {choices.map(option => <button key={option.value} type="button" disabled={!editable}
-              aria-pressed={choice?.value === option.value}
-              className="min-h-8 rounded-md border border-border px-3 text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10 disabled:opacity-50"
-              onClick={() => saveDraft({ ...draft, choice: choice?.value === option.value ? null : option.value })}>{option.label}</button>)}
+      : recorded && [answerLabel, recorded.comment].filter(Boolean).join('\n\n');
+    const deciding = active && !isQuestion && qualified;
+    const showTitle = view.title !== conversation.title || (!view.description && (!message || message === view.title));
+    const feedback = <>
+      {refreshNeeded && refreshButton}
+      {sendNotice && <p role="alert" className="text-sm text-foreground">{sendNotice}</p>}
+    </>;
+    return <article tabIndex={-1} data-human-request={request.id}
+      className="min-w-0 space-y-3 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
+      <p className={deciding || consumed ? 'sr-only' : 'text-xs font-medium text-muted-foreground'}
+        role="status">{t('agsdl.human030.state.' + state.kind)}</p>
+      <div className={deciding ? 'readable-controls max-w-2xl rounded-xl border border-border bg-card p-3' : undefined}>
+        <ChatTextTurn role="assistant" preview={!isQuestion} content={isQuestion ? view.message : ''}>
+          {!isQuestion && showTitle && <h3 className="font-semibold">{view.title}</h3>}
+          {message && message !== view.title && message !== view.description &&
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
+          {view.description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{view.description}</p>}
+          {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
+          {view.kind === 'actionApproval' && <div className="mt-2 text-xs">
+            {actionDetails}
+            {!command && !mcp && <details>
+              <DisclosureSummary>{t('agsdl.human030.actionDetails')}</DisclosureSummary>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{view.message}</pre>
+            </details>}
           </div>}
-          {refreshNeeded && refreshButton}
-          {sendNotice && <p role="alert">{sendNotice}</p>}
+          {!active && qualified && request.state.kind === 'open' && <button type="button" className="mt-2 text-xs text-primary hover:underline"
+            aria-label={[t('agsdl.inbox.action.answer'), view.title, view.message].filter(Boolean).join(' · ')}
+            onClick={() => conversation.onRequestSelect(request.id)}>{t('agsdl.inbox.action.answer')}</button>}
+          {!qualified && <p role="status" className="text-xs text-muted-foreground">
+            {t(isQuestion ? 'agsdl.human030.questionUnavailable' : 'agsdl.human030.purposeUnavailable')}
+          </p>}
+          {deciding && <ConversationDecision030 choices={choices} draft={draft} onChange={saveDraft} onConfirm={submit}
+            editable={editable} canSend={open} busy={busy}>{feedback}</ConversationDecision030>}
+        </ChatTextTurn>
+      </div>
+      {reply !== undefined && <ChatTextTurn role="user" content={reply} />}
+      {active && isQuestion && conversation.composer && createPortal(
+        <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
+          disabled={!editable} sendDisabled={!open} busy={busy} placeholder={t('agsdl.human030.answer')}>
+          {feedback}
         </ChatTextComposer>, conversation.composer)}
+      {active && !isQuestion && !qualified && feedback}
     </article>;
   }
   return <article tabIndex={-1} aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 text-xs focus:outline focus:outline-1 focus:outline-ring" data-human-request={request.id}>

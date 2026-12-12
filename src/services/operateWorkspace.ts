@@ -31,7 +31,12 @@ export function matchesOperateRun(target: WorkflowRunTarget030, run: OperateRunT
     sameHumanScope030(target.scope, run.scope);
 }
 
-type OperateSelection = { kind: 'tasks' | 'agents'; target: WorkflowRunTarget030 | null; graphOpen?: boolean };
+type OperateSelection = {
+  kind: 'tasks' | 'agents';
+  target: WorkflowRunTarget030 | null;
+  graphOpen?: boolean;
+  followedRun?: WorkflowRunTarget030;
+};
 let selection: OperateSelection = demoWorkflowJourney ? { kind: 'tasks', target: null } : { kind: 'agents', target: null };
 const listeners = new Set<() => void>();
 export const subscribeWorkflowRunTarget030 = (listener: () => void) => {
@@ -44,7 +49,10 @@ export function useOperateSelection() {
 }
 export const workflowRunTargetSnapshot030 = () => selection.kind === 'agents' ? selection.target : null;
 export function openWorkflowRun030(target: WorkflowRunTarget030 | null): void {
-  selection = { kind: 'agents', target, graphOpen: !!target && !!selection.graphOpen };
+  // Opening one of the live steps must not send its card back down the list.
+  const overview = target && !target.instanceId && !target.agentName && !target.requestId;
+  const followedRun = overview ? target : target ? selection.followedRun : undefined;
+  selection = { kind: 'agents', target, followedRun, graphOpen: !!target && !!selection.graphOpen };
   listeners.forEach(listener => listener());
 }
 // The agent graph has its own visibility. Architect and task panels keep their preferences.

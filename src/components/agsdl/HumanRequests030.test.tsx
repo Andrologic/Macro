@@ -48,55 +48,85 @@ async function choose(index: string) {
 }
 async function submit() { await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); }
 
-it('confirms a conversation decision explicitly, keeping the comment and allowing a different choice', async () => {
-  const composer = document.createElement('div');
-  document.body.append(composer);
-  try {
-    props = { ...props, conversation: { composer, onRequestSelect: () => {},
-      renderTranscript: entries => <>{entries.map(entry => entry.content)}</> } };
-    await render();
-    expect(host.textContent?.match(/Publier cette version \?/g)).toHaveLength(1);
-    expect(composer.textContent).not.toContain('Publier cette version ?');
-    const confirm = () => composer.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    expect(confirm().textContent).toBe('Envoyer la réponse');
-    expect(confirm().disabled).toBe(true);
-    const choice = (label: string) => [...composer.querySelectorAll('button')].find(button => button.textContent === label)!;
-    await act(async () => choice('publier').click());
-    expect(transport.submissions).toHaveLength(0);
-    expect(confirm().disabled).toBe(false);
-    await act(async () => choice('refuser').click());
-    expect(choice('refuser').getAttribute('aria-pressed')).toBe('true');
-    expect(choice('publier').getAttribute('aria-pressed')).toBe('false');
-    const field = composer.querySelector('textarea')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Pas encore.');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => confirm().click());
-    expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'refuser', comment: 'Pas encore.' });
-  } finally { composer.remove(); }
+function renderConversation(title?: string) {
+  props = { ...props, conversation: { composer: null, title, onRequestSelect: () => {},
+    renderTranscript: entries => <>{entries.map(entry => entry.content)}</> } };
+  return render();
+}
+const selectChoice = async (value: string) => {
+  const radio = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].find(input => input.value === value)!;
+  await act(async () => radio.click());
+  expect(radio.checked).toBe(true);
+};
+async function comment(value: string) {
+  const add = [...host.querySelectorAll('button')].find(button => button.textContent === 'Commenter')!;
+  await act(async () => add.click());
+  await text(value);
+}
+
+it('keeps decisions beside the request, without a default choice, and confirms the exact route and comment', async () => {
+  await renderConversation();
+  expect(host.textContent?.match(/Publier cette version \?/g)).toHaveLength(1);
+  expect(host.querySelector('input:checked, textarea, button[type=submit]')).toBeNull();
+  await submit();
+  expect(transport.submissions).toHaveLength(0);
+  await selectChoice('publier');
+  await comment('Pas encore.');
+  await selectChoice('refuser');
+  expect(host.querySelectorAll('input:checked')).toHaveLength(1);
+  expect(transport.submissions).toHaveLength(0);
+  expect(host.querySelector('textarea')?.value).toBe('Pas encore.');
+  const confirm = host.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  expect(confirm.textContent).toBe('Confirmer le choix');
+  await act(async () => confirm.click());
+  expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'refuser', comment: 'Pas encore.' });
 });
 
-it('keeps the conversation choice and comment after a refused keyboard submission', async () => {
-  const composer = document.createElement('div');
-  document.body.append(composer);
-  try {
-    transport.setMode('invalid');
-    props = { ...props, conversation: { composer, onRequestSelect: () => {},
-      renderTranscript: entries => <>{entries.map(entry => entry.content)}</> } };
-    await render();
-    await act(async () => [...composer.querySelectorAll('button')].find(button => button.textContent === 'réviser')!.click());
-    const field = composer.querySelector('textarea')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'À revoir.');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
-    expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'réviser', comment: 'À revoir.' });
-    expect(composer.querySelector('[role="alert"]')?.textContent).toContain('Réponse non conforme');
-    expect(field.value).toBe('À revoir.');
-    expect([...composer.querySelectorAll('button')].find(button => button.textContent === 'réviser')?.getAttribute('aria-pressed')).toBe('true');
-  } finally { composer.remove(); }
+it('names both confirmation actions even with reversed choices and shows the consumed refusal', async () => {
+  const request = humanFixture030({ content: { kind: 'flowChoice', title: 'Valider le bilan',
+    description: 'Votre décision clôt la revue.', messageJson: '{"text":"Aucun point bloquant."}', choices: ['refuser', 'approuver'] } });
+  transport.setCurrent(request);
+  props.requests = ready(request);
+  await renderConversation('Valider le bilan');
+  expect(host.textContent).not.toContain('Valider le bilan');
+  expect(host.textContent).toContain('Aucun point bloquant.');
+  await selectChoice('approuver');
+  expect(host.querySelector('button[type=submit]')?.textContent).toBe('Confirmer l’approbation');
+  await selectChoice('refuser');
+  expect(host.querySelector('button[type=submit]')?.textContent).toBe('Confirmer le refus');
+  expect(transport.submissions).toHaveLength(0);
+  const closed = { ...request, revision: '1', state: { kind: 'consumed' as const, receiptId: 's',
+    resolutionReceiptId: 'r', resolution: resolutionFixture030() } };
+  await render(ready(closed));
+  expect(host.querySelector('[data-chat-message-role=user]')?.textContent).toContain('Refusé');
+  expect(host.querySelector('form')).toBeNull();
+});
+
+it('keeps the conversation choice and comment after a refused keyboard submission and remount', async () => {
+  transport.setMode('invalid');
+  await renderConversation();
+  await selectChoice('réviser');
+  await comment('À revoir.');
+  const field = host.querySelector('textarea')!;
+  await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })));
+  expect(transport.submissions).toHaveLength(0);
+  await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  expect(transport.submissions[0].answer).toEqual({ kind: 'approval', choice: 'réviser', comment: 'À revoir.' });
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Réponse non conforme');
+  await act(async () => root!.render(null));
+  await renderConversation();
+  expect(host.querySelector('textarea')?.value).toBe('À revoir.');
+  expect(host.querySelector<HTMLInputElement>('input:checked')?.value).toBe('réviser');
+});
+
+it('keeps stale choices read-only while keeping refresh available in the conversation', async () => {
+  props.readOnly = true;
+  await renderConversation();
+  expect(host.querySelector('fieldset')?.disabled).toBe(true);
+  expect(host.querySelector('button[type=submit]')).toBeNull();
+  expect(host.textContent).toContain('Actualiser l’état');
+  await submit();
+  expect(transport.submissions).toHaveLength(0);
 });
 
 it('shows exact captured data, all flow choices, observed budgets and exact occurrence targets without alerts', async () => {

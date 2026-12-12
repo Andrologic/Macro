@@ -268,7 +268,10 @@ test('plays parallel checks through the join and stays at the approval until ans
   expect((await tick()).verdict).toBeNull();
   const page = await invoke('execution_read_humans030', { scope }) as HumanPage030;
   const [request] = page.requests;
-  expect(request).toMatchObject({ status: 'open', content: { choices: ['approuver', 'refuser'] } });
+  expect(request).toMatchObject({ status: 'open', content: {
+    choices: ['approuver', 'refuser'], message: expect.stringContaining('Aucun point bloquant'),
+    description: 'Votre décision clôt la revue.',
+  } });
   expect((await tick()).verdict).toBeNull();
   const answer = { kind: 'approval', choice: 'approuver', comment: 'Bilan validé.' };
   const receiptId = await invoke('execution_submit_human030', { input: {

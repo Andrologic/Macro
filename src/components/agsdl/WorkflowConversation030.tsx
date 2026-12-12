@@ -85,8 +85,10 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const active = showProgress && !state.verdict && !current?.stale && current?.status === 'active'
     ? agents.filter(item => item.currentActivationId).map(item => {
       const row = current.threads.find(thread => thread.instanceId === item.id);
-      return row?.taskLabel || row?.agentLabel || item.agent;
+      return { id: item.id, label: row?.taskLabel || row?.agentLabel || item.agent };
     }) : [];
+  const decided = retainedRunValue030(state.humans)?.some(request =>
+    request.state.kind === 'consumed' && request.state.resolution.answer?.answer.kind === 'approval');
   const rightOpen = useOperateSelection().graphOpen;
   const leftOpen = useAppStore(store => store.isLeftPanelOpen);
   const showPicker = overview && (!leftOpen || !current || unstarted.length > 0);
@@ -174,23 +176,32 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               <Icon name="message-circle-question" size={15} className="shrink-0 text-primary" />
               <span className="truncate">{pending.taskLabel || pending.agentLabel}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{t('agsdl.run030.waitingHuman')}</span>
-            </button> : <p role="status" className="px-2 text-sm text-muted-foreground">
-              {active.length > 0 && <span className="font-medium text-foreground">{active.join(' · ')} · </span>}
+            </button> : active.length > 0 ? <div role="status" className="readable-controls max-w-xl space-y-2 text-foreground">
+              {active.map(item => <button key={item.id} type="button" onClick={() => openInstance(item.id)}
+                className="flex w-full items-center gap-3 rounded-lg border border-border bg-muted/20 px-3 py-3 text-left hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring">
+                <Icon name="loader" size={16} className="shrink-0 text-primary motion-safe:animate-spin" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.label}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{t('agsdl.run030.phase.running')}</span>
+                <Icon name="chevron-right" size={14} className="shrink-0 text-muted-foreground" />
+              </button>)}
+            </div> : <p role="status" className="px-2 text-sm text-muted-foreground">
               {current?.stale ? t('agsdl.run030.staleShort') : current?.status === 'paused' || current?.status === 'stopping'
-                ? t(`agsdl.inbox.status.${current.status}`) : !update && !active.length && agents.length
+                ? t(`agsdl.inbox.status.${current.status}`) : !update && agents.length
                 ? t('agsdl.messages030.selectTask') : t('agsdl.run030.verdict.pending')}
             </p>
           )}
           {renderHumans({
-            composer, requestId: preferred,
+            composer, title, requestId: preferred,
             onRequestSelect: selected => setSelection({ requested: requestId, selected }),
             renderTranscript: (requests = [], notice, replying) => <Messages030 instanceId={instanceId} agentName={agentName}
               run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}
           {overview && state.verdict && <p role="status" className="flex items-center gap-2 border-t border-border px-2 pt-4 text-sm font-medium">
-            <Icon name={state.verdict === 'succeeded' ? 'check-circle' : 'triangle-alert'} size={15} className="text-muted-foreground" />
-            {state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
+            <Icon name={state.verdict === 'succeeded' ? 'check-circle' : 'triangle-alert'} size={16}
+              className={state.verdict === 'succeeded' ? 'text-primary' : 'text-muted-foreground'} />
+            {state.verdict === 'succeeded' && decided ? t('agsdl.run030.finished')
+              : state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
           </p>}
         </ChatTranscriptContent>
       </ChatTranscript>

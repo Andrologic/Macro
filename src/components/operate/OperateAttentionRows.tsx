@@ -70,7 +70,7 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun 
   return <>
     <OperateRow status={status} title={taskName} titleTip={cardDetails} dimmed={thread.hidden && !thread.request}
       selected={selected}
-      context={<OperateContext system={context ?? reasonWord} run={context ? reasonWord : undefined} />}
+      context={onFilterRun && !reason ? thread.runLabel : <OperateContext system={context ?? reasonWord} run={context ? reasonWord : undefined} />}
       openLabel={[verb, thread.runLabel, taskName, taskName !== thread.agentLabel && thread.agentLabel].filter(Boolean).join(' · ')}
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
@@ -130,9 +130,10 @@ export function OperateRunAttentionRowView({ item, onFilterRun }: { item: RunAtt
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const cardDetails = [item.taskLabel, runLabel, run.projectLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
+  const showingRequest = !!item.requestId && !target?.requestId && run.waitingRequests === 1;
   return <OperateRow status={status} title={title} titleTip={cardDetails} unread={finished}
-    selected={!!target && !target.instanceId && target.requestId === item.requestId && matchesOperateRun(target, run)}
-    context={<OperateContext system={item.taskLabel && onFilterRun ? run.runLabel : run.systemLabel} run={word} />}
+    selected={!!target && !target.instanceId && !target.agentName && (target.requestId === item.requestId || showingRequest) && matchesOperateRun(target, run)}
+    context={item.taskLabel ? (onFilterRun ? run.runLabel : word) : <OperateContext system={run.systemLabel} run={word} />}
     openLabel={[verb, run.runLabel, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
     time={deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}

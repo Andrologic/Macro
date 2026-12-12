@@ -130,7 +130,7 @@ export function createDemoArchitectLibrary() {
       copy: { type: 'agent', title: 'Relire les textes', agent: 'copy', next: 'gather' },
       gather: { type: 'join', title: 'Réunir les constats', next: 'report' },
       report: { type: 'agent', title: 'Préparer le bilan', agent: 'reporter', next: 'approve' },
-      approve: { type: 'approval', title: 'Valider le bilan', next: { approuver: [], refuser: [] } },
+      approve: { type: 'approval', title: 'Valider le bilan', description: 'Votre décision clôt la revue.', next: { approuver: [], refuser: [] } },
     } },
     settings: { workingFolderMode: 'perExecution', agentNames: {
       coordinator: 'Coordination', accessibility: 'Accessibilité', copy: 'Relecture', reporter: 'Synthèse',

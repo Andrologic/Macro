@@ -191,6 +191,10 @@ au centre. Sans sélection, le centre propose « Lancer un système ».
 
 - Les décisions urgentes passent avant les erreurs et les résultats à lire.
   Une question perd sa priorité dès qu’on y répond.
+- Pendant le suivi, cliquez sur une tâche en cours pour ouvrir son fil.
+  La liste reste ouverte sur les autres exécutions.
+- Choisissez une réponse sous la demande, puis confirmez. « Commenter »
+  permet de préciser votre décision. Changer de choix conserve le commentaire.
 - La recherche porte sur les tâches, les agents, les projets, les systèmes
   et les exécutions. Les filtres permettent de retrouver les tâches reportées
   ou masquées.

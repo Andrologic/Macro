@@ -36,6 +36,7 @@ export function OperateRunRowView({ run, nowMs, clearFilter }: { run: OperateRun
   const selection = useOperateSelection();
   const target = selection.kind === 'agents' ? selection.target : null;
   const selected = target && (!target.requestId || !run.waitingRequests) && !target.agentName && !target.instanceId &&
+    !(run.waitingRequests === 1 && !run.threads.some(thread => thread.request)) &&
     matchesOperateRun(target, run);
   const finished = isFinishedOperateRun(run.status);
   const status = operateRunPresentation[run.status];

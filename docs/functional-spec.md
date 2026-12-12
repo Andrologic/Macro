@@ -419,11 +419,13 @@ Sans sélection dans Operate, le centre propose « Lancer un système ». Depuis
 
 Chaque lancement manuel crée par défaut un sous-dossier dans « Documents/Macro ». Les paramètres généraux permettent de modifier le dossier parent. Depuis le récapitulatif, l’utilisateur peut choisir un autre dossier pour cette exécution. Après un lancement manuel, l’exécution s’ouvre automatiquement. Si l’utilisateur a changé de conversation ou de mode pendant le démarrage, une notification propose « Voir l’exécution ».
 
-La colonne « Tâches » réunit les conversations de toutes les exécutions et les tâches classiques. Chaque instance d’agent a sa propre carte. Une question ou une approbation fait remonter cette carte dans la liste. Une demande sans instance et un résultat à lire restent directement accessibles.
+La colonne « Tâches » réunit les conversations de toutes les exécutions et les tâches classiques. Chaque instance d’agent a sa propre carte. Une question ou une approbation fait remonter cette carte dans la liste. Une demande sans instance et un résultat à lire restent directement accessibles. Pendant le suivi d’une exécution, les tâches en cours remontent dans la liste. Une demande assortie d’une échéance reste prioritaire.
 
 Sélectionner une carte ouvre sa conversation au centre et laisse la liste en place. « Par exécution » permet d’isoler une exécution depuis les filtres ou le menu d’une carte. Retirer le filtre conserve le fil ouvert. Le bouton « Graphe » du chat ou le menu de la carte affiche le graphe à la demande. Une étape qui a utilisé plusieurs instances permet de choisir le passage à relire.
 
 Operate, Architect et Chat partagent le rendu des messages. Le fil présente les échanges et résultats fournis par le moteur. La saisie libre dépend de l’instance et de l’état de l’exécution. Les questions, les approbations et les demandes privées emploient leurs contrôles dédiés. Changer de fil conserve les brouillons ordinaires et la position de lecture pendant la session. Une saisie privée reste dans son formulaire.
+
+Dans une conversation, les choix d’une décision figurent sous la demande. Aucune option n’est présélectionnée. L’utilisateur peut ajouter un commentaire et changer de choix avant de confirmer. Une fois la réponse traitée, le fil distingue la décision enregistrée du statut de l’exécution.
 
 Quand une tâche est sélectionnée, le panneau droit redimensionnable ouvre les vues à la demande. Chaque tâche retrouve ses onglets pendant la session. « Fichiers » s’active si un dossier de travail est accessible et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » nécessite aussi un dépôt ou un point de restauration exploitable. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » s’active si la tâche peut utiliser le terminal et dispose d’un dossier de projet accessible en écriture. Les sessions continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
 

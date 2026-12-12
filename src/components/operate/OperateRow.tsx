@@ -61,7 +61,7 @@ export function OperateTaskCard({ badge, children, selected, dimmed, openLabel, 
   pressed?: boolean;
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
 }) {
-  return <div data-operate-row className={cn('group/row relative min-w-0', dimmed && 'opacity-70')}
+  return <div data-operate-row className={cn('readable-controls group/row relative min-w-0', dimmed && 'opacity-70')}
     onContextMenu={onContextMenu}>
     <button ref={openRef} type="button" role="button" tabIndex={0} data-operate-open-thread data-tour-id={tourId}
       aria-current={pressed === undefined && selected ? 'page' : undefined} aria-pressed={pressed}
@@ -71,7 +71,7 @@ export function OperateTaskCard({ badge, children, selected, dimmed, openLabel, 
       actions && (wideActions ? 'group-hover/row:pr-16 group-focus-within/row:pr-16 [@media(hover:none)]:pr-16'
         : 'group-hover/row:pr-10 group-focus-within/row:pr-10 [@media(hover:none)]:pr-10'),
       actionsOpen && (wideActions ? 'pr-16' : 'pr-10'),
-      selected ? 'border-primary/30 bg-primary/10 text-foreground' : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60')}>
+      selected ? 'border-primary/30 bg-primary/10 text-foreground' : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-primary/5')}>
       <span className="relative flex min-w-0 items-center">
         {badge}
         <span className="flex min-w-0 flex-1 flex-col">{children}</span>
