@@ -1098,6 +1098,15 @@ existantes. Le script fixe vérifie le nœud, son contenu et sa géométrie au
 moment de l’action. L’agent ne fournit ni script ni sélecteur. La page ne
 reçoit ni identifiant d’autorisation natif, ni accès au chat.
 
+Pour l’enregistrement, le client demande une image à la fois. Rust vérifie
+le document avant et après chaque capture native. La limite est de 120 prises
+en 30 secondes, 4 194 304 pixels par image et 24 Mio de PNG en mémoire.
+L’encodeur hors du fil graphique fusionne les images identiques consécutives
+et produit un PNG animé de 32 Mio au maximum. Seule la séquence terminée
+survit au masquage par le dialogue de relecture. Le sélecteur de fichier
+natif exporte les octets relus. La fermeture du dialogue ou le rechargement
+de la vue principale libère la séquence.
+
 Le connecteur facultatif utilise [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
 L’application embarque les fichiers de l’extension Manifest V3. L’installation
 explicite écrit le manifeste hôte de Google Chrome pour l’utilisateur courant.

@@ -69,6 +69,7 @@ unicode-normalization = "0.1"
 unicode-general-category = "1"
 unicase = "2"
 percent-encoding = "2"
+png = "0.18.1"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "uuid"] }

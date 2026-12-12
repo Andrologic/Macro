@@ -70,6 +70,22 @@ les textes de console, les adresses, les noms de fichiers et les piles d’appel
 Le suivi s’arrête avec **Arrêter**, lors d’une navigation ou quand la page est
 masquée. Il ne récupère pas les anciens messages.
 
+## Enregistrer un problème visuel
+
+Sur une page locale temporaire, cliquez sur **Enregistrer l’aperçu local**,
+puis **Démarrer l’enregistrement**. Reproduisez le problème et cliquez sur
+**Arrêter**. Vérifiez toute la séquence, y compris les saisies visibles.
+**Abandonner** la supprime. **Enregistrer le PNG animé…** permet de choisir
+un fichier. Ouvrez-le dans un navigateur pour lire l’animation.
+
+Macro capture la partie visible de la page, sans son, à raison de quatre
+images par seconde au maximum. L’enregistrement s’arrête au bout de 30 secondes,
+si la taille de l’image change ou si la mémoire réservée est pleine. Une
+navigation ou le masquage de l’onglet annule l’enregistrement en cours.
+Si l’aperçu est trop grand, réduisez sa taille. Le bureau et Chrome restent
+hors champ. L’animation reste en mémoire jusqu’à sa fermeture et n’est pas
+envoyée à l’agent.
+
 ## Vérifier une correction avec l’agent
 
 L’aperçu temporaire reste privé par défaut. Sur une page locale de test sans

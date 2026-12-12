@@ -22,6 +22,9 @@ pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoad
         if let Some(link) = view.try_state::<chrome::ChromeLink>() {
             link.disconnect();
         }
+        if let Some(review) = view.try_state::<preview::recording::Review>() {
+            review.clear();
+        }
         for (label, tab) in view.webviews() {
             if is_browser_view(&label) {
                 if let Some(previews) = view.try_state::<preview::Previews>() {

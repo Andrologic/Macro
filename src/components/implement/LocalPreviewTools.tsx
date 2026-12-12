@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { BrowserExcerptReview } from './BrowserExcerptReview';
 import OperatePreviewDiagnostics from './OperatePreviewDiagnostics';
+import OperatePreviewRecording from './OperatePreviewRecording';
 
 function CaptureReview({ task, capture, close }: { task: string; capture: BrowserCapture; close: () => void }) {
   const { t } = useTranslation();
@@ -76,7 +77,12 @@ export default function LocalPreviewTools({ task, session, location }: {
   const { t } = useTranslation();
   const [capture, setCapture] = useState<BrowserCapture>();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<'captureFailed' | 'accessFailed' | 'diagnosticFailed'>();
+  const [failed, setFailed] = useState<'captureFailed' | 'accessFailed' | 'diagnosticFailed' | 'recordingFailed'>();
+  const [recording, setRecording] = useState<'confirm' | 'active'>();
+  const endRecording = useCallback((failure: boolean) => {
+    setRecording(undefined);
+    if (failure) setFailed('recordingFailed');
+  }, []);
   const [diagnosing, setDiagnosing] = useState(false);
   const endDiagnostic = useCallback((failure: boolean) => {
     setDiagnosing(false);
@@ -104,6 +110,13 @@ export default function LocalPreviewTools({ task, session, location }: {
     finally { setBusy(false); }
   };
   if (diagnosing) return <OperatePreviewDiagnostics session={session} location={location} close={endDiagnostic} />;
+  if (recording === 'active') return <OperatePreviewRecording session={session} location={location} close={endRecording} />;
+  if (recording === 'confirm') return <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
+    <p className="w-full leading-relaxed text-muted-foreground">{t('implement.operatePanel.recordHint')}</p>
+    <button type="button" className="rounded bg-primary px-2 py-1 font-medium text-primary-foreground"
+      onClick={() => setRecording('active')}>{t('implement.operatePanel.startRecording')}</button>
+    <button type="button" className={tool} onClick={() => endRecording(false)}>{t('common.cancel')}</button>
+  </div>;
   return <>
     <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-2 py-1 text-xs">
       <button type="button" className={tool}
@@ -126,6 +139,12 @@ export default function LocalPreviewTools({ task, session, location }: {
           setFailed(undefined);
           setSharing(false);
           setDiagnosing(true);
+        }} />}
+      {!access && <PanelHeaderIconButton icon="circle-dot" className="size-6 border-transparent bg-transparent"
+        disabled={busy} label={t('implement.operatePanel.recordPreview')} onClick={() => {
+          setFailed(undefined);
+          setSharing(false);
+          setRecording('confirm');
         }} />}
       {sharing && <div className="w-full space-y-2 px-1 py-1.5">
         <strong className="break-all" dir="ltr">{new URL(location).origin}</strong>

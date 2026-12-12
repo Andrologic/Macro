@@ -68,6 +68,15 @@ export type PreviewReport = {
 export const previewDiagnostics = (label: string, url: string, id: string, action: 'start' | 'read' | 'stop') =>
   invoke<PreviewReport | null>('operate_browser_diagnostics', { label, url, id, action });
 
+export type RecordingScope = { label: string; url: string; id: string };
+export type RecordingProgress = { elapsedMs: number; done: boolean };
+export const recordPreview = (scope: RecordingScope, action: 'start' | 'sample' | 'discard') =>
+  invoke<RecordingProgress | null>('operate_browser_record', { ...scope, action });
+export const finishPreviewRecording = (scope: RecordingScope) =>
+  invoke<ArrayBuffer | number[]>('operate_browser_finish_recording', { ...scope });
+export const savePreviewRecording = (id: string) =>
+  invoke<boolean>('operate_browser_save_recording', { id });
+
 export type PreviewMode = 'read' | 'interact';
 export type PreviewScope = { label: string; task: string; id: string };
 export type PreviewAction = { kind: 'click'; reference: string } | { kind: 'scroll_up' | 'scroll_down' };

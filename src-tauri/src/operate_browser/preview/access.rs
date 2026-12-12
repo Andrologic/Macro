@@ -130,7 +130,7 @@ impl Previews {
         let mut pages = self.0.lock().map_err(|_| UNAVAILABLE)?;
         let page = pages
             .get_mut(label)
-            .filter(|page| page.id == document)
+            .filter(|page| page.id == document && page.recording.is_none())
             .ok_or(UNAVAILABLE)?;
         page.grant = Some(grant);
         Ok(())

@@ -806,6 +806,7 @@ pub fn run() {
         .manage(AppQuitState::default())
         .manage(operate_browser::chrome::ChromeLink::default())
         .manage(operate_browser::preview::Previews::default())
+        .manage(operate_browser::preview::recording::Review::default())
         .manage(operate_browser::profiles::Profiles::default())
         .manage(DbPool::default())
         .manage(db::connect_transfer::reader_runtime::ArchiveReaderRuntime::default())
@@ -1038,6 +1039,9 @@ pub fn run() {
             operate_browser::chrome::operate_chrome_control,
             operate_browser::preview::operate_browser_capture,
             operate_browser::preview::diagnostics::operate_browser_diagnostics,
+            operate_browser::preview::recording::operate_browser_record,
+            operate_browser::preview::recording::operate_browser_finish_recording,
+            operate_browser::preview::recording::operate_browser_save_recording,
             operate_browser::profiles::operate_browser_profiles,
             operate_browser::preview::access::operate_browser_grant,
             operate_browser::preview::access::operate_browser_revoke,

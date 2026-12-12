@@ -1,6 +1,7 @@
 pub(crate) mod access;
 mod capture;
 pub(crate) mod diagnostics;
+pub(crate) mod recording;
 
 use super::{allowed_url, browser_view, evaluate, local_preview};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -19,6 +20,7 @@ pub(crate) struct Previews(Mutex<HashMap<String, Page>>);
 struct Page {
     id: Uuid,
     grant: Option<access::Grant>,
+    recording: Option<recording::Take>,
 }
 
 impl Page {
@@ -26,6 +28,7 @@ impl Page {
         Self {
             id: Uuid::new_v4(),
             grant: None,
+            recording: None,
         }
     }
 }
