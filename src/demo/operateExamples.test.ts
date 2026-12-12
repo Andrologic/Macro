@@ -38,7 +38,13 @@ test('Operate loads each demo run through the production read adapter and its sa
     const cards = projectViewer(capture.authoredSource).graphs.flatMap(graph => graph.cards);
     if (state.occurrences.kind !== 'ready' || state.humans.kind !== 'ready') throw new Error('Missing demo run projection');
     for (const { activation } of state.occurrences.value) {
-      expect(cards.some(card => card.path === `/flow/steps/${activation.step?.[0]}`)).toBe(true);
+      if (record.version.blueprintId === 'support-desk') {
+        expect(activation.step).toBeNull();
+        expect(activation.instanceId).toBe('thread-' + activation.agent);
+        expect(activation.workText).toContain(activation.agent === 'orders' ? 'MC-1042' : 'MC-1043');
+      } else {
+        expect(cards.some(card => card.path === `/flow/steps/${activation.step?.[0]}`)).toBe(true);
+      }
     }
     for (const request of state.humans.value) {
       humanRequests.add(request.content.kind);
@@ -81,7 +87,11 @@ test('keeps free messages scoped to one available agent and deduplicates retries
     await invoke('execution_deliver030', { request: { ...request, agentName, deliveryId, messageJson: JSON.stringify({ prompt }) } });
     return (await read()).items.at(-1);
   };
-  expect(await send('returns', 'second', 'MC-1043')).toMatchObject({ value: { workText: expect.stringContaining('Tasse en grès') } });
+  expect(await send('returns', 'damage', 'La tasse est cassée.')).toMatchObject({ value: { workText: expect.stringContaining('emballage') } });
+  const replacement = await send('returns', 'reference', 'MC-1043');
+  expect(replacement).toMatchObject({ value: { workText: expect.stringContaining('photo') } });
+  expect(await send('returns', 'cancel', 'Et pour MC-1042 ?')).toMatchObject({ value: { workText: expect.stringContaining('annulation') } });
+  expect(await send('returns', 'second', 'MC-1043')).toMatchObject({ value: { workText: expect.stringContaining('Retourner cet article') } });
   expect(await send('orders', 'third', 'MC-1042')).toMatchObject({ value: { workText: expect.stringContaining('En préparation') } });
   expect(await send('returns', 'fourth', 'Elle est cassée')).toMatchObject({ value: { workText: expect.stringContaining('photo') } });
   await invoke('execution_control030', { request: { scope, requestId: 'pause', action: { kind: 'pauseRun' } } });
@@ -312,6 +322,7 @@ test('continues a launched voice report after the human reply in the same agent 
   const result = await invoke('execution_read_runtime_projection030', { scope }) as RuntimeProjectionPage030;
   expect(result.verdict).toBe('succeeded');
   expect(result.items.filter(item => item.kind === 'instance' && item.value.id === 'thread-writer')).toHaveLength(1);
+  expect(result.items.some(item => item.kind === 'activation' && item.value.instanceId === 'thread-writer' && item.value.message?.sender === 'host')).toBe(false);
   expect(result.items).toContainEqual(expect.objectContaining({ kind: 'activation', value: expect.objectContaining({
     step: ['write'], instanceId: 'thread-writer', phase: 'done', workText: expect.stringContaining('Éva présentera'),
   }) }));

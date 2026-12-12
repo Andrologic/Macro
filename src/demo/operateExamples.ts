@@ -25,6 +25,7 @@ interface Scene {
   snoozed?: boolean;
   request?: HumanContent030;
   stepRequests?: Record<string, HumanContent030>;
+  conversations?: Record<string, string>;
 }
 
 const catalogue = { blueprintId: 'catalogue', number: 2 };
@@ -48,17 +49,17 @@ const scenes: Scene[] = [
       { step: 'keyboard', agent: 'accessibility', phase: 'waiting', input: 'Vérifie le parcours au clavier du portail 2.5.' },
       { step: 'copy', agent: 'copy', phase: 'waiting',
         input: 'Relis les textes de navigation du portail 2.5 avant la mise en recette.',
-        note: 'Le menu et l’aide indiquent « Mon espace » en version 2.4. Faut-il conserver ce nom pour la version 2.5 ?' },
+        note: 'Le menu et l’aide indiquent « Mon espace » en version 2.4.' },
     ], stepRequests: {
-      keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: 'Le périmètre du contrôle clavier.' },
-      copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: 'Le libellé de navigation validé.' },
+      keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: '' },
+      copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: '' },
     } },
   { id: 'brief-question', version: brief, projectId: 'demo-atlas', name: 'Galerie client',
     steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Galerie client — téléchargement groupé des photos et sélection des favoris' }],
-    request: { kind: 'question', question: 'Ce brief s’adresse-t-il aux clients ou à l’équipe interne ?', expectedResponse: 'Le public du brief et le niveau de détail attendu.' } },
+    request: { kind: 'question', question: 'À qui s’adresse cette annonce ?', expectedResponse: '' } },
   { id: 'brief-snoozed', version: brief, projectId: 'demo-luma', name: 'Lancement mobile',
     snoozed: true, steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Luma 2.6\nBêta-testeurs\nReprise de lecture hors ligne' }],
-    request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: 'Une date confirmée.' } },
+    request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: '' } },
   { id: 'catalogue-paused', version: catalogue, projectId: 'demo-meridian', name: 'Collection maison',
     paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'running', input: 'Contrôler la collection maison avant son import.' }] },
   { id: 'catalogue-done', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue printemps', verdict: 'succeeded',
@@ -69,12 +70,15 @@ const scenes: Scene[] = [
   { id: 'catalogue-failed', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue accessoires', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', input: 'Examiner le dernier export accessoires.', note: 'Contrôle interrompu avant la lecture du fichier. Aucun produit n’a été importé. Relancez le contrôle depuis Architect.' }] },
   { id: 'service', version: { blueprintId: 'support-desk', number: 1 }, projectId: 'demo-meridian',
-    name: 'Suivi des commandes', steps: [] },
+    name: 'Suivi des commandes', steps: [], conversations: {
+      orders: 'Puis-je encore modifier l’adresse de livraison de ma commande ?',
+      returns: 'Je souhaite retourner un article. Comment faire ?',
+    } },
   { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-luma', name: 'Revue du prototype audio',
     steps: [
       { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
       { step: 'clarify', agent: 'writer', phase: 'waiting' },
-    ], request: { kind: 'question', question: 'À 04:12 et 11:38, les prénoms ressemblent à Ana et Maël. Quelles orthographes faut-il retenir, dans cet ordre ?', expectedResponse: 'L’orthographe des deux prénoms.' } },
+    ], request: { kind: 'question', question: 'Qui présentera le prototype jeudi (04:12) et qui vérifiera la reprise audio (11:38) ?\n\nJ’ai entendu « Ana » et « Maël ». Pouvez-vous confirmer les deux prénoms dans cet ordre ?', expectedResponse: '' } },
 ];
 
 async function createRun(scene: Scene, version: BlueprintVersion, now: number, index: number) {
@@ -118,6 +122,9 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
       summary.inbox.threads.push({ instanceId, activity: 0, activityAtMs: recordedAtMs, snoozedAtActivity: null,
         snoozeUntilMs: null, snoozedForRequest: false });
     }
+    for (const [agent, prompt] of Object.entries(scene.conversations ?? {})) {
+      appendServiceMessage(projection, agent, 'queue', JSON.stringify({ prompt }), version);
+    }
     projection.total = String(projection.items.length);
   }
   updateRun(run, revision);
@@ -125,6 +132,24 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
 }
 
 type DemoRun = Awaited<ReturnType<typeof createRun>>;
+
+function appendServiceMessage(projection: RuntimeProjectionPage030, agentName: string, delivery: string, messageJson: string, snapshot: BlueprintVersion) {
+  const { items } = projection;
+  const { prompt } = JSON.parse(messageJson);
+  const instanceId = 'thread-' + agentName;
+  const id = `message-${items.length}`;
+  const prompts = items.flatMap(item => item.kind === 'activation' && item.value.instanceId === instanceId && item.value.message
+    ? [JSON.parse(item.value.message.messageJson).prompt as string] : []).reverse();
+  const workText = serviceReply(agentName, prompt, prompts, snapshot.document.annexes['resources/commandes.json']);
+  items.push({ kind: 'activation', value: {
+    id, instanceId, agent: agentName, step: null, phase: 'done', physical: false, stopRequested: false,
+    physicalWaitGroupIds: [], context: [], pathIds: [], composeActivationIds: [], nearestFanoutIndex: null, workText,
+    message: { sequence: String(items.length + 1), delivery, sender: 'host', messageJson,
+      statuses: ['sent', 'delivered', 'consumed'], targetActivationId: id },
+  } });
+  projection.total = String(items.length);
+  return id;
+}
 
 function appendSteps(run: DemoRun, steps: Scene['steps'], recordedAtMs: number, content?: HumanContent030, snoozeUntilMs: number | null = null) {
   const { scope } = run.projection;
@@ -374,11 +399,14 @@ function startStage(run: DemoRun, playback: Playback, steps: string[], now: numb
       ? { kind: 'approval', title: title ?? step, message: report ? report.replace(/^- /gm, '• ') + (step === 'approve'
         ? '\n\nApprouvez-vous ce bilan de la revue du portail client ?' : '\n\nArchiver ce rapport ?') : '',
         description: description ?? '', choices: Object.keys(next ?? {}) }
-      : names.length ? { kind: 'question', question: 'Quels prénoms faut-il retenir pour ' + names.join(', ') + ', dans cet ordre ?',
-        expectedResponse: 'Les prénoms confirmés dans l’ordre de la transcription.' } : step === 'write' && !playback.transcript && playback.startMessage?.trim().split(/\n+/).length === 1
-        ? { kind: 'question', question: 'À qui s’adresse cette annonce ?', expectedResponse: 'Le public de la livraison.' }
+      : names.length ? { kind: 'question', question: names.length === 1 ? 'Comment s’écrit le prénom « ' + names[0] + ' » ?'
+        : 'Pouvez-vous confirmer ces prénoms dans l’ordre de la transcription ? ' + names.join(', ') + '.',
+        expectedResponse: '' } : step === 'write' && !playback.transcript && playback.startMessage?.trim().split(/\n+/).length === 1
+        ? { kind: 'question', question: 'À qui s’adresse cette annonce ?', expectedResponse: '' }
         : undefined;
-    const input = step === playback.flow.entry && playback.startMessage ? playback.startMessage
+    // A follow-up in the writer's thread is not a new message from the user.
+    const input = playback.transcript && agent === 'writer' ? undefined
+      : step === playback.flow.entry && playback.startMessage ? playback.startMessage
       : step === 'report' ? 'Un problème bloque-t-il la livraison du portail ?'
       : step === 'summarize' ? 'Que faut-il corriger avant l’import ?' : agent ? title : undefined;
     appendSteps(run, [{ step, agent, input, phase: request ? 'waiting' : 'running' }], now, request);
@@ -591,17 +619,7 @@ export function createDemoOperateExamples(
         const thread = run.summary.inbox.threads.find(item => item.instanceId === instanceId)!;
         thread.activity++;
         thread.activityAtMs = clock();
-        const id = `message-${items.length}`;
-        const prompts = items.flatMap(item => item.kind === 'activation' && item.value.instanceId === instanceId && item.value.message
-          ? [JSON.parse(item.value.message.messageJson).prompt as string] : []).reverse();
-        const workText = serviceReply(agentName, prompt, prompts, version(run.record.version).document.annexes['resources/commandes.json']);
-        items.push({ kind: 'activation', value: {
-          id, instanceId, agent: agentName, step: null, phase: 'done', physical: false, stopRequested: false,
-          physicalWaitGroupIds: [], context: [], pathIds: [], composeActivationIds: [], nearestFanoutIndex: null, workText,
-          message: { sequence: String(items.length + 1), delivery: delivery.delivery, sender: 'host', messageJson,
-            statuses: ['sent', 'delivered', 'consumed'], targetActivationId: id },
-        } });
-        run.projection.total = String(items.length);
+        const id = appendServiceMessage(run.projection, agentName, delivery.delivery, messageJson, version(run.record.version));
         updateRun(run);
         const receipt = { scope: run.projection.scope, deliveryId, eventId: id, revision: run.summary.revision };
         deliveries.set(key, { request: structuredClone(delivery), receipt });

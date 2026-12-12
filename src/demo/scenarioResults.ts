@@ -48,16 +48,19 @@ export function meetingReport(transcript: string, names?: string) {
   let index = 0;
   const lines = transcript.replace(/\[([^\]\n]+?)\s*\?\]/g, raw => replace ? confirmed![index++] : raw)
     .split('\n').map(line => line.trim().replace(/^\d{2}:\d{2}\s*—\s*/, '')).filter(Boolean);
-  return ['**Compte rendu**', names && `Précision de l’équipe — ${names}`,
+  return ['**Compte rendu**', !replace && names && `Précision de l’équipe — ${names}`,
     lines.filter(line => /^décision/i.test(line)).join('\n'),
     lines.filter(line => !/^décision/i.test(line)).map(line => '- ' + line).join('\n')].filter(Boolean).join('\n\n');
 }
 
 export function deliveryBrief(notes: string, clarification?: string) {
   const [delivery, audience, ...changes] = notes.split('\n').map(line => line.trim()).filter(Boolean);
-  return [`**${delivery}**`, `Public — ${audience || clarification || 'À préciser avant diffusion'}`,
+  const [title, ...details] = delivery.split(' — ');
+  if (details.length) changes.unshift(details.join(' — '));
+  return [`**${title}**`, `Public — ${audience || clarification || 'À préciser avant diffusion'}`,
     changes.map(change => '- ' + change).join('\n'),
-    audience && clarification, '**Avant diffusion**', 'Vérifier la date de disponibilité et préparer le lien vers la note de version.'].filter(Boolean).join('\n\n');
+    audience && clarification && 'Disponibilité — ' + clarification, '**Avant diffusion**',
+    audience && clarification ? 'Ajouter le lien vers la note de version.' : 'Confirmer la date de disponibilité et ajouter le lien vers la note de version.'].filter(Boolean).join('\n\n');
 }
 
 export const orders = [
@@ -85,14 +88,25 @@ export function serviceReply(agent: string, prompt: string, previous: string[], 
   const examples = records.slice(0, 2).map(item => item.id).join(' ou ');
   const reference = (text: string) => text.match(/\bMC-\d+\b/i)?.[0].toUpperCase();
   const id = reference(prompt) ?? previous.map(reference).find(Boolean);
-  if (!id) return agent === 'returns'
-    ? 'Pour quel article souhaitez-vous préparer un retour ? Indiquez la commande, par exemple ' + (records.find(item => item.received)?.id ?? records[0].id) + '.'
-    : 'Quelle est la référence de votre commande ? Vous pouvez essayer ' + examples + '.';
+  // Preserve the reason even when the customer gives the order number later.
+  // Stop at the first other order in the newest-first conversation.
+  const context = [prompt];
+  for (const text of previous) {
+    const other = reference(text);
+    if (other && other !== id) break;
+    context.push(text);
+  }
+  const damage = context.some(text => /cass|bris|abîm|endommag/i.test(text));
+  if (!id) {
+    if (agent === 'orders') return 'Quelle est la référence de votre commande ? Vous pouvez essayer ' + examples + '.';
+    if (damage) return 'Conservez l’emballage de l’article endommagé. Quel est le numéro de la commande ?';
+    const example = records.find(item => item.received)?.id ?? records[0].id;
+    return 'Pour préparer le retour, indiquez le numéro de la commande, par exemple ' + example + '.';
+  }
   const order = records.find(item => item.id === id);
   if (!order) return `Je ne trouve pas ${id} dans le registre. Essayez ${examples}.`;
   const heading = `**${order.id} · ${order.article}**`;
   if (agent === 'orders') return `${heading}\n\n${order.status}`;
   if (!order.received) return `${heading}\n\nLe colis est encore en préparation. Demandez une annulation avant expédition plutôt qu’un retour.`;
-  const damage = /cass|bris|abîm|endommag/i.test(prompt);
   return `${heading}\n\n${damage ? 'Conservez l’emballage et joignez une photo de la casse à la demande de remplacement.' : 'Dans Mes commandes, choisissez « Retourner cet article », puis indiquez le motif du retour.'} Aucun envoi n’a été effectué.`;
 }
