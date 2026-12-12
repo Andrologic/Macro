@@ -1342,6 +1342,8 @@ const isFrontendRelayToolId = (toolId: string, hasFrontendRelay = false): boolea
   toolId === 'request_secret' ||
   toolId === 'read_file' ||
   toolId === 'web_fetch' ||
+  toolId === 'preview_snapshot' ||
+  toolId === 'preview_act' ||
   FRONTEND_RELAY_WORKSPACE_TOOL_IDS.has(toolId) ||
   FRONTEND_RELAY_GIT_MUTATION_IDS.has(toolId) ||
   FRONTEND_RELAY_PAGED_GIT_READ_IDS.has(toolId) ||

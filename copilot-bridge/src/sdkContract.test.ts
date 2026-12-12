@@ -165,6 +165,31 @@ describe('installed Copilot SDK contract', () => {
       .toEqual({ kind: 'approved' });
   });
 
+  it('keeps preview controls scoped to the turn and relays a revoked interaction as denied', async () => {
+    const ids = ['preview_snapshot', 'preview_act'];
+    const requestTool = mock(async (call: { toolName: string }) => call.toolName === 'preview_snapshot'
+      ? { result: 'Page summary', interrupt: false }
+      : { result: 'Preview stopped', isError: true, errorKind: 'permission', interrupt: false });
+    const options = { controlChannel: { requestTool } as unknown as BridgeControlChannel };
+    const request = {
+      request_id: 'preview-turn', model_id: 'model', messages: [], allowed_tool_ids: ids,
+      tools: collectAllowedTools({ allowedTools: new Set(ids), enableWebFetch: false, enableWebSearch: false }),
+    };
+    const readOnly = __testables.buildSessionToolConfig({ ...request, allowed_tool_ids: ['preview_snapshot'] }, options);
+    expect([...readOnly.availableTools!]).toEqual(['preview_snapshot']);
+    expect(__testables.inferMacroMode(['preview_snapshot'])).toBe('Implement');
+    const [snapshot, act] = __testables.buildMacroTools(request, options);
+    await expect(snapshot.handler({}, invocation(snapshot.name))).resolves.toBe('Page summary');
+    const args = { kind: 'click', reference: 'control-1' };
+    await expect(act.handler(args, invocation(act.name, args))).resolves.toMatchObject({
+      resultType: 'denied', textResultForLlm: 'Preview stopped',
+    });
+    expect(requestTool.mock.calls.map(([call]) => call)).toEqual([
+      expect.objectContaining({ requestId: 'preview-turn', toolName: 'preview_snapshot', args: {} }),
+      expect.objectContaining({ requestId: 'preview-turn', toolName: 'preview_act', args }),
+    ]);
+  });
+
   it('relays discovery tools while withholding the large catalog from the SDK session', async () => {
     const requestTool = mock(async () => ({ result: 'found', interrupt: false }));
     const hidden = 'mcp__fixture__hidden';
