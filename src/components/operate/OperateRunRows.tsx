@@ -1,3 +1,5 @@
+import { useOperateSelection } from '../../services/operateWorkspace';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { Suspense, lazy, useRef, useState, type KeyboardEvent } from 'react';
 import { formatRelativeTimeShort } from '../../i18n/format';
 import { isFinishedOperateRun, type OperateRunRow } from '../../services/operateInboxModel';
@@ -48,6 +50,9 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   const [pending, setPending] = useState(false);
   const [failedAction, setFailedAction] = useState(false);
   const title = runTitle(run);
+  const selection = useOperateSelection();
+  const target = selection.kind === 'agents' ? selection.target : null;
+  const selected = target && sameHumanScope030(target.scope, run.scope);
   const finished = isFinishedOperateRun(run.status);
   const status = operateRunPresentation[run.status];
   const hasThreads = run.threads.length > 0;
@@ -91,7 +96,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   };
   const dialog = confirming === 'delete' ? 'deleteDialog' : 'terminateDialog';
   return <div>
-    <div data-operate-run className={cn('group/run relative flex min-w-0 items-start rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground')}
+    <div data-operate-run className={cn('group/run relative flex min-w-0 items-start rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground', selected && 'bg-primary/10 text-foreground')}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}>
       {hasThreads
         ? <button type="button" aria-expanded={expanded} aria-label={`${t('agsdl.run030.instances')} · ${title}`}
@@ -99,7 +104,10 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
           className={cn('mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground', operateRowFocusClass)}>
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} /></button>
         : <span aria-hidden="true" className="w-6 shrink-0" />}
-      <button ref={openRef} type="button" onClick={() => openOperateRun(run)} onKeyDown={arrows} title={title}
+      <button ref={openRef} type="button" aria-current={selected && !target.instanceId ? 'page' : undefined} onClick={() => {
+        if (hasThreads && !expanded) onToggle();
+        openOperateRun(run);
+      }} onKeyDown={arrows} title={title}
         aria-label={[title, statusWord, waitingWord].filter(Boolean).join(' · ')}
         className={cn('flex min-w-0 flex-1 flex-col py-1.5 pr-2 text-left', operateRowFocusClass)}>
         <OperateCardLines status={status} unread={run.unopened}

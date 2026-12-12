@@ -2,6 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type Keyboar
 import {
   selectOperateInbox, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
+import { openClassicTasks, openWorkflowRun030, useOperateSelection } from '../../services/operateWorkspace';
+import { useTaskStore } from '../../stores/useTaskStore';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
@@ -23,6 +25,8 @@ import {
 } from './operateColumnModel';
 import { useOperateExpansion } from './useOperateExpansion';
 
+const ClassicTasks = lazy<React.ComponentType>(() => import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect'
+  ? import('../../demo/DemoTaskQueue') : import('../tasks/TaskQueue'));
 const ArchitectLaunchDialog = lazy(() => import('./ArchitectLaunchDialog'));
 
 const sectionHeaderClass = 'flex h-7 w-full items-center gap-1.5 rounded px-1.5 text-left text-[11px] font-medium text-muted-foreground hover:bg-accent/45 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70';
@@ -222,7 +226,10 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
 export default function OperateNavigator() {
   const state = useOperateInboxStore();
-  const launchWindow = useArchitectLaunchStore(state => state.window);
+  const { t } = useAgsdlTranslation();
+  const selection = useOperateSelection();
+  const tasks = selection.kind === 'tasks';
+  const hasTasks = useTaskStore(state => state.tasks.some(task => task.task_source !== 'agsdl'));
   const openLaunch = useArchitectLaunchStore(state => state.open);
   const [schedules, setSchedules] = useState<ScheduledLaunch[]>([]);
   const [scheduleReadFailed, setScheduleReadFailed] = useState(false);
@@ -249,18 +256,25 @@ export default function OperateNavigator() {
     const timer = setInterval(() => void read(), 5_000);
     return () => { active = false; clearInterval(timer); };
   }, [revision]);
-  return <>
-    <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
+  return <div className="flex h-full min-h-0 flex-col">
+    {(hasTasks || tasks) && <div className="flex shrink-0 gap-1 border-b border-border p-2 text-xs">
+      <button type="button" aria-pressed={!tasks} onClick={() => { if (tasks) openWorkflowRun030(null); }}
+        className="flex-1 rounded-md py-1.5 text-muted-foreground hover:bg-accent aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground">{t('agsdl.messages030.agents')}</button>
+      <button type="button" aria-pressed={tasks} onClick={openClassicTasks}
+        className="flex-1 rounded-md py-1.5 text-muted-foreground hover:bg-accent aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground">{t('implement.tasks', { ns: 'translation' })}</button>
+    </div>}
+    <div className="min-h-0 flex-1">
+    {tasks ? <Suspense fallback={null}><ClassicTasks /></Suspense> : <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
       loading={state.loading} readFailed={state.readFailed || scheduleReadFailed} setFilter={state.setFilter}
       onLaunch={() => openLaunch()} schedules={schedules} onSchedule={() => setScheduleWindow({})}
       onRefreshSchedules={refresh} onEditSchedule={(existing, number) =>
-        setScheduleWindow({ existing, version: { blueprintId: existing.version.blueprintId, number } })} />
+        setScheduleWindow({ existing, version: { blueprintId: existing.version.blueprintId, number } })} />}
+    </div>
     {scheduleWindow
       ? <Suspense fallback={null}><ArchitectLaunchDialog
         key={JSON.stringify([scheduleWindow.existing?.id, scheduleWindow.version])}
         initialVersion={scheduleWindow.version} schedule={{ existing: scheduleWindow.existing, onSaved: refresh }}
         onClose={() => setScheduleWindow(undefined)} /></Suspense>
-      : launchWindow && <Suspense fallback={null}><ArchitectLaunchDialog
-        key={JSON.stringify(launchWindow.version ?? null)} initialVersion={launchWindow.version} /></Suspense>}
-  </>;
+      : null}
+  </div>;
 }

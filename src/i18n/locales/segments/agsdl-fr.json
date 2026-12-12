@@ -1314,7 +1314,7 @@
     "state": {
       "open": "En attente de votre réponse",
       "submitted": "Réponse remise, décision en attente",
-      "resolved": "Décision enregistrée, pas encore consommée",
+      "resolved": "Réponse enregistrée, en attente de traitement",
       "consumed": "Décision consommée par l’exécuteur",
       "expired": "Demande expirée",
       "cancelled": "Demande annulée",
@@ -1559,7 +1559,7 @@
     "noContent": "Aucun contenu enregistré",
     "refresh": "Actualiser les observations",
     "readFailed": "Échec de lecture. Les observations précédentes peuvent être périmées.",
-    "selectRun": "Ouvrez une conversation depuis « Exécutions ».",
+    "selectRun": "Choisissez un agent à gauche ou dépliez une exécution pour retrouver ses conversations.",
     "selectionPending": "La sélection initiale attend l’historique complet et les attentes humaines attestées. Vous pouvez choisir une exécution.",
     "summary": "État de l’exécution",
     "stopLabel": "Arrêt du système",
@@ -1576,7 +1576,7 @@
     "groupDecision": "Décision du groupe",
     "noDecision": "Décision en attente",
     "verdict": {
-      "pending": "Pas de verdict final",
+      "pending": "En cours",
       "succeeded": "Exécution réussie",
       "failed": "Exécution en échec",
       "cancelled": "Exécution annulée"
@@ -1713,6 +1713,12 @@
     "close": "Fermer"
   },
   "messages030": {
+    "agents": "Agents",
+    "selectAgent": "Sélectionnez un agent",
+    "selectTask": "Sélectionnez une tâche",
+    "noAgent": "Aucun agent visible pour le moment.",
+    "readOnly": "Lecture seule · Cet agent n’accepte pas de message pour le moment.",
+    "ended": "Lecture seule · Cette exécution est terminée.",
     "instanceTrace": "Échanges de l’instance",
     "traceLimit": "Le moteur fournit les traces de livraison et le texte final des travaux. Le fil complet est indisponible.",
     "traceUnavailable": "Le moteur ne fournit aucun échange pour cette instance.",

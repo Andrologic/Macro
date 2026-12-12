@@ -16,13 +16,13 @@ export function messageTargets030(run: RunInspection030, instanceId?: string): s
   if (instance.selectorKind === 'shared' || (instance.selectorKind === 'named' && instance.selectorName)) return [instance.agent];
   return [];
 }
-export function runMessages030(run: RunInspection030, instanceId?: string): RuntimeActivation030[] {
+export function runMessages030(run: RunInspection030, instanceId?: string, includeEmptyActivations = false): RuntimeActivation030[] {
   const occurrences = run.state.occurrences;
   if (occurrences.kind !== 'ready' || occurrences.revision !== run.state.revision) return [];
   const captureKey = runCaptureKey030(run.state.scope);
   const rows = occurrences.value.filter(row => runCaptureKey030(row.scope) === captureKey).map(row => row.activation);
   const scoped = instanceId === undefined ? rows : rows.filter(row => row.instanceId === instanceId);
-  return scoped.filter(row => row.message || (instanceId !== undefined && row.workText))
+  return scoped.filter(row => includeEmptyActivations || row.message || (instanceId !== undefined && row.workText))
     .sort((a, b) => {
       if (!a.message) return b.message ? 1 : 0;
       if (!b.message) return -1;

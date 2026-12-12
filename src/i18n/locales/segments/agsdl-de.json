@@ -1713,6 +1713,12 @@
     "close": "Schließen"
   },
   "messages030": {
+    "agents": "Agenten",
+    "selectAgent": "Agent auswählen",
+    "selectTask": "Aufgabe auswählen",
+    "noAgent": "Noch keine Agenten sichtbar.",
+    "readOnly": "Schreibgeschützt · Dieser Agent nimmt derzeit keine Nachrichten an.",
+    "ended": "Schreibgeschützt · Diese Ausführung ist beendet.",
     "instanceTrace": "Nachrichten der Instanz",
     "traceLimit": "Die Laufzeit liefert Zustellspuren und abschließende Arbeitstexte. Der vollständige Verlauf ist nicht verfügbar.",
     "traceUnavailable": "Die Laufzeit stellt für diese Instanz keine Nachrichten bereit.",

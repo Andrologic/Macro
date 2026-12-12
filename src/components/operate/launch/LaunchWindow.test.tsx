@@ -631,7 +631,7 @@ it("announces the launch with an action, and opens nothing by itself", async () 
   expect(actionRequired).toHaveBeenCalledTimes(1);
   const [title, options] = actionRequired.mock.calls[0];
   expect(title).toBe("Run launched");
-  expect(options.description).toBe("Code review · Version 2");
+  expect(options.description).toMatch(/^Code review · .+ · Version 2$/);
   expect(JSON.stringify(options)).not.toContain("Private details");
   expect(options.actions?.map(action => action.label)).toEqual(["View run"]);
   expect(workflowRunTargetSnapshot030()).toBeNull();

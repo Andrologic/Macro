@@ -12,6 +12,11 @@ import { useAgsdlTranslation } from './useAgsdlTranslation';
 import { DisclosureSummary } from './DisclosureSummary';
 
 export interface ExecutionMonitorProps030 {
+  readonly sidePanel?: {
+    openInstance: (instanceId: string, activationId?: string) => void;
+    selectRun: (scope: RunInspection030['state']['scope']) => void;
+    runNames?: ReadonlyMap<string, { runName?: string | null }>;
+  };
   readonly canvas?: ReactNode;
   readonly controls?: ReactNode;
   readonly capturedControls?: ReactNode;
@@ -39,7 +44,7 @@ function retainedInspection(read: ReturnType<RunInspectionAccess030['getSnapshot
 export function ExecutionMonitor030(props: ExecutionMonitorProps030) {
   return <ScopedMonitor030 key={props.access.scopeKey} {...props} />;
 }
-function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
+function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, projectPicker, access, initialRunId, exactInitialRun, initialInstanceId, taskStale, onSelection, currentSource, renderGraph, refreshIntervalMs = 5000, renderHumans, openRun, operate, systemLabel, runLabel }: ExecutionMonitorProps030) {
   const { t } = useAgsdlTranslation();
   const tr = (key: string) => t(`agsdl.run030.${key}`);
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access]);
@@ -125,13 +130,25 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
     physicalWait: tr('physicalWait'), branchPaths: tr('branchPaths'), physicalEvidenceRequired: tr('physicalActive'), unnamed: tr('unknown'),
     phase: (value: string) => tr(`phase.${knownPhase(value)}`), selector: (value: string) => tr(`selector.${['shared', 'named', 'new'].includes(value) ? value : 'unknown'}`) };
   const inspectorProps = inspection ? { inspection, stale, refreshing: readState?.kind === 'loading', selectedStepId: selection.step, selectedOccurrenceKey: selection.occurrence,
-    selectStep: (step: string | undefined) => { choose({ step, occurrence: undefined }); }, selectOccurrence: (occurrence: string) => choose({ occurrence }) } : undefined;
+    selectStep: (step: string | undefined) => { choose({ step, occurrence: undefined }); },
+    selectOccurrence: (occurrence: string) => {
+      choose({ occurrence });
+      const visit = occurrences?.find(item => runOccurrenceKey030(item) === occurrence);
+      if (sidePanel && visit?.activation.instanceId && runCaptureKey030(visit.scope) === identity)
+        sidePanel.openInstance(visit.activation.instanceId, visit.activation.id);
+    } } : undefined;
   const canvasMode = canvas !== undefined;
   const awaitingHuman = state?.humans.kind === 'ready' && state.humans.value.some(request => request.state.kind === 'open');
   const contextLabel = [systemLabel, selected === initialRunId ? runLabel : undefined].filter(Boolean).join(' · ');
-  const historyPanel = <RunHistory030 history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => { setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />;
+  const historyPanel = <RunHistory030 compact={exactInitialRun} runNames={sidePanel?.runNames} history={snapshot.history} historyOrder={snapshot.historyOrder} runFailures={snapshot.runFailures} selected={selected} comparison={comparison} select={id => {
+    if (sidePanel) {
+      const row = history.find(item => item.scope.systemStartId === id);
+      if (row) sidePanel.selectRun(row.scope);
+      return;
+    }
+    setExplicit(id); setDesign(false); if (comparison === id) setComparison(undefined); }} compare={setComparison} />;
   const runControls = operate && inspection && !design ? <RunOperatorControls030 key={identity} run={inspection} stale={stale}
-    local={operate.local} conversationId={operate.conversationId} /> : undefined;
+    local={operate.local} conversationId={operate.conversationId} runLabel={contextLabel} /> : undefined;
   if (initialInstanceId) return <section aria-label={tr('instance')} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-3 text-xs text-foreground">
     <header className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
@@ -182,6 +199,9 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
       </div>
     </header>
     {readFailed && <p role="alert">{tr('readFailed')}</p>}
+    {sidePanel && inspectorProps && <div className="h-[clamp(260px,48vh,640px)] min-w-0 overflow-hidden rounded-lg border border-border">
+      <RunInspector030 {...inspectorProps} graphOnly renderGraph={renderGraph} />
+    </div>}
     {inspection && renderHumans?.(inspection, false, stale, openOccurrence)}
     {exactInitialRun ? <details className="agsdl-run-details rounded-md border border-border px-3 py-2">
       <DisclosureSummary>{tr('history')}</DisclosureSummary>
@@ -212,8 +232,13 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
         <ExactContent label={tr('capturedSource')} value={inspection.capture.authoredSource} />
         {currentSource !== undefined && <ExactContent label={tr('currentDocument')} value={currentSource} />}
       </details>
-      <Messages030 key={identity} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />
-      {inspectorProps && (exactInitialRun && awaitingHuman
+      {!sidePanel && <Messages030 key={identity} run={inspection} stale={stale || operate?.local === false} refresh={refresh} />}
+      {inspectorProps && (sidePanel
+        ? <details className="agsdl-run-details rounded-md border border-border px-3 py-2">
+          <DisclosureSummary>{t('agsdl.viewer.technicalDetails')}</DisclosureSummary>
+          <RunInspector030 {...inspectorProps} />
+        </details>
+        : exactInitialRun && awaitingHuman
         ? <details open={selection.occurrence ? true : undefined} className="agsdl-run-details rounded-md border border-border px-3 py-2">
           <DisclosureSummary>{t('agsdl.graph')}</DisclosureSummary>
           <RunInspector030 {...inspectorProps} renderGraph={canvasMode ? undefined : renderGraph} />
@@ -227,6 +252,8 @@ function ScopedMonitor030({ canvas, controls, capturedControls, projectPicker, a
               ...state.groups.map(value => ({ kind: 'group' as const, value })), ...state.paths.map(value => ({ kind: 'path' as const, value }))] }}
           labels={runtimeLabels} selected={selection.runtime} select={runtime => {
             const occurrence = runtime.kind === 'activation' ? occurrences.find(item => item.activation.id === runtime.id) : undefined;
+            if (sidePanel && runtime.kind === 'instance') sidePanel.openInstance(runtime.id);
+            if (sidePanel && occurrence?.activation.instanceId) sidePanel.openInstance(occurrence.activation.instanceId, occurrence.activation.id);
             choose({ runtime, ...(occurrence ? { occurrence: runOccurrenceKey030(occurrence), step: undefined } : {}) });
           }} />}
       </details>

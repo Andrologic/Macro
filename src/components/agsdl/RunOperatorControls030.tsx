@@ -12,7 +12,8 @@ import { notify } from '../ui/toastService';
 import { OperateMenuItem } from '../operate/OperateColumnParts';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-export function RunOperatorControls030({ run, stale, local, conversationId, instance }: {
+export function RunOperatorControls030({ run, stale, local, conversationId, instance, runLabel }: {
+  runLabel?: string;
   run: RunInspection030;
   stale: boolean;
   local: boolean;
@@ -82,7 +83,7 @@ export function RunOperatorControls030({ run, stale, local, conversationId, inst
       </OperateMenuItem>
     </SidebarMenu>}
     <ConfirmPromptModal isOpen={confirm} title={t('agsdl.inbox.terminateDialog.title')}
-      description={t('agsdl.operator.stopDescription')}
+      description={runLabel ? t('agsdl.inbox.terminateDialog.description', { run: runLabel }) : t('agsdl.operator.stopDescription')}
       confirmLabel={t('agsdl.inbox.terminateDialog.confirm')} cancelLabel={t('agsdl.cancel')}
       confirmVariant="error" isSubmitting={busy} returnFocusRef={button} onCancel={() => setConfirm(false)}
       onConfirm={() => void stop()}>

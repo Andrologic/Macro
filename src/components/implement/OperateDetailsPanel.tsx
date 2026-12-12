@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useOperateSelection } from '../../services/operateWorkspace';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { getAllProjects } from '../../services/globalProjects';
@@ -239,7 +240,16 @@ function TaskDetails({ taskId, projects, tab, revision, onOpenFile }: {
   </>;
 }
 
+const OperateRunPanel = lazy(() => import('../operate/OperateRunPanel'));
+
 export default function OperateDetailsPanel() {
+  const selection = useOperateSelection();
+  if (selection.kind === 'agents') return selection.target
+    ? <Suspense fallback={null}><OperateRunPanel target={selection.target} details /></Suspense> : null;
+  return <ClassicTaskDetails />;
+}
+
+function ClassicTaskDetails() {
   const taskId = useAppStore(state => state.selectedTaskId);
   return taskId ? <TaskWorkspacePanel key={taskId} taskId={taskId} /> : null;
 }

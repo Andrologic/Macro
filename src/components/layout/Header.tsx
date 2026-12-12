@@ -224,12 +224,13 @@ export function Header({
     <button
       key={modeOption.value}
       onClick={() => selectView(modeOption.value)}
+      aria-pressed={view?.id === modeOption.value}
       data-tauri-drag-region="false"
       data-tour-id={modeOption.tourId}
       className={cn(
         'flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all duration-200',
         view?.id === modeOption.value
-          ? 'bg-primary text-primary-foreground shadow-sm'
+          ? 'bg-primary/25 font-semibold text-foreground shadow-sm ring-1 ring-inset ring-primary/40'
           : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
       )}
     >

@@ -12,13 +12,14 @@ import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
-import TaskQueue from '../tasks/TaskQueue';
+import OperateNavigator from '../operate/OperateNavigator';
+import { openClassicTasks, openWorkflowRun030 } from '../../services/operateWorkspace';
 import OperateDetailsPanel from './OperateDetailsPanel';
 
 it('loads the normal workspace and reopens the existing chat when switching tasks', async () => {
   const panel = modePanelLoaders.Implement;
   expect(await panel.center?.load()).toBe(ImplementCenter);
-  expect(await panel.left?.load()).toBe(TaskQueue);
+  expect(await panel.left?.load()).toBe(OperateNavigator);
   expect(await panel.right?.load()).toBe(OperateDetailsPanel);
 
   const { invoke } = createDemoRuntime(undefined, { architect: true });
@@ -43,6 +44,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
       selectedGroupId: null, selectedProjectId: 'demo-luma', selectedTaskId: 'demo-transcript' });
     await act(async () => useChatStore.getState().initialize());
     expect(useChatStore.getState().hydrationStatus).toBe('ready');
+    openClassicTasks();
     await act(async () => root.render(<><ImplementCenter /><OperateDetailsPanel /></>));
 
     const conversation = host.querySelector('[data-chat-conversation-panel]')!;
@@ -190,6 +192,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(useOperateTabsStore.getState().byTask.has('')).toBe(false);
   } finally {
     await act(async () => root.unmount());
+    openWorkflowRun030(null);
     host.remove();
     useChatStore.getState().stopSubscriptions();
     await useChatStore.getState().drainSubscriptions();

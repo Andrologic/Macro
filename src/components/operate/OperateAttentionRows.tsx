@@ -1,3 +1,5 @@
+import { useOperateSelection } from '../../services/operateWorkspace';
+import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { useRef, useState } from 'react';
 import {
   operateSnoozeDeadlineWarning, type OperateAttentionRow, type OperateThreadRow,
@@ -43,8 +45,10 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
     : state === 'done' ? operateRunPresentation.succeeded : operateReasonPresentation[state];
   const reasonWord = inRun ? t(`agsdl.inbox.threadState.${state}`) : t(`agsdl.inbox.reason.${reason}`);
   const taskName = thread.taskLabel ?? thread.agentLabel;
-  const heading = attention ? thread.runLabel : taskName;
-  const project = thread.projectLabel ?? thread.systemLabel;
+  const heading = taskName;
+  const selection = useOperateSelection();
+  const target = selection.kind === 'agents' ? selection.target : null;
+  const selected = !!target && sameHumanScope030(target.scope, thread.scope) && target.instanceId === thread.instanceId;
   const gesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const runLabel = `${thread.systemLabel} · ${thread.runLabel}`;
@@ -66,14 +70,18 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   };
   return <>
     <OperateRow status={status} title={heading} titleTip={cardDetails} dimmed={thread.hidden && !attention}
-      prominent={attention}
-      context={inRun ? undefined : <OperateContext system={project} run={attention ? undefined : thread.runLabel} />}
-      openLabel={inRun ? `${taskName} · ${reasonWord}` : [verb, heading, attention && taskName].filter(Boolean).join(' · ')}
+      prominent={attention} selected={selected}
+      context={inRun ? undefined : <button type="button" className="pointer-events-auto block w-full min-w-0 text-left hover:underline"
+        aria-label={[t('agsdl.graph'), runLabel].join(' · ')} onClick={() => openOperateRun(thread)}>
+        <OperateContext system={thread.systemLabel} run={thread.runLabel} />
+      </button>}
+      openLabel={inRun ? `${taskName} · ${reasonWord}` : [verb, thread.runLabel, taskName, taskName !== thread.agentLabel && thread.agentLabel].filter(Boolean).join(' · ')}
       openTitle={cardDetails}
       openRef={openRef} onOpen={openPrimary}
       markers={<OperateMarkers hidden={thread.hidden} location={thread.location} />}
       time={attention ? deadline ?? <OperateElapsed ms={thread.elapsedMs} at={thread.activityAtMs} /> : undefined}
-      meta={!attention && <OperateMeta word={reasonWord} tone={status.tone} parts={inRun ? [] : [
+      meta={<OperateMeta word={reasonWord} tone={status.tone} parts={[
+        taskName !== thread.agentLabel && thread.agentLabel, !inRun && thread.projectLabel,
         deadline, pastReturn && <span className="text-amber-500">{t('agsdl.inbox.deadlineBeforeReturn')}</span>]} />}
       end={returns ? <OperateChip label={returns} tone="muted" title={snoozedUntil === null ? undefined : t('agsdl.inbox.returns', { time: full(snoozedUntil) })} /> : undefined}
       quickAction={canSnooze && attention
@@ -118,14 +126,18 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const failed = () => notify.error(t('agsdl.inbox.actionFailed'));
   const markedAt = finished ? run.finishedAtMs : run.startedAtMs;
   const runLabel = `${run.systemLabel} · ${run.runLabel}`;
-  const title = run.runLabel;
+  const title = item.taskLabel || run.runLabel;
+  const selection = useOperateSelection();
+  const target = selection.kind === 'agents' ? selection.target : null;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const cardDetails = [item.taskLabel, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
   return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
-    context={<OperateContext system={run.projectLabel ?? run.systemLabel} />}
-    openLabel={[verb, title, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
+    selected={!!target && !target.instanceId && sameHumanScope030(target.scope, run.scope)}
+    meta={<OperateMeta word={word} tone={status.tone} parts={[run.projectLabel]} />}
+    context={<OperateContext system={run.systemLabel} run={item.taskLabel ? run.runLabel : undefined} />}
+    openLabel={[verb, run.runLabel, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
     time={deadline ?? <OperateElapsed ms={item.elapsedMs} at={markedAt} />}
     menuLabel={title}

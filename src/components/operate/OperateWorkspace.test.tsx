@@ -182,14 +182,16 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     const secondRun = runRows()[1];
     await act(async () => runTitle(secondRun).click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, conversationId: scope.conversationId });
-    await unfold(secondRun);
-    // The inspector keeps the request attached to its exact instance.
+    // Opening the run unfolds it. The shared chat keeps the exact request and agent together.
+    expect(threadsOf(secondRun)).not.toBeNull();
     await act(async () => threadsOf(secondRun).click());
     expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
     const request = host.querySelector('[data-human-request="human-second"]');
     expect(request).not.toBeNull();
     expect(request?.closest('[role="dialog"]')).toBeNull();
+    expect(request?.closest('[data-chat-conversation-panel]')).not.toBeNull();
+    expect(threadsOf(secondRun).getAttribute('aria-current')).toBe('page');
     const close = host.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('common.close', 'Close')}"]`)!;
     await act(async () => close.click());
     expect(workflowRunTargetSnapshot030()).toBeNull();
@@ -326,7 +328,8 @@ it('loads archive run threads from an empty registry without opening the graph',
     expect(row.closest('[data-operate-section="active"]')).not.toBeNull();
     await unfold(row);
     const thread = threadsOf(row);
-    expect(thread.textContent).toContain('worker');
+    expect(thread.textContent).toContain('prepare');
+    expect(thread.title).toContain('worker');
     expect(workflowRunTargetSnapshot030()).toBeNull();
     await act(async () => thread.click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({

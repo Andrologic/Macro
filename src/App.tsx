@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
+import { isOperateWorkspace, operatePanelBreakpoint } from "./services/operateWorkspace";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
@@ -230,6 +231,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     ]),
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
+  const operating = useAppStore(state => isOperateWorkspace(state.mode));
+  const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
   const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
@@ -319,17 +322,22 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (width < 1024 && lastWidth >= 1024) {
-        // Entering tablet (640px - 1024px): if both open, collapse left and remember it
+      } else if (width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
         if (isLeftOpen && hasRightPanel && isRightOpen) {
-          autoCollapseRef.current.left = true;
-          setLeftOpen(false);
+          // Keep the agent list when opening a conversation in a narrow window.
+          if (operating) {
+            autoCollapseRef.current.right = true;
+            setRightOpen(false);
+          } else {
+            autoCollapseRef.current.left = true;
+            setLeftOpen(false);
+          }
         }
       }
 
       // 2. RESTORE LOGIC (Window growing)
-      if (width >= 1024 && lastWidth < 1024) {
-        // Returning to desktop (>= 1024px): restore left if it was auto-collapsed
+      if (width >= dualPanelWidth && lastWidth < dualPanelWidth) {
+        // Returning to desktop: restore left if it was auto-collapsed
         if (autoCollapseRef.current.left && !isLeftOpen) {
           setLeftOpen(true);
         }
@@ -339,7 +347,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         // Reset memory once we are in a state that supports both
         autoCollapseRef.current = { left: false, right: false };
       } else if (width >= 640 && lastWidth < 640) {
-        // Returning to tablet (640px - 1024px): restore ONE panel
+        // Returning to tablet: restore ONE panel
         // Prioritize right panel restoration in tablet mode
         if (autoCollapseRef.current.right && !isRightOpen) {
           setRightOpen(true);
@@ -351,9 +359,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       }
     };
 
+    if (operating) handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
   const handleToggleLeft = () => {
@@ -362,7 +371,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.left = false; // Manually toggled, clear memory
 
     // If opening left in tablet mode, toggle right to auto-collapse
-    if (nextState && window.innerWidth < 1024 && hasRightPanel && isRightOpen) {
+    if (nextState && window.innerWidth < dualPanelWidth && hasRightPanel && isRightOpen) {
       autoCollapseRef.current.right = true;
       setRightOpen(false);
     }
@@ -374,7 +383,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
 
     // If opening right in tablet mode, toggle left to auto-collapse
-    if (nextState && window.innerWidth < 1024 && isLeftOpen) {
+    if (nextState && window.innerWidth < dualPanelWidth && isLeftOpen) {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }

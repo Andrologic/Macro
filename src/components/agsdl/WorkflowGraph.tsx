@@ -142,7 +142,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
       </button>
       </WorkflowBlockOverlay>
       {data.showTaskStates && data.active && data.openTask && (
-        <button type="button" className="nodrag nopan mx-auto mt-3 flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        <button type="button" className="nodrag nopan pointer-events-auto mx-auto mt-3 flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           onClick={event => { event.stopPropagation(); data.openTask?.(); }} aria-label={`${t("agsdl.graphInteraction.openTask")} · ${data.title}`}>
           <MessageSquare size={13} aria-hidden="true" />{t("agsdl.graphInteraction.openTask")}
         </button>

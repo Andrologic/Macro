@@ -1713,6 +1713,12 @@
     "close": "Cerrar"
   },
   "messages030": {
+    "agents": "Agentes",
+    "selectAgent": "Selecciona un agente",
+    "selectTask": "Selecciona una tarea",
+    "noAgent": "Todavía no hay agentes visibles.",
+    "readOnly": "Solo lectura · Este agente no acepta mensajes ahora.",
+    "ended": "Solo lectura · Esta ejecución ha finalizado.",
     "instanceTrace": "Intercambios de la instancia",
     "traceLimit": "El motor proporciona trazas de entrega y el texto final de los trabajos. La conversación completa no está disponible.",
     "traceUnavailable": "El motor no proporciona intercambios para esta instancia.",

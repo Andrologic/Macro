@@ -1713,6 +1713,12 @@
     "close": "Close"
   },
   "messages030": {
+    "agents": "Agents",
+    "selectAgent": "Select an agent",
+    "selectTask": "Select a task",
+    "noAgent": "No agents are visible yet.",
+    "readOnly": "Read only · This agent is not accepting messages right now.",
+    "ended": "Read only · This run has ended.",
     "instanceTrace": "Instance exchanges",
     "traceLimit": "The runtime provides delivery and final work traces. The full transcript is unavailable.",
     "traceUnavailable": "No exchanges are available from the runtime for this instance.",

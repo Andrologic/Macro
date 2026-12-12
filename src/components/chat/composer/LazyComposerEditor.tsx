@@ -9,6 +9,7 @@ import React, {
   type RefAttributes,
 } from 'react';
 import { cn } from '../../../utils/cn';
+import { ComposerTextarea } from './ComposerTextarea';
 import { isPrimaryComposerSubmitKey } from './composerSubmitKey';
 import type { ComposerEditorHandle } from './ComposerEditor';
 import type { MentionSurface } from './MentionNode';
@@ -256,9 +257,8 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
 
     return (
       <div className="relative flex-1">
-        <textarea
+        <ComposerTextarea
           ref={attachFallbackTextarea}
-          data-shortcut-chat-input="true"
           defaultValue={fallbackTextRef.current}
           disabled={!editable}
           readOnly={readOnly}
@@ -310,8 +310,6 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
             }
           }}
           className={cn(
-            'composer-input-text block min-h-8 w-full max-h-[120px] resize-none overflow-y-auto',
-            'bg-transparent border-0 outline-none text-foreground',
             !editable && 'opacity-50 cursor-not-allowed',
             className
           )}

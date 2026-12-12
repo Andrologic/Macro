@@ -2,7 +2,8 @@ import type { NativeFact030, RunRead030 } from '../../types/agsdlRunUi030';
 import { retainedRunValue030, type RunHistoryEntry030, type RunMonitorSnapshot030, type RunReadFailure030 } from '../../services/agsdl/runtimeProjection030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-export function RunHistory030({ history, historyOrder, runFailures, selected, comparison, select, compare }: {
+export function RunHistory030({ history, historyOrder, runFailures, selected, comparison, select, compare, runNames, compact }: {
+  runNames?: ReadonlyMap<string, { runName?: string | null }>; compact?: boolean;
   history: RunRead030<readonly RunHistoryEntry030[]>; historyOrder: RunMonitorSnapshot030['historyOrder']; runFailures: RunMonitorSnapshot030['runFailures']; selected?: string; comparison?: string;
   select: (id: string) => void; compare: (id: string | undefined) => void;
 }) {
@@ -22,9 +23,9 @@ export function RunHistory030({ history, historyOrder, runFailures, selected, co
     const value = new Date(fact.value.startedAt);
     return Number.isNaN(value.getTime()) ? '' : value.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
   };
-  const label = (id: string) => `${t('agsdl.execution.run')} ${rows.indexOf(id) + 1}`;
+  const label = (id: string) => runNames?.get(id)?.runName || `${t('agsdl.execution.run')} ${rows.indexOf(id) + 1}`;
   return <section aria-label={tr('history')} className="min-w-0 space-y-2">
-    <h3 className="font-medium">{tr('history')}</h3>
+    {!compact && <h3 className="font-medium">{tr('history')}</h3>}
     {history.kind === 'error' && <p role="alert">{tr('readFailed')}</p>}
     {history.kind !== 'ready' && history.kind !== 'error' && <p role="status">{tr(history.kind === 'stale' ? 'stale' : history.kind === 'loading' ? 'loading' : 'unavailable')}</p>}
     {history.kind === 'ready' && runs.length === 0 && failures.length === 0 && <p>{tr('noRuns')}</p>}

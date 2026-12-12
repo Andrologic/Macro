@@ -91,7 +91,7 @@ it('orders the five sections, newest first, and folds the quiet ones by default'
   expect([...host.querySelectorAll('[data-operate-section]')].map(node => node.getAttribute('data-operate-section')))
     .toEqual(['attention', 'active', 'snoozed', 'finished', 'scheduled']);
   // À traiter: the open question (30 min) comes before the unread result (10 min), which is newer; count is a warning badge.
-  expect(rowTitles(section('attention')!)).toEqual(['Run run-a', 'Run run-c']);
+  expect(rowTitles(section('attention')!)).toEqual(['Writer', 'Run run-c']);
   expect(section('attention')!.querySelector('h3')!.textContent).toContain('2');
   expect(section('attention')!.querySelector('h3 button')).toBeNull();
   // En cours is open, newest run first, runs folded; the other sections are folded.
@@ -119,7 +119,7 @@ it('hides Reportés and Terminés when empty and says so when nothing waits', as
   expect(section('scheduled')).not.toBeNull();
 });
 
-it('shows the execution and project names on a question card, with the task available on hover', async () => {
+it('shows the task, agent and reason, with a separate link to the run', async () => {
   const runs = [run('run-a', {
     projectLabel: 'Magazine', location: { kind: 'remote', machineId: 'm1', label: 'Workshop' },
     threads: [thread('writer-1', 'Writer', { taskLabel: 'Draft the article', requests: [question] })],
@@ -128,37 +128,38 @@ it('shows the execution and project names on a question card, with the task avai
   await mount({ runs, hidden: ['writer'], initial: { showHidden: true } });
   const row = host.querySelector<HTMLElement>('[data-operate-row]')!;
   expect(row.textContent).not.toContain('Which tone?');
-  // The first line shows the project and machine. The full context is in the tooltip.
+  // The run link and agent button are siblings so keyboard users can reach either.
   const badge = row.querySelector('[data-operate-status]')!;
   const [context, title] = badge.nextElementSibling!.children;
   expect(badge.querySelector('svg')).not.toBeNull();
-  expect(context.textContent).toContain('Magazine');
-  expect(context.textContent).not.toContain('Run run-a');
+  expect(row.textContent).toContain('Magazine');
+  expect(context.textContent).toContain('Run run-a');
   expect(context.textContent).toContain('Workshop');
   expect(context.querySelector('time')?.textContent).toContain('30');
-  expect(title.textContent).toBe('Run run-a');
-  expect(row.textContent).not.toContain('Draft the article');
-  expect(row.textContent).not.toContain(text('reason.question'));
+  expect(title.textContent).toBe('Draft the article');
+  expect(row.textContent).toContain('Draft the article');
+  expect(row.textContent).toContain(text('reason.question'));
   expect(row.textContent).not.toContain(text('action.answer'));
-  expect(row.textContent).not.toContain('Writer');
+  expect(row.textContent).toContain('Writer');
   expect(row.textContent).toContain(text('hidden'));
   const main = row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')!;
-  expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Run run-a · Draft the article`);
+  expect(main.getAttribute('aria-label')).toBe(`${text('action.answer')} · Run run-a · Draft the article · Writer`);
   expect(main.title).toContain('Run run-a');
   expect(main.title).toContain('Writer');
-  // The context is plain text: one target per card, the others are named in its menu.
-  expect(row.querySelectorAll('button')).toHaveLength(2); // main + actions
+  await click(context.querySelector('button'));
+  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' } });
+  expect(workflowRunTargetSnapshot030()?.instanceId).toBeUndefined();
 
   await click(main);
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' }, instanceId: 'writer-1', requestId: question.id });
-  openWorkflowRun030(null);
+  await act(async () => openWorkflowRun030(null));
   await rightClick(row);
   await click(menuItem(text('menu.openRun')));
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' } });
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('instanceId');
 });
 
-it('keeps task and agent names in the tooltips for requests from the same execution', async () => {
+it('distinguishes tasks and agents directly in the list for requests from the same execution', async () => {
   const plan = humanFixture030({ id: 'plan-request', content: { kind: 'plan', plan: '# Steps' } });
   const other = humanFixture030({ id: 'other-question', content: { kind: 'question', question: '  Which\n  audience?  ', expectedResponse: '',
     answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
@@ -171,9 +172,9 @@ it('keeps task and agent names in the tooltips for requests from the same execut
     run('run-c', { threads: [thread('writer-3', 'writer', { requests: [plan] })] }),
   ] });
   const titles = rowTitles(section('attention')!);
-  expect(titles.sort()).toEqual(['Run run-a', 'Run run-a', 'Run run-b', 'Run run-c']);
-  expect(section('attention')!.textContent).not.toContain('Draft the article');
-  expect(section('attention')!.textContent).not.toContain('Editor');
+  expect(titles.sort()).toEqual(['Draft the article', 'Editor', 'writer', 'writer · Brief']);
+  expect(section('attention')!.textContent).toContain('Draft the article');
+  expect(section('attention')!.textContent).toContain('Editor');
   const contexts = [...section('attention')!.querySelectorAll<HTMLButtonElement>('[data-operate-open-thread]')].map(button => button.title);
   expect(contexts.some(content => content.includes('Draft the article'))).toBe(true);
   expect(contexts.some(content => content.includes('Editor'))).toBe(true);
@@ -197,7 +198,7 @@ it('inspects an exact request without selecting a task', async () => {
     await click(asking);
     expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
     expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
-    openWorkflowRun030(null);
+    await act(async () => openWorkflowRun030(null));
     await click(failing);
     expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'rev-1' });
     expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);

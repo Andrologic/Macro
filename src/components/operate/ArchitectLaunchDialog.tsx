@@ -320,7 +320,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       // Nothing opens by itself: the run is one click away. The start message stays out of the notice.
       notify.actionRequired(t("agsdl.launch.launched"), {
         tone: "info",
-        description: [selected?.name, t("agsdl.library.version", { number: current.version.number })].filter(Boolean).join(" · "),
+        description: [launch.name, launch.name?.startsWith(selected?.name ?? '') ? undefined : selected?.name, t("agsdl.library.version", { number: current.version.number })].filter(Boolean).join(" · "),
         actions: [{ label: t("agsdl.launch.viewRun"), onClick: () => {
           useAppStore.getState().setMode("Implement");
           const target = { scope: { ...identity, source }, conversationId: source.owner.planId };

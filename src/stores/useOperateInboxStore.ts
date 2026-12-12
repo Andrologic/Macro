@@ -39,14 +39,23 @@ export const useOperateInboxStore = create<OperateInboxState>(set => ({
   setHiddenAgents: hiddenAgents => set({ hiddenAgents }),
 }));
 
-function requestStepLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
+function executionLabels(inspection: RunInspection030, requests: readonly RunHumanRequest030[]) {
   const { scope, occurrences, revision } = inspection.state;
-  if (!requests.length || occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
+  if (occurrences.kind !== 'ready' || occurrences.revision !== revision) return;
   try {
     const source = inspection.capture.authoredSource;
     const semantics = projectStaticSemantics030(source, undefined, true);
     const stepLabels = runStepLabels030(source, semantics);
-    const visits = new Map(projectRunGraph030(scope, semantics, occurrences.value).map(visit => [visit.activationId, visit.staticOccurrenceId]));
+    const graph = projectRunGraph030(scope, semantics, occurrences.value);
+    const visits = new Map(graph.map(visit => [visit.activationId, visit.staticOccurrenceId]));
+    const titles = new Map<string, Set<string>>();
+    for (const visit of graph) {
+      const instance = visit.occurrence.activation.instanceId;
+      const title = visit.staticOccurrenceId && stepLabels.get(visit.staticOccurrenceId);
+      if (!instance || !title) continue;
+      if (!titles.has(instance)) titles.set(instance, new Set());
+      titles.get(instance)!.add(title);
+    }
     const captureKey = runCaptureKey030(scope);
     const labels = new Map<string, string>();
     for (const request of requests) {
@@ -57,7 +66,10 @@ function requestStepLabels(inspection: RunInspection030, requests: readonly RunH
       const label = stepId && stepLabels.get(stepId);
       if (label) labels.set(request.id, label);
     }
-    return labels;
+    return { requests: labels, instance: (id: string) => {
+      const names = titles.get(id);
+      return names?.size === 1 ? [...names][0] : undefined;
+    } };
   } catch {
     // The execution name is available even when its captured source cannot be read.
     return undefined;
@@ -101,6 +113,7 @@ function readRunInputs(
     const archiveRun = registration.archiveRuns?.get(id);
     const projectLabel = projects.get(archiveRun?.projectId ?? scope.source.owner.projectId);
     const failures = new Set(facts?.failedInstanceIds);
+    const labels = inspection && executionLabels(inspection, openRequests);
     return [{
       scope, conversationId: registration.scope.conversationId,
       location: registration.location ?? { kind: 'local' },
@@ -109,11 +122,11 @@ function readRunInputs(
       physicalPending, operatorAction: inspection && runOperatorAction030(inspection) || undefined,
       facts, stale: snapshot.history.kind === 'stale' || read?.kind === 'stale' || !!snapshot.runFailures[id],
       unlinkedRequests,
-      requestTaskLabels: inspection ? requestStepLabels(inspection, openRequests) : undefined,
+      requestTaskLabels: labels?.requests,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
         agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,
-        taskLabel: tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
+        taskLabel: labels?.instance(instance.id) || tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
         reason: inspection && instanceOperatorState030(inspection, instance)
           ? 'interrupted' : failures.has(instance.id) ? 'error' : undefined,
         operatorAction: inspection ? threadOperatorAction030(inspection, instance) : undefined,
@@ -122,8 +135,17 @@ function readRunInputs(
   });
 }
 
-/** Follow the same catalogue used by the existing Operate polling lifecycle. */
+// The workspace stays live when either side panel is collapsed.
+let inboxObservers = 0;
+let releaseInbox: (() => void) | undefined;
 export function subscribeOperateInbox(): () => void {
+  if (++inboxObservers === 1) releaseInbox = observeOperateInbox();
+  return () => {
+    if (--inboxObservers === 0) { releaseInbox?.(); releaseInbox = undefined; }
+  };
+}
+
+function observeOperateInbox(): () => void {
   let subscriptions: (() => void)[] = [];
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
   const tick = () => {
