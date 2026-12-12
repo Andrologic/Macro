@@ -24,7 +24,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
   expect(await panel.left?.load()).toBe(OperateNavigator);
   expect(await panel.right?.load()).toBe(OperateDetailsPanel);
 
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
@@ -246,7 +246,8 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await act(async () => button.click());
   };
   try {
-    const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
+    // Exercise a mixed queue explicitly. The Architect demo only seeds AGSDL executions.
+    const catalog = await createDemoRuntime().invoke('workspace_list_tasks') as ImplementTaskCatalog;
     useTaskStore.setState({ tasks: catalog.tasks });
     useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [], selectedTaskId: 'demo-audio' });
     openWorkflowRun030(null);

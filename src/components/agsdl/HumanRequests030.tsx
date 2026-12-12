@@ -11,8 +11,6 @@ import {
 import { DisclosureSummary } from './DisclosureSummary';
 import { ExecutionHumanRequest, type ExecutionHumanAnswer } from './ExecutionHumanRequest';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
-import { PrivateAccessCard } from '../ui/PrivateAccessCard';
-import { demoPrivateAccess } from '../../demo/privateAccess';
 
 export interface ConversationRequestEntry030 {
   request: RunHumanRequest030;
@@ -148,22 +146,6 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
   const remaining = clock ? humanRemainingMs030(clock) : null;
   const refreshNeeded = !fresh || readFailed || revisionStale || blocked;
   const refreshButton = <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent disabled:opacity-50" disabled={busy} onClick={() => void refresh()}>{t('agsdl.human030.refresh')}</button>;
-  if (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' && request.state.kind === 'open' &&
-      request.scope.systemStartId === demoPrivateAccess.runId && request.id === demoPrivateAccess.requestId) {
-    return <article tabIndex={-1} data-human-request={request.id} className="max-w-[37rem] rounded-lg focus:outline-none focus:ring-1 focus:ring-ring">
-      {!open && <p role="status">{t('agsdl.human030.stale')}</p>}
-      <fieldset disabled={!open}>
-        <PrivateAccessCard request={demoPrivateAccess.request} simulation onReply={async value => {
-          if (!open) throw new Error(t('agsdl.human030.stale'));
-          const reply = await client.send(request, {
-            kind: 'approval', choice: value === null ? demoPrivateAccess.decline : demoPrivateAccess.allow, comment: '',
-          }, captureKey);
-          if (reply.result?.kind !== 'received') throw new Error(t('agsdl.human030.sendUncertain'));
-          onRequestUpdated?.();
-        }} />
-      </fieldset>
-    </article>;
-  }
   const sendNotice = storageFailed || storageUnavailable ? t('agsdl.human030.storageFailed')
     : blocked || outcome?.kind === 'uncertain' ? t('agsdl.human030.sendUncertain')
     : outcome?.kind === 'refused' ? outcome.refusal.message : undefined;

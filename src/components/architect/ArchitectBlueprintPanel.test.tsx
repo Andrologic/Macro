@@ -505,7 +505,7 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   await closeDetails();
 
   for (const [label, content] of [
-    ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "catalogue-registry"],
+    ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "This system uses no tool server."],
     ["Resources", "catalogue.csv"], ["Launch preview", "Nom du catalogue"],
   ]) {
     await openDetails(label);

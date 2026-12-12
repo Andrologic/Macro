@@ -188,6 +188,11 @@ propose « Voir l’exécution » et préserve le contexte choisi.
 
 ### 3.6 La colonne de gauche d'Operate
 
+Dans la démo web, la liste initiale ne contient que les exécutions des
+systèmes disponibles dans Architect. Le contrôle du catalogue porte sur le
+CSV du système et ne demande aucun accès à un service externe.
+
+
 Les tâches de tous les systèmes et de toutes les machines partagent une
 liste. Chaque instance d’agent apparaît une seule fois. La carte porte le
 titre de la tâche ou, à défaut, le nom de l’agent. Une tâche ouvre son fil

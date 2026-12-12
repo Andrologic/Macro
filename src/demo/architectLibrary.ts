@@ -69,11 +69,10 @@ export function createDemoArchitectLibrary() {
   };
   const review = {
     agents: {
-      auditor: { ...catalogueAgents.auditor, instructions: [{ uri: 'resources/criteres.md' }], skills: ['controle'], mcpServers: ['catalogue-registry'] },
+      auditor: { ...catalogueAgents.auditor, instructions: [{ uri: 'resources/criteres.md' }], skills: ['controle'] },
       reviewer: { harness: 'codex', permissions: 'read-only', instructions: 'Résume les anomalies et les corrections proposées.' },
     },
     skills: { controle: { uri: 'skills/controle/SKILL.md' } },
-    mcpServers: { 'catalogue-registry': { url: 'https://catalogue.example.test/mcp' } },
     files: { ...catalogueFiles, 'skills/controle/SKILL.md': '---\nname: controle\ndescription: Vérifier un catalogue produit.\n---\n\nCite la référence et la valeur en cause.\n' },
     settings: { ...catalogueSettings, launchFields: { version: 'macro-launch-fields/1', fields: [
       { key: 'catalogue', label: 'Nom du catalogue', type: 'text', required: true },

@@ -1,4 +1,3 @@
-import { demoPrivateAccess } from '../../demo/privateAccess';
 import { isWorkflowAgentTask } from '../../services/workflowAgentTasks';
 import { demoWorkflowJourney } from "../../services/operateWorkspace";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
@@ -162,7 +161,6 @@ import {
   acquireAttachmentImport,
 } from '../../services/conversationFileAttachments';
 
-const DemoPrivateAccessRequest = React.lazy(() => import('../../demo/DemoPrivateAccessRequest'));
 const QueuedMessagesPanel = React.lazy(() =>
   import('./QueuedMessagesPanel').then((module) => ({ default: module.QueuedMessagesPanel })),
 );
@@ -1333,8 +1331,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
   const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
   const releaseDemo = demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release';
-  const privateDemo = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' &&
-    mode === 'Implement' && selectedTask?.id === demoPrivateAccess.taskId;
   const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
   const activePlanContext = libraryMode ? null : legacyPlanContext;
   const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
@@ -4318,7 +4314,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             </div>
           )}
-          {privateDemo && <Suspense fallback={null}><DemoPrivateAccessRequest /></Suspense>}
         </ChatTranscript>
 
         <ChatComposerNoticeStack>
@@ -4434,7 +4429,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        {!privateDemo && <ChatFooter className={activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3"}>
+        <ChatFooter className={activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3"}>
           <div className={cn("flex flex-col gap-3", transcriptDemo ? "mx-auto w-full max-w-3xl px-2" : activeQuestionnaire && mode !== 'Implement' ? "mx-auto w-full max-w-4xl px-2" : chatComposerWidthClass)}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
@@ -4824,7 +4819,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
           </div>
-        </ChatFooter>}
+        </ChatFooter>
       </ChatConversationPanel>
 
       {pendingReplayConfirmation && (

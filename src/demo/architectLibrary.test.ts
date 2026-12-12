@@ -33,7 +33,7 @@ test('Architect demo validates every draft and saved version and opens the catal
   expect(catalogueSteps.filter(card => typeof card.details.description === 'string').map(card => card.id))
     .toEqual(['scan', 'summarize', 'verify', 'archive']);
   expect(history.every(item => !projectViewer(item.document.source).graphs[0].cards.some(card => card.title === 'Valider le rapport'))).toBe(true);
-  expect(projectInventory(draft.document.source)?.counts).toEqual({ agents: 3, skills: 1, tools: 1 });
+  expect(projectInventory(draft.document.source)?.counts).toEqual({ agents: 3, skills: 1, tools: 0 });
   expect(readLaunchFields(draft.project?.settings.launchFields)?.fields.map(field => field.type)).toEqual(['text', 'number', 'boolean']);
   expect(brief.project?.settings).toMatchObject({ workingFolderMode: 'perExecution', startMessageRequired: true });
   expect(await invoke('architect_ensure_conversation', { blueprintId })).toMatchObject({ conversationId: draft.conversationId });

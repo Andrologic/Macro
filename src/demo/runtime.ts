@@ -13,7 +13,6 @@ import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessage
 import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { demoNavigationPreferences } from './navigationExamples';
 import { createDemoOperateExamples } from './operateExamples';
-import { demoPrivateAccess } from './privateAccess';
 import { sharedDemoBlueprints } from './sharedBlueprints';
 import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGraph';
 type Args = Record<string, unknown>;
@@ -27,34 +26,15 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const library = architect ? createDemoArchitectLibrary() : undefined;
   const operate = library && createDemoOperateExamples(library, clock);
   const projects = structuredClone(demoProjects);
-  const tasks = structuredClone(demoTasks);
+  const tasks = structuredClone(architect ? [] : demoTasks);
   const plans = structuredClone(demoPlans);
-  const taskGraphs = initialDemoTaskGraphs(demoExecutionGraphs);
+  const taskGraphs = initialDemoTaskGraphs(architect ? [] : demoExecutionGraphs);
   const conversations = library?.conversations ?? [];
-  conversations.unshift(...structuredClone(demoConversations));
+  const seeds = architect ? demoConversations.filter(item => item.scope_mode === 'Chat') : demoConversations;
+  conversations.unshift(...structuredClone(seeds));
   const messages = library?.messages ?? [];
-  messages.unshift(...structuredClone(demoMessages));
-  if (architect) {
-    const { taskId, projectId } = demoPrivateAccess;
-    const conversationId = `${taskId}-chat`;
-    const title = 'Vérifier l’accès au catalogue';
-    const objective = 'Vérifie si le service de catalogue répond avant de lancer le contrôle des références.';
-    tasks.unshift({
-      id: taskId, plan_id: 'catalogue', project_id: projectId, title, description: objective,
-      conversation_id: conversationId, status: 'AwaitingResponse', dependencies: [], estimated_changes: [],
-      task_source: 'standalone',
-      execution_targets: [{ projectId, branchName: '', executionMode: 'direct', executionKind: 'repository_root', worktreeKey: taskId }],
-    });
-    conversations.unshift({
-      id: conversationId, title, project_id: projectId, task_id: taskId, scope_mode: 'Implement', group_id: null,
-      provider_id: demoProvider.id, model_id: demoModel.id, reasoning_effort: null, description: null,
-      created_at: DEMO_DATE, updated_at: DEMO_DATE, message_count: 2, last_message: null, is_pinned: false,
-    });
-    messages.push(
-      demoMessage(conversationId, 'user', objective),
-      demoMessage(conversationId, 'assistant', 'Le service demande un jeton pour vérifier son état. Utilisez uniquement la demande privée pour le fournir.'),
-    );
-  }
+  messages.unshift(...structuredClone(architect ? demoMessages.filter(message =>
+    seeds.some(conversation => conversation.id === message.conversation_id)) : demoMessages));
   const readRevisions = new Map(conversations.map(conversation => [conversation.id,
     messages.filter(message => message.conversation_id === conversation.id && message.role === 'assistant').length,
   ]));
@@ -152,15 +132,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     const request = object(args.request);
     if (operate) {
       switch (command) {
-        case 'execution_submit_human030': {
-          const receipt = await operate(command, args);
-          const input = object(args.input);
-          if (object(input.scope).systemStartId === demoPrivateAccess.runId && input.requestId === demoPrivateAccess.requestId) {
-            const task = tasks.find(item => item.id === demoPrivateAccess.taskId);
-            if (task) task.status = object(input.answer).choice === demoPrivateAccess.allow ? 'InProgress' : 'Pending';
-          }
-          return structuredClone(receipt);
-        }
+        case 'execution_submit_human030':
         case 'architect_launch_prepare':
         case 'architect_launch_get_automatic_folder':
         case 'architect_launch_set_automatic_folder':

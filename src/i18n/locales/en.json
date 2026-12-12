@@ -1,7 +1,6 @@
 {
   "chatPrivateCall": {
     "openRequest": "Open request",
-    "simulation": "Demo only. Use a sample token. Nothing is sent to the service.",
     "resultShared": "Shares one of the listed results with the assistant.",
     "resultChoices": "Possible results",
     "title": "Service access",
