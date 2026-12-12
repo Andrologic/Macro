@@ -32,8 +32,10 @@ function connect(tab, origin, code) {
   link = current;
   lastError = '';
   port.onDisconnect.addListener(() => {
-    const failed = Boolean(chrome.runtime.lastError);
-    if (link === current) clear(failed || !current.connected ? 'failed' : 'ended');
+    // Chrome sets lastError even when Macro intentionally closes a working
+    // native port. A previously confirmed tab only needs a new pairing.
+    void chrome.runtime.lastError;
+    if (link === current) clear(current.connected ? 'ended' : 'failed');
   });
   port.onMessage.addListener(async message => {
     if (link !== current) return;

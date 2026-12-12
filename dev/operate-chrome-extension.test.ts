@@ -22,7 +22,7 @@ const event = () => {
   };
 };
 
-type PopupState = { origin: string; selection?: { tag: string; text: string }; other?: boolean };
+type PopupState = { origin: string; selection?: { tag: string; text: string }; other?: boolean; error?: string };
 
 it('shares only the origin until the user previews and sends an excerpt, then forgets it on navigation', async () => {
   const environment = globalThis as typeof globalThis & { chrome?: unknown };
@@ -78,6 +78,16 @@ it('shares only the origin until the user previews and sends an excerpt, then fo
     expect((await request('status')).selection).toBeUndefined();
     await request('share');
     expect(port.postMessage).toHaveBeenCalledTimes(2);
+
+    await request('connect', { code });
+    port.onMessage.dispatch({ kind: 'connected', version: 1 });
+    await request('pick');
+    Object.assign(runtime, { lastError: { message: 'Native host has exited.' } });
+    port.onDisconnect.dispatch();
+    expect(await request('status')).toEqual({ origin: 'https://example.test', error: 'ended' });
+    await request('connect', { code });
+    port.onDisconnect.dispatch();
+    expect((await request('status')).error).toBe('failed');
   } finally {
     if (original === undefined) delete environment.chrome;
     else environment.chrome = original;
