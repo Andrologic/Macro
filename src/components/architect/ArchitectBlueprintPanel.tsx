@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { architectLibrary, type BlueprintDraft, type VersionKey } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
+import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { useArchitectViewStore, type ArchitectView } from "../../stores/useArchitectViewStore";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { PanelEmptyState } from "../shared/PanelEmptyState";
@@ -150,8 +151,16 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
         }} />
     </div>
     {(versionNumber !== null || draft.origin) && <div className="space-y-1.5 border-b border-border px-3 py-2">
-      {versionNumber !== null && <button type="button" className="agsdl-link flex items-center gap-1 text-[11px]" onClick={() => void selectVersion(null)}>
-        <Icon name="chevron-left" size={11} />{t(draft.archived ? "agsdl.library.backToArchive" : "agsdl.library.backToDraft")}</button>}
+      {versionNumber !== null && <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <button type="button" className="agsdl-link flex items-center gap-1" onClick={() => void selectVersion(null)}>
+          <Icon name="chevron-left" size={11} />{t(draft.archived ? "agsdl.library.backToArchive" : "agsdl.library.backToDraft")}
+        </button>
+        {record?.storageState === "archive" && record.number === versionNumber && record.blueprintId === draft.id &&
+          <button type="button" className="agsdl-link flex items-center gap-1"
+            onClick={() => useArchitectLaunchStore.getState().open({ blueprintId: draft.id, number: versionNumber })}>
+            <Icon name="play" size={11} />{t("agsdl.launch.prepareVersion")}
+          </button>}
+      </div>}
       {versionNumber !== null && note && <div className="space-y-1">
         <p className={cn("m-0 whitespace-pre-wrap break-words text-muted-foreground", !noteOpen && "line-clamp-2")}>{note}</p>
         {versionNumber !== null && (note.length > 140 || note.includes("\n")) && <button type="button" className="agsdl-link text-[11px]" aria-expanded={noteOpen} onClick={() => setExpandedNote(noteOpen ? undefined : versionNumber)}>

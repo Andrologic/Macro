@@ -35,7 +35,7 @@ export function messagePrompt030(raw: string): string {
   catch { return raw; }
 }
 export async function sendRunMessage030(run: RunInspection030, agentName: string, delivery: 'queue' | 'steer', prompt: string, instanceId?: string, deliveryId: string = crypto.randomUUID()): Promise<void> {
-  if (run.state.verdict !== null || run.state.stopping || run.state.ownerStatus !== 'live' || !messageTargets030(run, instanceId).includes(agentName) || !prompt.trim()) throw new Error('Message target unavailable');
+  if (run.state.verdict !== null || run.state.stopping || run.state.paused || run.state.ownerStatus !== 'live' || !messageTargets030(run, instanceId).includes(agentName) || !prompt.trim()) throw new Error('Message target unavailable');
   const instance = instanceId === undefined ? undefined : run.state.instances.find(item => item.id === instanceId);
   await deliverExecution030({ scope: run.state.scope, deliveryId, agentName, instance: instance?.selectorKind === 'named' ? instance.selectorName : null, delivery, messageJson: JSON.stringify({ prompt }) });
 }

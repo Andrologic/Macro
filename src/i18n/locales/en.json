@@ -361,8 +361,8 @@
       },
       "operate-executions": {
         "title": "Executions in Operate",
-        "body": "Select a run to see its status and requests, or select an agent instance to read its messages.",
-        "demoBody": "In this demo, use the plus button to launch a workflow. Select a task to follow its conversation."
+        "body": "Choose an agent to read its conversation and reply when the input is available. The graph stays accessible on the right.",
+        "demoBody": "Under Agents, open “Service client · Chat libre” to message Commandes or Retours. The Tasks tab contains the classic examples."
       },
       "implement-tasks": {
         "title": "Task queue",

@@ -4,7 +4,8 @@ import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { openWorkflowRun030, operatePanelBreakpoint, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
+import { messageTargets030 } from '../../services/agsdl/messages030';
+import { operateMachine, openWorkflowRun030, operatePanelBreakpoint, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import type { RunInspection030, RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
 import { Messages030 } from './Messages030';
@@ -29,7 +30,7 @@ function readingState(access: RunInspectionAccess030, key: string) {
   return state;
 }
 
-export function WorkflowConversation030({ access, run, target, runName, systemLabel, local, stale, refresh, openInstance, hiddenAgents, renderHumans }: {
+export function WorkflowConversation030({ access, run, target, runName, systemLabel, local, stale, refresh, openInstance, openAgent, hiddenAgents, renderHumans }: {
   access: RunInspectionAccess030;
   run: RunInspection030;
   target: WorkflowRunTarget030;
@@ -39,28 +40,31 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   stale: boolean;
   refresh: () => void;
   openInstance: (id: string) => void;
+  openAgent: (name: string) => void;
   hiddenAgents?: ReadonlySet<string>;
   renderHumans: (chat: ConversationRequests) => ReactNode;
 }) {
   const { t } = useAgsdlTranslation();
-  const { instanceId, requestId, activationId } = target;
+  const { instanceId, agentName, requestId, activationId } = target;
   const { state } = run;
   const key = runCaptureKey030(state.scope);
-  const [reading] = useState(() => readingState(access, JSON.stringify([key, instanceId])));
+  const [reading] = useState(() => readingState(access, JSON.stringify([key, instanceId, agentName])));
   const transcript = useRef<HTMLDivElement>(null);
   const [composer, setComposer] = useState<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<{ requested?: string; selected: string }>();
   const preferred = selection && selection.requested === requestId ? selection.selected : requestId;
-  const current = useOperateInboxStore(store => store.runs.find(item => runCaptureKey030(item.scope) === key && item.conversationId === target.conversationId));
+  const current = useOperateInboxStore(store => store.runs.find(item => operateMachine(item.location) === target.machineId && runCaptureKey030(item.scope) === key && item.conversationId === target.conversationId));
   const showHidden = useOperateInboxStore(store => store.filter.showHidden);
   const instance = state.instances.find(item => item.id === instanceId);
   const thread = current?.threads.find(item => item.instanceId === instanceId);
   const name = runName || current?.runName || systemLabel || current?.systemLabel || t('agsdl.run030.monitor');
-  const title = thread?.taskLabel || thread?.agentLabel || instance?.agent || name;
-  const context = [thread?.taskLabel && thread.agentLabel, current?.projectLabel, systemLabel || current?.systemLabel, instance && name]
+  const title = thread?.taskLabel || thread?.agentLabel || instance?.agent || agentName || name;
+  const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label, current?.projectLabel, systemLabel || current?.systemLabel, (instance || agentName) && name]
     .filter((part, index, parts) => part && part !== title && parts.indexOf(part) === index).join(' · ');
   const agents = state.instances.filter(item => showHidden || !hiddenAgents?.has(item.agent) ||
     current?.threads.some(row => row.instanceId === item.id && row.requests.length));
+  const unstarted = !instance && !agentName && local && !state.verdict ? messageTargets030(run).filter(agent =>
+    (showHidden || !hiddenAgents?.has(agent)) && !state.instances.some(item => item.agent === agent && item.selectorKind === 'shared')) : [];
   const rightOpen = useAppStore(store => store.isRightPanelOpen);
   const toggleGraph = () => {
     const app = useAppStore.getState();
@@ -72,8 +76,18 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
     const panel = transcript.current;
     if (!panel) return;
     panel.scrollTop = reading.top ?? panel.scrollHeight;
+    const atBottom = () => panel.scrollHeight - panel.clientHeight - panel.scrollTop < 24;
+    let follow = atBottom();
+    const onScroll = () => { follow = atBottom(); };
+    panel.addEventListener('scroll', onScroll);
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+      if (follow) panel.scrollTop = panel.scrollHeight;
+    });
+    if (panel.firstElementChild) observer?.observe(panel.firstElementChild);
     return () => {
-      reading.top = panel.scrollHeight - panel.clientHeight - panel.scrollTop < 24 ? undefined : panel.scrollTop;
+      observer?.disconnect();
+      panel.removeEventListener('scroll', onScroll);
+      reading.top = atBottom() ? undefined : panel.scrollTop;
     };
   }, [reading]);
   useLayoutEffect(() => {
@@ -84,14 +98,14 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   }, [activationId, target]);
 
   return <ChatSurface>
-    <ChatConversationPanel role="region" aria-label={t(instance ? 'agsdl.run030.instance' : 'agsdl.run030.monitor')}>
+    <ChatConversationPanel role="region" aria-label={t(instance || agentName ? 'agsdl.run030.instance' : 'agsdl.run030.monitor')}>
       <ChatHeader className="min-h-14 shrink-0 gap-2 border-b border-border/50 py-1.5">
         <div className="flex min-w-0 items-center gap-3">
           <ChatWorkflowBadge icon="workflow" label={t('agsdl.graph')} onClick={toggleGraph} />
           <div className="min-w-0">
             <h1 className="truncate text-sm font-medium" title={title}>{title}</h1>
             {context && <button type="button" className="block max-w-full truncate text-left text-xs text-muted-foreground hover:text-foreground"
-              title={context} onClick={() => instance ? openWorkflowRun030({ scope: state.scope, conversationId: target.conversationId }) : toggleGraph()}>{context}</button>}
+              title={context} onClick={() => instance || agentName ? openWorkflowRun030({ scope: state.scope, machineId: target.machineId, conversationId: target.conversationId }) : toggleGraph()}>{context}</button>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 text-xs">
@@ -101,7 +115,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
       </ChatHeader>
       <ChatTranscript ref={transcript} className="flex-1 px-[clamp(1rem,4vw,3rem)] pt-6 pb-4">
         <div className="mx-auto max-w-4xl space-y-4">
-          {!instance && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>
+          {!instance && !agentName && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>
             <h2 className="text-xs font-medium text-muted-foreground">{t('agsdl.run030.instances')}</h2>
             {agents.map(item => {
               const row = current?.threads.find(candidate => candidate.instanceId === item.id);
@@ -114,12 +128,16 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
                 <Icon name="chevron-right" size={14} />
               </button>;
             })}
-            {!agents.length && <p className="text-sm text-muted-foreground">{t('agsdl.messages030.noAgent')}</p>}
+            {unstarted.map(agent => <button key={agent} type="button" onClick={() => openAgent(agent)}
+              className="flex w-full items-center gap-3 rounded-lg border border-border bg-card/60 px-3 py-2.5 text-left text-sm hover:bg-accent">
+              <Icon name="message-circle" size={15} />{agent}
+            </button>)}
+            {!agents.length && !unstarted.length && <p className="text-sm text-muted-foreground">{t('agsdl.messages030.noAgent')}</p>}
           </section>}
           {renderHumans({
             composer, requestId: preferred,
             onRequestSelect: selected => setSelection({ requested: requestId, selected }),
-            renderTranscript: (requests = [], notice, replying) => <Messages030 instanceId={instanceId}
+            renderTranscript: (requests = [], notice, replying) => <Messages030 instanceId={instanceId} agentName={agentName}
               run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}

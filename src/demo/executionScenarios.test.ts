@@ -16,7 +16,9 @@ describe('authored demo execution scenes', () => {
       const viewer = projectViewer(graph.source, graph);
       const cards = [...viewer.graphs.flatMap(graph => graph.cards), ...viewer.declarations];
       for (const [path, taskId] of Object.entries(graph.taskPaths)) {
-        expect(demoTasks.find(task => task.id === taskId)?.title).toBe(cards.find(card => card.path === path)?.title);
+        const title = cards.find(card => card.path === path)?.title;
+        const subject = taskId === 'demo-fix-triage' ? 'Pièce jointe' : taskId === 'demo-fix-down-triage' ? 'Export CSV' : undefined;
+        expect(demoTasks.find(task => task.id === taskId)?.title).toBe(subject ? `${title} · ${subject}` : title);
       }
     }
     const current = demoExecutionGraphs.find(graph => Object.values(graph.taskPaths).includes('demo-summary'))!;

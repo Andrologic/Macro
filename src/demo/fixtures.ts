@@ -7,7 +7,7 @@ import type { Project, Task, QuestionStep } from '../types';
 import type { DbConversation, DbMessage, DbProviderConfig, DbAiModel } from '../services/tauriIpc';
 import { demoPool, type DemoPoolEntry } from './agsdl/pool';
 export const DEMO_ROOT = '/demo';
-export const DEMO_DATE = '2026-01-15T10:00:00Z';
+export const DEMO_DATE = new Date(Date.now() - 3_600_000).toISOString();
 const projectSeeds = [
   { id: 'demo-luma', name: 'Luma Mobile', mount: 'luma', description: 'Notes vocales, transcription et synthèse de réunions.', tags: ['React Native', 'Audio', 'TypeScript'] },
   { id: 'demo-atlas', name: 'Atlas Studio', mount: 'atlas', description: 'Portail client et production éditoriale d’un studio créatif.', tags: ['React', 'Accessibilité', 'Contenu'] },

@@ -361,8 +361,8 @@
       },
       "operate-executions": {
         "title": "Ejecuciones en Operate",
-        "body": "Selecciona una ejecución para ver su estado y sus solicitudes, o una instancia de agente para leer sus mensajes.",
-        "demoBody": "En la demo, usa el botón + para iniciar un flujo de trabajo. Selecciona una tarea para seguir su conversación."
+        "body": "Elige un agente para leer su conversación y responder cuando esté disponible el campo de texto. El grafo sigue accesible a la derecha.",
+        "demoBody": "En Agentes, abre «Service client · Chat libre» para escribir a Commandes o Retours. La pestaña Tareas contiene los ejemplos clásicos."
       },
       "implement-tasks": {
         "title": "Cola de tareas",

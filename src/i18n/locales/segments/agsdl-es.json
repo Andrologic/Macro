@@ -42,6 +42,8 @@
     "actionFailed": "No se pudo cambiar la programación."
   },
   "launch": {
+    "destinationProject": "Proyecto de ejecución",
+    "prepareVersion": "Preparar esta versión en Operate",
     "jsonInput": "Entrada de inicio (JSON)",
     "fields": {
       "title": "Campos de inicio",
@@ -1421,6 +1423,7 @@
     "onMachine": "en {{machine}}",
     "rowActions": "Acciones de {{name}}",
     "threadState": {
+      "available": "disponible",
       "working": "trabajando…",
       "done": "terminado",
       "question": "espera su respuesta",
@@ -1713,6 +1716,8 @@
     "close": "Cerrar"
   },
   "messages030": {
+    "partialHistory": "Historial parcial",
+    "firstMessage": "Envía un primer mensaje a este agente.",
     "agents": "Agentes",
     "selectAgent": "Selecciona un agente",
     "selectTask": "Selecciona una tarea",

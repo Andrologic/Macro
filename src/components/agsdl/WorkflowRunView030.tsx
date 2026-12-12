@@ -11,6 +11,8 @@ import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, openWorkfl
   type WorkflowRunAccess030, type WorkflowRunTarget030 } from "../../services/workflowAgentTasks";
 import { retainedRunValue030, type RunInspection030 } from "../../services/agsdl/runtimeProjection030";
 import { runCaptureKey030 } from "../../services/agsdl/runGraphProjection030";
+import { messageTargets030 } from '../../services/agsdl/messages030';
+import { workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import { sameHumanScope030 } from "../../services/agsdl/humanRequests030";
 import type { RunHumanOccurrence030, RunHumanRequest030 } from "../../types/agsdlRunUi030";
 import { matchesOperatePrivateAccess, OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards';
@@ -43,18 +45,33 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     void access.refreshRun(targetRunId).catch(() => {});
   }, [access, targetRunId]);
   useEffect(() => {
-    if (details) return;
-    refresh();
-    if (!chat) return;
+    if (details || !targetRunId) return;
+    const current = access.getSnapshot();
+    // Archive runs are already polled by the mounted inbox, even with both panels collapsed.
+    const inCatalog = chat && bundle.archiveRuns?.has(targetRunId);
+    if (!inCatalog || !current.runs[targetRunId]) refresh();
+    if (!chat || inCatalog) return;
     const timer = setInterval(refresh, 5000);
     return () => clearInterval(timer);
-  }, [chat, details, refresh]);
+  }, [access, bundle, chat, details, refresh, targetRunId]);
   const read = target && snapshot.runs[target.scope.systemStartId];
   const inspection = read ? retainedRunValue030(read) : null;
   const exact = !target || (inspection && sameHumanScope030(inspection.capture, target.scope) &&
     sameHumanScope030(inspection.state.scope, target.scope) &&
     (!('snapshotId' in target.scope) || target.scope.snapshotId === inspection.state.scope.snapshotId) &&
     (!initialInstanceId || inspection.state.instances.some(instance => instance.id === initialInstanceId)));
+  // Resolve a private notification or a first delivery only inside this capture.
+  useEffect(() => {
+    if (!chat || !target || initialInstanceId || !exact || !inspection || read?.kind !== 'ready' ||
+        workflowRunTargetSnapshot030() !== target) return;
+    const { state } = inspection;
+    const activation = target.activationId && state.occurrences.kind === 'ready' && state.occurrences.revision === state.revision
+      ? state.occurrences.value.find(item => item.activation.id === target.activationId &&
+          runCaptureKey030(item.scope) === runCaptureKey030(state.scope))?.activation : undefined;
+    const instanceId = activation?.instanceId ?? (target.agentName && state.instances.find(item =>
+      item.agent === target.agentName && item.selectorKind === 'shared' && !item.discarded)?.id);
+    if (instanceId) openWorkflowRun030({ ...target, agentName: undefined, instanceId });
+  }, [chat, exact, initialInstanceId, inspection, read, target]);
   const focusKey = target?.requestId ? JSON.stringify([target.scope, target.requestId]) : undefined;
   const requestVisible = !!target && !!inspection && retainedRunValue030(inspection.state.humans)?.some(request =>
     request.id === target.requestId && sameHumanScope030(request.scope, target.scope));
@@ -68,7 +85,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
   const registration = registry.find(item => item.access === access);
   const hiddenAgents = useOperateInboxStore(store => store.hiddenAgents);
   const visibleRead = chat ? read : visibleRunId ? snapshot.runs[visibleRunId] : undefined;
-  const finished = !details && exact && visibleRead?.kind === 'ready' && visibleRead.value.inbox?.opened === false &&
+  const finished = registration?.location?.kind !== 'remote' && !details && exact && visibleRead?.kind === 'ready' && visibleRead.value.inbox?.opened === false &&
     (visibleRead.value.state.verdict === 'interrupted' || (visibleRead.value.state.verdict !== null && visibleRead.value.state.physicalPending === '0')) ? visibleRead.value : null;
   useEffect(() => {
     if (finished) void markOperateRunOpened({ scope: finished.state.scope, conversationId: registration?.scope.conversationId }).catch(() => {});
@@ -83,7 +100,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     const captureKey = runCaptureKey030(runScope);
     const belongsToInstance = ({ activation }: RunHumanOccurrence030) => activation.kind === 'available' &&
       runCaptureKey030(activation.scope) === captureKey && !!instanceActivationIds?.has(activation.activationId);
-    const showRequest = (request: RunHumanRequest030) => sameHumanScope030(request.scope, runScope) &&
+    const showRequest = (request: RunHumanRequest030) => !target?.agentName && sameHumanScope030(request.scope, runScope) &&
       (initialInstanceId ? request.occurrences.some(belongsToInstance)
         : !chat || workflowHumanInstances030(run, request).size === 0 || request.id === target?.requestId);
     const occurrenceRead = run.state.occurrences;
@@ -93,7 +110,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       sameHumanScope030(request.scope, runScope) &&
       request.occurrences.some(({ activation }) => activation.kind !== 'available' ||
         runCaptureKey030(activation.scope) !== captureKey || !knownActivations?.has(activation.activationId))));
-    const hasPrivatePrompt = (!initialInstanceId || instanceActivationIds) &&
+    const hasPrivatePrompt = !target?.agentName && registration?.location?.kind !== 'remote' && (!initialInstanceId || instanceActivationIds) &&
       privatePrompts.some(prompt => matchesOperatePrivateAccess(prompt, runScope, instanceActivationIds));
     return <>
       {hasPrivatePrompt && <OperatePrivateAccessCards scope={runScope} activationIds={instanceActivationIds} />}
@@ -116,8 +133,12 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     ? new Set(inspection.state.occurrences.value.filter(item => item.activation.instanceId === initialInstanceId &&
         runCaptureKey030(item.scope) === runCaptureKey030(inspection.state.scope)).map(item => item.activation.id))
     : undefined;
+  const openAgent = (agentName: string) => {
+    if (!inspection || !target || !messageTargets030(inspection).includes(agentName)) return;
+    openWorkflowRun030({ scope: inspection.state.scope, machineId: target.machineId, conversationId: target.conversationId, agentName });
+  };
   const openInstance = (instanceId: string, activationId?: string) => {
-    if (inspection) openWorkflowRun030({ scope: inspection.state.scope, instanceId, activationId, conversationId: registration?.scope.conversationId });
+    if (inspection) openWorkflowRun030({ scope: inspection.state.scope, machineId: target?.machineId, instanceId, activationId, conversationId: registration?.scope.conversationId });
   };
   return <div ref={host} className="flex h-full min-h-0 min-w-0 flex-col">
     {bundle.catalogError && <div role="alert" className="border-b border-border p-3 text-xs">
@@ -125,9 +146,9 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
         <p>{bundle.catalogError.code}: {bundle.catalogError.message}</p></details>
     </div>}
     {chat && target && exact && inspection ? <WorkflowConversation030
-      key={JSON.stringify([runCaptureKey030(inspection.state.scope), initialInstanceId])}
+      key={JSON.stringify([runCaptureKey030(inspection.state.scope), target.machineId, initialInstanceId, target.agentName])}
       access={access} run={inspection} target={target} runName={runName} systemLabel={bundle.systemLabel}
-      local={local} stale={stale} refresh={refresh} openInstance={openInstance}
+      local={local} stale={stale} refresh={refresh} openInstance={openInstance} openAgent={openAgent}
       hiddenAgents={hiddenAgents?.(inspection.state.scope)}
       renderHumans={conversation => humans(inspection, false, stale || !local, undefined, instanceActivations, conversation)} />
       : !chat && exact ? <ExecutionMonitor030 key={target ? JSON.stringify([target.scope, initialInstanceId]) : `${access.scopeKey}:${initialRunId ?? ""}`} access={access}
@@ -136,14 +157,14 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       runLabel={runName}
       sidePanel={details && target ? {
         openInstance, runNames: bundle.archiveRuns,
-        selectRun: scope => openWorkflowRun030({ scope, conversationId: target.conversationId }),
+        selectRun: (scope, requestId) => openWorkflowRun030({ scope, requestId, machineId: target.machineId, conversationId: target.conversationId }),
       } : undefined}
       refreshIntervalMs={details ? 0 : undefined}
-      onSelection={selectRun} initialInstanceId={initialInstanceId} initialRunId={targetRunId ?? initialRunId} exactInitialRun={!!target} currentSource={currentSource} canvas={canvas} controls={controls} capturedControls={onExpand && <button className="agsdl-icon-button" aria-label={t(expanded ? "agsdl.shrink" : "agsdl.expand")} title={t(expanded ? "agsdl.shrink" : "agsdl.expand")} onClick={onExpand}>{expanded ? <X size={14} /> : <Maximize2 size={14} />}</button>} projectPicker={projectPicker} renderHumans={details ? undefined : humans} renderGraph={value => <CapturedRunGraph030 bridge={value} activeInstance={target?.instanceId} activeActivation={target?.activationId} currentSource={currentSource} onInspect={value.inspect}
+      onSelection={selectRun} initialInstanceId={initialInstanceId} initialRunId={targetRunId ?? initialRunId} exactInitialRun={!!target} currentSource={currentSource} canvas={canvas} controls={controls} capturedControls={onExpand && <button className="agsdl-icon-button" aria-label={t(expanded ? "agsdl.shrink" : "agsdl.expand")} title={t(expanded ? "agsdl.shrink" : "agsdl.expand")} onClick={onExpand}>{expanded ? <X size={14} /> : <Maximize2 size={14} />}</button>} projectPicker={projectPicker} renderHumans={details ? undefined : humans} renderGraph={value => <CapturedRunGraph030 bridge={value} onOpenAgent={details ? openAgent : undefined} activeAgent={target?.agentName} activeInstance={target?.instanceId} activeActivation={target?.activationId} currentSource={currentSource} onInspect={value.inspect}
         hiddenAgents={value.inspection && hiddenAgents?.(value.inspection.state.scope)}
         onOpenInstance={details ? openInstance : instanceId => value.inspection && openWorkflowRun030({ scope: value.inspection.state.scope, instanceId, conversationId: registration?.scope.conversationId })} />}
       operate={{ local: registration?.location?.kind !== 'remote', conversationId: registration?.scope.conversationId }}
-      openRun={initialInstanceId && target ? () => openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId }) : undefined} />
+      openRun={initialInstanceId && target ? () => openWorkflowRun030({ scope: target.scope, machineId: target.machineId, conversationId: target.conversationId }) : undefined} />
       : <p role="status" className="p-3 text-xs">{t(!read || read.kind === 'loading' ? 'agsdl.run030.loading' : 'agsdl.shell030.exactUnavailable')}</p>}
     {!details && target?.requestId && exact && !requestVisible &&
       <p role="status" className="p-3 text-xs">{t('agsdl.shell030.requestUnavailable')}</p>}

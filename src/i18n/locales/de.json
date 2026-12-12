@@ -361,8 +361,8 @@
       },
       "operate-executions": {
         "title": "Ausführungen in Operate",
-        "body": "Wählen Sie eine Ausführung, um ihren Status und ihre Anfragen zu sehen, oder eine Agenteninstanz, um ihre Nachrichten zu lesen.",
-        "demoBody": "In der Demo startest du über die Plus-Schaltfläche einen Workflow. Wähle eine Aufgabe aus, um ihre Unterhaltung zu verfolgen."
+        "body": "Wähle einen Agenten, um den Chat zu lesen und bei verfügbarer Eingabe zu antworten. Der Graph bleibt rechts erreichbar.",
+        "demoBody": "Öffne unter Agenten „Service client · Chat libre“, um an Commandes oder Retours zu schreiben. Die klassischen Beispiele findest du unter Aufgaben."
       },
       "implement-tasks": {
         "title": "Aufgabenliste",

@@ -42,6 +42,8 @@
     "actionFailed": "예약을 변경할 수 없습니다."
   },
   "launch": {
+    "destinationProject": "실행 프로젝트",
+    "prepareVersion": "Operate에서 이 버전 준비",
     "jsonInput": "실행 입력(JSON)",
     "fields": {
       "title": "실행 입력 필드",
@@ -1421,6 +1423,7 @@
     "onMachine": "{{machine}}에서",
     "rowActions": "{{name}} 작업",
     "threadState": {
+      "available": "사용 가능",
       "working": "작업 중…",
       "done": "완료",
       "question": "답변을 기다리는 중",
@@ -1713,6 +1716,8 @@
     "close": "닫기"
   },
   "messages030": {
+    "partialHistory": "일부 기록만 표시",
+    "firstMessage": "이 에이전트에게 첫 메시지를 보내세요.",
     "agents": "에이전트",
     "selectAgent": "에이전트 선택",
     "selectTask": "작업 선택",

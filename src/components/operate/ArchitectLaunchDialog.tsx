@@ -462,7 +462,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       </div>}
       {selected && version && (showContext || showInputs) && <div className="space-y-2">
         {showContext && projects.size > 0 && <label className="block space-y-1">
-          <span className="block font-medium">{t("agsdl.shell030.project")}</span>
+          <span className="block font-medium">{t("agsdl.launch.destinationProject")}</span>
           <Select className={guided ? `${selectClass} !h-8` : selectClass} value={projects.has(projectId) ? projectId : ""} disabled={busy}
             onChange={event => setProjectId(event.target.value)}>
             <option value="">{t("agsdl.launch.withoutProject")}</option>
@@ -497,7 +497,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
           {[
             [t("agsdl.launch.runName"), runName.trim() || suggestedName],
             [t("agsdl.launch.system"), [selected.name, versionLabel].join(" · ")],
-            [t("agsdl.shell030.project"), projects.get(projectId) ?? t("agsdl.launch.withoutProject")],
+            [t("agsdl.launch.destinationProject"), projects.get(projectId) ?? t("agsdl.launch.withoutProject")],
             [t("agsdl.launch.where"), t("agsdl.inbox.local")],
           ].map(([label, value]) => <div key={label} className="min-w-0 space-y-1">
             <dt className="text-[11px] text-muted-foreground">{label}</dt>

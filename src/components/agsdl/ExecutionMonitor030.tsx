@@ -14,7 +14,7 @@ import { DisclosureSummary } from './DisclosureSummary';
 export interface ExecutionMonitorProps030 {
   readonly sidePanel?: {
     openInstance: (instanceId: string, activationId?: string) => void;
-    selectRun: (scope: RunInspection030['state']['scope']) => void;
+    selectRun: (scope: RunInspection030['state']['scope'], requestId?: string) => void;
     runNames?: ReadonlyMap<string, { runName?: string | null }>;
   };
   readonly canvas?: ReactNode;
@@ -77,10 +77,11 @@ function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, proje
     if (comparison && comparison !== selected) void read(comparison, () => access.refreshRun(comparison));
   }, [access, read, selected, comparison]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { void read('history', () => access.refreshHistory()); }, [access, read]);
+  const followsChat = !!sidePanel;
+  useEffect(() => { if (!followsChat) void read('history', () => access.refreshHistory()); }, [access, read, followsChat]);
   useEffect(() => {
-    if (selected) { setAutomatic(selected); void read(selected, () => access.refreshRun(selected)); }
-  }, [selected, access, read]);
+    if (selected && !followsChat) { setAutomatic(selected); void read(selected, () => access.refreshRun(selected)); }
+  }, [selected, access, read, followsChat]);
   useEffect(() => {
     if (comparison) void read(comparison, () => access.refreshRun(comparison));
   }, [comparison, access, read]);
@@ -134,8 +135,13 @@ function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, proje
     selectOccurrence: (occurrence: string) => {
       choose({ occurrence });
       const visit = occurrences?.find(item => runOccurrenceKey030(item) === occurrence);
-      if (sidePanel && visit?.activation.instanceId && runCaptureKey030(visit.scope) === identity)
-        sidePanel.openInstance(visit.activation.instanceId, visit.activation.id);
+      if (!sidePanel || !visit || runCaptureKey030(visit.scope) !== identity) return;
+      if (visit.activation.instanceId) sidePanel.openInstance(visit.activation.instanceId, visit.activation.id);
+      else {
+        const request = retainedRunValue030(inspection.state.humans)?.find(item => item.occurrences.some(({ activation }) =>
+          activation.kind === 'available' && runCaptureKey030(activation.scope) === identity && activation.activationId === visit.activation.id));
+        if (request) sidePanel.selectRun(inspection.state.scope, request.id);
+      }
     } } : undefined;
   const canvasMode = canvas !== undefined;
   const awaitingHuman = state?.humans.kind === 'ready' && state.humans.value.some(request => request.state.kind === 'open');
@@ -199,7 +205,7 @@ function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, proje
       </div>
     </header>
     {readFailed && <p role="alert">{tr('readFailed')}</p>}
-    {sidePanel && inspectorProps && <div className="h-[clamp(260px,48vh,640px)] min-w-0 overflow-hidden rounded-lg border border-border">
+    {sidePanel && inspectorProps && <div className="agsdl-operate-graph h-[clamp(260px,48vh,640px)] min-w-0 overflow-hidden rounded-lg border border-border">
       <RunInspector030 {...inspectorProps} graphOnly renderGraph={renderGraph} />
     </div>}
     {inspection && renderHumans?.(inspection, false, stale, openOccurrence)}

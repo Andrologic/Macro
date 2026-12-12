@@ -8,7 +8,8 @@ import type { WorkflowOccurrenceBadge030 } from './WorkflowStatusBadge';
 import type { RunGraphBridge030 } from './RunInspector030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 
-export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAgents, onOpenInstance, activeInstance, activeActivation }: {
+export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAgents, onOpenInstance, onOpenAgent, activeAgent, activeInstance, activeActivation }: {
+  onOpenAgent?: (name: string) => void; activeAgent?: string;
   activeInstance?: string; activeActivation?: string;
   bridge: RunGraphBridge030; currentSource?: string; onInspect?: () => void;
   hiddenAgents?: ReadonlySet<string>; onOpenInstance?: (id: string) => void;
@@ -39,12 +40,20 @@ export function CapturedRunGraph030({ bridge, currentSource, onInspect, hiddenAg
   const active = activeInstance && [...bridge.occurrences].reverse().find(visit => visit.occurrence.activation.instanceId === activeInstance &&
     (!activeActivation || visit.activationId === activeActivation));
   const selectedStep = choices ?? (active && active.staticOccurrenceId) ?? bridge.selectedStepId;
-  const selected = system.cards.find(card => card.static030?.occurrenceId === selectedStep)?.path ?? '';
+  const agent = activeAgent ?? bridge.inspection?.state.instances.find(item => item.id === activeInstance)?.agent;
+  const selected = system.cards.find(card => graph ? selectedStep && card.static030?.occurrenceId === selectedStep
+    : agent && card.kind === 'Agent' && card.id === agent)?.path ?? '';
   return <div className="agsdl-captured-graph" data-captured-run={bridge.capture.systemStartId}>
     {document ? <WorkflowGraph selectionMode="select" cards={cards} edges={system.edges} entry={system.entry} compositions={document.graphs} declarations={document.declarations}
       source={bridge.capture.authoredSource} selected={selected} occurrenceBadges={badges} title={card => card.title || t('agsdl.viewer.unnamed')}
       select={path => {
         const card = system.cards.find(card => card.path === path);
+        if (!graph && card?.kind === 'Agent' && onOpenAgent) {
+          const shared = bridge.inspection?.state.instances.find(item => item.agent === card.id && item.selectorKind === 'shared');
+          if (shared) onOpenInstance?.(shared.id);
+          else onOpenAgent(card.id);
+          return;
+        }
         bridge.selectStep(card?.static030?.occurrenceId);
         const step = card?.static030?.occurrenceId;
         const matches = step ? bridge.occurrences.filter(visit => visit.staticOccurrenceId === step) : [];

@@ -9,7 +9,7 @@ import type { architectSchedule, ScheduleAction, ScheduledLaunch } from '../serv
 import type { RunHumanRequest030, RunVerdict030 } from '../types/agsdlRunUi030';
 import { demoPrivateAccess } from './privateAccess';
 import type {
-  EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
+  DeliveryReceipt030, DeliveryRequest030, EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
   HumanScope030, OperateInboxAction, PublicRunSummary030, PublicSnapshot, RuntimeProjectionPage030, RuntimeProjectionQuery030,
 } from '../types/generated/ipc';
 
@@ -36,17 +36,19 @@ const scenes: Scene[] = [
       description: 'Demande de jeton fictive.', choices: [demoPrivateAccess.allow, demoPrivateAccess.decline] } },
   { id: 'portal-approval', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.4',
     steps: [
-      { step: 'scope', agent: 'coordinator', phase: 'done' },
+      { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
+        note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
       { step: 'keyboard', agent: 'accessibility', phase: 'done', note: 'Le focus revient au champ en erreur.' },
       { step: 'copy', agent: 'copy', phase: 'done', note: 'Les liens d’aide pointent vers les bonnes rubriques.' },
       { step: 'gather', phase: 'done' },
-      { step: 'report', agent: 'reporter', phase: 'done' },
+      { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Le bilan est prêt à être validé.' },
       { step: 'approve', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider le bilan', message: 'Contrôles du portail 2.4', description: 'Les deux contrôles sont terminés. Le bilan peut-il être transmis à l’équipe de livraison ?', choices: ['approuver', 'refuser'] } },
   { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
     steps: [
-      { step: 'scope', agent: 'coordinator', phase: 'done' },
-      { step: 'keyboard', agent: 'accessibility', phase: 'waiting' },
+      { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
+        note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
+      { step: 'keyboard', agent: 'accessibility', phase: 'waiting', input: 'Vérifie le parcours au clavier du portail 2.5.' },
       { step: 'copy', agent: 'copy', phase: 'waiting',
         input: 'Relis les textes de navigation du portail 2.5 avant la mise en recette.',
         note: 'J’ai harmonisé les liens d’aide et les messages d’erreur. Il reste à fixer le nom du nouvel espace dans le menu.' },
@@ -61,7 +63,7 @@ const scenes: Scene[] = [
     snoozed: true, steps: [{ step: 'write', agent: 'writer', phase: 'waiting' }],
     request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: 'Une date confirmée.' } },
   { id: 'catalogue-paused', version: catalogue, projectId: 'demo-meridian', name: 'Collection maison',
-    paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'done' }] },
+    paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'done', note: 'Les références de la collection maison sont prêtes à être comparées.' }] },
   { id: 'catalogue-done', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue printemps', verdict: 'succeeded',
     steps: [
       { step: 'scan', agent: 'auditor', phase: 'done', note: 'Deux références en double ont été repérées.' },
@@ -69,6 +71,8 @@ const scenes: Scene[] = [
     ] },
   { id: 'catalogue-failed', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue accessoires', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', note: 'Le fichier est vide. Fournir un CSV avec ses en-têtes.' }] },
+  { id: 'service', version: { blueprintId: 'support-desk', number: 1 }, projectId: 'demo-meridian',
+    name: 'Service client · Chat libre', steps: [] },
   { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-luma', name: 'Revue du prototype audio',
     steps: [
       { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
@@ -98,7 +102,8 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
     inbox: { startedAtMs, finishedAtMs: scene.verdict ? recordedAtMs : null, opened: scene.verdict !== 'succeeded',
       failedInstanceIds: [], stoppedByUser: false, threads: [] },
   };
-  const record: ArchiveRunRecord = { owner: source.owner, systemLabel: JSON.parse(authoredSource).title,
+  const document = JSON.parse(authoredSource);
+  const record: ArchiveRunRecord = { owner: source.owner, systemLabel: document.title, agentNames: version.project?.settings.agentNames,
     systemStartId, version: scene.version, runName: scene.name, projectId: scene.projectId };
   const projection: RuntimeProjectionPage030 = { scope, flowInvocationId, revision, stopping: false,
     paused: summary.paused, verdict: summary.verdict, items: [], total: '0', nextPage: null };
@@ -106,6 +111,17 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
   const run = { record, capture, summary, projection, humans };
   for (const step of scene.steps) {
     appendSteps(run, [step], recordedAtMs, scene.stepRequests?.[step.step] ?? scene.request, scene.snoozed ? now + 3_600_000 : null);
+  }
+  // Systems without a flow stay available for independent conversations.
+  if (!document.flow && !scene.verdict) {
+    for (const agent of Object.keys(document.agents ?? {})) {
+      const instanceId = `thread-${agent}`;
+      projection.items.push({ kind: 'instance', value: { id: instanceId, agent, selectorKind: 'shared',
+        selectorName: null, currentActivationId: null, queueActivationIds: [], discarded: false } });
+      summary.inbox.threads.push({ instanceId, activity: 0, activityAtMs: recordedAtMs, snoozedAtActivity: null,
+        snoozeUntilMs: null, snoozedForRequest: false });
+    }
+    projection.total = String(projection.items.length);
   }
   updateRun(run, revision);
   return run;
@@ -289,6 +305,12 @@ interface Playback {
   startMessage: string | null;
   answer?: string;
 }
+const portalResults: Record<string, string> = {
+  scope: 'La revue couvre la connexion et la navigation. Je confie le parcours clavier et les libellés aux deux spécialistes.',
+  keyboard: 'Le focus revient au champ en erreur. La connexion et le menu sont accessibles au clavier.',
+  copy: 'Les liens d’aide et les messages d’erreur utilisent les mêmes termes que le menu.',
+  report: 'Les deux contrôles sont terminés. Aucun point bloquant relevé dans ce scénario. Le bilan est prêt à valider.',
+};
 const stepDelay = 4_000;
 const asSteps = (next: string | string[] | undefined) => typeof next === 'string' ? [next] : next ?? [];
 const voiceQuestion = scenes.find(scene => scene.id === 'voice-names')!.request;
@@ -307,7 +329,8 @@ function startStage(run: DemoRun, playback: Playback, steps: string[], now: numb
       ? { kind: 'approval', title: title ?? step, message: 'Contrôles simulés terminés.',
         description: 'Choisis la suite de cette exécution de démonstration.', choices: Object.keys(next ?? {}) }
       : playback.authoredId === 'voice-notes' && step === 'clarify' ? voiceQuestion : undefined;
-    appendSteps(run, [{ step, agent, phase: request ? 'waiting' : 'running' }], now, request);
+    const input = step === playback.flow.entry && playback.startMessage ? playback.startMessage : agent ? title : undefined;
+    appendSteps(run, [{ step, agent, input, phase: request ? 'waiting' : 'running' }], now, request);
   }
   updateRun(run);
 }
@@ -323,7 +346,8 @@ function completeStage(run: DemoRun, playback: Playback, now: number, answer?: P
       item.value.physical = false;
       const step = item.value.step![0];
       const title = playback.flow.steps[step].title ?? step;
-      item.value.workText = step === 'write' && playback.answer
+      item.value.workText = playback.authoredId === 'portal-review' && portalResults[step] ? portalResults[step]
+        : step === 'write' && playback.answer
         ? `Compte rendu simulé. Prénoms confirmés : ${playback.answer}`
         : step === 'write' && playback.startMessage
           ? `Brief simulé à partir de la consigne : ${playback.startMessage}`
@@ -347,6 +371,7 @@ export function createDemoOperateExamples(
 ) {
   const now = clock();
   const playbacks = new Map<string, Playback>();
+  const deliveries = new Map<string, { request: DeliveryRequest030; receipt: DeliveryReceipt030 }>();
   let records: Promise<DemoRun[]> | undefined;
   const runs = () => records ??= Promise.all(scenes.map((scene, index) => createRun(scene, version(scene.version), now, index)));
   const schedules: ScheduledLaunch[] = [
@@ -394,7 +419,7 @@ export function createDemoOperateExamples(
           const playback = { authoredId: id, flow, current: [], nextAt: 0, startMessage: launch.startMessage };
           playbacks.set(systemStartId, playback);
           startStage(run, playback, [flow.entry], clock());
-        } else finishRun(run, 'succeeded');
+        } else if (!run.summary.inbox.threads.length) finishRun(run, 'succeeded');
         (await runs()).unshift(run);
         return { identity: { systemStartId, snapshotId }, source: run.capture.source };
       }
@@ -479,6 +504,46 @@ export function createDemoOperateExamples(
         fail('SCOPE_INVALID', 'Cette exécution appartient à un autre système.');
     };
     switch (command) {
+      case 'execution_deliver030': {
+        const delivery = args.request as DeliveryRequest030;
+        checkScope(delivery.scope);
+        const { deliveryId, agentName, messageJson } = delivery;
+        const key = JSON.stringify([run.summary.systemStartId, deliveryId]);
+        const previous = deliveries.get(key);
+        if (previous) {
+          if (previous.request.agentName !== agentName || previous.request.messageJson !== messageJson ||
+              previous.request.delivery !== delivery.delivery || previous.request.instance !== delivery.instance)
+            return fail('CONFLICT', 'Cet envoi a déjà été enregistré.');
+          return previous.receipt;
+        }
+        const { items } = run.projection;
+        const instance = items.find(item => item.kind === 'instance' && item.value.agent === agentName &&
+          item.value.selectorKind === 'shared' && !item.value.discarded);
+        if (run.summary.verdict || run.summary.paused || run.summary.stopping || instance?.kind !== 'instance' ||
+            delivery.instance !== null || !['steer', 'queue'].includes(delivery.delivery))
+          return fail('INPUT_CONSTRAINT', 'Cet agent est indisponible.');
+        const { prompt } = JSON.parse(messageJson);
+        if (typeof prompt !== 'string' || !prompt.trim()) return fail('INPUT_CONSTRAINT', 'Message vide.');
+        const instanceId = instance.value.id;
+        const thread = run.summary.inbox.threads.find(item => item.instanceId === instanceId)!;
+        thread.activity++;
+        thread.activityAtMs = clock();
+        const id = `message-${items.length}`;
+        const workText = agentName === 'orders' ? 'Quelle est la référence de votre commande ? Je peux vérifier les informations que vous me fournissez.'
+          : agentName === 'returns' ? 'Précisez l’article et la date de réception pour préparer votre demande de retour. Aucun retour n’a été envoyé.'
+          : 'Message reçu dans cette conversation de démonstration.';
+        items.push({ kind: 'activation', value: {
+          id, instanceId, agent: agentName, step: null, phase: 'done', physical: false, stopRequested: false,
+          physicalWaitGroupIds: [], context: [], pathIds: [], composeActivationIds: [], nearestFanoutIndex: null, workText,
+          message: { sequence: String(items.length + 1), delivery: delivery.delivery, sender: 'host', messageJson,
+            statuses: ['sent', 'delivered', 'consumed'], targetActivationId: id },
+        } });
+        run.projection.total = String(items.length);
+        updateRun(run);
+        const receipt = { scope: run.projection.scope, deliveryId, eventId: id, revision: run.summary.revision };
+        deliveries.set(key, { request: structuredClone(delivery), receipt });
+        return receipt;
+      }
       case 'execution_read_snapshot': return run.capture;
       case 'execution_read_runtime_projection030':
         checkScope(query!);

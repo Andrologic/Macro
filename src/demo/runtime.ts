@@ -52,7 +52,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     });
     messages.push(
       demoMessage(conversationId, 'user', objective),
-      demoMessage(conversationId, 'assistant', 'Le service demande un jeton pour vérifier son état. La demande privée est ouverte dans le panneau de droite.'),
+      demoMessage(conversationId, 'assistant', 'Le service demande un jeton pour vérifier son état. Utilisez uniquement la demande privée pour le fournir.'),
     );
   }
   const readRevisions = new Map(conversations.map(conversation => [conversation.id,
@@ -176,6 +176,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'execution_read_runtime_projection030':
         case 'execution_read_humans030':
         case 'execution_read_run_correlation030':
+        case 'execution_deliver030':
         case 'execution_control030':
         case 'execution_stop':
         case 'execution_delete030':
@@ -186,8 +187,16 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     if (library && command.startsWith('architect_')) return structuredClone(library.invoke(command, args));
     switch (command) {
       case 'demo_blueprint_catalog': return catalog();
+      case 'chat_admission_open_browser':
+      case 'chat_admission_close_browser': return;
+      case 'chat_admission_mode': return null;
+      case 'chat_admission_begin':
+        if (conversations.some(item => item.id === args.conversationId)) return { kind: 'conversation' };
+        throw new DemoUnsupportedCommand(command);
       case 'chat_admission_begin_intent': {
         const identity = object(args.identity);
+        if (identity.kind === 'question' && messages.some(item => item.conversation_id === identity.conversationId &&
+          item.id === identity.id && item.role === 'assistant')) return { kind: 'conversation' };
         if (identity.kind === 'recovery' && (identity.id === 'composer-draft' || identity.id === 'questionnaire-draft') &&
           (args.mutation === 'remove' || (args.mutation === 'retain' && conversations.some(item => item.id === identity.conversationId)))) {
           return { kind: 'conversation' };
@@ -284,6 +293,12 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'web_search_get_secret_status': return { provider: args.provider, hasSecret: false, secretRef: 'demo' };
       case 'plugin:app|version': return '0.0.0-demo';
       case 'window_maximize': return;
+      case 'mcp_runtime_connect': {
+        const selector = object(args.selector);
+        return { key: { serverId: selector.serverId, projectId: null, projectIds: selector.projectIds ?? [], configGeneration: 1 },
+          status: 'ready', updatedAt: DEMO_DATE };
+      }
+      case 'mcp_runtime_refresh_catalog': return { key: args.key, tools: [], refreshedAt: DEMO_DATE };
       case 'mcp_runtime_open_interaction_port': return 'demo-port';
       case 'mcp_runtime_close_interaction_port': return;
       case 'mcp_runtime_get_snapshot': return { generatedAt: DEMO_DATE, servers: [] };
@@ -503,6 +518,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'db_get_chat_snapshot': return { conversations, messages };
       case 'db_get_chat_bootstrap_snapshot': return { conversations, messages_by_conversation_id: Object.fromEntries(conversations.map(c => [c.id, messages.filter(m => m.conversation_id === c.id)])) };
       case 'db_list_messages_bounded':
+      case 'db_get_message': return structuredClone(messages.find(item => item.id === args.messageId) ?? null);
       case 'db_list_messages': return messages.filter(m => m.conversation_id === args.conversationId);
       case 'db_get_conversation': return conversations.find(c => c.id === args.id) ?? null;
       case 'db_create_conversation': {

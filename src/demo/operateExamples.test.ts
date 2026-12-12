@@ -20,7 +20,7 @@ test('Operate loads each demo run through the production read adapter and its sa
     readExecutionRunCorrelation030: (scope, systemStartId) => invoke('execution_read_run_correlation030', { scope, systemStartId }) as ReturnType<RunReadTransport030['readExecutionRunCorrelation030']>,
   };
   const records = await invoke('architect_launch_run_systems') as ArchiveRunRecord[];
-  expect(records).toHaveLength(9);
+  expect(records).toHaveLength(10);
   const statuses = new Set<string>();
   const humanRequests = new Set<string>();
   let snoozedThreads = 0;
@@ -55,6 +55,29 @@ test('Operate loads each demo run through the production read adapter and its sa
   const schedules = await invoke('architect_schedule_list') as ScheduledLaunch[];
   expect(schedules).toHaveLength(1);
   expect(await invoke('architect_get_version', { key: schedules[0].version })).toMatchObject(schedules[0].version);
+});
+
+test('keeps free messages scoped to one available agent and deduplicates retries', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { identity, source } = await invoke('architect_launch_start', { request: {
+    version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, name: 'Accueil',
+  } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
+  const scope = { ...identity, source };
+  const read = () => invoke('execution_read_runtime_projection030', { scope }) as Promise<RuntimeProjectionPage030>;
+  const request = { scope, agentName: 'returns', instance: null, deliveryId: 'first', delivery: 'queue', messageJson: '{"prompt":"Une demande de retour"}' };
+  const before = await read();
+  expect(before.verdict).toBeNull();
+  expect(before.items.map(item => item.value.id)).toEqual(['thread-orders', 'thread-returns']);
+  const receipt = await invoke('execution_deliver030', { request });
+  expect(await invoke('execution_deliver030', { request })).toEqual(receipt);
+  await expect(invoke('execution_deliver030', { request: { ...request, agentName: 'orders' } })).rejects.toMatchObject({ code: 'CONFLICT' });
+  await expect(invoke('execution_deliver030', { request: { ...request, agentName: 'missing', deliveryId: 'next' } })).rejects.toMatchObject({ code: 'INPUT_CONSTRAINT' });
+  const after = await read();
+  expect(after.items.filter(item => item.kind === 'activation')).toMatchObject([
+    { value: { instanceId: 'thread-returns', message: { messageJson: request.messageJson, sender: 'host' }, workText: expect.stringContaining('retour') } },
+  ]);
+  await invoke('execution_control030', { request: { scope, requestId: 'pause', action: { kind: 'pauseRun' } } });
+  await expect(invoke('execution_deliver030', { request: { ...request, deliveryId: 'next' } })).rejects.toMatchObject({ code: 'INPUT_CONSTRAINT' });
 });
 
 test.each([

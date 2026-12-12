@@ -1,13 +1,12 @@
-import { useOperateSelection } from '../../services/operateWorkspace';
+import { operateMachine, useOperateSelection } from '../../services/operateWorkspace';
 import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { useRef, useState } from 'react';
 import {
   operateSnoozeDeadlineWarning, type OperateAttentionRow, type OperateThreadRow,
 } from '../../services/operateInboxModel';
 import {
-  controlOperateRun, markOperateRunOpened, openOperateRun, inspectOperateThread, snoozeOperateThread,
+  controlOperateRun, markOperateRunOpened, openOperateRun, showOperateGraph, inspectOperateThread, snoozeOperateThread,
 } from '../../stores/useOperateInboxStore';
-import { openWorkflowRun030 } from '../../services/workflowAgentTasks';
 import { notify } from '../ui/toastService';
 import type { SidebarMenuPosition } from '../ui/SidebarMenu';
 import { OperateElapsed, OperateMarkers, OperateMenuItem, useOperateFormat } from './OperateColumnParts';
@@ -41,14 +40,15 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
   const snoozedUntil = thread.facts?.snoozeUntilMs ?? null;
   const inRun = variant === 'run';
   const state = inRun ? operateThreadState(thread, runFinished) : reason;
-  const status = state === 'working' ? operateRunPresentation.active
+  const status = state === 'available' ? { icon: 'message-circle' as const, tone: 'muted' as const }
+    : state === 'working' ? operateRunPresentation.active
     : state === 'done' ? operateRunPresentation.succeeded : operateReasonPresentation[state];
   const reasonWord = inRun ? t(`agsdl.inbox.threadState.${state}`) : t(`agsdl.inbox.reason.${reason}`);
   const taskName = thread.taskLabel ?? thread.agentLabel;
   const heading = taskName;
   const selection = useOperateSelection();
   const target = selection.kind === 'agents' ? selection.target : null;
-  const selected = !!target && sameHumanScope030(target.scope, thread.scope) && target.instanceId === thread.instanceId;
+  const selected = !!target && target.machineId === operateMachine(thread.location) && sameHumanScope030(target.scope, thread.scope) && target.instanceId === thread.instanceId;
   const gesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
   const runLabel = `${thread.systemLabel} · ${thread.runLabel}`;
@@ -72,7 +72,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
     <OperateRow status={status} title={heading} titleTip={cardDetails} dimmed={thread.hidden && !attention}
       prominent={attention} selected={selected}
       context={inRun ? undefined : <button type="button" className="pointer-events-auto block w-full min-w-0 text-left hover:underline"
-        aria-label={[t('agsdl.graph'), runLabel].join(' · ')} onClick={() => openOperateRun(thread)}>
+        aria-label={[t('agsdl.graph'), runLabel].join(' · ')} onClick={() => showOperateGraph(thread)}>
         <OperateContext system={thread.systemLabel} run={thread.runLabel} />
       </button>}
       openLabel={inRun ? `${taskName} · ${reasonWord}` : [verb, thread.runLabel, taskName, taskName !== thread.agentLabel && thread.agentLabel].filter(Boolean).join(' · ')}
@@ -92,7 +92,7 @@ export function OperateThreadRowView({ thread, variant, runFinished = false }: {
       menuLabel={heading}
       renderMenu={(close, position) => <>
         {thread.request && <OperateMenuItem icon={gestureIcon[gesture]} onClick={() => { close(); openPrimary(); }}>{verb}</OperateMenuItem>}
-        <OperateMenuItem icon="workflow" onClick={() => { close(); openWorkflowRun030({ scope: thread.scope, conversationId: thread.conversationId }); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
+        <OperateMenuItem icon="workflow" onClick={() => { close(); openOperateRun(thread); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
         {action && <OperateMenuItem icon={action.kind === 'resumeWork' ? 'play' : 'pause'} disabled={pending}
           onClick={() => { close(); void applyControl(); }}>{t(`agsdl.operator.${action.kind}`)}</OperateMenuItem>}
         {canSnooze && <>
@@ -134,7 +134,7 @@ export function OperateRunAttentionRowView({ item }: { item: RunAttention }) {
   const cardDetails = [item.taskLabel, runLabel, word, deadline].filter(Boolean).join('\n');
   const open = () => openOperateRun(run, item.requestId);
   return <OperateRow status={status} title={title} titleTip={cardDetails} prominent
-    selected={!!target && !target.instanceId && sameHumanScope030(target.scope, run.scope)}
+    selected={!!target && !target.instanceId && target.machineId === operateMachine(run.location) && sameHumanScope030(target.scope, run.scope)}
     meta={<OperateMeta word={word} tone={status.tone} parts={[run.projectLabel]} />}
     context={<OperateContext system={run.systemLabel} run={item.taskLabel ? run.runLabel : undefined} />}
     openLabel={[verb, run.runLabel, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}

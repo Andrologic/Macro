@@ -42,6 +42,8 @@
     "actionFailed": "Impossible de modifier la programmation."
   },
   "launch": {
+    "destinationProject": "Projet d’exécution",
+    "prepareVersion": "Préparer cette version dans Operate",
     "jsonInput": "Entrée de lancement (JSON)",
     "fields": {
       "title": "Champs de lancement",
@@ -1421,6 +1423,7 @@
     "onMachine": "sur {{machine}}",
     "rowActions": "Actions pour {{name}}",
     "threadState": {
+      "available": "disponible",
       "working": "travaille…",
       "done": "terminé",
       "question": "attend votre réponse",
@@ -1713,6 +1716,8 @@
     "close": "Fermer"
   },
   "messages030": {
+    "partialHistory": "Historique partiel",
+    "firstMessage": "Envoyez un premier message à cet agent.",
     "agents": "Agents",
     "selectAgent": "Sélectionnez un agent",
     "selectTask": "Sélectionnez une tâche",

@@ -12,6 +12,7 @@ export type OperateRunStatus = 'active' | 'paused' | 'stopping' | 'succeeded' | 
 export type OperateLocation = { kind: 'local' } | { kind: 'remote'; machineId: string; label: string };
 
 export interface OperateRunTarget {
+  location?: OperateLocation;
   scope: RunScope030;
   conversationId?: string;
 }
@@ -30,6 +31,7 @@ export interface OperateRunInput extends OperateRunTarget {
     agentId: string;
     agentLabel: string;
     taskLabel?: string;
+    idle?: 'available' | 'done';
     requests: readonly RunHumanRequest030[];
     reason?: 'error' | 'interrupted';
     operatorAction?: ObservedOperatorAction030;
@@ -72,6 +74,7 @@ export interface OperateThreadRow extends OperateRunTarget {
   agentId: string;
   agentLabel: string;
   taskLabel?: string;
+  idle?: 'available' | 'done';
   systemLabel: string;
   projectLabel?: string;
   runLabel: string;
@@ -264,7 +267,7 @@ export function selectOperateInbox(
         : meta?.activityAtMs ?? startedAtMs;
       const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key,
         scope, conversationId, location, systemLabel, projectLabel, runLabel, instanceId: thread.instanceId,
-        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel, hidden: hidden.has(thread.agentId), stale,
+        agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel, idle: thread.idle, hidden: hidden.has(thread.agentId), stale,
         reason, requestId: request?.id, request: summary, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,
         facts: meta, responseDeadlineMs: responseDeadline(thread.requests) };
       const visible = !item.hidden || filter.showHidden;

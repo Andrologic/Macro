@@ -13,7 +13,9 @@ import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-util
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
 import OperateNavigator from '../operate/OperateNavigator';
-import { openClassicTasks, openWorkflowRun030 } from '../../services/operateWorkspace';
+import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, refreshArchiveRunAccess } from '../../services/workflowAgentTasks';
+import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
+import { openClassicTasks, openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import OperateDetailsPanel from './OperateDetailsPanel';
 
 it('loads the normal workspace and reopens the existing chat when switching tasks', async () => {
@@ -202,6 +204,88 @@ it('loads the normal workspace and reopens the existing chat when switching task
     useTerminalStore.setState(terminal);
     useOperateTabsStore.setState(operateTabs);
     mock.restore();
+    removeTauriRuntimeMock();
+  }
+});
+
+it('keeps the mounted chat, delivery, draft and details on the selected instance across two runs', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const app = useAppStore.getState();
+  const tasks = useTaskStore.getState();
+  const inbox = useOperateInboxStore.getState();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const sent: unknown[] = [];
+  installTauriRuntimeMock((command, args) => {
+    if (command === 'execution_deliver030') sent.push(args);
+    return invoke(command, args);
+  });
+  const chat = () => host.querySelector<HTMLElement>('[data-chat-conversation-panel]')!;
+  const input = () => chat().querySelector('textarea')!;
+  const type = async (value: string) => act(async () => {
+    const field = input();
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set?.call(field, value);
+    field.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  const openRun = async (name: string) => {
+    const row = [...host.querySelectorAll<HTMLElement>('[data-operate-run]')].find(item => item.textContent?.includes(name))!;
+    await act(async () => row.querySelector<HTMLButtonElement>(':scope > button:not([aria-expanded])')!.click());
+  };
+  const openAgent = async (label: string) => {
+    const button = [...chat().querySelectorAll('button')].find(item => item.textContent?.includes(label))!;
+    await act(async () => button.click());
+  };
+  try {
+    const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
+    useTaskStore.setState({ tasks: catalog.tasks });
+    useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [], selectedTaskId: 'demo-audio' });
+    openWorkflowRun030(null);
+    configureProductionWorkflowRunAccess030();
+    for (const name of ['First desk', 'Second desk']) await invoke('architect_launch_start', { request: {
+      version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, name,
+    } });
+    await refreshArchiveRunAccess();
+    await import('../operate/OperateRunPanel');
+    await act(async () => root.render(<><OperateNavigator /><ImplementCenter /><OperateDetailsPanel /></>));
+    await openRun('First desk');
+    await openAgent('Commandes');
+    const first = workflowRunTargetSnapshot030()!;
+    expect(first.instanceId).toBe('thread-orders');
+    expect(host.querySelector('[data-operate-launcher]')).toBeNull();
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    await type('Commande en attente');
+    await openRun('Second desk');
+    await openAgent('Commandes');
+    expect(workflowRunTargetSnapshot030()?.scope.systemStartId).not.toBe(first.scope.systemStartId);
+    expect(input().value).toBe('');
+    await openRun('First desk');
+    await openAgent('Retours');
+    expect(input().value).toBe('');
+    await openRun('First desk');
+    await openAgent('Commandes');
+    expect(input().value).toBe('Commande en attente');
+    await act(async () => { await refreshArchiveRunAccess(); });
+    expect(input().readOnly).toBe(false);
+    const send = input().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(send.disabled).toBe(false);
+    await act(async () => { send.click(); });
+    await act(async () => { await refreshArchiveRunAccess(); });
+    expect(sent).toMatchObject([{ request: { agentName: 'orders', scope: { systemStartId: first.scope.systemStartId } } }]);
+    expect(input().value).toBe('');
+    expect(chat().textContent).toContain('Commande en attente');
+    expect(chat().textContent).toContain('référence de votre commande');
+    await openRun('Second desk');
+    await openAgent('Commandes');
+    expect(chat().textContent).not.toContain('Commande en attente');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    configureWorkflowRunAccess030(undefined);
+    openWorkflowRun030(null);
+    useOperateInboxStore.setState(inbox);
+    useTaskStore.setState(tasks);
+    useAppStore.setState(app);
     removeTauriRuntimeMock();
   }
 });

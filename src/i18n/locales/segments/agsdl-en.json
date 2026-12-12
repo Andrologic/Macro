@@ -42,6 +42,8 @@
     "actionFailed": "Could not change the schedule."
   },
   "launch": {
+    "destinationProject": "Execution project",
+    "prepareVersion": "Prepare this version in Operate",
     "jsonInput": "Launch input (JSON)",
     "fields": {
       "title": "Launch fields",
@@ -1421,6 +1423,7 @@
     "onMachine": "on {{machine}}",
     "rowActions": "Actions for {{name}}",
     "threadState": {
+      "available": "available",
       "working": "working…",
       "done": "finished",
       "question": "waiting for your answer",
@@ -1713,7 +1716,9 @@
     "close": "Close"
   },
   "messages030": {
-    "agents": "Agents",
+    "partialHistory": "Partial history",
+    "firstMessage": "Send this agent a first message.",
+    "agents": "Agent chats",
     "selectAgent": "Select an agent",
     "selectTask": "Select a task",
     "noAgent": "No agents are visible yet.",

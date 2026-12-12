@@ -71,6 +71,15 @@ function McpApprovalArguments({ mcp, pending }: {
   </>;
 }
 
+function approvalMessage(raw: string) {
+  try {
+    const value = JSON.parse(raw);
+    if (typeof value === 'string') return value;
+    if (value && typeof value.text === 'string' && Object.keys(value).length === 1) return value.text;
+    return raw === '{}' ? '' : raw;
+  } catch { return raw; }
+}
+
 function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, onOpenOccurrence, showOccurrence, onRequestUpdated, conversation }: {
   request: RunHumanRequest030; client: HumanRequestClient030; captureKey?: string; fresh: boolean; inspectOnly?: boolean;
   onOpenOccurrence: HumanRequests030Props['onOpenOccurrence'];
@@ -140,13 +149,17 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
   if (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' && request.state.kind === 'open' &&
       request.scope.systemStartId === demoPrivateAccess.runId && request.id === demoPrivateAccess.requestId) {
     return <article tabIndex={-1} data-human-request={request.id} className="max-w-[37rem] rounded-lg focus:outline-none focus:ring-1 focus:ring-ring">
-      {!open ? <p role="status">{t("agsdl.human030.stale")}</p> : <PrivateAccessCard request={demoPrivateAccess.request} simulation onReply={async value => {
-        const reply = await client.send(request, {
-          kind: 'approval', choice: value === null ? demoPrivateAccess.decline : demoPrivateAccess.allow, comment: '',
-        }, captureKey);
-        if (reply.result?.kind !== 'received') throw new Error('Demo decision could not be recorded.');
-        onRequestUpdated?.();
-      }} />}
+      {!open && <p role="status">{t('agsdl.human030.stale')}</p>}
+      <fieldset disabled={!open}>
+        <PrivateAccessCard request={demoPrivateAccess.request} simulation onReply={async value => {
+          if (!open) throw new Error(t('agsdl.human030.stale'));
+          const reply = await client.send(request, {
+            kind: 'approval', choice: value === null ? demoPrivateAccess.decline : demoPrivateAccess.allow, comment: '',
+          }, captureKey);
+          if (reply.result?.kind !== 'received') throw new Error(t('agsdl.human030.sendUncertain'));
+          onRequestUpdated?.();
+        }} />
+      </fieldset>
     </article>;
   }
   const sendNotice = storageFailed || storageUnavailable ? t('agsdl.human030.storageFailed')
@@ -182,6 +195,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       else if (view.kind === 'plan') void send({ kind: 'plan', approve: choice.value === 'yes', comment: draft.text });
       else void send({ kind: 'decision', decision: choice.value === 'yes' ? 'yes' : 'no', comment: draft.text });
     };
+    const message = view.kind === 'approval' ? approvalMessage(view.message) : undefined;
     const recorded = answer?.answer;
     const reply = recorded?.kind === 'question' ? recorded.answerJson
       : recorded && [recorded.kind === 'approval' ? recorded.choice
@@ -189,6 +203,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
     return <article tabIndex={-1} data-human-request={request.id} className="space-y-4 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
       <p className="text-xs font-medium text-muted-foreground" role="status">{t('agsdl.human030.state.' + state.kind)}</p>
       <ChatTurn role="assistant" content={isQuestion ? view.message : view.title}>
+        {message && message !== view.title && message !== view.description && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{message}</p>}
         {view.description && <p className="mt-1 whitespace-pre-wrap">{view.description}</p>}
         {view.kind === 'plan' && <p className="whitespace-pre-wrap">{view.message}</p>}
         {view.kind === 'actionApproval' && <div className="mt-2 text-xs">

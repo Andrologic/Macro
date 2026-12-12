@@ -258,7 +258,7 @@ export default function OperateNavigator() {
   }, [revision]);
   return <div className="flex h-full min-h-0 flex-col">
     {(hasTasks || tasks) && <div className="flex shrink-0 gap-1 border-b border-border p-2 text-xs">
-      <button type="button" aria-pressed={!tasks} onClick={() => { if (tasks) openWorkflowRun030(null); }}
+      <button type="button" aria-pressed={!tasks} onClick={() => { if (tasks) openWorkflowRun030(selection.target); }}
         className="flex-1 rounded-md py-1.5 text-muted-foreground hover:bg-accent aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground">{t('agsdl.messages030.agents')}</button>
       <button type="button" aria-pressed={tasks} onClick={openClassicTasks}
         className="flex-1 rounded-md py-1.5 text-muted-foreground hover:bg-accent aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground">{t('implement.tasks', { ns: 'translation' })}</button>

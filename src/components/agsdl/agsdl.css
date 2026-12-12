@@ -277,6 +277,7 @@ details[open] > .agsdl-disclosure-summary > .agsdl-disclosure-chevron { transfor
 .agsdl-human-overlay { position: absolute; z-index: 15; top: 50px; left: 8px; right: 8px; max-height: 48%; overflow: auto; border-radius: 8px; background: rgb(var(--card)); box-shadow: 0 8px 32px rgb(0 0 0 / 0.25); }
 .agsdl-human-overlay:empty { display: none; }
 .agsdl-human-overlay [data-human-request] { border-color: rgb(var(--primary)); }
+.agsdl-operate-graph .agsdl-capture-label { top: 6px; pointer-events: none; }
 .agsdl-capture-label, .agsdl-canvas-notice { position: absolute; z-index: 6; top: 49px; left: 8px; right: 8px; width: fit-content; max-width: calc(100% - 16px); padding: 3px 6px; border-radius: 4px; background: rgb(var(--card) / 0.95); color: rgb(var(--muted-foreground)); font-size: 10px; }
 .agsdl-canvas-notice { top: auto; bottom: 44px; }
 .agsdl-project-picker { position: absolute; z-index: 8; bottom: 8px; right: 8px; padding: 6px; background: rgb(var(--card)); }

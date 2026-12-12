@@ -18,6 +18,7 @@ async function loadRequest() {
 export default function DemoPrivateAccessRequest() {
   const { t } = useAgsdlTranslation();
   const [read, setRead] = useState<Awaited<ReturnType<typeof loadRequest>> | 'failed'>();
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
     void loadRequest().then(
@@ -25,12 +26,14 @@ export default function DemoPrivateAccessRequest() {
       () => { if (active) setRead('failed'); },
     );
     return () => { active = false; };
-  }, []);
+  }, [revision]);
 
-  return <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border p-3">
+  return <div className="mx-auto w-full max-w-3xl px-3 py-4">
     {read === 'failed' ? <p role="alert" className="text-xs">{t('agsdl.run030.readFailed')}</p>
       : read ? <HumanRequests030 requests={read.requests} client={read.client}
-          onRequestUpdated={() => { void useTaskStore.getState().refreshFromPlan({ restoreSelection: false }).catch(() => {}); }} />
+          conversation={{ composer: null, onRequestSelect: () => {}, renderTranscript: (entries, notice) =>
+            <>{notice}{entries.map(entry => entry.content)}</> }}
+          onRequestUpdated={() => { setRevision(value => value + 1); void useTaskStore.getState().refreshFromPlan({ restoreSelection: false }).catch(() => {}); }} />
         : <p role="status" className="text-xs">{t('agsdl.human030.loading')}</p>}
   </div>;
 }

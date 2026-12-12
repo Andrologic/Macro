@@ -12,7 +12,7 @@ import type {
 export type OperateTone = 'amber' | 'blue' | 'orange' | 'red' | 'emerald' | 'primary' | 'muted';
 export const operateToneClass: Record<OperateTone, string> = {
   amber: 'text-amber-500',
-  blue: 'text-blue-500',
+  blue: 'text-blue-700 dark:text-blue-400',
   orange: 'text-orange-500',
   red: 'text-red-500',
   emerald: 'text-emerald-500',
@@ -45,11 +45,11 @@ export const operateRunPresentation: Record<OperateRunStatus, OperatePresentatio
 };
 
 /** Words used for a thread listed under its run. */
-export type OperateThreadState = 'working' | 'done' | 'question' | 'approval' | 'interrupted'
+export type OperateThreadState = 'available' | 'working' | 'done' | 'question' | 'approval' | 'interrupted'
   | 'error' | 'snoozed' | 'activity' | 'snoozeElapsed';
 export function operateThreadState(thread: OperateThreadRow, runFinished: boolean): OperateThreadState {
   const reason = thread.reason === 'finished' ? undefined : thread.reason;
-  return reason ?? (runFinished ? 'done' : 'working');
+  return reason ?? (runFinished ? 'done' : thread.idle ?? 'working');
 }
 
 /** The verb printed on a card and carried by its main button: what the click does. */

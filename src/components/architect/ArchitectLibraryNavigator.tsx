@@ -13,6 +13,7 @@ import { SearchBar } from "../ui/SearchBar";
 import { SidebarMenu, isSidebarTextInput, sidebarMenuPosition, type SidebarMenuPosition } from "../ui/SidebarMenu";
 import { cn } from "../../utils/cn";
 import { ArchitectLibraryDialogs } from "./ArchitectLibraryDialogs";
+import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { chooseImport, downloadOriginal, importSystemResources } from "./architectLibraryActions";
 import {
   archivedEntries, blueprintMenu, createMenu, importMenu, libraryEntries, projectMenu, type MenuAction,
@@ -96,7 +97,9 @@ export default function ArchitectLibraryNavigator() {
     if (draft?.id !== blueprint.id || !selectedDocument) return;
     const open = useArchitectDialogStore.getState().open;
     const key = versionNumber === null ? null : { blueprintId: draft.id, number: versionNumber };
-    if (action === "addResources" && session) {
+    if (action === "launch" && key && selectedDocument.storageState === "archive") {
+      useArchitectLaunchStore.getState().open(key);
+    } else if (action === "addResources" && session) {
       resourceTarget.current = { blueprintId: draft.id, version: session.version };
       resourceInput.current?.click();
     } else if (action === "adapt" || action === "adaptRepair") {
@@ -137,6 +140,8 @@ export default function ArchitectLibraryNavigator() {
     if (versionNumber === null && library.draftStatus === "idle" && !recovery &&
         session?.status === "draft" && session.project && !session.saving && !session.dirty && !session.draftConflict)
       actions.push({ id: "addResources", icon: "upload", labelKey: "agsdl.architect.resources.add" });
+    if (versionNumber !== null && selectedDocument.storageState === "archive")
+      actions.push({ id: "launch", icon: "play", labelKey: "agsdl.launch.prepareVersion" });
     if (recovery || versionNumber !== null)
       actions.push({ id: recovery ? "adaptRepair" : "adapt", icon: "copy" });
     if (recovery || missingMigrationFiles) actions.push({ id: "downloadOriginal", icon: "download" });

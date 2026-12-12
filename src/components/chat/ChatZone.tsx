@@ -1,3 +1,5 @@
+import { demoPrivateAccess } from '../../demo/privateAccess';
+import { isWorkflowAgentTask } from '../../services/workflowAgentTasks';
 import { demoWorkflowJourney } from "../../services/operateWorkspace";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { captureAgsdlChatContext, getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
@@ -159,6 +161,7 @@ import {
   acquireAttachmentImport,
 } from '../../services/conversationFileAttachments';
 
+const DemoPrivateAccessRequest = React.lazy(() => import('../../demo/DemoPrivateAccessRequest'));
 const QueuedMessagesPanel = React.lazy(() =>
   import('./QueuedMessagesPanel').then((module) => ({ default: module.QueuedMessagesPanel })),
 );
@@ -1391,6 +1394,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
   const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
   const releaseDemo = demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release';
+  const privateDemo = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect' &&
+    mode === 'Implement' && selectedTask?.id === demoPrivateAccess.taskId;
   const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
   const activePlanContext = libraryMode ? null : legacyPlanContext;
   const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
@@ -3729,8 +3734,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
     try {
       await submitActiveQuestionnaire(selectedConversationId);
-    } catch {
-      // The store exposes the visible error state.
+    } catch (error) {
+      notify.error(t('chat.activeTurnSendFailed', 'Message not sent'), { description: toServiceError(error).message });
     }
   };
 
@@ -4054,7 +4059,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Header */}
         <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
           <div className="flex items-center gap-3 min-w-0">
-            {mode === 'Implement' && selectedTask ? (
+            {mode === 'Implement' && selectedTask && (demoWorkflowJourney || isWorkflowAgentTask(selectedTask)) ? (
               <ChatWorkflowBadge icon={modeHeader.icon} onClick={() => setExecutionGraphTask(selectedTask)}
                 label={t('implement.viewExecutionGraph', 'View workflow')} />
             ) : (
@@ -4385,6 +4390,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             </div>
           )}
+          {privateDemo && <Suspense fallback={null}><DemoPrivateAccessRequest /></Suspense>}
         </ChatTranscript>
 
         <ChatComposerNoticeStack>
@@ -4500,7 +4506,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <ChatFooter className={activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3"}>
+        {!privateDemo && <ChatFooter className={activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3"}>
           <div className={cn("mx-auto flex w-full flex-col gap-3", transcriptDemo ? "max-w-3xl px-2" : activeQuestionnaire && mode !== 'Implement' ? "max-w-4xl px-2" : "max-w-3xl")}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
@@ -4890,7 +4896,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
           </div>
-        </ChatFooter>
+        </ChatFooter>}
       </ChatConversationPanel>
 
       {pendingReplayConfirmation && (

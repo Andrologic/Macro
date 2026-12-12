@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { operateMachine } from '../../services/operateWorkspace';
 import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { retainedRunValue030 } from '../../services/agsdl/runtimeProjection030';
 import {
@@ -12,7 +13,7 @@ export default function OperateRunPanel({ target, details }: { target: WorkflowR
   const { t: runT } = useAgsdlTranslation();
   const registrations = useSyncExternalStore(subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, workflowRunAccessSnapshot030);
   const owner = target.scope.source.owner;
-  const candidates = registrations.filter(({ scope }) => scope.owner.projectId === owner.projectId &&
+  const candidates = registrations.filter(({ scope, location }) => operateMachine(location) === target.machineId && scope.owner.projectId === owner.projectId &&
     scope.owner.planId === owner.planId && scope.owner.branch === owner.branch &&
     (target.conversationId === undefined || scope.conversationId === target.conversationId));
   const bundle = candidates.find(({ access }) => {
@@ -21,7 +22,7 @@ export default function OperateRunPanel({ target, details }: { target: WorkflowR
     return run && sameHumanScope030(run.capture, target.scope) && sameHumanScope030(run.state.scope, target.scope);
   }) ?? candidates.find(({ scope }) => scope.conversationId === target.conversationId);
   useEffect(() => {
-    if (bundle) return;
+    if (bundle || target.machineId !== undefined) return;
     try {
       getWorkflowRunAccess030({ owner, conversationId: target.conversationId });
     } catch { /* The panel reports unavailable access. */ }

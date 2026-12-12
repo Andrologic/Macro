@@ -1,4 +1,4 @@
-import { useOperateSelection } from '../../services/operateWorkspace';
+import { operateMachine, useOperateSelection } from '../../services/operateWorkspace';
 import { sameHumanScope030 } from '../../services/agsdl/humanRequests030';
 import { Suspense, lazy, useRef, useState, type KeyboardEvent } from 'react';
 import { formatRelativeTimeShort } from '../../i18n/format';
@@ -10,7 +10,6 @@ import { OperateThreadRowView } from './OperateAttentionRows';
 import {
   controlOperateRun, deleteOperateRun, markOperateRunOpened, openOperateRun, terminateOperateRun,
 } from '../../stores/useOperateInboxStore';
-import { openWorkflowRun030 } from '../../services/workflowAgentTasks';
 import { cn } from '../../utils/cn';
 import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { Icon } from '../ui/Icon';
@@ -52,7 +51,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
   const title = runTitle(run);
   const selection = useOperateSelection();
   const target = selection.kind === 'agents' ? selection.target : null;
-  const selected = target && sameHumanScope030(target.scope, run.scope);
+  const selected = target && target.machineId === operateMachine(run.location) && sameHumanScope030(target.scope, run.scope);
   const finished = isFinishedOperateRun(run.status);
   const status = operateRunPresentation[run.status];
   const hasThreads = run.threads.length > 0;
@@ -129,7 +128,7 @@ export function OperateRunRowView({ run, expanded, onToggle, nowMs }: {
         </button>
       </div>
       {menu && <SidebarMenu position={menu} onClose={() => setMenu(null)} aria-label={title} className="w-52">
-        <OperateMenuItem icon="workflow" onClick={() => { setMenu(null); openWorkflowRun030({ scope: run.scope, conversationId: run.conversationId }); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
+        <OperateMenuItem icon="workflow" onClick={() => { setMenu(null); openOperateRun(run); }}>{t('agsdl.inbox.menu.openRun')}</OperateMenuItem>
         {run.unopened && <OperateMenuItem icon="check" onClick={() => { setMenu(null); void markOperateRunOpened(run).catch(failed); }}>{t('agsdl.inbox.menu.markRead')}</OperateMenuItem>}
         {archiveRun && <>
           <OperateMenuItem icon="folder-open" onClick={() => { setMenu(null); void architectLaunch.openFolder(run.scope.systemStartId).catch(failed); }}>

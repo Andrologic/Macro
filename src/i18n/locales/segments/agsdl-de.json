@@ -42,6 +42,8 @@
     "actionFailed": "Der Zeitplan konnte nicht geändert werden."
   },
   "launch": {
+    "destinationProject": "Ausführungsprojekt",
+    "prepareVersion": "Diese Version in Operate vorbereiten",
     "jsonInput": "Starteingabe (JSON)",
     "fields": {
       "title": "Startfelder",
@@ -1421,6 +1423,7 @@
     "onMachine": "auf {{machine}}",
     "rowActions": "Aktionen für {{name}}",
     "threadState": {
+      "available": "verfügbar",
       "working": "arbeitet…",
       "done": "abgeschlossen",
       "question": "wartet auf Ihre Antwort",
@@ -1713,6 +1716,8 @@
     "close": "Schließen"
   },
   "messages030": {
+    "partialHistory": "Unvollständiger Verlauf",
+    "firstMessage": "Sende diesem Agenten eine erste Nachricht.",
     "agents": "Agenten",
     "selectAgent": "Agent auswählen",
     "selectTask": "Aufgabe auswählen",

@@ -61,7 +61,7 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { OperateSnoozeDialog, OperateSnoozeMenu } from '../operate/OperateSnooze';
 import { formatDate } from '../../i18n/format';
 import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
-import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { isWorkflowAgentTask, openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
 import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
 import { notify } from '../ui/toastService';
@@ -337,98 +337,102 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const timeClassName = cn('max-w-[50%] truncate', actions.length > 0 && 'group-hover/row:hidden group-focus-within/row:hidden', actionsOpen && 'hidden');
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      data-tour-id="implement-task-card"
-      aria-pressed={isSelected}
-      aria-label={taskTitle}
-      aria-describedby={details ? detailsId : undefined}
-      title={details ? `${taskTitle} · ${details}` : taskTitle}
-      onClick={(event) => {
-        if (event.currentTarget.contains(event.target as Node)) onSelect();
-      }}
-      onContextMenu={event => {
-        if (!actions.length || !event.currentTarget.contains(event.target as Node)) return;
-        event.preventDefault(); event.stopPropagation();
-        setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
-      }}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
-      className={cn(
-        'group/row relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
-        operateRowFocusClass,
-        isSelected
-          ? 'border-primary/30 bg-primary/10 text-foreground'
-          : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60',
-      )}
-    >
-      {details && <span id={detailsId} className="sr-only">
-        {details}
-      </span>}
-      <div className="flex min-w-0 items-center">
-        <span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
-          className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
-            waitingBadge ? waitingBadgeClass : resolvedStatus.bgColor)}>
-          {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
-            <Icon name={waitingBadge.icon} size={16} />
-          </span> : <TaskStatusIndicator state={indicatorState} layout="card" size={16} className={resolvedStatus.color} />}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-            <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
-            {wakeLabel ? <span className={cn('shrink-0 text-[10px]', timeClassName)} title={wakeLabel}>{wakeLabel}</span> : activityAt !== undefined && (
-              <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
-                className={timeClassName} />
-            )}
-          </div>
-          <h3 title={taskTitle} className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-foreground">
-            {taskTitle}
-          </h3>
-        </div>
-        {actions.length > 0 && (
-          <button
-            ref={menuButtonRef}
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (snoozeMenu) {
-                setSnoozeMenu(null);
-                return;
-              }
-              const nextValue = !showMenu;
-              setMenuPosition(
-                nextValue
-                  ? getTaskMenuPosition(event.currentTarget, actions.length)
-                  : null
-              );
-              setShowMenu(nextValue);
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            className={cn(
-              'ml-2 grid size-6 shrink-0 place-items-center overflow-hidden rounded-md text-muted-foreground transition-colors',
-              operateRowFocusClass,
-              actionsOpen
-                ? 'bg-accent text-foreground'
-                : [
-                    '[@media(hover:hover)]:ml-0 [@media(hover:hover)]:w-0 [@media(hover:hover)]:opacity-0',
-                    'group-hover/row:ml-2 group-hover/row:w-6 group-hover/row:opacity-100',
-                    'group-focus-within/row:ml-2 group-focus-within/row:w-6 group-focus-within/row:opacity-100',
-                    'hover:bg-accent hover:text-foreground',
-                  ],
-            )}
-            title={t('implement.taskActions', 'Task actions')}
-            aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu || snoozeMenu !== null}
-          >
-            <Icon name="more-vertical" size={14} />
-          </button>
+    <div className="group/row relative min-w-0">
+      <div
+        role="button"
+        tabIndex={0}
+        data-tour-id="implement-task-card"
+        aria-pressed={isSelected}
+        aria-label={taskTitle}
+        aria-describedby={details ? detailsId : undefined}
+        title={details ? `${taskTitle} · ${details}` : taskTitle}
+        onClick={(event) => {
+          if (event.currentTarget.contains(event.target as Node)) onSelect();
+        }}
+        onContextMenu={event => {
+          if (!actions.length || !event.currentTarget.contains(event.target as Node)) return;
+          event.preventDefault(); event.stopPropagation();
+          setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onSelect();
+          }
+        }}
+        className={cn(
+          'relative min-w-0 w-full cursor-pointer rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+          actions.length > 0 && 'group-hover/row:pr-10 group-focus-within/row:pr-10 [@media(hover:none)]:pr-10',
+          actionsOpen && 'pr-10',
+          operateRowFocusClass,
+          isSelected
+            ? 'border-primary/30 bg-primary/10 text-foreground'
+            : 'border-border/80 bg-muted/25 hover:border-ring/40 hover:bg-accent/60',
         )}
+      >
+        {details && <span id={detailsId} className="sr-only">
+          {details}
+        </span>}
+        <div className="flex min-w-0 items-center">
+          <span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
+            className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
+              waitingBadge ? waitingBadgeClass : resolvedStatus.bgColor)}>
+            {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
+              <Icon name={waitingBadge.icon} size={16} />
+            </span> : <TaskStatusIndicator state={indicatorState} layout="card" size={16} className={resolvedStatus.color} />}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-h-4 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+              <span data-task-card-project className="min-w-0 flex-1 truncate" title={projectName}>{projectName}</span>
+              {wakeLabel ? <span className={cn('shrink-0 text-[10px]', timeClassName)} title={wakeLabel}>{wakeLabel}</span> : activityAt !== undefined && (
+                <OperateElapsed at={activityAt} ms={Date.now() - activityAt}
+                  className={timeClassName} />
+              )}
+            </div>
+            <h3 title={taskTitle} className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-foreground">
+              {taskTitle}
+            </h3>
+          </div>
+        </div>
       </div>
+      {actions.length > 0 && (
+        <button
+          ref={menuButtonRef}
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            if (snoozeMenu) {
+              setSnoozeMenu(null);
+              return;
+            }
+            const nextValue = !showMenu;
+            setMenuPosition(
+              nextValue
+                ? getTaskMenuPosition(event.currentTarget, actions.length)
+                : null
+            );
+            setShowMenu(nextValue);
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+          className={cn(
+            'absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors',
+            operateRowFocusClass,
+            actionsOpen
+              ? 'bg-accent text-foreground'
+              : [
+                  '[@media(hover:hover)]:opacity-0',
+                  'group-hover/row:opacity-100',
+                  'group-focus-within/row:opacity-100',
+                  'hover:bg-accent hover:text-foreground',
+                ],
+          )}
+          title={t('implement.taskActions', 'Task actions')}
+          aria-label={t('implement.taskActions', 'Task actions')} aria-haspopup="menu" aria-expanded={showMenu || snoozeMenu !== null}
+        >
+          <Icon name="more-vertical" size={14} />
+        </button>
+      )}
 
       {showMenu && menuPosition && (
           <SidebarMenu position={menuPosition} onClose={() => setShowMenu(false)} triggerRef={menuButtonRef}
@@ -952,7 +956,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
   };
 
   const buildTaskActions = (task: ImplementTask): TaskActionDescriptor[] => {
-    if (demoWorkflowJourney || isPlanFinalizationTask(task)) {
+    if (demoWorkflowJourney || isWorkflowAgentTask(task)) {
       return [{ key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' }];
     }
 
@@ -961,9 +965,8 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, excludedProjectIds
       publishedStandaloneTasks[task.id] ?? false
     );
     const archived = Boolean(task.archived_at);
-    const actions: TaskActionDescriptor[] = [
-      { key: 'execution_graph', label: t('implement.viewExecutionGraph', 'View workflow'), icon: 'workflow' },
-    ];
+    if (isPlanFinalizationTask(task)) return [];
+    const actions: TaskActionDescriptor[] = [];
     if (!archived && !task.draft && task.status !== 'Completed') {
       const isSnoozed = snoozedIds.has(task.id);
       actions.push({

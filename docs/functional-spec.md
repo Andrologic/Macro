@@ -415,11 +415,15 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 ### 7.2 Mode Operate
 
-Le bouton « + » et le menu du panneau ouvrent le lanceur de systèmes. Dans Operate, le lancement commence par le choix du système, de sa version et du projet éventuel. L’utilisateur renseigne ensuite les données du lancement et le nom de l’exécution, proposé à partir du blueprint et d’une référence de version saisie ou de la date. La dernière étape récapitule la configuration et présente les vérifications et les autorisations requises. Le nom et le projet choisi sont enregistrés avec l’exécution.
+« Lancer un système » ouvre le choix du système, de sa version et du projet d’exécution éventuel. Depuis une version enregistrée dans Architect, « Préparer cette version dans Operate » ouvre le lanceur sur cette version précise. L’utilisateur renseigne ensuite les données du lancement et le nom de l’exécution, proposé à partir du blueprint et d’une référence de version saisie ou de la date. La dernière étape récapitule la configuration et présente les vérifications et les autorisations requises. Le nom et le projet choisi sont enregistrés avec l’exécution.
 
 Chaque lancement manuel crée par défaut un sous-dossier dans « Documents/Macro ». Les paramètres généraux permettent de modifier le dossier parent. Depuis le récapitulatif du lancement, l’utilisateur peut choisir un autre dossier pour cette exécution.
 
-Operate affiche la liste des tâches et le chat Macro. Chaque tâche ouvre sa propre conversation. Sélectionner à nouveau une tâche retrouve ses messages, ses brouillons et ses questions en cours. Les questions et les réponses utilisent les contrôles du chat.
+Dans « Agents », la colonne de gauche regroupe les demandes à traiter, les exécutions, les reports et les programmations. Ouvrir une exécution affiche ses agents. Sélectionner un agent ouvre sa conversation au centre. Le volet droit suit l’exécution choisie et contient son graphe, son historique et ses détails. Une étape qui a utilisé plusieurs instances permet de choisir le passage à relire. Le même agent peut avoir des fils distincts dans une seule exécution.
+
+Le chat affiche les échanges et résultats fournis par le moteur, avec une indication si la trace est partielle. La saisie libre dépend de l’instance et de l’état de l’exécution. Les questions, les approbations et les demandes privées emploient leurs contrôles dédiés. Changer de fil conserve les brouillons ordinaires et la position de lecture pendant la session. Une saisie privée reste dans son formulaire.
+
+« Tâches » donne accès aux conversations classiques lorsqu’elles existent. Chaque tâche retrouve ses messages, ses brouillons et ses questions en cours.
 
 Quand une tâche est sélectionnée, le panneau droit redimensionnable ouvre les vues à la demande. Chaque tâche retrouve ses onglets pendant la session. « Fichiers » s’active si un dossier de travail est accessible et ouvre chaque fichier dans son propre onglet de lecture. « Modifications » nécessite aussi un dépôt ou un point de restauration exploitable. « Navigateur » peut ouvrir plusieurs pages dans des onglets distincts. « Terminal » s’active si la tâche peut utiliser le terminal et dispose d’un dossier de projet accessible en écriture. Les sessions continuent lorsque l’onglet est fermé. Le chat reste visible au centre.
 
@@ -429,7 +433,7 @@ La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le p
 
 Le menu d’une tâche permet de la reporter à une échéance rapide, à une date et une heure choisies, pour une durée personnalisée ou sans échéance. Une durée personnalisée peut être enregistrée comme raccourci réutilisable. La tâche indique son heure de retour dans « Reportées », où l’on peut modifier ou annuler le report. Le report est enregistré localement et laisse la tâche travailler en arrière-plan. Pendant que Macro fonctionne, une nouvelle question, une approbation, un message de l’utilisateur ou un échec peut mettre fin au report avant l’échéance.
 
-Les exécutions natives AgSDL s’ouvrent dans l’inspecteur. La vue d’une exécution ne remplace pas le chat de la tâche. Un ancien profil enregistré sous `Implement` rouvre Operate.
+Quand la fenêtre est étroite, la liste et le graphe s’affichent à tour de rôle pour garder la conversation visible. Un ancien profil enregistré sous `Implement` rouvre Operate.
 
 #### Contrat historique du mode Implement
 

@@ -1,3 +1,4 @@
+import { operateMachine, operatePanelBreakpoint } from '../services/operateWorkspace';
 import { create } from 'zustand';
 import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
@@ -125,7 +126,10 @@ function readRunInputs(
       requestTaskLabels: labels?.requests,
       threads: (state?.instances ?? []).map(instance => ({
         instanceId: instance.id, agentId: instance.agent, requests: requestsByInstance.get(instance.id) ?? [],
-        agentLabel: instance.selectorName ? `${instance.agent} · ${instance.selectorName}` : instance.agent,
+        agentLabel: [archiveRun?.agentNames?.[instance.agent] || instance.agent, instance.selectorName].filter(Boolean).join(' · '),
+        idle: !instance.currentActivationId && !instance.queueActivationIds.length
+          ? instance.selectorKind === 'shared' && !instance.discarded && !paused ? 'available' as const : 'done' as const
+          : undefined,
         taskLabel: labels?.instance(instance.id) || tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
         reason: inspection && instanceOperatorState030(inspection, instance)
           ? 'interrupted' : failures.has(instance.id) ? 'error' : undefined,
@@ -228,7 +232,7 @@ function observeOperateInbox(): () => void {
 function accessFor(target: OperateRunTarget) {
   const key = runCaptureKey030(target.scope);
   return workflowRunAccessSnapshot030().find(registration => {
-    if (registration.scope.conversationId !== target.conversationId) return false;
+    if (operateMachine(registration.location) !== operateMachine(target.location) || registration.scope.conversationId !== target.conversationId) return false;
     const snapshot = registration.access.getSnapshot();
     const { systemStartId } = target.scope;
     const read = snapshot.runs[systemStartId];
@@ -255,12 +259,22 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
 }
 
 export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  openWorkflowRun030({ scope: target.scope, conversationId: target.conversationId, requestId });
+  openWorkflowRun030({ scope: target.scope, machineId: operateMachine(target.location), conversationId: target.conversationId, requestId });
+}
+
+export function showOperateGraph(target: OperateRunTarget) {
+  const selected = workflowRunTargetSnapshot030();
+  if (!selected || !sameHumanScope030(selected.scope, target.scope) ||
+      selected.machineId !== operateMachine(target.location) || selected.conversationId !== target.conversationId)
+    openOperateRun(target);
+  const app = useAppStore.getState();
+  if (window.innerWidth < operatePanelBreakpoint(app.leftPanelWidth, app.rightPanelWidth)) app.setLeftPanelOpen(false);
+  app.setRightPanelOpen(true);
 }
 
 export async function inspectOperateThread(thread: OperateThreadRow) {
   const { scope, conversationId, instanceId, requestId, facts } = thread;
-  openWorkflowRun030({ scope, conversationId, instanceId, requestId });
+  openWorkflowRun030({ scope, machineId: operateMachine(thread.location), conversationId, instanceId, requestId });
   if (facts?.snoozeUntilMs != null && facts.snoozedAtActivity != null && snoozeState(facts, Date.now()) !== 'snoozed') {
     await update(thread, { kind: 'dismissWake', instanceId,
       untilMs: facts.snoozeUntilMs, snoozedAtActivity: facts.snoozedAtActivity });

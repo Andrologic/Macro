@@ -40,11 +40,17 @@ système. Les versions sauvegardées gardent leurs propres ressources. Les
 conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
 exécution.
 
-Dans la même session, passer à **Operate** pour examiner huit exécutions liées
-aux versions enregistrées. Les exemples montrent une relecture en parallèle,
+Dans la même session, ouvrir **Operate** puis **Agents** pour examiner dix
+exécutions liées aux versions enregistrées. Les exemples montrent une relecture en parallèle,
 un accord attendu, une question sur le public d’un brief, un rappel reporté,
 une exécution en pause, un rapport terminé et un fichier d’import illisible.
-La section **Planifiées** contient un contrôle du catalogue prévu le lendemain.
+Dans **En cours**, ouvrir **Service client · Chat libre**, puis **Commandes**.
+Saisir une question, passer à **Retours** et revenir à **Commandes** pour
+retrouver le brouillon. Une fois envoyé, le message et la réponse simulée
+apparaissent dans ce seul fil. Les étapes pilotées par un graphe peuvent
+être en lecture seule ou attendre une réponse précise.
+
+La section **Programmés** contient un contrôle du catalogue prévu le lendemain.
 Dans Operate, tu peux répondre aux demandes préchargées, reporter un rappel,
 mettre une exécution en pause, la reprendre, la terminer ou supprimer un
 résultat terminé. Le lanceur permet de préparer une version et de créer une
@@ -129,11 +135,10 @@ Architect, Operate et les parcours d'export dans l'application elle-même.
 Toutes les commandes de Macro ne sont pas encore simulées. Les opérations
 inconnues échouent explicitement, sans transfert vers le backend réel. Architect
 reste consacré à la conception. Son en-tête propose l’export à gauche de
-l’agrandissement. Les blueprints sont créés dans les données fictives ; les exports
-téléchargent réellement un fichier local. Le graphe d’exécution est accessible
-depuis le menu d’une tâche dans Operate. Une exécution AgSDL complète, les approbations,
-les intégrations externes, la dictée, la sauvegarde et la mise à jour de
-l'application ne sont pas reproduites. Les réponses du chat sont prédéfinies.
+l’agrandissement. Les blueprints sont créés dans les données fictives. Les exports
+téléchargent réellement un fichier local. Les réponses du chat, les décisions
+et les transitions d’étapes sont simulées. Les intégrations externes, la dictée,
+la sauvegarde et la mise à jour de l’application ne sont pas reproduites.
 
 Ne pas qualifier ce mode de démonstration exhaustive avant d'avoir simulé et
 vérifié ces parcours. Les journaux `[demo:unsupported]` identifient les commandes
@@ -164,13 +169,20 @@ sans bloc de préparation au-dessus. Les instructions des agents se modifient
 à partir des blocs ou dans le chat. Les attentes de lancement des exemples restent
 conservées dans les métadonnées du blueprint.
 
-Dans la démo, Operate affiche la liste des tâches simulées à gauche et la
-conversation de l’agent sélectionné au centre. Les cartes ne présentent plus la classification historique
-Direct, Feature, Bugfix ou Hotfix. Les tâches des scénarios et des nouveaux
-workflows ne reçoivent plus ces types de tâche Git. Les écrans expérimentaux de
-préparation et de simulation qui avaient remplacé ces panneaux ont été retirés. La préparation d’un workflow
-se fait depuis le bouton d’ajout d’Operate, sans quitter cette disposition.
+Pour lancer une version précise, la sélectionner dans **Versions** puis choisir
+**Préparer cette version dans Operate**. Vérifier le projet d’exécution et le
+nom avant de confirmer. Depuis Operate, **Lancer un système** propose par
+défaut la dernière version enregistrée.
 
+Dans **Agents**, déplier une exécution et choisir un agent pour ouvrir son
+chat au centre. Le bouton du graphe dans l’en-tête du chat ouvre ou ferme
+le volet droit. Sur une fenêtre étroite, le graphe prend la place de la liste.
+Sélectionner un nœud déjà parcouru pour retrouver le fil correspondant.
+Le passage à **Tâches** donne accès aux conversations classiques et aux
+fichiers de la tâche sélectionnée.
+
+La variante historique lancée avec `bun run dev:demo:legacy` conserve le
+graphe simulé accessible depuis le menu des tâches.
 
 ## Blueprints communs à Macro
 

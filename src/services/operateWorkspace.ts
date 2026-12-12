@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
+import type { OperateLocation } from './operateInboxModel';
 import type { AppMode } from '../types';
 
 export const demoWorkflowJourney = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1';
@@ -13,12 +14,17 @@ export const operatePanelBreakpoint = (left: number, right: number) => Math.max(
 export type WorkflowRunTarget030 = Pick<RunHumanRequest030, 'scope'> & {
   requestId?: string;
   conversationId?: string;
+  machineId?: string;
+  /** A shared agent may accept a first message before its instance exists. */
+  agentName?: string;
   instanceId?: string;
   activationId?: string;
 };
 
-type OperateSelection = { kind: 'tasks' } | { kind: 'agents'; target: WorkflowRunTarget030 | null };
-let selection: OperateSelection = demoWorkflowJourney ? { kind: 'tasks' } : { kind: 'agents', target: null };
+export const operateMachine = (location?: OperateLocation) => location?.kind === 'remote' ? location.machineId : undefined;
+
+type OperateSelection = { kind: 'tasks' | 'agents'; target: WorkflowRunTarget030 | null };
+let selection: OperateSelection = demoWorkflowJourney ? { kind: 'tasks', target: null } : { kind: 'agents', target: null };
 const listeners = new Set<() => void>();
 export const subscribeWorkflowRunTarget030 = (listener: () => void) => {
   listeners.add(listener);
@@ -34,6 +40,6 @@ export function openWorkflowRun030(target: WorkflowRunTarget030 | null): void {
   listeners.forEach(listener => listener());
 }
 export function openClassicTasks(): void {
-  selection = { kind: 'tasks' };
+  selection = { kind: 'tasks', target: selection.target };
   listeners.forEach(listener => listener());
 }

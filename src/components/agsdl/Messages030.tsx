@@ -8,8 +8,8 @@ import { useAgsdlTranslation } from './useAgsdlTranslation';
 import type { RunInspection030 } from '../../services/agsdl/runtimeProjection030';
 import { messagePrompt030, messageTargets030, runMessages030, sendRunMessage030 } from '../../services/agsdl/messages030';
 
-export function Messages030({ run, stale, refresh, instanceId, conversation, reading, inspectOnly, requests = [], notice, composer, replying }: {
-  instanceId?: string; run: RunInspection030; stale: boolean; refresh: () => void; conversation?: boolean; inspectOnly?: boolean;
+export function Messages030({ run, stale, refresh, instanceId, agentName, conversation, reading, inspectOnly, requests = [], notice, composer, replying }: {
+  instanceId?: string; agentName?: string; run: RunInspection030; stale: boolean; refresh: () => void; conversation?: boolean; inspectOnly?: boolean;
   reading?: { getDraft: () => string; setDraft: (value: string) => void };
   requests?: readonly ConversationRequestEntry030[]; notice?: ReactNode;
   composer?: HTMLDivElement | null; replying?: boolean;
@@ -28,11 +28,14 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, rea
   const [error, setError] = useState(false);
   const pending = useRef<{ key: string; id: string }>(null);
   const messages = conversation && !instanceId ? [] : runMessages030(run, instanceId, conversation);
-  const instanceView = instanceId !== undefined;
+  const instanceView = instanceId !== undefined || agentName !== undefined;
   const readOnly = instanceView && stale;
   const title = tr(instanceView ? 'instanceTrace' : 'title');
-  const target = conversation && (!instanceId || targets.length !== 1) ? undefined : targets.includes(agent) ? agent : targets[0];
-  const canSend = !inspectOnly && target && run.state.verdict === null && !run.state.stopping && run.state.ownerStatus === 'live';
+  const target = conversation
+    ? instanceId ? (targets.length === 1 ? targets[0] : undefined)
+      : agentName && targets.includes(agentName) ? agentName : undefined
+    : targets.includes(agent) ? agent : targets[0];
+  const canSend = !inspectOnly && target && run.state.verdict === null && !run.state.stopping && !run.state.paused && run.state.ownerStatus === 'live';
   const sendDisabled = stale || busy || !prompt.trim();
   const send = async () => {
     if (!canSend || sendDisabled) return;
@@ -62,7 +65,7 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, rea
     return <section aria-label={title} className="min-w-0 space-y-4">
       <div className="text-xs text-muted-foreground">{notice}</div>
       {instanceView && !requests.length && !messages.some(row => row.message || row.workText) &&
-        <p role="status" className="text-sm text-muted-foreground">{tr('traceUnavailable')}</p>}
+        <p role="status" className="text-sm text-muted-foreground">{tr(canSend ? 'firstMessage' : 'traceUnavailable')}</p>}
       {messages.map(row => {
         const entries = byActivation.get(row.id);
         if (!row.message && !row.workText && !entries) return null;
@@ -77,7 +80,10 @@ export function Messages030({ run, stale, refresh, instanceId, conversation, rea
       })}
       {byActivation.get(undefined)}
       {instanceView && messages.some(row => row.message || row.workText) &&
-        <p className="text-xs text-muted-foreground">{tr('traceLimit')}</p>}
+        <details className="text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer hover:text-foreground">{tr('partialHistory')}</summary>
+          <p className="mt-1">{tr('traceLimit')}</p>
+        </details>}
       {instanceView && !replying && composer && createPortal(<>
         {canSend ? <ChatTextComposer value={prompt} onChange={setPrompt} onSend={() => void send()} disabled={stale} busy={busy} placeholder={tr('prompt')}>
           <select aria-label={tr('delivery')} className="max-w-full rounded border border-border bg-card px-2 py-1 text-xs"

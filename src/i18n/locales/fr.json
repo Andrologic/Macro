@@ -361,8 +361,8 @@
       },
       "operate-executions": {
         "title": "Exécutions dans Operate",
-        "body": "Sélectionnez une exécution pour consulter son état et ses demandes, ou choisissez une instance d’agent pour lire ses messages.",
-        "demoBody": "Dans la démo, le bouton + lance un workflow. Sélectionnez une tâche pour suivre sa conversation."
+        "body": "Choisissez un agent pour lire son fil et lui répondre quand la saisie est disponible. Le graphe reste accessible à droite.",
+        "demoBody": "Dans Agents, ouvrez « Service client · Chat libre » pour écrire à Commandes ou à Retours. L’onglet Tâches regroupe les exemples classiques."
       },
       "implement-tasks": {
         "title": "File de tâches",

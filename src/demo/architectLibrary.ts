@@ -146,17 +146,18 @@ export function createDemoArchitectLibrary() {
       ] },
     } }],
   });
+  const support = {
+    agents: {
+      orders: readOnlyAgent('Demande la référence de commande si elle manque. Réponds avec les informations fournies.'),
+      returns: readOnlyAgent('Explique la procédure de retour à partir des informations fournies.'),
+    },
+    settings: { workingFolderMode: 'perExecution', agentNames: { orders: 'Commandes', returns: 'Retours' } },
+  } as const;
   addSystem({
     id: 'support-desk', projectId: 'demo-support', title: 'Accueil des demandes',
     transcript: ['Je veux pouvoir interroger séparément le référent commandes et le référent retours.',
       'Chaque agent est disponible à la demande. Le référent commandes demande une référence si elle manque. Le référent retours explique la procédure à partir des informations fournies.'],
-    snapshots: [{
-      agents: {
-        orders: readOnlyAgent('Demande la référence de commande si elle manque. Réponds avec les informations fournies.'),
-        returns: readOnlyAgent('Explique la procédure de retour à partir des informations fournies.'),
-      },
-      settings: { workingFolderMode: 'perExecution', agentNames: { orders: 'Commandes', returns: 'Retours' } },
-    }],
+    snapshots: [{ ...support, note: 'Deux agents disponibles à la demande.' }, support],
   });
   const meeting = {
     agents: {
