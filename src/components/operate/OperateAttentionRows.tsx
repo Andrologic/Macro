@@ -151,7 +151,7 @@ export function OperateRunAttentionRowView({ item, onFilterRun, distinguish }: {
   const showingRequest = !!item.requestId && !target?.requestId && run.waitingRequests === 1;
   return <OperateRow status={status} title={title} titleTip={cardDetails} unread={finished}
     selected={!!target && !target.instanceId && !target.agentName && (target.requestId === item.requestId || showingRequest) && matchesOperateRun(target, run)}
-    context={identity ?? (item.taskLabel ? (onFilterRun ? run.runLabel : word) : <OperateContext system={run.systemLabel} run={word} />)}
+    context={identity ?? (item.taskLabel ? (onFilterRun ? run.runLabel : word) : <OperateContext system={run.systemLabel} run={finished && run.status === 'succeeded' ? undefined : word} />)}
     openLabel={[verb, run.runLabel, item.taskLabel].filter(Boolean).join(' · ')} openTitle={cardDetails} onOpen={open}
     markers={<OperateMarkers location={run.location} />}
     time={deadline ?? (!identity && !(onFilterRun && item.taskLabel && suffix) && <OperateElapsed ms={item.elapsedMs} at={markedAt} />)}

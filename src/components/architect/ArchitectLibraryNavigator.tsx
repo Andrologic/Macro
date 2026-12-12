@@ -14,7 +14,8 @@ import { SidebarMenu, isSidebarTextInput, sidebarMenuPosition, type SidebarMenuP
 import { cn } from "../../utils/cn";
 import { ArchitectLibraryDialogs } from "./ArchitectLibraryDialogs";
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
-import { chooseImport, downloadOriginal, importSystemResources } from "./architectLibraryActions";
+import { canImportResources, useResourcePicker } from "./useResourcePicker";
+import { chooseImport, downloadOriginal } from "./architectLibraryActions";
 import {
   archivedEntries, blueprintMenu, createMenu, importMenu, libraryEntries, projectMenu, type MenuAction,
 } from "./architectLibraryNavigatorModel";
@@ -45,8 +46,6 @@ export default function ArchitectLibraryNavigator() {
   const recovery = selectedDocument?.storageState === "recovery";
   const missingMigrationFiles = (session?.project?.saved ?? selectedDocument?.project)?.diagnostics.some(issue => issue.code === "MIGRATION_RESOURCE");
   const importBusy = useRef(false);
-  const resourceInput = useRef<HTMLInputElement>(null);
-  const resourceTarget = useRef<{ blueprintId: string; version: string } | undefined>(undefined);
   const [expanded, setExpanded] = useState(readExpanded);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -85,6 +84,7 @@ export default function ArchitectLibraryNavigator() {
     setError("");
     try { await work(); } catch (failure) { setError(agsdlErrorText(failure, t)); }
   };
+  const resources = useResourcePicker(guarded);
   const startImport = (directory: boolean, destination: string | undefined) => {
     const target = destination ?? projectId ?? projectList[0]?.id;
     if (!target || importBusy.current) return;
@@ -100,8 +100,7 @@ export default function ArchitectLibraryNavigator() {
     if (action === "launch" && key && selectedDocument.storageState === "archive") {
       useArchitectLaunchStore.getState().open(key);
     } else if (action === "addResources" && session) {
-      resourceTarget.current = { blueprintId: draft.id, version: session.version };
-      resourceInput.current?.click();
+      resources.open(draft.id, session.version);
     } else if (action === "adapt" || action === "adaptRepair") {
       open({ kind: "adapt", name: draft.name, projectId: draft.projectId, repair: recovery,
         source: key ? { kind: "version", key } : { kind: "recoveryDraft", blueprintId: draft.id } });
@@ -138,7 +137,7 @@ export default function ArchitectLibraryNavigator() {
     const actions = blueprintMenu(blueprint);
     if (draft?.id !== blueprint.id || !selectedDocument) return actions;
     if (versionNumber === null && library.draftStatus === "idle" && !recovery &&
-        session?.status === "draft" && session.project && !session.saving && !session.dirty && !session.draftConflict)
+        canImportResources(session))
       actions.push({ id: "addResources", icon: "upload", labelKey: "agsdl.architect.resources.add" });
     if (versionNumber !== null && selectedDocument.storageState === "archive")
       actions.push({ id: "launch", icon: "play", labelKey: "agsdl.launch.prepareVersion" });
@@ -208,15 +207,7 @@ export default function ArchitectLibraryNavigator() {
   const nothingFound = !empty && projects.status === "ready" && searching && !entries.length && !archived.length;
   return <nav className="flex h-full min-h-0 flex-col border-r border-border bg-background text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
     onContextMenu={event => { if (isSidebarTextInput(event.target)) return; event.preventDefault(); openMenu({ kind: "create" }, sidebarMenuPosition(event)); }}>
-    <input type="file" multiple hidden ref={resourceInput} data-testid="architect-resource-input"
-      accept="text/*,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.xml,.toml"
-      onChange={event => {
-        const files = Array.from(event.currentTarget.files ?? []);
-        const target = resourceTarget.current;
-        resourceTarget.current = undefined;
-        event.currentTarget.value = "";
-        if (target && files.length) void guarded(() => importSystemResources(files, target));
-      }} />
+    {resources.input}
     {menu && <SidebarMenu position={menu.position} onClose={() => setMenu(undefined)} aria-label={menuLabel(menu.target)} className="w-56">
       {menu.target.kind === "blueprint" && <div className="mb-1 border-b border-border px-2 py-1.5 text-xs">
         <div className="truncate font-semibold" title={menu.target.blueprint.name}>{menu.target.blueprint.name}</div>

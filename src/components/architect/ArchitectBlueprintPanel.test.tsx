@@ -212,7 +212,11 @@ it("keeps the flow mounted and excludes source files from the resources view", a
   await mount();
   const canvas = panel().querySelector(".agsdl-canvas");
   await openDetails("Resources");
-  expect(dialog().textContent).toContain("Add text files from the system menu on the left.");
+  const picker = dialog().querySelector<HTMLInputElement>('input[type="file"]')!;
+  let opened = false;
+  picker.onclick = () => { opened = true; };
+  await click(byText("button", "Add text resources…", dialog())!);
+  expect(opened).toBe(true);
   expect(dialog().textContent).not.toContain("No resources in this system.");
   expect(dialog().textContent).not.toContain("agsdl.json");
   expect(dialog().querySelector("textarea")).toBeNull();

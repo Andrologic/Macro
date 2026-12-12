@@ -2000,7 +2000,6 @@
       "add": "Add text resources…",
       "added": "Resources added",
       "empty": "No resources in this system.",
-      "emptyDraft": "Add text files from the system menu on the left.",
       "duplicate": "A resource named “{{details}}” already exists.",
       "textOnly": "“{{details}}” is not a UTF-8 text file.",
       "invalidName": "“{{details}}” is not a valid resource name."

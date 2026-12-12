@@ -313,6 +313,7 @@ it('puts questions, approvals and failures before results and reminders, soonest
   expect(rows[0].textContent).toContain(text('deadline', { time: 'XYZ' }).split('XYZ')[0].trim());
   expect(rows[2].querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.title).toContain(text('status.failed'));
   expect(rows[4].querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.title).toContain(text('status.succeeded'));
+  expect(rows[4].textContent).not.toContain(text('status.succeeded'));
 });
 
 it('keeps decisions with deadlines visible beyond the first three requests', async () => {

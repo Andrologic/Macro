@@ -2000,7 +2000,6 @@
       "add": "Añadir recursos de texto…",
       "added": "Recursos añadidos",
       "empty": "Este sistema no contiene recursos.",
-      "emptyDraft": "Añade archivos de texto desde el menú del sistema a la izquierda.",
       "duplicate": "Ya existe un recurso llamado «{{details}}».",
       "textOnly": "«{{details}}» no es un archivo de texto UTF-8.",
       "invalidName": "«{{details}}» no es un nombre de recurso válido."
