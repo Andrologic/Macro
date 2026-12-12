@@ -905,9 +905,7 @@
       "dropFilesOrClick": "Dateien hier ablegen oder klicken, um hinzuzufügen",
       "attachedFiles": "Angehängte Dateien",
       "addedLinks": "Links hinzugefügt",
-      "noLinksAdded": "Keine Links hinzugefügt",
       "pastedText": "Eingefügter Text",
-      "noPastedText": "Kein eingefügter Text hinzugefügt",
       "quickActions": "Schnelle Aktionen",
       "upload": "Hochladen",
       "addUrl": "URL hinzufügen",
@@ -966,8 +964,7 @@
       "addSourceToComposer": "Zum Composer hinzufügen",
       "sourceAlreadyInComposer": "Bereits im Composer",
       "noSourceResults": "Keine Ergebnisse für diesen Filter",
-      "noPassagesMarked": "Keine markierten Passagen",
-      "noPassagesMarkedDescription": "Hier erscheinen Passagen, wenn die KI das Quellenmarkierungstool aufruft."
+      "noPassagesMarked": "Keine markierten Passagen"
     },
     "conversationActions": "Unterhaltungsaktionen",
     "conversationArchived": "Unterhaltung archiviert",

@@ -905,9 +905,7 @@
       "dropFilesOrClick": "Suelta archivos aquí o haz clic para añadir",
       "attachedFiles": "Archivos adjuntos",
       "addedLinks": "Enlaces añadidos",
-      "noLinksAdded": "No se agregaron enlaces",
       "pastedText": "Texto pegado",
-      "noPastedText": "No se ha añadido texto pegado",
       "quickActions": "Acciones rápidas",
       "upload": "Subir",
       "addUrl": "Agregar URL",
@@ -966,8 +964,7 @@
       "addSourceToComposer": "Añadir al composer",
       "sourceAlreadyInComposer": "Ya está en el composer",
       "noSourceResults": "No hay resultados para este filtro",
-      "noPassagesMarked": "Sin pasajes marcados",
-      "noPassagesMarkedDescription": "Los pasajes aparecen aquí cuando la IA llama a la herramienta de marcado de fuentes."
+      "noPassagesMarked": "Sin pasajes marcados"
     },
     "conversationActions": "Acciones de conversación",
     "conversationArchived": "Conversación archivada",

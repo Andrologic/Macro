@@ -905,9 +905,7 @@
       "dropFilesOrClick": "파일을 여기에 놓거나 클릭하여 추가",
       "attachedFiles": "첨부파일",
       "addedLinks": "링크를 추가했습니다.",
-      "noLinksAdded": "추가된 링크가 없습니다.",
       "pastedText": "붙여넣은 텍스트",
-      "noPastedText": "추가된 붙여넣은 텍스트 없음",
       "quickActions": "빠른 작업",
       "upload": "업로드",
       "addUrl": "URL 추가",
@@ -966,8 +964,7 @@
       "addSourceToComposer": "컴포저에 추가",
       "sourceAlreadyInComposer": "이미 컴포저에 있음",
       "noSourceResults": "이 필터에 대한 결과가 없습니다",
-      "noPassagesMarked": "표시된 구절 없음",
-      "noPassagesMarkedDescription": "AI가 소스 표시 도구를 호출하면 여기에 구절이 나타납니다."
+      "noPassagesMarked": "표시된 구절 없음"
     },
     "conversationActions": "대화 작업",
     "conversationArchived": "대화 보관됨",

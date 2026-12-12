@@ -1076,7 +1076,10 @@ describe('ContextToolbox', () => {
 
     await clickActionForText(container!, 'Clipboard text', 'x');
     expect(removeCitationMock).toHaveBeenCalledWith('citation-new-4');
-    expect(container?.textContent).toContain('No pasted text added');
+    expect(container?.textContent).not.toContain('Clipboard text');
+    expect(container?.textContent).not.toContain('No pasted text added');
+    expect(container?.textContent).not.toContain('No links added');
+    expect(container?.querySelector('[data-tour-id="chat-context-paste"]')).toBeTruthy();
   });
 
   it('renders only inline favicons without contacting a third-party image host', async () => {

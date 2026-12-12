@@ -905,9 +905,7 @@
       "dropFilesOrClick": "ここにファイルをドロップするか、クリックして追加",
       "attachedFiles": "添付ファイル",
       "addedLinks": "リンクを追加しました",
-      "noLinksAdded": "リンクは追加されていません",
       "pastedText": "貼り付けたテキスト",
-      "noPastedText": "貼り付けたテキストはありません",
       "quickActions": "クイックアクション",
       "upload": "アップロード",
       "addUrl": "URLを追加",
@@ -966,8 +964,7 @@
       "addSourceToComposer": "コンポーザーに追加",
       "sourceAlreadyInComposer": "すでにコンポーザーにあります",
       "noSourceResults": "このフィルターには結果がありません",
-      "noPassagesMarked": "マークされた通路はありません",
-      "noPassagesMarkedDescription": "AI がソースマーキングツールを呼び出すと、ここにパッセージが表示されます。"
+      "noPassagesMarked": "マークされた通路はありません"
     },
     "conversationActions": "会話の操作",
     "conversationArchived": "会話をアーカイブしました",

@@ -905,9 +905,7 @@
       "dropFilesOrClick": "Drop files here or click to add",
       "attachedFiles": "Attached files",
       "addedLinks": "Added links",
-      "noLinksAdded": "No links added",
       "pastedText": "Pasted text",
-      "noPastedText": "No pasted text added",
       "quickActions": "Quick actions",
       "upload": "Upload",
       "addUrl": "Add URL",
@@ -966,8 +964,7 @@
       "addSourceToComposer": "Add to composer",
       "sourceAlreadyInComposer": "Already in composer",
       "noSourceResults": "No results for this filter",
-      "noPassagesMarked": "No marked passages",
-      "noPassagesMarkedDescription": "Passages appear here when the AI calls the source-marking tool."
+      "noPassagesMarked": "No marked passages"
     },
     "conversationActions": "Conversation actions",
     "conversationArchived": "Conversation archived",
