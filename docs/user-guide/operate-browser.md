@@ -22,6 +22,23 @@ même tâche.
   **Décharger la page** libère cette vue et conserve son adresse. Sauvegardez
   d’abord votre saisie. Fermer l’onglet ou quitter Macro la supprime aussi.
 
+## Détacher une page
+
+Sur le bureau, attendez la fin du chargement, puis ouvrez **Options du
+navigateur** et cliquez sur **Détacher l’onglet**. Vous pouvez déplacer la
+fenêtre sur un autre écran et utiliser le terminal ou replier le panneau.
+L’adresse et les commandes de navigation restent dans Operate. La barre de
+titre de la fenêtre indique l’origine du site.
+
+Dans l’onglet d’origine, **Afficher la fenêtre** la remet au premier plan.
+**Rattacher au panneau** et la fermeture de la fenêtre ramènent la même page
+dans Operate avec son historique et sa saisie. Un changement de tâche la
+rattache également. Fermer l’onglet lui-même décharge la page.
+
+La fenêtre utilise sa propre taille. Les formats d’écran et le zoom du panneau
+sont rétablis au retour. Pour les captures, le diagnostic, l’enregistrement
+ou le partage local avec l’agent, rattachez la page et relancez l’outil voulu.
+
 ## Conserver les données de certains sites
 
 Chaque nouvel onglet commence en **Navigation temporaire**. Pour retrouver les

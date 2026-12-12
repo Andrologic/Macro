@@ -13,6 +13,10 @@ const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunc
 const OperateRunPanel = React.lazy(() => import('../operate/OperateRunPanel'));
 
 export const ImplementCenter: React.FC = () => {
+  const taskId = useAppStore(state => state.selectedTaskId);
+  React.useLayoutEffect(() => () => {
+    if (taskId) useOperateTabsStore.getState().attachWindows(taskId);
+  }, [taskId]);
   const launch = useArchitectLaunchStore(state => state.window);
   const run = React.useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030, workflowRunTargetSnapshot030);
 

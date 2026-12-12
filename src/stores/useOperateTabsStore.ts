@@ -28,10 +28,11 @@ interface OperateTabsStore {
   open: (taskId: string, surface: OperateSurface) => void;
   activate: (taskId: string, id: string) => void;
   close: (taskId: string, id: string) => void;
+  attachWindows: (taskId: string) => void;
   clearTask: (taskId: string) => void;
 }
 
-export const useOperateTabsStore = create<OperateTabsStore>(set => {
+export const useOperateTabsStore = create<OperateTabsStore>((set, get) => {
   const update = (taskId: string, change: (group: TabGroup) => TabGroup) =>
     set(state => {
       const byTask = new Map(state.byTask);
@@ -56,6 +57,11 @@ export const useOperateTabsStore = create<OperateTabsStore>(set => {
       const tabs = group.tabs.filter(tab => tab.id !== id);
       return { tabs, activeId: group.activeId === id ? (tabs[index] ?? tabs.at(-1))?.id ?? null : group.activeId };
     }),
+    attachWindows: taskId => {
+      for (const tab of get().byTask.get(taskId)?.tabs ?? []) {
+        if (tab.kind === 'browser') tab.session.setDetached(false);
+      }
+    },
     clearTask: taskId => update(taskId, group => {
       for (const tab of group.tabs) if (tab.kind === 'browser') tab.session.close();
       return EMPTY_OPERATE_TABS;

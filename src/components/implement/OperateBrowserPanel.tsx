@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { openExternalUrl } from '../../services/externalUrlOpener';
@@ -48,7 +48,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
   onNewTab: (url?: string, profile?: BrowserProfile) => void;
 }) {
   const { t } = useTranslation();
-  const { location, target, phase, issue, popup, canGoBack, canGoForward, format, zoom, profile } = useStore(session.state);
+  const { location, target, phase, issue, popup, canGoBack, canGoForward, format, zoom, profile, detached } = useStore(session.state);
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
@@ -66,9 +66,17 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
   const empty = phase === 'empty';
   const suspended = phase === 'suspended';
   const issueText = {
+    window: t('implement.operatePanel.windowFailed'),
     failed: t('implement.operatePanel.browserLoadFailed'), timeout: t('implement.operatePanel.timeout'),
     blocked: t('implement.operatePanel.blocked'), download: t('implement.operatePanel.download'),
   };
+  useEffect(() => {
+    if (!active || !detached) return;
+    const status = () => { if (!document.hidden) void session.navigate('status'); };
+    status();
+    const timer = window.setInterval(status, 1500);
+    return () => window.clearInterval(timer);
+  }, [active, detached, session]);
   const submit = () => {
     if (!url) { setError(t('implement.operatePanel.invalidAddress')); return; }
     setError('');
@@ -134,8 +142,8 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
         className={button + ' ml-auto'} onClick={() => void copy()} />
       <PanelHeaderIconButton icon="external-link" label={t('implement.operatePanel.openExternal')} disabled={!url}
         className={button} onClick={() => external(false)} />
-      <PanelHeaderIconButton icon="layout-template" className={button} pressed={viewport || format !== 'fit' || zoom !== 1}
-        label={t('implement.operatePanel.viewport')} aria-expanded={viewport} onClick={() => setViewport(!viewport)} />
+      {!detached && <PanelHeaderIconButton icon="layout-template" className={button} pressed={viewport || format !== 'fit' || zoom !== 1}
+        label={t('implement.operatePanel.viewport')} aria-expanded={viewport} onClick={() => setViewport(!viewport)} />}
       {session.native && <PanelHeaderIconButton ref={options} icon="more-horizontal" label={t('implement.operatePanel.options')}
         aria-haspopup="menu" aria-expanded={Boolean(menu)} className={button} onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -152,6 +160,11 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
       </button>
       <button type="button" className={menuItem} role="menuitem" onClick={() => { setMenu(null); setProfiles(true); }}>
         <Icon name="user" size={14} />{t('implement.operatePanel.profiles')}
+      </button>
+      <button type="button" className={menuItem} role="menuitem" disabled={!detached && phase !== 'ready'}
+        onClick={() => { setMenu(null); session.setDetached(!detached); }}>
+        <Icon name={detached ? 'minimize' : 'arrow-up-right'} size={14} />
+        {t(detached ? 'implement.operatePanel.attach' : 'implement.operatePanel.detach')}
       </button>
       <button type="button" className={menuItem} role="menuitem" disabled={empty || suspended} onClick={() => { setMenu(null); setFinding(true); }}>
         <Icon name="search" size={14} />{t('implement.operatePanel.find')}
@@ -171,8 +184,8 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
         setProfiles(false);
         if (!session.selectProfile(next)) onNewTab(undefined, next ?? undefined);
       }} />}
-    {viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
-    {session.native && !profile && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
+    {!detached && viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
+    {session.native && !detached && !profile && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
       <LocalPreviewTools key={location} session={session} location={location} task={task} />}
     {session.native && chromeLink && active && <OperateChromePanel task={task} label={session.label} close={() => setChromeLink(false)} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
@@ -192,7 +205,16 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
       <button className="text-primary" onClick={() => { session.state.setState({ popup: null }); onNewTab(popup, profile ?? undefined); }}>{t('implement.operatePanel.addTab')}</button>
       <PanelHeaderIconButton icon="x" className={button} label={t('common.close')} onClick={() => session.state.setState({ popup: null })} />
     </div>}
-    {empty || suspended ? <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">
+    {detached ? <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">
+      <div className="flex max-w-60 flex-col items-center gap-3 text-center text-xs leading-relaxed">
+        <Icon name="arrow-up-right" size={20} className="text-muted-foreground" />
+        <p className="text-muted-foreground">{t('implement.operatePanel.detachedHint')}</p>
+        <button type="button" className="rounded-md border border-border px-3 py-1 hover:bg-accent"
+          onClick={() => void session.focusWindow()}>{t('implement.operatePanel.focusWindow')}</button>
+        <button type="button" className="text-primary hover:underline"
+          onClick={() => session.setDetached(false)}>{t('implement.operatePanel.attach')}</button>
+      </div>
+    </div> : empty || suspended ? <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">
       <div className="flex max-w-56 flex-col items-center gap-3 text-center text-xs leading-relaxed text-muted-foreground">
         <Icon name={suspended ? 'pause' : 'globe'} size={20} />
         <p>{t(suspended ? 'implement.operatePanel.suspended' : 'implement.operatePanel.browserEmpty')}</p>

@@ -441,6 +441,8 @@ Le diagnostic local s’active à la demande sur un aperçu temporaire. Il compt
 
 L’utilisateur peut enregistrer jusqu’à 30 secondes de la vue locale temporaire, sans son. Il revoit la séquence avant de la supprimer ou de l’exporter en PNG animé. Le changement de document ou le masquage de la page annule la capture en cours. L’enregistrement exclut le partage simultané avec l’agent.
 
+Sur le bureau, une page chargée peut occuper une fenêtre indépendante pendant que l’utilisateur travaille dans la même tâche. Le panneau conserve les commandes. Fermer la fenêtre ou changer de tâche rattache la page sans la recharger. Les outils de partage et de capture du panneau restent désactivés pendant le détachement.
+
 La liste affiche par défaut les tâches à traiter. Le bouton de tri ouvre le panneau qui regroupe le choix du projet, les boutons « En cours », « Terminées », « Reportées » et « Archives », ainsi que les options d’affichage des tâches sans interaction et des tâches bloquées. Fermer le panneau conserve les filtres choisis.
 
 Le menu d’une tâche permet de la reporter à une échéance rapide, à une date et une heure choisies, pour une durée personnalisée ou sans échéance. Une durée personnalisée peut être enregistrée comme raccourci réutilisable. La tâche indique son heure de retour dans « Reportées », où l’on peut modifier ou annuler le report. Le report est enregistré localement et laisse la tâche travailler en arrière-plan. Pendant que Macro fonctionne, une nouvelle question, une approbation, un message de l’utilisateur ou un échec peut mettre fin au report avant l’échéance.

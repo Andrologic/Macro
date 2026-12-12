@@ -1031,6 +1031,7 @@ pub fn run() {
             commands::db_list_messages,
             operate_browser::operate_browser_sync,
             operate_browser::operate_browser_close,
+            operate_browser::detached::operate_browser_focus,
             operate_browser::navigation::operate_browser_navigate,
             operate_browser::navigation::operate_browser_find,
             operate_browser::navigation::operate_browser_open_chrome,
@@ -1429,7 +1430,10 @@ pub fn run() {
             event: tauri::WindowEvent::Destroyed,
             label,
             ..
-        } => {
+        } if !operate_browser::detached::is_detached(&label) => {
+            if label == "main" {
+                operate_browser::detached::close_all(app_handle);
+            }
             tracing::info!(
                 event = "app_shutdown_window_destroyed",
                 main = label == "main"

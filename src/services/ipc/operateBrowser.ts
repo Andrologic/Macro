@@ -9,6 +9,7 @@ export interface OperateBrowserBounds {
 
 interface OperateBrowserSync {
   label: string;
+  detached: string | null;
   profile: string | null;
   bounds: OperateBrowserBounds | null;
   url: string | null;
@@ -17,6 +18,7 @@ interface OperateBrowserSync {
 }
 
 export type OperateBrowserEvent =
+  | { kind: 'attach'; id: string }
   | { kind: 'started' | 'finished' | 'popup'; url: string }
   | { kind: 'title'; title: string }
   | { kind: 'blocked' | 'download' };
@@ -29,6 +31,9 @@ export const syncOperateBrowser = (request: OperateBrowserSync) =>
 
 export const closeOperateBrowser = (label: string) =>
   invoke<void>('operate_browser_close', { label });
+
+export const focusOperateBrowser = (label: string) =>
+  invoke<void>('operate_browser_focus', { label });
 
 export const listenToOperateBrowserPage = (label: string, onPage: (event: OperateBrowserEvent) => void) =>
   listen<OperateBrowserEvent>(label, event => onPage(event.payload));

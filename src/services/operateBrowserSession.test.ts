@@ -129,3 +129,70 @@ it('pins a named profile for the lifetime of the tab and sends only the id to na
     expect(new OperateBrowserSession(undefined, true).state.getState().profile).toBeNull();
   } finally { session.close(); }
 });
+
+it('moves the existing view without navigating and ignores a close from a previous window', async () => {
+  const calls: Array<{ command: string; args: unknown }> = [];
+  mockIPC((command, args) => {
+    calls.push({ command, args });
+    if (command === 'operate_browser_navigate') return { url: first, canGoBack: true, canGoForward: false };
+  }, { shouldMockEvents: true });
+  const session = new OperateBrowserSession(first, true);
+  try {
+    session.setDetached(true);
+    expect(session.state.getState().detached).toBeNull();
+    session.present({ ...layout, zoom: 0.6 });
+    await tick();
+    await emit(session.label, { kind: 'finished', url: first });
+    const signal = session.previewSignal;
+    session.setDetached(true);
+    session.present(null);
+    await tick();
+    const id = session.state.getState().detached;
+    expect(id).toBeString();
+    expect(signal.aborted).toBe(true);
+    const sync = () => calls.filter(({ command }) => command === 'operate_browser_sync');
+    expect(sync()).toHaveLength(2);
+    expect(sync()[1].args).toMatchObject({ bounds: null, detached: id, url: null, zoom: 1 });
+    await session.focusWindow();
+    expect(calls.at(-1)).toMatchObject({ command: 'operate_browser_focus', args: { label: session.label } });
+    await emit(session.label, { kind: 'attach', id });
+    expect(session.state.getState().detached).toBeNull();
+    session.present({ ...layout, zoom: 0.6 });
+    await tick();
+    expect(sync().at(-1)?.args).toMatchObject({ bounds: layout.bounds, detached: null, url: null, zoom: 0.6 });
+    session.setDetached(true);
+    await tick();
+    const next = session.state.getState().detached;
+    expect(next).not.toBe(id);
+    await emit(session.label, { kind: 'attach', id });
+    expect(session.state.getState().detached).toBe(next);
+    session.load(second);
+    await tick();
+    expect(sync().at(-1)?.args).toMatchObject({ detached: next, bounds: null, url: second });
+    session.suspend();
+    await tick();
+    expect(session.state.getState().detached).toBeNull();
+    expect(calls.at(-1)?.command).toBe('operate_browser_close');
+  } finally { session.close(); }
+});
+
+it('recovers the panel on a native window failure without reloading the document', async () => {
+  const calls: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command !== 'operate_browser_sync') return;
+    calls.push(args);
+    if ((args as { detached?: string }).detached) throw new Error('Window unavailable');
+  }, { shouldMockEvents: true });
+  const session = new OperateBrowserSession(first, true);
+  try {
+    session.present(layout);
+    await tick();
+    await emit(session.label, { kind: 'finished', url: first });
+    session.setDetached(true);
+    await tick();
+    expect(session.state.getState()).toMatchObject({ phase: 'ready', detached: null, issue: 'window', location: first });
+    session.present(layout);
+    await tick();
+    expect(calls.at(-1)).toMatchObject({ detached: null, url: null, bounds: layout.bounds });
+  } finally { session.close(); }
+});

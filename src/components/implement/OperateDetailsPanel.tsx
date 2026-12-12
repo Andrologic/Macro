@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -26,6 +26,7 @@ import { OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards'
 const TerminalPanel = lazy(() => import('../terminal/TerminalPanel'));
 const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
 const DemoPrivateAccessRequest = lazy(() => import('../../demo/DemoPrivateAccessRequest'));
+const noSubscription = () => () => undefined;
 
 type WorkspaceTab = 'changes' | 'files';
 type ReadResult<T> = { value: T; failed?: false } | { failed: true };
@@ -242,11 +243,11 @@ function TaskDetails({ taskId, projects, tab, revision, onOpenFile }: {
 
 function BrowserTabName({ tab }: { tab: Extract<OperateSurface, { kind: 'browser' }> }) {
   const { t } = useTranslation();
-  const { phase, title, location, target } = useStore(tab.session.state);
+  const { phase, title, location, target, detached } = useStore(tab.session.state);
   const host = target || location ? new URL(target || location).host : t('implement.operatePanel.browser');
   const label = title && !target ? title + ' · ' + host : host;
   return <>
-    <Icon name={phase === 'loading' ? 'loader' : phase === 'suspended' ? 'pause' : 'globe'} size={14}
+    <Icon name={phase === 'loading' ? 'loader' : phase === 'suspended' ? 'pause' : detached ? 'arrow-up-right' : 'globe'} size={14}
       className={cn('shrink-0', phase === 'loading' && 'animate-spin')} />
     <bdi title={label} className="truncate">{label}</bdi>
   </>;
@@ -302,8 +303,10 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
   } as const;
   const views = Object.entries(options) as Array<[OperateSurfaceKind, typeof options[OperateSurfaceKind]]>;
   const active = tabs.find(tab => tab.id === activeId);
+  const browser = active?.kind === 'browser' ? active.session.state : null;
+  const detached = useSyncExternalStore(browser?.subscribe ?? noSubscription, () => browser?.getState().detached);
   const [expandedTab, setExpandedTab] = useState<string | null>(null);
-  const expanded = active?.kind === 'browser' && expandedTab === activeId;
+  const expanded = active?.kind === 'browser' && !detached && expandedTab === activeId;
   const loading = <PanelMessage>{t('common.loading')}</PanelMessage>;
   const focusTab = (next: string) => requestAnimationFrame(() => document.getElementById(`${id}-${next}`)?.focus());
   const open = (surface: OperateSurface) => {
@@ -393,7 +396,7 @@ function TaskWorkspacePanel({ taskId }: { taskId: string }) {
         }} />}
       {(active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
         <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} disabled={!task} onClick={() => setRevision(value => value + 1)} />}
-      {active?.kind === 'browser' && <PanelHeaderIconButton icon={expanded ? 'minimize' : 'expand'}
+      {active?.kind === 'browser' && !detached && <PanelHeaderIconButton icon={expanded ? 'minimize' : 'expand'}
         label={t(expanded ? 'implement.operatePanel.restore' : 'implement.operatePanel.expand')}
         className={cn(toolbarButtonClass, 'ml-auto')} pressed={expanded} onClick={() => setExpandedTab(expanded ? null : activeId)} />}
     </div>

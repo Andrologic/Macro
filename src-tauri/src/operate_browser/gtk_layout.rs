@@ -6,6 +6,7 @@ use gtk::{prelude::*, Align, Overlay, Widget};
 use tauri::{Rect, Webview};
 
 const HOST: &str = "macro-operate-browser";
+const SLOT: &str = "macro-operate-page";
 
 async fn update(
     view: &Webview,
@@ -48,7 +49,7 @@ pub(super) async fn place(view: &Webview, bounds: Rect) -> Result<(), String> {
 
 fn position(page: Widget, bounds: Rect) -> Option<()> {
     let parent = page.parent()?;
-    if let Some(container) = parent.downcast_ref::<gtk::Box>() {
+    let slot = if let Some(container) = parent.downcast_ref::<gtk::Box>() {
         let host = container
             .children()
             .into_iter()
@@ -56,18 +57,34 @@ fn position(page: Widget, bounds: Rect) -> Option<()> {
             .downcast::<Overlay>()
             .ok()?;
         container.remove(&page);
-        host.add_overlay(&page);
-    } else if !parent.is::<Overlay>() || parent.widget_name() != HOST {
+        // WebKit's natural width can remain that of the previous window.
+        // Allocate the slot independently and let the webview fill it.
+        let slot = Overlay::new();
+        slot.set_widget_name(SLOT);
+        slot.set_halign(Align::Start);
+        slot.set_valign(Align::Start);
+        slot.add_overlay(&page);
+        host.add_overlay(&slot);
+        page.bind_property("visible", &slot, "visible")
+            .sync_create()
+            .build();
+        slot.connect_remove(|slot, _| {
+            if let Some(owner) = slot.parent().and_then(|p| p.downcast::<Overlay>().ok()) {
+                owner.remove(slot);
+            }
+        });
+        slot
+    } else if parent.widget_name() == SLOT {
+        parent.downcast::<Overlay>().ok()?
+    } else {
         return None;
-    }
+    };
     let scale = f64::from(page.scale_factor());
     let position = bounds.position.to_logical::<i32>(scale);
     let size = bounds.size.to_logical::<i32>(scale);
-    page.set_halign(Align::Start);
-    page.set_valign(Align::Start);
-    page.set_margin_start(position.x);
-    page.set_margin_top(position.y);
-    page.set_size_request(size.width.max(1), size.height.max(1));
+    slot.set_margin_start(position.x);
+    slot.set_margin_top(position.y);
+    slot.set_size_request(size.width.max(1), size.height.max(1));
     Some(())
 }
 
@@ -84,7 +101,9 @@ fn pages_overlay_the_shell_without_changing_its_size() {
     let shell: Widget = gtk::DrawingArea::new().upcast();
     container.pack_start(&shell, true, true, 0);
     mount(shell.clone()).unwrap();
-    let page: Widget = gtk::DrawingArea::new().upcast();
+    let wide = gtk::Label::new(Some(&"preview ".repeat(120)));
+    wide.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let page: Widget = wide.upcast();
     container.pack_start(&page, true, true, 0);
     for (x, y, w, h) in [(360, 140, 400, 300), (20, 50, 610, 485)] {
         let bounds = Rect {
@@ -101,6 +120,11 @@ fn pages_overlay_the_shell_without_changing_its_size() {
         assert_eq!((page.allocated_width(), page.allocated_height()), (w, h));
         assert_eq!(page.translate_coordinates(&shell, 0, 0), Some((x, y)));
         page.hide();
+        let slot = page.parent().unwrap().downcast::<Overlay>().unwrap();
+        assert!(!slot.is_visible());
+        slot.remove(&page);
+        assert!(slot.parent().is_none());
+        container.pack_start(&page, true, true, 0);
         mount(shell.clone()).unwrap();
     }
     window.close();

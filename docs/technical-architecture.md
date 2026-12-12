@@ -1082,6 +1082,14 @@ plus leur position. Une navigation réelle de `main` ferme les vues orphelines.
 Sous Linux, Wry prépare un conteneur vertical. Un `GtkOverlay` place les pages
 aux coordonnées du panneau sans réduire la surface du document principal.
 
+Le détachement déplace la même `Webview` dans une `Window` sans document
+Macro. La file de synchronisation de l’onglet sérialise le changement de
+parent, la navigation et la fermeture. L’identifiant de fenêtre permet
+d’ignorer une demande de rattachement devenue obsolète. La fermeture de cette
+fenêtre ne déclenche pas les opérations d’arrêt de la fenêtre principale.
+Les fenêtres restantes sont détruites au rechargement ou à la fermeture de
+`main`.
+
 Le catalogue des profils nommés dans `app_settings` contient uniquement les
 noms et les UUID créés par Macro. Windows et Linux utilisent un répertoire
 de données local par UUID. macOS 14 et les versions ultérieures utilisent

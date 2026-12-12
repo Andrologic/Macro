@@ -4,17 +4,18 @@ import { parseBrowserAddress } from './operateBrowserAddress';
 import { stopPreviewAccess } from './operatePreviewAccess';
 import type { BrowserFormat } from './operateBrowserViewport';
 import {
-  closeOperateBrowser, findInOperateBrowser, listenToOperateBrowserPage, navigateOperateBrowser,
+  closeOperateBrowser, findInOperateBrowser, focusOperateBrowser, listenToOperateBrowserPage, navigateOperateBrowser,
   syncOperateBrowser, type BrowserProfile, type OperateBrowserBounds, type OperateBrowserEvent, type OperateNavigation,
 } from './tauriIpc';
 
 type PageState = {
   profile: BrowserProfile | null;
+  detached: string | null;
   location: string;
   target: string;
   title: string;
   phase: 'empty' | 'loading' | 'ready' | 'failed' | 'suspended';
-  issue: 'blocked' | 'download' | 'failed' | 'timeout' | null;
+  issue: 'blocked' | 'download' | 'failed' | 'timeout' | 'window' | null;
   popup: string | null;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -32,13 +33,13 @@ const noHistory = { canGoBack: false, canGoForward: false };
 export class OperateBrowserSession {
   readonly label = 'operate-browser-' + crypto.randomUUID();
   readonly state = createStore<PageState>(() => ({
-    ...noHistory, profile: null, location: '', target: '', title: '', phase: 'empty',
+    ...noHistory, profile: null, detached: null, location: '', target: '', title: '', phase: 'empty',
     issue: null, popup: null, zoom: 1, format: 'fit', rotated: false, revision: 0,
   }));
   private entries: string[] = [];
   private index = -1;
   private desired: Layout | null = null;
-  private applied: Layout | null = null;
+  private applied: Layout | { bounds: null; zoom: number; detached: string } | null = null;
   private request?: Navigation;
   private running = false;
   private dirty = false;
@@ -131,7 +132,8 @@ export class OperateBrowserSession {
       clearTimeout(this.timeout);
       this.state.setState({ phase: this.state.getState().location ? 'ready' : 'empty', target: '' });
     }
-    if (!this.created || this.release || (action === 'status' && (!this.desired || this.polling || this.running))) return;
+    const visible = this.desired || this.state.getState().detached;
+    if (!this.created || this.release || (action === 'status' && (!visible || this.polling || this.running))) return;
     if (action === 'status') this.polling = true;
     else this.generation++;
     const generation = this.generation;
@@ -155,8 +157,32 @@ export class OperateBrowserSession {
     return findInOperateBrowser(this.label, query, backwards);
   }
 
+  setDetached(enabled: boolean) {
+    const { detached, phase } = this.state.getState();
+    if (enabled === Boolean(detached) || !this.native || this.closed || this.release) return;
+    if (enabled && (!this.created || phase !== 'ready')) return;
+    this.endPreview();
+    this.desired = null;
+    this.state.setState({ detached: enabled ? crypto.randomUUID() : null, issue: null });
+    this.schedule();
+  }
+
+  async focusWindow() {
+    const { detached } = this.state.getState();
+    if (!detached) return;
+    try { await focusOperateBrowser(this.label); }
+    catch {
+      if (this.state.getState().detached === detached) this.state.setState({ issue: 'window' });
+    }
+  }
+
   private receive = (event: OperateBrowserEvent) => {
-    if (this.closed || this.release || this.request) return;
+    if (this.closed || this.release) return;
+    if (event.kind === 'attach') {
+      if (event.id === this.state.getState().detached) this.setDetached(false);
+      return;
+    }
+    if (this.request) return;
     if (event.kind === 'title') {
       this.state.setState({ title: event.title });
     } else if (event.kind === 'popup') {
@@ -197,7 +223,7 @@ export class OperateBrowserSession {
     this.release = true;
     this.request = undefined;
     this.desired = null;
-    this.state.setState({ ...noHistory, title: '', phase: 'suspended', popup: null, issue: null });
+    this.state.setState({ ...noHistory, detached: null, title: '', phase: 'suspended', popup: null, issue: null });
     this.schedule();
   }
 
@@ -228,7 +254,8 @@ export class OperateBrowserSession {
           this.release = false;
         }
         if (this.closed) break;
-        const layout = this.desired;
+        const { detached } = this.state.getState();
+        const layout = detached ? { bounds: null, zoom: 1, detached } : this.desired;
         const request = layout ? this.request : undefined;
         if (!request && (!this.created || JSON.stringify(layout) === JSON.stringify(this.applied))) continue;
         if (!this.unlisten) {
@@ -241,7 +268,7 @@ export class OperateBrowserSession {
         }
         try {
           await syncOperateBrowser({
-            label: this.label, bounds: layout?.bounds ?? null,
+            label: this.label, detached, bounds: layout?.bounds ?? null,
             profile: this.state.getState().profile?.id ?? null,
             zoom: layout && layout.zoom !== this.applied?.zoom ? layout.zoom : null,
             url: request?.url ?? null, reload: request?.reload ?? false,
@@ -253,6 +280,11 @@ export class OperateBrowserSession {
             queueMicrotask(() => { void this.navigate('status'); });
           }
         } catch {
+          if (detached && !request && this.state.getState().detached === detached) {
+            this.setDetached(false);
+            this.state.setState({ issue: 'window' });
+            continue;
+          }
           if (!this.request && !this.release) {
             clearTimeout(this.timeout);
             this.state.setState({ phase: 'failed', issue: 'failed' });

@@ -1,4 +1,5 @@
 pub(crate) mod chrome;
+pub(crate) mod detached;
 #[cfg(target_os = "linux")]
 mod gtk_layout;
 pub(crate) mod navigation;
@@ -39,6 +40,7 @@ pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoad
                 }
             }
         }
+        detached::close_all(view.app_handle());
     }
 }
 
@@ -89,6 +91,7 @@ async fn evaluate(view: &Webview, script: String) -> Result<String, String> {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum BrowserEvent {
+    Attach { id: uuid::Uuid },
     Started { url: Url },
     Finished { url: Url },
     Title { title: String },
@@ -173,17 +176,22 @@ pub(crate) async fn operate_browser_sync(
     reload: bool,
     zoom: Option<f64>,
     profile: Option<uuid::Uuid>,
+    detached: Option<uuid::Uuid>,
 ) -> Result<(), String> {
     check_caller(&caller, &label)?;
     let existing = app.get_webview(&label);
     let previews = app.state::<preview::Previews>();
-    let Some(bounds) = bounds else {
+    if detached.is_some() && bounds.is_some() {
+        return Err("Choose one browser surface".into());
+    }
+    if bounds.is_none() && detached.is_none() {
         previews.hide(&label);
         return existing.map_or(Ok(()), |view| {
+            detached::attach(&view, &caller.window())?;
             view.hide().map_err(|error| error.to_string())
         });
-    };
-    let bounds = bounds.rect()?;
+    }
+    let bounds = bounds.map(BrowserBounds::rect).transpose()?;
     let zoom = checked_zoom(zoom)?;
     let app_url = caller.url().ok();
     let app_origin = app.config().build.dev_url.clone();
@@ -196,6 +204,9 @@ pub(crate) async fn operate_browser_sync(
     let profiles = app.state::<profiles::Profiles>();
     if let Some(view) = existing {
         profiles.check(&label, profile)?;
+        if detached.is_some() {
+            previews.hide(&label);
+        }
         if let Some(zoom) = zoom {
             view.set_zoom(zoom).map_err(|error| error.to_string())?;
         }
@@ -207,11 +218,16 @@ pub(crate) async fn operate_browser_sync(
         } else if let Some(url) = url {
             view.navigate(url).map_err(|error| error.to_string())?;
         }
-        place(&view, bounds).await?;
+        if let Some(id) = detached {
+            return detached::detach(&view, &caller.window(), id);
+        }
+        detached::attach(&view, &caller.window())?;
+        place(&view, bounds.ok_or("Missing browser bounds")?).await?;
         previews.show(&label);
         return Ok(());
     }
 
+    let bounds = bounds.ok_or("Open a page before detaching")?;
     let Some(url) = url else { return Ok(()) };
     let allowed = move |url: &Url| {
         allowed_url(url, app_url.as_ref()) && allowed_url(url, app_origin.as_ref())
@@ -259,6 +275,7 @@ pub(crate) async fn operate_browser_sync(
         })
         .on_page_load(|view, event| {
             let url = event.url().clone();
+            detached::update_title(&view, &url);
             let page = match event.event() {
                 PageLoadEvent::Started => {
                     view.state::<preview::Previews>().navigate(view.label());
@@ -303,7 +320,11 @@ pub(crate) async fn operate_browser_close(
     check_caller(&caller, &label)?;
     app.state::<preview::Previews>().hide(&label);
     if let Some(view) = app.get_webview(&label) {
+        let parent = view.window();
         view.close().map_err(|error| error.to_string())?;
+        if detached::is_detached(parent.label()) {
+            let _ = parent.destroy();
+        }
     }
     app.state::<profiles::Profiles>().forget(&label);
     Ok(())
