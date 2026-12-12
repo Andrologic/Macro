@@ -22,6 +22,25 @@ même tâche.
   **Décharger la page** libère cette vue et conserve son adresse. Sauvegardez
   d’abord votre saisie. Fermer l’onglet ou quitter Macro la supprime aussi.
 
+## Conserver les données de certains sites
+
+Chaque nouvel onglet commence en **Navigation temporaire**. Pour retrouver les
+données d’un site après un redémarrage, ouvrez **Profils Macro**, donnez un nom
+au profil, cliquez sur **Créer un profil**, puis sélectionnez-le. Saisissez
+ensuite l’adresse. Le nom du profil reste visible sous la barre d’adresse. Les
+onglets qui utilisent le même profil partagent les données des sites, y compris
+dans des tâches différentes. Le site peut vous demander de vous reconnecter.
+
+Depuis une page déjà chargée, ouvrez **Options du navigateur** puis **Profils
+Macro**. Le choix d’un profil ouvre un onglet vide. Cela évite de transmettre
+une adresse de connexion d’un profil à un autre.
+
+Ces profils sont propres à Macro. Ils n’importent rien de Chrome. Pour travailler
+avec l’agent ou capturer une page locale, utilisez un onglet temporaire. Pour
+effacer les données d’un profil, fermez ses onglets dans toutes les tâches,
+puis cliquez sur la corbeille dans **Profils Macro** et confirmez. Les profils
+persistants nécessitent Windows, Linux ou macOS 14 ou ultérieur.
+
 ## Montrer un défaut dans une page locale
 
 Sur le bureau, ouvrez une page de développement de cette machine, puis

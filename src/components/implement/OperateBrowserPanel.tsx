@@ -4,7 +4,7 @@ import { useStore } from 'zustand';
 import { openExternalUrl } from '../../services/externalUrlOpener';
 import { isLocalPreview, parseBrowserAddress } from '../../services/operateBrowserAddress';
 import type { OperateBrowserSession } from '../../services/operateBrowserSession';
-import { openOperateBrowserInChrome } from '../../services/tauriIpc';
+import { openOperateBrowserInChrome, type BrowserProfile } from '../../services/tauriIpc';
 import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
@@ -12,6 +12,7 @@ import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import OperateBrowserViewport, { ViewportControls } from './OperateBrowserViewport';
 import OperateChromePanel from './OperateChromePanel';
 import LocalPreviewTools from './LocalPreviewTools';
+import OperateBrowserProfiles from './OperateBrowserProfiles';
 
 const button = 'size-6 border-transparent bg-transparent disabled:border-transparent disabled:bg-transparent';
 const menuItem = 'flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus-visible:bg-accent disabled:opacity-50';
@@ -44,10 +45,10 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
   task: string;
   session: OperateBrowserSession;
   active: boolean;
-  onNewTab: (url: string) => void;
+  onNewTab: (url?: string, profile?: BrowserProfile) => void;
 }) {
   const { t } = useTranslation();
-  const { location, target, phase, issue, popup, canGoBack, canGoForward, format, zoom } = useStore(session.state);
+  const { location, target, phase, issue, popup, canGoBack, canGoForward, format, zoom, profile } = useStore(session.state);
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
@@ -55,6 +56,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
   const [finding, setFinding] = useState(false);
   const [viewport, setViewport] = useState(false);
   const [chromeLink, setChromeLink] = useState(false);
+  const [profiles, setProfiles] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [suspending, setSuspending] = useState(false);
@@ -148,6 +150,9 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
       <button type="button" className={menuItem} role="menuitem" onClick={() => { setMenu(null); setChromeLink(true); }}>
         <Icon name="globe" size={14} />{t('implement.operatePanel.chromeLink')}
       </button>
+      <button type="button" className={menuItem} role="menuitem" onClick={() => { setMenu(null); setProfiles(true); }}>
+        <Icon name="user" size={14} />{t('implement.operatePanel.profiles')}
+      </button>
       <button type="button" className={menuItem} role="menuitem" disabled={empty || suspended} onClick={() => { setMenu(null); setFinding(true); }}>
         <Icon name="search" size={14} />{t('implement.operatePanel.find')}
       </button>
@@ -155,8 +160,19 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
         <Icon name="pause" size={14} />{t('implement.operatePanel.suspend')}
       </button>
     </SidebarMenu>}
+    {session.native && (profile || empty) && <button type="button" className="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
+      onClick={() => setProfiles(true)}>
+      <Icon name={profile ? 'user' : 'shield'} size={13} className="shrink-0" />
+      <span className="truncate">{profile ? t('implement.operatePanel.activeProfile', { name: profile.name }) : t('implement.operatePanel.temporary')}</span>
+      <span className="ml-auto shrink-0 text-primary">{t('implement.operatePanel.profiles')}</span>
+    </button>}
+    {active && profiles && <OperateBrowserProfiles current={profile} newTab={!empty} close={() => setProfiles(false)}
+      select={next => {
+        setProfiles(false);
+        if (!session.selectProfile(next)) onNewTab(undefined, next ?? undefined);
+      }} />}
     {viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
-    {session.native && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
+    {session.native && !profile && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
       <LocalPreviewTools key={location} session={session} location={location} task={task} />}
     {session.native && chromeLink && active && <OperateChromePanel task={task} label={session.label} close={() => setChromeLink(false)} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
@@ -173,7 +189,7 @@ export default function OperateBrowserPanel({ task, session, active, onNewTab }:
     </div>}
     {popup && <div className="flex flex-wrap items-center gap-2 border-b border-border p-2 text-xs">
       <span className="min-w-0 truncate" title={popup}>{t('implement.operatePanel.popup', { host: new URL(popup).host })}</span>
-      <button className="text-primary" onClick={() => { session.state.setState({ popup: null }); onNewTab(popup); }}>{t('implement.operatePanel.addTab')}</button>
+      <button className="text-primary" onClick={() => { session.state.setState({ popup: null }); onNewTab(popup, profile ?? undefined); }}>{t('implement.operatePanel.addTab')}</button>
       <PanelHeaderIconButton icon="x" className={button} label={t('common.close')} onClick={() => session.state.setState({ popup: null })} />
     </div>}
     {empty || suspended ? <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">

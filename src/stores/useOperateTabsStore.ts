@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { OperateBrowserSession } from '../services/operateBrowserSession';
+import type { BrowserProfile } from '../services/tauriIpc';
 
 export type OperateSurfaceKind = 'changes' | 'files' | 'terminal' | 'browser';
 export type OperateSurface =
@@ -10,9 +11,16 @@ export type OperateSurface =
 type TabGroup = { tabs: OperateSurface[]; activeId: string | null };
 export const EMPTY_OPERATE_TABS: TabGroup = { tabs: [], activeId: null };
 
-export function browserTab(initial?: string) {
-  const session = new OperateBrowserSession(initial);
+export function browserTab(initial?: string, profile?: BrowserProfile) {
+  const session = new OperateBrowserSession(initial, undefined, profile);
   return { id: session.label, kind: 'browser' as const, session };
+}
+
+export function isBrowserProfileSelected(id: string) {
+  for (const { tabs } of useOperateTabsStore.getState().byTask.values()) {
+    if (tabs.some(tab => tab.kind === 'browser' && tab.session.state.getState().profile?.id === id)) return true;
+  }
+  return false;
 }
 
 interface OperateTabsStore {

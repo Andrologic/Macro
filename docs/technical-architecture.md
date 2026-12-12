@@ -1080,6 +1080,13 @@ fournissent les dimensions de la surface visible. Les événements natifs sont
 adressés à `main` par identifiant de vue. Les onglets masqués ne mesurent
 plus leur position. Une navigation réelle de `main` ferme les vues orphelines.
 
+Le catalogue des profils nommés dans `app_settings` contient uniquement les
+noms et les UUID créés par Macro. Windows et Linux utilisent un répertoire
+de données local par UUID. macOS 14 et les versions ultérieures utilisent
+un magasin WebKit par UUID. Une vue conserve son affectation même masquée.
+Le backend refuse la suppression d’un profil utilisé et réserve les fonctions
+de capture et de partage aux vues temporaires.
+
 Les captures proviennent de la surface native de la vue enfant. `Previews`
 associe les vues visibles à des identifiants de document renouvelés lors des
 chargements. Le partage de développement est limité à la boucle locale. Il

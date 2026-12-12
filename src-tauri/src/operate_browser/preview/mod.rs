@@ -125,6 +125,8 @@ struct Target {
 impl Target {
     fn open(caller: &Webview, label: &str, url: Url) -> Result<Self, String> {
         let view = browser_view(caller, label)?;
+        view.state::<super::profiles::Profiles>()
+            .check(label, None)?;
         if !local_preview(&url)
             || !allowed_url(&url, caller.url().ok().as_ref())
             || !allowed_url(&url, caller.config().build.dev_url.as_ref())

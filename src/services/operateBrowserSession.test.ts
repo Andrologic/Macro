@@ -100,3 +100,32 @@ it('coalesces repeated layouts and never navigates a hidden page or restores an 
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ url: second, reload: false });
   session.close();
 });
+
+it('pins a named profile for the lifetime of the tab and sends only the id to native storage', async () => {
+  const calls: unknown[] = [];
+  mockIPC((command, value) => {
+    if (command === 'operate_browser_sync') calls.push(value);
+  }, { shouldMockEvents: true });
+  const session = new OperateBrowserSession(undefined, true);
+  const profile = { id: crypto.randomUUID(), name: 'Test profile' };
+  try {
+    expect(session.selectProfile(profile)).toBe(true);
+    session.load(first);
+    expect(session.selectProfile(null)).toBe(false);
+    session.present(layout);
+    await tick();
+    await emit(session.label, { kind: 'finished', url: first });
+    session.suspend();
+    await tick();
+    expect(session.selectProfile(null)).toBe(false);
+    session.refresh();
+    session.present(layout);
+    await tick();
+    expect(calls).toHaveLength(2);
+    for (const payload of calls) {
+      expect(payload).toMatchObject({ profile: profile.id, url: first });
+      expect(JSON.stringify(payload)).not.toContain(profile.name);
+    }
+    expect(new OperateBrowserSession(undefined, true).state.getState().profile).toBeNull();
+  } finally { session.close(); }
+});

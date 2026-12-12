@@ -5,10 +5,11 @@ import { stopPreviewAccess } from './operatePreviewAccess';
 import type { BrowserFormat } from './operateBrowserViewport';
 import {
   closeOperateBrowser, findInOperateBrowser, listenToOperateBrowserPage, navigateOperateBrowser,
-  syncOperateBrowser, type OperateBrowserBounds, type OperateBrowserEvent, type OperateNavigation,
+  syncOperateBrowser, type BrowserProfile, type OperateBrowserBounds, type OperateBrowserEvent, type OperateNavigation,
 } from './tauriIpc';
 
 type PageState = {
+  profile: BrowserProfile | null;
   location: string;
   target: string;
   title: string;
@@ -31,7 +32,7 @@ const noHistory = { canGoBack: false, canGoForward: false };
 export class OperateBrowserSession {
   readonly label = 'operate-browser-' + crypto.randomUUID();
   readonly state = createStore<PageState>(() => ({
-    ...noHistory, location: '', target: '', title: '', phase: 'empty',
+    ...noHistory, profile: null, location: '', target: '', title: '', phase: 'empty',
     issue: null, popup: null, zoom: 1, format: 'fit', rotated: false, revision: 0,
   }));
   private entries: string[] = [];
@@ -49,8 +50,15 @@ export class OperateBrowserSession {
   private generation = 0;
   private polling = false;
 
-  constructor(initial?: string, readonly native = isTauri()) {
+  constructor(initial?: string, readonly native = isTauri(), profile?: BrowserProfile) {
+    if (profile) this.selectProfile(profile);
     if (initial) this.load(initial);
+  }
+
+  selectProfile(profile: BrowserProfile | null) {
+    if (!this.native || this.closed || this.created || this.state.getState().phase !== 'empty') return false;
+    this.state.setState({ profile });
+    return true;
   }
 
   private loading() {
@@ -220,6 +228,7 @@ export class OperateBrowserSession {
         try {
           await syncOperateBrowser({
             label: this.label, bounds: layout?.bounds ?? null,
+            profile: this.state.getState().profile?.id ?? null,
             zoom: layout && layout.zoom !== this.applied?.zoom ? layout.zoom : null,
             url: request?.url ?? null, reload: request?.reload ?? false,
           });

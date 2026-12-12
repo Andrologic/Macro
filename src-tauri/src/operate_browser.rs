@@ -1,6 +1,7 @@
 pub(crate) mod chrome;
 pub(crate) mod navigation;
 pub(crate) mod preview;
+pub(crate) mod profiles;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -26,7 +27,11 @@ pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoad
                 if let Some(previews) = view.try_state::<preview::Previews>() {
                     previews.hide(&label);
                 }
-                let _ = tab.close();
+                if tab.close().is_ok() {
+                    if let Some(profiles) = view.try_state::<profiles::Profiles>() {
+                        profiles.forget(&label);
+                    }
+                }
             }
         }
     }
@@ -154,6 +159,7 @@ pub(crate) async fn operate_browser_sync(
     url: Option<Url>,
     reload: bool,
     zoom: Option<f64>,
+    profile: Option<uuid::Uuid>,
 ) -> Result<(), String> {
     check_caller(&caller, &label)?;
     let existing = app.get_webview(&label);
@@ -174,7 +180,9 @@ pub(crate) async fn operate_browser_sync(
         return Err("This address cannot be opened in Operate".into());
     }
 
+    let profiles = app.state::<profiles::Profiles>();
     if let Some(view) = existing {
+        profiles.check(&label, profile)?;
         if let Some(zoom) = zoom {
             view.set_zoom(zoom).map_err(|error| error.to_string())?;
         }
@@ -205,9 +213,8 @@ pub(crate) async fn operate_browser_sync(
         }
     };
     let popup = notify.clone();
-    let browser = WebviewBuilder::new(label, WebviewUrl::External(url))
+    let browser = WebviewBuilder::new(&label, WebviewUrl::External(url))
         .focused(false)
-        .incognito(true)
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             let ok = allowed(url);
@@ -249,13 +256,19 @@ pub(crate) async fn operate_browser_sync(
             };
             let _ = view.emit_to("main", view.label(), page);
         });
+    let browser = profiles.configure(&app, &label, profile, browser).await?;
     let view = caller
         .window()
         .add_child(browser, bounds.position, bounds.size)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| {
+            profiles.forget(&label);
+            error.to_string()
+        })?;
     if let Some(zoom) = zoom {
         if let Err(error) = view.set_zoom(zoom) {
-            let _ = view.close();
+            if view.close().is_ok() {
+                profiles.forget(&label);
+            }
             return Err(error.to_string());
         }
     }
@@ -271,9 +284,11 @@ pub(crate) async fn operate_browser_close(
 ) -> Result<(), String> {
     check_caller(&caller, &label)?;
     app.state::<preview::Previews>().hide(&label);
-    app.get_webview(&label).map_or(Ok(()), |view| {
-        view.close().map_err(|error| error.to_string())
-    })
+    if let Some(view) = app.get_webview(&label) {
+        view.close().map_err(|error| error.to_string())?;
+    }
+    app.state::<profiles::Profiles>().forget(&label);
+    Ok(())
 }
 
 #[cfg(test)]

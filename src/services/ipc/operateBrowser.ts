@@ -9,6 +9,7 @@ export interface OperateBrowserBounds {
 
 interface OperateBrowserSync {
   label: string;
+  profile: string | null;
   bounds: OperateBrowserBounds | null;
   url: string | null;
   reload: boolean;
@@ -40,6 +41,12 @@ export const findInOperateBrowser = (label: string, query: string, backwards: bo
 
 export const openOperateBrowserInChrome = (url: string) =>
   invoke<void>('operate_browser_open_chrome', { url });
+
+export type BrowserProfile = { id: string; name: string };
+export type BrowserProfiles = { supported: boolean; profiles: BrowserProfile[]; inUse: string[] };
+export type BrowserProfileAction = { kind: 'list' } | { kind: 'create'; name: string } | { kind: 'delete'; id: string };
+export const manageBrowserProfiles = (action: BrowserProfileAction) =>
+  invoke<BrowserProfiles>('operate_browser_profiles', { action });
 
 export type PreviewArea = { x: number; y: number; w: number; h: number };
 export type PreviewElement = PreviewArea & { tag: string; text: string };

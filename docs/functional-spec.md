@@ -427,6 +427,8 @@ Dans l’application de bureau, « Navigateur » charge les pages HTTPS et les p
 
 Cliquer sur un lien de serveur local dans le terminal d’Operate ouvre une prévisualisation dans la même tâche. L’utilisateur peut agrandir le navigateur, puis retrouver la largeur du panneau. Les formats téléphone, tablette et bureau permettent de vérifier les dimensions et l’orientation de la page. Ils conservent le moteur du navigateur courant. Le zoom de page est indépendant du zoom de Macro.
 
+Sur le bureau, la navigation est temporaire par défaut. Les profils Macro nommés conservent les données des sites sur la machine entre les tâches et les redémarrages. Le choix précède la première navigation et reste fixe pour l’onglet. La suppression des données nécessite la fermeture de ses onglets et une confirmation. Seuls les onglets temporaires permettent les captures et le partage avec l’agent.
+
 L’utilisateur peut ouvrir directement une adresse dans Chrome pour utiliser son gestionnaire de mots de passe et ses clés d’accès. La connexion reste dans Chrome. La démo web affiche les sites qui autorisent l’intégration, garde l’historique des adresses soumises et permet d’ouvrir une adresse dans un onglet du navigateur.
 
 Le [connecteur Chrome facultatif](user-guide/operate-browser.md) associe temporairement un onglet choisi à une tâche après confirmation du site. L’utilisateur peut revenir à cet onglet, sélectionner du contenu visible, le relire dans Chrome, puis l’annoter dans Macro et l’ajouter au brouillon. Une navigation dans Chrome, la fermeture de l’une des deux surfaces ou un changement de tâche interrompt la liaison.
