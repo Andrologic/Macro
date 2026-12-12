@@ -62,7 +62,7 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { OperateSnoozeDialog, OperateSnoozeMenu } from '../operate/OperateSnooze';
 import { formatDate } from '../../i18n/format';
 import { OperateElapsed, operateRowFocusClass } from '../operate/OperateColumnParts';
-import { OperateCardLines, OperateTaskCard, requestBadgeClass } from '../operate/OperateRow';
+import { operateBadgeClass, OperateCardLines, OperateTaskCard, requestBadgeClass } from '../operate/OperateRow';
 import { isWorkflowAgentTask } from '../../services/workflowAgentTasks';
 import { operateReasonPresentation } from '../operate/operateColumnModel';
 import { cn } from '../../utils/cn';
@@ -373,7 +373,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
           setMenuPosition(sidebarMenuPosition(event)); setShowMenu(true);
         }}
         badge={<span aria-hidden="true" data-operate-status data-task-card-badge={waitingBadge?.icon ?? indicatorState}
-          className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
+          className={cn(operateBadgeClass,
             waitingBadge ? requestBadgeClass(waitingBadge.icon) : resolvedStatus.bgColor)}>
           {waitingBadge ? <span data-task-status-indicator-state={indicatorState} data-task-status-indicator-layout="card">
             <Icon name={waitingBadge.icon} size={16} />

@@ -10,6 +10,9 @@ export interface OperateRowQuickAction { icon: IconName; label: string; onClick:
 
 type OperateCardStatus = OperatePresentation & { spin?: boolean };
 
+// Concentric corners: rounded-lg (12px) minus the 1px border and 6px padding.
+export const operateBadgeClass = 'mr-2 grid size-9 shrink-0 place-items-center rounded-[5px]';
+
 export function requestBadgeClass(icon: IconName) {
   return icon === 'shield' ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
 }
@@ -66,7 +69,7 @@ export function OperateTaskCard({ badge, children, selected, dimmed, openLabel, 
     <button ref={openRef} type="button" role="button" tabIndex={0} data-operate-open-thread data-tour-id={tourId}
       aria-current={pressed === undefined && selected ? 'page' : undefined} aria-pressed={pressed}
       aria-label={openLabel} aria-describedby={describedBy} title={openTitle ?? openLabel} onClick={onOpen} disabled={!onOpen}
-      className={cn('group/task relative min-w-0 w-full rounded-lg border py-2 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
+      className={cn('group/task relative min-w-0 w-full rounded-lg border py-1.5 pl-1.5 pr-2.5 text-left text-muted-foreground transition-colors',
       operateRowFocusClass,
       actions && (wideActions ? 'group-hover/row:pr-16 group-focus-within/row:pr-16 [@media(hover:none)]:pr-16'
         : 'group-hover/row:pr-10 group-focus-within/row:pr-10 [@media(hover:none)]:pr-10'),
@@ -123,7 +126,7 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
   return <><OperateTaskCard selected={selected} dimmed={dimmed} openLabel={openLabel} openTitle={openTitle}
     openRef={openRef} onOpen={onOpen} actions={actions} actionsOpen={open} wideActions={!!quickAction}
     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}
-    badge={<span data-operate-status aria-hidden="true" className={cn('mr-2 grid size-9 shrink-0 place-items-center rounded-lg',
+    badge={<span data-operate-status aria-hidden="true" className={cn(operateBadgeClass,
       status.icon === 'shield' || status.icon === 'message-circle-question' ? requestBadgeClass(status.icon)
         : cn(operateToneClass[status.tone], status.tone === 'primary' ? 'bg-primary/10'
           : status.tone === 'destructive' ? 'bg-destructive/10' : 'bg-muted'))}>
