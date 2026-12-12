@@ -2383,8 +2383,6 @@
   },
   "providers": {
     "backToProviders": "Volver a los proveedores",
-    "collectionTitle": "Proveedores",
-    "collectionDescription": "Gestiona las conexiones configuradas",
     "emptyDescription": "Añade un proveedor para conectar Macro con un servicio de IA.",
     "macroAi": {
       "included": "IA incluida con la beta de Macro",
@@ -2960,8 +2958,6 @@
   "models": {
     "catalogSuggestions": "Sugerencias del catálogo",
     "catalogSuggestionsHint": "Busca por ID o nombre en el catálogo del proveedor, o introduce cualquier ID de modelo.",
-    "collectionTitle": "Modelos",
-    "collectionDescription": "Gestiona los modelos por proveedor",
     "searchPlaceholder": "Buscar modelos...",
     "noProviders": "Todavía no hay providers configurados. Añade primero un provider.",
     "noProvidersTitle": "Añade un proveedor antes de añadir modelos",

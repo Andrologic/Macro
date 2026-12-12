@@ -2383,8 +2383,6 @@
   },
   "providers": {
     "backToProviders": "공급자 목록으로 돌아가기",
-    "collectionTitle": "공급자",
-    "collectionDescription": "구성된 연결을 관리합니다",
     "emptyDescription": "공급자를 추가하여 Macro를 AI 서비스에 연결하세요.",
     "macroAi": {
       "included": "Macro 베타에 AI 포함",
@@ -2960,8 +2958,6 @@
   "models": {
     "catalogSuggestions": "카탈로그 추천",
     "catalogSuggestionsHint": "공급자 카탈로그에서 ID나 이름으로 검색하거나 모델 ID를 직접 입력하세요.",
-    "collectionTitle": "모델",
-    "collectionDescription": "공급자별로 모델을 관리합니다",
     "searchPlaceholder": "모델 검색...",
     "noProviders": "아직 설정된 프로바이더가 없습니다. 먼저 프로바이더를 추가하세요.",
     "noProvidersTitle": "모델을 추가하기 전에 프로바이더를 추가하세요",

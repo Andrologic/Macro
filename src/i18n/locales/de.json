@@ -2383,8 +2383,6 @@
   },
   "providers": {
     "backToProviders": "Zurück zu den Anbietern",
-    "collectionTitle": "Anbieter",
-    "collectionDescription": "Konfigurierte Verbindungen verwalten",
     "emptyDescription": "Fügen Sie einen Anbieter hinzu, um Macro mit einem KI-Dienst zu verbinden.",
     "macroAi": {
       "included": "KI in der Macro-Beta enthalten",
@@ -2960,8 +2958,6 @@
   "models": {
     "catalogSuggestions": "Katalogvorschläge",
     "catalogSuggestionsHint": "Durchsuchen Sie den Anbieterkatalog nach ID oder Name oder geben Sie eine beliebige Modell-ID ein.",
-    "collectionTitle": "Modelle",
-    "collectionDescription": "Modelle nach Anbieter verwalten",
     "searchPlaceholder": "Modelle suchen...",
     "noProviders": "Es sind noch keine Provider konfiguriert. Füge zuerst einen Provider hinzu.",
     "noProvidersTitle": "Füge einen Provider hinzu, bevor du Modelle hinzufügst",
