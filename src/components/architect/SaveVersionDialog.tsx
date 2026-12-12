@@ -136,12 +136,9 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
         {busy && <SpinnerIcon size={12} />}{t(busy ? "agsdl.saving" : "agsdl.architect.saveVersion.action", { number })}
       </button>}
     </>}>
-    {launching && <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <span>{t("agsdl.launch.versionPurpose")}</span>
-      {!addingNote && <button type="button" className="agsdl-link" disabled={busy} onClick={() => setAddingNote(true)}>
-        {t("agsdl.launch.addNote")}
-      </button>}
-    </div>}
+    {launching && !addingNote && <button type="button" className="agsdl-link" disabled={busy} onClick={() => setAddingNote(true)}>
+      {t("agsdl.launch.addNote")}
+    </button>}
     {(!launching || addingNote) && <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
       <textarea autoFocus={addingNote} className={launching ? "!min-h-12" : "!min-h-[72px]"} rows={launching ? 2 : 3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
         onChange={event => setNote(event.target.value)} />

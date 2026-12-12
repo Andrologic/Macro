@@ -250,12 +250,12 @@ export default function ArchitectLibraryNavigator() {
       {projects.status === "error" && <LibraryReadFailure retry={library.refreshProjects} />}
       {loading && projects.status !== "error" && <div role="status" className="space-y-1.5">
         <span className="sr-only">{t("agsdl.library.loading")}</span><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>}
-      {empty && <PanelEmptyState compact icon="folder" description={t("agsdl.architect.tree.empty")} action={
+      {empty && <div className="flex justify-center p-3">
         <button type="button" className="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
           onClick={() => setCreation({ kind: "project" })}>
           <Icon name="plus" size={12} />{t("agsdl.library.newProject")}
         </button>
-      } />}
+      </div>}
       {nothingFound && <PanelEmptyState compact icon="search" description={t("agsdl.architect.tree.noResults")} />}
       {entries.map(({ project, blueprints, matched }) => {
         const open = matched || isOpen(`p:${project.id}`, false);

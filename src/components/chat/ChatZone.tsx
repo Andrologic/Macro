@@ -2515,10 +2515,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [isTaskTodoDropdownOpen]);
 
   const architectEmptyHint = useMemo(() => {
-    if (libraryMode) return agsdlT(libraryDraft?.origin ? 'agsdl.library.adaptHint' : 'agsdl.library.createHint');
-    if (mode !== 'Architect' || !activePlanContext) {
-      return t('chat.typeMessage');
-    }
+    if (libraryMode || mode !== 'Architect' || !activePlanContext) return null;
     if (activePlanContext.planKind === 'release') {
       return t(
         'architect.typedPlan.releaseEmptyHint',
@@ -2537,8 +2534,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         'Describe the bug. Macro will infer the repositories and propose a bugfix slug before asking you to confirm.'
       );
     }
-    return t('chat.typeMessage');
-  }, [activePlanContext, agsdlT, libraryDraft?.origin, libraryMode, mode, t]);
+    return null;
+  }, [activePlanContext, libraryMode, mode, t]);
 
   const privateCall = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
   const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
@@ -4275,7 +4272,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
               </div>
             )}
-          </>) : (
+          </>) : selectedConversationId && !architectEmptyHint ? null : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-xl bg-card border border-border flex items-center justify-center">
@@ -4300,7 +4297,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     </p>
                   ) : (
                     <div>
-                      <p className="text-muted-foreground text-sm mb-1">{t('chat.selectProvider')}</p>
                       <button
                         onClick={() => createConversation(t('chat.newConversation'), null, null)}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors"
@@ -4707,7 +4703,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             : !selectedProviderId || !selectedModelId
                               ? t('chat.selectProvider')
                               : libraryMode && !isComposerDisabled
-                                ? agsdlT(libraryVersionNumber !== null ? "agsdl.library.messageDraft" : "agsdl.library.writeMessage")
+                                ? libraryVersionNumber !== null
+                                  ? agsdlT('agsdl.library.messageDraft')
+                                  : transcriptItems.length
+                                    ? agsdlT('agsdl.library.writeMessage')
+                                    : agsdlT(libraryDraft?.origin ? 'agsdl.library.adaptHint' : 'agsdl.library.createHint')
                                 : t('chat.typeMessage')
                         }
                         onTextChange={(text, origin) => {

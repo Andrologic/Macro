@@ -200,7 +200,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
     </>;
     return <article tabIndex={-1} data-human-request={request.id}
       className="readable-controls min-w-0 space-y-3 rounded-lg focus-visible:ring-1 focus-visible:ring-ring">
-      <p className={deciding || consumed ? 'sr-only' : 'text-xs font-medium text-muted-foreground'}
+      <p className={deciding || consumed || (active && isQuestion && editable) ? 'sr-only' : 'text-xs font-medium text-muted-foreground'}
         role="status">{t('agsdl.human030.state.' + state.kind)}</p>
       <ChatTextTurn role="assistant" content={isQuestion ? view.message : ''}
         copyText={view.kind === 'approval'
@@ -230,7 +230,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       {reply !== undefined && <ChatTextTurn role="user" content={reply} />}
       {active && isQuestion && conversation.composer && createPortal(
         <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
-          disabled={!editable} sendDisabled={!open} busy={busy} placeholder={t('agsdl.human030.answer')}>
+          disabled={!editable} sendDisabled={!open} busy={busy} placeholder={t(view.description ? 'agsdl.human030.answer' : 'agsdl.inbox.action.answer')}>
           {feedback}
         </ChatTextComposer>, conversation.composer)}
       {active && !isQuestion && !qualified && feedback}

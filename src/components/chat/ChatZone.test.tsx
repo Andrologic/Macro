@@ -2799,6 +2799,13 @@ describe('ChatZone', () => {
     )).toBeNull();
   });
 
+  it('keeps the typing hint in the composer alone for an empty chat', async () => {
+    chatState.messages = [];
+    await act(async () => requireRoot().render(<ChatZone />));
+    expect(getComposerEditor().placeholder).toBe('Type your message');
+    expect(requireContainer().querySelector('[data-tour-id="chat-transcript"]')?.textContent).not.toContain('Type your message');
+  });
+
   it('points to project creation only once the Architect library is confirmed empty', async () => {
     await loadChatZoneModule(false, useChatStore, false);
     const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');

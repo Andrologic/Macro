@@ -65,8 +65,8 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
     }
     return <section aria-label={title} className="min-w-0 space-y-4">
       {notice && <div className="text-xs text-muted-foreground">{notice}</div>}
-      {instanceView && !requests.length && !messages.some(row => row.message || row.workText) &&
-        <p role="status" className="text-sm text-muted-foreground">{tr(canSend ? 'firstMessage' : 'traceUnavailable')}</p>}
+      {instanceView && !canSend && !requests.length && !messages.some(row => row.message || row.workText) &&
+        <p role="status" className="text-sm text-muted-foreground">{tr('traceUnavailable')}</p>}
       {messages.map(row => {
         const entries = byActivation.get(row.id);
         if (!row.message && !row.workText && !entries) return null;

@@ -90,6 +90,8 @@ export function AgentDetails({ card, cards, source, onSelect, captured = false }
     <pre className="agsdl-source-value">{card.edition030.sourceJson}</pre>
     {card.edition030.definitionJson && card.path !== card.edition030.agentPath && <details><DisclosureSummary>{t("agsdl.edition030.definition")}</DisclosureSummary><pre className="agsdl-source-value">{card.edition030.definitionJson}</pre></details>}
   </div>;
+  const hasInputs = !!(card.inputs.length || card.flowInputs?.length || card.dependencies?.length);
+  const hasOutputs = card.outputs.length > 0;
   return <div className="agsdl-agent-details">
     {captured && <p className="agsdl-muted">{t("agsdl.execution.declaredConfiguration")}</p>}
     {card.participant && <p>{reference(card.participant)}</p>}
@@ -103,14 +105,14 @@ export function AgentDetails({ card, cards, source, onSelect, captured = false }
         {item.reference && <div className="agsdl-source-meta">{reference(item.reference)}</div>}
       </div>) : <p className={card.mission ? "agsdl-prompt" : "agsdl-muted"}>{card.mission || t("agsdl.viewer.noMission")}</p>}
     </section>
-    <div className="agsdl-agent-io">
-      <section><h4><ArrowDownToLine size={14} />{t("agsdl.viewer.detail.inputs")}</h4>
+    {(hasInputs || hasOutputs) && <div className="agsdl-agent-io">
+      {hasInputs && <section><h4><ArrowDownToLine size={14} />{t("agsdl.viewer.detail.inputs")}</h4>
         {card.flowInputs?.map((input, index) => <div className="agsdl-io-card" key={`flow-${index}`}>
           <strong>{input.origin === "unknown" ? t("agsdl.viewer.detail.unspecifiedSource")
             : t(`agsdl.edge.${({ entry: "Message", prepare: "Message", agent: "completion", call: "data", join: "members", error: "failure" } as const)[input.origin]}`)}</strong>
           {input.reference.target && <div className="agsdl-io-origin">{reference(input.reference)}</div>}
         </div>)}
-        {card.inputs.length ? card.inputs.map((port, index) => <div className="agsdl-io-card" key={`${port.name}-${index}`}>
+        {card.inputs.map((port, index) => <div className="agsdl-io-card" key={`${port.name}-${index}`}>
           <strong>{port.name}</strong>
           <div className="agsdl-io-origin">
             {(port.binding?.source === "step" || port.binding?.target) ? <>{reference(port.binding)}{port.binding.port && <small>{t("agsdl.viewer.detail.fromPort", { port: port.binding.port })}</small>}</>
@@ -121,11 +123,11 @@ export function AgentDetails({ card, cards, source, onSelect, captured = false }
                   : port.binding?.uri ? <span className="agsdl-source-uri"><FileText size={14} /><span title={port.binding.uri}>{port.binding.uri}</span>{port.type && <small>{port.type}</small>}</span>
                     : t("agsdl.viewer.detail.unspecifiedSource")}</div>}
           </div>
-        </div>) : !card.flowInputs?.length && <p className="agsdl-muted">{t("agsdl.viewer.detail.noInputs")}</p>}
+        </div>)}
         {!!card.dependencies?.length && <div className="agsdl-agent-dependencies"><span className="agsdl-muted">{t("agsdl.viewer.dependencies")}</span>{card.dependencies.map((ref, index) => <div key={index}>{reference(ref)}</div>)}</div>}
-      </section>
-      <section><h4><ArrowUpFromLine size={14} />{t("agsdl.viewer.detail.outputs")}</h4>
-        {card.outputs.length ? card.outputs.map(port => {
+      </section>}
+      {hasOutputs && <section><h4><ArrowUpFromLine size={14} />{t("agsdl.viewer.detail.outputs")}</h4>
+        {card.outputs.map(port => {
           const recipients = outputRecipients(card, cards, port.name);
           return <div className="agsdl-io-card" key={port.name}><strong>{port.name}</strong>
             <div className="agsdl-io-origin">{recipients.length ? recipients.map(({ card: consumer, port: input }) => <div key={`${consumer.path}-${input}`}>
@@ -134,9 +136,9 @@ export function AgentDetails({ card, cards, source, onSelect, captured = false }
               <small>{t("agsdl.viewer.detail.toPort", { port: input })}</small>
             </div>) : <span className="agsdl-muted">{t("agsdl.viewer.detail.noRecipient")}</span>}</div>
           </div>;
-        }) : <p className="agsdl-muted">{t("agsdl.viewer.detail.noOutputs")}</p>}
-      </section>
-    </div>
+        })}
+      </section>}
+    </div>}
     <section className="agsdl-agent-configuration"><h4><Wrench size={14} />{t("agsdl.viewer.detail.tools")}</h4>
       {tools.length ? <div className="agsdl-reference-list">{tools.map((ref, index) => <span key={index}>{reference(ref)}</span>)}</div>
         : <p className="agsdl-muted">{t("agsdl.viewer.detail.noTools")}</p>}

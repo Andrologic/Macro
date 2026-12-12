@@ -41,9 +41,8 @@ export function ArchitectResourcesInspector({ target }: { target: BlueprintDocum
 
   if (!session) return <p className="agsdl-empty" role="status">{t("agsdl.loading")}</p>;
   if (!files.length) return <div className="agsdl-empty text-center text-xs">
-    <p>{t("agsdl.architect.resources.empty")}</p>
-    {target.number === undefined && session.status === "draft" && project &&
-      <p className="text-muted-foreground">{t("agsdl.architect.resources.emptyDraft")}</p>}
+    <p>{t(target.number === undefined && session.status === "draft" && project
+      ? "agsdl.architect.resources.emptyDraft" : "agsdl.architect.resources.empty")}</p>
   </div>;
   return <div className="flex min-h-0 flex-1 flex-col text-xs sm:flex-row">
     <nav aria-label={t("agsdl.architect.views.resources")} className="max-h-[30%] shrink-0 overflow-y-auto border-b border-border bg-muted/20 p-2 sm:max-h-none sm:w-48 sm:border-b-0 sm:border-r">

@@ -45,7 +45,6 @@
     "destinationProject": "Proyecto en Operate (opcional)",
     "systemStays": "El sistema permanece en «{{project}}».",
     "prepareVersion": "Preparar el inicio",
-    "versionPurpose": "Los cambios posteriores en el borrador no afectan a esta versión.",
     "addNote": "Añadir una nota",
     "jsonInput": "Entrada de inicio (JSON)",
     "fields": {
@@ -591,8 +590,6 @@
       "fromPort": "Salida · {{port}}",
       "toPort": "Entrada · {{port}}",
       "unspecifiedSource": "Origen no especificado",
-      "noInputs": "No hay entradas declaradas",
-      "noOutputs": "No hay salidas declaradas",
       "noRecipient": "No hay destinatarios declarados",
       "tools": "Herramientas y conexiones",
       "noTools": "No hay herramientas declaradas",
@@ -1731,7 +1728,6 @@
     "close": "Cerrar"
   },
   "messages030": {
-    "firstMessage": "Envía un primer mensaje a este agente.",
     "agents": "Agentes",
     "selectAgent": "Selecciona un agente",
     "selectTask": "Selecciona una tarea",
@@ -1979,7 +1975,6 @@
       "search": "Buscar proyectos y sistemas…",
       "import": "Importar…",
       "new": "Nuevo…",
-      "empty": "Todavía no hay ningún proyecto.",
       "noResults": "Ningún sistema coincide con esta búsqueda.",
       "archived": "Archivados ({{count}})",
       "modified": "modificado",
@@ -2043,11 +2038,6 @@
       "transport": {
         "local": "local",
         "remote": "remoto"
-      },
-      "emptyHint": {
-        "agents": "Un agente es un rol que se confía a un modelo: lee, escribe o verifica. Añada uno y colóquelo después en el flujo.",
-        "skills": "Una skill es un conjunto de instrucciones que un agente puede usar cuando las necesita. Añada una y asígnela después a un agente.",
-        "tools": "Un servidor de herramientas da a los agentes acceso a un servicio, como un alojamiento de código o una base de conocimiento. Añada uno y asígnelo después a un agente."
       },
       "emptyReadOnly": "Esta versión es de solo lectura. Adáptela para añadir o cambiar elementos.",
       "launch": "Vista previa del lanzamiento"

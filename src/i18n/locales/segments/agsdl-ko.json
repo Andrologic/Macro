@@ -45,7 +45,6 @@
     "destinationProject": "Operate 프로젝트(선택 사항)",
     "systemStays": "시스템은 ‘{{project}}’에 그대로 유지됩니다.",
     "prepareVersion": "실행 준비",
-    "versionPurpose": "나중에 초안을 수정해도 이 버전은 바뀌지 않습니다.",
     "addNote": "메모 추가",
     "jsonInput": "실행 입력(JSON)",
     "fields": {
@@ -591,8 +590,6 @@
       "fromPort": "출력 · {{port}}",
       "toPort": "입력 · {{port}}",
       "unspecifiedSource": "출처 미지정",
-      "noInputs": "선언된 입력 없음",
-      "noOutputs": "선언된 출력 없음",
       "noRecipient": "선언된 수신 대상 없음",
       "tools": "도구 및 연결",
       "noTools": "선언된 도구 없음",
@@ -1731,7 +1728,6 @@
     "close": "닫기"
   },
   "messages030": {
-    "firstMessage": "이 에이전트에게 첫 메시지를 보내세요.",
     "agents": "에이전트",
     "selectAgent": "에이전트 선택",
     "selectTask": "작업 선택",
@@ -1979,7 +1975,6 @@
       "search": "프로젝트 또는 시스템 검색…",
       "import": "가져오기…",
       "new": "새로 만들기…",
-      "empty": "아직 프로젝트가 없습니다.",
       "noResults": "검색과 일치하는 시스템이 없습니다.",
       "archived": "보관됨 ({{count}})",
       "modified": "수정됨",
@@ -2043,11 +2038,6 @@
       "transport": {
         "local": "로컬",
         "remote": "원격"
-      },
-      "emptyHint": {
-        "agents": "에이전트는 모델에 맡기는 역할로, 읽고 쓰고 확인합니다. 하나 추가한 다음 플로우에 배치하세요.",
-        "skills": "스킬은 에이전트가 필요할 때 사용하는 지침 모음입니다. 하나 추가한 다음 에이전트에게 지정하세요.",
-        "tools": "도구 서버는 코드 호스팅이나 지식 베이스 같은 서비스에 에이전트가 접근하게 해 줍니다. 하나 추가한 다음 에이전트에게 지정하세요."
       },
       "emptyReadOnly": "이 버전은 읽기 전용입니다. 항목을 추가하거나 바꾸려면 이 버전을 기반으로 만드세요.",
       "launch": "실행 미리 보기"

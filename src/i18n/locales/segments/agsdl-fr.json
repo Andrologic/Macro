@@ -45,7 +45,6 @@
     "destinationProject": "Projet dans Operate (facultatif)",
     "systemStays": "Le système reste dans « {{project}} ».",
     "prepareVersion": "Préparer le lancement",
-    "versionPurpose": "Cette version reste inchangée si vous modifiez le brouillon.",
     "addNote": "Ajouter une note",
     "jsonInput": "Entrée de lancement (JSON)",
     "fields": {
@@ -591,8 +590,6 @@
       "fromPort": "Sortie · {{port}}",
       "toPort": "Entrée · {{port}}",
       "unspecifiedSource": "Provenance non précisée",
-      "noInputs": "Aucune entrée déclarée",
-      "noOutputs": "Aucune sortie déclarée",
       "noRecipient": "Aucun destinataire déclaré",
       "tools": "Outils et connexions",
       "noTools": "Aucun outil déclaré",
@@ -1731,7 +1728,6 @@
     "close": "Fermer"
   },
   "messages030": {
-    "firstMessage": "Envoyez un premier message à cet agent.",
     "agents": "Agents",
     "selectAgent": "Sélectionnez un agent",
     "selectTask": "Sélectionnez une tâche",
@@ -1979,7 +1975,6 @@
       "search": "Rechercher un projet ou un système…",
       "import": "Importer…",
       "new": "Nouveau…",
-      "empty": "Aucun projet pour l’instant.",
       "noResults": "Aucun système ne correspond à cette recherche.",
       "archived": "Archivés ({{count}})",
       "modified": "modifié",
@@ -2043,11 +2038,6 @@
       "transport": {
         "local": "local",
         "remote": "distant"
-      },
-      "emptyHint": {
-        "agents": "Un agent est un rôle confié à un modèle : il lit, écrit ou vérifie. Ajoutez-en un, puis placez-le dans le flow.",
-        "skills": "Une skill est un savoir-faire qu’un agent peut utiliser quand il en a besoin. Ajoutez-en une, puis donnez-la à un agent.",
-        "tools": "Un serveur d’outils donne aux agents accès à un service, comme une forge de code ou une base de connaissances. Ajoutez-en un, puis donnez-le à un agent."
       },
       "emptyReadOnly": "Cette version est en lecture seule. Adaptez-la pour ajouter ou modifier des éléments.",
       "launch": "Aperçu du lancement"

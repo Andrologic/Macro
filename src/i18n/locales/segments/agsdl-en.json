@@ -45,7 +45,6 @@
     "destinationProject": "Project in Operate (optional)",
     "systemStays": "The system stays in “{{project}}”.",
     "prepareVersion": "Prepare launch",
-    "versionPurpose": "Editing the draft later won’t change this version.",
     "addNote": "Add a note",
     "jsonInput": "Launch input (JSON)",
     "fields": {
@@ -591,8 +590,6 @@
       "fromPort": "Output · {{port}}",
       "toPort": "Input · {{port}}",
       "unspecifiedSource": "Source not specified",
-      "noInputs": "No inputs declared",
-      "noOutputs": "No outputs declared",
       "noRecipient": "No recipient declared",
       "tools": "Tools and connections",
       "noTools": "No tools declared",
@@ -1731,7 +1728,6 @@
     "close": "Close"
   },
   "messages030": {
-    "firstMessage": "Send this agent a first message.",
     "agents": "Agent chats",
     "selectAgent": "Select an agent",
     "selectTask": "Select a task",
@@ -1979,7 +1975,6 @@
       "search": "Search projects and systems…",
       "import": "Import…",
       "new": "New…",
-      "empty": "No project yet.",
       "noResults": "No system matches this search.",
       "archived": "Archived ({{count}})",
       "modified": "modified",
@@ -2043,11 +2038,6 @@
       "transport": {
         "local": "local",
         "remote": "remote"
-      },
-      "emptyHint": {
-        "agents": "An agent is a role given to a model: it reads, writes or checks. Add one, then place it in the flow.",
-        "skills": "A skill is a set of instructions an agent can pick up when it needs it. Add one, then give it to an agent.",
-        "tools": "A tool server gives agents access to a service, such as a code host or a knowledge base. Add one, then give it to an agent."
       },
       "emptyReadOnly": "This version is read-only. Adapt it to add or change items.",
       "launch": "Launch preview"
