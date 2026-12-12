@@ -60,7 +60,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   ]));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
-  const waitingTools = new Map<string, { name: string; callId: string }>();
+  const waitingTools = new Map<string, { name: string; callId: string; note?: string; submissions?: string[] }>();
   const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: 'demo-luma', lastOpenProjectPath: '/demo/luma', isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
   const settings = new Map<string, string>();
   const catalog = (): DemoBlueprint[] => plans.filter(plan => plan.status !== 'archived' && plan.status !== 'deleted' && plan.agsdl?.source?.trim() && (plan.agsdl.design?.kind === 'blueprint' || plan.projectId === DEMO_MACRO_LIBRARY_ID)).map(plan => {
@@ -628,21 +628,26 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'ai_provision_macro_ai': return { status: 'ready', provider_id: 'demo-provider' };
       case 'ai_stream_chat': {
         const id = string(request.requestId ?? request.request_id);
-        const isArchitect = plans.some(plan => plan.conversationId === (request.conversationId ?? request.conversation_id));
+        const conversationId = request.conversationId ?? request.conversation_id;
+        const isBlueprint = library && conversations.some(item => item.id === conversationId && item.scope_mode === 'Architect');
+        const isArchitect = isBlueprint || plans.some(plan => plan.conversationId === conversationId);
         const user = Array.isArray(request.messages) ? request.messages.map(object).reverse().find(message => message.role === 'user') : undefined;
         const prompt = (typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content ?? '')).toLowerCase();
         const download = /télécharg|export|download/.test(prompt);
         const freeze = /(?:enregistr|fig[eé]|sav[eé]|cr[eé]|freeze).*version/.test(prompt);
-        const tool = isArchitect && (download || freeze) ? download ? 'agsdl_download' : 'agsdl_save_version' : undefined;
+        const tool = isArchitect && (download || freeze)
+          ? download ? 'agsdl_download' : isBlueprint ? 'agsdl_get' : 'agsdl_save_version'
+          : undefined;
         activeStreams.set(id, setTimeout(() => {
           activeStreams.delete(id);
           if (tool) {
             const callId = crypto.randomUUID();
             const match = prompt.match(/\b(?:version\s+|v)(\d+)\b/);
-            const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1] : undefined;
-            waitingTools.set(id, { name: tool, callId });
+            const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1]?.trim() : undefined;
+            waitingTools.set(id, { name: tool, callId, note });
             emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: tool,
-              args: tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
+              args: tool === 'agsdl_get' ? { section: 'files' }
+                : tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
             return;
           }
           const text = 'Dans cette démonstration, je peux vous aider à explorer le système et les écrans de Macro. Les réponses sont simulées localement. Aucun fichier réel ni fournisseur IA n’est utilisé.';
@@ -657,11 +662,26 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         if (!tool || request.tool_call_id !== tool.callId) return;
         waitingTools.delete(id);
         const result = string(request.result);
-        const text = request.is_error ? result : tool.name === 'agsdl_download'
+        const submissions = tool.submissions ?? [];
+        if (typeof request.submission_id === 'string') submissions.push(request.submission_id);
+        // A library draft has a live revision. Read it through the same tools as a provider.
+        if (tool.name === 'agsdl_get' && !request.is_error) {
+          let revision: string | undefined;
+          try { revision = string(object(JSON.parse(result)).revision); } catch { /* No usable revision. */ }
+          if (revision) {
+            const callId = crypto.randomUUID();
+            waitingTools.set(id, { name: 'agsdl_save_version', callId, submissions });
+            emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: 'agsdl_save_version',
+              args: { expected_revision: revision, ...(tool.note ? { note: tool.note } : {}) } });
+            return;
+          }
+        }
+        const text = request.is_error ? result : tool.name === 'agsdl_get'
+          ? 'Impossible de lire la révision du brouillon. Aucune version n’a été enregistrée.' : tool.name === 'agsdl_download'
           ? 'Vous pouvez télécharger cette version du système.' : 'Cette version du système est enregistrée.';
         emit('ai:stream', { request_id: id, delta: text });
         emit('ai:done', { request_id: id, output_text: text, visible_text: text, tool_calls: [], completion_reason: 'completed',
-          accepted_submission_ids: typeof request.submission_id === 'string' ? [request.submission_id] : [] });
+          accepted_submission_ids: submissions });
         return;
       }
       case 'ai_cancel_stream': {
