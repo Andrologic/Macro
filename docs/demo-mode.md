@@ -169,17 +169,23 @@ sans bloc de préparation au-dessus. Les instructions des agents se modifient
 à partir des blocs ou dans le chat. Les attentes de lancement des exemples restent
 conservées dans les métadonnées du blueprint.
 
-Pour lancer une version précise, la sélectionner dans **Versions** puis choisir
-**Préparer cette version dans Operate**. Vérifier le projet d’exécution et le
-nom avant de confirmer. Depuis Operate, **Lancer un système** propose par
-défaut la dernière version enregistrée.
+Dans Architect, choisir **Lancer**. Si le brouillon a changé, enregistrer une
+version pour continuer. Pour partir d’une version précise, la choisir dans
+**Versions** avant de cliquer sur **Lancer**. La préparation s’ouvre dans
+Operate. Elle regroupe le projet éventuel, les champs requis et les vérifications.
+Déplier **Modifier** pour changer le nom ou les autres réglages.
+
+On peut aussi partir d’Operate. Sans sélection, **Lancer un système** apparaît
+au centre. Après le choix du système, la dernière version est proposée.
 
 Dans **Agents**, déplier une exécution et choisir un agent pour ouvrir son
-chat au centre. Le bouton du graphe dans l’en-tête du chat ouvre ou ferme
-le volet droit. Sur une fenêtre étroite, le graphe prend la place de la liste.
-Sélectionner un nœud déjà parcouru pour retrouver le fil correspondant.
-Le passage à **Tâches** donne accès aux conversations classiques et aux
-fichiers de la tâche sélectionnée.
+chat au centre. Le bouton **Graphe** du chat ou le menu contextuel de l’agent
+affiche le graphe à la demande. Sur une fenêtre étroite, il prend la place de
+la liste. Sélectionner un nœud déjà parcouru pour retrouver le fil correspondant.
+Après le lancement, l’exécution s’ouvre automatiquement. Si l’utilisateur a
+changé de conversation ou de mode pendant le démarrage, une notification
+propose **Voir l’exécution**. Revenir à **Exécutions** pour retrouver la liste
+complète et l’onglet **Tâches** des conversations classiques.
 
 La variante historique lancée avec `bun run dev:demo:legacy` conserve le
 graphe simulé accessible depuis le menu des tâches.

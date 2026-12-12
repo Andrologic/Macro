@@ -26,7 +26,7 @@ Macro garde trois modes :
 
 | Mode | Rôle |
 | --- | --- |
-| Architect | Concevoir un système : agents, outils, skills, flow, réglages. L'enregistrer en versions. On n'y lance rien. |
+| Architect | Concevoir un système, l’enregistrer en versions et préparer directement le lancement d’une version. |
 | Operate | Lancer des versions, suivre et déboguer les exécutions, répondre aux agents, programmer des lancements. |
 | Chat | Conversations indépendantes, inchangées par ce chantier. |
 
@@ -69,9 +69,9 @@ Le mode Implement disparaît : Operate le remplace.
   lancement propose la dernière version et permet d'en choisir une autre.
 - Adapter un blueprint crée une copie à partir d'une version précise, en
   conservant sa provenance.
-- On ne lance jamais depuis Architect, pas même un brouillon. Un raccourci
-  « Enregistrer et lancer dans Operate » fige la version et ouvre la fenêtre de
-  lancement dans Operate.
+- Un brouillon doit être enregistré en version avant son lancement. Depuis
+  Architect, « Enregistrer et continuer » fige une version et ouvre
+  sa préparation. « Lancer » réutilise la version existante si elle correspond au brouillon.
 - La structure exacte des projets reste à affiner. L'hypothèse de départ : un
   projet contient un ou plusieurs blueprints, chacun avec ses versions.
 
@@ -90,7 +90,7 @@ On retire tout ce qui relève du développement logiciel :
 - les plans de développement non AgSDL d'Architect ;
 - le registre de projets en tant que dépôts de code ;
 - le terminal intégré, retiré de l'interface ;
-- le panneau d'exécution d'Architect, puisque les lancements passent par Operate.
+- le panneau d’exécution d’Architect, puisque le suivi reste dans Operate.
 
 On garde le Chat, le moteur AgSDL et Argentic, les fournisseurs, les réglages,
 MCP, les skills, les notifications, Macro Connect, la dictée, les mises à jour
@@ -170,23 +170,24 @@ utilisé, et les programmations s'appuient sur elle.
 
 ### 3.5 La fenêtre de lancement
 
-- Accès par le bouton « Lancer un système » d'Operate, ou par le raccourci
-  d'Architect.
-- Un message de départ en texte libre, avec une indication rédigée par l'auteur.
-  Le champ disparaît si le système n'en a pas besoin.
-- Une ligne de résumé « version · emplacement · moment », dépliable avec
-  « Modifier » : version et notes, machine, moment (maintenant, plus tard,
-  périodique), nom facultatif de l'exécution, dossier si l'auteur l'a demandé.
-- Une zone « À régler avant de lancer », visible seulement s'il manque quelque
-  chose. Chaque ligne se corrige sur place.
-- Une étape d'accord sur les permissions au premier lancement d'une version.
-- Après le lancement, rien ne s'ouvre automatiquement. Une confirmation
-  propose « Voir l'exécution ».
+Dans Architect, « Lancer » ouvre la préparation sur la version choisie.
+Dans Operate, « Lancer un système » propose la dernière version du système
+sélectionné. La préparation regroupe sur un écran le projet d’exécution éventuel,
+le message ou les champs requis et les problèmes à régler. Le récapitulatif
+dépliable donne accès à la version, au nom de l’exécution, au dossier et aux
+autres réglages disponibles. Les permissions demandent un accord explicite
+lorsqu’il est nécessaire.
+
+Après un lancement manuel, l’exécution s’ouvre automatiquement. Si l’utilisateur
+a changé de conversation ou de mode pendant le démarrage, une notification
+propose « Voir l’exécution » et préserve le contexte choisi.
 
 ### 3.6 La colonne de gauche d'Operate
 
-Inspirée de T3 Code : ce qui a besoin de l'utilisateur est en haut, le reste
-est rangé et replié.
+La colonne présente en premier les trois demandes prioritaires et conserve
+les demandes avec échéance à l’écran. « Voir plus » révèle les autres.
+La recherche et les filtres affichent tous les résultats correspondants.
+Sans sélection, le centre propose « Lancer un système ».
 
 | Section | Contenu | Unité affichée |
 | --- | --- | --- |
@@ -200,10 +201,9 @@ est rangé et replié.
   « À traiter ».
 - Une question quitte « À traiter » dès qu'on y répond. Une exécution terminée y
   reste jusqu'à ce qu'on l'ouvre, comme un message non lu.
-- Le plus récent est en haut.
-- Chaque ligne indique l'agent, puis « système · exécution », le motif et le
-  temps écoulé. Cliquer sur la ligne ouvre le thread. Cliquer sur « système ·
-  exécution » ouvre le graphe de l'exécution.
+- Dans « À traiter », les décisions urgentes passent avant les résultats à lire.
+- Une ligne d’agent ouvre sa conversation au centre. Le bouton « Graphe » du
+  chat ou le menu contextuel de l’agent affiche le graphe à la demande.
 - Un filtre limite l'affichage à un système et peut afficher les threads masqués.
   La recherche porte sur les noms des threads et des exécutions.
 - Les exécutions de toutes les machines apparaissent dans la même colonne, avec
