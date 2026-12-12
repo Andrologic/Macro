@@ -73,7 +73,7 @@ export function LaunchSummary({ versions, versionNumber, note, showFolder, folde
         {checking && <SpinnerIcon size={12} className="mr-1.5 inline align-[-2px]" />}
         {segments.map((segment, index) => <span key={index}>
           {index > 0 && <span className="text-muted-foreground"> · </span>}
-          <span className={segment.warn ? "text-amber-500" : undefined}>{segment.text}</span>
+          <span className={segment.warn ? "font-semibold text-foreground" : undefined}>{segment.text}</span>
         </span>)}
       </span>
       <span className="shrink-0 text-muted-foreground">{t(compact ? "agsdl.launch.edit" : "agsdl.launch.summarySettings")}</span>

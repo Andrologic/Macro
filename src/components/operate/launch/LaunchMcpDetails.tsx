@@ -102,9 +102,9 @@ export function LaunchMcpNotes({ preview }: { preview: LaunchPreview }) {
 }
 
 const effectIcon: Record<McpToolEffect, { name: "check-circle" | "message-circle-question" | "circle-x"; tone: string }> = {
-  allow: { name: "check-circle", tone: "text-emerald-500" },
-  ask: { name: "message-circle-question", tone: "text-amber-500" },
-  deny: { name: "circle-x", tone: "text-red-500" },
+  allow: { name: "check-circle", tone: "text-muted-foreground" },
+  ask: { name: "message-circle-question", tone: "text-foreground" },
+  deny: { name: "circle-x", tone: "text-destructive" },
 };
 
 /** One tool rule: the effect is carried by an icon and a word, never by colour alone. */

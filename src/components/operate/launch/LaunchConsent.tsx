@@ -65,7 +65,7 @@ export function LaunchConsent({ preview }: { preview: LaunchPreview }) {
         <li key={index} className="break-all font-mono text-[11px]">{reference.uri}</li>)}</ul>
     </section>}
     {interpreterSecrets.map(secret => <p key={JSON.stringify([secret.server, secret.name])}
-      className="!m-0 flex items-start gap-2 text-amber-500">
+      className="!m-0 flex items-start gap-2 text-foreground">
       <Icon name="triangle-alert" size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
       <span>{t("agsdl.launch.mcpInterpreterSecret", { server: secret.server, name: secret.name })}</span>
     </p>)}

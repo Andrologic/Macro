@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { act } from "react";
 import { ARCHIVE_RUN_PROJECT, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from "../../../services/ipc/architectLaunch";
-import { workflowRunTargetSnapshot030 } from "../../../services/workflowAgentTasks";
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from "../../../services/workflowAgentTasks";
+import { openClassicTasks, operateSelectionSnapshot } from "../../../services/operateWorkspace";
 import { createDemoRuntime } from "../../../demo/runtime";
 import { useAppStore } from "../../../stores/useAppStore";
 import { useArchitectLaunchStore } from "../../../stores/useArchitectLaunchStore";
@@ -18,6 +19,7 @@ let startHandler: () => unknown = () => receipt;
 let calls: Array<{ command: string; args: Record<string, unknown> }>;
 let actionRequired: ReturnType<typeof spyOn<typeof notify, "actionRequired">>;
 const initialLaunch = useArchitectLaunchStore.getState();
+const initialMode = useAppStore.getState().mode;
 
 function preview(patch: Partial<LaunchPreview> = {}): LaunchPreview {
   return {
@@ -68,12 +70,16 @@ beforeEach(() => {
   startHandler = () => receipt;
   actionRequired = spyOn(notify, "actionRequired").mockReturnValue("toast");
   useArchitectLaunchStore.setState({ window: { version: archive } });
+  useAppStore.setState({ mode: "Chat" });
+  openWorkflowRun030(null);
 });
 afterEach(() => {
   view?.unmount();
   removeNative();
   actionRequired.mockRestore();
   useArchitectLaunchStore.setState(initialLaunch);
+  useAppStore.setState({ mode: initialMode });
+  openWorkflowRun030(null);
 });
 
 it("names the system in the title and summarizes version, place and moment on one line", async () => {
@@ -108,10 +114,30 @@ it("prefills an editable run name and keeps version and machine details availabl
 it("persists the suggested run name when the launch form is left unchanged", async () => {
   install(() => preview());
   await show();
+  expect(dialog().querySelector("input")).toBeNull();
+  await click(dialog().querySelector("button[aria-expanded]"));
   const suggested = dialog().querySelector<HTMLInputElement>("input")!.value;
   expect(suggested).toStartWith("Code review · ");
   await click(primary());
   expect(started()[0].name).toBe(suggested);
+});
+
+it("keeps the run name accessible when there are no destination projects", async () => {
+  const { standaloneProjects, projectGroups } = useAppStore.getState();
+  await act(async () => { useAppStore.setState({ standaloneProjects: [], projectGroups: [] }); });
+  try {
+    install(() => preview());
+    await show();
+    expect(dialog().textContent).not.toContain("Destination project");
+    await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
+    const name = dialog().querySelector<HTMLInputElement>('section[aria-label="Launch summary"] input')!;
+    await fillField(name, "Independent run");
+    await click(primary());
+    expect(started()[0].name).toBe("Independent run");
+    expect(started()[0].configuration.projectId).toBeUndefined();
+  } finally {
+    await act(async () => { useAppStore.setState({ standaloneProjects, projectGroups }); });
+  }
 });
 
 it("marks a version that is not the latest in the summary", async () => {
@@ -222,6 +248,14 @@ it("imports an Argentic config from the launch dialog and rechecks immediately",
   await flush();
   expect(configured).toBe(true);
   expect(primary().disabled).toBe(false);
+});
+
+it("shows the Argentic import alongside a blocking unavailable model", async () => {
+  install(() => preview({ argenticModels: ["local/model"], blockers: [{ code: "modelUnavailable", subject: "reviewer" }] }));
+  await show();
+  expect(primary().disabled).toBe(true);
+  expect(dialog().querySelector('input[type="file"]')).not.toBeNull();
+  expect(dialog().querySelector('section[aria-label="Launch summary"] input[type="file"]')).toBeNull();
 });
 
 it("says plainly when the engine offers no other model", async () => {
@@ -335,7 +369,7 @@ it("shows the endpoint, credential delivery and tool decisions before consent", 
   await click(primary());
   expect(started()).toEqual([]);
   expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
-  expect(dialog().textContent).toContain("Step 2 of 2 · Code review · Version 2 · This machine");
+  expect(dialog().textContent).toContain("Code review · Version 2 · This machine");
   expect(dialog().textContent).toContain("You have not approved what this version can do yet");
   expect(dialog().textContent).toContain(remoteEndpoint);
   expect(dialog().textContent).toContain("ISSUES_TOKEN is sent as a Bearer token.");
@@ -618,6 +652,67 @@ it("names the agents a flow does not reach when others do take part, and stays s
   expect(dialog().textContent).not.toContain("will not run");
 });
 
+it("opens a manual launch in Operate when the conversation remains unchanged", async () => {
+  install(() => preview());
+  useAppStore.setState({ mode: "Implement" });
+  await show();
+  await click(primary());
+  await flush();
+  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  expect(actionRequired).not.toHaveBeenCalled();
+});
+
+it("offers an action instead of changing a conversation selected during launch", async () => {
+  let resolve: (value: typeof receipt) => void = () => {};
+  install(() => preview(), command => { if (command === "state_set_value") return { schemaVersion: 1, values: {} }; throw new Error(command); });
+  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
+  useAppStore.setState({ mode: "Implement" });
+  await show();
+  await click(primary());
+  const other = { scope: { ...receipt.identity, systemStartId: "other", source: receipt.source } };
+  await act(async () => { openWorkflowRun030(other); resolve(receipt); });
+  await flush();
+  expect(workflowRunTargetSnapshot030()).toBe(other);
+  expect(actionRequired).toHaveBeenCalledTimes(1);
+  await act(async () => { actionRequired.mock.calls[0][1].actions?.[0].onClick?.(); });
+  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+});
+
+it("preserves a switch to tasks during a manual launch", async () => {
+  let resolve: (value: typeof receipt) => void = () => {};
+  install(() => preview(), command => { if (command === "state_set_value") return { schemaVersion: 1, values: {} }; throw new Error(command); });
+  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
+  useAppStore.setState({ mode: "Implement" });
+  await show();
+  await click(primary());
+  await act(async () => { openClassicTasks(); resolve(receipt); });
+  await flush();
+  expect(operateSelectionSnapshot().kind).toBe("tasks");
+  expect(actionRequired).toHaveBeenCalledTimes(1);
+  await act(async () => { actionRequired.mock.calls[0][1].actions?.[0].onClick?.(); });
+  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+});
+
+it("preserves a different classic task selected during launch", async () => {
+  let resolve: (value: typeof receipt) => void = () => {};
+  install(() => preview());
+  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
+  const previousTaskId = useAppStore.getState().selectedTaskId;
+  useAppStore.setState({ mode: "Implement", selectedTaskId: "first-task" });
+  openClassicTasks();
+  try {
+    await show();
+    await click(primary());
+    await act(async () => { useAppStore.setState({ selectedTaskId: "second-task" }); resolve(receipt); });
+    await flush();
+    expect(operateSelectionSnapshot().kind).toBe("tasks");
+    expect(useAppStore.getState().selectedTaskId).toBe("second-task");
+    expect(actionRequired).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => { useAppStore.setState({ selectedTaskId: previousTaskId }); });
+  }
+});
+
 it("announces the launch with an action, and opens nothing by itself", async () => {
   install(() => preview({ startMessageRequired: true }), command => {
     if (command === "state_set_value") return { schemaVersion: 1, values: {} };
@@ -713,7 +808,7 @@ it("shows a recoverable error when the check itself fails", async () => {
   expect(primary().disabled).toBe(false);
 });
 
-it("preserves guided launch inputs across navigation and renewed consent", async () => {
+it("keeps required inputs and optional settings through renewed consent", async () => {
   let consentToken = "review";
   install(() => preview({ startMessageRequired: true, consentToken }));
   await show(null);
@@ -723,51 +818,67 @@ it("preserves guided launch inputs across navigation and renewed consent", async
   expect(calls.some(call => call.command === "architect_launch_prepare")).toBe(false);
   expect(primary().disabled).toBe(true);
   expect(dialog().querySelector("footer")?.textContent).toContain("Choose a system to start.");
-  // The list is searchable and has no “none” row: a choice is required.
   await act(async () => { field.focus(); });
   await fillField(field, "zzz");
   expect(document.body.textContent).toContain("No system matches your search.");
   await fillField(field, "review");
-  const option = byText("button", "Code review", document.body.querySelector("[data-macro-dialog-portal]")!)!;
   expect(document.body.querySelector("[data-macro-dialog-portal]")?.textContent).not.toContain("No Group");
-  await click(option);
+  await click(byText("button", "Code review", document.body.querySelector("[data-macro-dialog-portal]")!)!);
   await flush();
   expect(calls.filter(call => call.command === "architect_launch_prepare")).toHaveLength(1);
-  expect(primary().disabled).toBe(false);
-  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("System");
-  expect(dialog().querySelector("textarea")).toBeNull();
-  await click(primary());
-  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Run details");
+  expect(started()).toHaveLength(0);
   expect(primary().disabled).toBe(true);
-  expect(started()).toHaveLength(0);
-  await fillField(dialog().querySelector<HTMLInputElement>("input")!, "Friday review");
+  expect(dialog().querySelector('[aria-current="step"]')).toBeNull();
   await fillField(dialog().querySelector("textarea")!, "Review main");
-  await click(primary());
-  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Review");
-  expect(dialog().querySelector('dl[aria-label="Launch summary"]')?.textContent).toContain("Friday review");
-  expect(started()).toHaveLength(0);
-  await click(byText("button", "Back", dialog()));
-  expect(dialog().querySelector<HTMLInputElement>("input")?.value).toBe("Friday review");
-  expect(dialog().querySelector("textarea")?.value).toBe("Review main");
-  await click(primary());
+  await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
+  await fillField(dialog().querySelector<HTMLElement>('section[aria-label="Launch summary"]')!.querySelector("input")!, "Friday review");
   await click(primary());
   expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
-  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("Review");
   expect(started()).toHaveLength(0);
-  startHandler = () => {
-    consentToken = "updated-review";
-    throw { code: "CONSENT_REQUIRED" };
-  };
+  startHandler = () => { consentToken = "updated-review"; throw { code: "CONSENT_REQUIRED" }; };
   await click(primary());
   await flush();
   expect(started()).toEqual([expect.objectContaining({ name: "Friday review", startMessage: "Review main", consentToken: "review" })]);
-  expect(dialog().querySelector('dl[aria-label="Launch summary"]')?.textContent).toContain("Friday review");
+  expect(dialog().querySelector("textarea")?.value).toBe("Review main");
   await click(primary());
-  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
-  expect(started()).toHaveLength(1);
   startHandler = () => receipt;
   await click(primary());
   expect(started()[1]).toMatchObject({ name: "Friday review", startMessage: "Review main", consentToken: "updated-review" });
+});
+
+it("clears messages and structured fields when changing systems", async () => {
+  installNative(async (command, args) => {
+    calls.push({ command, args });
+    if (command === "architect_list_projects") return [{ id: "p", name: "Project" }];
+    if (command === "architect_list_blueprints") return [
+      { id: "first", name: "First" }, { id: "second", name: "Second" }, { id: "third", name: "Third" },
+    ];
+    if (command === "architect_list_versions") return [{ blueprintId: args.blueprintId, number: 1, storageState: "archive", note: null }];
+    if (command === "architect_launch_prepare") {
+      const version = args.version as typeof archive;
+      return preview({ version, startMessageRequired: version.blueprintId !== "second", ...(version.blueprintId === "second" ? {
+        launchFields: { version: "macro-launch-fields/1", fields: [{ key: "ticket", label: "Ticket", type: "text", required: true }] },
+      } : {}) });
+    }
+    throw new Error(command);
+  });
+  await show(null);
+  const choose = async (label: string) => {
+    const input = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+    await act(async () => { input.blur(); input.focus(); });
+    await fillField(input, label);
+    await click(byText("button", label, document.querySelector("[data-macro-dialog-portal]")!)!);
+    await flush();
+  };
+  await choose("First");
+  await fillField(dialog().querySelector("textarea")!, "Private message");
+  await choose("Second");
+  await fillField(dialog().querySelector("textarea")!, "Private ticket");
+  await choose("Third");
+  expect(dialog().querySelector("textarea")?.value).toBe("");
+  await choose("Second");
+  expect(dialog().querySelector("textarea")?.value).toBe("");
+  expect(primary().disabled).toBe(true);
 });
 
 it("rechecks a restored version after it disappears at launch, without discarding entered details", async () => {
@@ -783,13 +894,11 @@ it("rechecks a restored version after it disappears at launch, without discardin
   await act(async () => { chooser.focus(); });
   await click(byText("button", "Code review", document.querySelector("[data-macro-dialog-portal]")!)!);
   await flush();
-  await click(primary());
   await fillField(dialog().querySelector("textarea")!, "Review main");
-  await click(primary());
   await click(primary());
   await flush();
 
-  expect(dialog().querySelector('[aria-current="step"]')?.textContent).toBe("System");
+  expect(dialog().querySelector('[aria-current="step"]')).toBeNull();
   expect(primary().disabled).toBe(true);
   expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("Version 2 is no longer available.");
   retrying = true;
@@ -797,7 +906,6 @@ it("rechecks a restored version after it disappears at launch, without discardin
   expect(retry).not.toBeNull();
   await click(retry);
   await flush();
-  await click(primary());
   expect(primary().disabled).toBe(true);
   expect(dialog().querySelector("textarea")).toBeNull();
 
@@ -805,7 +913,6 @@ it("rechecks a restored version after it disappears at launch, without discardin
   await act(async () => { release?.(preview({ startMessageRequired: true })); });
   await flush();
   expect(dialog().querySelector("textarea")?.value).toBe("Review main");
-  await click(primary());
   startHandler = () => receipt;
   await click(primary());
   expect(started()).toHaveLength(2);
