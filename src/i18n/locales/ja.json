@@ -1141,8 +1141,6 @@
     "providerErrorSettings": "再試行する前にモデルの設定を確認してください。"
   },
   "skills": {
-    "collectionTitle": "スキル",
-    "collectionDescription": "検出されたスキルを管理します",
     "empty": "スキルが見つかりません",
     "importDialogTitle": "Skill フォルダーを選択",
     "importFailed": "Skill をインポートできませんでした",
@@ -1542,9 +1540,7 @@
       "saveFailed": "診断レポートを保存できませんでした"
     },
     "updates": "更新",
-    "language_region": "言語と地域",
     "language": "言語",
-    "language_desc": "好みの言語インターフェースを選択してください",
     "application": "アプリケーション",
     "updateChannel": {
       "label": "更新チャンネル",
@@ -1584,18 +1580,14 @@
     },
     "themeDark": "ダーク",
     "themeLight": "ライト",
-    "notificationChannelsUnsupportedDesc": "この環境ではデスクトップ通知を利用できません。アプリ内通知を選択するか、通知をオフにしてください。",
     "desktopNotificationsUnsupportedHint": "この環境ではデスクトップ通知を利用できません。Macroはアプリ内通知を使用します。",
     "theme": "テーマ",
     "zoom": "ズーム",
     "zoom_auto": "自動",
-    "zoom_override": "オーバーライド",
+    "zoom_override": "手動",
     "zoom_level": "インターフェースのズーム",
     "zoom_reset": "リセット",
-    "zoom_auto_desc": "システムのディスプレイ スケーリングを使用します (Wayland/X11/macOS/Windows)。",
-    "zoom_override_desc": "インターフェイスのズームを 75% から 200% まで手動で設定します。",
     "codeOverflow": "コードのオーバーフロー",
-    "codeOverflowDesc": "コードビューアーと diff エディターで長い行をどう扱うかを選択します。",
     "codeOverflowWrap": "行を折り返す",
     "codeOverflowScroll": "横スクロール",
     "architectGitFlow": {
@@ -1637,7 +1629,6 @@
     "inAppNotificationsUpdateFailed": "アプリ内通知設定の更新に失敗しました",
     "inAppNotificationsScopedDesc": "以下のチャネル設定の対象外となる、未分類のアプリ内通知を制御します。",
     "notificationChannels": "通知チャネル",
-    "notificationChannelsDesc": "重要なワークフローイベントごとに、トースト、デスクトップ、両方、またはオフのどれで配信するかを選択します。",
     "desktopNotificationsPermissionHint": "Macro は、対象となるバックグラウンド通知を最初に送信するときにデスクトップ通知の許可を求めます。",
     "notificationCategoryTaskAttention": "タスクの対応が必要な通知",
     "notificationCategoryTaskAttentionDesc": "不足しているブランチなど、明示的な操作が必要なタスクの問題です。",
@@ -3065,8 +3056,6 @@
     "learnedContextLimitResetFailed": "学習済みコンテキスト制限をリセットできませんでした"
   },
   "shortcuts": {
-    "collectionTitle": "ショートカット",
-    "collectionDescription": "キーボードショートカットを検索してカスタマイズします",
     "categories": {
       "app": "応用",
       "mode": "モード",

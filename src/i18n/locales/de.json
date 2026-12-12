@@ -1141,8 +1141,6 @@
     "providerErrorSettings": "Prüfe die Modelleinstellungen, bevor du es erneut versuchst."
   },
   "skills": {
-    "collectionTitle": "Skills",
-    "collectionDescription": "Gefundene Skills verwalten",
     "empty": "Keine Skills gefunden",
     "importDialogTitle": "Skill-Ordner auswählen",
     "importFailed": "Skill konnte nicht importiert werden",
@@ -1542,9 +1540,7 @@
       "saveFailed": "Diagnosebericht konnte nicht gespeichert werden"
     },
     "updates": "Aktualisierungen",
-    "language_region": "Sprache und Region",
     "language": "Sprache",
-    "language_desc": "Wählen Sie Ihre bevorzugte Sprachoberfläche aus",
     "application": "Anwendung",
     "updateChannel": {
       "label": "Update-Kanal",
@@ -1584,18 +1580,14 @@
     },
     "themeDark": "Dunkel",
     "themeLight": "Hell",
-    "notificationChannelsUnsupportedDesc": "Desktop-Benachrichtigungen sind in dieser Umgebung nicht verfügbar. Wählen Sie Benachrichtigungen in der App oder deaktivieren Sie die Zustellung.",
     "desktopNotificationsUnsupportedHint": "Desktop-Benachrichtigungen sind in dieser Umgebung nicht verfügbar. Macro verwendet Benachrichtigungen in der App.",
     "theme": "Thema",
     "zoom": "Zoomen",
     "zoom_auto": "Automatisch",
-    "zoom_override": "Überschreiben",
+    "zoom_override": "Manuell",
     "zoom_level": "Schnittstellenzoom",
     "zoom_reset": "Zurücksetzen",
-    "zoom_auto_desc": "Verwendet die Anzeigeskalierung Ihres Systems (Wayland/X11/macOS/Windows).",
-    "zoom_override_desc": "Stellen Sie den Schnittstellenzoom manuell von 75 % auf 200 % ein.",
     "codeOverflow": "Code-Überlauf",
-    "codeOverflowDesc": "Legen Sie fest, wie lange Zeilen in Code-Viewern und Diff-Editoren dargestellt werden.",
     "codeOverflowWrap": "Zeilen umbrechen",
     "codeOverflowScroll": "Horizontal scrollen",
     "architectGitFlow": {
@@ -1637,7 +1629,6 @@
     "inAppNotificationsUpdateFailed": "In-App-Benachrichtigungseinstellungen konnten nicht aktualisiert werden",
     "inAppNotificationsScopedDesc": "Steuert nicht kategorisierte In-App-Benachrichtigungen, die nicht von den folgenden Kanalregeln abgedeckt werden.",
     "notificationChannels": "Benachrichtigungskanäle",
-    "notificationChannelsDesc": "Wählen Sie, wie jedes wichtige Workflow-Ereignis zugestellt werden soll: Toast, Desktop, beides oder aus.",
     "desktopNotificationsPermissionHint": "Macro fragt beim ersten zulässigen Hintergrundereignis nach der Berechtigung für Desktop-Benachrichtigungen.",
     "notificationCategoryTaskAttention": "Aufgaben mit Handlungsbedarf",
     "notificationCategoryTaskAttentionDesc": "Fehlende Branches oder andere Aufgabenprobleme, die eine ausdrückliche Benutzeraktion erfordern.",
@@ -3065,8 +3056,6 @@
     "learnedContextLimitResetFailed": "Gelernter Kontextgrenzwert konnte nicht zurückgesetzt werden"
   },
   "shortcuts": {
-    "collectionTitle": "Tastenkürzel",
-    "collectionDescription": "Tastenkürzel finden und anpassen",
     "categories": {
       "app": "Bewerbung",
       "mode": "Modi",

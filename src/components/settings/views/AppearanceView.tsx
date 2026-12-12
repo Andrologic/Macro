@@ -68,6 +68,7 @@ export const AppearanceView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setUiZoomMode('auto')}
+              aria-pressed={uiZoomMode === 'auto'}
               className={cn(
                 'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
                 uiZoomMode === 'auto'
@@ -79,6 +80,7 @@ export const AppearanceView: React.FC = () => {
             </button>
             <button
               onClick={() => setUiZoomMode('override')}
+              aria-pressed={uiZoomMode === 'override'}
               className={cn(
                 'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
                 uiZoomMode === 'override'
@@ -86,58 +88,49 @@ export const AppearanceView: React.FC = () => {
                   : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
               )}
             >
-              {t('settings.zoom_override') || 'Override'}
+              {t('settings.zoom_override') || 'Manual'}
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-4">
-            <label htmlFor={zoomInputId} className="text-sm text-foreground">
-              {t('settings.zoom_level') || 'Interface zoom'}
-            </label>
-            <span className="text-xs font-medium px-2 py-1 rounded-md bg-muted text-muted-foreground min-w-[56px] text-center">
-              {zoomPercent}%
-            </span>
-          </div>
-
-          <input
-            id={zoomInputId}
-            type="range"
-            min={75}
-            max={200}
-            step={5}
-            value={zoomPercent}
-            onChange={(event) => setUiZoomLevel(Number(event.target.value) / 100)}
-            disabled={uiZoomMode === 'auto'}
-            className="w-full accent-primary disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">
-              {uiZoomMode === 'auto'
-                ? t('settings.zoom_auto_desc') || 'Uses your system display scaling (Wayland/X11/macOS/Windows).'
-                : t('settings.zoom_override_desc') || 'Manually set interface zoom from 75% to 200%.'}
-            </p>
-            <button
-              onClick={() => setUiZoomLevel(1)}
-              className="text-xs px-2 py-1 rounded-md border border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-            >
-              {t('settings.zoom_reset') || 'Reset'}
-            </button>
-          </div>
+          {uiZoomMode === 'override' && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <label htmlFor={zoomInputId} className="flex-1 text-sm text-foreground">
+                  {t('settings.zoom_level') || 'Interface zoom'}
+                </label>
+                <output htmlFor={zoomInputId} className="text-xs tabular-nums text-muted-foreground">{zoomPercent}%</output>
+                <button
+                  onClick={() => setUiZoomLevel(1)}
+                  disabled={zoomPercent === 100}
+                  className="rounded-md border border-border/60 px-2 py-1 text-xs text-muted-foreground enabled:hover:bg-muted/50 disabled:opacity-50"
+                >
+                  {t('settings.zoom_reset') || 'Reset'}
+                </button>
+              </div>
+              <input
+                id={zoomInputId}
+                type="range"
+                min={75}
+                max={200}
+                step={5}
+                value={zoomPercent}
+                aria-valuetext={zoomPercent + '%'}
+                onChange={(event) => setUiZoomLevel(Number(event.target.value) / 100)}
+                className="w-full accent-primary"
+              />
+            </div>
+          )}
         </div>
       </section>
 
       <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.codeOverflow') || 'Code overflow'} />
+        <SettingsSectionHeader title={t('settings.codeOverflow') || 'Long lines of code'} />
 
         <div className="space-y-4 rounded-xl border border-border/50 bg-card/40 p-4">
-          <p className="text-sm text-muted-foreground">
-            {t('settings.codeOverflowDesc') || 'Choose how long lines behave in code viewers and diff editors.'}
-          </p>
-
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setCodeOverflowMode('wrap')}
+              aria-pressed={codeOverflowMode === 'wrap'}
               className={cn(
                 'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
                 codeOverflowMode === 'wrap'
@@ -149,6 +142,7 @@ export const AppearanceView: React.FC = () => {
             </button>
             <button
               onClick={() => setCodeOverflowMode('horizontal_scroll')}
+              aria-pressed={codeOverflowMode === 'horizontal_scroll'}
               className={cn(
                 'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
                 codeOverflowMode === 'horizontal_scroll'

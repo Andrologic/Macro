@@ -338,8 +338,6 @@ export const SkillsView: React.FC = () => {
       <SkillSourcesPanel projects={projectsWithPaths} onChanged={refreshSkills} />
 
       <SettingsCollectionHeader
-        title={t('skills.collectionTitle', 'Skills')}
-        description={t('skills.collectionDescription', 'Manage discovered skills')}
         searchPlaceholder={skills.length > 0
           ? t('skills.searchPlaceholder', 'Search skills...')
           : undefined}

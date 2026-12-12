@@ -41,8 +41,8 @@ export const SettingsModal: React.FC = () => {
 
           {/* Sidebar */}
           <div className="flex max-h-56 w-full shrink-0 flex-col border-b border-border bg-card/50 md:max-h-none md:w-64 md:border-b-0 md:border-r">
-            <div className="p-4 md:p-6">
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            <div className="flex min-h-16 items-center px-4 md:px-6">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 {t('settings.title') || 'Settings'}
               </h2>
             </div>
@@ -51,6 +51,7 @@ export const SettingsModal: React.FC = () => {
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
+                  aria-current={activeTab?.id === tab.id ? 'page' : undefined}
                   onClick={(event) => {
                     setSettingsTab(tab.id)
                     if (event.detail > 0) {
@@ -72,9 +73,7 @@ export const SettingsModal: React.FC = () => {
 
             <div className="p-4 border-t border-border bg-card/30 hidden md:block">
               <div className="text-xs text-muted-foreground text-center">
-                Macro
-                <br />
-                <span className="opacity-50">{appVersion}</span>
+                Macro <span>{appVersion}</span>
               </div>
             </div>
           </div>
@@ -87,7 +86,7 @@ export const SettingsModal: React.FC = () => {
                   <h3 className="text-lg font-semibold text-foreground">
                     {activeTab && t(activeTab.labelKey, activeTab.label)}
                   </h3>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="sr-only">
                     {activeTabDescription}
                   </p>
                 </div>

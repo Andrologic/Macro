@@ -1141,8 +1141,6 @@
     "providerErrorSettings": "다시 시도하기 전에 모델 설정을 확인하세요."
   },
   "skills": {
-    "collectionTitle": "스킬",
-    "collectionDescription": "검색된 스킬을 관리합니다",
     "empty": "검색된 스킬이 없습니다",
     "importDialogTitle": "Skill 폴더 선택",
     "importFailed": "Skill을 가져올 수 없습니다",
@@ -1542,9 +1540,7 @@
       "saveFailed": "진단 보고서를 저장하지 못했습니다"
     },
     "updates": "업데이트",
-    "language_region": "언어 및 지역",
     "language": "언어",
-    "language_desc": "선호하는 언어 인터페이스를 선택하세요",
     "application": "애플리케이션",
     "updateChannel": {
       "label": "업데이트 채널",
@@ -1584,18 +1580,14 @@
     },
     "themeDark": "어두움",
     "themeLight": "밝음",
-    "notificationChannelsUnsupportedDesc": "이 환경에서는 데스크톱 알림을 사용할 수 없습니다. 앱 내 알림을 선택하거나 알림을 끄세요.",
     "desktopNotificationsUnsupportedHint": "이 환경에서는 데스크톱 알림을 사용할 수 없습니다. Macro는 앱 내 알림을 사용합니다.",
     "theme": "주제",
     "zoom": "줌",
     "zoom_auto": "자동",
-    "zoom_override": "보수",
+    "zoom_override": "수동",
     "zoom_level": "인터페이스 줌",
     "zoom_reset": "다시 놓기",
-    "zoom_auto_desc": "시스템 디스플레이 크기 조정(Wayland/X11/macOS/Windows)을 사용합니다.",
-    "zoom_override_desc": "인터페이스 확대/축소를 75%에서 200%까지 수동으로 설정합니다.",
     "codeOverflow": "코드 오버플로",
-    "codeOverflowDesc": "코드 뷰어와 diff 편집기에서 긴 줄을 어떻게 표시할지 선택합니다.",
     "codeOverflowWrap": "줄 바꿈",
     "codeOverflowScroll": "가로 스크롤",
     "architectGitFlow": {
@@ -1637,7 +1629,6 @@
     "inAppNotificationsUpdateFailed": "앱 내 알림 환경설정을 업데이트하지 못했습니다.",
     "inAppNotificationsScopedDesc": "아래 채널 규칙에 포함되지 않는 미분류 앱 내 알림을 제어합니다.",
     "notificationChannels": "알림 채널",
-    "notificationChannelsDesc": "중요한 각 워크플로 이벤트를 토스트, 데스크톱, 둘 다 또는 끔으로 전달할지 선택합니다.",
     "desktopNotificationsPermissionHint": "Macro는 자격이 있는 백그라운드 알림을 처음 보낼 때 데스크톱 알림 권한을 요청합니다.",
     "notificationCategoryTaskAttention": "작업 주의 필요",
     "notificationCategoryTaskAttentionDesc": "누락된 브랜치 등 명시적인 사용자 조치가 필요한 작업 문제입니다.",
@@ -3065,8 +3056,6 @@
     "learnedContextLimitResetFailed": "학습된 컨텍스트 제한을 재설정하지 못했습니다"
   },
   "shortcuts": {
-    "collectionTitle": "단축키",
-    "collectionDescription": "키보드 단축키를 검색하고 사용자 지정합니다",
     "categories": {
       "app": "애플리케이션",
       "mode": "모드",

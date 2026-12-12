@@ -1141,8 +1141,6 @@
     "providerErrorSettings": "Revisa la configuración del modelo antes de volver a intentarlo."
   },
   "skills": {
-    "collectionTitle": "Habilidades",
-    "collectionDescription": "Gestiona los skills detectados",
     "empty": "No se detectaron skills",
     "importDialogTitle": "Seleccionar una carpeta de skill",
     "importFailed": "No se pudo importar la skill",
@@ -1542,9 +1540,7 @@
       "saveFailed": "No se pudo guardar el informe de diagnóstico"
     },
     "updates": "Actualizaciones",
-    "language_region": "Idioma y región",
     "language": "Idioma",
-    "language_desc": "Seleccione su interfaz de idioma preferido",
     "application": "Aplicación",
     "updateChannel": {
       "label": "Canal de actualizaciones",
@@ -1584,18 +1580,14 @@
     },
     "themeDark": "Oscuro",
     "themeLight": "Claro",
-    "notificationChannelsUnsupportedDesc": "Las notificaciones de escritorio no están disponibles en este entorno. Elija notificaciones en la aplicación o desactive la entrega.",
     "desktopNotificationsUnsupportedHint": "Las notificaciones de escritorio no están disponibles en este entorno. Macro utiliza notificaciones en la aplicación.",
     "theme": "Tema",
     "zoom": "Ampliar",
     "zoom_auto": "Automático",
-    "zoom_override": "Anular",
+    "zoom_override": "Manual",
     "zoom_level": "Zoom de interfaz",
     "zoom_reset": "Reiniciar",
-    "zoom_auto_desc": "Utiliza la escala de visualización de su sistema (Wayland/X11/macOS/Windows).",
-    "zoom_override_desc": "Configure manualmente el zoom de la interfaz del 75% al 200%.",
     "codeOverflow": "Desbordamiento del código",
-    "codeOverflowDesc": "Elige cómo se comportan las líneas largas en los visores de código y editores de diff.",
     "codeOverflowWrap": "Ajustar líneas",
     "codeOverflowScroll": "Desplazamiento horizontal",
     "architectGitFlow": {
@@ -1637,7 +1629,6 @@
     "inAppNotificationsUpdateFailed": "No se pudieron actualizar las preferencias de notificaciones dentro de la app",
     "inAppNotificationsScopedDesc": "Controla las notificaciones dentro de la app sin categoría que no están cubiertas por las reglas de canales siguientes.",
     "notificationChannels": "Canales de notificación",
-    "notificationChannelsDesc": "Elige cómo debe entregarse cada evento importante del flujo de trabajo: toast, escritorio, ambos o desactivado.",
     "desktopNotificationsPermissionHint": "Macro solicita permiso para las notificaciones de escritorio la primera vez que se envía una notificación elegible en segundo plano.",
     "notificationCategoryTaskAttention": "Solicitudes de atención en tareas",
     "notificationCategoryTaskAttentionDesc": "Ramas faltantes u otros problemas de tarea que requieren una acción explícita del usuario.",
@@ -3065,8 +3056,6 @@
     "learnedContextLimitResetFailed": "No se pudo restablecer el límite de contexto aprendido"
   },
   "shortcuts": {
-    "collectionTitle": "Atajos",
-    "collectionDescription": "Busca y personaliza los atajos de teclado",
     "categories": {
       "app": "Solicitud",
       "mode": "Modos",

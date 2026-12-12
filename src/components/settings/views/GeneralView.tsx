@@ -246,37 +246,26 @@ export const GeneralView: React.FC = () => {
             </section>
 
             <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.language_region', 'Language & Region')} />
+                <SettingsSectionHeader title={t('settings.application', 'Application')} />
 
-                <div className="grid grid-cols-1 gap-6 bg-card/40 p-4 rounded-xl border border-border/50">
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-1">
-                            <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
-                            <p className="text-xs text-muted-foreground">
-                                {t('settings.language_desc', 'Select your preferred language interface')}
-                            </p>
-                        </div>
-                        <div className="w-[220px]">
-                            <Select
-                                id="settings-language"
-                                value={selectedLanguage}
-                                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-                                    void changeLanguage(resolveSupportedLanguage(e.target.value))
-                                }
-                            >
-                                {SUPPORTED_LANGUAGE_METADATA.map((language) => (
-                                    <option key={language.code} value={language.code}>
-                                        {language.nativeName}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-card/40 p-4">
+                    <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
+                    <div className="w-[220px] max-w-full">
+                        <Select
+                            id="settings-language"
+                            value={selectedLanguage}
+                            onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                                void changeLanguage(resolveSupportedLanguage(e.target.value))
+                            }
+                        >
+                            {SUPPORTED_LANGUAGE_METADATA.map((language) => (
+                                <option key={language.code} value={language.code}>
+                                    {language.nativeName}
+                                </option>
+                            ))}
+                        </Select>
                     </div>
                 </div>
-            </section>
-
-             <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.application', 'Application')} />
 
                 <ToolSecuritySettingsSection />
 

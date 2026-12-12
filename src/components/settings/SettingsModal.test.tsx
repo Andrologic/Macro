@@ -80,6 +80,8 @@ describe('settings contributions', () => {
     await act(async () => button('test.b').click());
     expect(useAppStore.getState().activeSettingsTab).toBe('test.b');
     expect(document.body.querySelector('[data-testid="test.b"]')).not.toBeNull();
+    expect(button('test.b').getAttribute('aria-current')).toBe('page');
+    expect(button('test.a').hasAttribute('aria-current')).toBe(false);
     expect(document.body.textContent).toContain('Description test.b');
   });
 
