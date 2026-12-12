@@ -64,8 +64,8 @@ export function LaunchSummary({ versions, versionNumber, note, showFolder, folde
     { text: versionNumber === latest ? label : t("agsdl.launch.olderVersion", { version: label }), warn: versionNumber !== latest },
     ...(!scheduled ? [{ text: t("agsdl.inbox.local") }, { text: t("agsdl.launch.now") }] : []),
   ];
-  const folder = folderControls.selectedFolder ?? folderControls.automaticFolder;
-  if (showFolder) segments.push(folder ? { text: baseName(folder) } : { text: t("agsdl.launch.folderNone"), warn: true });
+  if (showFolder && folderControls.selectedFolder) segments.push({ text: baseName(folderControls.selectedFolder) });
+  else if (showFolder && !folderControls.automaticFolder) segments.push({ text: t("agsdl.launch.folderNone"), warn: true });
   return <section aria-label={t("agsdl.launch.summary")} className="rounded-md border border-border">
     <button type="button" className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-xs" aria-expanded={open} aria-controls={panel}
       onClick={() => setOpen(value => !value)}>

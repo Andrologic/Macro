@@ -119,11 +119,12 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
     }
   };
 
-  const title = t("agsdl.architect.saveVersion.title", { number });
+  const title = launching ? t("agsdl.launch.prepareVersion") : t("agsdl.architect.saveVersion.title", { number });
+  const subtitle = launching ? [draftName, t("agsdl.library.version", { number })].filter(Boolean).join(" · ") : draftName;
   const issuesTitle = failure && "issues" in failure ? t("agsdl.architect.saveVersion.cannotConvert")
     : t("agsdl.architect.saveVersion.cannotSave");
   const shown = failure && "issues" in failure ? failure.issues : check.status === "done" ? check.blocking : [];
-  return <ArchitectDialogShell title={title} subtitle={draftName} locked={busy} onClose={onClose}
+  return <ArchitectDialogShell title={title} subtitle={subtitle} locked={busy} onClose={onClose}
     footer={<>
       <span className="mr-auto self-center text-[11px] text-muted-foreground">{reason}</span>
       <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.cancel")}</button>
@@ -135,7 +136,7 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
       </button>}
     </>}>
     <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
-      <textarea className="!min-h-[72px]" rows={3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
+      <textarea className={launching ? "!min-h-12" : "!min-h-[72px]"} rows={launching ? 2 : 3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
         onChange={event => setNote(event.target.value)} />
     </label>
     {check.status === "checking" && <p role="status" className="!m-0 flex items-center gap-2 text-muted-foreground">

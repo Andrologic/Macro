@@ -652,6 +652,45 @@ it("names the agents a flow does not reach when others do take part, and stays s
   expect(dialog().textContent).not.toContain("will not run");
 });
 
+it("keeps Architect visible until launch and does not inherit an unrelated Operate project", async () => {
+  const { standaloneProjects, selectedProjectId } = useAppStore.getState();
+  const unrelated = { id: "other", name: "Other project" } as typeof standaloneProjects[number];
+  try {
+    useAppStore.setState({ mode: "Architect", selectedProjectId: unrelated.id, standaloneProjects: [unrelated] });
+    useArchitectLaunchStore.getState().open(archive);
+    expect(useAppStore.getState().mode).toBe("Architect");
+    install(() => preview({ automaticWorkingFolder: "/home/me/Documents/Macro" }), command => {
+      if (command === "state_set_value") return { schemaVersion: 1, values: {} };
+      throw new Error(command);
+    });
+    await show();
+    expect(dialog().querySelector<HTMLSelectElement>("select")?.value).toBe("");
+    const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    expect(summary.textContent).not.toContain("Macro");
+    await click(summary);
+    expect(dialog().textContent).toContain("/home/me/Documents/Macro");
+    await click(primary());
+    await flush();
+    expect(started()[0].configuration.projectId).toBeUndefined();
+    expect(useAppStore.getState().mode).toBe("Implement");
+    expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+    expect(actionRequired).not.toHaveBeenCalled();
+  } finally {
+    useAppStore.setState({ standaloneProjects, selectedProjectId });
+  }
+});
+
+it("keeps the editor and draft in place when preparation is cancelled", async () => {
+  useAppStore.setState({ mode: "Architect" });
+  useArchitectLaunchStore.getState().open(archive);
+  install(() => preview());
+  await show();
+  await click(byText("button", "Cancel", dialog()));
+  expect(useAppStore.getState().mode).toBe("Architect");
+  expect(useArchitectLaunchStore.getState().window).toBeNull();
+  expect(started()).toHaveLength(0);
+});
+
 it("opens a manual launch in Operate when the conversation remains unchanged", async () => {
   install(() => preview());
   useAppStore.setState({ mode: "Implement" });

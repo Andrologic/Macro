@@ -14,11 +14,9 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 
-const ArchitectLaunchDialog = React.lazy(() => import('../operate/ArchitectLaunchDialog'));
 const OperateRunPanel = React.lazy(() => import('../operate/OperateRunPanel'));
 
 export const ImplementCenter: React.FC = () => {
-  const launch = useArchitectLaunchStore(state => state.window);
   const selection = useOperateSelection();
   const { t } = useAgsdlTranslation();
   const taskId = useAppStore(state => state.selectedTaskId);
@@ -65,11 +63,6 @@ export const ImplementCenter: React.FC = () => {
             action={<Button size="sm" variant="secondary" leftIcon={<Icon name="play" size={13} />}
               onClick={() => useArchitectLaunchStore.getState().open()}>{t('agsdl.launch.title')}</Button>} />
         </div>}
-      {launch && (
-        <React.Suspense fallback={null}>
-          <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
-        </React.Suspense>
-      )}
     </div>
   );
 };

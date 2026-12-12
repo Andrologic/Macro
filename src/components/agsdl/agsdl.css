@@ -28,6 +28,10 @@
    Every block shares one outline; the theme accent marks hover, selection and the flow. */
 .agsdl-canvas { --agsdl-block-border: rgb(var(--muted-foreground) / 0.35); --agsdl-block-border-hover: rgb(var(--primary) / 0.5); --agsdl-block-border-selected: rgb(var(--primary) / 0.7); }
 .agsdl-graph-node { position: relative; pointer-events: auto; width: 100%; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 8px; text-align: left; border: 1px solid var(--agsdl-block-border); border-radius: 12px; background: rgb(var(--card)); color: rgb(var(--foreground)); }
+.agsdl-canvas[data-narrow-cards] .agsdl-graph-node { gap: 6px; padding-inline: 7px; }
+.agsdl-canvas[data-narrow-cards] .agsdl-graph-node.is-routing { gap: 4px; padding: 3px 6px; }
+.agsdl-canvas[data-narrow-cards] .agsdl-node-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.agsdl-canvas[data-narrow-cards] .agsdl-node-tile { width: 24px; height: 24px; }
 .agsdl-graph-node:hover { border-color: var(--agsdl-block-border-hover); background: rgb(var(--accent) / 0.3); }
 .agsdl-graph-node.is-selected { border-color: var(--agsdl-block-border-selected); background: linear-gradient(rgb(var(--primary) / 0.1), rgb(var(--primary) / 0.1)), rgb(var(--card)); }
 .agsdl-graph-node.is-inspected { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
@@ -104,7 +108,8 @@
 .agsdl-detail-modal .agsdl-inspector { max-height: none; border: 0; overflow: visible; }
 .agsdl-detail-modal .agsdl-mission { display: block; overflow: visible; }
 .agsdl-edit-field { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.agsdl-edit-field input, .agsdl-edit-field textarea, .agsdl-edit-field select, .agsdl-requirement textarea { width: 100%; border: 1px solid rgb(var(--border)); border-radius: 6px; background: rgb(var(--background)); color: inherit; padding: 9px 10px; }
+.agsdl-edit-field input, .agsdl-edit-field textarea, .agsdl-edit-field select, .agsdl-requirement textarea { width: 100%; border: 1px solid rgb(var(--border)); border-radius: 6px; background-color: rgb(var(--background)); color: inherit; padding: 9px 10px; }
+.agsdl-edit-field select { padding-right: 32px; }
 .agsdl-edit-field textarea { resize: vertical; min-height: 120px; }
 .agsdl-requirement textarea { resize: vertical; }
 .agsdl-edit-field input:focus-visible, .agsdl-edit-field textarea:focus-visible, .agsdl-edit-field select:focus-visible, .agsdl-requirement textarea:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }

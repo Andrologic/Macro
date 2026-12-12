@@ -1886,7 +1886,7 @@ describe('TaskQueue', () => {
       expect(document.querySelector('[data-tour-id="implement-create-task"]')).toBeNull();
       await act(async () => { button.click(); await flushRender(); });
       expect(useArchitectLaunchStore.getState().window).toEqual({ version: undefined });
-      expect(setMode).toHaveBeenCalledWith('Implement');
+      expect(setMode).not.toHaveBeenCalled();
     } finally {
       useArchitectLaunchStore.getState().close();
     }

@@ -15,6 +15,7 @@ import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
 import { useAppStore } from "./stores/useAppStore";
+import { useArchitectLaunchStore } from "./stores/useArchitectLaunchStore";
 import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
 import { useConversationArchiveStore } from "./stores/useConversationArchiveStore";
 import { Skeleton } from "./components/shared/Skeleton";
@@ -41,6 +42,7 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 // =============================================================================
 // These modals are not needed immediately on startup and can be loaded on-demand
 
+const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
 const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
 const ProjectNavigator = lazy(() =>
@@ -233,6 +235,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
+  const launch = useArchitectLaunchStore(state => state.window);
   const agentView = operating && selection.kind === 'agents';
   const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
   const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
@@ -710,6 +713,11 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           </>
         )}
       </div>
+
+      {/* Keep the current workspace visible until the manual launch succeeds. */}
+      {launch && <Suspense fallback={null}>
+        <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
+      </Suspense>}
 
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>

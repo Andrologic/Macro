@@ -140,7 +140,8 @@
     --muted-foreground: var(--control-caption);
   }
 
-  .readable-controls button[type="submit"] {
+  .readable-controls button[type="submit"],
+  .readable-controls button.is-primary {
     --primary: var(--control-action);
   }
 

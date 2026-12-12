@@ -17,7 +17,7 @@ export function ArchitectDialogShell({ title, subtitle, locked = false, wide = f
 }) {
   const { t } = useAgsdlTranslation();
   return <Dialog title={title} onClose={() => { if (!locked) onClose(); }} closeOnBackdropClick={!locked}
-    panelClassName={wide ? "agsdl-detail-modal !w-[min(680px,100%)]" : "agsdl-detail-modal"}>
+    panelClassName={wide ? "agsdl-detail-modal readable-controls !w-[min(680px,100%)]" : "agsdl-detail-modal readable-controls"}>
     <header>
       <div className="min-w-0 flex-1">
         <strong className="block truncate" title={title}>{title}</strong>

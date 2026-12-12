@@ -82,8 +82,12 @@ it('never replaces a missing exact notification capture with the latest executio
   const { WorkflowRunView030 } = await import('../agsdl/WorkflowRunView030');
   const { inspectionFixture030, monitorFixture030 } = await import('../../services/agsdl/runInspection030.testSupport');
   const run = inspectionFixture030(); const access = monitorFixture030(run);
+  const loaded = access.getSnapshot();
+  access.publish({ ...loaded, history: { kind: 'loading', retained: null } });
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   await act(async () => root!.render(<WorkflowRunView030 bundle={{access}} target={{scope:{systemStartId:'missing',source:run.capture.source},requestId:'specific'}} />));
+  expect(container.textContent).toContain('Reading…');
+  await act(async () => access.publish(loaded));
   expect(container.textContent).toContain('The requested execution is not available');
   expect(container.querySelector('[aria-label="Execution history"]')).toBeNull();
   expect(access.reads).toEqual(['history','missing']);

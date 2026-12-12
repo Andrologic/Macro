@@ -186,6 +186,8 @@ it("saves with the note, announces the number Macro really assigned and closes",
 it("offers only the requested action when starting a changed draft", async () => {
   open(modern, projectViewFixture(modern));
   await mount(undefined, undefined, true);
+  expect(dialogText()).toContain("Prepare launch");
+  expect(dialogText()).toContain("Version 3");
   expect(primary().textContent).toBe("Save and continue");
   expect(document.querySelectorAll("footer button")).toHaveLength(2);
 });

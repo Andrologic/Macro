@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { VersionKey } from "../services/ipc/architectLibrary";
-import { useAppStore } from "./useAppStore";
 
 interface ArchitectLaunchState {
   window: { version?: VersionKey } | null;
@@ -10,9 +9,6 @@ interface ArchitectLaunchState {
 
 export const useArchitectLaunchStore = create<ArchitectLaunchState>(set => ({
   window: null,
-  open: version => {
-    set({ window: { version } });
-    useAppStore.getState().setMode("Implement");
-  },
+  open: version => set({ window: { version } }),
   close: () => set({ window: null }),
 }));

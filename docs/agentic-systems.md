@@ -171,6 +171,9 @@ utilisé, et les programmations s'appuient sur elle.
 ### 3.5 La fenêtre de lancement
 
 Dans Architect, « Lancer » ouvre la préparation sur la version choisie.
+L’éditeur reste visible pendant la préparation. Annuler laisse le système
+ouvert. Le projet d’exécution est facultatif et se choisit indépendamment
+du projet de la bibliothèque.
 Dans Operate, « Lancer un système » propose la dernière version du système
 sélectionné. La préparation regroupe sur un écran le projet d’exécution éventuel,
 le message ou les champs requis et les problèmes à régler. Le récapitulatif

@@ -43,7 +43,7 @@
   },
   "launch": {
     "destinationProject": "実行先プロジェクト",
-    "prepareVersion": "このバージョンを Operate で準備",
+    "prepareVersion": "実行の準備",
     "jsonInput": "起動時の入力（JSON）",
     "fields": {
       "title": "起動時の入力項目",
@@ -332,6 +332,9 @@
     "versionNote": "メモ（任意）",
     "adaptVersion": "このバージョンを元に作成",
     "messageDraft": "下書きについてメッセージを入力…",
+    "adaptHint": "どこを変更しますか？",
+    "createHint": "何を実現したいですか？",
+    "writeMessage": "Architect にメッセージを送信…",
     "versionReadOnly": "バージョン {{number}} · 読み取り専用",
     "archivedReadOnly": "アーカイブ済み · 読み取り専用",
     "draft": "下書き",
@@ -1763,10 +1766,10 @@
   "architect": {
     "adapt": {
       "title": "バージョン {{number}} を基に作成",
-      "intro": "この版から新しいブループリントを作成します。元の版は変わらず、新しいものは元の情報を保持します。",
-      "introRepair": "この版の内容で新しいブループリントを作成します。修正してから保存できます。",
+      "intro": "新しいシステムを作成します。元のシステムは変更されません。",
+      "introRepair": "コピーを修正して、新しいバージョンを保存できます。",
       "defaultName": "{{name}}（派生）",
-      "done": "ブループリント「{{name}}」を作成しました"
+      "done": "システム「{{name}}」を作成しました"
     },
     "delete": {
       "title": "バージョン {{number}} を削除しますか？",

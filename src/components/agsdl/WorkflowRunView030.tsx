@@ -55,6 +55,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     return () => clearInterval(timer);
   }, [access, bundle, chat, details, refresh, targetRunId]);
   const read = target && snapshot.runs[target.scope.systemStartId];
+  const loadingTarget = read ? read.kind === 'loading' : snapshot.history.kind === 'loading';
   const inspection = read ? retainedRunValue030(read) : null;
   const exact = !target || (inspection && sameHumanScope030(inspection.capture, target.scope) &&
     sameHumanScope030(inspection.state.scope, target.scope) &&
@@ -166,7 +167,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
         onOpenInstance={details ? openInstance : instanceId => value.inspection && openWorkflowRun030({ scope: value.inspection.state.scope, instanceId, conversationId: registration?.scope.conversationId })} />}
       operate={{ local: registration?.location?.kind !== 'remote', conversationId: registration?.scope.conversationId }}
       openRun={initialInstanceId && target ? () => openWorkflowRun030({ scope: target.scope, machineId: target.machineId, conversationId: target.conversationId }) : undefined} />
-      : <p role="status" className="p-3 text-xs">{t(!read || read.kind === 'loading' ? 'agsdl.run030.loading' : 'agsdl.shell030.exactUnavailable')}</p>}
+      : <p role="status" className="p-3 text-xs">{t(loadingTarget ? 'agsdl.run030.loading' : 'agsdl.shell030.exactUnavailable')}</p>}
     {!details && target?.requestId && exact && !requestVisible &&
       <p role="status" className="p-3 text-xs">{t('agsdl.shell030.requestUnavailable')}</p>}
   </div>;

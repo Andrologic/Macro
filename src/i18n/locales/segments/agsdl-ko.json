@@ -43,7 +43,7 @@
   },
   "launch": {
     "destinationProject": "실행 프로젝트",
-    "prepareVersion": "Operate에서 이 버전 준비",
+    "prepareVersion": "실행 준비",
     "jsonInput": "실행 입력(JSON)",
     "fields": {
       "title": "실행 입력 필드",
@@ -332,6 +332,9 @@
     "versionNote": "메모(선택 사항)",
     "adaptVersion": "이 버전으로 새 초안 만들기",
     "messageDraft": "초안에 대한 메시지 입력…",
+    "adaptHint": "무엇을 변경할까요?",
+    "createHint": "무엇을 하고 싶으세요?",
+    "writeMessage": "Architect에 메시지 보내기…",
     "versionReadOnly": "버전 {{number}} · 읽기 전용",
     "archivedReadOnly": "보관됨 · 읽기 전용",
     "draft": "초안",
@@ -1763,10 +1766,10 @@
   "architect": {
     "adapt": {
       "title": "버전 {{number}} 기반으로 만들기",
-      "intro": "이 버전으로 새 블루프린트를 만듭니다. 원본은 바뀌지 않으며 새 블루프린트에 출처가 기록됩니다.",
-      "introRepair": "이 버전의 내용으로 새 블루프린트를 만듭니다. 수정한 뒤 저장할 수 있습니다.",
+      "intro": "새 시스템을 만듭니다. 원본은 그대로 유지됩니다.",
+      "introRepair": "사본을 수정하고 새 버전으로 저장할 수 있습니다.",
       "defaultName": "{{name}} (파생)",
-      "done": "블루프린트 “{{name}}” 생성됨"
+      "done": "시스템 «{{name}}» 생성됨"
     },
     "delete": {
       "title": "버전 {{number}}을(를) 삭제할까요?",

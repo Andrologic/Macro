@@ -2519,6 +2519,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [isTaskTodoDropdownOpen]);
 
   const architectEmptyHint = useMemo(() => {
+    if (libraryMode) return agsdlT(libraryDraft?.origin ? 'agsdl.library.adaptHint' : 'agsdl.library.createHint');
     if (mode !== 'Architect' || !activePlanContext) {
       return t('chat.typeMessage');
     }
@@ -2541,7 +2542,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       );
     }
     return t('chat.typeMessage');
-  }, [activePlanContext, mode, t]);
+  }, [activePlanContext, agsdlT, libraryDraft?.origin, libraryMode, mode, t]);
 
   const privateCall = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
   const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
@@ -4710,8 +4711,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             ? t('implement.executionNotesPlaceholder', 'Optional guidance for this task kickoff')
                             : !selectedProviderId || !selectedModelId
                               ? t('chat.selectProvider')
-                              : libraryMode && libraryVersionNumber !== null && !isComposerDisabled
-                                ? agsdlT("agsdl.library.messageDraft")
+                              : libraryMode && !isComposerDisabled
+                                ? agsdlT(libraryVersionNumber !== null ? "agsdl.library.messageDraft" : "agsdl.library.writeMessage")
                                 : t('chat.typeMessage')
                         }
                         onTextChange={(text, origin) => {

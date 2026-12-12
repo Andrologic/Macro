@@ -43,7 +43,7 @@
   },
   "launch": {
     "destinationProject": "Execution project",
-    "prepareVersion": "Prepare this version in Operate",
+    "prepareVersion": "Prepare launch",
     "jsonInput": "Launch input (JSON)",
     "fields": {
       "title": "Launch fields",
@@ -332,6 +332,9 @@
     "versionNote": "Note (optional)",
     "adaptVersion": "Adapt this version",
     "messageDraft": "Message the draft…",
+    "adaptHint": "What would you like to change?",
+    "createHint": "What would you like to achieve?",
+    "writeMessage": "Message Architect…",
     "versionReadOnly": "Version {{number}} · Read-only",
     "archivedReadOnly": "Archived · Read-only",
     "draft": "Draft",
@@ -1763,10 +1766,10 @@
   "architect": {
     "adapt": {
       "title": "Adapt version {{number}}",
-      "intro": "Macro creates a new blueprint from this version. The original does not change and the new one remembers where it came from.",
-      "introRepair": "Macro creates a new blueprint with the content of this version, which you can then correct and save.",
+      "intro": "This creates a new system. The original does not change.",
+      "introRepair": "You can correct the copy and save a new version.",
       "defaultName": "{{name}} (adapted)",
-      "done": "Blueprint “{{name}}” created"
+      "done": "System “{{name}}” created"
     },
     "delete": {
       "title": "Delete version {{number}}?",

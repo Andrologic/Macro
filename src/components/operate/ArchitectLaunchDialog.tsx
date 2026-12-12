@@ -8,6 +8,7 @@ import { open } from "../../services/tauriDialog";
 import { openWorkflowRun030, refreshArchiveRunAccess } from "../../services/workflowAgentTasks";
 import { operateSelectionSnapshot } from "../../services/operateWorkspace";
 import { useAppStore } from "../../stores/useAppStore";
+import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { DisclosureSummary } from "../agsdl/DisclosureSummary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
@@ -116,8 +117,10 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
   const projectGroups = useAppStore(state => state.projectGroups);
   const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects]
     .map(project => [project.id, project.name]));
+  // A library project and the project last opened in Operate are independent.
+  const [openedFrom] = useState(() => useAppStore.getState().mode);
   const [projectId, setProjectId] = useState(() => schedule
-    ? existing?.configuration.projectId ?? "" : useAppStore.getState().selectedProjectId ?? "");
+    ? existing?.configuration.projectId ?? "" : openedFrom === "Architect" ? "" : useAppStore.getState().selectedProjectId ?? "");
   const [name, setName] = useState<string>();
   const [openedAt] = useState(() => new Date());
   const [checking, setChecking] = useState(false);
@@ -309,13 +312,19 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
       }
       const before = operateSelectionSnapshot();
       const taskBefore = useAppStore.getState().selectedTaskId;
+      const libraryBefore = useArchitectLibraryStore.getState();
       const { identity, source } = await architectLaunch.start(launch);
       close();
       void refreshArchiveRunAccess().catch(() => {});
       const target = { scope: { ...identity, source }, conversationId: source.owner.planId };
       // Follow a manual start, but never take over a different conversation during a slow launch.
-      if (useAppStore.getState().mode === "Implement" && operateSelectionSnapshot() === before &&
-          (before.kind !== "tasks" || useAppStore.getState().selectedTaskId === taskBefore)) {
+      const app = useAppStore.getState();
+      const library = useArchitectLibraryStore.getState();
+      const stillInArchitect = openedFrom === "Architect" && library.draft?.id === libraryBefore.draft?.id
+        && library.versionNumber === libraryBefore.versionNumber;
+      const stillInOperate = openedFrom === "Implement" && (before.kind !== "tasks" || app.selectedTaskId === taskBefore);
+      if (app.mode === openedFrom && operateSelectionSnapshot() === before && (stillInArchitect || stillInOperate)) {
+        if (stillInArchitect) app.setMode("Implement");
         openWorkflowRun030(target);
         return;
       }

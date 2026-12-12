@@ -76,7 +76,7 @@ export function LibraryActionDialog({ title, actionLabel, disabled, children, on
       setBusy(false);
     }
   };
-  return <Dialog title={title} onClose={() => { if (!busy) onClose(); }} closeOnBackdropClick panelClassName="agsdl-detail-modal">
+  return <Dialog title={title} onClose={() => { if (!busy) onClose(); }} closeOnBackdropClick panelClassName="agsdl-detail-modal readable-controls">
     <header><strong>{title}</strong></header>
     <form id={formId} className="agsdl-inspector-body space-y-3" onSubmit={event => void submit(event)}>
       <fieldset className="space-y-3" disabled={busy}>{children}</fieldset>

@@ -88,8 +88,8 @@ export function createDemoArchitectLibrary() {
   };
   addSystem({
     id: 'catalogue', projectId: demoArchitectSelection.projectId, title: 'Contrôle du catalogue',
-    transcript: ['Peux-tu préparer un contrôle du catalogue avant publication ? Je veux repérer les doublons et les prix manquants.',
-      'Le système repère les doublons et les prix manquants, puis te soumet le rapport avant de l’archiver.\n\nClique sur **Lancer** pour préparer le contrôle.'],
+    transcript: ['Repère les doublons et les prix manquants avant la publication du catalogue.',
+      'Le contrôle est prêt. Vous pourrez relire le rapport avant son archivage.'],
     snapshots: [
       { agents: catalogueAgents, flow: { entry: 'scan', steps: { scan } },
         files: { 'resources/catalogue.csv': catalogueFiles['resources/catalogue.csv'] }, settings: catalogueSettings, note: 'Premier contrôle des doublons et des prix.' },
@@ -139,7 +139,7 @@ export function createDemoArchitectLibrary() {
   addSystem({
     id: 'portal-review', projectId: 'demo-studio', title: 'Revue du portail client',
     transcript: ['Peut-on relire les textes et vérifier la navigation au clavier en même temps ?',
-      'Les deux contrôles démarrent après le cadrage. La synthèse attend leurs résultats, puis te présente le bilan à valider.'],
+      'Oui. La relecture et le test au clavier se font en parallèle. Vous recevrez le bilan une fois les deux contrôles terminés.'],
     snapshots: [{ ...portal, note: 'Revue parallèle et validation du bilan.' }, { ...portal, settings: {
       ...portal.settings, launchFields: { version: 'macro-launch-fields/1', fields: [
         { key: 'release', label: 'Version du portail', type: 'text', required: true },
