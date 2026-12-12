@@ -171,9 +171,11 @@ it('puts the run names alongside homonymous steps, including decisions without a
   await toggleFilters();
   await choose('filterRun', recent.runName!);
   expect(names()).toHaveLength(0);
-  const back = host.querySelector<HTMLButtonElement>(`button[title="${text('removeFilter', { filter: recent.runName })}"]`)!;
-  expect(back.textContent).toBe(text('allRuns'));
-  await click(back);
+  await toggleFilters();
+  const chip = host.querySelector<HTMLButtonElement>(`button[title="${text('removeFilter', { filter: recent.runName })}"]`)!;
+  expect(chip.textContent).toBe(text('filterRun'));
+  expect(host.textContent).not.toContain(text('allRuns'));
+  await click(chip);
   expect(names()).toHaveLength(2);
 });
 
@@ -189,6 +191,7 @@ it('keeps the name and suffix of a suggested run visible without repeating the s
   const header = host.querySelector('[data-operate-run]')!;
   expect(header.querySelector('[data-operate-title]')?.textContent).toBe('Portal 3.1');
   expect(header.textContent).toContain('12 Dec, 10:30');
+  await toggleFilters();
   await click(host.querySelector<HTMLButtonElement>(`[title="${text('removeFilter', { filter: name })}"]`)!);
   expect(host.querySelector('[data-operate-run]')).toBeNull();
 });
@@ -397,9 +400,19 @@ it('searches across runs and combines system and visibility filters', async () =
   await toggleFilters();
   await choose('filterSystem', 'Veille');
   expect(rowTitles(host)).toEqual(['Archivist']);
+  await toggleFilters();
+  await click(host.querySelector('[data-tour-id="implement-search-toggle"]'));
+  const scopedSearch = host.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await typeInto(scopedSearch, 'zzz');
+  await click(buttonByText(host, i18n.t('common.clearSearch')));
+  expect(scopedSearch.value).toBe('');
+  expect(rowTitles(host)).toEqual(['Archivist']);
+  await press(scopedSearch, 'Escape');
   await click(buttonByText(host, text('chipSystem', { name: 'Veille' })));
   expect(rowTitles(host)).toEqual(['Writer', 'Archivist']);
+  await toggleFilters();
   await click(buttonByText(host, text('showHidden')));
+  await toggleFilters();
   expect(host.textContent).toContain(text('chipHidden'));
   expect(rowTitles(host)).toContain('Reviewer');
   expect(host.textContent).toContain(text('hidden'));
@@ -514,6 +527,25 @@ it('explains an empty filtered view and clears the filters from there', async ()
   await click(buttonByText(host, text('clearFilters')));
   expect(host.textContent).not.toContain(text('noResultsFilters'));
   expect(runTitles()).toEqual(['Articles · Run run-a']);
+});
+
+it('removes only the chosen filter and resets combined filters from the panel', async () => {
+  await mount({ runs: fleet() });
+  await toggleFilters();
+  await choose('filterSystem', 'Articles');
+  await choose('filterRun', 'Run run-a');
+  await toggleFilters();
+  await click(buttonByText(host, text('filterRun')));
+  expect(buttonByText(host, text('chipSystem', { name: 'Articles' }))).toBeDefined();
+  expect(host.querySelector('[data-operate-run-filter]')).toBeNull();
+  await toggleFilters();
+  await click(host.querySelector(`button[title="${text('snoozedTasks')}"]`));
+  expect(useViewFilterStore.getState().implement.status).toBe('snoozed');
+  await click(buttonByText(host, text('clearFilters')));
+  expect(useViewFilterStore.getState().implement.status).toBe('all');
+  expect(host.querySelector<HTMLSelectElement>('select[data-operate-run-filter]')?.value).toBe('');
+  await toggleFilters();
+  expect(rowTitles(host)).toEqual(['Writer', 'Run run-c', 'Reviewer']);
 });
 
 it('can isolate a run from a card menu and remove the filter without opening a thread', async () => {

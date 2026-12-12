@@ -208,9 +208,10 @@ au centre. Sans sélection, le centre propose « Lancer un système ».
   ou masquées.
 - « Par exécution » limite la liste à une seule exécution. Le choix reste
   indépendant de la conversation ouverte. La carte de cette exécution donne
-  accès aux actions de gestion. « Toutes les exécutions » rétablit la liste
-  sans fermer la conversation ni changer les autres filtres. Ce lien apparaît
-  au-dessus de la carte et, après la clôture, sous le résultat.
+  accès aux actions de gestion. Fermez le panneau pour retrouver les filtres
+  actifs au-dessus des tâches. La croix retire un seul filtre et laisse la
+  conversation ouverte. « Effacer les filtres » dans le panneau conserve
+  le texte de la recherche.
 - Le bouton « Graphe » du chat ou le menu de la carte affiche le graphe à
   la demande. Naviguer dans le graphe conserve les filtres de la liste.
 

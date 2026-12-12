@@ -8,7 +8,7 @@ import { ChatTextTurn } from '../chat/ChatTurn';
 import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
-import { operateRunKey, surfacedRequest } from '../../services/operateInboxModel';
+import { surfacedRequest } from '../../services/operateInboxModel';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
 import { Messages030 } from './Messages030';
@@ -57,9 +57,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const [selection, setSelection] = useState<{ requested?: string; selected: string }>();
   const preferred = selection && selection.requested === requestId ? selection.selected : requestId;
   const current = useOperateInboxStore(store => store.runs.find(item => operateMachine(item.location) === target.machineId && runCaptureKey030(item.scope) === key && item.conversationId === target.conversationId));
-  const filter = useOperateInboxStore(store => store.filter);
-  const { showHidden } = filter;
-  const filteredHere = current && filter.runKey === operateRunKey(current);
+  const showHidden = useOperateInboxStore(store => store.filter.showHidden);
   const instance = state.instances.find(item => item.id === instanceId);
   const thread = current?.threads.find(item => item.instanceId === instanceId);
   const name = runName || current?.runName || systemLabel || current?.systemLabel || t('agsdl.run030.monitor');
@@ -225,10 +223,6 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
               {state.verdict === 'succeeded' && decided ? t('agsdl.run030.finished')
                 : state.verdict === 'interrupted' ? t('agsdl.execution.interrupted030') : t(`agsdl.run030.verdict.${state.verdict}`)}
             </p>
-            {filteredHere && <button type="button" className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => useOperateInboxStore.getState().setFilter({ ...filter, runKey: undefined })}>
-              <Icon name="funnel-x" size={14} />{t('agsdl.inbox.allRuns')}
-            </button>}
           </div>}
         </ChatTranscriptContent>
       </ChatTranscript>

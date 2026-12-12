@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import {
   isFinishedOperateRun, operateAttentionTier, selectOperateInbox, type OperateThreadRow, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
@@ -23,10 +23,12 @@ const Queue = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'archit
   ? lazy(() => import('../../demo/DemoTaskQueue')) : TaskQueue;
 const ArchitectLaunchDialog = lazy(() => import('./ArchitectLaunchDialog'));
 
-function FilterChip({ label, remove, onRemove }: { label: string; remove: string; onRemove: () => void }) {
-  return <button type="button" onClick={onRemove} title={remove} aria-label={remove}
-    className="inline-flex max-w-full items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[10px] text-foreground hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70">
-    <span className="truncate">{label}</span><Icon name="x" size={10} className="shrink-0" /></button>;
+function TaskScopeSelect({ icon, ...props }: ComponentProps<typeof Select> & { icon: 'workflow' | 'play' }) {
+  return <div className="relative">
+    <Icon name={icon} size={14} className="pointer-events-none absolute left-2 top-2 text-muted-foreground" />
+    <Select {...props} className="h-8 truncate !rounded-md !border-transparent !bg-transparent !bg-none !py-1 !pl-8 !pr-8 !text-xs hover:!bg-accent focus:!border-primary" />
+    <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-2.5 top-2 text-muted-foreground" />
+  </div>;
 }
 
 export interface OperateColumnProps {
@@ -71,8 +73,15 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const selectRun = (runKey?: string) => setFilter({ ...filter, runKey });
   const systemName = sections.systems.find(system => system.id === filter.systemId)?.label ?? filter.systemId;
   const runName = sections.executions.find(run => run.key === filter.runKey)?.label ?? t('agsdl.inbox.filterRun');
-  const chip = (label: string, onRemove: () => void) =>
-    <FilterChip label={label} remove={t('agsdl.inbox.removeFilter', { filter: label })} onRemove={onRemove} />;
+  const activeFilters = [];
+  if (filter.systemId) activeFilters.push({ label: t('agsdl.inbox.chipSystem', { name: systemName }),
+    remove: () => setFilter({ ...filter, systemId: undefined }) });
+  if (filter.runKey) activeFilters.push({
+    label: selectedRun ? t('agsdl.inbox.filterRun') : runName,
+    description: selectedRun ? selectedRun.runLabel : runName, remove: () => selectRun(),
+  });
+  if (filter.showHidden) activeFilters.push({ label: t('agsdl.inbox.chipHidden'),
+    remove: () => setFilter({ ...filter, showHidden: false }) });
 
   const { followedRun } = useOperateSelection();
   const rows: WorkflowQueueRow[] = [];
@@ -144,19 +153,19 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
   const executionNames = new Map<string, number>();
   for (const run of sections.executions) executionNames.set(run.label, (executionNames.get(run.label) ?? 0) + 1);
-  const filters = <div className="space-y-1">
-    {sections.systems.length > 1 && <Select className="!py-1.5 !text-xs" aria-label={t('agsdl.inbox.filterSystem')}
+  const filters = <>
+    {sections.systems.length > 1 && <TaskScopeSelect icon="workflow" aria-label={t('agsdl.inbox.filterSystem')}
       value={filter.systemId ?? ''} onChange={event => setFilter({ ...filter, systemId: event.target.value || undefined, runKey: undefined })}>
       <option value="">{t('agsdl.inbox.allSystems')}</option>
       {sections.systems.map(system => <option key={system.id} value={system.id}>{system.label}</option>)}
-    </Select>}
-    <Select data-operate-run-filter className="!py-1.5 !text-xs" aria-label={t('agsdl.inbox.filterRun')}
+    </TaskScopeSelect>}
+    <TaskScopeSelect icon="play" data-operate-run-filter aria-label={t('agsdl.inbox.filterRun')}
       value={filter.runKey ?? ''} onChange={event => selectRun(event.target.value || undefined)}>
       <option value="">{t('agsdl.inbox.allRuns')}</option>
       {sections.executions.map(run => <option key={run.key} value={run.key}>
         {[run.label, operateRunLabels(run.system, run.label).full !== run.label && run.system, run.machine, executionNames.get(run.label)! > 1 && run.startedAtMs !== null && formatStart(run.startedAtMs)].filter(Boolean).join(' · ')}
       </option>)}
-    </Select>
+    </TaskScopeSelect>
     {(filter.showHidden || runs.some(run => hiddenAgents?.(run.scope).size)) && <button role="checkbox" type="button" aria-checked={!!filter.showHidden}
       onClick={() => setFilter({ ...filter, showHidden: !filter.showHidden })}
       className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent">
@@ -164,19 +173,10 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       <span className="flex-1">{t('agsdl.inbox.showHidden')}</span>
       <Icon name={filter.showHidden ? 'check-square' : 'square'} size={14} className={filter.showHidden ? 'text-primary' : 'text-muted-foreground'} />
     </button>}
-  </div>;
+  </>;
   const summary = <>
-    {(filter.systemId || filter.showHidden || (filter.runKey && !selectedRun)) && <div className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-1.5">
-      {filter.systemId && chip(t('agsdl.inbox.chipSystem', { name: systemName }), () => setFilter({ ...filter, systemId: undefined }))}
-      {filter.runKey && !selectedRun && chip(runName, () => selectRun())}
-      {filter.showHidden && chip(t('agsdl.inbox.chipHidden'), () => setFilter({ ...filter, showHidden: false }))}
-    </div>}
     {readFailed && <div role="alert" className="m-2 rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-foreground">{t('agsdl.run030.readFailed')}</div>}
-    {selectedRun && <div className="shrink-0 px-2 pt-2">
-      <button type="button" className="mb-1 flex w-full items-center gap-1 rounded-md py-1.5 pl-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        title={t('agsdl.inbox.removeFilter', { filter: selectedRun.runLabel })} onClick={() => selectRun()}>
-        <Icon name="chevron-left" size={14} />{t('agsdl.inbox.allRuns')}
-      </button>
+    {selectedRun && <div className="shrink-0 px-2 pt-1">
       <OperateRunRowView key={selectedRun.key} run={selectedRun} nowMs={nowMs} />
     </div>}
   </>;
@@ -189,13 +189,14 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       ? <div role="status" className="mx-2 mt-8 text-center">
           <p className="text-xs text-muted-foreground">{query
             ? t('agsdl.inbox.noResultsQuery', { query }) : t('agsdl.inbox.noResultsFilters')}</p>
-          <button type="button" className="mt-2 rounded text-[11px] text-primary hover:underline"
-            onClick={() => { setFilter({}); useViewFilterStore.getState().resetImplementFilters(); }}>{t('agsdl.inbox.clearFilters')}</button>
+          {query && <button type="button" className="mt-2 rounded text-xs text-primary hover:underline"
+            onClick={() => setFilter({ ...filter, query: undefined })}>{t('common.clearSearch', { ns: 'translation' })}</button>}
         </div>
       : <PanelEmptyState compact icon="list-todo" description={t('implement.noTasks', { ns: 'translation' })} />;
   return <nav className="h-full min-h-0" aria-label={t('implement.tasks', { ns: 'translation' })}>
     <Suspense fallback={null}><Queue inbox={{
-      rows, scoped, filtering, filters, summary, empty, projectCounts,
+      rows, scoped, activeFilters, filters, summary, empty, projectCounts,
+      clearFilters: () => setFilter({ query: filter.query }),
       tools: onSchedule && <PanelHeaderIconButton icon="clock" label={t('agsdl.schedule.create')} onClick={onSchedule} />,
       query: filter.query ?? '', onQuery: value => setFilter({ ...filter, query: value || undefined }),
       onProjectChange: () => setFilter({ ...filter, systemId: undefined, runKey: undefined }),

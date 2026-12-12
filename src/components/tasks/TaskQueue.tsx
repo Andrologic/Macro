@@ -114,7 +114,8 @@ interface TaskQueueProps {
   inbox?: {
     rows: WorkflowQueueRow[];
     scoped: boolean;
-    filtering: boolean;
+    activeFilters: { label: string; description?: string; remove: () => void }[];
+    clearFilters: () => void;
     query: string;
     onQuery: (query: string) => void;
     filters: React.ReactNode;
@@ -1539,6 +1540,40 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
         <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); openProjectNavigator(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent"><Icon name="settings" size={12} />{t('implement.manageProjects', 'Manage projects')}</button>
       </SidebarMenu>;
 
+  const lanes = [
+    ['in_progress', t('implement.queueInProgress', 'In progress'), laneCount('in_progress', taskLanes.in_progress.length), 'bg-sky-400'],
+    ['completed', t('implement.queueCompleted', 'Completed'), laneCount('completed', taskLanes.completed.length), 'bg-emerald-500'],
+    ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), laneCount('snoozed', snoozedTasks.length), 'bg-muted-foreground'],
+    ['archives', t('implement.archives', 'Archives'), archivedTaskCount, 'bg-muted-foreground'],
+  ] as const;
+  const options = [
+    ['cpu', t('implement.tasksWithoutInteraction', 'No action needed'), showWithoutInteraction, setImplementShowWithoutInteraction],
+    ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
+  ] as const;
+  const activeFilters = [...(inbox?.activeFilters ?? [])];
+  const project = projectFilterOptions.find(item => item.id === projectFilter);
+  if (project) activeFilters.unshift({ label: project.name, remove: () => setImplementProjectFilter(ALL_PROJECTS_FILTER) });
+  for (const [lane, label] of lanes) {
+    if (lane === 'archives') {
+      if (!scoped && showArchived) activeFilters.push({ label, remove: () => setImplementShowArchived(false) });
+    } else if (lane === statusFilter) activeFilters.push({ label, remove: () => setImplementStatusFilter('all') });
+  }
+  if (!scoped) {
+    for (const [, label, checked, onChange] of options) {
+      if (checked) activeFilters.push({ label, remove: () => onChange(false) });
+    }
+  }
+
+  const resetFiltersButton = activeFilters.length > 0 && <button type="button"
+    className="flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+    onClick={() => {
+      inbox?.clearFilters();
+      useViewFilterStore.getState().resetImplementFilters();
+      filterTriggerRef.current?.focus();
+    }}>
+    <Icon name="funnel-x" size={14} />{t('agsdl.inbox.clearFilters', { ns: 'agsdl' })}
+  </button>;
+
   const closeFiltersOnEscape = (event: React.KeyboardEvent) => {
     if (!isFilterPanelOpen || event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
@@ -1626,8 +1661,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
             icon="list-filter"
             label={t('implement.taskFilters', 'Task filters')}
             className={cn(
-              (isFilterPanelOpen || inbox?.filtering || projectFilter !== ALL_PROJECTS_FILTER || statusFilter !== 'all' ||
-                showArchived || showBlockedTasks || showWithoutInteraction) && 'bg-accent text-foreground'
+              (isFilterPanelOpen || activeFilters.length > 0) && 'bg-accent text-foreground'
             )}
             onClick={() => setIsFilterPanelOpen(open => !open)}
             onKeyDown={closeFiltersOnEscape}
@@ -1644,30 +1678,26 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
         <section
           id={filterPanelId}
           aria-label={t('implement.taskFilters', 'Task filters')}
-          className="max-h-[65%] shrink-0 space-y-2 overflow-y-auto border-b border-border px-3 py-2"
+          className="max-h-[65%] shrink-0 space-y-2 overflow-y-auto border-b border-border p-2"
           onKeyDown={closeFiltersOnEscape}
         >
-          <TaskProjectFilter
-            projects={projectFilterOptions}
-            selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
-            totalTaskCount={totalActiveTaskCount + (projectCounts ? [...projectCounts.values()].reduce((a, b) => a + b, 0) : 0)}
-            onSelect={(projectId) => {
-              inbox?.onProjectChange();
-              setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
-            }}
-          />
-
-          {inbox?.filters}
+          <div className="rounded-lg border border-border bg-background/50 p-0.5">
+            <TaskProjectFilter
+              projects={projectFilterOptions}
+              selectedProjectId={projectFilter === ALL_PROJECTS_FILTER ? null : projectFilter}
+              totalTaskCount={totalActiveTaskCount + (projectCounts ? [...projectCounts.values()].reduce((a, b) => a + b, 0) : 0)}
+              onSelect={(projectId) => {
+                inbox?.onProjectChange();
+                setImplementProjectFilter(projectId || ALL_PROJECTS_FILTER);
+              }}
+            />
+            {inbox?.filters}
+          </div>
           <div
-            className="grid grid-cols-2 gap-1.5"
+            className="grid grid-cols-2 gap-1"
             aria-label={t('implement.taskStatusSummary', 'Task status summary')}
           >
-            {([
-              ['in_progress', t('implement.queueInProgress', 'In progress'), laneCount('in_progress', taskLanes.in_progress.length), 'bg-sky-400'],
-              ['completed', t('implement.queueCompleted', 'Completed'), laneCount('completed', taskLanes.completed.length), 'bg-emerald-500'],
-              ['snoozed', t('agsdl.inbox.snoozedTasks', 'Snoozed', { ns: 'agsdl' }), laneCount('snoozed', snoozedTasks.length), 'bg-muted-foreground'],
-              ['archives', t('implement.archives', 'Archives'), archivedTaskCount, 'bg-muted-foreground'],
-            ] as const).map(([filter, label, count, dotClassName]) => {
+            {lanes.map(([filter, label, count, dotClassName]) => {
               if (filter === 'archives' && scoped) return null;
               const isActive = filter === 'archives' ? showArchived : statusFilter === filter;
               return (
@@ -1681,24 +1711,21 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
                   aria-pressed={isActive}
                   title={label}
                   className={cn(
-                    'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+                    'flex min-h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
                     isActive
                       ? 'border-primary/40 bg-primary/10 text-foreground'
-                      : 'border-border/70 bg-background/50 text-muted-foreground hover:border-primary/30 hover:bg-accent/50 hover:text-foreground'
+                      : 'border-transparent text-foreground hover:bg-accent'
                   )}
                 >
                   <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClassName)} />
-                  <span className="min-w-0 flex-1 break-words text-[11px] font-medium leading-tight">{label}</span>
-                  <span className="text-xs font-semibold tabular-nums">{count}</span>
+                  <span className="min-w-0 flex-1 break-words text-xs leading-tight">{label}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
                 </button>
               );
             })}
           </div>
           {!scoped && <div className="border-t border-border pt-1">
-            {([
-              ['cpu', t('implement.tasksWithoutInteraction', 'No action needed'), showWithoutInteraction, setImplementShowWithoutInteraction],
-              ['lock', t('implement.blockedTasks', 'Blocked tasks'), showBlockedTasks, setImplementShowBlockedTasks],
-            ] as const).map(([icon, label, checked, onChange]) => (
+            {options.map(([icon, label, checked, onChange]) => (
               <button
                 key={icon}
                 role="checkbox"
@@ -1713,8 +1740,19 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
               </button>
             ))}
           </div>}
+          {resetFiltersButton}
         </section>
       )}
+      {!isFilterPanelOpen && activeFilters.length > 0 && <div className="flex max-h-[25%] shrink-0 flex-wrap gap-1 overflow-y-auto px-2 pb-1 pt-2">
+        {activeFilters.map(({ label, description, remove }, index) => {
+          const title = t('agsdl.inbox.removeFilter', { ns: 'agsdl', filter: description ?? label });
+          return <button key={index} type="button" title={title} aria-label={title}
+            onClick={() => { remove(); filterTriggerRef.current?.focus(); }}
+            className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-md bg-primary/10 px-2 text-[11px] font-medium text-foreground hover:bg-primary/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring">
+            <span className="truncate">{label}</span><Icon name="x" size={12} className="shrink-0" />
+          </button>;
+        })}
+      </div>}
       {inbox?.summary}
 
       {executionGraphTask && (
@@ -1729,7 +1767,10 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
       {demoLaunchDialog}
 
       <div ref={taskListRef} className="operate-scroll min-h-0 flex-1 overflow-y-auto">
-        {taskListRows.length === 0 && (inbox?.empty ??
+        {taskListRows.length === 0 && (inbox?.empty ? <>
+          {inbox.empty}
+          {!isFilterPanelOpen && !searchQuery && resetFiltersButton}
+        </> :
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <Icon
               name={searchQuery.trim() ? 'search' : 'check-circle'}

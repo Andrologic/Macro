@@ -218,7 +218,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   }
 });
 
-it('opens only a single pending decision from a finished thread and clears only this run filter at the end', async () => {
+it('opens only a single pending decision from a finished thread and keeps filtering out of the result', async () => {
   const fixture = inspectionFixture030();
   const decision: RunHumanRequest030 = { ...humanFixture030(fixture), content: {
     kind: 'flowChoice', title: 'Review the report', description: '', messageJson: '{}', choices: ['approve', 'reject'],
@@ -251,8 +251,7 @@ it('opens only a single pending decision from a finished thread and clears only 
     root!.render(<WorkflowRunView030 bundle={{ access }} target={{ scope }} surface="chat" />);
   });
   const allRuns = i18n.t('agsdl.inbox.allRuns', { ns: 'agsdl' });
-  await act(async () => find(allRuns)!.click());
-  expect(useOperateInboxStore.getState().filter).toEqual({ ...filter, runKey: undefined });
+  expect(useOperateInboxStore.getState().filter).toEqual(filter);
   expect(find(allRuns)).toBeUndefined();
 });
 
