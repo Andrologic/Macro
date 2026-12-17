@@ -157,15 +157,13 @@ async fn pool() -> SqlitePool {
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    sqlx::raw_sql(SCHEMA).execute(&pool).await.unwrap();
-    sqlx::raw_sql(include_str!("../migrations/030_execution_flow.sql"))
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::raw_sql(include_str!("../migrations/031_execution_start_entry.sql"))
-        .execute(&pool)
-        .await
-        .unwrap();
+    for schema in [
+        SCHEMA,
+        include_str!("../migrations/030_execution_flow.sql"),
+        include_str!("../migrations/031_execution_start_entry.sql"),
+    ] {
+        sqlx::raw_sql(schema).execute(&pool).await.unwrap();
+    }
     pool
 }
 fn fixture(kind: &str) -> (EngineStartRequest, StartCapture030) {
