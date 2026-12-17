@@ -14,6 +14,7 @@ PRAGMA foreign_keys=ON;
 CREATE TABLE test_owner(system_id TEXT PRIMARY KEY, epoch TEXT NOT NULL, capture_epoch TEXT NOT NULL);
 CREATE TABLE test_metadata(source_sha256 TEXT NOT NULL);
 CREATE TABLE engine_systems(system_id TEXT, request_id TEXT UNIQUE NOT NULL);
+CREATE TABLE engine_deliveries(delivery_id TEXT PRIMARY KEY);
 CREATE TABLE engine_ui_intents(request_id TEXT, delivery_id TEXT);
 "#;
 
@@ -161,6 +162,10 @@ async fn pool() -> SqlitePool {
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/031_execution_start_entry.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
     pool
 }
 fn fixture(kind: &str) -> (EngineStartRequest, StartCapture030) {
@@ -264,6 +269,12 @@ async fn start_call_and_approval_are_atomic_and_replay_without_io() {
                 .unwrap(),
         );
         assert_eq!(counts, (1, 1, 1));
+        let entry: (String, String) =
+            sqlx::query_as("SELECT delivery_id, system_id FROM engine_start030_entries")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(entry, ("delivery".into(), "system".into()));
         assert!(start_fixture(
             &pool,
             &request,
