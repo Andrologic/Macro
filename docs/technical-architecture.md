@@ -2166,6 +2166,11 @@ quatrième appel identique consécutif avant exécution, additionne les mesures
 Le SDK signale les jetons après chaque appel, ce qui permet un dépassement
 sur le dernier appel. Sans mesure, le harnais estime la consommation à la fin
 du tour. Les autres transports transmettent la limite dans la requête HTTP.
+Si ChatGPT refuse explicitement le paramètre `max_output_tokens` avec un
+statut 400, Macro enregistre le refus et réessaie une seule fois sans ce
+paramètre. Le budget local reste actif, mais le serveur peut alors dépasser
+la limite sur cette génération. Une interruption du flux ne déclenche pas
+ce repli.
 Le lot séquentiel refuse les questionnaires multiples ; le relais vivant
 accepte le premier, puis refuse les suivants.
 
