@@ -689,3 +689,20 @@ it('stops Copilot on output-only usage and keeps partial counts separate from co
   report({ outputTokens: 1 });
   expect(onOutputLimit).toHaveBeenCalledTimes(1);
 });
+
+it('counts reordered nested arguments as repeats while preserving array order', async () => {
+  const { __testables } = await loadBridge();
+  const stop = mock(() => {});
+  const guard = __testables.createCopilotToolGuard(stop);
+  const a = { path: 'a', changes: [{ line: 1, text: 'x' }, { line: 2, text: 'y' }] };
+  const b = { changes: [{ text: 'x', line: 1 }, { text: 'y', line: 2 }], path: 'a' };
+  const reversed = { ...a, changes: [...a.changes].reverse() };
+  for (let i = 0; i < 3; i++) guard('write', reversed);
+  guard('write', a);
+  guard('write', b);
+  guard('write', a);
+  expect(stop).not.toHaveBeenCalled();
+  expect(() => guard('write', b)).toThrow('Repeated');
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(Object.keys(b.changes[0])).toEqual(['text', 'line']);
+});

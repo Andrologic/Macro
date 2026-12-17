@@ -1602,7 +1602,13 @@ const createCopilotToolGuard = (stop: () => void) => {
   let count = 0;
   let stopped = false;
   return (name: string, args: JsonRecord) => {
-    const key = JSON.stringify([name, args]);
+    // JSON object order is immaterial at every depth. Preserve array order
+    // and leave the original arguments untouched for the tool handler.
+    const key = JSON.stringify([name, args], (_, value: unknown) =>
+      isToolArgumentObject(value)
+        ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+        : value);
+
     count = previous === key ? count + 1 : 1;
     previous = key;
     if (!stopped && count >= 4) {
