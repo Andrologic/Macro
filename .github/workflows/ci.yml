@@ -262,6 +262,8 @@ jobs:
           - os: macos-15
             partition: 'slice:2/2'
     env:
+      # Swift's Intel runtime uses @rpath even when Cargo finds it at link time.
+      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: '-C link-arg=-Wl,-rpath,/usr/lib/swift'
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
     steps: *argentic-steps
