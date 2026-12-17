@@ -24,6 +24,7 @@ export type ChatHarnessOutcome = 'complete' | 'turnLimit' | 'toolLoop' | 'tokenL
 export type ChatHarnessReply =
   | { kind: 'turn'; calls: HarnessCall[]; text?: string; usage?: HarnessUsage }
   | { kind: 'tool'; text: string; stop: boolean; failed?: boolean }
+  | { kind: 'cancelled' }
   | { kind: 'failed' };
 
 export const hasArgenticChatRuntime = () => isTauri() || isBrowserRuntimeBridgeEnabled();

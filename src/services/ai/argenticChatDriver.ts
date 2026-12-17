@@ -32,21 +32,24 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
   const disconnected = Promise.withResolvers<never>();
   let pending: number | undefined;
   const summaries = new Map<number, AbortController>();
+  let cancelFailed = false;
+  const cancelRequest = (sequence: number) => {
+    // A failed summary is recoverable. A lost Stop must terminate the run.
+    void ipc.replyToArgenticChat(runId, sequence, { kind: 'cancelled' }).catch(() => {});
+  };
   const cancel = async () => {
     try {
       await ipc.cancelArgenticChat(runId);
     } catch (error) {
       // The long-running IPC waits for this very reply. Release the native
       // request when possible, but never wait on another broken transport.
-      if (pending !== undefined) {
-        void ipc.replyToArgenticChat(runId, pending, { kind: 'failed' }).catch(() => {});
-      }
+      cancelFailed = true;
+      if (pending !== undefined) cancelRequest(pending);
       disconnected.reject(error);
     }
   };
   const reply = async (request: Exclude<ChatHarnessRequest, { kind: 'cancelSummary' }>, summary?: AbortController) => {
     if (!running || summary?.signal.aborted) return;
-    pending = request.sequence;
     let result: ChatHarnessReply;
     try {
       if (ports.signal?.aborted) {
@@ -77,7 +80,7 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
     if (!running || summary?.signal.aborted || ports.signal?.aborted) return;
     try {
       await ipc.replyToArgenticChat(runId, request.sequence, result);
-      pending = undefined;
+      if (pending === request.sequence) pending = undefined;
     } catch (error) {
       failure ??= error;
       await cancel();
@@ -93,6 +96,9 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
         summaries.get(request.sequence)?.abort();
         return;
       }
+      // A summary may expire while Stop is in flight. Fence its successor too.
+      if (cancelFailed) return cancelRequest(request.sequence);
+      pending = request.sequence;
       const summary = request.kind === 'summary' ? new AbortController() : undefined;
       if (summary) summaries.set(request.sequence, summary);
       active = active.then(() => reply(request, summary)).finally(() => { summaries.delete(request.sequence); });

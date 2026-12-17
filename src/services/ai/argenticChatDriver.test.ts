@@ -148,7 +148,40 @@ test('failed cancellation releases the pending native turn even if the run RPC n
   controller.abort();
   callback.resolve();
   await expect(result).rejects.toBe(failed);
-  expect(replies).toEqual([{ kind: 'failed' }]);
+  expect(replies).toEqual([{ kind: 'cancelled' }]);
+});
+
+test('lost Stop during a summary terminates the native request and fences a racing turn', async () => {
+  const controller = new AbortController();
+  const started = Promise.withResolvers<void>();
+  const replies: [number, ChatHarnessReply][] = [];
+  let receive!: (request: ChatHarnessRequest) => void;
+  let turns = 0;
+  const result = driveArgenticChat({
+    maxTurns: 3, signal: controller.signal,
+    summarize: async (_, __, signal) => {
+      started.resolve();
+      await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+      throw new Error('Summary stopped');
+    },
+    nextTurn: async () => { turns++; return []; },
+    runTools: async () => { throw new Error('Unexpected tool'); },
+  }, {
+    hasArgenticChatRuntime: () => true,
+    runArgenticChat: async (_, __, send) => {
+      receive = send;
+      send({ kind: 'summary', sequence: 1, messages: [], outputLimit: 256 });
+      return new Promise<never>(() => {});
+    },
+    cancelArgenticChat: async () => { throw new Error('Lost Stop'); },
+    replyToArgenticChat: async (_, sequence, reply) => { replies.push([sequence, reply]); },
+  });
+  await started.promise;
+  controller.abort();
+  await expect(result).rejects.toThrow('Lost Stop');
+  receive({ kind: 'turn', sequence: 2, reminders: [] });
+  expect(replies).toEqual([[1, { kind: 'cancelled' }], [2, { kind: 'cancelled' }]]);
+  expect(turns).toBe(0);
 });
 
 test('forwards a tool-free summary separately from the visible turn and reports real usage', async () => {

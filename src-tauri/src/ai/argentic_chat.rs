@@ -111,6 +111,7 @@ pub(crate) enum ChatReply {
         #[serde(default)]
         failed: bool,
     },
+    Cancelled,
     Failed,
 }
 
@@ -251,6 +252,9 @@ impl ChatPort {
             .as_ref()
             .is_some_and(|(active, _)| *active == sequence)
         {
+            if matches!(reply, ChatReply::Cancelled) {
+                self.cancel.cancel();
+            }
             if let Some((_, send)) = pending.take() {
                 let _ = send.send(reply);
             }
@@ -776,7 +780,8 @@ mod tests {
         ));
         assert!(futures::poll!(&mut next).is_pending());
         let next_seq = receive.try_recv().unwrap().sequence;
-        port.reply(seq, ChatReply::Failed).unwrap();
+        port.reply(seq, ChatReply::Cancelled).unwrap();
+        assert!(!port.cancel.is_cancelled());
         assert!(futures::poll!(&mut next).is_pending());
         port.reply(
             next_seq,
@@ -788,6 +793,18 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(next.await, Ok(ChatReply::Turn { .. })));
+
+        let mut summary = Box::pin(request());
+        assert!(futures::poll!(&mut summary).is_pending());
+        let seq = receive.try_recv().unwrap().sequence;
+        port.reply(
+            seq,
+            serde_json::from_value(json!({"kind":"cancelled"})).unwrap(),
+        )
+        .unwrap();
+        assert!(port.cancel.is_cancelled());
+        assert!(summary.await.is_err());
+        assert!(port.pending.lock().unwrap().is_none());
     }
 
     #[tokio::test]
