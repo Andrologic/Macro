@@ -235,6 +235,18 @@ jobs:
         env:
           PARTITION: ${{ matrix.partition }}
         run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Argentic checks the entire Node prefix before mounting it.
+            # Keep npm available without exposing its bundled .npmrc.
+            tools="$(mktemp -d "$RUNNER_TEMP/argentic-node.XXXXXXXX")"
+            mkdir -p "$tools/bin" "$tools/lib/node_modules"
+            cp "$(node -p process.execPath)" "$tools/bin/node"
+            rsync -a --exclude='.npmrc' "$(npm root -g)/npm" "$tools/lib/node_modules/"
+            ln -s ../lib/node_modules/npm/bin/npm-cli.js "$tools/bin/npm"
+            export PATH="$tools/bin:$PATH"
+            node --version
+            npm --version
+          fi
           args=(--profile argentic-ci)
           if [[ -n "$PARTITION" ]]; then args+=(--partition "$PARTITION"); fi
           bun dev/ci/run-checks.mjs "${args[@]}"
