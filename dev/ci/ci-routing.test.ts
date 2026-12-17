@@ -95,10 +95,25 @@ describe('GitHub CI routing', () => {
 test('Linux and macOS exercise standalone Argentic independently of Tauri', () => {
   expect(workflow.jobs.argentic.strategy.matrix.include).toEqual([
     { os: 'ubuntu-latest', partition: '' },
-    { os: 'macos-15', partition: 'slice:1/2' },
+  ]);
+  const mac = workflow.jobs['argentic-macos'];
+  expect(mac.steps).toEqual(workflow.jobs.argentic.steps);
+  expect(mac.strategy.matrix.include).toEqual([
+    { os: 'macos-15-intel', partition: 'slice:1/2' },
     { os: 'macos-15', partition: 'slice:2/2' },
   ]);
   const check = stepByName('argentic', 'Test standalone Argentic engine and host');
   expect(check.env.PARTITION).toBe('${{ matrix.partition }}');
   expect(check.run).toContain('args+=(--partition "$PARTITION")');
+});
+
+test('the required macOS check covers both recovery and the Argentic matrix', () => {
+  const gate = workflow.jobs['macos-validation'];
+  expect(gate.name).toBe('macOS native recovery smoke');
+  expect(gate.needs).toEqual(['classify', 'macos', 'argentic-macos']);
+  expect(gate.if).toContain('always()');
+  const check = stepByName('macos-validation', 'Check macOS job results');
+  expect(check.env.ARGENTIC_RESULT).toBe('${{ needs.argentic-macos.result }}');
+  expect(check.env.RECOVERY_RESULT).toBe('${{ needs.macos.result }}');
+  expect(check.run).toContain('[[ "$RECOVERY_RESULT" == success && "$ARGENTIC_RESULT" == success ]]');
 });

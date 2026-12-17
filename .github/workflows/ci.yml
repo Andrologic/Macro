@@ -190,14 +190,10 @@ jobs:
         include:
           - os: ubuntu-latest
             partition: ''
-          - os: macos-15
-            partition: 'slice:1/2'
-          - os: macos-15
-            partition: 'slice:2/2'
     env:
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
-    steps:
+    steps: &argentic-steps
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -223,8 +219,8 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: src-tauri -> target
-          shared-key: argentic-native-tests
-          save-if: ${{ github.event_name == 'push' && matrix.partition != 'slice:2/2' }}
+          shared-key: argentic-native-tests-${{ runner.arch }}
+          save-if: ${{ github.event_name == 'push' }}
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
@@ -250,6 +246,25 @@ jobs:
           args=(--profile argentic-ci)
           if [[ -n "$PARTITION" ]]; then args+=(--partition "$PARTITION"); fi
           bun dev/ci/run-checks.mjs "${args[@]}"
+
+  argentic-macos:
+    name: ${{ matrix.partition && format('Argentic ({0}, {1})', matrix.os, matrix.partition) || format('Argentic ({0})', matrix.os) }}
+    needs: classify
+    if: (needs.classify.outputs.native == 'true' || needs.classify.outputs.configuration == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            partition: 'slice:1/2'
+          - os: macos-15
+            partition: 'slice:2/2'
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
+      CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
+    steps: *argentic-steps
 
   linux:
     name: Linux validation
@@ -342,7 +357,7 @@ jobs:
           [[ "$WINDOWS_RESULT" == success ]]
 
   macos:
-    name: macOS native recovery smoke
+    name: macOS recovery tests
     needs: classify
     if: needs.classify.outputs.macos == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: macos-15
@@ -372,3 +387,19 @@ jobs:
 
       - name: Run macOS migration, recovery, and updater smoke tests
         run: bun dev/ci/native-recovery-smoke.mjs --compact-build
+
+  macos-validation:
+    name: macOS native recovery smoke
+    needs: [classify, macos, argentic-macos]
+    if: always() && needs.classify.outputs.macos == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check macOS job results
+        env:
+          RECOVERY_RESULT: ${{ needs.macos.result }}
+          ARGENTIC_RESULT: ${{ needs.argentic-macos.result }}
+        run: |
+          echo "macOS recovery: $RECOVERY_RESULT"
+          echo "macOS Argentic: $ARGENTIC_RESULT"
+          [[ "$RECOVERY_RESULT" == success && "$ARGENTIC_RESULT" == success ]]
