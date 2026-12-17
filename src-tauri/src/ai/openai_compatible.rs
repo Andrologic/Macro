@@ -97,6 +97,7 @@ impl ChatCompletionError {
 
 #[derive(Debug, Default)]
 struct ChatCompletionAccumulator {
+    usage: Option<super::types::AiTokenUsage>,
     output_text: String,
     /// Provider content only, without reasoning or presentation tags.
     visible_text: String,
@@ -342,6 +343,7 @@ async fn stream_chat_inner(
         .emit(
             "ai:done",
             AiStreamDoneEvent {
+                usage: accumulator.usage,
                 request_id: request.request_id.clone(),
                 output_text: accumulator.output_text,
                 visible_text: Some(accumulator.visible_text),
@@ -834,6 +836,9 @@ fn process_sse_event(
         .map_err(|error| format!("Invalid provider SSE payload: {}", error))?;
     if let Some(error) = extract_sse_provider_error(&value) {
         return Err(error);
+    }
+    if let Some(usage) = super::types::AiTokenUsage::from_provider(&value["usage"]) {
+        accumulator.usage = Some(usage);
     }
     let Some(choice) = value
         .get("choices")

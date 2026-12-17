@@ -454,6 +454,7 @@ export const streamNativeTurnViaTauri = async (params: {
       finish(() => resolve({
         content: payload.output_text || fullContent || derivedOutputText,
         visibleText: payload.visible_text,
+        usage: payload.usage ? { ...payload.usage, reasoningTokens: payload.usage.reasoningTokens ?? undefined } : undefined,
         toolCalls: payload.tool_calls || [], providerInputItems, providerTurnState,
         reasoningSummary: payload.reasoning_summary ?? undefined,
         toolTraces: payload.tool_traces?.filter(trace => !localCallIds.has(trace.tool_call_id)) ?? undefined,

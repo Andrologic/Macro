@@ -91,7 +91,53 @@ pub struct AiStreamToolTraceEvent {
 }
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTokenUsage {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub reasoning_tokens: Option<u64>,
+}
+
+impl AiTokenUsage {
+    pub(crate) fn from_provider(value: &Value) -> Option<Self> {
+        let prompt_tokens = value
+            .get("prompt_tokens")
+            .or_else(|| value.get("input_tokens"))?
+            .as_u64()?;
+        let completion_tokens = value
+            .get("completion_tokens")
+            .or_else(|| value.get("output_tokens"))?
+            .as_u64()?;
+        let details = |first: &str, second: &str| {
+            value
+                .pointer(first)
+                .or_else(|| value.pointer(second))
+                .and_then(Value::as_u64)
+        };
+        Some(Self {
+            prompt_tokens,
+            completion_tokens,
+            cache_read_tokens: details(
+                "/prompt_tokens_details/cached_tokens",
+                "/input_tokens_details/cached_tokens",
+            )
+            .filter(|n| *n <= prompt_tokens)
+            .unwrap_or_default(),
+            reasoning_tokens: details(
+                "/completion_tokens_details/reasoning_tokens",
+                "/output_tokens_details/reasoning_tokens",
+            )
+            .filter(|n| *n <= completion_tokens),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct AiStreamDoneEvent {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, inline)]
+    pub usage: Option<AiTokenUsage>,
     pub request_id: String,
     pub output_text: String,
     /// Provider-visible text without reasoning, when the transport separates it.

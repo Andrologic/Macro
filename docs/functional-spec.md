@@ -324,8 +324,10 @@ natif ; sans raccord qualifié, le catalogue reste explicitement non évalué.
 Les nouveaux agents des documents AgSDL 0.4 et 0.5 utilisent le harnais
 Argentic par défaut. Le harnais déclaré dans chaque document détermine
 l’exécution. Argentic vérifie les modèles et les capacités disponibles au
-préflight. Le Chat de l’application de bureau confie aussi ses tours d’outils
-à Argentic et utilise les fournisseurs configurés dans Macro.
+préflight. Dans le Chat de bureau, Argentic pilote les tours, les appels
+d’outils et la compaction du contexte avec le fournisseur choisi dans Macro.
+Les résumés restent internes. Macro conserve les approbations, les permissions
+du projet et les reçus de chaque opération.
 
 Le panneau droit Architect présente un canvas AgSDL non éditable. La conversation
 conserve sa place centrale. L’agent peut modifier le document ; une modale permet

@@ -1,12 +1,15 @@
 import * as runtime from '../ipc/argenticChat';
-import type { ChatHarnessOutcome, ChatHarnessReply, ChatHarnessRequest } from '../ipc/argenticChat';
+import type { ChatHarnessInput, HarnessCall, HarnessMessage, HarnessUsage, ChatHarnessOutcome, ChatHarnessReply, ChatHarnessRequest } from '../ipc/argenticChat';
 import { combineStreamErrors } from './streamCancellation';
 import type { ToolCall } from './contracts';
 
 interface ChatPorts {
   maxTurns: number | null;
-  nextTurn(reminders: readonly string[]): Promise<ToolCall[]>;
-  runTools(): Promise<{ text: string; stop: boolean }>;
+  input?: ChatHarnessInput;
+  nextTurn(reminders: readonly string[], history?: HarnessMessage[], outputLimit?: number): Promise<ToolCall[]>;
+  turnDetails?(): { text: string; usage?: HarnessUsage };
+  summarize?(messages: HarnessMessage[], outputLimit: number): Promise<{ text: string; usage?: HarnessUsage }>;
+  runTools(call?: HarnessCall): Promise<{ text: string; stop: boolean; failed?: boolean }>;
   signal?: AbortSignal;
 }
 
@@ -50,10 +53,13 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
         return;
       }
       if (request.kind === 'turn') {
-        const calls = await ports.nextTurn(request.reminders);
-        result = { kind: 'turn', calls: calls.map(({ id, function: call }) => ({ id, ...call })) };
+        const calls = await ports.nextTurn(request.reminders, request.history, request.outputLimit);
+        result = { kind: 'turn', ...ports.turnDetails?.(), calls: calls.map(({ id, function: call }) => ({ id, ...call })) };
+      } else if (request.kind === 'summary') {
+        if (!ports.summarize) throw new Error('Missing chat summary provider');
+        result = { kind: 'turn', calls: [], ...(await ports.summarize(request.messages, request.outputLimit)) };
       } else {
-        result = { kind: 'tool', ...(await ports.runTools()) };
+        result = { kind: 'tool', ...(await ports.runTools(request.call)) };
       }
     } catch (error) {
       failure ??= error;
@@ -74,7 +80,7 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
   try {
     outcome = await Promise.race([disconnected.promise, ipc.runArgenticChat(runId, ports.maxTurns, request => {
       active = active.then(() => reply(request));
-    })]);
+    }, ports.input)]);
   } catch (error) {
     running = false;
     const originalFailure = failure ?? error;

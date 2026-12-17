@@ -5,6 +5,7 @@ use ts_rs::{Config, TS};
 #[test]
 fn output_omission_matches_the_generated_contract() {
     let event = AiStreamDoneEvent {
+        usage: None,
         request_id: "request".into(),
         output_text: "done".into(),
         visible_text: None,

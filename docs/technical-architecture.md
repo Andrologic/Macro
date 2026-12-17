@@ -2135,12 +2135,16 @@ sa clé et ne nettoie jamais les ressources de son successeur. Les callbacks de
 compatibilité fournisseur sont injectés par la façade ; l'exécution différée
 ne relit pas le store pour choisir le mode de raisonnement. Les
 types métier purs sont dans `services/ai/contracts.ts`. Sur le bureau,
-`ai/argentic_chat.rs` utilise la boucle d’Argentic pour enchaîner les tours et
-les lots d’outils. Le pont IPC est lié à une webview et à un envoi. Chaque
-demande accepte une réponse corrélée à sa séquence. `toolCallingLoop.ts` fournit
-les callbacks de génération et de dispatch. Il conserve le rejeu, la projection
-du contexte fournisseur, la compaction entre deux tours et la livraison des
-instructions en cours d’envoi. `nativeAdapter.ts` et
+`ai/argentic_chat.rs` confie à `argentic-harness` les tours, les appels
+individuels et la compaction. La projection initiale contient le modèle, le
+texte et les schémas autorisés. Les images et les éléments signés restent dans
+Macro. Le pont IPC lie chaque réponse à une webview, un envoi et une séquence.
+Chaque appel doit correspondre à celui du fournisseur avant validation par
+Macro. Les résultats et les compteurs disponibles remontent au harnais, qui
+estime les jetons en l’absence de mesures. Les résumés sont produits sans
+outils et sans publication dans le fil. Une consigne ou une compaction propre à
+Macro rend prioritaire le contexte ainsi modifié pour la suite de l’envoi.
+La démo sans Tauri conserve sa boucle locale. `nativeAdapter.ts` et
 `chatCompletionsAdapter.ts` fournissent les tours. Les codecs Responses,
 Chat Completions et Copilot gardent leurs représentations propres.
 

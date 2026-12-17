@@ -202,9 +202,12 @@ export interface StreamingChatOptions {
     maxRetries?: number;
   };
   maxTurns?: number | null;
+  modelContextWindowTokens?: number;
+  outputLimitTokens?: number;
 }
 
 export interface StreamingTurnResult {
+  usage?: import('../ipc/argenticChat').HarnessUsage;
   /** Native journal receipt, or failure to obtain it. Never sent to a provider. */
   admissionOutcome?: ChatWorkPhase | 'unavailable';
   content: string;

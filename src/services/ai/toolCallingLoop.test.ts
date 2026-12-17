@@ -41,3 +41,59 @@ describe('tool calling turn budgets', () => {
     expect(h.dispatch).toHaveBeenCalledTimes(52);
   });
 });
+
+it('routes individual desktop calls and preserves live instructions across native compaction', async () => {
+  const calls = ['a', 'b'].map(id => ({ id, name: 'read', arguments: JSON.stringify({ path: id }) }));
+  const usage = { promptTokens: 42, completionTokens: 12 };
+  const dispatch = mock(async () => ({ kind: 'result' as const, result: 'read result' }));
+  const options: StreamingChatOptions = {
+    providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: 'openai',
+    modelId: 'org/model', baseUrl: 'https://example.invalid', allowedToolIds: ['read'],
+    messages: [{ role: 'user', content: 'Read both' }], onToolCall: dispatch,
+    onToken() {}, onComplete() {}, onError() {},
+    onBeforeFollowUpRequest: async ({ messages }) => [...messages, { role: 'user', content: 'Keep this instruction' }],
+  };
+  const adapter: ToolCallingAdapter = {
+    kind: 'generic', projectTool: result => result.content, afterToolResults() {},
+    streamTurn: async ({ messages, turnCount, tools, summary }) => {
+      if (summary) expect(tools).toEqual([]);
+      else if (turnCount === 1) expect(messages.map(m => m.content)).toEqual([
+        'Read both', 'Reading', 'read result', 'read result', 'Keep this instruction',
+      ]);
+      return {
+        result: { usage, content: summary ? 'Summary' : turnCount ? 'Done' : 'Reading',
+          toolCalls: summary || turnCount ? [] : calls.map(({ id, ...fn }) => ({ id, type: 'function', function: fn })) },
+        projectAssistant: () => ({ items: [] }),
+      };
+    },
+  };
+  const done = Promise.withResolvers<'complete'>();
+  let send!: Parameters<typeof import('../ipc/argenticChat').runArgenticChat>[2];
+  await runToolCallingLoop(options, adapter, createStreamAccumulator(options), {
+    hasArgenticChatRuntime: () => true, cancelArgenticChat: async () => {},
+    runArgenticChat: async (_, __, receive, input) => {
+      expect(input?.model).toBe('org/model');
+      expect(input?.messages).toEqual([{ User: 'Read both' }]);
+      expect(input?.tools.length).toBeGreaterThan(0);
+      send = receive;
+      send({ sequence: 1, kind: 'turn', reminders: [] });
+      return done.promise;
+    },
+    replyToArgenticChat: async (_, sequence, reply) => {
+      try {
+        if (sequence === 1) expect(reply).toMatchObject({ kind: 'turn', text: 'Reading', usage, calls });
+        if (sequence === 2 || sequence === 3) expect(reply).toMatchObject({ kind: 'tool', text: 'read result' });
+        if (sequence <= 2) send({ sequence: sequence + 1, kind: 'tools', call: calls[sequence - 1] });
+        else if (sequence === 3) send({ sequence: 4, kind: 'summary', messages: [], outputLimit: 256 });
+        else if (sequence === 4) {
+          expect(reply).toMatchObject({ kind: 'turn', text: 'Summary', calls: [] });
+          send({ sequence: 5, kind: 'turn', reminders: [], history: [{ User: 'Stale summary' }] });
+        } else {
+          expect(reply).toMatchObject({ kind: 'turn', text: 'Done', calls: [] });
+          done.resolve('complete');
+        }
+      } catch (error) { done.reject(error); }
+    },
+  });
+  expect(dispatch).toHaveBeenCalledTimes(2);
+});

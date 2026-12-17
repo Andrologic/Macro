@@ -248,6 +248,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
       let turnContent = ''; // The text generated *in this specific turn*
       let turnApiContent = '';
       let turnReasoningContent = '';
+      let usage: import('../ipc/argenticChat').HarnessUsage | undefined;
       let receivedProviderTerminal = false;
       const turnCompletion = {
         reason: undefined as StreamCompletionReason | undefined,
@@ -312,6 +313,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
 
         const payload = parsed as {
           error?: unknown;
+          usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number } };
           choices?: Array<{
             delta?: {
               reasoning?: unknown;
@@ -329,6 +331,15 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           }>;
         };
 
+        const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+        const metrics = payload.usage;
+        if (metrics && count(metrics.prompt_tokens) && count(metrics.completion_tokens)) {
+          const cached = metrics.prompt_tokens_details?.cached_tokens;
+          const reasoning = metrics.completion_tokens_details?.reasoning_tokens;
+          usage = { promptTokens: metrics.prompt_tokens, completionTokens: metrics.completion_tokens,
+            ...(count(cached) && cached <= metrics.prompt_tokens ? { cacheReadTokens: cached } : {}),
+            ...(count(reasoning) && reasoning <= metrics.completion_tokens ? { reasoningTokens: reasoning } : {}) };
+        }
         const choice = payload.choices?.[0];
         const delta = choice?.delta ?? {};
         const message = choice?.message ?? {};
@@ -481,7 +492,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
       const admissionOutcome = await http?.finish(receivedProviderTerminal ? 'completed' : 'uncertain');
 
       return {
-        result: { content: turnContent, toolCalls, completionReason: turnCompletion.reason, admissionOutcome },
+        result: { content: turnContent, usage, toolCalls, completionReason: turnCompletion.reason, admissionOutcome },
         projectAssistant: (content, calls, recovering) => {
           const item = buildAssistantChatCompletionProviderItem({
             visibleContent: content, apiContent: recovering ? content : turnApiContent,

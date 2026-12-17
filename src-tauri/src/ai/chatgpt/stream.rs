@@ -216,6 +216,7 @@ async fn stream_chat_inner(
             .emit(
                 "ai:done",
                 AiStreamDoneEvent {
+                    usage: None,
                     request_id: request.request_id,
                     output_text: completion_accumulator.output_text,
                     visible_text: None,
@@ -554,6 +555,9 @@ fn process_sse_event(
                 .emit(
                     "ai:done",
                     AiStreamDoneEvent {
+                        usage: crate::ai::types::AiTokenUsage::from_provider(
+                            &value["response"]["usage"],
+                        ),
                         request_id: request.request_id.to_string(),
                         output_text,
                         visible_text: None,
@@ -609,6 +613,9 @@ fn process_sse_event(
                 .emit(
                     "ai:done",
                     AiStreamDoneEvent {
+                        usage: crate::ai::types::AiTokenUsage::from_provider(
+                            &value["response"]["usage"],
+                        ),
                         request_id: request.request_id.to_string(),
                         output_text,
                         visible_text: None,

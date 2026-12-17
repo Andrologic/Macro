@@ -21,7 +21,7 @@ test('the desktop driver settles a tool batch before the next provider turn', as
       expect(id).toBe(runId);
       if (sequence === 1) {
         expect(reply).toEqual({ kind: 'turn', calls: [{ id: 'tool', name: 'read', arguments: '{"path":"fixture"}' }] });
-        receive({ kind: 'tools', sequence: 2 });
+        receive({ kind: 'tools', sequence: 2, call: { id: 'tool', name: 'read', arguments: '{"path":"fixture"}' } });
       } else if (sequence === 2) {
         expect(reply).toEqual({ kind: 'tool', text: 'result', stop: false });
         receive({ kind: 'turn', sequence: 3, reminders: ['Use the tool result.'] });
@@ -51,7 +51,7 @@ test('the desktop driver settles a tool batch before the next provider turn', as
 
 test.each([
   { kind: 'turn', sequence: 1, reminders: [] },
-  { kind: 'tools', sequence: 1 },
+  { kind: 'tools', sequence: 1, call: { id: 'a', name: 'read', arguments: '{}' } },
 ] satisfies ChatHarnessRequest[])('stop waits for the active callback and suppresses its late reply ($kind)', async request => {
   const signal = new AbortController();
   const started = Promise.withResolvers<void>();
@@ -149,4 +149,45 @@ test('failed cancellation releases the pending native turn even if the run RPC n
   callback.resolve();
   await expect(result).rejects.toBe(failed);
   expect(replies).toEqual([{ kind: 'failed' }]);
+});
+
+test('forwards a tool-free summary separately from the visible turn and reports real usage', async () => {
+  const done = Promise.withResolvers<'complete'>();
+  const replies: ChatHarnessReply[] = [];
+  const usage = { promptTokens: 321, completionTokens: 41, cacheReadTokens: 110 };
+  const history = [{ User: 'Earlier conversation summary' }, { User: 'Current request' }];
+  const input = { model: 'fixture', messages: [{ User: 'Original request' }], tools: [], contextWindow: 8192 };
+  await driveArgenticChat({
+    maxTurns: 3, input,
+    summarize: async (messages, limit) => {
+      expect(messages).toEqual([{ System: 'Summarize' }, { User: 'Earlier text' }]);
+      expect(limit).toBe(512);
+      return { text: 'Short summary', usage };
+    },
+    nextTurn: async (reminders, compacted, limit) => {
+      expect(reminders).toEqual([]);
+      expect(compacted).toEqual(history);
+      expect(limit).toBe(2048);
+      return [];
+    },
+    turnDetails: () => ({ text: 'Final answer', usage }),
+    runTools: async () => { throw new Error('Summaries must not execute tools'); },
+  }, {
+    hasArgenticChatRuntime: () => true,
+    runArgenticChat: async (_, __, receive, seed) => {
+      expect(seed).toBe(input);
+      receive({ kind: 'summary', sequence: 1, outputLimit: 512, messages: [{ System: 'Summarize' }, { User: 'Earlier text' }] });
+      receive({ kind: 'turn', sequence: 2, outputLimit: 2048, history, reminders: [] });
+      return done.promise;
+    },
+    cancelArgenticChat: async () => {},
+    replyToArgenticChat: async (_, sequence, reply) => {
+      replies.push(reply);
+      if (sequence === 2) done.resolve('complete');
+    },
+  });
+  expect(replies).toEqual([
+    { kind: 'turn', calls: [], text: 'Short summary', usage },
+    { kind: 'turn', calls: [], text: 'Final answer', usage },
+  ]);
 });

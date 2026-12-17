@@ -2,6 +2,8 @@ import { StreamStopUnconfirmedError, preserveStreamStopError, withStreamCleanup 
 import type { ProviderTurnState } from '../../types';
 import { ARCHITECT_POST_TOOL_RETRY_SYSTEM_PROMPT } from '../../domains/chat/prompts';
 import { getMacroToolRegistryEntry, type JsonSchema } from '../../shared/macroToolRegistry';
+import type { HarnessCall, HarnessMessage, HarnessUsage } from '../ipc/argenticChat';
+import { harnessMessage, projectHarnessHistory } from './argenticChatContext';
 import { driveArgenticChat } from './argenticChatDriver';
 import { normalizeChatMaxTurns } from '../chatTurnLimits';
 import type { GenerationAttempt, StreamMessage, StreamingChatOptions, StreamingTurnResult, ToolCall, ToolResult, StreamCompletionReason } from './contracts';
@@ -37,6 +39,8 @@ export interface ToolCallingAdapter {
     tools: unknown[];
     turnCount: number;
     recovering: boolean;
+    outputLimit?: number;
+    summary?: boolean;
     onDelta: (delta: string) => void;
     onRetry?: () => Promise<void>;
   }) => Promise<LoopTurn | { stopped: string }>;
@@ -49,6 +53,7 @@ export async function runToolCallingLoop(
   options: StreamingChatOptions,
   adapter: ToolCallingAdapter,
   accumulator: StreamAccumulator,
+  runtime?: Parameters<typeof driveArgenticChat>[1],
 ) {
   const originalAllowedTools = new Set(options.allowedToolIds ?? []);
   const allowedTools = new Set(modelAllowedToolIds(options.allowedToolIds ?? [], options.mcpTools ?? []));
@@ -96,22 +101,30 @@ export async function runToolCallingLoop(
     ...(completionReason ? { completionReason } : {}),
     generationAttempts: generationAttempts.map((attempt) => ({ ...attempt })),
   });
+  // Once Macro adds instructions or replaces history independently, an older
+  // native snapshot can no longer safely replace the provider context.
+  let hostHistoryChanged = false;
   const consumeSteers = () => {
     if (maxTurns !== null && turnCount + 1 >= maxTurns) return false;
     if (options.hasPendingSteers?.()) { turnCount += 1; return true; }
     const steers = options.consumePendingSteers?.() ?? [];
     if (!steers.length) return false;
+    hostHistoryChanged = true;
     messages.push(...steers.map(cloneStreamMessage));
     turnCount += 1;
     return true;
   };
   let final: ReturnType<typeof complete> | undefined;
-  let dispatchTools: (() => Promise<string>) | undefined;
+  let dispatchTools: ((call?: HarnessCall) => Promise<{text: string; failed?: boolean}>) | undefined;
+  let turnDetails: {text: string; usage?: HarnessUsage} = { text: '' };
   const finish = (reason?: StreamCompletionReason) => {
     final = complete(reason);
     return [];
   };
-  const nextTurn = async (reminders: readonly string[]): Promise<ToolCall[]> => {
+  const nextTurn = async (reminders: readonly string[], history?: HarnessMessage[], outputLimit?: number): Promise<ToolCall[]> => {
+    if (dispatchTools) throw new Error('Argentic requested another turn before the tool batch settled.');
+    if (history && !hostHistoryChanged) messages = projectHarnessHistory(history, messages);
+    turnDetails = { text: '' };
     while (maxTurns === null || turnCount < maxTurns) {
       if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
       const recovering = recoveryCause !== null;
@@ -130,6 +143,7 @@ export async function runToolCallingLoop(
       if (turnCount > 0) {
         const pending = await options.preparePendingSteers?.(requestId) ?? [];
         if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
+        if (pending.length) hostHistoryChanged = true;
         messages.push(...pending.map(cloneStreamMessage));
       }
       options.onGenerationAttemptProgress?.(interruptedAttempt());
@@ -138,7 +152,7 @@ export async function runToolCallingLoop(
       try {
         const reminderMessages = reminders.map((content): StreamMessage => ({ role: 'system', content }));
         turn = await adapter.streamTurn({
-          messages: reminderMessages.length ? [...messages, ...reminderMessages] : messages, tools: recovering ? [] : tools, turnCount, recovering,
+          messages: reminderMessages.length ? [...messages, ...reminderMessages] : messages, tools: recovering ? [] : tools, turnCount, recovering, outputLimit,
           onRetry: async () => {
             const previousAttempt = interruptedAttempt();
             await recordAttempt({ ...previousAttempt, status: previousAttempt.rawText ? previousAttempt.status : 'abandoned' });
@@ -177,11 +191,16 @@ export async function runToolCallingLoop(
       const replayContent = recovering
         ? stripContinuationOverlap(accumulator.buildResult().visibleContent, content)
         : content;
+      turnDetails = { text: replayContent, usage: result.usage };
+      const rawCalls = getValidToolCalls(result.toolCalls);
+      if (new Set(rawCalls.map(call => call.id)).size !== rawCalls.length) {
+        await recordAttempt(interruptedAttempt());
+        throw new Error('Provider returned duplicate tool call IDs. Macro refused to execute the batch.');
+      }
       if (result.toolCalls.some(call => !call.id?.trim())) {
         await recordAttempt(interruptedAttempt());
         throw new Error('Provider returned a tool call without a stable call ID. Macro refused to execute the batch.');
       }
-      const rawCalls = getValidToolCalls(result.toolCalls);
       const admissionUnresolved = result.admissionOutcome !== undefined && result.admissionOutcome !== 'completed';
       const incomplete = admissionUnresolved || isIncompleteCompletionReason(result.completionReason);
       const recoveryAttemptedTool = recovering && rawCalls.length > 0;
@@ -197,6 +216,7 @@ export async function runToolCallingLoop(
           messages.push({ role: 'assistant', content: '', provider_input_items: executedItems });
         }
         guidedRetryCount += 1;
+        hostHistoryChanged = true;
         messages.push({ role: 'system', content: options.guidedToolRetry?.retrySystemPrompt || '' });
         turnCount += 1;
         continue;
@@ -236,6 +256,7 @@ export async function runToolCallingLoop(
         if (admissionUnresolved) return finish('admission_unresolved');
         if (incomplete && !recovering) {
           recoveryCause = result.completionReason === 'length' ? 'length' : 'incomplete';
+          hostHistoryChanged = true;
           messages.push({ role: 'system', content: INCOMPLETE_RECOVERY_PROMPT });
           continue;
         }
@@ -251,6 +272,7 @@ export async function runToolCallingLoop(
         if (shouldRetryArchitectPostToolResponse(diagnostic)) {
           logArchitectToolOnlyOutcome({ ...diagnostic, stage: 'retry' });
           architectRetryCount += 1;
+          hostHistoryChanged = true;
           messages.push({ role: 'system', content: ARCHITECT_POST_TOOL_RETRY_SYSTEM_PROMPT });
           turnCount += 1;
           continue;
@@ -262,11 +284,20 @@ export async function runToolCallingLoop(
         adapter.assertTerminal?.(content, calls);
         return finish(recoveryCause ? recoveredCompletionReason(recoveryCause) : result.completionReason);
       }
-      dispatchTools = async () => {
-        const completedCalls: ToolCall[] = [];
-        const completedItems: unknown[] = [];
-        const { toolResults, interruptResolution } = await runToolBatch({
-          calls, messages, options, allowedTools, schemas, accumulator,
+      const completedCalls: ToolCall[] = [];
+      const completedItems: unknown[] = [];
+      const toolResults: ToolResult[] = [];
+      const questionCount = calls.filter(call => call.function.name === 'question').length;
+      dispatchTools = async requested => {
+        const index = completedCalls.length;
+        const expected = calls[index];
+        if (requested && (!expected || expected.id !== requested.id || expected.function.name !== requested.name
+          || expected.function.arguments !== requested.arguments)) {
+          throw new Error('Argentic requested a tool outside the admitted provider turn.');
+        }
+        const { toolResults: results, interruptResolution } = await runToolBatch({
+          calls: requested ? [expected] : calls, orderOffset: index, questionCount,
+          messages, options, allowedTools, schemas, accumulator,
           batchId: `${adapter.kind}-turn-${turnCount}`, usedToolNames,
           onCompletedResult: (toolResult) => {
             completedCalls.push(calls.find(call => call.id === toolResult.tool_call_id)!);
@@ -281,47 +312,74 @@ export async function runToolCallingLoop(
               provider_input_items: [item] });
           },
         });
+        toolResults.push(...results);
+        const response = { text: results[0]?.content ?? '', failed: results[0]?.is_error };
+        if (!interruptResolution && completedCalls.length < calls.length) return response;
+        dispatchTools = undefined;
         if (interruptResolution) {
           accumulator.replaceVisibleContent(interruptResolution.visibleContent);
           finish();
-          return "";
+          return response;
         }
         if (toolResults.length) {
           if (options.onBeforeFollowUpRequest) {
+            const snapshot = messages.map(cloneStreamMessage);
             const compacted = await options.onBeforeFollowUpRequest({
-              reason: 'tool_results', messages: messages.map(cloneStreamMessage),
+              reason: 'tool_results', messages: snapshot,
               turnCount, toolResultCount: toolResults.length,
             });
             const next = Array.isArray(compacted) ? compacted : compacted?.messages;
-            if (Array.isArray(next)) messages = next.map(cloneStreamMessage);
+            if (Array.isArray(next)) {
+              if (next !== snapshot) hostHistoryChanged = true;
+              messages = next.map(cloneStreamMessage);
+            }
           }
+          const previousLength = messages.length;
           adapter.afterToolResults(messages, toolResults);
+          if (messages.length !== previousLength) hostHistoryChanged = true;
         }
         turnCount += 1;
         if (maxTurns !== null && toolResults.length && turnCount >= maxTurns) {
           accumulator.settleRunningToolTracesUnknown();
           finish('tool_turn_limit');
         }
-        return JSON.stringify(toolResults.map(result => result.content));
+        return response;
       };
       return calls;
     }
     return finish();
   };
-  const runTools = async () => {
+  const runTools = async (call?: HarnessCall) => {
     if (options.signal?.aborted || options.isRequestCurrent?.() === false) {
       finish();
       return { text: '', stop: true };
     }
     const dispatch = dispatchTools;
-    dispatchTools = undefined;
     if (!dispatch) throw new Error('Argentic requested tools without a completed provider turn.');
-    const text = await dispatch();
-    return { text, stop: final !== undefined };
+    const result = await dispatch(call);
+    return { ...result, stop: final !== undefined };
   };
   return withStreamCleanup(async () => {
     try {
-      const outcome = await driveArgenticChat({ maxTurns, nextTurn, runTools, signal: options.signal });
+      const outcome = await driveArgenticChat({
+        maxTurns, nextTurn, runTools, signal: options.signal, turnDetails: () => turnDetails,
+        input: {
+          model: options.modelId, messages: messages.map(harnessMessage), tools,
+          contextWindow: options.modelContextWindowTokens, outputLimit: options.outputLimitTokens,
+        },
+        summarize: async (history, outputLimit) => {
+          if (options.signal?.aborted || options.isRequestCurrent?.() === false) throw new DOMException('Aborted', 'AbortError');
+          const summary = await adapter.streamTurn({
+            messages: projectHarnessHistory(history, []), tools: [], recovering: true,
+            turnCount, summary: true, outputLimit, onDelta: () => {},
+          });
+          if ('stopped' in summary || summary.result.toolCalls.length || isIncompleteCompletionReason(summary.result.completionReason)
+            || (summary.result.admissionOutcome && summary.result.admissionOutcome !== 'completed')) {
+            throw new Error('The provider did not complete the context summary.');
+          }
+          return { text: summary.result.visibleText ?? summary.result.content, usage: summary.result.usage };
+        },
+      }, runtime);
       if (outcome !== 'complete' && !final) {
         accumulator.settleRunningToolTracesUnknown();
         const reason = { turnLimit: 'tool_turn_limit', toolLoop: 'tool_loop', tokenLimit: 'length', turnTimeout: 'incomplete' } as const;

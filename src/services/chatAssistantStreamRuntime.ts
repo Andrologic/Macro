@@ -595,6 +595,8 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       skillToolIds: params.skillToolIds,
       runnableSkillToolIds: params.runnableSkillToolIds,
       maxTurns: params.maxTurns,
+      modelContextWindowTokens: contextDiagnosticsBaseline.modelContextWindowTokens,
+      outputLimitTokens: contextDiagnosticsBaseline.outputLimitTokens,
       sessionId: params.sessionId,
       signal: abortController.signal,
       lifecycle: {

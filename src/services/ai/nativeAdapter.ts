@@ -32,7 +32,7 @@ export function createNativeAdapter(options: StreamingChatOptions, accumulator: 
   const rejectedReasoningEfforts = new Set<ReasoningEffort>();
   return {
     kind: 'native',
-    streamTurn: async ({ messages, tools, recovering, onDelta, onRetry }) => {
+    streamTurn: async ({ messages, tools, recovering, summary, onDelta, onRetry }) => {
       // Live callbacks contain the current turn's cumulative results only.
       // Keep the previous turns once, without re-appending each live snapshot.
       const previousContext = accumulator.snapshotLiveContext();
@@ -42,7 +42,7 @@ export function createNativeAdapter(options: StreamingChatOptions, accumulator: 
         try {
           turnResult = await streamNativeTurnViaTauri({
             providerAdmission: options.providerAdmission,
-            steerReceipts: options.providerSteerReceipts?.() ?? [],
+            steerReceipts: summary ? [] : options.providerSteerReceipts?.() ?? [],
             sessionId: options.sessionId,
             providerId,
             providerType,
@@ -64,12 +64,12 @@ export function createNativeAdapter(options: StreamingChatOptions, accumulator: 
               streamedTurnContent += delta;
               onDelta(delta);
             },
-            onToolTrace: (toolTrace) => {
+            onToolTrace: summary ? undefined : (toolTrace) => {
               accumulator.upsertToolTraceFromProvider(toolTrace);
             },
-            onToolCall: options.onToolCall,
-            onToolResult: options.onToolResult,
-            onLiveToolResult: ({ toolName, args, toolCallId, result, providerInputItems }) => {
+            onToolCall: summary ? undefined : options.onToolCall,
+            onToolResult: summary ? undefined : options.onToolResult,
+            onLiveToolResult: summary ? undefined : ({ toolName, args, toolCallId, result, providerInputItems }) => {
               const detail = formatToolTraceDetail(toolName, args);
               accumulator.addConfirmedNativeToolResult(toolCallId, toolName, detail, result, undefined, {
                 providerInputItems: [...(previousContext.providerInputItems ?? []), ...(providerInputItems ?? [])],

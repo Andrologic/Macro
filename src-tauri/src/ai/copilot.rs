@@ -2256,6 +2256,7 @@ async fn stream_chat_inner(
                         timeline.emit("first_provider_event");
                     }
                     done_payload = Some(AiStreamDoneEvent {
+                        usage: None,
                         request_id: request.request_id.clone(),
                         output_text: content,
                         visible_text: None,
