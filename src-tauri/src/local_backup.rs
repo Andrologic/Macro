@@ -593,6 +593,7 @@ async fn argentic_optional_schema() -> Result<BTreeMap<String, Vec<String>>> {
             'engine_flow030_interruption_clock',
             'engine_flow030_agent_mcp_http_intents',
             'engine_flow030_private_mcp',
+            'engine_flow030_previous_owners',
             'engine_argentic_session_checkpoints',
             'engine_argentic_publication_intents',
             'engine_argentic_publication_summaries',
@@ -6155,6 +6156,7 @@ mod catalog_backup_tests {
         let schemas = argentic_optional_schema().await.unwrap();
         for table in [
             "engine_flow030_agent_mcp_http_intents",
+            "engine_flow030_previous_owners",
             "engine_argentic_session_checkpoints",
         ] {
             for ddl in &schemas[table] {

@@ -13,7 +13,15 @@ Configurez aussi `reviewerModel` si la politique effective demande une revue
 par un modèle.
 Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
-exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/1232cb2f93c05af4e925189fecc5195d29944968/crates/argentic-harness/README.md#try-it)
+exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/v0.2.0/crates/argentic-harness/README.md#try-it)
+
+Macro utilise [Argentic 0.2.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/217d757376034e10c822248d2f8fcd1803c32fbe)
+pour les demandes privées de jeton MCP et les politiques de projet.
+Avant de passer à Argentic 0.2.0, terminez les exécutions démarrées avec
+la version 0.1.x, y compris celles qui attendent une approbation. Lors de
+la reprise, Argentic vérifie la version du harnais enregistrée au démarrage.
+Une [mise à niveau](https://github.com/Andrologic/argentic/blob/v0.2.0/docs/versions/0.2.0.md)
+peut donc interrompre une session en attente.
 
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le
