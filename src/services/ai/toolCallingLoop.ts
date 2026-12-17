@@ -213,7 +213,10 @@ export async function runToolCallingLoop(
       // Continuations, guided retries and steers share one native allowance.
       // Charge the raw completion before stripping any replay overlap.
       if (remainingOutput !== undefined) {
-        remainingOutput -= result.usage?.completionTokens ?? estimateTextTokens(content);
+        // Copilot can stop on output-only SDK metrics. A length stop with
+        // incomplete usage must not reopen that exhausted SDK allowance.
+        const copilotLimit = options.providerType === 'copilot' && result.completionReason === 'length';
+        remainingOutput -= result.usage?.completionTokens ?? (copilotLimit ? remainingOutput : estimateTextTokens(content));
       }
       const exhausted = remainingOutput !== undefined && remainingOutput <= 0;
       missingUsage ||= !result.usage;

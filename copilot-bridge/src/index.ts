@@ -94,7 +94,8 @@ interface WorkspaceContext {
 }
 
 interface CopilotSessionEventState {
-  usage?: { input_tokens: number; output_tokens: number };
+  usage?: { input_tokens?: number; output_tokens?: number };
+  incompleteUsage?: boolean;
   finalContent: string;
   lastError: string | null;
   completionReason: 'completed' | 'length' | 'incomplete' | null;
@@ -200,6 +201,8 @@ const handleCopilotSessionEvent = (params: {
     data?: Record<string, unknown>;
   };
   state: CopilotSessionEventState;
+  outputLimit?: number;
+  onOutputLimit?: () => void;
   toolTraces: Map<string, ToolTraceSnapshot>;
   hiddenContextBlocks: string[];
   acceptedRelayToolCallIds?: ReadonlySet<string>;
@@ -211,13 +214,20 @@ const handleCopilotSessionEvent = (params: {
 
   if (event.type === 'assistant.usage') {
     const { inputTokens, outputTokens } = data;
-    if (typeof inputTokens === 'number' && Number.isSafeInteger(inputTokens) && inputTokens >= 0
-      && typeof outputTokens === 'number' && Number.isSafeInteger(outputTokens) && outputTokens >= 0) {
-      state.usage = {
-        input_tokens: (state.usage?.input_tokens ?? 0) + inputTokens,
-        output_tokens: (state.usage?.output_tokens ?? 0) + outputTokens,
-      };
-    }
+    const valid = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    // The SDK may omit either counter. A missing input count must never
+    // prevent an observed output from stopping the current session.
+    const usage = state.usage ??= {};
+    if (valid(inputTokens)) usage.input_tokens = (usage.input_tokens ?? 0) + inputTokens;
+    else state.incompleteUsage = true;
+    if (valid(outputTokens)) {
+      const previous = usage.output_tokens ?? 0;
+      usage.output_tokens = previous + outputTokens;
+      if (params.outputLimit && previous < params.outputLimit && usage.output_tokens >= params.outputLimit) {
+        params.onOutputLimit?.();
+      }
+    } else state.incompleteUsage = true;
     return;
   }
 
@@ -1776,16 +1786,14 @@ const handleSend = async (): Promise<void> => {
           handleCopilotSessionEvent({
             event,
             state: eventState,
+            outputLimit: request.output_limit,
+            onOutputLimit: () => stopSession('length'),
             toolTraces,
             hiddenContextBlocks,
             acceptedRelayToolCallIds,
             hasFrontendRelay: Boolean(controlChannel),
             emit: emitJson,
           });
-          if (event.type === 'assistant.usage' && request.output_limit && !stopReason
-            && (eventState.usage?.output_tokens ?? 0) >= request.output_limit) {
-            stopSession('length');
-          }
         });
 
         const assistantMessage = await session.sendAndWait(
@@ -1813,7 +1821,7 @@ const handleSend = async (): Promise<void> => {
     closeCopilotThinkingBlock(eventState, emitJson, Boolean(eventState.finalContent));
     emitJson({
       type: 'done',
-      usage: eventState.usage,
+      usage: eventState.incompleteUsage ? undefined : eventState.usage,
       content:
         relayState.interruptResult?.interrupt && relayState.interruptResult.visibleContent != null
           ? relayState.interruptResult.visibleContent

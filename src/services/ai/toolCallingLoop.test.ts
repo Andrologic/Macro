@@ -103,10 +103,10 @@ it('routes individual desktop calls and preserves live instructions across nativ
   expect(dispatch).toHaveBeenCalledTimes(2);
 });
 
-async function runBudgetedTurn(mode: 'continuation' | 'guided' | 'missing', limit: number) {
+async function runBudgetedTurn(mode: 'continuation' | 'guided' | 'missing' | 'copilot', limit: number) {
   const limits: Array<number | undefined> = [];
   const options: StreamingChatOptions = {
-    providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: 'openai',
+    providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: mode === 'copilot' ? 'copilot' : 'openai',
     modelId: 'fixture', baseUrl: 'https://example.invalid', messages: [{ role: 'user', content: 'Start' }],
     onToken() {}, onComplete() {}, onError() {},
     guidedToolRetry: mode === 'guided' ? { requiredToolNames: ['read'], retrySystemPrompt: 'Use read' } : undefined,
@@ -121,7 +121,7 @@ async function runBudgetedTurn(mode: 'continuation' | 'guided' | 'missing', limi
           content: first ? 'Part one' : 'Part two', toolCalls: [],
           completionReason: first && mode !== 'guided' ? 'length' : 'completed',
           usage: first
-            ? mode === 'missing' ? undefined : { promptTokens: 10, completionTokens: 100, cacheReadTokens: 4, reasoningTokens: 3 }
+            ? mode === 'missing' || mode === 'copilot' ? undefined : { promptTokens: 10, completionTokens: 100, cacheReadTokens: 4, reasoningTokens: 3 }
             : { promptTokens: 20, completionTokens: 6, cacheReadTokens: 7, reasoningTokens: 2 },
         },
         projectAssistant: () => ({ items: [] }),
@@ -161,4 +161,10 @@ it('reserves estimated output and leaves incomplete measurements to the harness 
   const { limits, reply } = await runBudgetedTurn('missing', 100);
   expect(limits).toEqual([100, 98]);
   expect(reply).toMatchObject({ kind: 'turn', usage: undefined });
+});
+
+it('does not reopen a Copilot session stopped on output-only usage', async () => {
+  const { limits, result } = await runBudgetedTurn('copilot', 100);
+  expect(limits).toEqual([100]);
+  expect(result.completionReason).toBe('length');
 });

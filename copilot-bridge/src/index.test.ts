@@ -671,3 +671,21 @@ it('stops the SDK before a fourth repeated tool and rejects subsequent effects',
   expect(() => guard('write', { path: 'b' })).toThrow();
   expect(stop).toHaveBeenCalledTimes(1);
 });
+
+it('stops Copilot on output-only usage and keeps partial counts separate from complete usage', async () => {
+  const { __testables } = await loadBridge();
+  const state = __testables.createCopilotSessionEventState();
+  const onOutputLimit = mock(() => {});
+  const report = (data: Record<string, unknown>) => __testables.handleCopilotSessionEvent({
+    event: { type: 'assistant.usage', data }, state, toolTraces: new Map(),
+    hiddenContextBlocks: [], emit() {}, outputLimit: 100, onOutputLimit,
+  });
+  report({ inputTokens: 10, outputTokens: 5 });
+  report({ inputTokens: 7, outputTokens: -1 });
+  expect(onOutputLimit).not.toHaveBeenCalled();
+  report({ outputTokens: 96 });
+  expect(state.usage).toEqual({ input_tokens: 17, output_tokens: 101 });
+  expect(state.incompleteUsage).toBe(true);
+  report({ outputTokens: 1 });
+  expect(onOutputLimit).toHaveBeenCalledTimes(1);
+});
