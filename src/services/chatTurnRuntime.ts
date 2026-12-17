@@ -342,10 +342,16 @@ export function createChatTurnRuntime(ports: {
     },
     hasPendingSteers: (identity: ChatTurnIdentity) => matches(identity, 'streaming') &&
       (steers.get(identity.conversationId) ?? []).some(item => targets(item, identity)),
-    deliverSteers: async (identity: ChatTurnIdentity, requestId: string, accepts: () => boolean) => {
+    previewSteers: (identity: ChatTurnIdentity) => matches(identity, 'streaming')
+      ? (steers.get(identity.conversationId) ?? []).filter(item => targets(item, identity)).map(item => item.message)
+      : [],
+    deliverSteers: async (identity: ChatTurnIdentity, requestId: string, accepts: () => boolean, preview?: readonly import("./streamingChat").StreamMessage[]) => {
       if (read(identity.conversationId).abortController?.signal.aborted || !accepts() || !matches(identity, 'streaming')) return [];
       const pending = steers.get(identity.conversationId) ?? [];
-      const selected = pending.filter(item => targets(item, identity));
+      const selected = pending.filter(item => targets(item, identity)).slice(0, preview?.length);
+      if (preview && (selected.length !== preview.length || selected.some((item, i) => item.message !== preview[i]))) {
+        throw new Error('Pending directions changed during context preparation.');
+      }
       const ids = selected.flatMap(item => item.directionId ? [item.directionId] : []);
       if (ids.length) await ports.directions?.attempt(ids, identity, requestId);
       // Storage observers may synchronously Stop or replace the owner.

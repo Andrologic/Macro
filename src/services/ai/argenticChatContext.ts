@@ -3,11 +3,23 @@ import type { HarnessCall, HarnessMessage } from '../ipc/argenticChat';
 
 export const harnessCall = ({ id, function: call }: ToolCall): HarnessCall => ({ id, name: call.name, arguments: call.arguments });
 
+// Only an opaque reference crosses IPC. Retain neither the image bytes nor
+// their fingerprint once the corresponding attachment is gone.
+const imageReferences = new WeakMap<object, string>();
+function imageReference(part: object): string {
+  let reference = imageReferences.get(part);
+  if (!reference) {
+    reference = `[image:${crypto.randomUUID()}]`;
+    imageReferences.set(part, reference);
+  }
+  return reference;
+}
+
 export function harnessMessage(message: StreamMessage): HarnessMessage {
   // Binary attachments and signed provider items stay in Macro. The harness
   // reasons over the text and tool protocol, never base64 image payloads.
   const text = typeof message.content === 'string' ? message.content
-    : message.content.map(part => part.type === 'text' ? part.text : '[image]').join('\n');
+    : message.content.map(part => part.type === 'text' ? part.text : imageReference(part)).join('\n');
   switch (message.role) {
     case 'system': return { System: text };
     case 'user': return { User: text };
@@ -36,16 +48,26 @@ export function projectHarnessHistory(history: HarnessMessage[], previous: Strea
     entries.push(message);
     originals.set(key, entries);
   }
+  // Repeated text is not an identity for signed items. Only pair identical
+  // projections in order when compaction retained every occurrence.
+  const surviving = new Map<string, number>();
+  for (const entry of history) {
+    const key = messageKey(entry);
+    surviving.set(key, (surviving.get(key) ?? 0) + 1);
+  }
+  for (const [key, entries] of originals) {
+    if (surviving.get(key) !== entries.length) originals.delete(key);
+  }
   return history.slice().reverse().map((entry): StreamMessage => {
     const original = originals.get(messageKey(entry))?.pop();
     if (original) return original;
     if ('Tool' in entry) {
       // Argentic serializes extension results as pages. Only reattach a
       // provider item if the ID and the entire original payload match.
-      const page = previous.find(message => message.role === 'tool'
+      const pages = previous.filter(message => message.role === 'tool'
         && message.tool_call_id === entry.Tool.call_id
         && JSON.stringify({ text: message.content, next_cursor: null }) === entry.Tool.content);
-      if (page) return page;
+      if (pages.length === 1 && surviving.get(messageKey(entry)) === 1) return pages[0];
     }
     if ('System' in entry) return { role: 'system', content: entry.System };
     if ('User' in entry) return { role: 'user', content: entry.User };

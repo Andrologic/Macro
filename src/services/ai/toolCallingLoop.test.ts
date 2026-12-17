@@ -56,7 +56,8 @@ it('routes individual desktop calls and preserves live instructions across nativ
     modelId: 'org/model', baseUrl: 'https://example.invalid', allowedToolIds: ['read'],
     messages: [{ role: 'user', content: 'Read both' }], onToolCall: dispatch,
     onToken() {}, onComplete() {}, onError() {},
-    onBeforeFollowUpRequest: async ({ messages }) => [...messages, { role: 'user', content: 'Keep this instruction' }],
+    previewPendingSteers: () => [{ role: 'user', content: 'Keep this instruction' }],
+    preparePendingSteers: mock(async () => [{ role: 'user' as const, content: 'Keep this instruction' }]),
   };
   const adapter: ToolCallingAdapter = {
     kind: 'generic', projectTool: result => result.content, afterToolResults() {},
@@ -89,10 +90,14 @@ it('routes individual desktop calls and preserves live instructions across nativ
         if (sequence === 1) expect(reply).toMatchObject({ kind: 'turn', text: 'Reading', usage, calls });
         if (sequence === 2 || sequence === 3) expect(reply).toMatchObject({ kind: 'tool', text: sequence === 2 ? 'result a' : 'result b' });
         if (sequence <= 2) send({ sequence: sequence + 1, kind: 'tools', call: calls[sequence - 1] });
-        else if (sequence === 3) send({ sequence: 4, kind: 'summary', messages: [], outputLimit: 256 });
+        else if (sequence === 3) send({ sequence: 4, kind: 'prepare' });
         else if (sequence === 4) {
+          expect(options.preparePendingSteers).not.toHaveBeenCalled();
+          expect(reply.kind === 'prepared' && reply.history?.at(-1)).toEqual({ User: 'Keep this instruction' });
+          send({ sequence: 5, kind: 'summary', messages: [], outputLimit: 256 });
+        } else if (sequence === 5) {
           expect(reply).toEqual({ kind: 'failed' });
-          send({ sequence: 5, kind: 'turn', reminders: [], history: [{ User: 'Stale summary' }] });
+          send({ sequence: 6, kind: 'turn', reminders: [], history: [{ User: 'Stale summary' }] });
         } else {
           expect(reply).toMatchObject({ kind: 'turn', text: 'Done', calls: [] });
           done.resolve('complete');
@@ -101,6 +106,7 @@ it('routes individual desktop calls and preserves live instructions across nativ
     },
   });
   expect(dispatch).toHaveBeenCalledTimes(2);
+  expect(options.preparePendingSteers).toHaveBeenCalledTimes(1);
 });
 
 async function runBudgetedTurn(mode: 'continuation' | 'guided' | 'missing' | 'copilot', limit: number) {

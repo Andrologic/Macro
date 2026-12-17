@@ -2855,11 +2855,13 @@ import fcntl, json, os, subprocess, sys
 # process manager tests. The Rust guard also owns these PIDs so an incomplete
 # inventory cannot leave an undiscovered descendant behind after the test.
 marker = None
-prefix = 'macro-process-' + os.environ['MACRO_PROCESS_CONTAINMENT_ID'] + '-'
+
 for fd in os.listdir('/dev/fd'):
     try:
         path = fcntl.fcntl(int(fd), fcntl.F_GETPATH, bytes(1024)).split(b'\0', 1)[0].decode()
-        if os.path.basename(path).startswith(prefix):
+        parent, name = os.path.split(path)
+        if (name == 'marker' and os.path.basename(parent).startswith('macro-process-')
+                and os.path.isdir(path) and os.path.isfile(os.path.join(parent, 'witness'))):
             marker = path
             break
     except OSError:
@@ -2923,7 +2925,7 @@ os._exit(0)
             if fail_inspection {
                 // Unlink only this fixture's marker to make lsof fail. The
                 // test guard handles descendants missed by this partial scan.
-                std::fs::remove_file(identity["marker"].as_str().unwrap()).unwrap();
+                std::fs::remove_dir(identity["marker"].as_str().unwrap()).unwrap();
             }
             servers["test"]["enabled"] = serde_json::json!(false);
             patch_mcp_configuration(

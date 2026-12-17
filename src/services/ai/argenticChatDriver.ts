@@ -6,6 +6,7 @@ import type { ToolCall } from './contracts';
 interface ChatPorts {
   maxTurns: number | null;
   input?: ChatHarnessInput;
+  prepare?(history?: HarnessMessage[]): Promise<HarnessMessage[] | undefined>;
   nextTurn(reminders: readonly string[], history?: HarnessMessage[], outputLimit?: number): Promise<ToolCall[]>;
   turnDetails?(): { text: string; usage?: HarnessUsage };
   summarize?(messages: HarnessMessage[], outputLimit: number, signal: AbortSignal): Promise<{ text: string; usage?: HarnessUsage }>;
@@ -56,7 +57,10 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
         await cancel();
         return;
       }
-      if (request.kind === 'turn') {
+      if (request.kind === 'prepare') {
+        if (!ports.prepare) throw new Error('Missing Chat instruction preparation');
+        result = { kind: 'prepared', history: await ports.prepare(request.history ?? undefined) };
+      } else if (request.kind === 'turn') {
         const calls = await ports.nextTurn(request.reminders, request.history, request.outputLimit);
         result = { kind: 'turn', ...ports.turnDetails?.(), calls: calls.map(({ id, function: call }) => ({ id, ...call })) };
       } else if (request.kind === 'summary') {

@@ -10,12 +10,14 @@ export interface ChatHarnessInput {
   model: string;
   messages: HarnessMessage[];
   tools: unknown[];
+  prepareSteers?: boolean;
   contextWindow?: number;
   outputLimit?: number;
 }
 
 export type ChatHarnessRequest = { sequence: number } & (
   | { kind: 'turn'; reminders: string[]; history?: HarnessMessage[]; outputLimit?: number }
+  | { kind: 'prepare'; history?: HarnessMessage[] | null }
   | { kind: 'cancelSummary' }
   | { kind: 'summary'; messages: HarnessMessage[]; outputLimit: number }
   | { kind: 'tools'; call: HarnessCall }
@@ -24,6 +26,7 @@ export type ChatHarnessOutcome = 'complete' | 'turnLimit' | 'toolLoop' | 'tokenL
 export type ChatHarnessReply =
   | { kind: 'turn'; calls: HarnessCall[]; text?: string; usage?: HarnessUsage }
   | { kind: 'tool'; text: string; stop: boolean; failed?: boolean }
+  | { kind: 'prepared'; history?: HarnessMessage[] }
   | { kind: 'cancelled' }
   | { kind: 'failed' };
 

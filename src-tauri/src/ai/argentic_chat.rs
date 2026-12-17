@@ -9,7 +9,7 @@ use argentic_harness::{
         Chunk, Finish, Message, Provider, ProviderError, ProviderStream, Request, ToolCall,
         ToolDefinition, Usage,
     },
-    r#loop::{Event, Failure, Harness, Work, WorkPort},
+    r#loop::{Event, Failure, Harness, Hook, Work, WorkPort},
     tools::{Extensions, Page, Registry, ToolOutput},
 };
 use async_trait::async_trait;
@@ -17,6 +17,7 @@ use futures::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
+    borrow::Cow,
     collections::{hash_map::Entry, HashMap},
     sync::{
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -37,6 +38,8 @@ pub(crate) struct ChatInput {
     model: String,
     messages: Vec<Message>,
     tools: Vec<ChatTool>,
+    #[serde(default)]
+    prepare_steers: bool,
     context_window: Option<u32>,
     output_limit: Option<u32>,
 }
@@ -71,6 +74,9 @@ fn provider_call(mut call: ToolCall) -> Result<ToolCall, String> {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum RequestKind {
+    Prepare {
+        history: Option<Vec<Message>>,
+    },
     CancelSummary,
     Turn {
         reminders: Vec<String>,
@@ -111,6 +117,9 @@ pub(crate) enum ChatReply {
         #[serde(default)]
         failed: bool,
     },
+    Prepared {
+        history: Option<Vec<Message>>,
+    },
     Cancelled,
     Failed,
 }
@@ -143,6 +152,7 @@ impl ChatRuns {
             sequence: AtomicU32::new(1),
             compacted: AtomicBool::new(false),
             turns: AtomicU32::new(0),
+            prepared_len: Default::default(),
             cancel,
         });
         {
@@ -186,6 +196,7 @@ struct ChatPort {
     sequence: AtomicU32,
     compacted: AtomicBool,
     turns: AtomicU32,
+    prepared_len: std::sync::atomic::AtomicUsize,
     cancel: CancellationToken,
 }
 
@@ -276,6 +287,85 @@ impl WorkPort for ChatPort {
     }
 }
 
+fn provider_history(history: &[Message]) -> Result<Vec<Message>, String> {
+    let mut messages = history.to_vec();
+    for message in &mut messages {
+        if let Message::Assistant { calls, .. } = message {
+            for call in calls {
+                *call = provider_call(call.clone())?;
+            }
+        }
+    }
+    Ok(messages)
+}
+
+// Prepare directions before Argentic checks the actual context and output allowance.
+#[async_trait]
+impl Hook for ChatPort {
+    async fn prepare_request(
+        &self,
+        _: u32,
+        messages: &mut Cow<'_, [Message]>,
+        cancel: &CancellationToken,
+    ) -> Result<(), Failure> {
+        if self.turns.load(Ordering::Acquire) == 0 {
+            return Ok(());
+        }
+        let history = if self.compacted.load(Ordering::Acquire) {
+            Some(provider_history(messages).map_err(Failure::Port)?)
+        } else {
+            None
+        };
+        let ChatReply::Prepared { history } = self
+            .request(RequestKind::Prepare { history }, cancel)
+            .await
+            .map_err(Failure::Port)?
+        else {
+            return Err(Failure::Port("Chat instruction preparation failed".into()));
+        };
+        if let Some(mut history) = history {
+            self.prepared_len.store(history.len(), Ordering::Release);
+            // The host does not see native retry prompts until Provider::stream.
+            if !self.compacted.swap(false, Ordering::AcqRel) {
+                let start = messages
+                    .iter()
+                    .rposition(|message| !matches!(message, Message::User(_) | Message::System(_)))
+                    .map_or(messages.len(), |index| index + 1);
+                history.extend_from_slice(&messages[start..]);
+            }
+            *messages = Cow::Owned(history);
+        }
+        Ok(())
+    }
+}
+
+// Translate names only in the harness copy. Argentic validates the full
+// trailing call syntax and requests a structured retry. Macro retains the
+// original provider text and never dispatches a tool from this string.
+fn harness_text(text: String, tools: &[ToolDefinition]) -> String {
+    if tools.is_empty() || !text.trim_end().ends_with(['}', '>']) {
+        return text;
+    }
+    static NAME: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"("name"\s*:\s*"|<function=)([^">\s]+)([">])"#).unwrap()
+    });
+    let names: std::collections::HashSet<_> = tools
+        .iter()
+        .filter_map(|tool| tool.name.strip_prefix(HOST_PREFIX))
+        .collect();
+    NAME.replace_all(&text, |captures: &regex::Captures<'_>| {
+        if names.contains(&captures[2]) {
+            format!(
+                "{}{}{}{}",
+                &captures[1], HOST_PREFIX, &captures[2], &captures[3]
+            )
+        } else {
+            captures[0].to_owned()
+        }
+    })
+    .into_owned()
+}
+
 #[async_trait]
 impl Provider for ChatPort {
     async fn stream(
@@ -295,8 +385,9 @@ impl Provider for ChatPort {
             let first = self.turns.fetch_add(1, Ordering::Relaxed) == 0;
             let compacted = self.compacted.swap(false, Ordering::AcqRel);
             let mut reminders = Vec::new();
+            let prepared = self.prepared_len.swap(0, Ordering::AcqRel);
             if !first && !compacted {
-                for message in request.messages.iter().rev() {
+                for message in request.messages.iter().skip(prepared).rev() {
                     match message {
                         Message::User(text) | Message::System(text) => reminders.push(text.clone()),
                         _ => break,
@@ -305,15 +396,7 @@ impl Provider for ChatPort {
                 reminders.reverse();
             }
             let history = if compacted {
-                let mut messages = request.messages.to_vec();
-                for message in &mut messages {
-                    if let Message::Assistant { calls, .. } = message {
-                        for call in calls {
-                            *call = provider_call(call.clone()).map_err(ProviderError::Invalid)?;
-                        }
-                    }
-                }
-                Some(messages)
+                Some(provider_history(request.messages).map_err(ProviderError::Invalid)?)
             } else {
                 None
             };
@@ -337,7 +420,7 @@ impl Provider for ChatPort {
         };
         let mut chunks = Vec::with_capacity(calls.len() + 2);
         if !text.is_empty() {
-            chunks.push(Ok(Chunk::Text(text)));
+            chunks.push(Ok(Chunk::Text(harness_text(text, request.tools))));
         }
         chunks.extend(
             calls
@@ -412,6 +495,11 @@ async fn run_chat(
     let harness = Harness::new(port.clone(), Arc::new(registry), settings)
         .with_context_window(input.context_window.filter(|n| *n > 0))
         .with_run_request_budget(None);
+    let harness = if input.prepare_steers {
+        harness.with_hook(port.clone())
+    } else {
+        harness
+    };
     for message in &mut input.messages {
         if let Message::Assistant { calls, .. } = message {
             for call in calls {
@@ -587,7 +675,9 @@ mod tests {
                                 arguments: "{}".to_owned(),
                             }],
                         },
-                        RequestKind::CancelSummary | RequestKind::Summary { .. } => {
+                        RequestKind::Prepare { .. }
+                        | RequestKind::CancelSummary
+                        | RequestKind::Summary { .. } => {
                             panic!("unexpected summary")
                         }
                         RequestKind::Tools { .. } => ChatReply::Tool {
@@ -752,6 +842,7 @@ mod tests {
             sequence: AtomicU32::new(1),
             compacted: AtomicBool::new(false),
             turns: AtomicU32::new(0),
+            prepared_len: Default::default(),
             cancel: CancellationToken::new(),
         };
         let request = || {
@@ -816,9 +907,13 @@ mod tests {
             sequence: AtomicU32::new(1),
             compacted: AtomicBool::new(false),
             turns: AtomicU32::new(0),
+            prepared_len: Default::default(),
             cancel: CancellationToken::new(),
         });
-        let run = run_chat(port.clone(), Some(2), chat_input());
+        let mut input = chat_input();
+        input.prepare_steers = true;
+        input.tools[0].function.name = "read_file".into();
+        let run = run_chat(port.clone(), Some(3), input);
         let respond = async {
             let turn = receive.recv().await.unwrap();
             assert!(matches!(turn.request, RequestKind::Turn { .. }));
@@ -830,7 +925,7 @@ mod tests {
                     calls: (0..2)
                         .map(|i| ToolCall {
                             id: format!("read-{i}"),
-                            name: "read".into(),
+                            name: "read_file".into(),
                             arguments: json!({"path":format!("item-{i}")}).to_string(),
                         })
                         .collect(),
@@ -843,7 +938,7 @@ mod tests {
                     panic!("expected tool")
                 };
                 assert_eq!(call.id, format!("read-{i}"));
-                assert_eq!(call.name, "read");
+                assert_eq!(call.name, "read_file");
                 assert_eq!(
                     call.arguments,
                     json!({"path":format!("item-{i}")}).to_string()
@@ -858,8 +953,46 @@ mod tests {
                 )
                 .unwrap();
             }
+            let prepare = receive.recv().await.unwrap();
+            assert!(matches!(prepare.request, RequestKind::Prepare { .. }));
+            port.reply(
+                prepare.sequence,
+                ChatReply::Prepared {
+                    history: Some(vec![Message::User("New direction".into())]),
+                },
+            )
+            .unwrap();
             let turn = receive.recv().await.unwrap();
-            assert!(matches!(turn.request, RequestKind::Turn { .. }));
+            let RequestKind::Turn {
+                reminders, history, ..
+            } = turn.request
+            else {
+                panic!("expected follow-up")
+            };
+            assert!(history.is_none());
+            assert!(!reminders.iter().any(|text| text == "New direction"));
+            port.reply(
+                turn.sequence,
+                ChatReply::Turn {
+                    calls: vec![],
+                    usage: None,
+                    text: r#"<tool_call>{"name":"read_file","arguments":{}}</tool_call>"#.into(),
+                },
+            )
+            .unwrap();
+            let retry = receive.recv().await.unwrap();
+            assert!(matches!(retry.request, RequestKind::Prepare { .. }));
+            port.reply(
+                retry.sequence,
+                ChatReply::Prepared {
+                    history: Some(vec![Message::User("New direction".into())]),
+                },
+            )
+            .unwrap();
+            let turn = receive.recv().await.unwrap();
+            assert!(
+                matches!(turn.request, RequestKind::Turn { reminders, .. } if reminders.len() == 1)
+            );
             port.reply(
                 turn.sequence,
                 ChatReply::Turn {

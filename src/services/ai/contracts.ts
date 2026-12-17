@@ -175,7 +175,8 @@ export interface StreamingChatOptions {
     | void;
   consumePendingSteers?: () => StreamMessage[];
   hasPendingSteers?: () => boolean;
-  preparePendingSteers?: (requestId: string) => StreamMessage[] | Promise<StreamMessage[]>;
+  previewPendingSteers?: () => StreamMessage[];
+  preparePendingSteers?: (requestId: string, preview?: readonly StreamMessage[]) => StreamMessage[] | Promise<StreamMessage[]>;
   onSteerRequestEnded?: (requestId: string) => void | Promise<void>;
   isRequestCurrent?: () => boolean;
   fileToolContext?: Array<{

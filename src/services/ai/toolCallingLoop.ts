@@ -141,6 +141,17 @@ export async function runToolCallingLoop(
     terminal = { reason };
     return [];
   };
+  let preview: StreamMessage[] | undefined;
+  const prepare = async (history?: HarnessMessage[]) => {
+    if (!options.preparePendingSteers || options.signal?.aborted || options.isRequestCurrent?.() === false) return;
+    preview = options.previewPendingSteers?.();
+    const pending = preview ?? [];
+    if (pending.length) {
+      if (history && !hostHistoryChanged) messages = projectHarnessHistory(history, messages);
+      hostHistoryChanged = true;
+    }
+    return hostHistoryChanged ? [...messages, ...pending].map(harnessMessage) : undefined;
+  };
   const nextTurn = async (reminders: readonly string[], history?: HarnessMessage[], outputLimit?: number): Promise<ToolCall[]> => {
     if (dispatchTools) throw new Error('Argentic requested another turn before the tool batch settled.');
     if (terminal) {
@@ -179,7 +190,8 @@ export async function runToolCallingLoop(
         costUsd: null,
       });
       if (turnCount > 0) {
-        const pending = await options.preparePendingSteers?.(requestId) ?? [];
+        const pending = await options.preparePendingSteers?.(requestId, preview) ?? [];
+        preview = undefined;
         if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
         if (pending.length) hostHistoryChanged = true;
         messages.push(...pending.map(cloneStreamMessage));
@@ -390,8 +402,8 @@ export async function runToolCallingLoop(
               turnCount, toolResultCount: toolResults.length,
             });
             const next = Array.isArray(compacted) ? compacted : compacted?.messages;
-            if (Array.isArray(next)) {
-              if (next !== snapshot) hostHistoryChanged = true;
+            if (Array.isArray(next) && next !== snapshot) {
+              hostHistoryChanged = true;
               messages = next.map(cloneStreamMessage);
             }
           }
@@ -423,12 +435,16 @@ export async function runToolCallingLoop(
   return withStreamCleanup(async () => {
     try {
       const outcome = await driveArgenticChat({
-        maxTurns, nextTurn, runTools, signal: options.signal, turnDetails: () => turnDetails,
+        maxTurns, nextTurn, prepare, runTools, signal: options.signal, turnDetails: () => turnDetails,
         input: {
+          prepareSteers: Boolean(options.preparePendingSteers),
           model: options.modelId, messages: messages.map(harnessMessage), tools,
           contextWindow: options.modelContextWindowTokens, outputLimit: options.outputLimitTokens,
         },
         summarize: async (history, outputLimit, signal) => {
+          // An interrupted auxiliary HTTP request would leave the durable
+          // admission uncertain. Use Argentic's local pruning for global Chat.
+          if (options.providerAdmission.kind === 'globalChat') throw new Error('Use local context pruning.');
           // Decline compaction locally once Macro owns a newer history.
           if (hostHistoryChanged) throw new Error('Host context superseded the summary input.');
           if (options.signal?.aborted || options.isRequestCurrent?.() === false) throw new DOMException('Aborted', 'AbortError');

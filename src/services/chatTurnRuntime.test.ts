@@ -380,3 +380,15 @@ test('a direction accepted during an awaited delivery marker remains pending for
   expect(h.runtime.hasPendingSteers(identity)).toBe(true);
   expect(await h.runtime.deliverSteers(identity, 'request-2', () => true)).toEqual([second]);
 });
+
+test('only directions included in the context budget are marked for delivery', async () => {
+  const h = setup();
+  const { identity } = h.begin('a');
+  const first = { role: 'user' as const, content: 'Budgeted' };
+  const later = { role: 'user' as const, content: 'Next request' };
+  h.runtime.enqueueSteer('a', first, identity, 'first');
+  const preview = h.runtime.previewSteers(identity);
+  h.runtime.enqueueSteer('a', later, identity, 'later');
+  expect(await h.runtime.deliverSteers(identity, 'request', () => true, preview)).toEqual([first]);
+  expect(h.runtime.previewSteers(identity)).toEqual([later]);
+});

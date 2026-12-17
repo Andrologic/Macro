@@ -104,6 +104,12 @@ la date et les capacités optionnelles images/outils. Une capacité absente rest
 inconnue, distincte de `false`. Le catalogue ne vérifie ni les droits du compte
 ni l'activation d'un modèle.
 
+Dans le Chat desktop, Argentic évalue le budget avec les consignes en attente
+avant que Macro n’enregistre leur tentative d’envoi. Les images restent dans
+Macro et sont identifiées par des références opaques lors de la compaction.
+Le Chat global utilise l’élagage local d’Argentic pour qu’une expiration de
+résumé distant ne bloque pas l’autorisation du tour principal.
+
 `ModelCatalogSummary` affiche ces informations sans modifier `AIModel` ni le
 transport. Le contexte configuré reste prioritaire, sauf le repli Macro remplacé
 par une limite catalogue connue. Les capacités positives sont croisées avec les

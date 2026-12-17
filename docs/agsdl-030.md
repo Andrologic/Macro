@@ -27,7 +27,7 @@ Au démarrage, Macro peut reprendre une seule exécution d’archive inachevée
 après une suite linéaire d’appels MCP HTTP directs, sans secret ni agent actif.
 Macro vérifie à nouveau la source, le dossier, le registre, les permissions et
 le consentement local. Argentic exige une preuve durable du résultat avant de
-poursuivre sans renvoyer l’appel. Si plusieurs exécutions sont candidates ou si
+poursuivre sans renvoyer l’appel. Si plusieurs archives restent actives sans verdict ou si
 les conditions ne sont plus réunies, Macro les interrompt ou poursuit l’arrêt
 déjà demandé. Une restauration révoque les exécutions importées, car les
 effets externes survenus après la sauvegarde sont inconnus. Ce mécanisme ne relance pas les conversations du Chat.

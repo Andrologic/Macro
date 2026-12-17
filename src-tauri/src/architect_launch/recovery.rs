@@ -26,8 +26,8 @@ pub(crate) async fn startup(
             "SELECT s.capture_json,s.request_json,l.blueprint_id,l.number,l.configuration_json
          FROM engine_flow030_owners o
          JOIN engine_flow030_runs r ON r.system_id=o.system_id AND r.invocation_id=o.invocation_id
-         LEFT JOIN engine_start030_requests s ON s.system_id=o.system_id
-         LEFT JOIN architect_launch_runs l ON l.system_id=o.system_id
+         JOIN engine_start030_requests s ON s.system_id=o.system_id
+         JOIN architect_launch_runs l ON l.system_id=o.system_id
          WHERE o.status='live' AND json_extract(r.state_json,'$.verdict') IS NULL
          ORDER BY o.system_id LIMIT 2",
         )
