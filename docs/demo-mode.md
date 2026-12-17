@@ -31,24 +31,31 @@ une consigne libre et prévoit un dossier par lancement, et **Revue du portail
 client**, qui réunit deux contrôles parallèles avant une validation humaine.
 **Compte rendu vocal** reprend un cas de la démo historique : une transcription
 avec deux prénoms à confirmer avant la rédaction.
-Dans **Service client**, **Accueil des demandes** présente deux agents
-indépendants, disponibles sans ordre imposé. **Projet vierge** illustre
+Dans **Service client**, **Accueil des demandes** est un circuit de service
+client : l’accueil oriente le message du client vers Commandes ou Retours, le
+référent prépare une réponse à partir du registre des commandes, puis une
+validation humaine l’approuve ou l’écarte. **Projet vierge** illustre
 l’état d’un projet sans système.
+
+Architect et Operate partagent ces quatre projets. Chaque exécution d’exemple
+appartient au projet qui contient son système, et un projet créé dans
+Architect devient une destination de lancement. Les conversations de Chat ne
+sont rattachées à aucun projet.
 
 Les ressources texte s’ajoutent au brouillon depuis le menu contextuel du
 système. Les versions sauvegardées gardent leurs propres ressources. Les
 conversations sont préremplies et l’aperçu du lancement ne déclenche aucune
 exécution.
 
-Dans la même session, ouvrir **Operate** pour examiner dix
+Dans la même session, ouvrir **Operate** pour examiner neuf
 exécutions liées aux versions enregistrées. Les exemples montrent une relecture en parallèle,
 un accord attendu, une question sur le public d’un brief, un rappel reporté,
-une exécution en pause, un rapport terminé et un fichier d’import illisible.
-Dans la liste des tâches, ouvrir **Commandes** de **Service client · Chat libre**.
-Saisir une question, passer à **Retours** et revenir à **Commandes** pour
-retrouver le brouillon. Une fois envoyé, le message et la réponse simulée
-apparaissent dans ce seul fil. Les étapes pilotées par un graphe peuvent
-être en lecture seule ou attendre une réponse précise.
+une exécution en pause, un rapport terminé, un fichier d’import illisible et
+une réponse à un client à valider (**Tasse cassée MC-1043**). Lancer
+**Accueil des demandes** avec un message comme « Où en est ma commande
+MC-1042 ? » ou « Ma tasse MC-1043 est arrivée cassée » : la demande suit la
+branche Commandes ou Retours, puis attend ta validation. Les étapes pilotées
+par un graphe peuvent être en lecture seule ou attendre une réponse précise.
 
 La liste contient aussi un contrôle du catalogue prévu le lendemain.
 Dans Operate, tu peux répondre aux demandes préchargées, reporter un rappel,

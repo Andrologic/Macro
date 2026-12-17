@@ -7,10 +7,10 @@ import { buildImplementTaskCatalog } from '../services/implementTaskCatalog';
 import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
 import type { TerminalTabDto } from '../types/generated/ipc/TerminalTabDto';
-import { createDemoArchitectLibrary } from './architectLibrary';
+import { createDemoArchitectLibrary,demoArchitectProjects } from './architectLibrary';
 import { blueprintAgentTasks,blueprintWorkflowSteps,missingBlueprintFields,type DemoBlueprint,type DemoBlueprintUse } from './blueprintLaunch';
 import { demoBlueprintSteps } from './executionScenarios';
-import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessages,demoModel,demoPlans,demoProjects,demoProvider,demoSkill,demoTasks } from './fixtures';
+import { DEMO_DATE,demoConversations,demoExecutionGraphs,demoMessage,demoMessages,demoModel,demoPlans,demoProject,demoProjects,demoProvider,demoSkill,demoTasks } from './fixtures';
 import { DEMO_MACRO_LIBRARY_ID } from './macroBlueprintLibrary';
 import { demoNavigationPreferences } from './navigationExamples';
 import { createDemoOperateExamples } from './operateExamples';
@@ -24,15 +24,18 @@ export class DemoUnsupportedCommand extends Error {
 }
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false, clock = Date.now } = {}) {
-  const library = architect ? createDemoArchitectLibrary() : undefined;
+  // Architect and Operate list the same projects; a project created in Architect becomes a launch destination.
+  const projects = architect ? demoArchitectProjects.map(demoProject) : structuredClone(demoProjects);
+  const library = architect ? createDemoArchitectLibrary(({ id, name }) => { projects.push(demoProject({ id, name, mount: id, description: '' })); }) : undefined;
   const operate = library && createDemoOperateExamples(library, clock);
-  const projects = structuredClone(demoProjects);
+  const [homeProject] = projects;
   const tasks = structuredClone(architect ? [] : demoTasks);
   const plans = structuredClone(demoPlans);
   const taskGraphs = initialDemoTaskGraphs(architect ? [] : demoExecutionGraphs);
   const conversations = library?.conversations ?? [];
   const seeds = architect ? demoConversations.filter(item => item.scope_mode === 'Chat') : demoConversations;
-  conversations.unshift(...structuredClone(seeds));
+  // Chat stays spontaneous and generic: its conversations belong to no project.
+  conversations.unshift(...structuredClone(seeds).map(item => architect ? { ...item, project_id: null } : item));
   const messages = library?.messages ?? [];
   messages.unshift(...structuredClone(architect ? demoMessages.filter(message =>
     seeds.some(conversation => conversation.id === message.conversation_id)) : demoMessages));
@@ -42,7 +45,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[] }>();
-  const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: 'demo-luma', lastOpenProjectPath: '/demo/luma', isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
+  const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: homeProject.id, lastOpenProjectPath: homeProject.path, isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
   const settings = new Map<string, string>();
   const catalog = (): DemoBlueprint[] => plans.filter(plan => plan.status !== 'archived' && plan.status !== 'deleted' && plan.agsdl?.source?.trim() && (plan.agsdl.design?.kind === 'blueprint' || plan.projectId === DEMO_MACRO_LIBRARY_ID)).map(plan => {
     const source = JSON.parse(plan.agsdl.source);
@@ -56,7 +59,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const blueprintUses = new Map<string, DemoBlueprintUse>();
   const release = catalog().find(blueprint => blueprint.id === 'demo-release')!;
   blueprintUses.set('demo-prepared-release', { id: 'demo-prepared-release', blueprint: structuredClone(release), projectId: 'demo-luma', objective: 'Release mobile', values: { releaseVersion: '1.8.0' }, taskIds: [], state: 'prepared' });
-  let sessionContext: Args = { mode: 'Architect', selected_project_id: 'demo-luma', selected_group_id: null, selected_task_id: null, active_plan_id: 'demo-release' };
+  let sessionContext: Args = { mode: 'Architect', selected_project_id: homeProject.id, selected_group_id: null, selected_task_id: null, active_plan_id: 'demo-release' };
   const projectContexts = new Map<string, Args>(projects.map(project => {
     const plan = plans.find(plan => plan.projectId === project.id);
     return [project.id, { project_id: project.id, last_plan_id: plan?.id ?? null, architect_conversation_id: plan?.conversationId ?? null,

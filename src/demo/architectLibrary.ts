@@ -3,17 +3,20 @@ import { AGSDL_CONTRACT } from '../services/agsdl/contract';
 import type { ArchitectProject, BlueprintDocument, BlueprintDraft, BlueprintVersion, MacroProjectSettings, ProjectBatch, ProjectTarget, ProjectView, VersionKey } from '../services/ipc/architectLibrary';
 import type { DbConversation } from '../services/tauriIpc';
 import { orders, transcriptSample } from './scenarioResults';
-import { demoConversations, demoMessage } from './fixtures';
+import { demoConversations, demoMessage, type DemoProjectSeed } from './fixtures';
 
 export const demoArchitectSelection = { projectId: 'demo-operations', blueprintId: 'catalogue', versionNumber: null };
 
-export function createDemoArchitectLibrary() {
-  const projects: ArchitectProject[] = [
-    { id: demoArchitectSelection.projectId, name: 'Opérations' },
-    { id: 'demo-studio', name: 'Studio' },
-    { id: 'demo-support', name: 'Service client' },
-    { id: 'demo-empty-library', name: 'Projet vierge' },
-  ];
+/** Architect and Operate share these projects: a system runs in the project that holds it. */
+export const demoArchitectProjects: DemoProjectSeed[] = [
+  { id: demoArchitectSelection.projectId, name: 'Opérations', mount: 'operations', description: 'Contrôle des catalogues avant leur import.' },
+  { id: 'demo-studio', name: 'Studio', mount: 'studio', description: 'Briefs, revues du portail client et comptes rendus.' },
+  { id: 'demo-support', name: 'Service client', mount: 'support', description: 'Demandes des clients et suivi des commandes.' },
+  { id: 'demo-empty-library', name: 'Projet vierge', mount: 'new-project', description: 'Un projet sans système.' },
+];
+
+export function createDemoArchitectLibrary(onProjectCreated: (project: ArchitectProject) => void = () => { }) {
+  const projects: ArchitectProject[] = demoArchitectProjects.map(({ id, name }) => ({ id, name }));
   const conversations: DbConversation[] = [];
   const messages: ReturnType<typeof demoMessage>[] = [];
   const drafts = new Map<string, BlueprintDraft & { project: ProjectView }>();
@@ -156,11 +159,38 @@ export function createDemoArchitectLibrary() {
     files: { 'resources/commandes.json': JSON.stringify(orders, null, 2) },
     settings: { workingFolderMode: 'perExecution', agentNames: { orders: 'Commandes', returns: 'Retours' } },
   } as const;
+  // Each customer message follows one circuit: routing, a reply drafted by the right referent, then human validation.
+  const supportCircuit = {
+    agents: {
+      triage: readOnlyAgent('Lis le message du client. Choisis commande pour un suivi ou une livraison, retour pour un retour, une casse ou une annulation.'),
+      orders: readOnlyAgent('Consulte resources/commandes.json. Rédige la réponse au client : statut de la commande et actions encore possibles. Si la référence manque, demande-la.'),
+      returns: readOnlyAgent('Consulte resources/commandes.json. Distingue une annulation avant expédition, un retour et un remplacement pour casse. Rédige la réponse au client.'),
+    },
+    files: support.files,
+    settings: { workingFolderMode: 'perExecution', agentNames: { triage: 'Accueil', orders: 'Commandes', returns: 'Retours' },
+      startMessageRequired: true, entryMessageHint: 'Collez le message du client, par exemple « Ma tasse MC-1043 est arrivée cassée ».' },
+  } as const;
+  const supportSteps = {
+    sort: { type: 'agent', title: 'Orienter la demande', agent: 'triage', description: 'Lit le message du client et l’oriente vers le référent concerné.',
+      next: { commande: 'orders', retour: 'returns' } },
+    orders: { type: 'agent', title: 'Répondre sur la commande', agent: 'orders', description: 'Prépare une réponse à partir du registre des commandes.' },
+    returns: { type: 'agent', title: 'Répondre sur le retour', agent: 'returns', description: 'Propose une annulation, un retour ou un remplacement selon la commande.' },
+  } as const;
+  const supportValidated = { ...supportCircuit, flow: { entry: 'sort', steps: {
+    ...supportSteps, orders: { ...supportSteps.orders, next: 'validate' }, returns: { ...supportSteps.returns, next: 'validate' },
+    validate: { type: 'approval', title: 'Valider la réponse', description: 'Votre accord valide la réponse au client. Un refus l’écarte.',
+      next: { approuver: [], refuser: [] } },
+  } } };
   addSystem({
     id: 'support-desk', projectId: 'demo-support', title: 'Accueil des demandes',
-    transcript: ['Je veux pouvoir interroger séparément le référent commandes et le référent retours.',
-      'Dans Commandes, demandez « Où en est MC-1042 ? ». Dans Retours, essayez « Ma tasse MC-1043 est cassée ». Les deux agents consultent le même registre et gardent des conversations séparées.'],
-    snapshots: [{ ...support, note: 'Deux agents disponibles à la demande.' }, support],
+    transcript: ['Je veux que chaque demande d’un client arrive au bon référent, et relire la réponse avant qu’elle parte.',
+      'L’accueil lit le message du client et l’oriente vers Commandes ou Retours. Le référent prépare une réponse à partir du registre des commandes. Vous la relisez et la validez : aucune réponse ne part sans votre accord.'],
+    snapshots: [
+      { ...support, note: 'Deux référents interrogés séparément.' },
+      { ...supportCircuit, flow: { entry: 'sort', steps: supportSteps }, note: 'Orientation automatique vers le bon référent.' },
+      { ...supportValidated, note: 'Relecture de la réponse avant envoi au client.' },
+      supportValidated,
+    ],
   });
   const meeting = {
     agents: {
@@ -260,6 +290,7 @@ export function createDemoArchitectLibrary() {
       case 'architect_create_project': {
         const project = { id: crypto.randomUUID(), name: args.name as string };
         projects.push(project);
+        onProjectCreated(project);
         return project;
       }
       case 'architect_create_blueprint':

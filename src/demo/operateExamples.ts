@@ -1,5 +1,5 @@
 import { dailyPlan } from './chatPlan';
-import { deliveryBrief, inspectCatalogue, meetingReport, serviceReply, unclearNames } from './scenarioResults';
+import { deliveryBrief, inspectCatalogue, meetingReport, orders, serviceReply, supportCase, unclearNames } from './scenarioResults';
 import { sourceDigest } from '../services/agsdlExecution/sourceDigest';
 import { AGSDL_CONTRACT } from '../services/agsdl/contract';
 import { ARCHIVE_RUN_PROJECT, type ArchiveRunRecord, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from '../services/ipc/architectLaunch';
@@ -26,14 +26,16 @@ interface Scene {
   snoozed?: boolean;
   request?: HumanContent030;
   stepRequests?: Record<string, HumanContent030>;
-  conversations?: Record<string, string>;
 }
 
 const catalogue = { blueprintId: 'catalogue', number: 2 };
 const portal = { blueprintId: 'portal-review', number: 1 };
 const brief = { blueprintId: 'brief', number: 1 };
+const supportDesk = { blueprintId: 'support-desk', number: 3 };
+const brokenMug = 'Bonjour, ma tasse de la commande MC-1043 est arrivée cassée. Que puis-je faire ?';
+const brokenMugCase = supportCase(brokenMug, JSON.stringify(orders));
 const scenes: Scene[] = [
-  { id: 'portal-approval', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.4',
+  { id: 'portal-approval', version: portal, projectId: 'demo-studio', name: 'Portail client 2.4',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
         note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
@@ -43,7 +45,7 @@ const scenes: Scene[] = [
       { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider le bilan', message: 'La navigation au clavier et les liens d’aide ont été vérifiés. Aucun point bloquant.\n\nApprouvez-vous le bilan de la version 2.4 du portail client ?', description: '', choices: ['approuver', 'refuser'] } },
-  { id: 'portal-running', version: portal, projectId: 'demo-atlas', name: 'Portail client 2.5',
+  { id: 'portal-running', version: portal, projectId: 'demo-studio', name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
         note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
@@ -55,27 +57,29 @@ const scenes: Scene[] = [
       keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: '' },
       copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: '' },
     } },
-  { id: 'brief-question', version: brief, projectId: 'demo-atlas', name: 'Galerie client',
+  { id: 'brief-question', version: brief, projectId: 'demo-studio', name: 'Galerie client',
     steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Galerie client — téléchargement groupé des photos et sélection des favoris' }],
     request: { kind: 'question', question: 'À qui s’adresse cette annonce ?', expectedResponse: '' } },
-  { id: 'brief-snoozed', version: brief, projectId: 'demo-luma', name: 'Lancement mobile',
+  { id: 'brief-snoozed', version: brief, projectId: 'demo-studio', name: 'Lancement mobile',
     snoozed: true, steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Luma 2.6\nBêta-testeurs\nReprise de lecture hors ligne' }],
     request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: '' } },
-  { id: 'catalogue-paused', version: catalogue, projectId: 'demo-meridian', name: 'Collection maison',
+  { id: 'catalogue-paused', version: catalogue, projectId: 'demo-operations', name: 'Collection maison',
     paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'running', input: 'Contrôler la collection maison avant son import.' }] },
-  { id: 'catalogue-done', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue printemps', verdict: 'succeeded',
+  { id: 'catalogue-done', version: catalogue, projectId: 'demo-operations', name: 'Catalogue printemps', verdict: 'succeeded',
     steps: [
       { step: 'scan', agent: 'auditor', phase: 'done', input: 'Contrôler le fichier fournisseur avant la mise en vente.', note: 'BAG-02 n’a pas de prix. MUG-01 apparaît deux fois.' },
       { step: 'summarize', agent: 'reviewer', phase: 'done', note: 'Import à suspendre. Demander le prix de BAG-02 (ligne 3) et comparer les lignes 2 et 4 de MUG-01 avant de supprimer le doublon.' },
     ] },
-  { id: 'catalogue-failed', version: catalogue, projectId: 'demo-meridian', name: 'Catalogue accessoires', verdict: 'failed',
+  { id: 'catalogue-failed', version: catalogue, projectId: 'demo-operations', name: 'Catalogue accessoires', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', input: 'Examiner le dernier export accessoires.', note: 'Contrôle interrompu avant la lecture du fichier. Aucun produit n’a été importé. Relancez le contrôle depuis Architect.' }] },
-  { id: 'service', version: { blueprintId: 'support-desk', number: 1 }, projectId: 'demo-meridian',
-    name: 'Suivi des commandes', steps: [], conversations: {
-      orders: 'Puis-je encore modifier l’adresse de livraison de ma commande ?',
-      returns: 'Je souhaite retourner un article. Comment faire ?',
-    } },
-  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-luma', name: 'Revue du prototype audio',
+  { id: 'service', version: supportDesk, projectId: 'demo-support', name: 'Tasse cassée MC-1043',
+    steps: [
+      { step: 'sort', agent: 'triage', phase: 'done', input: brokenMug, note: brokenMugCase.triage },
+      { step: 'returns', agent: 'returns', phase: 'done', input: 'Répondre sur le retour', note: brokenMugCase.reply },
+      { step: 'validate', phase: 'waiting' },
+    ], request: { kind: 'approval', title: 'Valider la réponse', message: brokenMugCase.reply + '\n\nValidez-vous cette réponse au client ?',
+      description: '', choices: ['approuver', 'refuser'] } },
+  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-studio', name: 'Revue du prototype audio',
     steps: [
       { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
       { step: 'clarify', agent: 'writer', phase: 'waiting' },
@@ -122,9 +126,6 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
         selectorName: null, currentActivationId: null, queueActivationIds: [], discarded: false } });
       summary.inbox.threads.push({ instanceId, activity: 0, activityAtMs: recordedAtMs, snoozedAtActivity: null,
         snoozeUntilMs: null, snoozedForRequest: false });
-    }
-    for (const [agent, prompt] of Object.entries(scene.conversations ?? {})) {
-      appendServiceMessage(projection, agent, 'queue', JSON.stringify({ prompt }), version);
     }
     projection.total = String(projection.items.length);
   }
@@ -342,6 +343,8 @@ interface Playback {
   startMessage: string | null;
   answers: Record<string, string>;
   results: Record<string, string>;
+  /** Authored decisions taken by agent steps, keyed by step. */
+  routes: Record<string, string>;
   transcript?: string;
   release?: string;
 }
@@ -349,7 +352,7 @@ interface Playback {
 function preparePlayback(snapshot: BlueprintVersion, startMessage: string | null, values: LaunchRequest['launchValues'] = {}): Playback {
   const { id, flow } = JSON.parse(snapshot.document.source) as { id: string; flow: DemoFlow };
   const files = snapshot.document.annexes;
-  const playback: Playback = { flow, current: [], nextAt: 0, startMessage, answers: {}, results: {} };
+  const playback: Playback = { flow, current: [], nextAt: 0, startMessage, answers: {}, results: {}, routes: {} };
   if (flow.entry === 'prioritize' && flow.steps.organize) {
     playback.results = dailyPlan(startMessage ?? '');
   } else if (id === 'catalogue') {
@@ -367,6 +370,11 @@ function preparePlayback(snapshot: BlueprintVersion, startMessage: string | null
       keyboard: finding('Clavier') || 'Relevé clavier manquant.',
       copy: finding('Textes') || 'Relevé des textes manquant.',
     };
+  } else if (id === 'support-desk') {
+    const support = supportCase(startMessage ?? '', files['resources/commandes.json']);
+    const referent = support.route === 'retour' ? 'returns' : 'orders';
+    playback.routes.sort = support.route;
+    playback.results = { sort: support.triage, [referent]: support.reply, reply: support.reply };
   } else if (id === 'voice-notes') {
     playback.transcript = startMessage?.trim() || files['resources/transcription.txt'];
     if (!playback.transcript) return fail('INPUT_CONSTRAINT', 'Ajoutez une transcription avant de lancer le compte rendu.');
@@ -397,10 +405,10 @@ function startStage(run: DemoRun, playback: Playback, steps: string[], now: numb
   for (const step of playback.current) {
     const { type, agent, title, description, next } = playback.flow.steps[step];
     const names = step === 'clarify' && playback.transcript ? unclearNames(playback.transcript) : [];
-    const report = playback.results.plan ?? playback.results.report ?? playback.results.summarize;
+    const report = playback.results.plan ?? playback.results.report ?? playback.results.summarize ?? playback.results.reply;
     const request: HumanContent030 | undefined = type === 'approval'
       ? { kind: 'approval', title: title ?? step, message: report ? report.replace(/^- /gm, '• ') + (step === 'review' ? '\n\nValidez-vous ce plan pour aujourd’hui ?' : step === 'approve'
-        ? '\n\nApprouvez-vous ce bilan de la revue du portail client ?' : '\n\nArchiver ce rapport ?') : '',
+        ? '\n\nApprouvez-vous ce bilan de la revue du portail client ?' : step === 'validate' ? '\n\nValidez-vous cette réponse au client ?' : '\n\nArchiver ce rapport ?') : '',
         description: description ?? '', choices: Object.keys(next ?? {}) }
       : names.length ? { kind: 'question', question: names.length === 1 ? 'Comment s’écrit le prénom « ' + names[0] + ' » ?'
         : 'Pouvez-vous confirmer ces prénoms dans l’ordre de la transcription ? ' + names.join(', ') + '.',
@@ -439,7 +447,7 @@ function completeStage(run: DemoRun, playback: Playback, now: number, answer?: P
     const route = playback.flow.steps[step].next;
     if (!route || typeof route === 'string' || Array.isArray(route)) return asSteps(route);
     const choice = answer?.kind === 'approval' ? answer.choice
-      : playback.transcript && step === 'check' ? (unclearNames(playback.transcript).length ? 'incertain' : 'clair') : undefined;
+      : playback.routes[step] ?? (playback.transcript && step === 'check' ? (unclearNames(playback.transcript).length ? 'incertain' : 'clair') : undefined);
     return choice && Object.hasOwn(route, choice) ? asSteps(route[choice]) : [];
   });
   startStage(run, playback, next, now);
@@ -470,7 +478,7 @@ export function createDemoOperateExamples(
   const schedules: ScheduledLaunch[] = [
     { id: 'demo-schedule-catalogue', version: catalogue, latestNumber: 2, systemLabel: 'Contrôle du catalogue',
       nextAtMs: now + 86_400_000, suspended: false, starting: false, issueCode: null, issueAtMs: null,
-      configuration: { workingFolder: '/demo/helio' }, startMessage: null, launchValues: { catalogue: 'Catalogue maison' },
+      configuration: { projectId: 'demo-operations', workingFolder: '/demo/operations' }, startMessage: null, launchValues: { catalogue: 'Catalogue maison' },
       modelOverrides: {}, policy: { catchUp: false, allowOverlap: false, alwaysLatest: true } },
   ];
   const defaultFolder = '/demo/Documents/Macro';
