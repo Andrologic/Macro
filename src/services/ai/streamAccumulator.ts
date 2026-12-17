@@ -232,6 +232,7 @@ export const createStreamAccumulator = (
       providerTurnState = context.providerTurnState;
       publishLiveContext();
     },
+    visibleText: () => visibleContent,
     replaceVisibleContent(content: string) {
       providerDeltaText = "";
       visibleContent = content;

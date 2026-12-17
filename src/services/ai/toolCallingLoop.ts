@@ -131,21 +131,40 @@ export async function runToolCallingLoop(
     turnCount += 1;
     return true;
   };
-  let final: ReturnType<typeof complete> | undefined;
+  // A text-only answer is provisional until the harness accepts it. It may
+  // request a structured tool call after seeing a call encoded as text.
+  let candidate: { reason?: StreamCompletionReason; before: string } | undefined;
+  let terminal: { reason?: StreamCompletionReason } | undefined;
   let dispatchTools: ((call?: HarnessCall) => Promise<{text: string; failed?: boolean}>) | undefined;
   let turnDetails: {text: string; usage?: HarnessUsage} = { text: '' };
   const finish = (reason?: StreamCompletionReason) => {
-    final = complete(reason);
+    terminal = { reason };
     return [];
   };
   const nextTurn = async (reminders: readonly string[], history?: HarnessMessage[], outputLimit?: number): Promise<ToolCall[]> => {
     if (dispatchTools) throw new Error('Argentic requested another turn before the tool batch settled.');
+    if (terminal) {
+      turnDetails = { text: '' };
+      return [];
+    }
+    if (candidate) {
+      accumulator.replaceVisibleContent(candidate.before);
+      candidate = undefined;
+      const previous = generationAttempts.at(-1);
+      if (previous) {
+        previous.status = 'abandoned';
+        previous.acceptedText = '';
+        await options.onGenerationAttemptsUpdate?.(generationAttempts.map(attempt => ({ ...attempt })));
+      }
+      turnCount += 1;
+    }
     if (history && !hostHistoryChanged) messages = projectHarnessHistory(history, messages);
     turnDetails = { text: '' };
     let missingUsage = false;
     let remainingOutput = outputLimit;
     while (maxTurns === null || turnCount < maxTurns) {
       if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
+      const before = accumulator.visibleText();
       const recovering = recoveryCause !== null;
       const bufferOutput = enforceGuidedRetry || recovering;
       let streamedContent = '';
@@ -315,7 +334,8 @@ export async function runToolCallingLoop(
         }
         if (!exhausted && adapter.kind === 'generic' && consumeSteers()) continue;
         adapter.assertTerminal?.(content, calls);
-        return finish(recoveryCause ? recoveredCompletionReason(recoveryCause) : result.completionReason);
+        candidate = { before, reason: recoveryCause ? recoveredCompletionReason(recoveryCause) : result.completionReason };
+        return [];
       }
       const completedCalls: ToolCall[] = [];
       const completedItems: unknown[] = [];
@@ -398,7 +418,7 @@ export async function runToolCallingLoop(
     const dispatch = dispatchTools;
     if (!dispatch) throw new Error('Argentic requested tools without a completed provider turn.');
     const result = await dispatch(call);
-    return { ...result, stop: final !== undefined };
+    return { ...result, stop: terminal !== undefined };
   };
   return withStreamCleanup(async () => {
     try {
@@ -423,12 +443,12 @@ export async function runToolCallingLoop(
           return { text: summary.result.visibleText ?? summary.result.content, usage: summary.result.usage };
         },
       }, runtime);
-      if (outcome !== 'complete' && !final) {
+      if (outcome !== 'complete' && !terminal) {
         accumulator.settleRunningToolTracesUnknown();
         const reason = { turnLimit: 'tool_turn_limit', toolLoop: 'tool_loop', tokenLimit: 'length', turnTimeout: 'incomplete' } as const;
         return complete(reason[outcome]);
       }
-      return final ?? complete();
+      return complete(terminal?.reason ?? candidate?.reason);
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return complete();
       throw error;

@@ -168,3 +168,53 @@ it('does not reopen a Copilot session stopped on output-only usage', async () =>
   expect(limits).toEqual([100]);
   expect(result.completionReason).toBe('length');
 });
+
+it('waits for the harness verdict after a textual tool call and retains the real tool result', async () => {
+  const text = '{"name":"list","parameters":{}}';
+  const call = { id: 'real', name: 'read', arguments: '{"path":"fixture"}' };
+  const dispatch = mock(async () => ({ kind: 'result' as const, result: 'REAL RESULT' }));
+  const options: StreamingChatOptions = {
+    providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: 'openai',
+    modelId: 'fixture', baseUrl: 'https://example.invalid', allowedToolIds: ['read'],
+    messages: [{ role: 'user', content: 'Inspect' }], onToolCall: dispatch,
+    onToken() {}, onComplete() {}, onError() {},
+  };
+  let turn = 0;
+  const adapter: ToolCallingAdapter = {
+    kind: 'generic', projectTool: result => result.content, afterToolResults() {},
+    streamTurn: async ({ onDelta }) => {
+      const current = ++turn;
+      const content = [text, '', 'Finished'][current - 1];
+      onDelta(content);
+      return {
+        result: { content, toolCalls: current === 2 ? [{ id: call.id, type: 'function',
+          function: { name: call.name, arguments: call.arguments } }] : [] },
+        projectAssistant: () => ({ items: [] }),
+      };
+    },
+  };
+  const done = Promise.withResolvers<'complete'>();
+  let send!: Parameters<typeof import('../ipc/argenticChat').runArgenticChat>[2];
+  const result = await runToolCallingLoop(options, adapter, createStreamAccumulator(options), {
+    hasArgenticChatRuntime: () => true,
+    cancelArgenticChat: async () => { done.resolve('complete'); },
+    runArgenticChat: async (_, __, receive) => {
+      send = receive;
+      send({ sequence: 1, kind: 'turn', reminders: [] });
+      return done.promise;
+    },
+    replyToArgenticChat: async (_, sequence, reply) => {
+      if (sequence === 1) send({ sequence: 2, kind: 'turn', reminders: ['Use a structured call'] });
+      else if (sequence === 2) send({ sequence: 3, kind: 'tools', call });
+      else if (sequence === 3 && reply.kind === 'tool' && !reply.stop) {
+        expect(reply.text).toBe('REAL RESULT');
+        send({ sequence: 4, kind: 'turn', reminders: [] });
+      } else done.resolve('complete');
+    },
+  });
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(result.visibleContent).toBe('Finished');
+  expect(result.generationAttempts).toHaveLength(3);
+  expect(result.toolTraces).toHaveLength(1);
+  expect(result.providerInputItems).toContain('REAL RESULT');
+});
