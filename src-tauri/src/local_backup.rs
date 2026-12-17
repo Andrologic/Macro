@@ -6215,6 +6215,11 @@ mod catalog_backup_tests {
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO engine_flow030_owners VALUES ('run','flow','snapshot','epoch','1','original','live',?)")
+            .bind("a".repeat(64))
+            .execute(&mut db)
+            .await
+            .unwrap();
         db.close().await.unwrap();
         let dir = data.join("local-backup");
         fs::create_dir_all(&dir).unwrap();
@@ -6241,6 +6246,12 @@ mod catalog_backup_tests {
         tests::queue_restore(&data, &archive);
         process_startup(&data, &config).await.unwrap();
         let mut restored = connection(&data.join("macro.db")).await.unwrap();
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM engine_flow030_owners WHERE system_id='run'")
+                .fetch_one(&mut restored)
+                .await
+                .unwrap();
+        assert_eq!(status, "revoked");
         let row: (String, String) = sqlx::query_as(
             "SELECT plan_json,state_json FROM engine_flow030_runs WHERE system_id='run'",
         )

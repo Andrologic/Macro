@@ -29,7 +29,8 @@ Macro vérifie à nouveau la source, le dossier, le registre, les permissions et
 le consentement local. Argentic exige une preuve durable du résultat avant de
 poursuivre sans renvoyer l’appel. Si plusieurs exécutions sont candidates ou si
 les conditions ne sont plus réunies, Macro les interrompt ou poursuit l’arrêt
-déjà demandé. Ce mécanisme ne relance pas les conversations du Chat.
+déjà demandé. Une restauration révoque les exécutions importées, car les
+effets externes survenus après la sauvegarde sont inconnus. Ce mécanisme ne relance pas les conversations du Chat.
 
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le
