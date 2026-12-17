@@ -5,6 +5,7 @@ import { getMacroToolRegistryEntry, type JsonSchema } from '../../shared/macroTo
 import type { HarnessCall, HarnessMessage, HarnessUsage } from '../ipc/argenticChat';
 import { harnessMessage, projectHarnessHistory } from './argenticChatContext';
 import { driveArgenticChat } from './argenticChatDriver';
+import { estimateTextTokens } from '../contextTokenEstimation';
 import { normalizeChatMaxTurns } from '../chatTurnLimits';
 import type { GenerationAttempt, StreamMessage, StreamingChatOptions, StreamingTurnResult, ToolCall, ToolResult, StreamCompletionReason } from './contracts';
 import { createStreamAccumulator } from './streamAccumulator';
@@ -16,6 +17,21 @@ import { getValidToolCalls } from './toolCallProtocol';
 import { INCOMPLETE_RECOVERY_PROMPT, isIncompleteCompletionReason, recoveredCompletionReason, shouldRetryMissingRequiredTool, stripContinuationOverlap } from './completionRecovery';
 import { getMissingChatGptVisibleTurnSuffix } from './responsesCodec';
 import { hasMeaningfulVisibleAssistantText, logArchitectToolOnlyOutcome, shouldRetryArchitectPostToolResponse } from './streamDiagnostics';
+
+// Only report measured usage when it covers the entire harness turn.
+// Otherwise Argentic estimates the charge instead of accepting a partial total.
+function addUsage(previous: HarnessUsage, current: HarnessUsage): HarnessUsage {
+  const total: HarnessUsage = {
+    promptTokens: previous.promptTokens + current.promptTokens,
+    completionTokens: previous.completionTokens + current.completionTokens,
+  };
+  for (const key of ['cacheReadTokens', 'reasoningTokens'] as const) {
+    if (previous[key] !== undefined && current[key] !== undefined) {
+      total[key] = previous[key] + current[key];
+    }
+  }
+  return total;
+}
 
 export type StreamAccumulator = ReturnType<typeof createStreamAccumulator>;
 
@@ -126,6 +142,8 @@ export async function runToolCallingLoop(
     if (dispatchTools) throw new Error('Argentic requested another turn before the tool batch settled.');
     if (history && !hostHistoryChanged) messages = projectHarnessHistory(history, messages);
     turnDetails = { text: '' };
+    let missingUsage = false;
+    let remainingOutput = outputLimit;
     while (maxTurns === null || turnCount < maxTurns) {
       if (options.signal?.aborted || options.isRequestCurrent?.() === false) return finish();
       const recovering = recoveryCause !== null;
@@ -153,7 +171,7 @@ export async function runToolCallingLoop(
       try {
         const reminderMessages = reminders.map((content): StreamMessage => ({ role: 'system', content }));
         turn = await adapter.streamTurn({
-          messages: reminderMessages.length ? [...messages, ...reminderMessages] : messages, tools: recovering ? [] : tools, turnCount, recovering, outputLimit,
+          messages: reminderMessages.length ? [...messages, ...reminderMessages] : messages, tools: recovering ? [] : tools, turnCount, recovering, outputLimit: remainingOutput,
           onRetry: async () => {
             const previousAttempt = interruptedAttempt();
             await recordAttempt({ ...previousAttempt, status: previousAttempt.rawText ? previousAttempt.status : 'abandoned' });
@@ -192,7 +210,15 @@ export async function runToolCallingLoop(
       const replayContent = recovering
         ? stripContinuationOverlap(accumulator.buildResult().visibleContent, content)
         : content;
-      turnDetails = { text: replayContent, usage: result.usage };
+      // Continuations, guided retries and steers share one native allowance.
+      // Charge the raw completion before stripping any replay overlap.
+      if (remainingOutput !== undefined) {
+        remainingOutput -= result.usage?.completionTokens ?? estimateTextTokens(content);
+      }
+      const exhausted = remainingOutput !== undefined && remainingOutput <= 0;
+      missingUsage ||= !result.usage;
+      const usage = turnDetails.usage && result.usage ? addUsage(turnDetails.usage, result.usage) : result.usage;
+      turnDetails = { text: replayContent, usage: missingUsage ? undefined : usage };
       const rawCalls = getValidToolCalls(result.toolCalls);
       if (new Set(rawCalls.map(call => call.id)).size !== rawCalls.length) {
         await recordAttempt(interruptedAttempt());
@@ -216,6 +242,7 @@ export async function runToolCallingLoop(
           accumulator.setProviderContext({ providerInputItems: transcript, providerTurnState });
           messages.push({ role: 'assistant', content: '', provider_input_items: executedItems });
         }
+        if (exhausted) return finish('length');
         guidedRetryCount += 1;
         hostHistoryChanged = true;
         messages.push({ role: 'system', content: options.guidedToolRetry?.retrySystemPrompt || '' });
@@ -255,6 +282,7 @@ export async function runToolCallingLoop(
       }
       if (!calls.length) {
         if (admissionUnresolved) return finish('admission_unresolved');
+        if (incomplete && exhausted) return finish('length');
         if (incomplete && !recovering) {
           recoveryCause = result.completionReason === 'length' ? 'length' : 'incomplete';
           hostHistoryChanged = true;
@@ -264,13 +292,14 @@ export async function runToolCallingLoop(
         if (incomplete) return finish(result.completionReason);
         if (recoveryAttemptedTool) return finish('incomplete');
         // Keep native steering precedence while HTTP keeps its post-tool retry first.
-        if (adapter.kind === 'native' && consumeSteers()) continue;
+        if (!exhausted && adapter.kind === 'native' && consumeSteers()) continue;
         const diagnostic = {
           mode: options.mode, usedToolNames, visibleContent: content,
           retryCount: architectRetryCount,
           ...(adapter.kind === 'native' ? { providerItems: projected.items } : {}),
         };
         if (shouldRetryArchitectPostToolResponse(diagnostic)) {
+          if (exhausted) return finish('length');
           logArchitectToolOnlyOutcome({ ...diagnostic, stage: 'retry' });
           architectRetryCount += 1;
           hostHistoryChanged = true;
@@ -281,7 +310,7 @@ export async function runToolCallingLoop(
         if (options.mode === 'Architect' && usedToolNames.size && !hasMeaningfulVisibleAssistantText(content)) {
           logArchitectToolOnlyOutcome({ ...diagnostic, stage: 'final-empty' });
         }
-        if (adapter.kind === 'generic' && consumeSteers()) continue;
+        if (!exhausted && adapter.kind === 'generic' && consumeSteers()) continue;
         adapter.assertTerminal?.(content, calls);
         return finish(recoveryCause ? recoveredCompletionReason(recoveryCause) : result.completionReason);
       }

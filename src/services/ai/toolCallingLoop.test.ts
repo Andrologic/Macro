@@ -102,3 +102,63 @@ it('routes individual desktop calls and preserves live instructions across nativ
   });
   expect(dispatch).toHaveBeenCalledTimes(2);
 });
+
+async function runBudgetedTurn(mode: 'continuation' | 'guided' | 'missing', limit: number) {
+  const limits: Array<number | undefined> = [];
+  const options: StreamingChatOptions = {
+    providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: 'openai',
+    modelId: 'fixture', baseUrl: 'https://example.invalid', messages: [{ role: 'user', content: 'Start' }],
+    onToken() {}, onComplete() {}, onError() {},
+    guidedToolRetry: mode === 'guided' ? { requiredToolNames: ['read'], retrySystemPrompt: 'Use read' } : undefined,
+  };
+  const adapter: ToolCallingAdapter = {
+    kind: 'generic', projectTool: result => result.content, afterToolResults() {},
+    streamTurn: async ({ outputLimit }) => {
+      limits.push(outputLimit);
+      const first = limits.length === 1;
+      return {
+        result: {
+          content: first ? 'Part one' : 'Part two', toolCalls: [],
+          completionReason: first && mode !== 'guided' ? 'length' : 'completed',
+          usage: first
+            ? mode === 'missing' ? undefined : { promptTokens: 10, completionTokens: 100, cacheReadTokens: 4, reasoningTokens: 3 }
+            : { promptTokens: 20, completionTokens: 6, cacheReadTokens: 7, reasoningTokens: 2 },
+        },
+        projectAssistant: () => ({ items: [] }),
+      };
+    },
+  };
+  const done = Promise.withResolvers<'complete'>();
+  let reply: import('../ipc/argenticChat').ChatHarnessReply | undefined;
+  const result = await runToolCallingLoop(options, adapter, createStreamAccumulator(options), {
+    hasArgenticChatRuntime: () => true,
+    runArgenticChat: async (_, __, send) => {
+      send({ kind: 'turn', sequence: 1, reminders: [], outputLimit: limit });
+      return done.promise;
+    },
+    replyToArgenticChat: async (_, __, value) => { reply = value; done.resolve('complete'); },
+    cancelArgenticChat: async () => { done.resolve('complete'); },
+  });
+  return { limits, reply, result };
+}
+
+it.each(['continuation', 'guided'] as const)('charges every attempt against one %s budget', async mode => {
+  const { limits, reply } = await runBudgetedTurn(mode, 106);
+  expect(limits).toEqual([106, 6]);
+  expect(reply).toMatchObject({ kind: 'turn', usage: {
+    promptTokens: 30, completionTokens: 106, cacheReadTokens: 11, reasoningTokens: 5,
+  } });
+});
+
+it('preserves partial output without starting a continuation when the allowance is spent', async () => {
+  const { limits, result, reply } = await runBudgetedTurn('continuation', 100);
+  expect(limits).toEqual([100]);
+  expect(result).toMatchObject({ completionReason: 'length', visibleContent: 'Part one' });
+  expect(reply).toMatchObject({ kind: 'turn', usage: { completionTokens: 100 } });
+});
+
+it('reserves estimated output and leaves incomplete measurements to the harness estimator', async () => {
+  const { limits, reply } = await runBudgetedTurn('missing', 100);
+  expect(limits).toEqual([100, 98]);
+  expect(reply).toMatchObject({ kind: 'turn', usage: undefined });
+});
