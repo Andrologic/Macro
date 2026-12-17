@@ -91,6 +91,8 @@ pub(super) struct TokenResponse {
 
 #[derive(Debug, Serialize)]
 pub(super) struct ChatGptResponsesRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) max_output_tokens: Option<u32>,
     pub(super) model: String,
     pub(super) instructions: String,
     pub(super) input: Vec<Value>,

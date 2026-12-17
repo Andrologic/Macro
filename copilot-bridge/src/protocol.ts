@@ -48,6 +48,7 @@ export interface BridgeSendRequest {
   project_mounts?: BridgeProjectMount[];
   virtual_root_enabled?: boolean;
   focused_project_id?: string | null;
+  output_limit?: number;
   copilot_send_timeout_ms?: number | null;
 }
 

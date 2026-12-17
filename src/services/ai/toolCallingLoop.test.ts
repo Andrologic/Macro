@@ -45,7 +45,12 @@ describe('tool calling turn budgets', () => {
 it('routes individual desktop calls and preserves live instructions across native compaction', async () => {
   const calls = ['a', 'b'].map(id => ({ id, name: 'read', arguments: JSON.stringify({ path: id }) }));
   const usage = { promptTokens: 42, completionTokens: 12 };
-  const dispatch = mock(async () => ({ kind: 'result' as const, result: 'read result' }));
+  const secondStarted = Promise.withResolvers<void>();
+  const dispatch = mock(async (_name: string, args: Record<string, unknown>) => {
+    if (args.path === 'a') await secondStarted.promise;
+    else secondStarted.resolve();
+    return { kind: 'result' as const, result: 'result ' + args.path };
+  });
   const options: StreamingChatOptions = {
     providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: 'openai',
     modelId: 'org/model', baseUrl: 'https://example.invalid', allowedToolIds: ['read'],
@@ -58,7 +63,7 @@ it('routes individual desktop calls and preserves live instructions across nativ
     streamTurn: async ({ messages, turnCount, tools, summary }) => {
       if (summary) expect(tools).toEqual([]);
       else if (turnCount === 1) expect(messages.map(m => m.content)).toEqual([
-        'Read both', 'Reading', 'read result', 'read result', 'Keep this instruction',
+        'Read both', 'Reading', 'result a', 'result b', 'Keep this instruction',
       ]);
       return {
         result: { usage, content: summary ? 'Summary' : turnCount ? 'Done' : 'Reading',
@@ -82,11 +87,11 @@ it('routes individual desktop calls and preserves live instructions across nativ
     replyToArgenticChat: async (_, sequence, reply) => {
       try {
         if (sequence === 1) expect(reply).toMatchObject({ kind: 'turn', text: 'Reading', usage, calls });
-        if (sequence === 2 || sequence === 3) expect(reply).toMatchObject({ kind: 'tool', text: 'read result' });
+        if (sequence === 2 || sequence === 3) expect(reply).toMatchObject({ kind: 'tool', text: sequence === 2 ? 'result a' : 'result b' });
         if (sequence <= 2) send({ sequence: sequence + 1, kind: 'tools', call: calls[sequence - 1] });
         else if (sequence === 3) send({ sequence: 4, kind: 'summary', messages: [], outputLimit: 256 });
         else if (sequence === 4) {
-          expect(reply).toMatchObject({ kind: 'turn', text: 'Summary', calls: [] });
+          expect(reply).toEqual({ kind: 'failed' });
           send({ sequence: 5, kind: 'turn', reminders: [], history: [{ User: 'Stale summary' }] });
         } else {
           expect(reply).toMatchObject({ kind: 'turn', text: 'Done', calls: [] });

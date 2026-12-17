@@ -61,6 +61,7 @@ export const streamNativeTurnViaTauri = async (params: {
   messages: StreamMessage[];
   tools: unknown[];
   allowedToolIds?: string[];
+  outputLimit?: number;
   copilotSendTimeoutMs?: number | null;
   workspacePath?: string | null;
   defaultWorkspacePath?: string | null;
@@ -585,6 +586,7 @@ export const streamNativeTurnViaTauri = async (params: {
           virtualRootEnabled: params.virtualRootEnabled,
           focusedProjectId: params.focusedProjectId,
           allowedToolIds: params.allowedToolIds,
+          outputLimit: params.outputLimit,
           copilotSendTimeoutMs: params.copilotSendTimeoutMs,
         };
         submitted = true;

@@ -7,6 +7,9 @@ pub struct AiChatRequest {
     pub request_id: String,
     pub provider_id: String,
     pub model_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub output_limit: Option<u32>,
     pub reasoning_effort: Option<String>,
     pub conversation_id: Option<String>,
     pub messages: Vec<AiChatMessage>,

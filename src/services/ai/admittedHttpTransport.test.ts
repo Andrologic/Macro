@@ -6,6 +6,7 @@ const ipc = await import('../tauriIpc');
 let parts: AdmittedHttpPart[] = [];
 let outcomes: string[] = [];
 let starts = 0;
+let requestBody: Record<string, unknown> = {};
 let startError: Error | undefined;
 let finishGate: Promise<void> | undefined;
 let finishPhase: ChatWorkPhase = 'completed';
@@ -14,7 +15,11 @@ let finishError: Error | undefined;
 const handoff = mock(async (_context: unknown, _conversation: string, _request: string, _receipts: unknown[]) => {});
 mock.module('../tauriIpc', () => ({ ...ipc,
   chatAdmissionCompleteSteerHandoff: handoff,
-  chatAdmissionHttpStart: async () => { starts += 1; if (startError) throw startError; },
+  chatAdmissionHttpStart: async (_context: unknown, _conversation: string, request: { body: string }) => {
+    requestBody = JSON.parse(request.body);
+    starts += 1;
+    if (startError) throw startError;
+  },
   chatAdmissionHttpRead: async () => {
     if (readGate) return readGate;
     const part = parts.shift();
@@ -144,4 +149,19 @@ test('an uncertain HTTP provider never acknowledges a steer', async () => {
   const transport = await fetchProviderWithTimeout(captured, 'https://example.invalid/chat/completions', { method: 'POST', body: '{}' }, 1000);
   expect(await transport.finish('uncertain')).toBe('unknown');
   expect(handoff).not.toHaveBeenCalled();
+});
+
+test.each(['openai', 'openrouter'] as const)('sends the summary budget to %s without consuming steers', async providerType => {
+  const receipts = mock(() => []);
+  const transport = createChatCompletionsAdapter({ ...options(), providerType, providerSteerReceipts: receipts },
+    { disableReasoning() {}, disableEffort() {} });
+  try {
+    setBody('data: {"choices":[{"delta":{"content":"Short"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    await transport.adapter.streamTurn({
+      messages: [{ role: 'user', content: 'Summarize' }], tools: [], turnCount: 0,
+      recovering: true, summary: true, outputLimit: 256, onDelta() {},
+    });
+    expect(requestBody[providerType === 'openai' ? 'max_completion_tokens' : 'max_tokens']).toBe(256);
+    expect(receipts).not.toHaveBeenCalled();
+  } finally { transport.dispose(); }
 });

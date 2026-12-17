@@ -32,7 +32,7 @@ export function createNativeAdapter(options: StreamingChatOptions, accumulator: 
   const rejectedReasoningEfforts = new Set<ReasoningEffort>();
   return {
     kind: 'native',
-    streamTurn: async ({ messages, tools, recovering, summary, onDelta, onRetry }) => {
+    streamTurn: async ({ messages, tools, recovering, summary, signal = options.signal, outputLimit, onDelta, onRetry }) => {
       // Live callbacks contain the current turn's cumulative results only.
       // Keep the previous turns once, without re-appending each live snapshot.
       const previousContext = accumulator.snapshotLiveContext();
@@ -58,7 +58,7 @@ export function createNativeAdapter(options: StreamingChatOptions, accumulator: 
             virtualRootEnabled: options.virtualRootEnabled,
             focusedProjectId: options.focusedProjectId,
             copilotSendTimeoutMs: options.copilotSendTimeoutMs,
-            signal: options.signal,
+            signal, outputLimit,
             onTimeline: (event) => emitStreamTimeline(options, event),
             onDelta: (delta) => {
               streamedTurnContent += delta;
@@ -79,7 +79,7 @@ export function createNativeAdapter(options: StreamingChatOptions, accumulator: 
           }, resources);
           break;
         } catch (error) {
-          if (options.signal?.aborted || error instanceof StreamStopUnconfirmedError) throw error;
+          if (signal?.aborted || error instanceof StreamStopUnconfirmedError) throw error;
           const message = error instanceof Error ? error.message : String(error);
           const rejection = classifyReasoningRejection(message);
           const rejectedEffort = currentReasoningEffort;

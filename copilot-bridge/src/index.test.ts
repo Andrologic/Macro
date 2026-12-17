@@ -647,3 +647,27 @@ it('registers only allowed MCP schemas and relays mixed media through the channe
     expect(result.resultType).toBe('failure');
   } finally { channel.close(); }
 });
+
+it('aggregates usage across Copilot model calls without inventing missing metrics', async () => {
+  const { __testables } = await loadBridge();
+  const state = __testables.createCopilotSessionEventState();
+  for (const data of [{ inputTokens: 10, outputTokens: 5 }, {}, { inputTokens: 20, outputTokens: 6 }]) {
+    __testables.handleCopilotSessionEvent({
+      event: { type: 'assistant.usage', data }, state, toolTraces: new Map(),
+      hiddenContextBlocks: [], emit() {},
+    });
+  }
+  expect(state.usage).toEqual({ input_tokens: 30, output_tokens: 11 });
+});
+
+it('stops the SDK before a fourth repeated tool and rejects subsequent effects', async () => {
+  const { __testables } = await loadBridge();
+  const stop = mock(() => {});
+  const guard = __testables.createCopilotToolGuard(stop);
+  guard('read', { path: 'a' });
+  for (let attempt = 0; attempt < 3; attempt++) guard('read', { path: 'b' });
+  expect(stop).not.toHaveBeenCalled();
+  expect(() => guard('read', { path: 'b' })).toThrow('Repeated');
+  expect(() => guard('write', { path: 'b' })).toThrow();
+  expect(stop).toHaveBeenCalledTimes(1);
+});

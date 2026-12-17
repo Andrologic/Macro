@@ -11,7 +11,7 @@ import { createStreamAccumulator } from './streamAccumulator';
 import { cloneStreamMessage, cloneProviderInputItems } from './jsonValues';
 import { collectAllowedTools } from './toolDefinitions';
 import { modelAllowedToolIds, MCP_DISCOVERY_DEFINITIONS } from '../mcp/toolDiscovery';
-import { runToolBatch } from './toolCallRunner';
+import { runToolBatch, toolGroupSize } from './toolCallRunner';
 import { getValidToolCalls } from './toolCallProtocol';
 import { INCOMPLETE_RECOVERY_PROMPT, isIncompleteCompletionReason, recoveredCompletionReason, shouldRetryMissingRequiredTool, stripContinuationOverlap } from './completionRecovery';
 import { getMissingChatGptVisibleTurnSuffix } from './responsesCodec';
@@ -41,6 +41,7 @@ export interface ToolCallingAdapter {
     recovering: boolean;
     outputLimit?: number;
     summary?: boolean;
+    signal?: AbortSignal;
     onDelta: (delta: string) => void;
     onRetry?: () => Promise<void>;
   }) => Promise<LoopTurn | { stopped: string }>;
@@ -288,33 +289,41 @@ export async function runToolCallingLoop(
       const completedItems: unknown[] = [];
       const toolResults: ToolResult[] = [];
       const questionCount = calls.filter(call => call.function.name === 'question').length;
+      // Only adjacent read-only calls from this admitted provider turn can
+      // run together. The harness still receives each result once, in order.
+      let delivered = 0;
       dispatchTools = async requested => {
-        const index = completedCalls.length;
+        const index = delivered;
         const expected = calls[index];
         if (requested && (!expected || expected.id !== requested.id || expected.function.name !== requested.name
           || expected.function.arguments !== requested.arguments)) {
           throw new Error('Argentic requested a tool outside the admitted provider turn.');
         }
-        const { toolResults: results, interruptResolution } = await runToolBatch({
-          calls: requested ? [expected] : calls, orderOffset: index, questionCount,
-          messages, options, allowedTools, schemas, accumulator,
-          batchId: `${adapter.kind}-turn-${turnCount}`, usedToolNames,
-          onCompletedResult: (toolResult) => {
-            completedCalls.push(calls.find(call => call.id === toolResult.tool_call_id)!);
-            const item = adapter.projectTool(toolResult, calls);
-            completedItems.push(item);
-            const progress = turn.projectAssistant(replayContent, completedCalls, recovering, incomplete);
-            providerTurnState = progress.state ?? providerTurnState;
-            transcript.splice(transcriptStart, transcript.length - transcriptStart, ...progress.items, ...completedItems);
-            accumulator.setProviderContext({ providerInputItems: transcript, providerTurnState });
-            messages.push({ role: 'tool', content: toolResult.content,
-              tool_call_id: toolResult.tool_call_id,
-              provider_input_items: [item] });
-          },
-        });
+        const group = requested ? calls.slice(index, index + toolGroupSize(calls, index)) : calls;
+        const { toolResults: results, interruptResolution } = index < toolResults.length
+          ? { toolResults: [], interruptResolution: null }
+          : await runToolBatch({
+              calls: group, orderOffset: index, questionCount,
+              messages, options, allowedTools, schemas, accumulator,
+              batchId: `${adapter.kind}-turn-${turnCount}`, usedToolNames,
+              onCompletedResult: (toolResult) => {
+                completedCalls.push(calls.find(call => call.id === toolResult.tool_call_id)!);
+                const item = adapter.projectTool(toolResult, calls);
+                completedItems.push(item);
+                const progress = turn.projectAssistant(replayContent, completedCalls, recovering, incomplete);
+                providerTurnState = progress.state ?? providerTurnState;
+                transcript.splice(transcriptStart, transcript.length - transcriptStart, ...progress.items, ...completedItems);
+                accumulator.setProviderContext({ providerInputItems: transcript, providerTurnState });
+                messages.push({ role: 'tool', content: toolResult.content,
+                  tool_call_id: toolResult.tool_call_id,
+                  provider_input_items: [item] });
+              },
+            });
         toolResults.push(...results);
-        const response = { text: results[0]?.content ?? '', failed: results[0]?.is_error };
-        if (!interruptResolution && completedCalls.length < calls.length) return response;
+        const result = toolResults[index];
+        const response = { text: result?.content ?? '', failed: result?.is_error };
+        delivered += requested ? 1 : results.length;
+        if (!interruptResolution && delivered < calls.length) return response;
         dispatchTools = undefined;
         if (interruptResolution) {
           accumulator.replaceVisibleContent(interruptResolution.visibleContent);
@@ -367,11 +376,13 @@ export async function runToolCallingLoop(
           model: options.modelId, messages: messages.map(harnessMessage), tools,
           contextWindow: options.modelContextWindowTokens, outputLimit: options.outputLimitTokens,
         },
-        summarize: async (history, outputLimit) => {
+        summarize: async (history, outputLimit, signal) => {
+          // Decline compaction locally once Macro owns a newer history.
+          if (hostHistoryChanged) throw new Error('Host context superseded the summary input.');
           if (options.signal?.aborted || options.isRequestCurrent?.() === false) throw new DOMException('Aborted', 'AbortError');
           const summary = await adapter.streamTurn({
             messages: projectHarnessHistory(history, []), tools: [], recovering: true,
-            turnCount, summary: true, outputLimit, onDelta: () => {},
+            turnCount, summary: true, outputLimit, signal, onDelta: () => {},
           });
           if ('stopped' in summary || summary.result.toolCalls.length || isIncompleteCompletionReason(summary.result.completionReason)
             || (summary.result.admissionOutcome && summary.result.admissionOutcome !== 'completed')) {

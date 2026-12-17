@@ -369,6 +369,14 @@ fn build_chat_completions_request(
     provider: &ProviderConfig,
 ) -> Result<Value, String> {
     let mut body = Map::new();
+    if let Some(limit) = request.output_limit.filter(|n| *n > 0) {
+        let field = if provider.provider_type.eq_ignore_ascii_case("openai") {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        };
+        body.insert(field.to_owned(), Value::from(limit));
+    }
     body.insert("model".to_string(), Value::String(request.model_id.clone()));
     body.insert(
         "messages".to_string(),
@@ -1331,7 +1339,21 @@ mod tests {
             virtual_root_enabled: None,
             focused_project_id: None,
             allowed_tool_ids: Vec::new(),
+            output_limit: None,
             copilot_send_timeout_ms: None,
+        }
+    }
+
+    #[test]
+    fn output_limit_uses_provider_wire_field() {
+        let mut input = request(None);
+        input.output_limit = Some(256);
+        for (kind, key) in [
+            ("openai", "max_completion_tokens"),
+            ("openrouter", "max_tokens"),
+        ] {
+            let body = build_chat_completions_request(&input, &provider(kind)).unwrap();
+            assert_eq!(body[key], 256);
         }
     }
 

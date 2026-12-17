@@ -802,6 +802,7 @@ pub(super) fn build_responses_request(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(ChatGptResponsesRequest {
+        max_output_tokens: request.output_limit.filter(|n| *n > 0),
         model: request.model_id.clone(),
         instructions: instructions.join("\n\n").trim().to_string(),
         input,

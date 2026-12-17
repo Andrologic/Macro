@@ -2144,6 +2144,10 @@ Macro. Les résultats et les compteurs disponibles remontent au harnais, qui
 estime les jetons en l’absence de mesures. Les résumés sont produits sans
 outils et sans publication dans le fil. Une consigne ou une compaction propre à
 Macro rend prioritaire le contexte ainsi modifié pour la suite de l’envoi.
+Les demandes de résumé portant alors sur un historique périmé sont refusées
+localement. À expiration, le pont libère la séquence et annule le flux associé.
+Un échec de résumé permet le repli du harnais. Un arrêt non confirmé bloque
+la suite de l’envoi jusqu’à la résolution de l’exécution locale.
 La démo sans Tauri conserve sa boucle locale. `nativeAdapter.ts` et
 `chatCompletionsAdapter.ts` fournissent les tours. Les codecs Responses,
 Chat Completions et Copilot gardent leurs représentations propres.
@@ -2151,9 +2155,17 @@ Chat Completions et Copilot gardent leurs représentations propres.
 `toolCallRunner.ts` applique la validation Macro, l'allowlist et l'ordre du lot
 séquentiel, puis délègue les effets au callback métier du Chat. Une chaîne vide
 est un résultat explicite. Le repli historique `read_file` conserve l'identifiant
-de l'appel et accepte le résultat structuré de `read`. Les replis web partagent
+de l'appel et accepte le résultat structuré de `read`. Le Chat regroupe jusqu’à trois lectures indépendantes consécutives du même
+tour autorisé et rend chaque résultat au harnais dans l’ordre des appels.
+Les écritures et les outils MCP restent séquentiels. Les replis web partagent
 `fallbackTools.ts` et le signal de la tentative. Les demandes vivantes Copilot
 réutilisent la validation et la normalisation sans attendre la fin du stream.
+Le SDK Copilot exécute sa propre boucle au sein du tour. Le pont bloque le
+quatrième appel identique consécutif avant exécution, additionne les mesures
+`assistant.usage` et demande l’arrêt dès que le budget de sortie est atteint.
+Le SDK signale les jetons après chaque appel, ce qui permet un dépassement
+sur le dernier appel. Sans mesure, le harnais estime la consommation à la fin
+du tour. Les autres transports transmettent la limite dans la requête HTTP.
 Le lot séquentiel refuse les questionnaires multiples ; le relais vivant
 accepte le premier, puis refuse les suivants.
 

@@ -94,6 +94,7 @@ interface WorkspaceContext {
 }
 
 interface CopilotSessionEventState {
+  usage?: { input_tokens: number; output_tokens: number };
   finalContent: string;
   lastError: string | null;
   completionReason: 'completed' | 'length' | 'incomplete' | null;
@@ -207,6 +208,18 @@ const handleCopilotSessionEvent = (params: {
 }): void => {
   const { event, state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, hasFrontendRelay = false, emit } = params;
   const data = (event.data || {}) as Record<string, unknown>;
+
+  if (event.type === 'assistant.usage') {
+    const { inputTokens, outputTokens } = data;
+    if (typeof inputTokens === 'number' && Number.isSafeInteger(inputTokens) && inputTokens >= 0
+      && typeof outputTokens === 'number' && Number.isSafeInteger(outputTokens) && outputTokens >= 0) {
+      state.usage = {
+        input_tokens: (state.usage?.input_tokens ?? 0) + inputTokens,
+        output_tokens: (state.usage?.output_tokens ?? 0) + outputTokens,
+      };
+    }
+    return;
+  }
 
   if (event.type === 'assistant.reasoning_delta') {
     appendCopilotReasoningDelta(
@@ -1491,6 +1504,7 @@ const buildMacroTools = (
   options?: {
     controlChannel?: BridgeControlChannel;
     recordRelayResult?: (toolCallId: string, result: RelayToolResult) => void;
+    beforeTool?: (name: string, args: JsonRecord) => void;
   }
 ): Tool[] => {
   const context = buildWorkspaceContext(request);
@@ -1528,6 +1542,7 @@ const buildMacroTools = (
       parameters: fn.parameters,
       handler: async (args: unknown, invocation: ToolInvocation) => {
         if (!isToolArgumentObject(args)) throw new BridgeError('invalid_tool_arguments', 'Tool arguments must be an object.');
+        options?.beforeTool?.(name, args);
         return executeCopilotMacroTool(request, context, name, args, invocation, options?.controlChannel, options?.recordRelayResult);
       },
     }));
@@ -1549,6 +1564,7 @@ const buildMacroTools = (
             if (!isToolArgumentObject(args)) {
               throw new BridgeError('invalid_tool_arguments', 'Tool arguments must be an object.');
             }
+            options?.beforeTool?.(entry.id, args);
             return await executeCopilotMacroTool(
               request,
               context,
@@ -1567,6 +1583,24 @@ const buildMacroTools = (
         },
       })
     )];
+};
+
+// Copilot executes tools inside a single SDK turn. Fence both local and
+// relayed handlers before any effect and stop the SDK on the fourth repeat.
+const createCopilotToolGuard = (stop: () => void) => {
+  let previous: string | undefined;
+  let count = 0;
+  let stopped = false;
+  return (name: string, args: JsonRecord) => {
+    const key = JSON.stringify([name, args]);
+    count = previous === key ? count + 1 : 1;
+    previous = key;
+    if (!stopped && count >= 4) {
+      stopped = true;
+      stop();
+    }
+    if (stopped) throw new BridgeError('tool_loop', 'Repeated identical Copilot tool call.');
+  };
 };
 
 const buildSessionToolConfig = (
@@ -1700,10 +1734,6 @@ const handleSend = async (): Promise<void> => {
         relayState.interruptResult = result;
       }
     };
-    const toolConfig = buildSessionToolConfig(request, {
-      controlChannel,
-      recordRelayResult,
-    });
 
     await withClient(async (client) => {
       const auth = await client.getAuthStatus();
@@ -1711,6 +1741,22 @@ const handleSend = async (): Promise<void> => {
         throw new BridgeError('login_required', auth.statusMessage || 'GitHub Copilot CLI is not logged in.');
       }
 
+      let stopPromise: Promise<void> | undefined;
+      let stopReason: 'length' | 'incomplete' | undefined;
+      const stopSession = (reason: 'length' | 'incomplete'): void => {
+        if (stopPromise) return;
+        stopReason = reason;
+        stopPromise = session.abort();
+        void stopPromise.catch(() => {});
+      };
+      const guard = createCopilotToolGuard(() => stopSession('incomplete'));
+      const toolConfig = buildSessionToolConfig(request, {
+        controlChannel, recordRelayResult,
+        beforeTool(name, args) {
+          if (stopReason || relayState.interruptResult) throw new BridgeError('interrupted', 'Copilot turn stopped.');
+          guard(name, args);
+        },
+      });
       const session = await client.createSession({
         model: request.model_id,
         ...(reasoningEffort ? { reasoningEffort } : {}),
@@ -1723,6 +1769,8 @@ const handleSend = async (): Promise<void> => {
         ...toolConfig,
       });
 
+      // The SDK exposes usage after each model call, not a per-call cap.
+      // Stop the inner loop as soon as the reported budget is exhausted.
       try {
         session.on((event) => {
           handleCopilotSessionEvent({
@@ -1734,12 +1782,23 @@ const handleSend = async (): Promise<void> => {
             hasFrontendRelay: Boolean(controlChannel),
             emit: emitJson,
           });
+          if (event.type === 'assistant.usage' && request.output_limit && !stopReason
+            && (eventState.usage?.output_tokens ?? 0) >= request.output_limit) {
+            stopSession('length');
+          }
         });
 
         const assistantMessage = await session.sendAndWait(
           { prompt },
           normalizeCopilotSendTimeoutMs(request.copilot_send_timeout_ms)
-        );
+        ).catch(error => {
+          if (!stopPromise) throw error;
+          return undefined;
+        });
+        if (stopReason) {
+          await stopPromise;
+          eventState.completionReason = stopReason;
+        }
         handleCopilotAssistantMessage(eventState, assistantMessage?.data, emitJson);
         eventState.completionReason ??= 'completed';
       } finally {
@@ -1747,13 +1806,14 @@ const handleSend = async (): Promise<void> => {
       }
     }, probe);
 
-    if (!eventState.finalContent && eventState.lastError) {
+    if (!eventState.finalContent && eventState.lastError && eventState.completionReason !== 'length') {
       throw classifySdkError(new Error(eventState.lastError));
     }
 
     closeCopilotThinkingBlock(eventState, emitJson, Boolean(eventState.finalContent));
     emitJson({
       type: 'done',
+      usage: eventState.usage,
       content:
         relayState.interruptResult?.interrupt && relayState.interruptResult.visibleContent != null
           ? relayState.interruptResult.visibleContent
@@ -1796,6 +1856,7 @@ export const __testables = {
   mapModel,
   buildMacroTools,
   buildSessionToolConfig,
+  createCopilotToolGuard,
   closeCopilotThinkingBlock,
   classifyCopilotWarningCompletionReason,
   createCopilotSessionEventState,

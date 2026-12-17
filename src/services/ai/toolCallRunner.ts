@@ -232,16 +232,20 @@ async function runParallelReadGroup(params: ToolBatchParams & { orderOffset: num
   return { toolResults, interruptResolution };
 }
 
+export function toolGroupSize(calls: ToolCall[], index: number) {
+  let count = 0;
+  while (count < MAX_PARALLEL_READS &&
+    isParallelSafeReadTool(calls[index + count]?.function.name ?? '')) count += 1;
+  return Math.max(1, count);
+}
+
 export async function runToolBatch(params: ToolBatchParams): Promise<ToolBatchResult> {
   const questionCount = params.questionCount ?? params.calls.filter((call) => call.function.name === 'question').length;
   const toolResults: ToolResult[] = [];
   let interruptResolution: ToolInterruptResolution | null = null;
   for (let index = 0; index < params.calls.length;) {
     throwIfToolAborted(params.options.signal);
-    let readCount = 0;
-    while (readCount < MAX_PARALLEL_READS &&
-      isParallelSafeReadTool(params.calls[index + readCount]?.function.name ?? '')) readCount += 1;
-    const count = readCount > 1 ? readCount : 1;
+    const count = toolGroupSize(params.calls, index);
     const batch = { ...params, calls: params.calls.slice(index, index + count), orderOffset: (params.orderOffset ?? 0) + index, questionCount };
     const result = count > 1
       ? await runParallelReadGroup(batch)
