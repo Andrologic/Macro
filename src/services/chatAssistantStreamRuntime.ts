@@ -595,6 +595,8 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       skillToolIds: params.skillToolIds,
       runnableSkillToolIds: params.runnableSkillToolIds,
       maxTurns: params.maxTurns,
+      modelContextWindowTokens: contextDiagnosticsBaseline.modelContextWindowTokens,
+      outputLimitTokens: contextDiagnosticsBaseline.outputLimitTokens,
       sessionId: params.sessionId,
       signal: abortController.signal,
       lifecycle: {
@@ -651,7 +653,8 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       },
       consumePendingSteers: () => shouldAcceptStreamUpdate() ? ports.owner.consumeSteers(identity) : [],
       hasPendingSteers: () => shouldAcceptStreamUpdate() && ports.owner.hasPendingSteers(identity),
-      preparePendingSteers: requestId => ports.owner.deliverSteers(identity, requestId, shouldAcceptStreamUpdate),
+      previewPendingSteers: () => ports.owner.previewSteers(identity),
+      preparePendingSteers: (requestId, preview) => ports.owner.deliverSteers(identity, requestId, shouldAcceptStreamUpdate, preview),
       onSteerRequestEnded: async requestId => { if (shouldAcceptStreamUpdate()) await ports.owner.steerRequestEnded(identity, requestId); },
       isRequestCurrent: shouldAcceptStreamUpdate,
       providerSteerReceipts: () => ports.owner.providerSteerReceipts(identity),

@@ -127,6 +127,18 @@ async fn delete_records(
             .await?;
         }
     }
+    if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='engine_flow030_previous_owners')",
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    {
+        sqlx::query("DELETE FROM engine_flow030_previous_owners WHERE system_id=? AND invocation_id=?")
+            .bind(system)
+            .bind(row.try_get::<String, _>("invocation_id")?)
+            .execute(&mut *tx)
+            .await?;
+    }
     // The engine's journals use explicit foreign keys; delete children first.
     // Operate's inbox and the transaction authorization cascade with the run.
     for table in [
@@ -169,6 +181,71 @@ async fn delete_records(
         .bind(system)
         .execute(&mut *tx)
         .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+// The table and immutable trigger match Argentic. Macro's retention trigger
+// additionally permits deletion of an explicitly authorized finished run.
+pub(crate) const PREVIOUS_OWNER_RETENTION: &str = "CREATE TRIGGER engine_flow030_previous_owner_retained\nBEFORE DELETE ON engine_flow030_previous_owners\nWHEN NOT EXISTS (SELECT 1 FROM operate_run_deletions WHERE system_id=OLD.system_id AND invocation_id=OLD.invocation_id)\nBEGIN SELECT RAISE(ABORT,'retained previous flow owner'); END";
+const PREVIOUS_OWNERS_TABLE: &str = "CREATE TABLE engine_flow030_previous_owners (\n    system_id TEXT NOT NULL, invocation_id TEXT NOT NULL,\n    owner_epoch TEXT NOT NULL, generation TEXT NOT NULL,\n    PRIMARY KEY(system_id, invocation_id, owner_epoch),\n    FOREIGN KEY(system_id, invocation_id) REFERENCES engine_flow030_runs(system_id, invocation_id)\n)";
+const PREVIOUS_OWNER_IMMUTABLE: &str = "CREATE TRIGGER engine_flow030_previous_owner_immutable\nBEFORE UPDATE ON engine_flow030_previous_owners\nBEGIN SELECT RAISE(ABORT,'immutable previous flow owner'); END";
+const UPSTREAM_RETENTION: &str = "CREATE TRIGGER engine_flow030_previous_owner_retained\nBEFORE DELETE ON engine_flow030_previous_owners\nBEGIN SELECT RAISE(ABORT,'retained previous flow owner'); END";
+
+pub(crate) async fn prepare_previous_owners(pool: &SqlitePool) -> Result<()> {
+    let mut connection = pool.acquire().await?;
+    let mut tx = connection.begin_with("BEGIN IMMEDIATE").await?;
+    for (name, expected) in [
+        ("engine_flow030_previous_owners", PREVIOUS_OWNERS_TABLE),
+        (
+            "engine_flow030_previous_owner_immutable",
+            PREVIOUS_OWNER_IMMUTABLE,
+        ),
+    ] {
+        let actual: Option<String> =
+            sqlx::query_scalar("SELECT sql FROM sqlite_schema WHERE name=?")
+                .bind(name)
+                .fetch_optional(&mut *tx)
+                .await?;
+        match actual.as_deref() {
+            Some(actual) if actual == expected => {}
+            None => {
+                sqlx::query(expected).execute(&mut *tx).await?;
+            }
+            _ => {
+                return Err(failure(
+                    "CORRELATION",
+                    "schema",
+                    "Previous owner schema differs",
+                ))
+            }
+        }
+    }
+    let current: Option<String> = sqlx::query_scalar("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='engine_flow030_previous_owner_retained'")
+        .fetch_optional(&mut *tx).await?;
+    match current.as_deref() {
+        Some(PREVIOUS_OWNER_RETENTION) => {}
+        Some(UPSTREAM_RETENTION) => {
+            sqlx::query("DROP TRIGGER engine_flow030_previous_owner_retained")
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(PREVIOUS_OWNER_RETENTION)
+                .execute(&mut *tx)
+                .await?;
+        }
+        None => {
+            sqlx::query(PREVIOUS_OWNER_RETENTION)
+                .execute(&mut *tx)
+                .await?;
+        }
+        _ => {
+            return Err(failure(
+                "CORRELATION",
+                "schema",
+                "Previous owner retention schema differs",
+            ))
+        }
     }
     tx.commit().await?;
     Ok(())

@@ -23,13 +23,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-mod delete_run;
+pub(crate) mod delete_run;
 pub(crate) mod entry;
 mod legacy_mcp;
 pub(crate) mod private_access;
 pub(crate) mod resources;
 pub(crate) use delete_run::delete_run;
 use legacy_mcp::secret_requirements;
+pub(crate) mod recovery;
 pub(crate) mod schedule;
 pub(crate) mod start;
 pub(crate) use resources::cleanup;
@@ -885,7 +886,7 @@ fn qualify_mcp(
     Ok(())
 }
 
-fn call_permissions(policy: &crate::config::ExecutionToolsLease) -> Result<Value> {
+pub(crate) fn call_permissions(policy: &crate::config::ExecutionToolsLease) -> Result<Value> {
     let mut permissions = crate::agsdl_host_tools::permissions("Implement", false, &policy.tools)?;
     permissions["agsdlHostPermissions"] = serde_json::to_value(&policy.agsdl_host_permissions)?;
     Ok(permissions)

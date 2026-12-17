@@ -144,10 +144,15 @@ fn build_responses_request_maps_system_and_history() {
         virtual_root_enabled: None,
         focused_project_id: None,
         allowed_tool_ids: Vec::new(),
+        output_limit: Some(256),
         copilot_send_timeout_ms: None,
     })
     .expect("request");
 
+    assert_eq!(
+        serde_json::to_value(&request).unwrap()["max_output_tokens"],
+        256
+    );
     assert_eq!(request.model, "gpt-5");
     assert_eq!(request.instructions, "Follow instructions");
     assert_eq!(request.input.len(), 2);
@@ -217,6 +222,7 @@ fn build_responses_request_flattens_tools_and_maps_tool_outputs() {
         virtual_root_enabled: None,
         focused_project_id: None,
         allowed_tool_ids: Vec::new(),
+        output_limit: None,
         copilot_send_timeout_ms: None,
     })
     .expect("request");
@@ -261,6 +267,7 @@ fn build_responses_request_is_stateless_without_previous_response_id() {
         virtual_root_enabled: None,
         focused_project_id: None,
         allowed_tool_ids: Vec::new(),
+        output_limit: None,
         copilot_send_timeout_ms: None,
     })
     .expect("request");
@@ -332,6 +339,7 @@ fn build_responses_request_replays_chatgpt_provider_turn_output_items() {
         virtual_root_enabled: None,
         focused_project_id: None,
         allowed_tool_ids: Vec::new(),
+        output_limit: None,
         copilot_send_timeout_ms: None,
     })
     .expect("request");
@@ -398,6 +406,7 @@ fn build_responses_request_drops_unreplayable_reasoning_items_without_encrypted_
         virtual_root_enabled: None,
         focused_project_id: None,
         allowed_tool_ids: Vec::new(),
+        output_limit: None,
         copilot_send_timeout_ms: None,
     })
     .expect("request");

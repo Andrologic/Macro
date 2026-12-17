@@ -3,7 +3,7 @@ import type { AiToolCall } from "./AiToolCall";
 import type { AiToolTrace } from "./AiToolTrace";
 import type { JsonValue } from "./serde_json/JsonValue";
 
-export type AiStreamDoneEvent = { request_id: string, output_text: string,
+export type AiStreamDoneEvent = { usage?: { promptTokens: number, completionTokens: number, cacheReadTokens: number, reasoningTokens: number | null, }, request_id: string, output_text: string,
 /**
  * Provider-visible text without reasoning, when the transport separates it.
  */

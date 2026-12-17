@@ -180,6 +180,12 @@ pub(crate) async fn hold_restored_profile(pool: &SqlitePool) -> DbResult<()> {
     super::run_migrations_on_connection(&mut tx).await?;
     validate_schema(&mut tx).await?;
     super::connect_transfer::hold_in(&mut tx, true).await?;
+    // A snapshot cannot attest to external MCP effects after export. Fence
+    // every imported owner before the restore journal can be cleared. Normal
+    // startup still reconciles interrupted runs and outstanding Stops.
+    sqlx::query("UPDATE engine_flow030_owners SET status='revoked' WHERE status='live'")
+        .execute(&mut *tx)
+        .await?;
     // The restore owner has established process quiescence. Reuse official
     // startup reconciliation before installing holds, inside this transaction.
     super::agent_runs::reconcile_active_agent_runs_after_restart_in(&mut tx).await?;

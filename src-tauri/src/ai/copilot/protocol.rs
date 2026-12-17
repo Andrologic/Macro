@@ -55,6 +55,7 @@ pub enum BridgeSendEvent {
         args: Value,
     },
     Done {
+        usage: Option<Value>,
         content: String,
         reasoning_summary: Option<String>,
         hidden_context: Option<String>,

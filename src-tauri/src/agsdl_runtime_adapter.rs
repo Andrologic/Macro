@@ -311,6 +311,7 @@ pub(crate) async fn observe_argentic(
 struct MacroPolicy {
     manager: ConfigManager,
     captured_ceiling: Option<serde_json::Value>,
+    captured_call_permissions: Option<serde_json::Value>,
 }
 impl PolicySource for MacroPolicy {
     fn lock_project<'a>(&'a self, project: &'a str) -> PolicyFuture<'a, ProjectPolicyLease> {
@@ -326,6 +327,16 @@ impl PolicySource for MacroPolicy {
                         "Approved project configuration is unavailable",
                     )
                 })?;
+            if let Some(expected) = &self.captured_call_permissions {
+                let current = crate::architect_launch::call_permissions(&lease)?;
+                if &current != expected {
+                    return Err(failure(
+                        "CAPTURE_CHANGED",
+                        "policy",
+                        "The approved project permissions changed",
+                    ));
+                }
+            }
             Ok(ProjectPolicyLease::new(
                 (&lease.tools).into(),
                 lease.agsdl_host_permissions.clone(),
@@ -370,15 +381,32 @@ impl ConfigManager {
         self.engine_context_with_captured_ceiling(None)
     }
 
+    pub(crate) fn engine_context_for_recovery(
+        &self,
+        captured_ceiling: serde_json::Value,
+        captured_call_permissions: serde_json::Value,
+    ) -> HostContext {
+        self.engine_context_with_policy(Some(captured_ceiling), Some(captured_call_permissions))
+    }
+
     pub(crate) fn engine_context_with_captured_ceiling(
         &self,
         captured_ceiling: Option<serde_json::Value>,
+    ) -> HostContext {
+        self.engine_context_with_policy(captured_ceiling, None)
+    }
+
+    fn engine_context_with_policy(
+        &self,
+        captured_ceiling: Option<serde_json::Value>,
+        captured_call_permissions: Option<serde_json::Value>,
     ) -> HostContext {
         let context = HostContext::new(
             self.root().to_owned(),
             Arc::new(MacroPolicy {
                 manager: self.clone(),
                 captured_ceiling,
+                captured_call_permissions,
             }),
         )
         .with_network(Arc::new(MacroContentNetwork));

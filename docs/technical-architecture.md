@@ -104,6 +104,12 @@ la date et les capacités optionnelles images/outils. Une capacité absente rest
 inconnue, distincte de `false`. Le catalogue ne vérifie ni les droits du compte
 ni l'activation d'un modèle.
 
+Dans le Chat desktop, Argentic évalue le budget avec les consignes en attente
+avant que Macro n’enregistre leur tentative d’envoi. Les images restent dans
+Macro et sont identifiées par des références opaques lors de la compaction.
+Le Chat global utilise l’élagage local d’Argentic pour qu’une expiration de
+résumé distant ne bloque pas l’autorisation du tour principal.
+
 `ModelCatalogSummary` affiche ces informations sans modifier `AIModel` ni le
 transport. Le contexte configuré reste prioritaire, sauf le repli Macro remplacé
 par une limite catalogue connue. Les capacités positives sont croisées avec les
@@ -2135,21 +2141,42 @@ sa clé et ne nettoie jamais les ressources de son successeur. Les callbacks de
 compatibilité fournisseur sont injectés par la façade ; l'exécution différée
 ne relit pas le store pour choisir le mode de raisonnement. Les
 types métier purs sont dans `services/ai/contracts.ts`. Sur le bureau,
-`ai/argentic_chat.rs` utilise la boucle d’Argentic pour enchaîner les tours et
-les lots d’outils. Le pont IPC est lié à une webview et à un envoi. Chaque
-demande accepte une réponse corrélée à sa séquence. `toolCallingLoop.ts` fournit
-les callbacks de génération et de dispatch. Il conserve le rejeu, la projection
-du contexte fournisseur, la compaction entre deux tours et la livraison des
-instructions en cours d’envoi. `nativeAdapter.ts` et
+`ai/argentic_chat.rs` confie à `argentic-harness` les tours, les appels
+individuels et la compaction. La projection initiale contient le modèle, le
+texte et les schémas autorisés. Les images et les éléments signés restent dans
+Macro. Le pont IPC lie chaque réponse à une webview, un envoi et une séquence.
+Chaque appel doit correspondre à celui du fournisseur avant validation par
+Macro. Les résultats et les compteurs disponibles remontent au harnais, qui
+estime les jetons en l’absence de mesures. Les résumés sont produits sans
+outils et sans publication dans le fil. Une consigne ou une compaction propre à
+Macro rend prioritaire le contexte ainsi modifié pour la suite de l’envoi.
+Les demandes de résumé portant alors sur un historique périmé sont refusées
+localement. À expiration, le pont libère la séquence et annule le flux associé.
+Un échec de résumé permet le repli du harnais. Un arrêt non confirmé bloque
+la suite de l’envoi jusqu’à la résolution de l’exécution locale.
+La démo sans Tauri conserve sa boucle locale. `nativeAdapter.ts` et
 `chatCompletionsAdapter.ts` fournissent les tours. Les codecs Responses,
 Chat Completions et Copilot gardent leurs représentations propres.
 
 `toolCallRunner.ts` applique la validation Macro, l'allowlist et l'ordre du lot
 séquentiel, puis délègue les effets au callback métier du Chat. Une chaîne vide
 est un résultat explicite. Le repli historique `read_file` conserve l'identifiant
-de l'appel et accepte le résultat structuré de `read`. Les replis web partagent
+de l'appel et accepte le résultat structuré de `read`. Le Chat regroupe jusqu’à trois lectures indépendantes consécutives du même
+tour autorisé et rend chaque résultat au harnais dans l’ordre des appels.
+Les écritures et les outils MCP restent séquentiels. Les replis web partagent
 `fallbackTools.ts` et le signal de la tentative. Les demandes vivantes Copilot
 réutilisent la validation et la normalisation sans attendre la fin du stream.
+Le SDK Copilot exécute sa propre boucle au sein du tour. Le pont bloque le
+quatrième appel identique consécutif avant exécution, additionne les mesures
+`assistant.usage` et demande l’arrêt dès que le budget de sortie est atteint.
+Le SDK signale les jetons après chaque appel, ce qui permet un dépassement
+sur le dernier appel. Sans mesure, le harnais estime la consommation à la fin
+du tour. Les autres transports transmettent la limite dans la requête HTTP.
+Si ChatGPT refuse explicitement le paramètre `max_output_tokens` avec un
+statut 400, Macro enregistre le refus et réessaie une seule fois sans ce
+paramètre. Le budget local reste actif, mais le serveur peut alors dépasser
+la limite sur cette génération. Une interruption du flux ne déclenche pas
+ce repli.
 Le lot séquentiel refuse les questionnaires multiples ; le relais vivant
 accepte le premier, puis refuse les suivants.
 

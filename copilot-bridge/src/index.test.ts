@@ -647,3 +647,62 @@ it('registers only allowed MCP schemas and relays mixed media through the channe
     expect(result.resultType).toBe('failure');
   } finally { channel.close(); }
 });
+
+it('aggregates usage across Copilot model calls without inventing missing metrics', async () => {
+  const { __testables } = await loadBridge();
+  const state = __testables.createCopilotSessionEventState();
+  for (const data of [{ inputTokens: 10, outputTokens: 5 }, {}, { inputTokens: 20, outputTokens: 6 }]) {
+    __testables.handleCopilotSessionEvent({
+      event: { type: 'assistant.usage', data }, state, toolTraces: new Map(),
+      hiddenContextBlocks: [], emit() {},
+    });
+  }
+  expect(state.usage).toEqual({ input_tokens: 30, output_tokens: 11 });
+});
+
+it('stops the SDK before a fourth repeated tool and rejects subsequent effects', async () => {
+  const { __testables } = await loadBridge();
+  const stop = mock(() => {});
+  const guard = __testables.createCopilotToolGuard(stop);
+  guard('read', { path: 'a' });
+  for (let attempt = 0; attempt < 3; attempt++) guard('read', { path: 'b' });
+  expect(stop).not.toHaveBeenCalled();
+  expect(() => guard('read', { path: 'b' })).toThrow('Repeated');
+  expect(() => guard('write', { path: 'b' })).toThrow();
+  expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it('stops Copilot on output-only usage and keeps partial counts separate from complete usage', async () => {
+  const { __testables } = await loadBridge();
+  const state = __testables.createCopilotSessionEventState();
+  const onOutputLimit = mock(() => {});
+  const report = (data: Record<string, unknown>) => __testables.handleCopilotSessionEvent({
+    event: { type: 'assistant.usage', data }, state, toolTraces: new Map(),
+    hiddenContextBlocks: [], emit() {}, outputLimit: 100, onOutputLimit,
+  });
+  report({ inputTokens: 10, outputTokens: 5 });
+  report({ inputTokens: 7, outputTokens: -1 });
+  expect(onOutputLimit).not.toHaveBeenCalled();
+  report({ outputTokens: 96 });
+  expect(state.usage).toEqual({ input_tokens: 17, output_tokens: 101 });
+  expect(state.incompleteUsage).toBe(true);
+  report({ outputTokens: 1 });
+  expect(onOutputLimit).toHaveBeenCalledTimes(1);
+});
+
+it('counts reordered nested arguments as repeats while preserving array order', async () => {
+  const { __testables } = await loadBridge();
+  const stop = mock(() => {});
+  const guard = __testables.createCopilotToolGuard(stop);
+  const a = { path: 'a', changes: [{ line: 1, text: 'x' }, { line: 2, text: 'y' }] };
+  const b = { changes: [{ text: 'x', line: 1 }, { text: 'y', line: 2 }], path: 'a' };
+  const reversed = { ...a, changes: [...a.changes].reverse() };
+  for (let i = 0; i < 3; i++) guard('write', reversed);
+  guard('write', a);
+  guard('write', b);
+  guard('write', a);
+  expect(stop).not.toHaveBeenCalled();
+  expect(() => guard('write', b)).toThrow('Repeated');
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(Object.keys(b.changes[0])).toEqual(['text', 'line']);
+});

@@ -752,3 +752,11 @@ test('Codex preserves its payload and pending direction when provider admission 
   expect(await run).toMatchObject({ content: 'Received but uncertain', admissionOutcome: 'unknown', completionReason: 'admission_unresolved' });
   expect(handoff).not.toHaveBeenCalled();
 });
+
+test('native transport passes the harness budget to the IPC serializer', async () => {
+  const result = turn({ outputLimit: 256 });
+  await started;
+  expect(nativeRequests[0].outputLimit).toBe(256);
+  emit('ai:done', { request_id: requestId, output_text: 'Done', tool_calls: [] });
+  await result;
+});

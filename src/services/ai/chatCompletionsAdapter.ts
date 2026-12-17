@@ -90,7 +90,10 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
 
   let emittedFirstProviderEvent = false;
   let emittedFirstToken = false;
-  const streamTurn: ToolCallingAdapter['streamTurn'] = async ({ messages: currentMessages, tools, turnCount, onDelta, onRetry }) => {
+  const streamTurn: ToolCallingAdapter['streamTurn'] = async ({ messages: currentMessages, tools, turnCount, outputLimit, summary, signal = options.signal, onDelta, onRetry }) => {
+    const limitField = providerType === 'openai' ? 'max_completion_tokens' : 'max_tokens';
+    if (outputLimit && outputLimit > 0) requestBody[limitField] = outputLimit;
+    else delete requestBody[limitField];
     let consecutiveStreamRetryCount = 0;
     let http: ProviderHttpResponse | undefined;
     try {
@@ -128,7 +131,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           });
           emitGenericTimeline('provider_request_sent');
           http = await fetchProviderWithTimeout(
-            options,
+            summary ? { ...options, providerSteerReceipts: undefined } : options,
             `${baseUrl}/chat/completions`,
             {
               method: 'POST',
@@ -136,7 +139,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
               body: JSON.stringify(requestBody),
             },
             GENERIC_REQUEST_TIMEOUT_MS,
-            options.signal
+            signal
           );
 
           const candidateResponse = http.response;
@@ -215,7 +218,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           const retryDelay = getRetryDelayMs(requestAttempt + 1, runtimeError.retryAfterMs);
           if (runtimeError.retryable && retryDelay !== null && requestAttempt < GENERIC_RETRY_MAX_ATTEMPTS) {
             requestAttempt += 1;
-            await sleep(retryDelay, options.signal);
+            await sleep(retryDelay, signal);
             await onRetry?.();
             continue;
           }
@@ -248,6 +251,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
       let turnContent = ''; // The text generated *in this specific turn*
       let turnApiContent = '';
       let turnReasoningContent = '';
+      let usage: import('../ipc/argenticChat').HarnessUsage | undefined;
       let receivedProviderTerminal = false;
       const turnCompletion = {
         reason: undefined as StreamCompletionReason | undefined,
@@ -312,6 +316,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
 
         const payload = parsed as {
           error?: unknown;
+          usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number } };
           choices?: Array<{
             delta?: {
               reasoning?: unknown;
@@ -329,6 +334,15 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           }>;
         };
 
+        const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+        const metrics = payload.usage;
+        if (metrics && count(metrics.prompt_tokens) && count(metrics.completion_tokens)) {
+          const cached = metrics.prompt_tokens_details?.cached_tokens;
+          const reasoning = metrics.completion_tokens_details?.reasoning_tokens;
+          usage = { promptTokens: metrics.prompt_tokens, completionTokens: metrics.completion_tokens,
+            ...(count(cached) && cached <= metrics.prompt_tokens ? { cacheReadTokens: cached } : {}),
+            ...(count(reasoning) && reasoning <= metrics.completion_tokens ? { reasoningTokens: reasoning } : {}) };
+        }
         const choice = payload.choices?.[0];
         const delta = choice?.delta ?? {};
         const message = choice?.message ?? {};
@@ -390,7 +404,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
       try {
         while (true) {
           // Check if the stream was cancelled
-          if (options.signal?.aborted) {
+          if (signal?.aborted) {
             await cancelStreamReader(reader);
             throw new DOMException('Aborted', 'AbortError');
           }
@@ -398,7 +412,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           const { done, value } = await readStreamChunkWithIdleTimeout(
             reader,
             GENERIC_STREAM_IDLE_TIMEOUT_MS,
-            options.signal
+            signal
           );
 
           if (done) {
@@ -465,7 +479,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
           consecutiveStreamRetryCount < GENERIC_RETRY_MAX_ATTEMPTS
         ) {
           consecutiveStreamRetryCount += 1;
-          await sleep(retryDelay, options.signal);
+          await sleep(retryDelay, signal);
           await onRetry?.();
           continue;
         }
@@ -481,7 +495,7 @@ export function createChatCompletionsAdapter(sourceOptions: StreamingChatOptions
       const admissionOutcome = await http?.finish(receivedProviderTerminal ? 'completed' : 'uncertain');
 
       return {
-        result: { content: turnContent, toolCalls, completionReason: turnCompletion.reason, admissionOutcome },
+        result: { content: turnContent, usage, toolCalls, completionReason: turnCompletion.reason, admissionOutcome },
         projectAssistant: (content, calls, recovering) => {
           const item = buildAssistantChatCompletionProviderItem({
             visibleContent: content, apiContent: recovering ? content : turnApiContent,

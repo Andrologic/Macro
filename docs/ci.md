@@ -86,10 +86,13 @@ requires the jobs selected by the classifier to succeed:
   partition also runs Linux process recovery with the Rust test build it just
   used. A separate job checks generated contracts, Rust doctests, and headless
   HTTP.
-- Standalone Argentic runs on Linux and macOS in parallel with Macro. It uses
-  cargo-nextest for standard tests. The macOS runtime suite runs in two disjoint
-  partitions. The two jobs also cover the core tests, custom content reader
-  harness, doctests, standalone host build, and approval boundary.
+- Standalone Argentic runs on Linux in parallel with Macro.
+
+`macOS native recovery smoke` requires both the recovery tests and the two
+disjoint Argentic runtime partitions (Intel and ARM64). Each partition also
+runs the core tests, custom content reader harness, doctests, standalone host
+build, and approval boundary. A cancelled partition fails the macOS check
+independently of Linux validation.
 
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery

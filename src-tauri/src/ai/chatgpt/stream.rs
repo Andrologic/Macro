@@ -112,7 +112,7 @@ async fn stream_chat_inner(
         &provider,
         &request,
         &secret,
-        &body,
+        body,
         work,
         || async {
             let refreshed = force_refresh_secret(&pool, &request.provider_id, &secret).await?;
@@ -122,19 +122,6 @@ async fn stream_chat_inner(
         },
     )
     .await?;
-
-    if !response.status().is_success() {
-        let status = response.status();
-        attempt.http_rejection(status).await?;
-        let body = read_error_response(response).await.map_err(|error| {
-            format!(
-                "Failed to read ChatGPT error {} response body: {}",
-                status.as_u16(),
-                error
-            )
-        })?;
-        return Err(extract_response_error(status.as_u16(), &body));
-    }
 
     let mut stream = response.bytes_stream();
     let mut parser = SseParser::default();
@@ -216,6 +203,7 @@ async fn stream_chat_inner(
             .emit(
                 "ai:done",
                 AiStreamDoneEvent {
+                    usage: None,
                     request_id: request.request_id,
                     output_text: completion_accumulator.output_text,
                     visible_text: None,
@@ -237,12 +225,46 @@ async fn stream_chat_inner(
     Ok(())
 }
 
+// A rejected field is safe to omit only before a stream has started.
+// Invalid values, auth errors and ambiguous transport failures are distinct.
+fn unsupported_output_limit(body: &str) -> bool {
+    let payload = serde_json::from_str::<Value>(body).unwrap_or(Value::Null);
+    let error = payload.get("error").unwrap_or(&payload);
+    let message = error
+        .get("message")
+        .or_else(|| payload.get("detail"))
+        .and_then(Value::as_str)
+        .or_else(|| error.as_str())
+        .unwrap_or(body)
+        .to_ascii_lowercase();
+    let parameter = error.get("param").and_then(Value::as_str);
+    if parameter.is_some_and(|p| p != "max_output_tokens") {
+        return false;
+    }
+    let named = parameter.is_some()
+        || message
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|word| word == "max_output_tokens");
+    named
+        && (matches!(
+            error["code"].as_str(),
+            Some("unsupported_parameter" | "unknown_parameter")
+        ) || [
+            "unsupported parameter",
+            "unknown parameter",
+            "not supported",
+            "unrecognized request argument",
+        ]
+        .iter()
+        .any(|phrase| message.contains(phrase)))
+}
+
 async fn send_chatgpt_request_with_refresh<F, Fut>(
     client: &reqwest::Client,
     provider: &ProviderConfig,
     request: &AiChatRequest,
     secret: &ChatGptSecret,
-    body: &ChatGptResponsesRequest,
+    mut body: ChatGptResponsesRequest,
     work: &crate::ai::provider_work::ProviderWork,
     refresh: F,
 ) -> Result<(reqwest::Response, crate::ai::provider_work::ProviderAttempt), String>
@@ -250,15 +272,46 @@ where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<ChatGptSecret, String>>,
 {
-    let (response, attempt) =
-        send_chatgpt_request(client, provider, request, secret, body, work).await?;
-    if response.status() != StatusCode::UNAUTHORIZED {
-        return Ok((response, attempt));
+    let mut refresh = Some(refresh);
+    let mut refreshed = None;
+    loop {
+        let (response, attempt) = send_chatgpt_request(
+            client,
+            provider,
+            request,
+            refreshed.as_ref().unwrap_or(secret),
+            &body,
+            work,
+        )
+        .await?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok((response, attempt));
+        }
+        attempt.http_rejection(status).await?;
+        if status == StatusCode::UNAUTHORIZED {
+            if let Some(refresh) = refresh.take() {
+                drop(response);
+                refreshed = Some(refresh().await?);
+                continue;
+            }
+        }
+        let error = read_error_response(response).await.map_err(|error| {
+            format!(
+                "Failed to read ChatGPT error {} response body: {}",
+                status.as_u16(),
+                error
+            )
+        })?;
+        if status == StatusCode::BAD_REQUEST
+            && body.max_output_tokens.is_some()
+            && unsupported_output_limit(&error)
+        {
+            body.max_output_tokens = None;
+            continue;
+        }
+        return Err(extract_response_error(status.as_u16(), &error));
     }
-    attempt.http_rejection(response.status()).await?;
-    drop(response);
-    let secret = refresh().await?;
-    send_chatgpt_request(client, provider, request, &secret, body, work).await
 }
 
 async fn send_chatgpt_request(
@@ -554,6 +607,9 @@ fn process_sse_event(
                 .emit(
                     "ai:done",
                     AiStreamDoneEvent {
+                        usage: crate::ai::types::AiTokenUsage::from_provider(
+                            &value["response"]["usage"],
+                        ),
                         request_id: request.request_id.to_string(),
                         output_text,
                         visible_text: None,
@@ -609,6 +665,9 @@ fn process_sse_event(
                 .emit(
                     "ai:done",
                     AiStreamDoneEvent {
+                        usage: crate::ai::types::AiTokenUsage::from_provider(
+                            &value["response"]["usage"],
+                        ),
                         request_id: request.request_id.to_string(),
                         output_text,
                         visible_text: None,
@@ -795,6 +854,7 @@ pub(super) fn build_responses_request(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(ChatGptResponsesRequest {
+        max_output_tokens: request.output_limit.filter(|n| *n > 0),
         model: request.model_id.clone(),
         instructions: instructions.join("\n\n").trim().to_string(),
         input,
@@ -1575,13 +1635,40 @@ mod admission_tests {
     use super::*;
     use crate::ai::provider_work::tests::{fixture, HttpServer};
 
+    #[test]
+    fn output_limit_fallback_requires_an_explicit_rejection() {
+        assert!(unsupported_output_limit(
+            r#"{"detail":"Unsupported parameter: max_output_tokens"}"#
+        ));
+        assert!(unsupported_output_limit(
+            r#"{"error":{"code":"unsupported_parameter","param":"max_output_tokens"}}"#
+        ));
+        assert!(!unsupported_output_limit(
+            "max_output_tokens must be positive"
+        ));
+        assert!(!unsupported_output_limit("Unsupported parameter: other"));
+        assert!(!unsupported_output_limit(
+            "Unsupported parameter: max_output_tokens_extra"
+        ));
+    }
+
     #[tokio::test]
     async fn only_explicit_unauthorized_response_refreshes_once() {
-        let server = HttpServer::start(vec![
-            Some("HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"),
-            Some("HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"),
-        ])
-        .await;
+        check_rejections(false).await;
+    }
+
+    #[tokio::test]
+    async fn retries_rejected_output_limit_once_with_separate_admission() {
+        check_rejections(true).await;
+    }
+
+    async fn check_rejections(limit: bool) {
+        let rejection = if limit {
+            "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n{\"detail\":\"Unsupported parameter: max_output_tokens\"}"
+        } else {
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+        };
+        let server = HttpServer::start(vec![Some(rejection), Some(rejection)]).await;
         let (_dir, pool, _runtime, work) = fixture("codex-request").await;
         let provider = ProviderConfig {
             id: "synthetic-codex".into(),
@@ -1601,7 +1688,7 @@ mod admission_tests {
             updated_at: String::new(),
         };
         let request: AiChatRequest = serde_json::from_value(json!({
-            "request_id": "codex-request", "provider_id": "synthetic-codex", "model_id": "synthetic",
+            "output_limit": 256, "request_id": "codex-request", "provider_id": "synthetic-codex", "model_id": "synthetic",
             "conversation_id": "chat", "messages": [{"role": "user", "content": "Synthetic request"}],
         })).unwrap();
         let body = build_responses_request(&request).unwrap();
@@ -1618,27 +1705,28 @@ mod admission_tests {
             .timeout(Duration::from_secs(2))
             .build()
             .unwrap();
-        let (response, attempt) = send_chatgpt_request_with_refresh(
+        let result = send_chatgpt_request_with_refresh(
             &client,
             &provider,
             &request,
             &secret,
-            &body,
+            body,
             &work,
             || async {
                 refreshed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(secret.clone())
             },
         )
-        .await
-        .unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        attempt.http_rejection(response.status()).await.unwrap();
+        .await;
+        assert!(result.is_err());
         work.settle(&Err("Synthetic auth rejection".into()))
             .await
             .unwrap();
         assert_eq!(server.stop().await, 2);
-        assert_eq!(refreshed.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(
+            refreshed.load(std::sync::atomic::Ordering::SeqCst),
+            usize::from(!limit)
+        );
         let phases: Vec<String> =
             sqlx::query_scalar("SELECT phase FROM chat_admission_operations WHERE kind='provider'")
                 .fetch_all(&pool)

@@ -144,6 +144,7 @@ export interface AiStreamChatInput {
   virtualRootEnabled?: boolean;
   focusedProjectId?: string | null;
   allowedToolIds?: string[];
+  outputLimit?: number;
   copilotSendTimeoutMs?: number | null;
 }
 export function toNativeAiChatRequest(params: AiStreamChatInput) {
@@ -168,6 +169,7 @@ export function toNativeAiChatRequest(params: AiStreamChatInput) {
       virtual_root_enabled: params.virtualRootEnabled ?? null,
       focused_project_id: params.focusedProjectId ?? null,
       allowed_tool_ids: params.allowedToolIds ?? [],
+      ...(params.outputLimit ? { output_limit: params.outputLimit } : {}),
       copilot_send_timeout_ms: params.copilotSendTimeoutMs ?? null,
     };
 }

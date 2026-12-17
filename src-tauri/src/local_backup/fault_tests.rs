@@ -375,6 +375,10 @@ async fn old_native_limit_path_can_be_restored_and_rolled_back() {
     use std::os::unix::ffi::OsStrExt;
 
     let (_temp, data, config) = tests::profile().await;
+    // Account for symlinks such as macOS /var -> /private/var when
+    // constructing a path at the native limit.
+    let data = fs::canonicalize(data).unwrap();
+    let config = fs::canonicalize(config).unwrap();
     let bytes = envelope(BTreeMap::new());
     seed(&data, &[(BLUEPRINT, &bytes)]).await;
     let pool = open_and_migrate(&data).await.unwrap();

@@ -2243,6 +2243,7 @@ async fn stream_chat_inner(
                         .map_err(|error| error.to_string())?;
                 }
                 BridgeSendEvent::Done {
+                    usage,
                     content,
                     reasoning_summary,
                     hidden_context,
@@ -2256,6 +2257,9 @@ async fn stream_chat_inner(
                         timeline.emit("first_provider_event");
                     }
                     done_payload = Some(AiStreamDoneEvent {
+                        usage: usage
+                            .as_ref()
+                            .and_then(super::types::AiTokenUsage::from_provider),
                         request_id: request.request_id.clone(),
                         output_text: content,
                         visible_text: None,

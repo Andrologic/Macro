@@ -457,7 +457,7 @@ pub(crate) async fn launch_occurrence(
     result
 }
 
-async fn require_consent(
+pub(super) async fn require_consent(
     db: &mut SqliteConnection,
     input: &VersionInput,
     summary: &Permissions,
@@ -500,7 +500,7 @@ pub(super) async fn observe_codex(
     Err(launch_failure(&status.code, "codex"))
 }
 
-async fn registry(
+pub(super) async fn registry(
     context: &argentic_runtime::host::HostContext,
     document: &Value,
     request: &EngineStartRequest,

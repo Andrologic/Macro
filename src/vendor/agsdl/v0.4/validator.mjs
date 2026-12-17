@@ -65,10 +65,25 @@ export class ModuleError extends Error {
   constructor(message) { super(message); this.name = 'ModuleError'; }
 }
 
+// Match Argentic's edition diagnostic without changing schema error order.
+function checkEdition(schema, value, module) {
+  const problems = schema.check(value);
+  const problem = problems.find(([path]) => path === '/contract');
+  if (problem && Object.hasOwn(value, 'contract')) {
+    const editions = module ? [CONTRACT, CURRENT_CONTRACT]
+      : [CONTRACT, CURRENT_CONTRACT, RUN_INPUT_CONTRACT, RUN_INPUT_PROTOTYPE];
+    const bytes = new TextEncoder().encode(stringify(value.contract));
+    const excerpt = new TextDecoder().decode(bytes.subarray(0, 160), { stream: true })
+      + (bytes.length > 160 ? '…' : '');
+    problem[1] = `Unsupported AgSDL ${module ? 'harness module' : 'document'} contract ${excerpt}. Expected one of ${editions.map(v => JSON.stringify(v)).join(', ')}.`;
+  }
+  return problems;
+}
+
 // Separate schema roots are essential: module and document $refs differ.
 export function check_module(module) {
   const schema = module?.contract === CURRENT_CONTRACT ? MODULE_SCHEMA : LEGACY_MODULE_SCHEMA;
-  const problems = schema.check(module);
+  const problems = checkEdition(schema, module, true);
   if (problems.length) {
     const [where, message] = problems[0];
     throw new ModuleError(`${where || '/'}: ${message}`);
@@ -115,7 +130,7 @@ export function validate_document(document, modules, report = new Report()) {
   const schema = contract === RUN_INPUT_CONTRACT ? RUN_INPUT_SCHEMA
     : contract === RUN_INPUT_PROTOTYPE ? RUN_INPUT_PROTOTYPE_SCHEMA
       : contract === CURRENT_CONTRACT ? DOCUMENT_SCHEMA : LEGACY_DOCUMENT_SCHEMA;
-  const problems = schema.check(document);
+  const problems = checkEdition(schema, document, false);
   if (problems.length) {
     for (const [where, message] of problems) report.error('SHAPE', where, message);
     return report;

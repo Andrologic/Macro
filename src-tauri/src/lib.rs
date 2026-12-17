@@ -735,7 +735,15 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::Prof
     // Initialize database asynchronously
     tauri::async_runtime::spawn(async move {
         match db::init_db(&app_handle).await {
-            Ok(pool) => match agsdl_host_flow030::interrupt_previous_runs030(&pool).await {
+            Ok(pool) => match architect_launch::recovery::startup(
+                app_handle.state::<agsdl_host::HostState>().inner(),
+                &pool,
+                app_handle.state::<config::ConfigManager>().inner(),
+                &app_data_dir,
+                &app_handle.state::<ai::AiState>().stream_tasks,
+            )
+            .await
+            {
                 Ok(()) => match ai::chatgpt::recover_auth_mutations(&pool).await {
                     Ok(()) => match pool_state.set_ready(pool.clone()).await {
                         Ok(()) => {
@@ -756,7 +764,7 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::Prof
                 },
                 Err(error) => {
                     pool_state.set_failed(error.message.clone()).await;
-                    tracing::error!("Failed to mark interrupted executions: {}", error.message);
+                    tracing::error!("Failed to recover previous executions: {}", error.message);
                 }
             },
             Err(e) => {

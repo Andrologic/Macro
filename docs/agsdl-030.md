@@ -13,7 +13,24 @@ Configurez aussi `reviewerModel` si la politique effective demande une revue
 par un modèle.
 Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
-exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/1232cb2f93c05af4e925189fecc5195d29944968/crates/argentic-harness/README.md#try-it)
+exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/v0.2.0/crates/argentic-harness/README.md#try-it)
+
+Macro utilise [Argentic 0.2.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/ed2ee6f035bcfcad2731a770f6e59637e3efa13b)
+pour les demandes privées de jeton MCP et les politiques de projet.
+Avant de passer à Argentic 0.2.0, terminez les exécutions démarrées avec
+la version 0.1.x, y compris celles qui attendent une approbation. Lors de
+la reprise, Argentic vérifie la version du harnais enregistrée au démarrage.
+Une [mise à niveau](https://github.com/Andrologic/argentic/blob/v0.2.0/docs/versions/0.2.0.md)
+peut donc interrompre une session en attente.
+
+Au démarrage, Macro peut reprendre une seule exécution d’archive inachevée
+après une suite linéaire d’appels MCP HTTP directs, sans secret ni agent actif.
+Macro vérifie à nouveau la source, le dossier, le registre, les permissions et
+le consentement local. Argentic exige une preuve durable du résultat avant de
+poursuivre sans renvoyer l’appel. Si plusieurs archives restent actives sans verdict ou si
+les conditions ne sont plus réunies, Macro les interrompt ou poursuit l’arrêt
+déjà demandé. Une restauration révoque les exécutions importées, car les
+effets externes survenus après la sauvegarde sont inconnus. Ce mécanisme ne relance pas les conversations du Chat.
 
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le

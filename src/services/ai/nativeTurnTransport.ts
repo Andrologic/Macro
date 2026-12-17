@@ -61,6 +61,7 @@ export const streamNativeTurnViaTauri = async (params: {
   messages: StreamMessage[];
   tools: unknown[];
   allowedToolIds?: string[];
+  outputLimit?: number;
   copilotSendTimeoutMs?: number | null;
   workspacePath?: string | null;
   defaultWorkspacePath?: string | null;
@@ -454,6 +455,7 @@ export const streamNativeTurnViaTauri = async (params: {
       finish(() => resolve({
         content: payload.output_text || fullContent || derivedOutputText,
         visibleText: payload.visible_text,
+        usage: payload.usage ? { ...payload.usage, reasoningTokens: payload.usage.reasoningTokens ?? undefined } : undefined,
         toolCalls: payload.tool_calls || [], providerInputItems, providerTurnState,
         reasoningSummary: payload.reasoning_summary ?? undefined,
         toolTraces: payload.tool_traces?.filter(trace => !localCallIds.has(trace.tool_call_id)) ?? undefined,
@@ -584,6 +586,7 @@ export const streamNativeTurnViaTauri = async (params: {
           virtualRootEnabled: params.virtualRootEnabled,
           focusedProjectId: params.focusedProjectId,
           allowedToolIds: params.allowedToolIds,
+          outputLimit: params.outputLimit,
           copilotSendTimeoutMs: params.copilotSendTimeoutMs,
         };
         submitted = true;

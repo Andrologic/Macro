@@ -593,6 +593,7 @@ async fn argentic_optional_schema() -> Result<BTreeMap<String, Vec<String>>> {
             'engine_flow030_interruption_clock',
             'engine_flow030_agent_mcp_http_intents',
             'engine_flow030_private_mcp',
+            'engine_flow030_previous_owners',
             'engine_argentic_session_checkpoints',
             'engine_argentic_publication_intents',
             'engine_argentic_publication_summaries',
@@ -864,7 +865,27 @@ async fn check_database(path: &Path) -> Result<()> {
     {
         for (table, ddl) in argentic_optional_schema().await? {
             if tables.contains(&table) && !expected.contains(&table) {
+                let macro_retention = if table == "engine_flow030_previous_owners" {
+                    sqlx::query_scalar::<_, String>(
+                        "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='engine_flow030_previous_owner_retained'",
+                    )
+                    .fetch_optional(&mut db)
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .as_deref()
+                        == Some(crate::architect_launch::delete_run::PREVIOUS_OWNER_RETENTION)
+                } else {
+                    false
+                };
                 for statement in ddl {
+                    let statement = if macro_retention
+                        && statement
+                            .starts_with("CREATE TRIGGER engine_flow030_previous_owner_retained")
+                    {
+                        crate::architect_launch::delete_run::PREVIOUS_OWNER_RETENTION.to_owned()
+                    } else {
+                        statement
+                    };
                     sqlx::raw_sql(sqlx::AssertSqlSafe(statement))
                         .execute(&reference)
                         .await
@@ -6155,6 +6176,7 @@ mod catalog_backup_tests {
         let schemas = argentic_optional_schema().await.unwrap();
         for table in [
             "engine_flow030_agent_mcp_http_intents",
+            "engine_flow030_previous_owners",
             "engine_argentic_session_checkpoints",
         ] {
             for ddl in &schemas[table] {
@@ -6164,6 +6186,13 @@ mod catalog_backup_tests {
                     .unwrap();
             }
         }
+        check_database(&path).await.unwrap();
+        crate::architect_launch::delete_run::prepare_previous_owners(&pool)
+            .await
+            .unwrap();
+        crate::architect_launch::delete_run::prepare_previous_owners(&pool)
+            .await
+            .unwrap();
         check_database(&path).await.unwrap();
         sqlx::query("ALTER TABLE engine_flow030_agent_mcp_http_intents ADD COLUMN unexpected TEXT")
             .execute(&pool)
@@ -6186,6 +6215,11 @@ mod catalog_backup_tests {
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO engine_flow030_owners VALUES ('run','flow','snapshot','epoch','1','original','live',?)")
+            .bind("a".repeat(64))
+            .execute(&mut db)
+            .await
+            .unwrap();
         db.close().await.unwrap();
         let dir = data.join("local-backup");
         fs::create_dir_all(&dir).unwrap();
@@ -6212,6 +6246,12 @@ mod catalog_backup_tests {
         tests::queue_restore(&data, &archive);
         process_startup(&data, &config).await.unwrap();
         let mut restored = connection(&data.join("macro.db")).await.unwrap();
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM engine_flow030_owners WHERE system_id='run'")
+                .fetch_one(&mut restored)
+                .await
+                .unwrap();
+        assert_eq!(status, "revoked");
         let row: (String, String) = sqlx::query_as(
             "SELECT plan_json,state_json FROM engine_flow030_runs WHERE system_id='run'",
         )

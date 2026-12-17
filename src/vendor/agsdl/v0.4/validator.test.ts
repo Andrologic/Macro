@@ -24,6 +24,16 @@ const codes = (report: Report030, severity: 'error' | 'warning'): string[] => [.
 const basic = (agent = '{"harness":"example","permissions":"workspace"}') => `{"contract":"agsdl-0.3.0","id":"test","agents":{"worker":${agent}}}`;
 const moduleWith = (settings: string) => `{"name":"custom","version":"1.0.0","contract":"agsdl-0.3.0","harnessVersions":"*","properties":{},"permissions":${stringify(modules.get('example')!.permissions)},"settings":${settings}}`;
 
+it('lists supported editions by kind and truncates unknown contracts at a UTF-8 boundary', () => {
+  const unknown = 'é'.repeat(80);
+  const report = read(bytes(basic().replace('agsdl-0.3.0', unknown)), { modules });
+  expect(report.diagnostics[0].message).toBe(
+    `Unsupported AgSDL document contract "${'é'.repeat(79)}…. Expected one of "agsdl-0.3.0", "agsdl-0.4.0", "agsdl-0.5.0", "agsdl-prototype-run-input".`,
+  );
+  expect(() => loadHarnessModule(bytes(moduleWith('{}').replace('agsdl-0.3.0', 'agsdl-0.5.0'))))
+    .toThrow('Unsupported AgSDL harness module contract "agsdl-0.5.0". Expected one of "agsdl-0.3.0", "agsdl-0.4.0".');
+});
+
 // All pinned cases are exercised without network access or a Python dependency.
 describe('AgSDL 0.4 complete static corpus', () => {
   const expected = JSON.parse(new TextDecoder().decode(fixture('conformance/expected.json'))) as Record<string, { errors: string[]; warnings: string[] }>;

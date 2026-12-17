@@ -3,8 +3,8 @@ import { dirname, resolve } from 'node:path';
 
 const macroManifest = 'src-tauri/Cargo.toml';
 const [target, command, ...args] = process.argv.slice(2);
-if (!['macro', 'argentic-core', 'argentic-runtime'].includes(target) || !command) {
-  throw new Error('Usage: bun dev/ci/argentic.mjs <macro|argentic-core|argentic-runtime> <cargo command> [args...]');
+if (!['macro', 'argentic-core', 'argentic-runtime', 'argentic-harness'].includes(target) || !command) {
+  throw new Error('Usage: bun dev/ci/argentic.mjs <macro|argentic-core|argentic-runtime|argentic-harness> <cargo command> [args...]');
 }
 
 const separator = args.indexOf('--');
