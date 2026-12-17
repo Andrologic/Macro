@@ -96,6 +96,8 @@ describe('local CI profiles', () => {
       'Run locked argentic-core doc tests',
       'Run locked argentic-runtime tests for all targets',
       'Run locked argentic-runtime doc tests',
+      'Run locked argentic-harness tests for all targets',
+      'Run locked argentic-harness doc tests',
       'Build standalone Argentic host',
       'Verify native approval boundary',
       'Run locked Rust tests for all targets',
@@ -230,10 +232,10 @@ test('native profiles reuse the headless HTTP smoke once after native compilatio
 });
 
 
-test('exhaustive native profiles test both standalone workspaces and build the real host', () => {
+test('exhaustive native profiles test all standalone workspaces and build the real host', () => {
   for (const profile of ['argentic', 'native', 'native-core', 'full']) {
     const steps = stepsForProfile(profile);
-    for (const crate of ['argentic-core', 'argentic-runtime']) {
+    for (const crate of ['argentic-core', 'argentic-runtime', 'argentic-harness']) {
       const own = steps.filter(entry => entry.args.includes(crate));
       expect(own.filter(entry => entry.args.includes('--all-targets') && entry.args[0] === 'dev/ci/argentic.mjs')).toHaveLength(1);
       expect(own.filter(entry => entry.args.includes('--doc'))).toHaveLength(1);
@@ -246,7 +248,7 @@ test('exhaustive native profiles test both standalone workspaces and build the r
   }
   expect(stepsForProfile('argentic').every(entry => entry.args[0] === 'dev/ci/argentic.mjs')).toBe(true);
   for (const profile of ['windows', 'windows-core']) {
-    for (const crate of ['argentic-core', 'argentic-runtime']) {
+    for (const crate of ['argentic-core', 'argentic-runtime', 'argentic-harness']) {
       expect(stepsForProfile(profile).filter(entry => entry.args[0] === 'dev/ci/argentic.mjs'
         && entry.args[2] === 'check' && entry.args.includes(crate)
         && entry.args.includes('--all-targets'))).toHaveLength(1);

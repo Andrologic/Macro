@@ -54,7 +54,8 @@ const generatedContractChecks = ['config', 'ipc'].map((domain) => step(
   ],
 ));
 // Check the same standalone workspaces that Cargo resolves for Macro.
-const argenticChecks = ['argentic-core', 'argentic-runtime'].flatMap((crate) => [
+const argenticCrates = ['argentic-core', 'argentic-runtime', 'argentic-harness'];
+const argenticChecks = argenticCrates.flatMap((crate) => [
   step(`Run locked ${crate} tests for all targets`, 'bun', [
     argenticScript, crate, 'test', '--locked', '--all-targets', '--', '--test-threads=1',
   ]),
@@ -102,7 +103,7 @@ function argenticCiPartition(partition) {
     ...additional,
   ];
 }
-const argenticWindowsChecks = ['argentic-core', 'argentic-runtime'].map((crate) =>
+const argenticWindowsChecks = argenticCrates.map((crate) =>
   step(`Check ${crate} Windows targets`, 'bun', [
     argenticScript, crate, 'check', '--locked', '--all-targets',
   ]),
