@@ -71,6 +71,7 @@ fn provider_call(mut call: ToolCall) -> Result<ToolCall, String> {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum RequestKind {
+    CancelSummary,
     Turn {
         reminders: Vec<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -187,6 +188,35 @@ struct ChatPort {
     cancel: CancellationToken,
 }
 
+// Argentic can drop a summary future at its deadline without polling it
+// again. Only the matching request owns this slot and its provider stream.
+struct PendingRequest<'a> {
+    port: &'a ChatPort,
+    sequence: u32,
+    summary: bool,
+}
+
+impl Drop for PendingRequest<'_> {
+    fn drop(&mut self) {
+        let Ok(mut pending) = self.port.pending.lock() else {
+            return;
+        };
+        if pending
+            .as_ref()
+            .is_some_and(|(active, _)| *active == self.sequence)
+        {
+            pending.take();
+            drop(pending);
+            if self.summary {
+                let _ = (self.port.send)(ChatRequest {
+                    sequence: self.sequence,
+                    request: RequestKind::CancelSummary,
+                });
+            }
+        }
+    }
+}
+
 impl ChatPort {
     async fn request(
         &self,
@@ -202,23 +232,17 @@ impl ChatPort {
             }
             *pending = Some((sequence, send));
         }
-        let result = async {
-            (self.send)(ChatRequest { sequence, request })?;
-            tokio::select! {
-                biased;
-                _ = cancel.cancelled() => Err("Chat stopped".into()),
-                reply = receive => reply.map_err(|_| "Chat host disconnected".into()),
-            }
+        let _pending = PendingRequest {
+            port: self,
+            sequence,
+            summary: matches!(request, RequestKind::Summary { .. }),
+        };
+        (self.send)(ChatRequest { sequence, request })?;
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err("Chat stopped".into()),
+            reply = receive => reply.map_err(|_| "Chat host disconnected".into()),
         }
-        .await;
-        let mut pending = self.pending.lock().map_err(|error| error.to_string())?;
-        if pending
-            .as_ref()
-            .is_some_and(|(active, _)| *active == sequence)
-        {
-            pending.take();
-        }
-        result
     }
 
     fn reply(&self, sequence: u32, reply: ChatReply) -> Result<(), String> {
@@ -559,7 +583,9 @@ mod tests {
                                 arguments: "{}".to_owned(),
                             }],
                         },
-                        RequestKind::Summary { .. } => panic!("unexpected summary"),
+                        RequestKind::CancelSummary | RequestKind::Summary { .. } => {
+                            panic!("unexpected summary")
+                        }
                         RequestKind::Tools { .. } => ChatReply::Tool {
                             failed: false,
                             text: "same result".to_owned(),
@@ -711,6 +737,57 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(outcome.unwrap(), "complete");
+    }
+
+    #[tokio::test]
+    async fn dropped_summary_frees_slot_and_late_reply_cannot_settle_next_turn() {
+        let (send, mut receive) = mpsc::unbounded_channel();
+        let port = ChatPort {
+            send: Box::new(move |request| send.send(request).map_err(|error| error.to_string())),
+            pending: Mutex::default(),
+            sequence: AtomicU32::new(1),
+            compacted: AtomicBool::new(false),
+            turns: AtomicU32::new(0),
+            cancel: CancellationToken::new(),
+        };
+        let request = || {
+            port.request(
+                RequestKind::Summary {
+                    messages: vec![],
+                    output_limit: 64,
+                },
+                &port.cancel,
+            )
+        };
+        let mut first = Box::pin(request());
+        assert!(futures::poll!(&mut first).is_pending());
+        let seq = receive.try_recv().unwrap().sequence;
+        drop(first);
+        let cancel = receive.try_recv().unwrap();
+        assert_eq!(cancel.sequence, seq);
+        assert!(matches!(cancel.request, RequestKind::CancelSummary));
+        let mut next = Box::pin(port.request(
+            RequestKind::Turn {
+                reminders: vec![],
+                history: None,
+                output_limit: 128,
+            },
+            &port.cancel,
+        ));
+        assert!(futures::poll!(&mut next).is_pending());
+        let next_seq = receive.try_recv().unwrap().sequence;
+        port.reply(seq, ChatReply::Failed).unwrap();
+        assert!(futures::poll!(&mut next).is_pending());
+        port.reply(
+            next_seq,
+            ChatReply::Turn {
+                calls: vec![],
+                text: "ok".into(),
+                usage: None,
+            },
+        )
+        .unwrap();
+        assert!(matches!(next.await, Ok(ChatReply::Turn { .. })));
     }
 
     #[tokio::test]

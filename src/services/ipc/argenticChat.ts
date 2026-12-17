@@ -16,6 +16,7 @@ export interface ChatHarnessInput {
 
 export type ChatHarnessRequest = { sequence: number } & (
   | { kind: 'turn'; reminders: string[]; history?: HarnessMessage[]; outputLimit?: number }
+  | { kind: 'cancelSummary' }
   | { kind: 'summary'; messages: HarnessMessage[]; outputLimit: number }
   | { kind: 'tools'; call: HarnessCall }
 );

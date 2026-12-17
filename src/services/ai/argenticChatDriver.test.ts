@@ -191,3 +191,65 @@ test('forwards a tool-free summary separately from the visible turn and reports 
     { kind: 'turn', calls: [], text: 'Final answer', usage },
   ]);
 });
+
+test.each(['failed', 'expired'])('a %s summary does not poison the next turn', async mode => {
+  const done = Promise.withResolvers<'complete'>();
+  const started = Promise.withResolvers<void>();
+  const replies: number[] = [];
+  const result = await driveArgenticChat({
+    maxTurns: 3,
+    summarize: async (_, __, signal) => {
+      started.resolve();
+      if (mode === 'failed') throw new Error('summary unavailable');
+      await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+      return { text: 'Late summary' };
+    },
+    nextTurn: async () => [],
+    turnDetails: () => ({ text: 'Done' }),
+    runTools: async () => { throw new Error('unexpected tool'); },
+  }, {
+    hasArgenticChatRuntime: () => true,
+    cancelArgenticChat: async () => {},
+    runArgenticChat: async (_, __, receive) => {
+      receive({ sequence: 1, kind: 'summary', messages: [], outputLimit: 256 });
+      await started.promise;
+      if (mode === 'expired') receive({ sequence: 1, kind: 'cancelSummary' });
+      receive({ sequence: 2, kind: 'turn', reminders: [] });
+      return done.promise;
+    },
+    replyToArgenticChat: async (_, sequence, reply) => {
+      replies.push(sequence);
+      if (sequence === 1) expect(reply).toEqual({ kind: 'failed' });
+      if (sequence === 2) {
+        expect(reply).toMatchObject({ kind: 'turn', text: 'Done' });
+        done.resolve('complete');
+      }
+    },
+  });
+  expect(result).toBe('complete');
+  expect(replies).toEqual(mode === 'expired' ? [2] : [1, 2]);
+});
+
+test('a summary without a Stop receipt prevents the follow-up turn', async () => {
+  const { StreamStopUnconfirmedError } = await import('./streamCancellation');
+  const error = new StreamStopUnconfirmedError('Stop is unconfirmed');
+  const done = Promise.withResolvers<'complete'>();
+  let turns = 0;
+  const result = driveArgenticChat({
+    maxTurns: 3,
+    summarize: async () => { throw error; },
+    nextTurn: async () => { turns++; return []; },
+    runTools: async () => { throw new Error('unexpected tool'); },
+  }, {
+    hasArgenticChatRuntime: () => true,
+    cancelArgenticChat: async () => { done.resolve('complete'); },
+    runArgenticChat: async (_, __, receive) => {
+      receive({ sequence: 1, kind: 'summary', messages: [], outputLimit: 256 });
+      receive({ sequence: 2, kind: 'turn', reminders: [] });
+      return done.promise;
+    },
+    replyToArgenticChat: async () => { throw new Error('unexpected reply'); },
+  });
+  await expect(result).rejects.toBe(error);
+  expect(turns).toBe(0);
+});

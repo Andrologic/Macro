@@ -1,6 +1,6 @@
 import * as runtime from '../ipc/argenticChat';
 import type { ChatHarnessInput, HarnessCall, HarnessMessage, HarnessUsage, ChatHarnessOutcome, ChatHarnessReply, ChatHarnessRequest } from '../ipc/argenticChat';
-import { combineStreamErrors } from './streamCancellation';
+import { combineStreamErrors, StreamStopUnconfirmedError } from './streamCancellation';
 import type { ToolCall } from './contracts';
 
 interface ChatPorts {
@@ -8,7 +8,7 @@ interface ChatPorts {
   input?: ChatHarnessInput;
   nextTurn(reminders: readonly string[], history?: HarnessMessage[], outputLimit?: number): Promise<ToolCall[]>;
   turnDetails?(): { text: string; usage?: HarnessUsage };
-  summarize?(messages: HarnessMessage[], outputLimit: number): Promise<{ text: string; usage?: HarnessUsage }>;
+  summarize?(messages: HarnessMessage[], outputLimit: number, signal: AbortSignal): Promise<{ text: string; usage?: HarnessUsage }>;
   runTools(call?: HarnessCall): Promise<{ text: string; stop: boolean; failed?: boolean }>;
   signal?: AbortSignal;
 }
@@ -31,6 +31,7 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
   let failure: unknown;
   const disconnected = Promise.withResolvers<never>();
   let pending: number | undefined;
+  const summaries = new Map<number, AbortController>();
   const cancel = async () => {
     try {
       await ipc.cancelArgenticChat(runId);
@@ -43,8 +44,8 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
       disconnected.reject(error);
     }
   };
-  const reply = async (request: ChatHarnessRequest) => {
-    if (!running) return;
+  const reply = async (request: Exclude<ChatHarnessRequest, { kind: 'cancelSummary' }>, summary?: AbortController) => {
+    if (!running || summary?.signal.aborted) return;
     pending = request.sequence;
     let result: ChatHarnessReply;
     try {
@@ -56,16 +57,24 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
         const calls = await ports.nextTurn(request.reminders, request.history, request.outputLimit);
         result = { kind: 'turn', ...ports.turnDetails?.(), calls: calls.map(({ id, function: call }) => ({ id, ...call })) };
       } else if (request.kind === 'summary') {
-        if (!ports.summarize) throw new Error('Missing chat summary provider');
-        result = { kind: 'turn', calls: [], ...(await ports.summarize(request.messages, request.outputLimit)) };
+        if (!ports.summarize || !summary) throw new Error('Missing chat summary provider');
+        result = { kind: 'turn', calls: [], ...(await ports.summarize(request.messages, request.outputLimit, summary.signal)) };
       } else {
         result = { kind: 'tool', ...(await ports.runTools(request.call)) };
       }
     } catch (error) {
-      failure ??= error;
+      // Argentic can fall back to pruning on a failed summary. A missing
+      // Stop receipt, however, must prevent any subsequent provider turn.
+      if (error instanceof StreamStopUnconfirmedError) {
+        failure = failure === undefined ? error : combineStreamErrors(failure, error);
+        running = false;
+        await cancel();
+        return;
+      }
+      if (!summary) failure ??= error;
       result = { kind: 'failed' };
     }
-    if (!running || ports.signal?.aborted) return;
+    if (!running || summary?.signal.aborted || ports.signal?.aborted) return;
     try {
       await ipc.replyToArgenticChat(runId, request.sequence, result);
       pending = undefined;
@@ -74,21 +83,31 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
       await cancel();
     }
   };
-  const onAbort = () => { void cancel(); };
+  const abortSummaries = () => { for (const controller of summaries.values()) controller.abort(); };
+  const onAbort = () => { abortSummaries(); void cancel(); };
   ports.signal?.addEventListener('abort', onAbort, { once: true });
   let outcome: ChatHarnessOutcome;
   try {
     outcome = await Promise.race([disconnected.promise, ipc.runArgenticChat(runId, ports.maxTurns, request => {
-      active = active.then(() => reply(request));
+      if (request.kind === 'cancelSummary') {
+        summaries.get(request.sequence)?.abort();
+        return;
+      }
+      const summary = request.kind === 'summary' ? new AbortController() : undefined;
+      if (summary) summaries.set(request.sequence, summary);
+      active = active.then(() => reply(request, summary)).finally(() => { summaries.delete(request.sequence); });
     }, ports.input)]);
   } catch (error) {
     running = false;
+    abortSummaries();
     const originalFailure = failure ?? error;
     if (!ports.signal?.aborted) void cancel();
     await active;
+    if (failure === originalFailure) throw originalFailure;
     throw combineStreamErrors(failure, originalFailure);
   } finally {
     running = false;
+    abortSummaries();
     ports.signal?.removeEventListener('abort', onAbort);
   }
   // An IPC cancellation can return before the existing provider/tool transport
