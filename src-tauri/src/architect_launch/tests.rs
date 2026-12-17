@@ -1899,10 +1899,37 @@ async fn admission_rechecks_folder_sharing_after_two_unoccupied_previews() {
         .unwrap();
     let user_file = Path::new(&chosen_path).join("run-user-content");
     fs::write(&user_file, "keep").unwrap();
+    delete_run::prepare_previous_owners(&pool).await.unwrap();
+    let previous = &first_run.capture.identity;
+    sqlx::query("INSERT INTO engine_flow030_previous_owners VALUES (?,?,?,?)")
+        .bind(&previous.system_start_id)
+        .bind(&previous.flow_invocation_id)
+        .bind("retired-owner")
+        .bind("retired-generation")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        sqlx::query("DELETE FROM engine_flow030_previous_owners WHERE system_id=?")
+            .bind(&previous.system_start_id)
+            .execute(&pool)
+            .await
+            .is_err()
+    );
     delete_run(&pool, data.path(), manager.root(), first_scope.clone())
         .await
         .unwrap();
     assert_deleted(&pool, &first_scope.system_start_id).await;
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM engine_flow030_previous_owners WHERE system_id=?"
+        )
+        .bind(&first_scope.system_start_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
     assert_eq!(fs::read_to_string(&user_file).unwrap(), "keep");
     delete_run(
         &pool,
@@ -2379,4 +2406,48 @@ async fn versioned_host_settings_round_trip() {
     println!(
         "Macro launch preview restored the original hint and kept the working-folder mode local."
     );
+}
+
+#[tokio::test]
+async fn recovery_reauthorizes_archive_source_and_current_policy() {
+    let data = tempfile::tempdir().unwrap();
+    let document = json!({
+        "projectFormat":"agsdl-project-1", "contract":"agsdl-0.4.0", "id":"recovery-fixture",
+        "agents":{}, "mcpServers":{"peer":{"url":"http://127.0.0.1:9/mcp"}},
+        "flow":{"entry":"build","steps":{
+            "build":{"type":"call","mcp":{"server":"peer","tool":"build"},"next":"ship"},
+            "ship":{"type":"call","mcp":{"server":"peer","tool":"ship"}}
+        }}
+    });
+    let (pool, version) = archive_fixture(data.path(), document).await;
+    let manager = manager_for_test(data.path()).await;
+    set_host_ceiling(&manager, json!("workspace")).await;
+    let review = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert!(
+        review.blockers.is_empty(),
+        "{}",
+        serde_json::to_string(&review.blockers).unwrap()
+    );
+    let host = HostState::new();
+    let started = start::launch(
+        runtime(&host, &manager, &pool, data.path()),
+        request(version, review.consent_token),
+    )
+    .await
+    .unwrap();
+    let row = sqlx::query(
+        "SELECT s.capture_json,s.request_json,l.blueprint_id,l.number,l.configuration_json
+         FROM engine_start030_requests s JOIN architect_launch_runs l USING(system_id) WHERE s.system_id=?",
+    )
+    .bind(&started.capture.identity.system_start_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(recovery::authorize(&pool, &manager, data.path(), &row)
+        .await
+        .is_ok());
+    set_host_ceiling(&manager, json!("read-only")).await;
+    assert!(recovery::authorize(&pool, &manager, data.path(), &row)
+        .await
+        .is_err());
 }

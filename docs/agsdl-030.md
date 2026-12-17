@@ -23,6 +23,14 @@ la reprise, Argentic vérifie la version du harnais enregistrée au démarrage.
 Une [mise à niveau](https://github.com/Andrologic/argentic/blob/v0.2.0/docs/versions/0.2.0.md)
 peut donc interrompre une session en attente.
 
+Au démarrage, Macro peut reprendre une seule exécution d’archive inachevée
+après une suite linéaire d’appels MCP HTTP directs, sans secret ni agent actif.
+Macro vérifie à nouveau la source, le dossier, le registre, les permissions et
+le consentement local. Argentic exige une preuve durable du résultat avant de
+poursuivre sans renvoyer l’appel. Si plusieurs exécutions sont candidates ou si
+les conditions ne sont plus réunies, Macro les interrompt ou poursuit l’arrêt
+déjà demandé. Ce mécanisme ne relance pas les conversations du Chat.
+
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le
 brouillon 0.3.0 et fige la nouvelle version en 0.4.0. Les versions déjà

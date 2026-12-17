@@ -653,18 +653,17 @@ async fn rejects_changed_initial_event_and_missing_recorded_plan() {
 
 #[tokio::test]
 async fn startup_marks_only_unfinished_runs_interrupted_and_fences_them() {
-    let (_temp, pool) = database().await;
+    let (temp, pool) = database().await;
     let scope = owner("project", "develop");
     seed(&pool, "unfinished", scope.clone(), "live", false).await;
     seed(&pool, "finished", scope.clone(), "live", false).await;
     sqlx::query("UPDATE engine_flow030_runs SET state_json=json_set(state_json,'$.verdict','succeeded') WHERE system_id='system-finished'")
         .execute(&pool).await.unwrap();
-    crate::agsdl_host_flow030::interrupt_previous_runs030(&pool)
-        .await
-        .unwrap();
-    crate::agsdl_host_flow030::interrupt_previous_runs030(&pool)
-        .await
-        .unwrap();
+    for _ in 0..2 {
+        crate::architect_launch::recovery::startup_for_test(&pool, temp.path())
+            .await
+            .unwrap();
+    }
     let page = list_runs030(&pool, request(scope, None, 20)).await.unwrap();
     let unfinished = page
         .runs

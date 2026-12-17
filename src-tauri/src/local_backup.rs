@@ -865,7 +865,27 @@ async fn check_database(path: &Path) -> Result<()> {
     {
         for (table, ddl) in argentic_optional_schema().await? {
             if tables.contains(&table) && !expected.contains(&table) {
+                let macro_retention = if table == "engine_flow030_previous_owners" {
+                    sqlx::query_scalar::<_, String>(
+                        "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='engine_flow030_previous_owner_retained'",
+                    )
+                    .fetch_optional(&mut db)
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .as_deref()
+                        == Some(crate::architect_launch::delete_run::PREVIOUS_OWNER_RETENTION)
+                } else {
+                    false
+                };
                 for statement in ddl {
+                    let statement = if macro_retention
+                        && statement
+                            .starts_with("CREATE TRIGGER engine_flow030_previous_owner_retained")
+                    {
+                        crate::architect_launch::delete_run::PREVIOUS_OWNER_RETENTION.to_owned()
+                    } else {
+                        statement
+                    };
                     sqlx::raw_sql(sqlx::AssertSqlSafe(statement))
                         .execute(&reference)
                         .await
@@ -6166,6 +6186,13 @@ mod catalog_backup_tests {
                     .unwrap();
             }
         }
+        check_database(&path).await.unwrap();
+        crate::architect_launch::delete_run::prepare_previous_owners(&pool)
+            .await
+            .unwrap();
+        crate::architect_launch::delete_run::prepare_previous_owners(&pool)
+            .await
+            .unwrap();
         check_database(&path).await.unwrap();
         sqlx::query("ALTER TABLE engine_flow030_agent_mcp_http_intents ADD COLUMN unexpected TEXT")
             .execute(&pool)
