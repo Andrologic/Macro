@@ -1,5 +1,6 @@
 import * as runtime from '../ipc/argenticChat';
 import type { ChatHarnessOutcome, ChatHarnessReply, ChatHarnessRequest } from '../ipc/argenticChat';
+import { combineStreamErrors } from './streamCancellation';
 import type { ToolCall } from './contracts';
 
 interface ChatPorts {
@@ -25,9 +26,23 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
   let running = true;
   let active: Promise<void> = Promise.resolve();
   let failure: unknown;
-  const cancel = () => ipc.cancelArgenticChat(runId).catch(error => { failure ??= error; });
+  const disconnected = Promise.withResolvers<never>();
+  let pending: number | undefined;
+  const cancel = async () => {
+    try {
+      await ipc.cancelArgenticChat(runId);
+    } catch (error) {
+      // The long-running IPC waits for this very reply. Release the native
+      // request when possible, but never wait on another broken transport.
+      if (pending !== undefined) {
+        void ipc.replyToArgenticChat(runId, pending, { kind: 'failed' }).catch(() => {});
+      }
+      disconnected.reject(error);
+    }
+  };
   const reply = async (request: ChatHarnessRequest) => {
     if (!running) return;
+    pending = request.sequence;
     let result: ChatHarnessReply;
     try {
       if (ports.signal?.aborted) {
@@ -47,6 +62,7 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
     if (!running || ports.signal?.aborted) return;
     try {
       await ipc.replyToArgenticChat(runId, request.sequence, result);
+      pending = undefined;
     } catch (error) {
       failure ??= error;
       await cancel();
@@ -56,15 +72,15 @@ export async function driveArgenticChat(ports: ChatPorts, ipc: ChatRuntime = run
   ports.signal?.addEventListener('abort', onAbort, { once: true });
   let outcome: ChatHarnessOutcome;
   try {
-    outcome = await ipc.runArgenticChat(runId, ports.maxTurns, request => {
+    outcome = await Promise.race([disconnected.promise, ipc.runArgenticChat(runId, ports.maxTurns, request => {
       active = active.then(() => reply(request));
-    });
+    })]);
   } catch (error) {
     running = false;
     const originalFailure = failure ?? error;
-    void cancel();
+    if (!ports.signal?.aborted) void cancel();
     await active;
-    throw originalFailure;
+    throw combineStreamErrors(failure, originalFailure);
   } finally {
     running = false;
     ports.signal?.removeEventListener('abort', onAbort);

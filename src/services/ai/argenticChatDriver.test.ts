@@ -121,3 +121,32 @@ test('the driver cancels the harness after losing its run RPC', async () => {
   await expect(result).rejects.toBe(dropped);
   expect(cancelled).toEqual([started]);
 });
+
+test('failed cancellation releases the pending native turn even if the run RPC never settles', async () => {
+  const controller = new AbortController();
+  const started = Promise.withResolvers<void>();
+  const callback = Promise.withResolvers<void>();
+  const failed = new Error('Cancel transport lost');
+  const replies: ChatHarnessReply[] = [];
+  const result = driveArgenticChat({
+    maxTurns: null, signal: controller.signal,
+    nextTurn: async () => { started.resolve(); await callback.promise; return []; },
+    runTools: async () => { throw new Error('Unexpected tool call'); },
+  }, {
+    hasArgenticChatRuntime: () => true,
+    runArgenticChat: async (_, __, receive) => {
+      receive({ kind: 'turn', sequence: 1, reminders: [] });
+      return new Promise<never>(() => {});
+    },
+    cancelArgenticChat: async () => { throw failed; },
+    replyToArgenticChat: async (_, sequence, reply) => {
+      expect(sequence).toBe(1);
+      replies.push(reply);
+    },
+  });
+  await started.promise;
+  controller.abort();
+  callback.resolve();
+  await expect(result).rejects.toBe(failed);
+  expect(replies).toEqual([{ kind: 'failed' }]);
+});
