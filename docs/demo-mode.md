@@ -46,9 +46,13 @@ Dans Chat, une question sur une facture, par exemple « Où en est la facture
 F-2026-11 ? », déclenche une demande de secret simulée. La carte privée demande
 une clé pour un service de facturation fictif. La démonstration ignore la valeur
 saisie dès sa réception, sans la conserver, puis répond avec un état de facture
-prévu à l’avance. Comme dans l’application, une seule demande attend une
-réponse à la fois : une seconde demande est refusée tant que la première reste
-ouverte.
+prévu à l’avance. Une demande qui parle de mot de passe ou d’identifiant, par
+exemple « Connecte la base clients avec mon mot de passe », déclenche à la place
+un enregistrement simulé dans le coffre : la carte demande un identifiant et un
+mot de passe pour le serveur fictif **Base clients**, puis la démonstration les
+ignore sans rien enregistrer. Comme dans l’application, une seule demande attend
+une réponse à la fois : une seconde demande est refusée tant que la première
+reste ouverte.
 
 Les ressources texte s’ajoutent au brouillon depuis le menu contextuel du
 système. Les versions sauvegardées gardent leurs propres ressources. Les

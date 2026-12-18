@@ -72,7 +72,7 @@ import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
-import { chatPrivateCallCard, replyToChatPrivateCall, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
+import { chatPrivateCallCard, replyToChatPrivateCall, type ChatSecretRequestCard } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
 import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatWorkflowBadge, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
@@ -488,7 +488,7 @@ interface ChatMessageRowProps {
   onRegenerate: (messageId: string, content: string) => Promise<void>;
   skillTurnFeedback?: SkillTurnFeedback | null;
   standaloneLaunchProgress?: StandaloneTaskLaunchProgress | null;
-  privateCall?: ChatPrivateCallRequest;
+  privateCall?: ChatSecretRequestCard;
 }
 
 const USER_CONTEXT_MENTION_PATTERN = COMPOSER_REFERENCE_PATTERN;

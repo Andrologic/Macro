@@ -182,6 +182,39 @@ export async function mcpPrivateCall(params: {
   });
 }
 
+/** Where one value is saved, as Rust resolved it from the configuration. */
+/** Characters a saved value may hold, decided by how it is later sent. */
+export type SecretValueRule = "text" | "header" | "bearer";
+
+export type SecretStoreTarget = { field: string; rule: SecretValueRule; replaces: boolean } & (
+  | { kind: "mcpEnv"; serverId: string; serverName: string | null; key: string; header: boolean }
+  | { kind: "mcpOauthClient"; serverId: string; serverName: string | null }
+  | { kind: "webSearch"; provider: "tavily" | "brave" }
+);
+
+export interface SecretStorePrompt {
+  id: string;
+  targets: SecretStoreTarget[];
+}
+
+/** Saves the values typed in the private card under references the configuration declares. */
+export async function secretRequestStore(params: {
+  fields: PrivateSecretField[];
+  /** One reference per field, in field order. */
+  secretRefs: string[];
+  chatAdmission?: import("./chatAdmission").ChatToolAdmission;
+}, receive: (prompt: SecretStorePrompt) => void): Promise<PrivateCallOutcome> {
+  const channel = new Channel<SecretStorePrompt>();
+  channel.onmessage = receive;
+  return invokeNative("secret_request_store", {
+    ...params,
+    ...(params.chatAdmission ? {
+      chatAdmission: { ...params.chatAdmission, requestId: crypto.randomUUID() },
+    } : {}),
+    channel,
+  });
+}
+
 export async function mcpPrivateReply(id: string, values: Record<string, string> | null): Promise<void> {
   // Values travel only over the desktop IPC, including in development.
   return invokeNative("mcp_private_reply", { id, values });

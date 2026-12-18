@@ -22,7 +22,18 @@
     "reasonFromAssistant": "Motif donné par l’assistant :",
     "reasonFromWorkflow": "Étape :",
     "valueRuleBearer": "Utilisez des caractères sans accent, sans espace.",
-    "valueRuleHeader": "Utilisez des caractères sans accent. Les espaces sont acceptées à l’intérieur de la valeur."
+    "valueRuleHeader": "Utilisez des caractères sans accent. Les espaces sont acceptées à l’intérieur de la valeur.",
+    "valueInvalid": "Une valeur dépasse 4 096 octets ou contient un caractère de contrôle, comme un saut de ligne.",
+    "save": "Enregistrer",
+    "savedAs": "Enregistré comme {{name}}",
+    "savedInVault": "Enregistré dans le coffre local de Macro",
+    "replaces": "Remplace la valeur enregistrée",
+    "sentInHeader": "Envoyée ensuite dans un en-tête HTTP",
+    "privacyStore": "Macro enregistre ces valeurs dans son coffre local et ne les montre jamais à l’assistant.",
+    "targetVariable": "variable {{key}} de {{server}}",
+    "targetHeader": "en-tête {{key}} de {{server}}",
+    "targetOauthClient": "secret client OAuth de {{server}}",
+    "targetWebSearch": "clé de recherche web ({{provider}})"
   },
   "remoteAuth": {
     "agentPrompt": "Jeton d’accès au serveur sans interface de Macro",
@@ -977,8 +988,7 @@
       "noSourceResults": "Aucun résultat pour ce filtre",
       "noPassagesMarked": "Aucun passage enregistré.",
       "secretRequestDesktopOnly": "Disponible uniquement dans l’application de bureau.",
-      "secretRequestStrict": "Indisponible au niveau de risque strict.",
-      "secretRequestNoServer": "Ajoutez un serveur MCP HTTPS activé, sans autorisation configurée, dans Paramètres > Outils."
+      "secretRequestStrict": "Indisponible au niveau de risque strict."
     },
     "conversationActions": "Actions de conversation",
     "conversationArchived": "Conversation archivée",

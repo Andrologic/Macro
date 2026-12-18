@@ -22,7 +22,18 @@
     "reasonFromAssistant": "Begründung des Assistenten:",
     "reasonFromWorkflow": "Schritt:",
     "valueRuleBearer": "Verwenden Sie Zeichen ohne Akzente und ohne Leerzeichen.",
-    "valueRuleHeader": "Verwenden Sie Zeichen ohne Akzente. Leerzeichen sind innerhalb des Werts erlaubt."
+    "valueRuleHeader": "Verwenden Sie Zeichen ohne Akzente. Leerzeichen sind innerhalb des Werts erlaubt.",
+    "valueInvalid": "Ein Wert ist länger als 4.096 Byte oder enthält ein Steuerzeichen wie einen Zeilenumbruch.",
+    "save": "Speichern",
+    "savedAs": "Gespeichert als {{name}}",
+    "savedInVault": "Im lokalen Tresor von Macro gespeichert",
+    "replaces": "Ersetzt den gespeicherten Wert",
+    "sentInHeader": "Wird später in einem HTTP-Header gesendet",
+    "privacyStore": "Macro speichert diese Werte in seinem lokalen Tresor und zeigt sie dem Assistenten nie.",
+    "targetVariable": "Variable {{key}} von {{server}}",
+    "targetHeader": "Header {{key}} von {{server}}",
+    "targetOauthClient": "OAuth-Client-Secret von {{server}}",
+    "targetWebSearch": "Websuche-Schlüssel ({{provider}})"
   },
   "remoteAuth": {
     "agentPrompt": "Macro-Headless-Zugriffstoken",
@@ -977,8 +988,7 @@
       "noSourceResults": "Keine Ergebnisse für diesen Filter",
       "noPassagesMarked": "Keine markierten Passagen",
       "secretRequestDesktopOnly": "Nur in der Desktop-App verfügbar.",
-      "secretRequestStrict": "Auf der strengen Risikostufe nicht verfügbar.",
-      "secretRequestNoServer": "Fügen Sie unter Einstellungen > Werkzeuge einen aktivierten HTTPS-MCP-Server ohne konfigurierte Autorisierung hinzu."
+      "secretRequestStrict": "Auf der strengen Risikostufe nicht verfügbar."
     },
     "conversationActions": "Unterhaltungsaktionen",
     "conversationArchived": "Unterhaltung archiviert",

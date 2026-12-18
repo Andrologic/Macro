@@ -60,11 +60,14 @@ export const normalizeMCPAuthorization = (value: unknown): MCPAuthorization | un
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const source = value as Record<string, unknown>;
   if (source.type !== 'oauth') return undefined;
-  const clientId = typeof source.clientId === 'string' ? source.clientId.trim() : undefined;
-  const clientSecretRef =
-    typeof source.clientSecretRef === 'string' ? source.clientSecretRef.trim() : undefined;
-  const clientMetadataUrl =
-    typeof source.clientMetadataUrl === 'string' ? source.clientMetadataUrl.trim() : undefined;
+  // Written camelCase; older files may still carry snake_case.
+  const text = (camel: string, snake: string): string | undefined => {
+    const value = typeof source[camel] === 'string' ? source[camel] : source[snake];
+    return typeof value === 'string' ? value.trim() : undefined;
+  };
+  const clientId = text('clientId', 'client_id');
+  const clientSecretRef = text('clientSecretRef', 'client_secret_ref');
+  const clientMetadataUrl = text('clientMetadataUrl', 'client_metadata_url');
   const scopes = Array.isArray(source.scopes)
     ? Array.from(
         new Set(

@@ -104,7 +104,7 @@ it('reports a pending secret request as a user request without exposing the card
       [conversation.id]: { phase: 'streaming', sessionId: 'synthetic-session', turnId: 'synthetic-turn', assistantMessageId: 'assistant', lastError: null },
     } });
     chatPrivateCallCard.setState({
-      id: 'secret-request', conversationId: conversation.id, assistantMessageId: 'assistant', serverId: 'fixture',
+      kind: 'mcp_call', id: 'secret-request', conversationId: conversation.id, assistantMessageId: 'assistant', serverId: 'fixture',
       toolName: 'read_status', destination: 'https://fixture.test/mcp', headerName: 'authorization',
       reason: 'Synthetic private reason', argumentsText: '{}', fields: [{ name: 'TOKEN', label: 'Synthetic label', secret: true }],
     });

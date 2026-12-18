@@ -22,7 +22,18 @@
     "reasonFromAssistant": "Reason given by the assistant:",
     "reasonFromWorkflow": "Step:",
     "valueRuleBearer": "Use unaccented characters, without spaces.",
-    "valueRuleHeader": "Use unaccented characters. Spaces are allowed inside the value."
+    "valueRuleHeader": "Use unaccented characters. Spaces are allowed inside the value.",
+    "valueInvalid": "A value is longer than 4,096 bytes or contains a control character such as a line break.",
+    "save": "Save",
+    "savedAs": "Saved as {{name}}",
+    "savedInVault": "Saved in Macro’s local vault",
+    "replaces": "Replaces the saved value",
+    "sentInHeader": "Sent later in an HTTP header",
+    "privacyStore": "Macro saves these values in its local vault and never shows them to the assistant.",
+    "targetVariable": "{{key}} variable of {{server}}",
+    "targetHeader": "{{key}} header of {{server}}",
+    "targetOauthClient": "OAuth client secret of {{server}}",
+    "targetWebSearch": "Web search key ({{provider}})"
   },
   "remoteAuth": {
     "agentPrompt": "Macro headless bearer token",
@@ -977,8 +988,7 @@
       "noSourceResults": "No results for this filter",
       "noPassagesMarked": "No marked passages",
       "secretRequestDesktopOnly": "Available only in the desktop app.",
-      "secretRequestStrict": "Unavailable at the strict risk level.",
-      "secretRequestNoServer": "Add an enabled HTTPS MCP server without configured authorization in Settings > Tools."
+      "secretRequestStrict": "Unavailable at the strict risk level."
     },
     "conversationActions": "Conversation actions",
     "conversationArchived": "Conversation archived",

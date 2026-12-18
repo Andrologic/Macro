@@ -20,7 +20,22 @@ import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGrap
 // Chat demo of `request_secret`: a fictional billing MCP server reached with a private key.
 const DEMO_SECRET_SERVER = 'facturation';
 const DEMO_SECRET_URL = 'https://facturation.example.com/mcp';
-const DEMO_SECRET_PROMPT = /factur|cl[ée] d.?api|mot de passe|secret/;
+const DEMO_SECRET_PROMPT = /factur|cl[ée] d.?api/;
+// Store demo: a fictional customer database MCP server declares its login in the vault.
+const DEMO_STORE_SERVER = 'clients';
+const DEMO_STORE_PROMPT = /mot de passe|identifiant|phrase secr|base clients/;
+const demoStoreRefs = {
+  DB_USER: `macro-secret://mcp-env/${DEMO_STORE_SERVER}/DB_USER`,
+  DB_PASSWORD: `macro-secret://mcp-env/${DEMO_STORE_SERVER}/DB_PASSWORD`,
+};
+const demoStoreRequest = {
+  reason: 'Pour que l’outil Base clients puisse se connecter à votre base de données.',
+  fields: [
+    { name: 'DB_USER', label: 'Identifiant', placeholder: 'prenom.nom', secret: false },
+    { name: 'DB_PASSWORD', label: 'Mot de passe' },
+  ],
+  destination: { kind: 'store', secret_refs: demoStoreRefs },
+};
 const demoSecretRequest = {
   reason: 'Pour consulter l’état de la facture F-2026-11 dans votre outil de facturation.',
   fields: [{ name: 'API_KEY', label: 'Clé d’API Facturation', placeholder: 'fac_…' }],
@@ -58,7 +73,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   ]));
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
-  const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[] }>();
+  const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[]; store?: boolean }>();
   // Simulated secret requests. Submitted values are dropped on arrival: never stored, logged or compared.
   const secretRequests = new Map<string, { resolve(outcome: unknown): void; choices: number; timer: ReturnType<typeof setTimeout> }>();
   const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: homeProject.id, lastOpenProjectPath: homeProject.path, isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
@@ -123,7 +138,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     validatedRemovedLineNumbers: [], isBinary: false, tooLarge: false, requiresHydration: false,
     language: 'typescript',
   } satisfies GitReviewChangeDto;
-  const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } }, [DEMO_SECRET_SERVER]: { enabled: true, name: 'Facturation', transport: { type: 'streamable_http', url: DEMO_SECRET_URL } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
+  const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } }, [DEMO_SECRET_SERVER]: { enabled: true, name: 'Facturation', transport: { type: 'streamable_http', url: DEMO_SECRET_URL } }, [DEMO_STORE_SERVER]: { enabled: true, name: 'Base clients', transport: { type: 'stdio', command: 'demo-clients', env: demoStoreRefs } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
   let revision = 1;
   const document = (kind: ConfigDocumentKind): ConfigDocument => ({ kind, scope: { type: 'user' }, value: config.effective[kind] ?? {}, etag: String(revision), readOnly: false, invalid: false, filePath: `/demo/config/${kind}.json`, diagnostics: [] });
   const fileKey = (a: Args) => a.workspaceScope === 'metadata' ? `${string(a.workspacePath)}::${string(a.path)}` : string(a.path);
@@ -304,6 +319,26 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           secretRequests.set(requestId, { resolve, timer, choices: Array.isArray(selection?.choices) ? selection.choices.length : 0 });
           channel?.onmessage?.({ id: requestId, destination: DEMO_SECRET_URL, toolName: string(args.toolName),
             headerName: delivery?.kind === 'header' ? string(delivery.name).toLowerCase() : 'authorization' });
+        });
+      }
+      case 'secret_request_store': {
+        // Like the desktop app, a single secret request may wait for an answer at a time.
+        if (secretRequests.size > 0) throw new Error('A private request is already active.');
+        const fields = Array.isArray(args.fields) ? args.fields.map(object) : [];
+        const refs = Array.isArray(args.secretRefs) ? args.secretRefs.map(string) : [];
+        const known: string[] = Object.values(demoStoreRefs);
+        if (!fields.length || refs.length !== fields.length || refs.some(ref => !known.includes(ref))) {
+          throw new Error('Private authentication is unavailable for this MCP operation.');
+        }
+        const requestId = crypto.randomUUID();
+        const channel = args.channel as { onmessage?: (prompt: unknown) => void } | undefined;
+        return new Promise(resolve => {
+          const timer = setTimeout(() => { secretRequests.delete(requestId); resolve({ kind: 'expired' }); }, 300_000);
+          secretRequests.set(requestId, { resolve, timer, choices: 0 });
+          channel?.onmessage?.({ id: requestId, targets: fields.map((field, index) => ({
+            field: string(field.name), kind: 'mcpEnv', serverId: DEMO_STORE_SERVER, serverName: 'Base clients',
+            key: refs[index].split('/').at(-1), header: false, rule: 'text', replaces: false,
+          })) });
         });
       }
       case 'mcp_private_reply': {
@@ -654,7 +689,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         const plan = draft && !draft.origin ? planFromChat(prompt, draft.document.source) : undefined;
         const download = /télécharg|export|download/.test(prompt);
         const freeze = /(?:enregistr|fig[eé]|sav[eé]|cr[eé]|freeze).*version/.test(prompt);
-        const secret = !isArchitect && DEMO_SECRET_PROMPT.test(prompt);
+        const store = !isArchitect && DEMO_STORE_PROMPT.test(prompt);
+        const secret = store || (!isArchitect && DEMO_SECRET_PROMPT.test(prompt));
         const tool = plan ? 'agsdl_get' : isArchitect && (download || freeze)
           ? download ? 'agsdl_download' : isBlueprint ? 'agsdl_get' : 'agsdl_save_version'
           : secret ? 'request_secret' : undefined;
@@ -664,9 +700,9 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
             const callId = crypto.randomUUID();
             const match = prompt.match(/\b(?:version\s+|v)(\d+)\b/);
             const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1]?.trim() : undefined;
-            waitingTools.set(id, { name: tool, callId, note, plan });
+            waitingTools.set(id, { name: tool, callId, note, plan, store });
             emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: tool,
-              args: tool === 'request_secret' ? demoSecretRequest : tool === 'agsdl_get' ? { section: 'files' }
+              args: tool === 'request_secret' ? store ? demoStoreRequest : demoSecretRequest : tool === 'agsdl_get' ? { section: 'files' }
                 : tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
             return;
           }
@@ -682,6 +718,14 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         if (!tool || request.tool_call_id !== tool.callId) return;
         waitingTools.delete(id);
         const result = string(request.result);
+        if (tool.name === 'request_secret' && tool.store) {
+          const text = request.is_error
+            ? 'Rien n’a été enregistré : la demande a été refusée ou a expiré.'
+            : 'C’est enregistré dans le coffre de Macro : l’outil Base clients pourra se connecter. Je n’ai vu ni votre identifiant ni votre mot de passe, et la démonstration ne les a pas conservés.';
+          emit('ai:stream', { request_id: id, delta: text });
+          emit('ai:done', { request_id: id, output_text: text, visible_text: text, tool_calls: [], completion_reason: 'completed' });
+          return;
+        }
         if (tool.name === 'request_secret') {
           let status: string | undefined;
           try { status = string(object(JSON.parse(result)).value); } catch { /* Declined, expired or failed. */ }

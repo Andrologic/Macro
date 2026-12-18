@@ -67,15 +67,18 @@ export async function refreshWebSearchSettings(context?: LifecycleContext): Prom
   context?.assertActive();
   let next = normalizeSettings(config.webSearch, cachedSettings);
   if (isTauriAvailable()) {
-    const [tavily, brave] = await Promise.all([
-      webSearchGetSecretStatus('tavily'),
-      webSearchGetSecretStatus('brave'),
+    // A key the vault cannot read now counts as missing: web search stays off
+    // until the vault answers again, instead of trusting the last known status.
+    const readable = (provider: SearchProvider) =>
+      webSearchGetSecretStatus(provider).then(
+        status => status.hasSecret,
+        () => false,
+      );
+    const [hasTavilySecret, hasBraveSecret] = await Promise.all([
+      readable('tavily'),
+      readable('brave'),
     ]);
-    next = {
-      ...next,
-      hasTavilySecret: tavily.hasSecret,
-      hasBraveSecret: brave.hasSecret,
-    };
+    next = { ...next, hasTavilySecret, hasBraveSecret };
   }
   context?.assertActive();
   if (generation === refreshGeneration) cachedSettings = next;

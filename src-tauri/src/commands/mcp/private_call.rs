@@ -22,9 +22,104 @@ pub(crate) struct PrivateCalls(Mutex<HashMap<String, PendingCall>>);
 struct PendingCall {
     id: String,
     fields: Vec<SecretFieldSpec>,
-    delivery: ResolvedDelivery,
-    answer: Option<oneshot::Sender<http::HeaderValue>>,
+    usage: PendingUse,
+    answer: Option<oneshot::Sender<Answer>>,
     cancel: CancellationToken,
+}
+
+/// What the pending request does with the values once they arrive.
+pub(super) enum PendingUse {
+    /// One masked credential sent in this header of a single MCP call.
+    Header(ResolvedDelivery),
+    /// Values saved in the vault, in field order, each with the character rule
+    /// of the place where it is later used.
+    Store(Vec<ValueRule>),
+}
+
+/// Characters a saved value may hold, decided by how it is later sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ValueRule {
+    /// Any single-line text: environment variables and OAuth client secrets.
+    Text,
+    /// The whole value of a named HTTP header: visible ASCII, inner spaces allowed.
+    Header,
+    /// A Bearer token: one word of visible ASCII.
+    Bearer,
+}
+
+impl ValueRule {
+    pub(super) fn accepts(self, value: &str) -> bool {
+        match self {
+            Self::Text => true,
+            Self::Header => header_text(value, true),
+            Self::Bearer => header_text(value, false),
+        }
+    }
+}
+
+pub(super) enum Answer {
+    Header(http::HeaderValue),
+    Values(Vec<String>),
+}
+
+/// A request waiting for the user's answer. Dropping it closes the request and
+/// cancels the work that depends on it.
+pub(super) struct PendingRequest<'a> {
+    _lease: CallLease<'a>,
+    pub(super) id: String,
+    received: oneshot::Receiver<Answer>,
+    pub(super) cancel: CancellationToken,
+}
+
+/// Registers the request for this webview. Each webview handles one at a time.
+pub(super) fn open_request<'a>(
+    calls: &'a PrivateCalls,
+    owner: &'a str,
+    fields: Vec<SecretFieldSpec>,
+    usage: PendingUse,
+) -> Result<PendingRequest<'a>, McpRuntimeError> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let (answer, received) = oneshot::channel();
+    let cancel = CancellationToken::new();
+    let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
+    if pending.contains_key(owner) {
+        return Err(McpRuntimeError::new(
+            "MCP_PRIVATE_CALL_BUSY",
+            "A private request is already active.",
+        ));
+    }
+    pending.insert(
+        owner.into(),
+        PendingCall {
+            id: id.clone(),
+            fields,
+            usage,
+            answer: Some(answer),
+            cancel: cancel.clone(),
+        },
+    );
+    drop(pending);
+    Ok(PendingRequest {
+        _lease: CallLease { calls, owner },
+        id,
+        received,
+        cancel,
+    })
+}
+
+impl PendingRequest<'_> {
+    pub(super) async fn answer(&mut self, wait: Duration) -> Result<Answer, PrivateCallOutcome> {
+        tokio::select! {
+            biased;
+            _ = self.cancel.cancelled() => Err(PrivateCallOutcome::Declined),
+            response = tokio::time::timeout(wait, &mut self.received) => match response {
+                Ok(Ok(answer)) => Ok(answer),
+                Ok(Err(_)) => Err(PrivateCallOutcome::Declined),
+                Err(_) => Err(PrivateCallOutcome::Expired),
+            }
+        }
+    }
 }
 
 struct CallLease<'a> {
@@ -93,8 +188,8 @@ impl PrivateResultSelection {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SecretFieldSpec {
-    name: String,
-    secret: bool,
+    pub(super) name: String,
+    pub(super) secret: bool,
 }
 
 const MAX_SECRET_FIELDS: usize = 8;
@@ -107,7 +202,7 @@ fn valid_field_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
 
-fn valid_fields(fields: &[SecretFieldSpec]) -> bool {
+pub(super) fn valid_fields(fields: &[SecretFieldSpec]) -> bool {
     (1..=MAX_SECRET_FIELDS).contains(&fields.len())
         && fields.iter().enumerate().all(|(index, field)| {
             valid_field_name(&field.name)
@@ -143,7 +238,7 @@ pub(crate) enum PrivateDelivery {
 }
 
 #[derive(Clone)]
-struct ResolvedDelivery {
+pub(super) struct ResolvedDelivery {
     name: http::HeaderName,
     bearer: bool,
 }
@@ -177,14 +272,14 @@ pub(crate) struct PrivateCallPrompt {
     header_name: String,
 }
 
-fn unavailable() -> McpRuntimeError {
+pub(super) fn unavailable() -> McpRuntimeError {
     McpRuntimeError::new(
         "MCP_PRIVATE_CALL_UNAVAILABLE",
         "Private authentication is unavailable for this MCP operation.",
     )
 }
 
-fn failed() -> McpRuntimeError {
+pub(super) fn failed() -> McpRuntimeError {
     McpRuntimeError::new(
         "MCP_PRIVATE_CALL_FAILED",
         "The private MCP call could not be confirmed.",
@@ -312,49 +407,26 @@ pub(crate) async fn mcp_private_call(
     let destination =
         destination(&definition, &tool_name, &delivery.name).ok_or_else(unavailable)?;
 
-    let id = uuid::Uuid::new_v4().to_string();
-    let (answer, received) = oneshot::channel();
-    let cancel = CancellationToken::new();
     let owner = webview.label();
-    {
-        let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
-        if pending.contains_key(owner) {
-            return Err(McpRuntimeError::new(
-                "MCP_PRIVATE_CALL_BUSY",
-                "A private request is already active.",
-            ));
-        }
-        pending.insert(
-            owner.into(),
-            PendingCall {
-                id: id.clone(),
-                fields,
-                delivery: delivery.clone(),
-                answer: Some(answer),
-                cancel: cancel.clone(),
-            },
-        );
-    }
-    let _lease = CallLease {
-        calls: calls.inner(),
+    let mut request = open_request(
+        calls.inner(),
         owner,
-    };
+        fields,
+        PendingUse::Header(delivery.clone()),
+    )?;
+    let cancel = request.cancel.clone();
     channel
         .send(PrivateCallPrompt {
-            id,
+            id: request.id.clone(),
             destination,
             tool_name: tool_name.clone(),
             header_name: delivery.name.to_string(),
         })
         .map_err(|_| unavailable())?;
-    let header = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => return Ok(PrivateCallOutcome::Declined),
-        response = tokio::time::timeout(Duration::from_secs(120), received) => match response {
-            Ok(Ok(header)) => header,
-            Ok(Err(_)) => return Ok(PrivateCallOutcome::Declined),
-            Err(_) => return Ok(PrivateCallOutcome::Expired),
-        }
+    let header = match request.answer(Duration::from_secs(120)).await {
+        Ok(Answer::Header(header)) => header,
+        Ok(Answer::Values(_)) => return Err(unavailable()),
+        Err(outcome) => return Ok(outcome),
     };
 
     let manager = manager.inner().clone();
@@ -440,12 +512,17 @@ fn read_values<'a>(
         .flatten()
 }
 
+/// HTTP headers carry visible ASCII reliably, so accented letters are refused.
+/// Inner spaces are allowed when the value is not a Bearer token.
+fn header_text(value: &str, spaces: bool) -> bool {
+    let visible = |b: u8| b.is_ascii_graphic() || (spaces && b == b' ');
+    value.bytes().all(visible) && !value.starts_with(' ') && !value.ends_with(' ')
+}
+
 /// A Bearer token is one visible ASCII word. A named header also accepts inner
-/// spaces, as some keys and passwords contain them. HTTP headers cannot carry
-/// other characters reliably, so accented letters are refused.
+/// spaces, as some keys and passwords contain them.
 fn credential_header(delivery: &ResolvedDelivery, value: &str) -> Option<http::HeaderValue> {
-    let visible = |b: u8| b.is_ascii_graphic() || (!delivery.bearer && b == b' ');
-    if !value.bytes().all(visible) || value.starts_with(' ') || value.ends_with(' ') {
+    if !header_text(value, !delivery.bearer) {
         return None;
     }
     let value = if delivery.bearer {
@@ -472,16 +549,24 @@ pub(crate) fn mcp_private_reply(
         call.cancel.cancel();
         return Ok(());
     };
-    let header = read_values(&call.fields, &values)
-        .and_then(|values| match values.as_slice() {
-            [(value, true)] => credential_header(&call.delivery, value),
-            _ => None,
+    let answer = read_values(&call.fields, &values)
+        .and_then(|values| match &call.usage {
+            PendingUse::Header(delivery) => match values.as_slice() {
+                [(value, true)] => credential_header(delivery, value).map(Answer::Header),
+                _ => None,
+            },
+            PendingUse::Store(rules) => values
+                .iter()
+                .zip(rules)
+                .map(|((value, _), rule)| rule.accepts(value).then(|| (*value).to_owned()))
+                .collect::<Option<Vec<_>>>()
+                .map(Answer::Values),
         })
         .ok_or_else(unavailable)?;
     call.answer
         .take()
         .ok_or_else(unavailable)?
-        .send(header)
+        .send(answer)
         .map_err(|_| unavailable())
 }
 

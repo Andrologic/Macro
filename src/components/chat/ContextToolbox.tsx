@@ -7,7 +7,7 @@ import type { Citation } from '../../stores/useCitationsStore';
 import { useProviderStore } from '../../stores/useProviderStore';
 import { useToolsStore } from '../../stores/useToolsStore';
 import { selectEffectiveConfigDocument, useConfigStore } from '../../stores/useConfigStore';
-import { canAnswerSecretRequests, isPrivateCallServer } from '../../services/chatPrivateCall';
+import { canAnswerSecretRequests } from '../../services/chatPrivateCall';
 import { extractDomain, fetchWebPage } from '../../services/webSearch';
 import { toServiceError } from '../../services/contracts/errors';
 import { getWebSearchSettings } from '../../services/webSearchSettings';
@@ -101,16 +101,14 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
   const urlInputRef = useRef<HTMLInputElement>(null);
   const locale = i18n.resolvedLanguage || i18n.language;
   const webSearchSettings = getWebSearchSettings();
-  const toolsConfig = selectEffectiveConfigDocument<{ riskLevel?: string; mcpServers?: Record<string, Record<string, unknown>> }>(
+  const toolsConfig = selectEffectiveConfigDocument<{ riskLevel?: string }>(
     useConfigStore(state => state.snapshot), 'tools');
   // Chat has no project, so the global tools document decides what a secret request can reach.
   const secretRequestUnavailable = !canAnswerSecretRequests()
     ? t('chat.contextToolbox.secretRequestDesktopOnly', 'Available only in the desktop app.')
     : toolsConfig?.riskLevel === 'strict'
       ? t('chat.contextToolbox.secretRequestStrict', 'Unavailable at the strict risk level.')
-      : !Object.values(toolsConfig?.mcpServers ?? {}).some(isPrivateCallServer)
-        ? t('chat.contextToolbox.secretRequestNoServer', 'Add an enabled HTTPS MCP server without configured authorization in Settings > Tools.')
-        : null;
+      : null;
   const hasSelectedWebSearchKey =
     webSearchSettings.provider === 'tavily'
       ? webSearchSettings.hasTavilySecret

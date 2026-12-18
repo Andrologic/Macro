@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { isAllowedSecretHeader, readSecretRequest, SecretRequestError, secretValuePattern } from './chatPrivateCall';
+import {
+  isAllowedSecretHeader, isSendableSecretValue, readSecretRequest, SecretRequestError, secretValuePattern,
+  storableSecretRefs,
+} from './chatPrivateCall';
+import { resolveScopedTurnConfiguration } from './configurationClient';
+import type { ConfigSnapshot } from '../types/generated/config/ConfigSnapshot';
 import { requireMacroToolRegistryEntry, SECRET_REQUEST_HEADERS } from '../shared/macroToolRegistry';
 import { validateToolArguments } from './toolArgumentValidation';
 
@@ -23,6 +28,14 @@ describe('readSecretRequest', () => {
         delivery: { kind: 'bearer' },
       },
     });
+  });
+
+  it('refuses properties that belong to the other destination kind', () => {
+    expect(() => readSecretRequest(request({ destination: { ...mcpCall, secret_refs: {} } })))
+      .toThrow('remove secret_refs');
+    expect(() => readSecretRequest(request({ destination: {
+      kind: 'store', secret_refs: { API_KEY: 'macro-secret://web-search/brave' }, server_id: 'fixture',
+    } }))).toThrow('remove server_id');
   });
 
   it('refuses the former top-level format, which the model no longer sees', () => {
@@ -90,7 +103,7 @@ describe('readSecretRequest', () => {
 
   it('accepts a named header', () => {
     expect(readSecretRequest(request({ destination: { ...mcpCall, delivery: { kind: 'header', name: 'X-Api-Key' } } }))
-      .destination.delivery).toEqual({ kind: 'header', name: 'X-Api-Key' });
+      .destination).toMatchObject({ kind: 'mcp_call', delivery: { kind: 'header', name: 'X-Api-Key' } });
   });
 });
 
@@ -103,5 +116,76 @@ describe('secretValuePattern', () => {
     for (const value of [' leading', 'trailing ', 'accentué', '']) {
       expect(accepts(false, value)).toBe(false);
     }
+  });
+});
+
+describe('isSendableSecretValue', () => {
+  it('counts UTF-8 bytes and refuses control characters, as Rust does', () => {
+    expect(isSendableSecretValue('mot de passe été')).toBe(true);
+    expect(isSendableSecretValue('a'.repeat(4096))).toBe(true);
+    // 2,049 characters, but 4,098 bytes.
+    expect(isSendableSecretValue('é'.repeat(2049))).toBe(false);
+    expect(isSendableSecretValue('two\nlines')).toBe(false);
+    expect(isSendableSecretValue('tab\tinside')).toBe(false);
+    expect(isSendableSecretValue('c1\u0085control')).toBe(false);
+    expect(isSendableSecretValue('')).toBe(false);
+  });
+});
+
+describe('store destination', () => {
+  const login = [
+    { name: 'DB_USER', label: 'Identifiant', secret: false },
+    { name: 'DB_PASSWORD', label: 'Mot de passe' },
+  ];
+  const refs = {
+    DB_USER: 'macro-secret://mcp-env/clients/DB_USER',
+    DB_PASSWORD: 'macro-secret://mcp-env/clients/DB_PASSWORD',
+  };
+  const store = (secretRefs: Record<string, unknown>, fields: unknown = login) =>
+    request({ fields, destination: { kind: 'store', secret_refs: secretRefs } });
+
+  it('maps each field, masked or not, to its own reference', () => {
+    expect(readSecretRequest(store(refs)).destination).toEqual({ kind: 'store', secretRefs: refs });
+    expect(validateToolArguments(store(refs), requireMacroToolRegistryEntry('request_secret').parameters)).toEqual([]);
+  });
+
+  it.each([
+    ['a field without reference', { DB_USER: refs.DB_USER }],
+    ['a reference without field', { ...refs, OTHER: 'macro-secret://web-search/brave' }],
+    ['the same reference twice', { DB_USER: refs.DB_PASSWORD, DB_PASSWORD: refs.DB_PASSWORD }],
+    ['a plain value', { ...refs, DB_USER: 'alice' }],
+    ['no mapping', {}],
+  ])('refuses %s', (_case, secretRefs) => {
+    expect(() => readSecretRequest(store(secretRefs))).toThrow(SecretRequestError);
+  });
+
+  it('offers the web search keys and the references MCP servers declare for themselves', () => {
+    expect(storableSecretRefs({ declaredMcpServers: {
+      // A disabled server can receive its credentials before it is turned on.
+      clients: { enabled: false, transport: { type: 'stdio', env: { ...refs, REGION: 'eu', OTHER: 'macro-secret://mcp-env/billing/KEY' } } },
+      billing: {
+        transport: { type: 'streamable_http', headers: { 'X-Api-Key': 'macro-secret://mcp-env/billing/X-Api-Key' } },
+        authorization: { type: 'oauth', clientSecretRef: 'macro-secret://mcp-oauth-client/billing' },
+      },
+      // Older documents write the OAuth reference in snake_case.
+      crm: { authorization: { type: 'oauth', client_secret_ref: 'macro-secret://mcp-oauth-client/crm' } },
+    } }).sort()).toEqual([
+      'macro-secret://mcp-env/billing/X-Api-Key',
+      refs.DB_PASSWORD,
+      refs.DB_USER,
+      'macro-secret://mcp-oauth-client/billing',
+      'macro-secret://mcp-oauth-client/crm',
+      'macro-secret://web-search/brave',
+      'macro-secret://web-search/tavily',
+    ]);
+  });
+
+  it('reads every server of the global tools document, enabled or not', () => {
+    const snapshot = { effective: { tools: { mcpServers: {
+      clients: { enabled: false, transport: { type: 'stdio', env: { DB_PASSWORD: refs.DB_PASSWORD } } },
+    } } }, projectEffective: {} } as unknown as ConfigSnapshot;
+    const config = resolveScopedTurnConfiguration(snapshot, { projectIds: [], mode: 'Chat' });
+    expect(config.mcpServers).toEqual({});
+    expect(storableSecretRefs(config)).toContain(refs.DB_PASSWORD);
   });
 });

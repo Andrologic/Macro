@@ -16,7 +16,8 @@ import { validateQuestionToolArgs, buildQuestionnaireHiddenContextBlock, DEFAULT
 import { webSearch, fetchWebPage, formatSearchResultsAsContext } from "./webSearch";
 import { handleConfigToolCall } from "./configToolIntegration";
 import {
-  canOfferChatPrivateCall, isPrivateCallServer, readSecretRequest, runChatPrivateCall, SecretRequestError,
+  canOfferChatPrivateCall, isPrivateCallServer, readSecretRequest, runChatPrivateCall, runChatSecretStore, SecretRequestError,
+  storableSecretRefs,
   type SecretRequest,
 } from "./chatPrivateCall";
 
@@ -180,7 +181,50 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           "validation",
         );
       }
-      const { serverId, toolName, resultSelection } = request.destination;
+      const destination = request.destination;
+      if (destination.kind === "store") {
+        const refs = Object.values(destination.secretRefs);
+        const storable = storableSecretRefs(scoped);
+        const undeclared = refs.filter(ref => !storable.includes(ref));
+        if (undeclared.length) {
+          return toolFailure(
+            `Not declared in the configuration: ${undeclared.join(", ")}. A store destination accepts: ${storable.join(", ")}. A reference added during this turn becomes available on the next turn.`,
+            "validation",
+          );
+        }
+        const revalidate = async () => {
+          const context = ports.policy.executionContext(conversationId);
+          const current = await loadScopedTurnConfiguration({
+            projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
+          });
+          return !!current && current.riskLevel === scoped.riskLevel &&
+            applyScopedToolRestrictions([normalizedToolName], current).length === 1 &&
+            refs.every(ref => storableSecretRefs(current).includes(ref)) &&
+            await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend) &&
+            isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
+        };
+        try {
+          const outcome = await runChatSecretStore({ ...request, destination }, {
+            conversationId, assistantMessageId, signal, chatAdmission, revalidate,
+          });
+          if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
+          switch (outcome.kind) {
+            case "completed": return `The user's values were saved in Macro's vault under ${refs.join(", ")}. Their content is not shared with you.`;
+            case "declined": return toolFailure("The user declined the secret request, or it is no longer authorized.", "permission");
+            case "expired": return toolFailure("The secret request expired before the user answered.");
+            case "uncertain": return {
+              kind: "result", isError: true, errorKind: "uncertain",
+              result: "The user's values may have been saved: Macro's vault failed during the write. Ask the user to check Macro's settings before retrying.",
+            };
+            default: return toolFailure("The user's values could not be saved. Ask the user before retrying.");
+          }
+        } catch {
+          return isCurrentOperation()
+            ? toolFailure("The user's values could not be saved. Ask the user before retrying.")
+            : TOOL_EXECUTION_ABORTED_RESULT;
+        }
+      }
+      const { serverId, toolName, resultSelection } = destination;
       const target = buildMCPToolId(serverId, toolName);
       if (!applyScopedToolRestrictions([target], scoped).length) {
         return toolFailure("Private authentication is unavailable for this MCP tool.", "permission");
@@ -197,7 +241,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
       };
       try {
-        const outcome = await runChatPrivateCall(request, scoped, {
+        const outcome = await runChatPrivateCall({ ...request, destination }, scoped, {
           conversationId, assistantMessageId, signal, chatAdmission, revalidate,
         });
         if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;

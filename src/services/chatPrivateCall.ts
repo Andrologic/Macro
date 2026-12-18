@@ -3,11 +3,15 @@ import { isDemoBuild } from '../demoMode';
 import {
   mcpPrivateCall,
   mcpPrivateReply,
+  secretRequestStore,
   type PrivateCallOutcome,
   type PrivateCallPrompt,
   type PrivateDelivery,
   type PrivateResultSelection,
+  type SecretStorePrompt,
+  type SecretStoreTarget,
 } from './ipc/mcp';
+import { refreshWebSearchSettings } from './webSearchSettings';
 import { SECRET_REQUEST_HEADERS } from '../shared/macroToolRegistry';
 import type { ChatToolAdmission } from './ipc/chatAdmission';
 import type { ScopedTurnConfiguration } from './configurationClient';
@@ -30,15 +34,23 @@ export interface McpCallDestination {
   delivery: PrivateDelivery;
 }
 
+/** Saves each field under a reference the configuration already declares. */
+export interface StoreDestination {
+  kind: 'store';
+  /** Field name to `macro-secret://` reference. */
+  secretRefs: Record<string, string>;
+}
+
 /** `request_secret` arguments once validated. The destination is fixed at request time. */
 export interface SecretRequest {
   reason: string;
   fields: SecretField[];
   url?: string;
-  destination: McpCallDestination;
+  destination: McpCallDestination | StoreDestination;
 }
 
 export interface ChatPrivateCallRequest extends PrivateCallPrompt {
+  kind: 'mcp_call';
   conversationId: string;
   assistantMessageId: string;
   serverId: string;
@@ -49,11 +61,25 @@ export interface ChatPrivateCallRequest extends PrivateCallPrompt {
   resultSelection?: PrivateResultSelection;
 }
 
-let privateCallCard: ChatPrivateCallRequest | null = null;
+export interface ChatSecretStoreRequest {
+  kind: 'store';
+  id: string;
+  conversationId: string;
+  assistantMessageId: string;
+  reason: string;
+  fields: SecretField[];
+  url?: string;
+  /** One per field, in field order. */
+  targets: SecretStoreTarget[];
+}
+
+export type ChatSecretRequestCard = ChatPrivateCallRequest | ChatSecretStoreRequest;
+
+let privateCallCard: ChatSecretRequestCard | null = null;
 const cardListeners = new Set<() => void>();
 export const chatPrivateCallCard = {
   getState: () => privateCallCard,
-  setState(request: ChatPrivateCallRequest | null) {
+  setState(request: ChatSecretRequestCard | null) {
     if (privateCallCard === request) return;
     privateCallCard = request;
     cardListeners.forEach(listener => listener());
@@ -79,23 +105,61 @@ export function isPrivateCallServer(definition: Record<string, unknown> | undefi
 }
 
 /** Values are typed only in the desktop webview. The browser demo simulates it and drops them. */
-export const canAnswerSecretRequests = (): boolean => isTauri() || isDemoBuild;
+export const canAnswerSecretRequests = (): boolean => isTauri() || isDemoBuild === true;
 
+/** The vault always has the web search keys as destinations, so only the runtime and risk level matter. */
 export function canOfferChatPrivateCall(config: ScopedTurnConfiguration | null): boolean {
-  return canAnswerSecretRequests() && Boolean(config && config.riskLevel !== 'strict' &&
-    Object.values(config.mcpServers).some(isPrivateCallServer));
+  return canAnswerSecretRequests() && Boolean(config && config.riskLevel !== 'strict');
 }
+
+const WEB_SEARCH_REFS = ['macro-secret://web-search/tavily', 'macro-secret://web-search/brave'];
+
+/**
+ * References a `store` destination may use: the web search keys and the
+ * `macro-secret://` values an MCP server already declares in its environment,
+ * headers or OAuth client. Rust applies the same rule before saving, and also
+ * refuses a place an AI provider id shares in the vault.
+ */
+export function storableSecretRefs(config: Pick<ScopedTurnConfiguration, 'declaredMcpServers'>): string[] {
+  const refs = new Set(WEB_SEARCH_REFS);
+  // Enabled or not: credentials can be saved before the server is turned on.
+  for (const [serverId, definition] of Object.entries(config.declaredMcpServers ?? {})) {
+    const transport = isRecord(definition.transport) ? definition.transport : {};
+    for (const values of [transport.env, transport.headers]) {
+      if (!isRecord(values)) continue;
+      for (const value of Object.values(values)) {
+        if (typeof value === 'string' && value.startsWith(`macro-secret://mcp-env/${serverId}/`)) refs.add(value);
+      }
+    }
+    const authorization = isRecord(definition.authorization) ? definition.authorization : {};
+    const oauthRef = `macro-secret://mcp-oauth-client/${serverId}`;
+    // Written camelCase; older files may still carry snake_case.
+    if (authorization.clientSecretRef === oauthRef || authorization.client_secret_ref === oauthRef) refs.add(oauthRef);
+  }
+  return [...refs];
+}
+
+/** Requests already answered, so a refusal followed by a stop replies once. */
+const answeredRequests = new Set<string>();
 
 /** The private card is the only frontend caller that passes values here. */
 export async function replyToChatPrivateCall(id: string, values: Record<string, string> | null): Promise<void> {
+  if (answeredRequests.has(id)) return;
   const validation = pendingValidation;
   if (values !== null) {
     if (validation?.id !== id) return;
     const allowed = await validation.revalidate().catch(() => false);
-    if (pendingValidation !== validation) return;
+    if (pendingValidation !== validation || answeredRequests.has(id)) return;
     if (!allowed) values = null;
   }
-  await mcpPrivateReply(id, values);
+  answeredRequests.add(id);
+  try {
+    await mcpPrivateReply(id, values);
+  } catch (error) {
+    // Rust keeps a request whose values it refused, and the card lets the user retry.
+    answeredRequests.delete(id);
+    throw error;
+  }
   if (chatPrivateCallCard.getState()?.id === id) chatPrivateCallCard.setState(null);
 }
 
@@ -123,6 +187,14 @@ export const isAllowedSecretHeader = (name: string): boolean => SECRET_HEADER_SE
 /** Characters an HTTP header can carry: one word for Bearer, inner spaces for a named header. */
 export const secretValuePattern = (bearer: boolean): string =>
   bearer ? '[!-~]+' : '[!-~]([ -~]*[!-~])?';
+
+/** The limits Rust applies to every value: at most 4096 UTF-8 bytes on one line. */
+export const isSendableSecretValue = (value: string): boolean =>
+  value.length > 0 && new TextEncoder().encode(value).length <= 4096 &&
+  ![...value].some(char => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+  });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -172,6 +244,21 @@ function readDelivery(value: unknown): PrivateDelivery {
   );
 }
 
+function readStore(value: Record<string, unknown>, fields: SecretField[]): StoreDestination {
+  const refs = isRecord(value.secret_refs) ? value.secret_refs : {};
+  const names = Object.keys(refs);
+  const valid = names.length === fields.length && fields.every(field => {
+    const ref = refs[field.name];
+    return typeof ref === 'string' && ref.startsWith('macro-secret://') && ref.length <= 512;
+  });
+  if (!valid || new Set(Object.values(refs)).size !== names.length) {
+    throw new SecretRequestError(
+      'A store destination maps every field name to a distinct macro-secret:// reference in secret_refs.',
+    );
+  }
+  return { kind: 'store', secretRefs: Object.fromEntries(fields.map(field => [field.name, refs[field.name] as string])) };
+}
+
 function readMcpCall(value: Record<string, unknown>): McpCallDestination {
   const { server_id: serverId, tool_name: toolName, arguments: toolArguments } = value;
   if (typeof serverId !== 'string' || !serverId || typeof toolName !== 'string' || !toolName.trim() ||
@@ -191,6 +278,11 @@ function readMcpCall(value: Record<string, unknown>): McpCallDestination {
   };
 }
 
+const DESTINATION_PROPERTIES = {
+  mcp_call: ['kind', 'server_id', 'tool_name', 'arguments', 'delivery', 'result_selection'],
+  store: ['kind', 'secret_refs'],
+};
+
 /** Validates `request_secret` arguments. The destination is part of the request. */
 export function readSecretRequest(args: Record<string, unknown>): SecretRequest {
   const { reason } = args;
@@ -198,26 +290,118 @@ export function readSecretRequest(args: Record<string, unknown>): SecretRequest 
     throw new SecretRequestError('Give a short reason of at most 500 characters.');
   }
   const destination = isRecord(args.destination) ? args.destination : {};
-  if (destination.kind !== 'mcp_call') {
-    throw new SecretRequestError('Supported destination kinds: mcp_call.');
+  if (destination.kind !== 'mcp_call' && destination.kind !== 'store') {
+    throw new SecretRequestError('Supported destination kinds: mcp_call, store.');
+  }
+  const allowed = DESTINATION_PROPERTIES[destination.kind];
+  const foreign = Object.keys(destination).filter(key => !allowed.includes(key));
+  if (foreign.length) {
+    throw new SecretRequestError(
+      `A ${destination.kind} destination takes only ${allowed.filter(key => key !== 'kind').join(', ')}; remove ${foreign.join(', ')}.`,
+    );
   }
   const fields = readFields(args.fields);
+  const url = readUrl(args.url);
+  if (destination.kind === 'store') {
+    return { reason: reason.trim(), fields, url, destination: readStore(destination, fields) };
+  }
   if (fields.length !== 1 || !fields[0].secret) {
     throw new SecretRequestError('An mcp_call destination takes exactly one masked field.');
   }
-  return { reason: reason.trim(), fields, url: readUrl(args.url), destination: readMcpCall(destination) };
+  return { reason: reason.trim(), fields, url, destination: readMcpCall(destination) };
+}
+
+interface SecretRequestContext {
+  conversationId: string;
+  assistantMessageId: string;
+  signal: AbortSignal;
+  revalidate(): Promise<boolean>;
+  chatAdmission?: ChatToolAdmission;
+}
+
+/**
+ * Shows the card when Rust sends its prompt, once the request is still allowed,
+ * and closes it when the request ends, is aborted, or arrives after the turn
+ * stopped. A request no longer allowed is closed before the user types anything.
+ */
+async function withSecretCard<P extends { id: string }>(
+  signal: AbortSignal,
+  revalidate: () => Promise<boolean>,
+  toCard: (prompt: P) => ChatSecretRequestCard,
+  start: (receive: (prompt: P) => void) => Promise<PrivateCallOutcome>,
+): Promise<PrivateCallOutcome> {
+  let requestId: string | undefined;
+  let settled = false;
+  let refused = false;
+  let cancelled = false;
+  const abort = () => {
+    if (requestId && !cancelled) {
+      // replyToChatPrivateCall answers each request once, even after the user's refusal.
+      cancelled = true;
+      if (pendingValidation?.id === requestId) pendingValidation = undefined;
+      if (chatPrivateCallCard.getState()?.id === requestId) chatPrivateCallCard.setState(null);
+      void replyToChatPrivateCall(requestId, null).catch(() => undefined);
+    }
+  };
+  const receive = (prompt: P) => {
+    requestId = prompt.id;
+    if (settled || signal.aborted) {
+      abort();
+      return;
+    }
+    void revalidate().catch(() => false).then(allowed => {
+      // An abort meanwhile already answered Rust through the listener.
+      if (settled || signal.aborted || requestId !== prompt.id) return;
+      if (!allowed) {
+        refused = true;
+        abort();
+        return;
+      }
+      pendingValidation = { id: prompt.id, revalidate };
+      chatPrivateCallCard.setState(toCard(prompt));
+    });
+  };
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const outcome = await start(receive);
+    if (refused) throw new Error('Secret request is no longer allowed.');
+    return outcome;
+  } finally {
+    settled = true;
+    signal.removeEventListener('abort', abort);
+    if (requestId) answeredRequests.delete(requestId);
+    if (pendingValidation?.id === requestId) pendingValidation = undefined;
+    if (requestId && chatPrivateCallCard.getState()?.id === requestId) chatPrivateCallCard.setState(null);
+  }
+}
+
+export async function runChatSecretStore(
+  request: SecretRequest & { destination: StoreDestination },
+  context: SecretRequestContext,
+): Promise<PrivateCallOutcome> {
+  const { conversationId, assistantMessageId, signal, chatAdmission, revalidate } = context;
+  const { reason, fields, url, destination } = request;
+  if (signal.aborted) throw new Error('Secret request is unavailable.');
+  const outcome = await withSecretCard<SecretStorePrompt>(signal, revalidate, prompt => ({
+    kind: 'store', id: prompt.id, conversationId, assistantMessageId, reason, fields,
+    ...(url ? { url } : {}), targets: prompt.targets,
+  }), receive => secretRequestStore({
+    fields: fields.map(({ name, secret }) => ({ name, secret })),
+    secretRefs: fields.map(field => destination.secretRefs[field.name]),
+    chatAdmission,
+  }, receive));
+  if ((outcome.kind === 'completed' || outcome.kind === 'uncertain') &&
+      Object.values(destination.secretRefs).some(ref => WEB_SEARCH_REFS.includes(ref))) {
+    // The toolbox and the next turn read the cached key status.
+    await refreshWebSearchSettings().catch(() => undefined);
+  }
+  return outcome;
 }
 
 export async function runChatPrivateCall(
-  request: SecretRequest,
+  request: SecretRequest & { destination: McpCallDestination },
   config: ScopedTurnConfiguration,
-  context: {
-    conversationId: string;
-    assistantMessageId: string;
-    signal: AbortSignal;
-    revalidate(): Promise<boolean>;
-    chatAdmission?: ChatToolAdmission;
-  },
+  context: SecretRequestContext,
 ): Promise<PrivateCallOutcome> {
   const { conversationId, assistantMessageId, signal, chatAdmission, revalidate } = context;
   const { reason, fields, url, destination } = request;
@@ -229,42 +413,16 @@ export async function runChatPrivateCall(
   if (argumentsText.length > 16 * 1024 || signal.aborted) {
     throw new Error('Private MCP call is unavailable.');
   }
-  let requestId: string | undefined;
-  let settled = false;
-  const abort = () => {
-    if (requestId) {
-      if (pendingValidation?.id === requestId) pendingValidation = undefined;
-      if (chatPrivateCallCard.getState()?.id === requestId) chatPrivateCallCard.setState(null);
-      void replyToChatPrivateCall(requestId, null).catch(() => undefined);
-    }
-  };
-  const receive = (prompt: PrivateCallPrompt) => {
-    requestId = prompt.id;
-    if (settled || signal.aborted) {
-      abort();
-      return;
-    }
-    pendingValidation = { id: prompt.id, revalidate };
-    chatPrivateCallCard.setState({
-      ...prompt, conversationId, assistantMessageId, serverId, reason, argumentsText, fields,
-      ...(url ? { url } : {}), ...(resultSelection ? { resultSelection } : {}),
-    });
-  };
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    return await mcpPrivateCall({
-      selector: { serverId, projectIds: config.projectIds },
-      toolName,
-      arguments: toolArguments,
-      resultSelection,
-      fields: fields.map(({ name, secret }) => ({ name, secret })),
-      delivery,
-      chatAdmission,
-    }, receive);
-  } finally {
-    settled = true;
-    signal.removeEventListener('abort', abort);
-    if (pendingValidation?.id === requestId) pendingValidation = undefined;
-    if (requestId && chatPrivateCallCard.getState()?.id === requestId) chatPrivateCallCard.setState(null);
-  }
+  return withSecretCard<PrivateCallPrompt>(signal, revalidate, prompt => ({
+    ...prompt, kind: 'mcp_call', conversationId, assistantMessageId, serverId, reason, argumentsText, fields,
+    ...(url ? { url } : {}), ...(resultSelection ? { resultSelection } : {}),
+  }), receive => mcpPrivateCall({
+    selector: { serverId, projectIds: config.projectIds },
+    toolName,
+    arguments: toolArguments,
+    resultSelection,
+    fields: fields.map(({ name, secret }) => ({ name, secret })),
+    delivery,
+    chatAdmission,
+  }, receive));
 }

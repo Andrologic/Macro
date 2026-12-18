@@ -1721,6 +1721,21 @@ impl ConfigManager {
         Ok(Self::build_snapshot(&state, project_ids))
     }
 
+    /// The `mcpServers` of every project tools document loaded now. Projects
+    /// Macro has not loaded are absent.
+    pub(crate) async fn loaded_project_mcp_servers(&self) -> Vec<Value> {
+        let state = self.state.read().await;
+        state
+            .documents
+            .iter()
+            .filter(|(key, _)| {
+                key.kind == ConfigDocumentKind::Tools
+                    && matches!(key.scope, ConfigScope::Project { .. })
+            })
+            .filter_map(|(_, stored)| stored.last_valid_value.get("mcpServers").cloned())
+            .collect()
+    }
+
     pub async fn get_loaded_snapshot(
         &self,
         project_ids: &[String],

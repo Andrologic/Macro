@@ -2,27 +2,29 @@
 
 Note de conception du 18 décembre 2026. Elle propose de généraliser l'outil
 `request_secret` pour qu'il demande toute valeur que seule la personne connaît :
-mot de passe, clé d'API, code PIN, identifiant de connexion. Le lot 1 est
-réalisé : contrat à destination déclarée, carte à champs multiples et
-destination `mcp_call`. La [spécification fonctionnelle](functional-spec.md)
-(§17.5) décrit le comportement disponible.
+mot de passe, clé d'API, code PIN, identifiant de connexion. Les lots 1 et 2
+sont réalisés : contrat à destination déclarée, carte à champs multiples,
+destinations `mcp_call` et `store`. La
+[spécification fonctionnelle](functional-spec.md) (§17.5) décrit le
+comportement disponible.
 
 Décisions prises sur les questions ouvertes : pas de mode `value`, champs non
 masqués non renvoyés au modèle, destination `command` derrière une option
 avancée.
 
-## État actuel
+## Point de départ (avant le lot 1)
 
-Le nom affiché, « Private token request », et la description, « Ask for a private
-access token for a configured MCP server », correspondent à ce que fait l'outil.
-Ils ne correspondent pas à l'intention, qui est de demander un secret en général.
+Cette section décrit l'outil tel qu'il était avant la généralisation. Le nom
+affiché, « Private token request », et la description, « Ask for a private
+access token for a configured MCP server », correspondaient à ce que faisait
+l'outil, mais pas à l'intention, qui est de demander un secret en général.
 
-Aujourd'hui, l'outil sert à un seul cas : un appel MCP ponctuel avec un jeton
+L'outil servait alors à un seul cas : un appel MCP ponctuel avec un jeton
 porteur.
 
-- Le modèle fournit `server_id`, `tool_name`, `arguments`, `reason` et, en
+- Le modèle fournissait `server_id`, `tool_name`, `arguments`, `reason` et, en
   option, `result_selection` (`src/shared/macroToolRegistry.ts`).
-- Le serveur doit être activé et joint en HTTPS (`streamable_http`). Il ne doit
+- Le serveur devait être activé et joint en HTTPS (`streamable_http`). Il ne doit
   avoir aucune autorisation configurée. Le niveau de risque ne doit pas être
   strict, et l'application doit tourner sur le bureau
   (`src/services/chatPrivateCall.ts`, `src-tauri/src/commands/mcp/private_call.rs`).
@@ -37,8 +39,8 @@ Operate a sa propre primitive pour les systèmes AgSDL : `OperatePrivateAccess`,
 avec `SecretDelivery { Bearer, Header { name } }`
 (`src-tauri/src/architect_launch/private_access.rs`).
 
-Ces garanties sont bonnes et doivent rester. Ce qui pose problème, c'est le
-périmètre. On ne peut ni enregistrer une clé pour un fournisseur ou pour la
+Ces garanties sont bonnes et restent. Ce qui posait problème, c'était le
+périmètre. On ne pouvait ni enregistrer une clé pour un fournisseur ou pour la
 recherche web, ni fournir un mot de passe à une commande, ni demander plusieurs
 valeurs à la fois.
 
@@ -105,14 +107,17 @@ type SecretDestination =
   | { kind: 'mcp_call'; server_id: string; tool_name: string;
       arguments: object; result_selection?: ResultSelection;
       delivery?: { kind: 'bearer' } | { kind: 'header'; name: string } }
-  | { kind: 'store'; secret_ref: string }
+  | { kind: 'store'; secret_refs: Record<string, string> } // nom du champ -> référence
   | { kind: 'command'; session_id: string; command: string };
 ```
 
 Chaque valeur tient sur une ligne et fait au plus 4096 octets, sans caractère de
-contrôle. Une destination `mcp_call` ou `store` accepte un seul champ masqué.
-Elle peut avoir en plus des champs non masqués, si la destination en a l'usage.
-Une destination `command` accepte jusqu'à huit champs.
+contrôle. La carte vérifie ces limites avant d'envoyer la réponse et garde la
+saisie quand une valeur les dépasse. Une destination `mcp_call` accepte un seul
+champ, masqué. Les destinations `store` et `command` acceptent jusqu'à huit
+champs. Une destination ne prend que ses propres propriétés : le schéma reste à
+plat, car certains fournisseurs refusent `oneOf`, et l'interface refuse une
+propriété de l'autre sorte de destination.
 
 ### `mcp_call`
 
@@ -134,19 +139,68 @@ mot, un en-tête nommé accepte aussi des espaces à l'intérieur de la valeur.
 
 ### `store`
 
-La valeur va dans le coffre local de Macro et remplace la valeur existante.
-Seules sont acceptées les références déjà déclarées dans la configuration
-effective :
+Chaque champ, masqué ou non, va dans le coffre local de Macro sous sa propre
+référence et remplace la valeur existante. Une même demande peut ainsi réunir un
+identifiant et un mot de passe. Seules sont acceptées les références que la
+configuration effective utilise déjà :
 
-- `providers/<id>/secretRef` ;
-- `tools.webSearch.secretRef` ;
-- `macro-secret://mcp-env/<serveur>/<CLÉ>` d'un serveur configuré ;
-- `macro-secret://mcp-oauth-client/...` d'un serveur configuré.
+- `macro-secret://web-search/tavily` et `macro-secret://web-search/brave` ;
+- `macro-secret://mcp-env/<serveur>/<CLÉ>`, quand ce serveur l'utilise dans son
+  environnement ou dans ses en-têtes ;
+- `macro-secret://mcp-oauth-client/<serveur>`, quand c'est le secret client OAuth
+  de ce serveur.
+
+Ces serveurs sont ceux du document global des outils, activés ou non : on peut
+enregistrer les identifiants d'un serveur avant de l'activer. Le secret client
+OAuth s'écrit `clientSecretRef`, comme `clientId` et `clientMetadataUrl` ; la
+graphie `client_secret_ref` d'anciens fichiers reste lue partout (réglages,
+validation, moteur) et les réglages la réécrivent sous la forme officielle. Une référence ajoutée par la configuration pendant un tour
+n'est proposée qu'au tour suivant, et l'assistant en est averti. Le nettoyage des
+secrets inutilisés garde toujours les deux clés de recherche web, que le moteur
+lit sans référence.
+
+Les clés des fournisseurs d'IA n'en font pas partie. Leurs réglages gèrent aussi
+l'activation du fournisseur et son état enregistré, qu'un simple enregistrement
+dans le coffre laisserait incohérents. Elles partagent pourtant la table du
+coffre sous l'identifiant nu du fournisseur. Un fournisseur personnalisé déclaré
+sous un identifiant comme `web-search:brave` lirait donc la valeur enregistrée
+là : Rust refuse une cible dont l'identifiant de coffre est aussi celui d'un
+fournisseur déclaré.
 
 Le modèle ne peut pas créer de référence nouvelle. Pour ajouter une clé à un
 serveur, il passe d'abord par la configuration, qui reste soumise à
-approbation. La carte affiche un nom lisible, par exemple « Clé de recherche
-web (Tavily) », et l'avertissement « Remplace la valeur enregistrée ».
+approbation. Rust résout chaque référence et la carte affiche un nom lisible,
+par exemple « Clé de recherche web (Tavily) », avec l'avertissement « Remplace
+la valeur enregistrée » quand une valeur existe déjà.
+
+Rust donne à chaque cible la règle de caractères de l'endroit où la valeur
+part ensuite, et la carte l'applique :
+
+- texte libre, accents et espaces compris, pour une variable d'environnement ou
+  un secret client OAuth ;
+- règle d'en-tête nommé (ASCII visible, espaces intérieurs admis) pour un
+  en-tête configuré et pour la clé Brave ;
+- un seul mot ASCII pour la clé Tavily, envoyée comme jeton Bearer.
+
+Avant d'afficher la carte, l'interface revérifie que la demande est toujours
+permise ; sinon la demande se ferme avant toute saisie. Elle revérifie encore à
+la réponse. Juste avant l'écriture, sous le verrou des références de secrets,
+Rust vérifie que la configuration déclare toujours les mêmes cibles et que la
+définition complète de chaque serveur destinataire n'a pas changé : une autre
+URL, une autre commande ou un autre client OAuth signifient un autre
+destinataire. Toutes les valeurs sont ensuite écrites en un seul remplacement
+du fichier du coffre, ou aucune. Dans la même opération, le coffre refuse le lot
+si un emplacement que la carte annonçait vide a reçu une valeur entre-temps.
+Une interruption du tour arrivée avant ce point empêche l'écriture ; au-delà,
+l'écriture est engagée. Les serveurs MCP concernés sont invalidés : ils se
+reconnectent avec les nouvelles valeurs à leur prochaine utilisation. Le modèle
+reçoit le statut et les références utilisées, jamais les valeurs.
+
+Une erreur du coffre peut survenir après le remplacement du fichier. Les valeurs
+sont alors peut-être enregistrées : le modèle reçoit une issue incertaine qui
+lui demande de faire vérifier les réglages avant de réessayer. La mémoire du
+coffre oublie ces emplacements, les serveurs concernés sont invalidés quand
+même, et le coffre reste verrouillé jusqu'à sa remise en état.
 
 ### `command`
 
@@ -204,12 +258,14 @@ libellés `chatPrivateCall.*` sont renommés en conséquence.
 
 ## Boîte à outils
 
-L'outil apparaît sous son nom français dans l'onglet Outils, avec une ligne par
-destination disponible. Une destination indisponible reste visible, avec sa
-raison : « Aucun serveur MCP compatible », « Terminal désactivé », « Niveau de
-risque strict ». Le filtrage au moment de l'envoi
-(`src/services/chatRequestPreparation.ts`) décrit au modèle les seules
-destinations utilisables dans le contexte courant.
+L'outil apparaît sous son nom français dans l'onglet Outils. Quand il est
+indisponible, la raison s'affiche sous son nom : hors de l'application de
+bureau, ou au niveau de risque strict. Depuis le lot 2, le coffre offre toujours
+au moins les clés de recherche web : l'outil ne dépend donc plus de la présence
+d'un serveur MCP compatible. Une destination impossible dans le contexte courant,
+par exemple un `mcp_call` sans serveur adapté ou une référence non déclarée,
+renvoie au modèle un message qui liste ce qui est accepté. Une ligne par
+destination dans la boîte à outils reste possible avec le lot 3.
 
 ## Risques
 
@@ -223,16 +279,26 @@ destinations utilisables dans le contexte courant.
   mentir. La carte la présente comme une citation et donne l'autorité au bloc
   destination, que Macro construit lui-même.
 - **Écrasement d'une clé valide.** La destination `store` l'annonce sur la
-  carte. Aucun retour arrière n'est prévu dans ce lot.
+  carte, et refuse l'écriture si une valeur est apparue depuis à un endroit
+  annoncé vide. Aucun retour arrière n'est prévu après un enregistrement réussi.
+- **Détournement par un projet.** Un projet peut redéfinir un serveur global du
+  même identifiant, en gardant ses références de secrets. Sa propre commande ou
+  son URL recevrait alors une valeur enregistrée pour le serveur global ; les
+  clés saisies dans les réglages y sont déjà exposées. La destination `store`
+  refuse un serveur qu'un projet chargé redéfinit (autrement qu'en l'activant ou
+  en le désactivant), y compris si cette redéfinition apparaît pendant la
+  saisie. Ce garde-fou est partiel : Macro ignore les projets qu'il n'a pas
+  chargés. La correction de fond lie chaque secret à son destinataire là où le
+  serveur le lit ; c'est un chantier séparé.
 
 ## Lots
 
 1. Contrat v2, carte à champs multiples, destination `mcp_call` à parité,
    renommage et libellés français, tests de contrat et de carte. L'ancien
    format, sans `destination`, n'est plus accepté : le modèle reçoit toujours
-   le schéma courant.
+   le schéma courant (réalisé).
 2. Destination `store`, avec la liste des références admises tirée de la
-   configuration effective.
+   configuration effective (réalisé).
 3. Destination `command`, avec fichiers temporaires, masquage de la sortie et
    option dans les réglages avancés.
 4. Operate : `OperatePrivateAccess` réutilise la carte et la primitive Rust pour

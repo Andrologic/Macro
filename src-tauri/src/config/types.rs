@@ -695,13 +695,31 @@ pub struct McpProtocolSettings {
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum McpAuthorization {
+    // Written `clientId`, `clientSecretRef` and `clientMetadataUrl`, like the
+    // rest of the configuration. The snake_case spelling older files may carry
+    // is still read.
     #[serde(rename = "oauth")]
     OAuth {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            rename = "clientId",
+            alias = "client_id",
+            skip_serializing_if = "Option::is_none"
+        )]
         client_id: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            rename = "clientSecretRef",
+            alias = "client_secret_ref",
+            skip_serializing_if = "Option::is_none"
+        )]
         client_secret_ref: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            rename = "clientMetadataUrl",
+            alias = "client_metadata_url",
+            skip_serializing_if = "Option::is_none"
+        )]
         client_metadata_url: Option<String>,
         #[serde(default)]
         scopes: Vec<String>,

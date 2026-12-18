@@ -1279,7 +1279,7 @@ affiche une carte privée sous la réponse de l’assistant. Il demande des vale
 que seul l’utilisateur connaît : mot de passe, clé d’API, jeton ou code. Le
 modèle déclare d’avance la destination des valeurs, et Macro ne les utilise que
 pour elle. La [note de conception](secret-requests-design.md) décrit les
-destinations prévues ; seule la destination `mcp_call` est disponible.
+destinations prévues ; les destinations `mcp_call` et `store` sont disponibles.
 
 Cette destination autorise un appel ponctuel à un outil MCP sur un serveur HTTPS
 déjà configuré. Elle prend un seul champ masqué, transmis comme jeton Bearer ou
@@ -1298,8 +1298,35 @@ redirection. Le modèle reçoit le statut de l’appel. La saisie et la réponse
 serveur restent hors du contexte du modèle et de l’historique. Pendant
 l’attente, Macro Connect présente la conversation comme « Réponse demandée »,
 sans transmettre la carte. La boîte à outils indique sous le nom de l’outil
-pourquoi il est indisponible : hors de l’application de bureau, au niveau de
-risque strict ou sans serveur MCP compatible.
+pourquoi il est indisponible : hors de l’application de bureau ou au niveau de
+risque strict.
+
+La destination `store` enregistre les valeurs dans le coffre local de Macro et
+remplace celles qui y figurent déjà. Chaque champ, masqué ou non, va vers sa
+propre référence `macro-secret://`, que la configuration effective doit déjà
+déclarer : les clés de recherche web Tavily et Brave, ou une référence qu’un
+serveur MCP utilise dans son environnement, ses en-têtes ou le secret client
+OAuth de son autorisation, que ce serveur soit activé ou non. Le modèle ne peut pas créer de référence ; pour en
+ajouter une, il passe d’abord par la configuration, soumise à approbation. Les
+clés des fournisseurs d’IA restent dans les réglages, qui gèrent aussi leur
+activation ; une référence dont l’emplacement est aussi celui d’un fournisseur
+d’IA déclaré est refusée. Une demande peut réunir jusqu’à huit champs, par exemple un
+identifiant et un mot de passe. Une valeur tient sur une ligne et peut contenir
+des accents et des espaces, sauf si elle sera envoyée dans un en-tête HTTP, où
+la règle des en-têtes s’applique ; la clé Tavily, envoyée comme jeton Bearer,
+tient en un seul mot. La carte indique pour chaque champ où il sera
+enregistré et signale une valeur déjà présente. Elle n’apparaît que si la
+demande est encore permise. Juste avant l’écriture, Macro vérifie que la
+configuration déclare toujours ces références, que la définition des serveurs
+destinataires n’a pas changé et qu’aucune valeur n’est apparue à un endroit
+annoncé vide. Les valeurs sont
+écrites toutes ensemble ou pas du tout, et les serveurs MCP concernés se
+reconnectent avec elles à leur prochaine utilisation. Un serveur qu’un projet
+ouvert redéfinit est refusé, car ce projet pourrait envoyer la valeur ailleurs.
+Si le coffre échoue pendant l’écriture, l’assistant apprend que les valeurs sont
+peut-être enregistrées et demande de vérifier les réglages. Le modèle reçoit seulement le statut et les références
+utilisées. La demande expire après 120 secondes pour un champ et 300 secondes à
+partir de deux.
 
 Pour les appels MCP ordinaires, lorsque le catalogue autorisé dépasse douze outils ou 16 000 caractères de schémas, Macro présente au modèle une recherche et un appel ciblé plutôt que tous les schémas. La recherche retourne au plus cinq outils autorisés dans une réponse de 24 Ko. Un outil doit avoir été trouvé pendant le tour avant son appel ; il garde ses propres contrôles de permissions, de validation, d'approbation et de génération du serveur. Les petits catalogues restent présentés directement. La découverte ne demande aucune interaction supplémentaire à l'utilisateur.
 

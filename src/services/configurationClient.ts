@@ -48,6 +48,11 @@ export interface ScopedTurnConfiguration {
   modeTools: Readonly<Record<string, boolean>>;
   allowedMcpServerIds: readonly string[];
   mcpServers: Readonly<Record<string, Record<string, unknown>>>;
+  /**
+   * Every MCP server of the global tools document, enabled or not. Chat saves
+   * secrets only under references these servers declare.
+   */
+  declaredMcpServers?: Readonly<Record<string, Record<string, unknown>>>;
 }
 
 export interface ScopedModelSelection {
@@ -185,6 +190,9 @@ export const resolveScopedTurnConfiguration = (
     modeTools: asBooleanMap(modes[context.mode]),
     allowedMcpServerIds: Object.keys(mcpServers).sort(),
     mcpServers,
+    declaredMcpServers: Object.fromEntries(
+      Object.entries(asRecord(tools.mcpServers)).map(([id, definition]) => [id, asRecord(definition)]),
+    ),
   };
 };
 

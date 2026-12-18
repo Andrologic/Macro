@@ -22,7 +22,18 @@
     "reasonFromAssistant": "어시스턴트가 제시한 이유:",
     "reasonFromWorkflow": "단계:",
     "valueRuleBearer": "악센트 없는 문자를 사용하고 공백은 넣지 마세요.",
-    "valueRuleHeader": "악센트 없는 문자를 사용하세요. 값 중간의 공백은 허용됩니다."
+    "valueRuleHeader": "악센트 없는 문자를 사용하세요. 값 중간의 공백은 허용됩니다.",
+    "valueInvalid": "값이 4,096바이트를 넘거나 줄바꿈 같은 제어 문자를 포함하고 있습니다.",
+    "save": "저장",
+    "savedAs": "{{name}}(으)로 저장",
+    "savedInVault": "Macro의 로컬 보관함에 저장",
+    "replaces": "저장된 값을 대체합니다",
+    "sentInHeader": "나중에 HTTP 헤더로 전송됩니다",
+    "privacyStore": "Macro는 이 값을 로컬 보관함에 저장하며 어시스턴트에게 절대 보여주지 않습니다.",
+    "targetVariable": "{{server}}의 변수 {{key}}",
+    "targetHeader": "{{server}}의 헤더 {{key}}",
+    "targetOauthClient": "{{server}}의 OAuth 클라이언트 시크릿",
+    "targetWebSearch": "웹 검색 키({{provider}})"
   },
   "remoteAuth": {
     "agentPrompt": "Macro 헤드리스 인증 토큰",
@@ -977,8 +988,7 @@
       "noSourceResults": "이 필터에 대한 결과가 없습니다",
       "noPassagesMarked": "표시된 구절 없음",
       "secretRequestDesktopOnly": "데스크톱 앱에서만 사용할 수 있습니다.",
-      "secretRequestStrict": "엄격한 위험 수준에서는 사용할 수 없습니다.",
-      "secretRequestNoServer": "설정 > 도구에서 인증이 구성되지 않은 활성 HTTPS MCP 서버를 추가하세요."
+      "secretRequestStrict": "엄격한 위험 수준에서는 사용할 수 없습니다."
     },
     "conversationActions": "대화 작업",
     "conversationArchived": "대화 보관됨",

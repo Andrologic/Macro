@@ -22,7 +22,18 @@
     "reasonFromAssistant": "Motivo indicado por el asistente:",
     "reasonFromWorkflow": "Paso:",
     "valueRuleBearer": "Use caracteres sin acentos y sin espacios.",
-    "valueRuleHeader": "Use caracteres sin acentos. Se admiten espacios dentro del valor."
+    "valueRuleHeader": "Use caracteres sin acentos. Se admiten espacios dentro del valor.",
+    "valueInvalid": "Un valor supera los 4096 bytes o contiene un carácter de control, como un salto de línea.",
+    "save": "Guardar",
+    "savedAs": "Se guarda como {{name}}",
+    "savedInVault": "Se guarda en la caja fuerte local de Macro",
+    "replaces": "Reemplaza el valor guardado",
+    "sentInHeader": "Se enviará después en un encabezado HTTP",
+    "privacyStore": "Macro guarda estos valores en su caja fuerte local y nunca se los muestra al asistente.",
+    "targetVariable": "variable {{key}} de {{server}}",
+    "targetHeader": "encabezado {{key}} de {{server}}",
+    "targetOauthClient": "secreto de cliente OAuth de {{server}}",
+    "targetWebSearch": "clave de búsqueda web ({{provider}})"
   },
   "remoteAuth": {
     "agentPrompt": "Token de acceso del servidor headless de Macro",
@@ -977,8 +988,7 @@
       "noSourceResults": "No hay resultados para este filtro",
       "noPassagesMarked": "Sin pasajes marcados",
       "secretRequestDesktopOnly": "Disponible solo en la aplicación de escritorio.",
-      "secretRequestStrict": "No disponible en el nivel de riesgo estricto.",
-      "secretRequestNoServer": "Añada un servidor MCP HTTPS activado y sin autorización configurada en Ajustes > Herramientas."
+      "secretRequestStrict": "No disponible en el nivel de riesgo estricto."
     },
     "conversationActions": "Acciones de conversación",
     "conversationArchived": "Conversación archivada",

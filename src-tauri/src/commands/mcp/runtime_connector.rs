@@ -1648,6 +1648,36 @@ fn add_page_budget(current: usize, tools: &[McpToolDto]) -> Result<usize, McpRun
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_oauth_client_secret_written_by_the_settings_reaches_the_runtime() {
+        let _store = crate::secrets::lock_test_store();
+        let dir = tempfile::tempdir().unwrap();
+        crate::secrets::init(dir.path()).unwrap();
+        secrets::set_api_key(
+            &build_mcp_oauth_client_secret_id("billing"),
+            "synthetic-secret",
+        )
+        .unwrap();
+        for authorization in [
+            // The MCP settings write camelCase; older documents use snake_case.
+            serde_json::json!({ "type": "oauth", "clientId": "synthetic-client",
+                "clientSecretRef": "macro-secret://mcp-oauth-client/billing" }),
+            serde_json::json!({ "type": "oauth", "client_id": "synthetic-client",
+                "client_secret_ref": "macro-secret://mcp-oauth-client/billing" }),
+        ] {
+            let definition: McpServerDefinition = serde_json::from_value(serde_json::json!({
+                "transport": { "type": "streamable_http", "url": "https://billing.example.test/mcp" },
+                "authorization": authorization,
+            }))
+            .unwrap();
+            let resolved = resolve_oauth_settings("billing", &definition)
+                .unwrap()
+                .unwrap();
+            assert_eq!(resolved.client_id.as_deref(), Some("synthetic-client"));
+            assert_eq!(resolved.client_secret.as_deref(), Some("synthetic-secret"));
+        }
+    }
+
     #[tokio::test]
     async fn private_call_cancellation_closes_session_during_discovery() {
         use std::sync::atomic::{AtomicBool, Ordering};

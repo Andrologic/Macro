@@ -22,7 +22,18 @@
     "reasonFromAssistant": "アシスタントが示した理由：",
     "reasonFromWorkflow": "ステップ：",
     "valueRuleBearer": "アクセント記号のない文字を使い、スペースは入れないでください。",
-    "valueRuleHeader": "アクセント記号のない文字を使ってください。値の途中のスペースは使用できます。"
+    "valueRuleHeader": "アクセント記号のない文字を使ってください。値の途中のスペースは使用できます。",
+    "valueInvalid": "値が 4,096 バイトを超えているか、改行などの制御文字を含んでいます。",
+    "save": "保存",
+    "savedAs": "{{name}}として保存",
+    "savedInVault": "Macro のローカル保管庫に保存",
+    "replaces": "保存済みの値を置き換えます",
+    "sentInHeader": "後で HTTP ヘッダーで送信されます",
+    "privacyStore": "Macro はこれらの値をローカル保管庫に保存し、アシスタントには一切表示しません。",
+    "targetVariable": "{{server}} の変数 {{key}}",
+    "targetHeader": "{{server}} のヘッダー {{key}}",
+    "targetOauthClient": "{{server}} の OAuth クライアントシークレット",
+    "targetWebSearch": "Web 検索キー（{{provider}}）"
   },
   "remoteAuth": {
     "agentPrompt": "Macro ヘッドレスの認証トークン",
@@ -977,8 +988,7 @@
       "noSourceResults": "このフィルターには結果がありません",
       "noPassagesMarked": "マークされた通路はありません",
       "secretRequestDesktopOnly": "デスクトップアプリでのみ利用できます。",
-      "secretRequestStrict": "厳格なリスクレベルでは利用できません。",
-      "secretRequestNoServer": "設定 > ツールで、認証が設定されていない有効な HTTPS MCP サーバーを追加してください。"
+      "secretRequestStrict": "厳格なリスクレベルでは利用できません。"
     },
     "conversationActions": "会話の操作",
     "conversationArchived": "会話をアーカイブしました",

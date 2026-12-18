@@ -47,6 +47,54 @@ pub fn set_api_key(provider_id: &str, api_key: &str) -> Result<(), SecretError> 
     })
 }
 
+/// Saves several keys in a single replacement of the vault file: all of them or
+/// none. Nothing is written, and `Ok(false)` is returned, when a key named in
+/// `must_be_absent` already holds a value; the security epoch still rotates.
+/// An error may come after the replacement, so the keys are then possibly saved.
+pub(crate) fn set_api_keys(
+    entries: &[(String, String)],
+    must_be_absent: &[String],
+) -> Result<bool, SecretError> {
+    if entries
+        .iter()
+        .any(|(id, _)| super::archive_mcp::legacy_id(id))
+    {
+        return Err(SecretError::ReservedIdentifier);
+    }
+    POLICY.mutation(|store, mut data| {
+        if must_be_absent
+            .iter()
+            .any(|id| data.api_keys.contains_key(id))
+        {
+            return Ok(false);
+        }
+        for (id, value) in entries {
+            data.api_keys.insert(id.clone(), value.clone());
+        }
+        // A failure may come after the file was replaced: the cache must not
+        // keep serving the previous values.
+        let forget = || {
+            let mut cache = API_KEY_CACHE.lock().expect("api key cache lock");
+            for (id, _) in entries {
+                cache.remove(id);
+            }
+        };
+        if let Err(error) = store.write_file(&data) {
+            forget();
+            return Err(error);
+        }
+        if !POLICY.available() {
+            forget();
+            return Err(SecretError::PolicyUnavailable);
+        }
+        let mut cache = API_KEY_CACHE.lock().expect("api key cache lock");
+        for (id, value) in entries {
+            cache.insert(id.clone(), Some(value.clone()));
+        }
+        Ok(true)
+    })
+}
+
 pub fn delete_api_key(provider_id: &str) -> Result<(), SecretError> {
     POLICY.mutation(|store, mut data| {
         data.api_keys.remove(provider_id);

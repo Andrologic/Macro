@@ -1038,6 +1038,30 @@ complet quand il ne tient plus dans le budget quotidien.
 Les échecs OAuth et fournisseur conservent leur détail pour l'interface, mais
 les journaux persistants n'enregistrent que le statut et la catégorie d'opération.
 
+### 7.6 Demandes de secrets dans Chat
+
+`request_secret` passe par `src/services/chatPrivateCall.ts`, qui valide le
+contrat et pilote la carte, puis par deux commandes Rust de
+`src-tauri/src/commands/mcp/` : `mcp_private_call` pour la destination
+`mcp_call` et `secret_request_store` pour `store`. Les deux partagent l'attente
+de `private_call.rs` : une demande par webview, un identifiant à usage unique,
+un délai, et une réponse `mcp_private_reply` qui doit couvrir exactement les
+champs déclarés. Les valeurs vont du champ de saisie à Rust par IPC, sans store
+JavaScript ni historique. `secret_request_store` résout chaque référence dans la
+configuration effective et donne à chacune sa règle de caractères (texte,
+en-tête ou Bearer). Sous le verrou des références de secrets, juste avant
+l'écriture, il refait cette résolution et compare aussi la définition complète
+des serveurs destinataires. `secrets::set_api_keys` écrit ensuite toutes les
+valeurs en un seul remplacement du fichier du coffre, dans la même mutation qui
+vérifie que les emplacements annoncés vides le sont encore. Les serveurs MCP
+concernés sont invalidés ensuite, même après une erreur : elle a pu survenir
+une fois le fichier remplacé, d'où l'issue `uncertain` et l'oubli de ces clés
+dans la mémoire du coffre. L'approbation refuse un serveur qu'un projet chargé
+redéfinit (`ConfigManager::loaded_project_mcp_servers`) ; les projets non
+chargés restent hors de ce contrôle. La
+[note de conception](secret-requests-design.md) décrit les destinations et
+leurs garanties.
+
 ---
 
 ## 8. Runtime desktop et IPC

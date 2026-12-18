@@ -224,19 +224,19 @@
             "type"
           ],
           "properties": {
-            "client_id": {
+            "clientId": {
               "type": [
                 "string",
                 "null"
               ]
             },
-            "client_metadata_url": {
+            "clientMetadataUrl": {
               "type": [
                 "string",
                 "null"
               ]
             },
-            "client_secret_ref": {
+            "clientSecretRef": {
               "type": [
                 "string",
                 "null"

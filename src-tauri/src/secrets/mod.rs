@@ -121,6 +121,12 @@ pub(crate) async fn set_api_key_async(id: &str, value: &str) -> Result<(), Secre
     let (id, value) = (id.to_owned(), value.to_owned());
     blocking::run(move || set_api_key(&id, &value)).await?
 }
+pub(crate) async fn set_api_keys_async(
+    entries: Vec<(String, String)>,
+    must_be_absent: Vec<String>,
+) -> Result<bool, SecretError> {
+    blocking::run(move || api_keys::set_api_keys(&entries, &must_be_absent)).await?
+}
 pub(crate) async fn delete_api_key_async(id: &str) -> Result<(), SecretError> {
     let id = id.to_owned();
     blocking::run(move || delete_api_key(&id)).await?

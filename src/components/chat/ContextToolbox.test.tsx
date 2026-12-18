@@ -438,6 +438,7 @@ const loadContextToolbox = async () => {
   }));
 
   mock.module('../../services/webSearchSettings', () => ({
+    refreshWebSearchSettings: async () => ({}),
     getWebSearchSettings: () => ({
       provider: 'tavily',
       tavilyApiKey: 'tvly-test',

@@ -85,6 +85,9 @@ fn referenced_secret_ids(documents: &[Value]) -> (BTreeSet<String>, BTreeSet<Str
     // The registered controlled Claude engine consumes this reserved secret
     // without creating an HTTP provider document.
     api_keys.insert("claude-native".into());
+    // Web search reads its key directly, whether or not a document names it.
+    api_keys.insert("web-search:tavily".into());
+    api_keys.insert("web-search:brave".into());
     (api_keys, sessions)
 }
 
@@ -514,6 +517,13 @@ mod tests {
         assert!(sessions.contains("custom-provider"));
         assert!(api_keys.contains("speech-provider:dictation"));
         assert!(api_keys.contains("speech:dictation"));
+        assert!(api_keys.contains("web-search:brave"));
+    }
+
+    #[test]
+    fn web_search_keys_stay_in_use_without_a_reference() {
+        let (api_keys, _) = referenced_secret_ids(&[json!({ "webSearch": { "secretRef": null } })]);
+        assert!(api_keys.contains("web-search:tavily"));
         assert!(api_keys.contains("web-search:brave"));
     }
 

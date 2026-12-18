@@ -187,7 +187,7 @@ export const MACRO_TOOL_REGISTRY = [
   }),
   objectTool(
     "request_secret",
-    "Ask the user for private values only they know, such as a password, API key, access token or PIN. Macro shows a private card with one single-line input per field, states where the values will go, and uses them only for the destination declared here. The values never enter the conversation. Never ask the user to paste a secret into the conversation. Destination mcp_call: run one tool on an enabled HTTPS MCP server with exactly one masked field, sent as a Bearer token (default) or in a named header such as X-Api-Key. Header values accept unaccented visible characters only; a named header also allows inner spaces. Only header names made for keys and tokens are accepted (see delivery.name). Supply the configured server ID and exact MCP tool name; you can inspect the tools configuration with config_get when available. For reads, optionally name a top-level string field in structuredContent and list its expected values; Macro returns a matching choice or a generic completion status.",
+    "Ask the user for private values only they know, such as a password, API key, access token or PIN. Macro shows a private card with one single-line input per field, states where the values will go, and uses them only for the destination declared here. The values never enter the conversation. Never ask the user to paste a secret into the conversation. Destination mcp_call: run one tool on an enabled HTTPS MCP server with exactly one masked field, sent as a Bearer token (default) or in a named header such as X-Api-Key. Header values accept unaccented visible characters only; a named header also allows inner spaces. Only header names made for keys and tokens are accepted (see delivery.name). Supply the configured server ID and exact MCP tool name; you can inspect the tools configuration with config_get when available. For reads, optionally name a top-level string field in structuredContent and list its expected values; Macro returns a matching choice or a generic completion status. Destination store: save each field in Macro's vault under a macro-secret:// reference the configuration already declares, replacing any saved value. Accepted references are the web search keys (macro-secret://web-search/tavily, macro-secret://web-search/brave) and the references an MCP server uses in its env, headers or OAuth clientSecretRef, such as macro-secret://mcp-env/<server>/<KEY>. Values may contain any characters on one line, except values later sent in an HTTP header, which follow the header rule above. Use store for passwords and passphrases a configured MCP server needs; to add a new reference, change the configuration first.",
     {
       type: "object",
       properties: {
@@ -212,10 +212,19 @@ export const MACRO_TOOL_REGISTRY = [
           type: "object",
           description: "Where Macro sends the values. Fixed before the user answers.",
           properties: {
-            kind: { type: "string", enum: ["mcp_call"] },
-            server_id: { type: "string", minLength: 1 },
-            tool_name: { type: "string", minLength: 1 },
-            arguments: { type: "object", additionalProperties: true },
+            kind: {
+              type: "string",
+              enum: ["mcp_call", "store"],
+              description: "mcp_call takes server_id, tool_name, arguments and optionally delivery and result_selection. store takes only secret_refs. Properties of the other kind are refused.",
+            },
+            server_id: { type: "string", minLength: 1, description: "mcp_call: configured MCP server ID." },
+            tool_name: { type: "string", minLength: 1, description: "mcp_call: exact MCP tool name." },
+            arguments: { type: "object", additionalProperties: true, description: "mcp_call: tool arguments." },
+            secret_refs: {
+              type: "object",
+              description: "store: maps every field name to its own macro-secret:// reference.",
+              additionalProperties: { type: "string" },
+            },
             delivery: {
               type: "object",
               description: "How the masked value reaches the server. Defaults to a Bearer token.",
@@ -237,7 +246,7 @@ export const MACRO_TOOL_REGISTRY = [
               additionalProperties: false,
             },
           },
-          required: ["kind", "server_id", "tool_name", "arguments"],
+          required: ["kind"],
           additionalProperties: false,
         },
       },

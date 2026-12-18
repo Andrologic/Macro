@@ -380,10 +380,17 @@ fn validate_mcp_secret_refs(value: &Value) -> Vec<(String, &'static str, String)
                         .to_string(),
                 ));
             }
-            let client_id = authorization.get("clientId").and_then(Value::as_str);
-            let client_metadata_url = authorization
-                .get("clientMetadataUrl")
-                .and_then(Value::as_str);
+            // Written camelCase; older files may still carry snake_case.
+            let field = |camel: &str, snake: &str| {
+                [camel, snake].into_iter().find_map(|name| {
+                    authorization
+                        .get(name)
+                        .and_then(Value::as_str)
+                        .map(|value| (name.to_owned(), value))
+                })
+            };
+            let client_id = field("clientId", "client_id").map(|(_, value)| value);
+            let client_metadata_url = field("clientMetadataUrl", "client_metadata_url");
             if client_id.is_some() && client_metadata_url.is_some() {
                 diagnostics.push((
                     format!("/mcpServers/{server_id}/authorization"),
@@ -392,7 +399,7 @@ fn validate_mcp_secret_refs(value: &Value) -> Vec<(String, &'static str, String)
                         .to_string(),
                 ));
             }
-            if let Some(reference) = authorization.get("clientSecretRef").and_then(Value::as_str) {
+            if let Some((name, reference)) = field("clientSecretRef", "client_secret_ref") {
                 let valid = client_id.is_some()
                     && matches!(
                         crate::core::mcp_ids::parse_mcp_oauth_client_secret_ref(reference),
@@ -400,24 +407,20 @@ fn validate_mcp_secret_refs(value: &Value) -> Vec<(String, &'static str, String)
                     );
                 if !valid {
                     diagnostics.push((
-                        format!(
-                            "/mcpServers/{server_id}/authorization/clientSecretRef"
-                        ),
+                        format!("/mcpServers/{server_id}/authorization/{name}"),
                         "config.tools.mcp_oauth_client_secret_ref_invalid",
                         "Le secret OAuth doit cibler ce serveur et accompagner un client préenregistré."
                             .to_string(),
                     ));
                 }
             }
-            if let Some(url) = client_metadata_url {
+            if let Some((name, url)) = client_metadata_url {
                 let valid = url::Url::parse(url).ok().is_some_and(|url| {
                     url.scheme() == "https" && url.host_str().is_some() && url.path() != "/"
                 });
                 if !valid {
                     diagnostics.push((
-                        format!(
-                            "/mcpServers/{server_id}/authorization/clientMetadataUrl"
-                        ),
+                        format!("/mcpServers/{server_id}/authorization/{name}"),
                         "config.tools.mcp_oauth_client_metadata_url_invalid",
                         "Le document de métadonnées client doit être une URL HTTPS avec un chemin non racine."
                             .to_string(),
@@ -2585,6 +2588,44 @@ mod tests {
             .diagnostics
             .iter()
             .any(|entry| entry.code == "config.tools.mcp_oauth_client_secret_ref_invalid"));
+    }
+
+    #[test]
+    fn mcp_oauth_validation_reads_the_older_snake_case_spelling() {
+        let mut document = sparse_document(ConfigDocumentKind::Tools);
+        document["mcpServers"] = json!({
+            "remote": {
+                "transport": {
+                    "type": "streamable_http",
+                    "url": "https://mcp.example.test/mcp"
+                },
+                "authorization": {
+                    "type": "oauth",
+                    "client_id": "macro-desktop",
+                    "client_secret_ref": "macro-secret://mcp-oauth-client/remote"
+                }
+            }
+        });
+        let valid = validate_document(ConfigDocumentKind::Tools, &ConfigScope::User, &document);
+        assert!(valid.valid, "{:?}", valid.diagnostics);
+
+        document["mcpServers"]["remote"]["authorization"]["client_secret_ref"] =
+            json!("macro-secret://mcp-oauth-client/other");
+        document["mcpServers"]["remote"]["authorization"]["client_metadata_url"] =
+            json!("https://client.example.test/metadata.json");
+        let invalid = validate_document(ConfigDocumentKind::Tools, &ConfigScope::User, &document);
+        let paths = invalid
+            .diagnostics
+            .iter()
+            .map(|entry| (entry.code.as_str(), entry.path.as_deref()))
+            .collect::<Vec<_>>();
+        assert!(paths.contains(&(
+            "config.tools.mcp_oauth_client_secret_ref_invalid",
+            Some("/mcpServers/remote/authorization/client_secret_ref")
+        )));
+        assert!(paths
+            .iter()
+            .any(|(code, _)| *code == "config.tools.mcp_oauth_client_identity_ambiguous"));
     }
 
     #[test]
