@@ -6,6 +6,8 @@ import { useCitationsStore } from '../../stores/useCitationsStore';
 import type { Citation } from '../../stores/useCitationsStore';
 import { useProviderStore } from '../../stores/useProviderStore';
 import { useToolsStore } from '../../stores/useToolsStore';
+import { selectEffectiveConfigDocument, useConfigStore } from '../../stores/useConfigStore';
+import { canAnswerSecretRequests, isPrivateCallServer } from '../../services/chatPrivateCall';
 import { extractDomain, fetchWebPage } from '../../services/webSearch';
 import { toServiceError } from '../../services/contracts/errors';
 import { getWebSearchSettings } from '../../services/webSearchSettings';
@@ -40,6 +42,7 @@ const TOOL_DESCRIPTION_KEYS: Record<string, string> = {
   web_search: 'chat.contextToolbox.toolDescriptions.web_search',
   web_fetch: 'chat.contextToolbox.toolDescriptions.web_fetch',
   question: 'chat.contextToolbox.toolDescriptions.question',
+  request_secret: 'chat.contextToolbox.toolDescriptions.request_secret',
   read_file: 'chat.contextToolbox.toolDescriptions.read_file',
   terminal_create_session: 'chat.contextToolbox.toolDescriptions.terminal_create_session',
   mark_source_passage: 'chat.contextToolbox.toolDescriptions.mark_source_passage',
@@ -98,6 +101,16 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
   const urlInputRef = useRef<HTMLInputElement>(null);
   const locale = i18n.resolvedLanguage || i18n.language;
   const webSearchSettings = getWebSearchSettings();
+  const toolsConfig = selectEffectiveConfigDocument<{ riskLevel?: string; mcpServers?: Record<string, Record<string, unknown>> }>(
+    useConfigStore(state => state.snapshot), 'tools');
+  // Chat has no project, so the global tools document decides what a secret request can reach.
+  const secretRequestUnavailable = !canAnswerSecretRequests()
+    ? t('chat.contextToolbox.secretRequestDesktopOnly', 'Available only in the desktop app.')
+    : toolsConfig?.riskLevel === 'strict'
+      ? t('chat.contextToolbox.secretRequestStrict', 'Unavailable at the strict risk level.')
+      : !Object.values(toolsConfig?.mcpServers ?? {}).some(isPrivateCallServer)
+        ? t('chat.contextToolbox.secretRequestNoServer', 'Add an enabled HTTPS MCP server without configured authorization in Settings > Tools.')
+        : null;
   const hasSelectedWebSearchKey =
     webSearchSettings.provider === 'tavily'
       ? webSearchSettings.hasTavilySecret
@@ -439,6 +452,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     if (toolId === 'web_search' && !hasSelectedWebSearchKey) {
       return t('chat.contextToolbox.webSearchKeyTooltip', 'Add an API key in Settings > Tools > Web Search');
     }
+    if (toolId === 'request_secret' && secretRequestUnavailable) return secretRequestUnavailable;
     if (toolId === 'web_fetch' && !webSearchSettings.fetchEnabled) {
       return t('chat.contextToolbox.webFetchDisabledTooltip', 'Enable Web Fetch in Settings > Tools > Web Search');
     }
@@ -744,15 +758,17 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                 {chatTools.length > 0 ? chatTools.map((tool) => {
                   const tooltip = renderToolTooltip(tool.id);
                   const disabled = Boolean(tooltip);
+                  const toolName = t(`tools.labels.${tool.id}`, tool.name);
+                  const reasonId = `context-toolbox-${tool.id}-unavailable`;
                   return (
-                    <div key={tool.id} className={cn('relative group flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-accent transition-colors', disabled && 'opacity-50')}>
-                      <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0"><Icon name={tool.icon as any} size={12} className="text-primary" /></div>
+                    <div key={tool.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-accent transition-colors">
+                      <div className={cn('w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0', disabled && 'opacity-50')}><Icon name={tool.icon as any} size={12} className="text-primary" /></div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm text-foreground">{tool.name}</p>
-                        <p className="text-xs text-muted-foreground truncate">{TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description}</p>
+                        <p className={cn('text-sm text-foreground', disabled && 'opacity-50')}>{toolName}</p>
+                        <p className={cn('text-xs text-muted-foreground truncate', disabled && 'opacity-50')}>{TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description}</p>
+                        {tooltip && <p id={reasonId} className="mt-0.5 text-xs text-muted-foreground break-words">{tooltip}</p>}
                       </div>
-                      <Switch aria-label={tool.name} checked={isChatToolEnabled(tool.id)} disabled={disabled} onCheckedChange={() => { if (!disabled) toggleChatTool(tool.id); }} />
-                      {tooltip && <div className="pointer-events-none absolute -top-2 right-2 hidden group-hover:block z-10"><div className="rounded-md border border-border bg-popover px-2 py-1 text-xs text-foreground shadow-md whitespace-nowrap">{tooltip}</div></div>}
+                      <Switch aria-label={toolName} aria-describedby={tooltip ? reasonId : undefined} checked={isChatToolEnabled(tool.id)} disabled={disabled} onCheckedChange={() => { if (!disabled) toggleChatTool(tool.id); }} />
                     </div>
                   );
                 }) : <p className="text-sm text-muted-foreground text-center py-4">{t('chat.contextToolbox.noToolsEnabled', 'No tools enabled')}</p>}

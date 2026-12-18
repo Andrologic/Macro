@@ -533,7 +533,7 @@ pub(super) async fn private_http_call(
     definition: McpServerDefinition,
     tool: String,
     arguments: Value,
-    header: http::HeaderValue,
+    header: (http::HeaderName, http::HeaderValue),
     cancel: tokio_util::sync::CancellationToken,
 ) -> Result<PrivateHttpOutcome, McpRuntimeError> {
     let cancellation = Arc::new(McpOperationCancellation::for_native_token(cancel));
@@ -542,7 +542,7 @@ pub(super) async fn private_http_call(
         _ = cancellation.cancelled() => return Err(runtime_error("MCP_PRIVATE_CANCELLED", "The private MCP call was cancelled.")),
         session = async {
             let mut transport = resolve_http_transport(&key, &definition).await?;
-            transport.client = transport.client.with_private_authorization(header);
+            transport.client = transport.client.with_private_header(header.0, header.1);
             let mode = definition.protocol.as_ref()
                 .map(|protocol| protocol.mode.unwrap_or(ConfigProtocolMode::Auto))
                 .unwrap_or(ConfigProtocolMode::Legacy);

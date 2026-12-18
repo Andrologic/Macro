@@ -71,7 +71,7 @@ import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { PrivateAccessCard } from '../ui/PrivateAccessCard';
+import { SecretRequestCard } from '../ui/SecretRequestCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatPrivateCallRequest } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
 import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatWorkflowBadge, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
@@ -1068,8 +1068,8 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
             </div>
           )}
       </ChatTurn>
-      {privateCall && <PrivateAccessCard key={privateCall.id} request={privateCall}
-        onReply={value => replyToChatPrivateCall(privateCall.id, value)} />}
+      {privateCall && <SecretRequestCard key={privateCall.id} request={privateCall}
+        onReply={values => replyToChatPrivateCall(privateCall.id, values)} />}
       {message.role === 'user' && !message.portable_history && standaloneLaunchProgress && (
         <div
           data-testid="standalone-task-launch-progress-container"

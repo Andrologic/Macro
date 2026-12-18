@@ -1,18 +1,28 @@
 {
-  "chatPrivateCall": {
+  "secretRequest": {
     "openRequest": "Anfrage öffnen",
     "resultShared": "Teilt eines der aufgeführten Ergebnisse mit dem Assistenten.",
     "resultChoices": "Mögliche Ergebnisse",
-    "title": "Zugriff auf den Dienst",
+    "title": "Private Information angefordert",
     "destination": "Empfänger",
     "details": "Zur Anfrage",
     "operation": "MCP-Werkzeug",
     "arguments": "Argumente",
-    "privacy": "Macro sendet Ihr Token nur an diesen Dienst.",
+    "privacy": "Macro sendet diese Werte nur an dieses Ziel und zeigt sie dem Assistenten nie.",
     "token": "Zugriffstoken",
     "error": "Die Antwort konnte nicht gesendet werden. Versuchen Sie es erneut oder lehnen Sie die Anfrage ab.",
     "decline": "Ablehnen",
-    "submit": "Zugriff erlauben"
+    "submit": "Zugriff erlauben",
+    "delivery": "Übermittlung",
+    "deliveryBearer": "Bearer-Token im Authorization-Header",
+    "deliveryHeader": "Header {{name}}",
+    "openSetup": "Vom Assistenten vorgeschlagene Anmeldeseite öffnen",
+    "showValue": "Wert anzeigen",
+    "hideValue": "Wert verbergen",
+    "reasonFromAssistant": "Begründung des Assistenten:",
+    "reasonFromWorkflow": "Schritt:",
+    "valueRuleBearer": "Verwenden Sie Zeichen ohne Akzente und ohne Leerzeichen.",
+    "valueRuleHeader": "Verwenden Sie Zeichen ohne Akzente. Leerzeichen sind innerhalb des Werts erlaubt."
   },
   "remoteAuth": {
     "agentPrompt": "Macro-Headless-Zugriffstoken",
@@ -935,7 +945,8 @@
         "question": "Eine blockierende strukturierte Frage mit geführten Antworten stellen",
         "read_file": "Angehängte Dateien und Kontextdokumente in diesem Chat lesen",
         "terminal_create_session": "Einzeln genehmigte Befehle auf dem Computer ausführen",
-        "mark_source_passage": "Interessante und von der KI verwendete Textstellen erfassen"
+        "mark_source_passage": "Interessante und von der KI verwendete Textstellen erfassen",
+        "request_secret": "Passwort oder Schlüssel in einer privaten Karte anfordern, ohne ihn der KI zu zeigen"
       },
       "toolsUnavailableWarning": "Für den aktuell ausgewählten Anbieter oder das aktuell ausgewählte Modell sind keine Tools verfügbar. Wählen Sie ein Modell mit nativer Tool-Call-Unterstützung aus, um diese zu aktivieren.",
       "builtInTools": "Integrierte Tools",
@@ -964,7 +975,10 @@
       "addSourceToComposer": "Zum Composer hinzufügen",
       "sourceAlreadyInComposer": "Bereits im Composer",
       "noSourceResults": "Keine Ergebnisse für diesen Filter",
-      "noPassagesMarked": "Keine markierten Passagen"
+      "noPassagesMarked": "Keine markierten Passagen",
+      "secretRequestDesktopOnly": "Nur in der Desktop-App verfügbar.",
+      "secretRequestStrict": "Auf der strengen Risikostufe nicht verfügbar.",
+      "secretRequestNoServer": "Fügen Sie unter Einstellungen > Werkzeuge einen aktivierten HTTPS-MCP-Server ohne konfigurierte Autorisierung hinzu."
     },
     "conversationActions": "Unterhaltungsaktionen",
     "conversationArchived": "Unterhaltung archiviert",
@@ -2660,7 +2674,7 @@
       "web_search": "Im Web suchen",
       "web_fetch": "Webseite lesen",
       "question": "Frage stellen",
-      "request_secret": "MCP-Zugriffstoken anfordern",
+      "request_secret": "Geheimnis anfordern",
       "read_file": "Anhang lesen",
       "list": "Dateien auflisten",
       "read": "Datei lesen",

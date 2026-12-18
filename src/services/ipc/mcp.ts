@@ -151,13 +151,24 @@ export interface PrivateCallPrompt {
   id: string;
   destination: string;
   toolName: string;
+  /** Header that carries the value; `authorization` means a Bearer token. */
+  headerName: string;
 }
+
+export interface PrivateSecretField {
+  name: string;
+  secret: boolean;
+}
+
+export type PrivateDelivery = { kind: "bearer" } | { kind: "header"; name: string };
 
 export async function mcpPrivateCall(params: {
   selector: MCPRuntimeSelector;
   toolName: string;
   arguments: Record<string, unknown>;
   resultSelection?: PrivateResultSelection;
+  fields: PrivateSecretField[];
+  delivery: PrivateDelivery;
   chatAdmission?: import("./chatAdmission").ChatToolAdmission;
 }, receive: (prompt: PrivateCallPrompt) => void): Promise<PrivateCallOutcome> {
   const channel = new Channel<PrivateCallPrompt>();
@@ -171,7 +182,7 @@ export async function mcpPrivateCall(params: {
   });
 }
 
-export async function mcpPrivateReply(id: string, value: string | null): Promise<void> {
-  // The token travels only over the desktop IPC, including in development.
-  return invokeNative("mcp_private_reply", { id, value });
+export async function mcpPrivateReply(id: string, values: Record<string, string> | null): Promise<void> {
+  // Values travel only over the desktop IPC, including in development.
+  return invokeNative("mcp_private_reply", { id, values });
 }

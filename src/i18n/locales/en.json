@@ -1,18 +1,28 @@
 {
-  "chatPrivateCall": {
+  "secretRequest": {
     "openRequest": "Open request",
     "resultShared": "Shares one of the listed results with the assistant.",
     "resultChoices": "Possible results",
-    "title": "Service access",
+    "title": "Private information requested",
     "destination": "Recipient",
     "details": "Details",
     "operation": "MCP tool",
     "arguments": "Arguments",
-    "privacy": "Macro shares your token only with this service.",
+    "privacy": "Macro sends these values only to this destination and never shows them to the assistant.",
     "token": "Access token",
     "error": "Could not submit the response. Try again or decline.",
     "decline": "Decline",
-    "submit": "Allow access"
+    "submit": "Allow access",
+    "delivery": "Delivery",
+    "deliveryBearer": "Bearer token in the Authorization header",
+    "deliveryHeader": "{{name}} header",
+    "openSetup": "Open the sign-in page suggested by the assistant",
+    "showValue": "Show value",
+    "hideValue": "Hide value",
+    "reasonFromAssistant": "Reason given by the assistant:",
+    "reasonFromWorkflow": "Step:",
+    "valueRuleBearer": "Use unaccented characters, without spaces.",
+    "valueRuleHeader": "Use unaccented characters. Spaces are allowed inside the value."
   },
   "remoteAuth": {
     "agentPrompt": "Macro headless bearer token",
@@ -935,7 +945,8 @@
         "question": "Ask the user a structured blocking question with guided answers",
         "read_file": "Read attached files and context documents in this chat",
         "terminal_create_session": "Run individually approved commands on the computer",
-        "mark_source_passage": "Track interesting passages and passages used by the AI"
+        "mark_source_passage": "Track interesting passages and passages used by the AI",
+        "request_secret": "Ask for a password or key in a private card, without showing it to the AI"
       },
       "toolsUnavailableWarning": "Tools are unavailable for the currently selected provider or model. Select a model with native tool calling support to enable them.",
       "builtInTools": "Built-in Tools",
@@ -964,7 +975,10 @@
       "addSourceToComposer": "Add to composer",
       "sourceAlreadyInComposer": "Already in composer",
       "noSourceResults": "No results for this filter",
-      "noPassagesMarked": "No marked passages"
+      "noPassagesMarked": "No marked passages",
+      "secretRequestDesktopOnly": "Available only in the desktop app.",
+      "secretRequestStrict": "Unavailable at the strict risk level.",
+      "secretRequestNoServer": "Add an enabled HTTPS MCP server without configured authorization in Settings > Tools."
     },
     "conversationActions": "Conversation actions",
     "conversationArchived": "Conversation archived",
@@ -2660,7 +2674,7 @@
       "web_search": "Search the web",
       "web_fetch": "Read a web page",
       "question": "Ask a question",
-      "request_secret": "Request an MCP access token",
+      "request_secret": "Request a secret",
       "read_file": "Read an attached file",
       "list": "List files",
       "read": "Read a file",

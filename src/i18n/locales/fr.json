@@ -1,18 +1,28 @@
 {
-  "chatPrivateCall": {
+  "secretRequest": {
     "openRequest": "Ouvrir la demande",
     "resultShared": "Partage l’un des résultats proposés avec l’assistant.",
     "resultChoices": "Résultats possibles",
-    "title": "Accès au service",
+    "title": "Information privée demandée",
     "destination": "Destinataire",
     "details": "Détails",
     "operation": "Outil MCP",
     "arguments": "Paramètres de l’appel",
-    "privacy": "Macro envoie le jeton uniquement à ce service.",
+    "privacy": "Macro envoie ces valeurs uniquement à cette destination et ne les montre jamais à l’assistant.",
     "token": "Jeton d’accès",
     "error": "Impossible d’envoyer la réponse. Réessayez ou refusez la demande.",
     "decline": "Refuser",
-    "submit": "Autoriser l’accès"
+    "submit": "Autoriser l’accès",
+    "delivery": "Transmission",
+    "deliveryBearer": "Jeton Bearer dans l’en-tête Authorization",
+    "deliveryHeader": "En-tête {{name}}",
+    "openSetup": "Ouvrir la page de connexion proposée par l’assistant",
+    "showValue": "Afficher la valeur",
+    "hideValue": "Masquer la valeur",
+    "reasonFromAssistant": "Motif donné par l’assistant :",
+    "reasonFromWorkflow": "Étape :",
+    "valueRuleBearer": "Utilisez des caractères sans accent, sans espace.",
+    "valueRuleHeader": "Utilisez des caractères sans accent. Les espaces sont acceptées à l’intérieur de la valeur."
   },
   "remoteAuth": {
     "agentPrompt": "Jeton d’accès au serveur sans interface de Macro",
@@ -935,7 +945,8 @@
         "question": "Poser une question bloquante structurée avec des réponses guidées",
         "read_file": "Lire les fichiers joints et les documents de contexte de cette conversation",
         "terminal_create_session": "Exécuter sur l’ordinateur des commandes approuvées individuellement",
-        "mark_source_passage": "Suivre les passages intéressants et ceux utilisés par l’IA"
+        "mark_source_passage": "Suivre les passages intéressants et ceux utilisés par l’IA",
+        "request_secret": "Demander un mot de passe ou une clé dans une carte privée, sans le montrer à l’IA"
       },
       "toolsUnavailableWarning": "Les tools ne sont pas disponibles pour le provider ou le modèle actuellement sélectionné. Sélectionnez un modèle compatible avec le tool calling natif pour les activer.",
       "builtInTools": "Outils intégrés",
@@ -964,7 +975,10 @@
       "addSourceToComposer": "Ajouter au composer",
       "sourceAlreadyInComposer": "Déjà dans le composer",
       "noSourceResults": "Aucun résultat pour ce filtre",
-      "noPassagesMarked": "Aucun passage enregistré."
+      "noPassagesMarked": "Aucun passage enregistré.",
+      "secretRequestDesktopOnly": "Disponible uniquement dans l’application de bureau.",
+      "secretRequestStrict": "Indisponible au niveau de risque strict.",
+      "secretRequestNoServer": "Ajoutez un serveur MCP HTTPS activé, sans autorisation configurée, dans Paramètres > Outils."
     },
     "conversationActions": "Actions de conversation",
     "conversationArchived": "Conversation archivée",
@@ -2660,7 +2674,7 @@
       "web_search": "Rechercher sur le Web",
       "web_fetch": "Lire une page web",
       "question": "Poser une question",
-      "request_secret": "Demander un jeton d’accès MCP",
+      "request_secret": "Demander un secret",
       "read_file": "Lire un fichier joint",
       "list": "Lister les fichiers",
       "read": "Lire un fichier",

@@ -1,18 +1,28 @@
 {
-  "chatPrivateCall": {
+  "secretRequest": {
     "openRequest": "Abrir solicitud",
     "resultShared": "Comparte uno de los resultados indicados con el asistente.",
     "resultChoices": "Resultados posibles",
-    "title": "Acceso al servicio",
+    "title": "Información privada solicitada",
     "destination": "Destinatario",
     "details": "Detalles",
     "operation": "Herramienta MCP",
     "arguments": "Argumentos",
-    "privacy": "Macro envía tu token solo a este servicio.",
+    "privacy": "Macro envía estos valores solo a este destino y nunca se los muestra al asistente.",
     "token": "Token de acceso",
     "error": "No se pudo enviar la respuesta. Vuelve a intentarlo o rechaza la solicitud.",
     "decline": "Rechazar",
-    "submit": "Permitir acceso"
+    "submit": "Permitir acceso",
+    "delivery": "Envío",
+    "deliveryBearer": "Token Bearer en la cabecera Authorization",
+    "deliveryHeader": "Cabecera {{name}}",
+    "openSetup": "Abrir la página de inicio de sesión propuesta por el asistente",
+    "showValue": "Mostrar el valor",
+    "hideValue": "Ocultar el valor",
+    "reasonFromAssistant": "Motivo indicado por el asistente:",
+    "reasonFromWorkflow": "Paso:",
+    "valueRuleBearer": "Use caracteres sin acentos y sin espacios.",
+    "valueRuleHeader": "Use caracteres sin acentos. Se admiten espacios dentro del valor."
   },
   "remoteAuth": {
     "agentPrompt": "Token de acceso del servidor headless de Macro",
@@ -935,7 +945,8 @@
         "question": "Hacer una pregunta estructurada que requiere respuesta, con opciones guiadas",
         "read_file": "Leer los archivos adjuntos y los documentos de contexto de este chat",
         "terminal_create_session": "Ejecutar en el equipo comandos aprobados individualmente",
-        "mark_source_passage": "Registrar los pasajes interesantes y los utilizados por la IA"
+        "mark_source_passage": "Registrar los pasajes interesantes y los utilizados por la IA",
+        "request_secret": "Pedir una contraseña o clave en una tarjeta privada, sin mostrársela a la IA"
       },
       "toolsUnavailableWarning": "Las herramientas no están disponibles para el proveedor o modelo seleccionado actualmente. Seleccione un modelo con soporte de llamadas de herramientas nativas para habilitarlas.",
       "builtInTools": "Herramientas integradas",
@@ -964,7 +975,10 @@
       "addSourceToComposer": "Añadir al composer",
       "sourceAlreadyInComposer": "Ya está en el composer",
       "noSourceResults": "No hay resultados para este filtro",
-      "noPassagesMarked": "Sin pasajes marcados"
+      "noPassagesMarked": "Sin pasajes marcados",
+      "secretRequestDesktopOnly": "Disponible solo en la aplicación de escritorio.",
+      "secretRequestStrict": "No disponible en el nivel de riesgo estricto.",
+      "secretRequestNoServer": "Añada un servidor MCP HTTPS activado y sin autorización configurada en Ajustes > Herramientas."
     },
     "conversationActions": "Acciones de conversación",
     "conversationArchived": "Conversación archivada",
@@ -2660,7 +2674,7 @@
       "web_search": "Buscar en la web",
       "web_fetch": "Leer una página web",
       "question": "Hacer una pregunta",
-      "request_secret": "Solicitar un token de acceso MCP",
+      "request_secret": "Solicitar un secreto",
       "read_file": "Leer un archivo adjunto",
       "list": "Listar archivos",
       "read": "Leer un archivo",

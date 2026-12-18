@@ -94,3 +94,28 @@ it('completed turns with a cleared runtime are idle while active turns stay busy
     useChatStore.setState({ conversationRuntimeById: before });
   }
 });
+
+it('reports a pending secret request as a user request without exposing the card', async () => {
+  const { chatPrivateCallCard } = await import('../chatPrivateCall');
+  const before = useChatStore.getState().conversationRuntimeById;
+  const source = desktopConversationCaptureSource(desktopStorePorts);
+  try {
+    useChatStore.setState({ conversationRuntimeById: {
+      [conversation.id]: { phase: 'streaming', sessionId: 'synthetic-session', turnId: 'synthetic-turn', assistantMessageId: 'assistant', lastError: null },
+    } });
+    chatPrivateCallCard.setState({
+      id: 'secret-request', conversationId: conversation.id, assistantMessageId: 'assistant', serverId: 'fixture',
+      toolName: 'read_status', destination: 'https://fixture.test/mcp', headerName: 'authorization',
+      reason: 'Synthetic private reason', argumentsText: '{}', fields: [{ name: 'TOKEN', label: 'Synthetic label', secret: true }],
+    });
+    const activity = source.activity(conversation.id);
+    expect(activity).toEqual({ activity: 'idle', generatingMessageId: null, attention: 'user_request' });
+    expect(JSON.stringify(activity)).not.toContain('Synthetic');
+    expect(source.activity('other-conversation')).toEqual({ activity: 'idle', generatingMessageId: null });
+    chatPrivateCallCard.setState(null);
+    expect(source.activity(conversation.id)).toMatchObject({ activity: 'busy', generatingMessageId: 'assistant' });
+  } finally {
+    chatPrivateCallCard.setState(null);
+    useChatStore.setState({ conversationRuntimeById: before });
+  }
+});

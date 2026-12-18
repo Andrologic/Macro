@@ -69,11 +69,11 @@ export const BUILT_IN_TOOLS: Tool[] = [
   },
   {
     id: 'request_secret',
-    name: 'Private token request',
+    name: 'Secret request',
     category: 'ai',
     status: 'enabled',
-    description: 'Ask for a private access token for a configured MCP server',
-    icon: 'message-circle-question',
+    description: 'Ask the user for a password, key or token through a private card, for a declared destination',
+    icon: 'lock',
     config: {
       enabled: true,
       visible: true,

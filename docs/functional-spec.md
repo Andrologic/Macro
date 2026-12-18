@@ -1274,13 +1274,32 @@ dans ces formulaires et ne conserve ni réponse ni état opaque dans l'historiqu
 Les demandes URL et les formulaires des serveurs legacy restent explicitement
 refusés.
 
-Sur l’application de bureau, l’outil `request_secret` affiche une carte privée
-sous la réponse de l’assistant pour autoriser un appel ponctuel à un outil MCP
-sur un serveur HTTPS déjà configuré. La carte affiche le motif et l’adresse du
-destinataire. Les détails de la demande contiennent le nom de l’outil et les
-paramètres. Le jeton est utilisé en mémoire, sans redirection. Le modèle reçoit
-le statut de l’appel. La saisie et la réponse du serveur restent hors du
-contexte du modèle et de l’historique.
+Sur l’application de bureau, l’outil `request_secret` (« Demander un secret »)
+affiche une carte privée sous la réponse de l’assistant. Il demande des valeurs
+que seul l’utilisateur connaît : mot de passe, clé d’API, jeton ou code. Le
+modèle déclare d’avance la destination des valeurs, et Macro ne les utilise que
+pour elle. La [note de conception](secret-requests-design.md) décrit les
+destinations prévues ; seule la destination `mcp_call` est disponible.
+
+Cette destination autorise un appel ponctuel à un outil MCP sur un serveur HTTPS
+déjà configuré. Elle prend un seul champ masqué, transmis comme jeton Bearer ou
+dans un en-tête nommé, que la configuration du serveur ne définit pas déjà.
+Seuls les noms d’en-têtes faits pour porter une clé ou un jeton sont acceptés,
+comme `X-Api-Key`, `Api-Key`, `X-Auth-Token` ou `Private-Token` : un autre nom,
+par exemple un en-tête de traçage, pourrait finir dans les journaux du serveur.
+La valeur ne contient que des caractères
+ASCII visibles ; un en-tête nommé accepte aussi des espaces à l’intérieur. La
+carte affiche son titre, le motif attribué à l’assistant, l’adresse du
+destinataire, le libellé du champ, un lien facultatif vers une page de connexion
+HTTPS proposée par l’assistant avec son domaine complet, et un bouton pour
+vérifier la valeur saisie. Les détails contiennent le nom de l’outil, le mode de
+transmission et les paramètres. La valeur est utilisée en mémoire, sans
+redirection. Le modèle reçoit le statut de l’appel. La saisie et la réponse du
+serveur restent hors du contexte du modèle et de l’historique. Pendant
+l’attente, Macro Connect présente la conversation comme « Réponse demandée »,
+sans transmettre la carte. La boîte à outils indique sous le nom de l’outil
+pourquoi il est indisponible : hors de l’application de bureau, au niveau de
+risque strict ou sans serveur MCP compatible.
 
 Pour les appels MCP ordinaires, lorsque le catalogue autorisé dépasse douze outils ou 16 000 caractères de schémas, Macro présente au modèle une recherche et un appel ciblé plutôt que tous les schémas. La recherche retourne au plus cinq outils autorisés dans une réponse de 24 Ko. Un outil doit avoir été trouvé pendant le tour avant son appel ; il garde ses propres contrôles de permissions, de validation, d'approbation et de génération du serveur. Les petits catalogues restent présentés directement. La découverte ne demande aucune interaction supplémentaire à l'utilisateur.
 

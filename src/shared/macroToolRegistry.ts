@@ -148,6 +148,16 @@ const copilotBuiltInOverrideTool = (
   },
 });
 
+/**
+ * Header names a Chat secret request may fill: names made to carry an API key or
+ * token. Any other name could land in tracing or routing logs. Keep in sync with
+ * `SECRET_HEADERS` in `src-tauri/src/commands/mcp/private_call.rs`.
+ */
+export const SECRET_REQUEST_HEADERS = [
+  "X-Api-Key", "Api-Key", "Apikey", "X-Api-Token", "X-Auth-Token", "X-Access-Token", "X-Token",
+  "Private-Token", "X-Goog-Api-Key", "Ocp-Apim-Subscription-Key",
+] as const;
+
 export const MACRO_TOOL_REGISTRY = [
   objectTool(
     "web_search",
@@ -177,26 +187,61 @@ export const MACRO_TOOL_REGISTRY = [
   }),
   objectTool(
     "request_secret",
-    "Ask the user for a private access token to run one tool on an enabled HTTPS MCP server. Supply the configured server ID and exact MCP tool name. You can inspect the tools configuration with config_get when available. Ask only when the operation needs a token. For reads, optionally name a top-level string field in structuredContent and list its expected values. Macro returns a matching choice or a generic completion status. Never ask the user to paste a token into the conversation.",
+    "Ask the user for private values only they know, such as a password, API key, access token or PIN. Macro shows a private card with one single-line input per field, states where the values will go, and uses them only for the destination declared here. The values never enter the conversation. Never ask the user to paste a secret into the conversation. Destination mcp_call: run one tool on an enabled HTTPS MCP server with exactly one masked field, sent as a Bearer token (default) or in a named header such as X-Api-Key. Header values accept unaccented visible characters only; a named header also allows inner spaces. Only header names made for keys and tokens are accepted (see delivery.name). Supply the configured server ID and exact MCP tool name; you can inspect the tools configuration with config_get when available. For reads, optionally name a top-level string field in structuredContent and list its expected values; Macro returns a matching choice or a generic completion status.",
     {
       type: "object",
       properties: {
-        server_id: { type: "string", minLength: 1 },
-        tool_name: { type: "string", minLength: 1 },
-        reason: { type: "string", minLength: 1, description: "A short, plain-language explanation of why access is needed, shown to the user." },
-        arguments: { type: "object", additionalProperties: true },
-        result_selection: {
-          type: "object",
-          description: "Optional bounded result for reads. Only one of the values listed before the call can be returned.",
-          properties: {
-            field: { type: "string", minLength: 1, description: "Top-level string field, at most 64 bytes." },
-            choices: { type: "array", description: "Two to eight distinct choices, at most 64 bytes each.", items: { type: "string", minLength: 1 } },
+        reason: { type: "string", minLength: 1, description: "A short, plain-language explanation of why the values are needed, shown to the user. At most 500 characters." },
+        fields: {
+          type: "array",
+          description: "One to eight values to ask for, in display order.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1, description: "Uppercase identifier such as API_KEY or PASSWORD, unique in the request." },
+              label: { type: "string", minLength: 1, description: "Short label shown above the input, in the user's language." },
+              placeholder: { type: "string", description: "Optional example or hint shown in the empty input." },
+              secret: { type: "boolean", description: "Mask the input. Defaults to true; set false only for non-secret values such as an email address." },
+            },
+            required: ["name", "label"],
+            additionalProperties: false,
           },
-          required: ["field", "choices"],
+        },
+        url: { type: "string", description: "Optional https page where the user can sign in or create the value. Macro offers to open it in the browser." },
+        destination: {
+          type: "object",
+          description: "Where Macro sends the values. Fixed before the user answers.",
+          properties: {
+            kind: { type: "string", enum: ["mcp_call"] },
+            server_id: { type: "string", minLength: 1 },
+            tool_name: { type: "string", minLength: 1 },
+            arguments: { type: "object", additionalProperties: true },
+            delivery: {
+              type: "object",
+              description: "How the masked value reaches the server. Defaults to a Bearer token.",
+              properties: {
+                kind: { type: "string", enum: ["bearer", "header"] },
+                name: { type: "string", enum: [...SECRET_REQUEST_HEADERS], description: "Header name when kind is header. Pick the one the server documents." },
+              },
+              required: ["kind"],
+              additionalProperties: false,
+            },
+            result_selection: {
+              type: "object",
+              description: "Optional bounded result for reads. Only one of the values listed before the call can be returned.",
+              properties: {
+                field: { type: "string", minLength: 1, description: "Top-level string field, at most 64 bytes." },
+                choices: { type: "array", description: "Two to eight distinct choices, at most 64 bytes each.", items: { type: "string", minLength: 1 } },
+              },
+              required: ["field", "choices"],
+              additionalProperties: false,
+            },
+          },
+          required: ["kind", "server_id", "tool_name", "arguments"],
           additionalProperties: false,
         },
       },
-      required: ["server_id", "tool_name", "reason", "arguments"],
+      required: ["reason", "fields", "destination"],
     },
   ),
   objectTool(

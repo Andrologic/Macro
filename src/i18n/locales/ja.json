@@ -1,18 +1,28 @@
 {
-  "chatPrivateCall": {
+  "secretRequest": {
     "openRequest": "リクエストを開く",
     "resultShared": "一覧にある結果のうち1つをアシスタントと共有します。",
     "resultChoices": "結果の候補",
-    "title": "サービスへのアクセス",
+    "title": "非公開情報のリクエスト",
     "destination": "送信先",
     "details": "詳細",
     "operation": "MCP ツール",
     "arguments": "引数",
-    "privacy": "Macro はこのサービスにだけトークンを送ります。",
+    "privacy": "Macro はこれらの値をこの送信先にのみ送り、アシスタントには決して表示しません。",
     "token": "アクセストークン",
     "error": "応答を送信できませんでした。再試行するか、要求を拒否してください。",
     "decline": "拒否",
-    "submit": "アクセスを許可"
+    "submit": "アクセスを許可",
+    "delivery": "送信方法",
+    "deliveryBearer": "Authorization ヘッダーの Bearer トークン",
+    "deliveryHeader": "{{name}} ヘッダー",
+    "openSetup": "アシスタントが提案したサインインページを開く",
+    "showValue": "値を表示",
+    "hideValue": "値を隠す",
+    "reasonFromAssistant": "アシスタントが示した理由：",
+    "reasonFromWorkflow": "ステップ：",
+    "valueRuleBearer": "アクセント記号のない文字を使い、スペースは入れないでください。",
+    "valueRuleHeader": "アクセント記号のない文字を使ってください。値の途中のスペースは使用できます。"
   },
   "remoteAuth": {
     "agentPrompt": "Macro ヘッドレスの認証トークン",
@@ -935,7 +945,8 @@
         "question": "回答を待つ構造化された質問を選択肢付きで提示する",
         "read_file": "このチャットに添付されたファイルとコンテキスト文書を読む",
         "terminal_create_session": "個別に承認されたコマンドをコンピューターで実行する",
-        "mark_source_passage": "重要な箇所とAIが使用した箇所を記録する"
+        "mark_source_passage": "重要な箇所とAIが使用した箇所を記録する",
+        "request_secret": "パスワードやキーを非公開カードで尋ね、AI には表示しません"
       },
       "toolsUnavailableWarning": "現在選択されているプロバイダーまたはモデルではツールを使用できません。ネイティブ ツール呼び出しサポートを有効にするには、サポートを備えたモデルを選択します。",
       "builtInTools": "内蔵ツール",
@@ -964,7 +975,10 @@
       "addSourceToComposer": "コンポーザーに追加",
       "sourceAlreadyInComposer": "すでにコンポーザーにあります",
       "noSourceResults": "このフィルターには結果がありません",
-      "noPassagesMarked": "マークされた通路はありません"
+      "noPassagesMarked": "マークされた通路はありません",
+      "secretRequestDesktopOnly": "デスクトップアプリでのみ利用できます。",
+      "secretRequestStrict": "厳格なリスクレベルでは利用できません。",
+      "secretRequestNoServer": "設定 > ツールで、認証が設定されていない有効な HTTPS MCP サーバーを追加してください。"
     },
     "conversationActions": "会話の操作",
     "conversationArchived": "会話をアーカイブしました",
@@ -2660,7 +2674,7 @@
       "web_search": "ウェブを検索",
       "web_fetch": "ウェブページを読む",
       "question": "質問する",
-      "request_secret": "MCP アクセストークンを要求",
+      "request_secret": "シークレットを要求",
       "read_file": "添付ファイルを読む",
       "list": "ファイル一覧を表示",
       "read": "ファイルを読む",

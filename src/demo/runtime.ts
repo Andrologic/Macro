@@ -16,6 +16,20 @@ import { demoNavigationPreferences } from './navigationExamples';
 import { createDemoOperateExamples } from './operateExamples';
 import { sharedDemoBlueprints } from './sharedBlueprints';
 import { initialDemoTaskGraphs,launchedDemoTaskGraph } from './taskExecutionGraph';
+
+// Chat demo of `request_secret`: a fictional billing MCP server reached with a private key.
+const DEMO_SECRET_SERVER = 'facturation';
+const DEMO_SECRET_URL = 'https://facturation.example.com/mcp';
+const DEMO_SECRET_PROMPT = /factur|cl[ée] d.?api|mot de passe|secret/;
+const demoSecretRequest = {
+  reason: 'Pour consulter l’état de la facture F-2026-11 dans votre outil de facturation.',
+  fields: [{ name: 'API_KEY', label: 'Clé d’API Facturation', placeholder: 'fac_…' }],
+  destination: {
+    kind: 'mcp_call', server_id: DEMO_SECRET_SERVER, tool_name: 'invoice_status', arguments: { invoice: 'F-2026-11' },
+    delivery: { kind: 'header', name: 'X-Api-Key' },
+    result_selection: { field: 'status', choices: ['payée', 'en attente'] },
+  },
+};
 type Args = Record<string, unknown>;
 const object = (v: unknown): Args => v && typeof v === 'object' && !Array.isArray(v) ? v as Args : {};
 const string = (v: unknown): string => typeof v === 'string' ? v : '';
@@ -45,6 +59,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[] }>();
+  // Simulated secret requests. Submitted values are dropped on arrival: never stored, logged or compared.
+  const secretRequests = new Map<string, { resolve(outcome: unknown): void; choices: number; timer: ReturnType<typeof setTimeout> }>();
   const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: homeProject.id, lastOpenProjectPath: homeProject.path, isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {}, ...demoNavigationPreferences() };
   const settings = new Map<string, string>();
   const catalog = (): DemoBlueprint[] => plans.filter(plan => plan.status !== 'archived' && plan.status !== 'deleted' && plan.agsdl?.source?.trim() && (plan.agsdl.design?.kind === 'blueprint' || plan.projectId === DEMO_MACRO_LIBRARY_ID)).map(plan => {
@@ -107,7 +123,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
     validatedRemovedLineNumbers: [], isBinary: false, tooLarge: false, requiresHydration: false,
     language: 'typescript',
   } satisfies GitReviewChangeDto;
-  const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
+  const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } }, [DEMO_SECRET_SERVER]: { enabled: true, name: 'Facturation', transport: { type: 'streamable_http', url: DEMO_SECRET_URL } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
   let revision = 1;
   const document = (kind: ConfigDocumentKind): ConfigDocument => ({ kind, scope: { type: 'user' }, value: config.effective[kind] ?? {}, etag: String(revision), readOnly: false, invalid: false, filePath: `/demo/config/${kind}.json`, diagnostics: [] });
   const fileKey = (a: Args) => a.workspaceScope === 'metadata' ? `${string(a.workspacePath)}::${string(a.path)}` : string(a.path);
@@ -264,7 +280,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'frontend_log': return;
       case 'db_list_conversation_goal_audits':
       case 'db_list_unresolved_tool_invocations': return [];
-      case 'tool_get_mode_policy': return { allowed_tool_ids: [], enforce_macro_only_writes: true, capabilities: [] };
+      // Chat only offers the simulated secret request; other tools have no demo scenario.
+      case 'tool_get_mode_policy': return { allowed_tool_ids: args.mode === 'Chat' ? ['request_secret'] : [], enforce_macro_only_writes: true, capabilities: [] };
       case 'repository_instructions_load': return { sources: [], issues: [], totalBytes: 0, fileLimit: 16, byteLimit: 65536 };
       case 'web_search_get_secret_status': return { provider: args.provider, hasSecret: false, secretRef: 'demo' };
       case 'plugin:app|version': return '0.0.0-demo';
@@ -273,6 +290,30 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         const selector = object(args.selector);
         return { key: { serverId: selector.serverId, projectId: null, projectIds: selector.projectIds ?? [], configGeneration: 1 },
           status: 'ready', updatedAt: DEMO_DATE };
+      }
+      case 'mcp_private_call': {
+        // Like the desktop app, a single secret request may wait for an answer at a time.
+        if (secretRequests.size > 0) throw new Error('A private request is already active.');
+        const selection = args.resultSelection === undefined ? undefined : object(args.resultSelection);
+        const delivery = args.delivery === undefined ? undefined : object(args.delivery);
+        if (object(args.selector).serverId !== DEMO_SECRET_SERVER) throw new Error('Private authentication is unavailable for this MCP operation.');
+        const requestId = crypto.randomUUID();
+        const channel = args.channel as { onmessage?: (prompt: unknown) => void } | undefined;
+        return new Promise(resolve => {
+          const timer = setTimeout(() => { secretRequests.delete(requestId); resolve({ kind: 'expired' }); }, 120_000);
+          secretRequests.set(requestId, { resolve, timer, choices: Array.isArray(selection?.choices) ? selection.choices.length : 0 });
+          channel?.onmessage?.({ id: requestId, destination: DEMO_SECRET_URL, toolName: string(args.toolName),
+            headerName: delivery?.kind === 'header' ? string(delivery.name).toLowerCase() : 'authorization' });
+        });
+      }
+      case 'mcp_private_reply': {
+        const pending = secretRequests.get(string(args.id));
+        if (!pending) throw new Error('Private authentication is unavailable for this MCP operation.');
+        secretRequests.delete(string(args.id));
+        clearTimeout(pending.timer);
+        // Only the presence of an answer matters here; the values are not read.
+        pending.resolve(args.values ? { kind: 'completed', choice: pending.choices ? 1 : null } : { kind: 'declined' });
+        return;
       }
       case 'mcp_runtime_refresh_catalog': return { key: args.key, tools: [], refreshedAt: DEMO_DATE };
       case 'mcp_runtime_open_interaction_port': return 'demo-port';
@@ -613,9 +654,10 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         const plan = draft && !draft.origin ? planFromChat(prompt, draft.document.source) : undefined;
         const download = /télécharg|export|download/.test(prompt);
         const freeze = /(?:enregistr|fig[eé]|sav[eé]|cr[eé]|freeze).*version/.test(prompt);
+        const secret = !isArchitect && DEMO_SECRET_PROMPT.test(prompt);
         const tool = plan ? 'agsdl_get' : isArchitect && (download || freeze)
           ? download ? 'agsdl_download' : isBlueprint ? 'agsdl_get' : 'agsdl_save_version'
-          : undefined;
+          : secret ? 'request_secret' : undefined;
         activeStreams.set(id, setTimeout(() => {
           activeStreams.delete(id);
           if (tool) {
@@ -624,7 +666,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
             const note = typeof user?.content === 'string' ? user.content.match(/[“«"]([^”»"]+)[”»"]/)?.[1]?.trim() : undefined;
             waitingTools.set(id, { name: tool, callId, note, plan });
             emit('ai:tool-request', { request_id: id, tool_call_id: callId, tool_name: tool,
-              args: tool === 'agsdl_get' ? { section: 'files' }
+              args: tool === 'request_secret' ? demoSecretRequest : tool === 'agsdl_get' ? { section: 'files' }
                 : tool === 'agsdl_download' ? (match ? { version: Number(match[1]) } : {}) : { expected_revision: 'demo-current', ...(note ? { note } : {}) } });
             return;
           }
@@ -640,6 +682,16 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         if (!tool || request.tool_call_id !== tool.callId) return;
         waitingTools.delete(id);
         const result = string(request.result);
+        if (tool.name === 'request_secret') {
+          let status: string | undefined;
+          try { status = string(object(JSON.parse(result)).value); } catch { /* Declined, expired or failed. */ }
+          const text = status
+            ? `La facture F-2026-11 est ${status}. Votre clé est restée dans la carte privée : je ne l’ai jamais vue et la démonstration ne l’a pas conservée.`
+            : 'Je n’ai pas pu consulter la facture : la demande de clé a été refusée ou a expiré. Aucune valeur n’a été transmise.';
+          emit('ai:stream', { request_id: id, delta: text });
+          emit('ai:done', { request_id: id, output_text: text, visible_text: text, tool_calls: [], completion_reason: 'completed' });
+          return;
+        }
         const submissions = tool.submissions ?? [];
         if (typeof request.submission_id === 'string') submissions.push(request.submission_id);
         // A library draft has a live revision. Read it through the same tools as a provider.

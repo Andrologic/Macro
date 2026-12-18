@@ -1,18 +1,28 @@
 {
-  "chatPrivateCall": {
+  "secretRequest": {
     "openRequest": "요청 열기",
     "resultShared": "목록에 있는 결과 중 하나를 어시스턴트와 공유합니다.",
     "resultChoices": "가능한 결과",
-    "title": "서비스 액세스",
+    "title": "비공개 정보 요청",
     "destination": "전송 대상",
     "details": "세부 정보",
     "operation": "MCP 도구",
     "arguments": "인수",
-    "privacy": "Macro는 이 서비스에만 토큰을 전송합니다.",
+    "privacy": "Macro는 이 값을 이 대상에만 보내며 어시스턴트에게는 절대 보여 주지 않습니다.",
     "token": "액세스 토큰",
     "error": "응답을 전송하지 못했습니다. 다시 시도하거나 요청을 거절하세요.",
     "decline": "거절",
-    "submit": "액세스 허용"
+    "submit": "액세스 허용",
+    "delivery": "전달 방식",
+    "deliveryBearer": "Authorization 헤더의 Bearer 토큰",
+    "deliveryHeader": "{{name}} 헤더",
+    "openSetup": "어시스턴트가 제안한 로그인 페이지 열기",
+    "showValue": "값 표시",
+    "hideValue": "값 숨기기",
+    "reasonFromAssistant": "어시스턴트가 제시한 이유:",
+    "reasonFromWorkflow": "단계:",
+    "valueRuleBearer": "악센트 없는 문자를 사용하고 공백은 넣지 마세요.",
+    "valueRuleHeader": "악센트 없는 문자를 사용하세요. 값 중간의 공백은 허용됩니다."
   },
   "remoteAuth": {
     "agentPrompt": "Macro 헤드리스 인증 토큰",
@@ -935,7 +945,8 @@
         "question": "응답을 기다리는 구조화된 질문을 선택지와 함께 제시",
         "read_file": "이 채팅에 첨부된 파일과 맥락 문서 읽기",
         "terminal_create_session": "개별적으로 승인된 명령을 컴퓨터에서 실행",
-        "mark_source_passage": "관심 있는 구절과 AI가 사용한 구절 기록"
+        "mark_source_passage": "관심 있는 구절과 AI가 사용한 구절 기록",
+        "request_secret": "비공개 카드로 비밀번호나 키를 요청하며 AI에게는 보여 주지 않습니다"
       },
       "toolsUnavailableWarning": "현재 선택한 제공업체 또는 모델에서는 도구를 사용할 수 없습니다. 활성화하려면 기본 도구 호출 지원이 포함된 모델을 선택하세요.",
       "builtInTools": "내장 도구",
@@ -964,7 +975,10 @@
       "addSourceToComposer": "컴포저에 추가",
       "sourceAlreadyInComposer": "이미 컴포저에 있음",
       "noSourceResults": "이 필터에 대한 결과가 없습니다",
-      "noPassagesMarked": "표시된 구절 없음"
+      "noPassagesMarked": "표시된 구절 없음",
+      "secretRequestDesktopOnly": "데스크톱 앱에서만 사용할 수 있습니다.",
+      "secretRequestStrict": "엄격한 위험 수준에서는 사용할 수 없습니다.",
+      "secretRequestNoServer": "설정 > 도구에서 인증이 구성되지 않은 활성 HTTPS MCP 서버를 추가하세요."
     },
     "conversationActions": "대화 작업",
     "conversationArchived": "대화 보관됨",
@@ -2660,7 +2674,7 @@
       "web_search": "웹 검색",
       "web_fetch": "웹 페이지 읽기",
       "question": "질문하기",
-      "request_secret": "MCP 액세스 토큰 요청",
+      "request_secret": "비밀 요청",
       "read_file": "첨부 파일 읽기",
       "list": "파일 목록 보기",
       "read": "파일 읽기",

@@ -722,9 +722,9 @@ impl GuardedStreamableHttpClient {
         })
     }
 
-    pub(crate) fn with_private_authorization(mut self, mut value: HeaderValue) -> Self {
+    pub(crate) fn with_private_header(mut self, name: HeaderName, mut value: HeaderValue) -> Self {
         value.set_sensitive(true);
-        Arc::make_mut(&mut self.user_headers).insert(http::header::AUTHORIZATION, value);
+        Arc::make_mut(&mut self.user_headers).insert(name, value);
         self.private_call = true;
         self
     }
@@ -2301,7 +2301,10 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let transport = GuardedStreamableHttpClient::new(endpoint, HashMap::new(), None)
             .unwrap()
-            .with_private_authorization(HeaderValue::from_static("Bearer synthetic-test"));
+            .with_private_header(
+                http::header::AUTHORIZATION,
+                HeaderValue::from_static("Bearer synthetic-test"),
+            );
         let client = transport.http.clone();
         let headers = transport.user_headers.clone();
         let result = transport

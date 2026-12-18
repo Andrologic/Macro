@@ -237,7 +237,11 @@ describe('installed Copilot SDK contract', () => {
     const [tool] = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ids, tools: definitions(ids) }, {
       controlChannel: { requestTool } as unknown as BridgeControlChannel,
     });
-    const args = { server_id: 'catalogue', tool_name: 'read_status', reason: 'Read the catalogue status', arguments: {} };
+    const args = {
+      reason: 'Read the catalogue status',
+      fields: [{ name: 'API_KEY', label: 'Catalogue API key' }],
+      destination: { kind: 'mcp_call', server_id: 'catalogue', tool_name: 'read_status', arguments: {} },
+    };
     expect(__testables.inferMacroMode(ids)).toBe('Chat');
     await expect(tool.handler(args, invocation(tool.name, args))).resolves.toBe('The authenticated MCP call completed.');
     expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'request_secret', args }));
