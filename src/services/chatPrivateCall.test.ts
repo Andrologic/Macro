@@ -168,7 +168,8 @@ describe('store destination', () => {
         authorization: { type: 'oauth', clientSecretRef: 'macro-secret://mcp-oauth-client/billing' },
       },
       // Older documents write the OAuth reference in snake_case.
-      crm: { authorization: { type: 'oauth', client_secret_ref: 'macro-secret://mcp-oauth-client/crm' } },
+      legacy: { transport: { type: 'sse', headers: { KEY: 'macro-secret://mcp-env/legacy/KEY' } } },
+      crm: { transport: { type: 'streamable_http' }, authorization: { type: 'oauth', client_secret_ref: 'macro-secret://mcp-oauth-client/crm' } },
     } }).sort()).toEqual([
       'macro-secret://mcp-env/billing/X-Api-Key',
       refs.DB_PASSWORD,

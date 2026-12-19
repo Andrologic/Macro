@@ -82,17 +82,25 @@ fn resolve_target(tools: &Value, reference: &str) -> Option<StoreTarget> {
     };
     if let Some((server_id, key)) = parse_mcp_env_secret_ref(reference) {
         let definition = server(server_id)?;
-        let header = contains_reference(definition.pointer("/transport/headers"), reference);
-        let env = contains_reference(definition.pointer("/transport/env"), reference);
-        return (header || env).then(|| StoreTarget::McpEnv {
-            server_id: server_id.to_owned(),
-            server_name: server_name(definition),
-            key: key.to_owned(),
-            header,
+        let (location, header) = match definition.pointer("/transport/type")?.as_str()? {
+            "stdio" => ("/transport/env", false),
+            "streamable_http" => ("/transport/headers", true),
+            _ => return None,
+        };
+        return contains_reference(definition.pointer(location), reference).then(|| {
+            StoreTarget::McpEnv {
+                server_id: server_id.to_owned(),
+                server_name: server_name(definition),
+                key: key.to_owned(),
+                header,
+            }
         });
     }
     let server_id = parse_mcp_oauth_client_secret_ref(reference)?;
     let definition = server(server_id)?;
+    if definition.pointer("/transport/type")?.as_str()? != "streamable_http" {
+        return None;
+    }
     // Written camelCase; older files may still carry snake_case.
     [
         "/authorization/clientSecretRef",
@@ -505,6 +513,28 @@ mod tests {
             ("tools".to_owned(), tools),
             ("providers".to_owned(), json!({ "providers": providers })),
         ])
+    }
+
+    #[test]
+    fn refuses_unsupported_transports_and_misplaced_credentials() {
+        for transport in ["sse", "stdio"] {
+            let mut config = tools();
+            config["mcpServers"]["billing"]["transport"]["type"] = json!(transport);
+            let effective = effective(config, json!({}));
+            assert_eq!(
+                storable_references(&effective, &[]),
+                refs(&[
+                    "macro-secret://mcp-env/clients/DB_PASSWORD",
+                    "macro-secret://mcp-env/clients/DB_USER",
+                ])
+            );
+            assert!(approval(
+                &effective,
+                &[],
+                &refs(&["macro-secret://mcp-env/billing/X-Api-Key"])
+            )
+            .is_none());
+        }
     }
 
     #[test]

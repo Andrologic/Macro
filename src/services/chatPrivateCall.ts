@@ -127,12 +127,14 @@ export function storableSecretRefs(
   // Enabled or not: credentials can be saved before the server is turned on.
   for (const [serverId, definition] of Object.entries(config.declaredMcpServers ?? {})) {
     const transport = isRecord(definition.transport) ? definition.transport : {};
-    for (const values of [transport.env, transport.headers]) {
-      if (!isRecord(values)) continue;
+    const values = transport.type === 'stdio' ? transport.env :
+      transport.type === 'streamable_http' ? transport.headers : undefined;
+    if (isRecord(values)) {
       for (const value of Object.values(values)) {
         if (typeof value === 'string' && value.startsWith(`macro-secret://mcp-env/${serverId}/`)) refs.add(value);
       }
     }
+    if (transport.type !== 'streamable_http') continue;
     const authorization = isRecord(definition.authorization) ? definition.authorization : {};
     const oauthRef = `macro-secret://mcp-oauth-client/${serverId}`;
     // Written camelCase; older files may still carry snake_case.
