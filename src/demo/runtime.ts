@@ -55,7 +55,7 @@ export class DemoUnsupportedCommand extends Error {
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { architect = false, clock = Date.now } = {}) {
   // Architect and Operate list the same projects; a project created in Architect becomes a launch destination.
   const projects = architect ? demoArchitectProjects.map(demoProject) : structuredClone(demoProjects);
-  const library = architect ? createDemoArchitectLibrary(({ id, name }) => { projects.push(demoProject({ id, name, mount: id, description: '' })); }) : undefined;
+  const library = architect ? createDemoArchitectLibrary() : undefined;
   const operate = library && createDemoOperateExamples(library, clock);
   const [homeProject] = projects;
   const tasks = structuredClone(architect ? [] : demoTasks);
@@ -190,6 +190,16 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'execution_update_operate_inbox':
           return structuredClone(await operate(command, args));
       }
+    }
+    if (library && command === 'architect_create_project') {
+      // The demo installs its transport before stores load. Publish only at creation,
+      // without replacing the user's current selection or reloading the workspace.
+      const { useAppStore } = await import('../stores/useAppStore');
+      const created = library.createProject(string(args.name));
+      const project = demoProject({ ...created, mount: created.id, description: '' });
+      projects.push(project);
+      useAppStore.setState(state => ({ standaloneProjects: [...state.standaloneProjects, structuredClone(project)] }));
+      return structuredClone(created);
     }
     if (library && command.startsWith('architect_')) return structuredClone(library.invoke(command, args));
     switch (command) {
@@ -518,7 +528,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           tasks.splice(i, 1);
         return;
       }
-      case 'workspace_get_bootstrap': return { plan: null, standaloneProjects: projects, projectGroups: [], planNodes: [], predictedBranches: [] };
+      case 'workspace_get_bootstrap': return { plan: null, standaloneProjects: structuredClone(projects), projectGroups: [], planNodes: [], predictedBranches: [] };
       case 'workspace_list_projects': return [];
       case 'workspace_get_active_root': return '/demo';
       case 'workspace_get_metadata': return { workspace_path: '/demo', metadata_path: '/demo/.macro', project_count: projects.length };
