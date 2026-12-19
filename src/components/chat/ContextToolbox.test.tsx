@@ -458,14 +458,14 @@ describe('ContextToolbox', () => {
   let root: Root | null = null;
 
   const openAddPanel = async () => {
-    const button = findButtonByExactText(container!, 'Add');
-    if (button.getAttribute('aria-expanded') === 'false') await act(async () => button.click());
+    if (!container!.querySelector('button[aria-expanded=true]')) {
+      await act(async () => findButtonByExactText(container!, 'Add').click());
+    }
   };
 
   const openLinkPicker = async () => {
     await openAddPanel();
-    const button = findButtonByExactText(container!, 'Link');
-    if (button.getAttribute('aria-expanded') === 'false') await act(async () => button.click());
+    await act(async () => findButtonByExactText(container!, 'Link').click());
   };
 
   beforeEach(() => {
@@ -589,6 +589,24 @@ describe('ContextToolbox', () => {
     ).toBe(false);
   });
 
+  it('opens one picker at a time and returns to the menu then the add button on Escape', async () => {
+    const { ContextToolbox } = await loadContextToolbox();
+    await act(async () => root?.render(<ContextToolbox />));
+    await openLinkPicker();
+    const input = container!.querySelector('input[placeholder="https://example.com/article"]');
+    expect(document.activeElement).toBe(input);
+    expect(container?.querySelector('[data-action=folder]')).toBeNull();
+    const escape = async (target: Element) => {
+      await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    };
+    await escape(input!);
+    expect(container?.contains(input)).toBe(false);
+    expect(document.activeElement).toBe(findButtonByExactText(container!, 'Link'));
+    await escape(findButtonByExactText(container!, 'Folder'));
+    expect(document.activeElement).toBe(findButtonByExactText(container!, 'Add'));
+    expect(container?.textContent).toContain('notes.md');
+  });
+
   it('clears the previous conversation context when the selection is cleared', async () => {
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => {
@@ -699,6 +717,10 @@ describe('ContextToolbox', () => {
     const index = Array.from(switches).indexOf(enabled);
     await act(async () => { enabled.click(); });
     expect(toggleChatToolMock).toHaveBeenCalledWith(chatTools[index].id);
+    const label = container!.querySelector<HTMLLabelElement>(`label[for="${enabled.id}"]`)!;
+    expect(label.textContent).toBe(chatTools[index].name);
+    await act(async () => label.click());
+    expect(toggleChatToolMock).toHaveBeenCalledTimes(2);
   });
 
   it('offers only conversations in the current project as explicit sources', async () => {
@@ -830,7 +852,7 @@ describe('ContextToolbox', () => {
       Object.defineProperty(new File([path], path.split('/').pop()!), 'webkitRelativePath', { value: 'Demo/' + path }));
     Object.defineProperty(input, 'files', { value: files });
     await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(container?.textContent).toContain('Demo/src/guide.md');
+    expect(container?.querySelector('[title="Demo/src/guide.md"]')).toBeTruthy();
     expect(container?.textContent).not.toContain('vendor.md');
     expect(findButtonByExactText(container!, 'Upload (0)').disabled).toBe(true);
     expect(addCitationMock).not.toHaveBeenCalled();

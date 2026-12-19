@@ -21,17 +21,20 @@ export function ContextDirectoryPicker({ files, existingCount, onAttach }: Props
   const remaining = MAX_CONVERSATION_ATTACHMENT_FILES - existingCount;
 
   return (
-    <div className="space-y-2 border-t border-border pt-2">
-      <Input value={query} placeholder={t('common.search', 'Search')} className="h-8"
-        onChange={event => { setQuery(event.target.value); setLimit(50); }} />
+    <div className="space-y-2">
+      {files.length > 6 && <Input value={query} placeholder={t('common.search', 'Search')} className="h-8"
+        onChange={event => { setQuery(event.target.value); setLimit(50); }} />}
       <div className="max-h-48 overflow-auto">
         {matches.slice(0, limit).map(file => {
           const checked = selected.includes(file);
           return (
-            <label key={file.webkitRelativePath} className="flex items-center gap-2 rounded px-1 py-1.5 text-xs hover:bg-accent">
-              <input type="checkbox" checked={checked} disabled={!checked && selected.length >= remaining}
+            <label key={file.webkitRelativePath} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-accent has-[:checked]:bg-primary/10 has-[:disabled]:opacity-50">
+              <input type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked} disabled={!checked && selected.length >= remaining}
                 onChange={() => setSelected(checked ? selected.filter(item => item !== file) : [...selected, file])} />
-              <span className="break-all">{file.webkitRelativePath}</span>
+              <span className="min-w-0" title={file.webkitRelativePath}>
+                <span className="block truncate">{file.name}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{file.webkitRelativePath.slice(0, file.webkitRelativePath.lastIndexOf('/'))}</span>
+              </span>
             </label>
           );
         })}
