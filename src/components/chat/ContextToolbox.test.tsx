@@ -457,6 +457,11 @@ describe('ContextToolbox', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
+  const openAddPanel = async () => {
+    const button = findButtonByExactText(container!, 'Add');
+    if (button.getAttribute('aria-expanded') === 'false') await act(async () => button.click());
+  };
+
   beforeEach(() => {
     frenchToolDescriptions = false;
     container = document.createElement('div');
@@ -542,10 +547,13 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).toContain('Tools');
     expect(container?.textContent).not.toContain('Sources');
     expect(container?.textContent).not.toContain('Interesting source');
+    expect(container?.textContent).toContain('Excerpt available');
+    expect(container?.textContent).not.toContain('Upload');
+    await openAddPanel();
+    expect(container?.textContent).toContain('Only selected files are attached.');
     expect(container?.textContent).toContain('Upload');
     expect(container?.textContent).toContain('Paste');
-    expect(container?.textContent).toContain('Added links');
-    expect(container?.textContent).not.toContain('Add URL');
+    expect(container?.textContent).toContain('Add URL');
     expect(container?.querySelector('input[placeholder="https://example.com/article"]')).toBeTruthy();
     expect(container?.textContent).not.toContain('Screenshot');
     expect(container?.textContent).not.toContain('MCP Servers');
@@ -556,6 +564,7 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
 
+    expect(container?.textContent).toContain('These settings apply to all Chat conversations.');
     expect(container?.textContent).toContain('Built-in Tools');
     expect(container?.querySelector('select[aria-label="Agent workspace"]')).toBeNull();
     for (const label of ['Web Fetch', 'Question', 'Read File', 'Terminal']) {
@@ -598,6 +607,7 @@ describe('ContextToolbox', () => {
     await act(async () => {
       root?.render(<ContextToolbox />);
     });
+    await openAddPanel();
     await act(async () => {
       findButtonByText(container!, 'Paste').click();
     });
@@ -623,13 +633,15 @@ describe('ContextToolbox', () => {
     }));
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => { root?.render(<ContextToolbox />); });
+    await openAddPanel();
     await changeInputByPlaceholder('https://example.com/article', 'example.com/delayed');
-    await act(async () => { findButtonByExactText(container!, 'Add').click(); });
+    await act(async () => { findButtonByExactText(container!, 'Add URL').click(); });
     await act(async () => {
       selectedConversationIdMock = null;
       root?.render(<ContextToolbox />);
     });
     await act(async () => {
+      expect(container?.querySelector<HTMLInputElement>('input[placeholder="https://example.com/article"]')?.value).toBe('');
       resolvePreview({ url: 'https://example.com/delayed', title: 'Delayed preview',
         snippet: 'Original URL only', content: 'Original URL only', favicon: '' });
       await Promise.resolve();
@@ -647,11 +659,13 @@ describe('ContextToolbox', () => {
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => { root?.render(<ContextToolbox />); });
     await uploadFile(container!, file);
+    expect(container?.querySelector('[role=status]')?.textContent).toBe('Reading files…');
     await act(async () => {
       selectedConversationIdMock = null;
       root?.render(<ContextToolbox />);
     });
     await act(async () => {
+      expect(container?.querySelector('[role=status]')).toBeNull();
       resolveFile(new TextEncoder().encode('Original file only').buffer);
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -691,6 +705,7 @@ describe('ContextToolbox', () => {
       root?.render(<ContextToolbox />);
       await Promise.resolve();
     });
+    expect(container?.textContent).toContain('for the next message.');
     expect(container?.textContent).toContain('Prior decision');
     expect(container?.textContent).not.toContain('Private other project');
     expect(container?.textContent).not.toContain('Running source');
@@ -739,7 +754,7 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('Attached files');
+    expect(container?.textContent).toContain('This conversation');
     expect(container?.textContent).not.toContain('upload-from-empty.md');
 
     await uploadFile(
@@ -796,6 +811,7 @@ describe('ContextToolbox', () => {
     );
 
     expect(addCitationMock).not.toHaveBeenCalled();
+    expect(container?.querySelector('[role=alert]')?.textContent).toContain('Only UTF-8');
     expect(container?.textContent).not.toContain('contract.pdf');
     expect(notifyErrorMock).toHaveBeenCalledWith(
       'Could not attach files',
@@ -856,9 +872,10 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).toContain('47 B');
     expect(container?.textContent).not.toContain('Uploaded file full body');
 
+    await openAddPanel();
     await changeInputByPlaceholder('https://example.com/article', 'example.com/article');
     await act(async () => {
-      findButtonByExactText(container!, 'Add').click();
+      findButtonByExactText(container!, 'Add URL').click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -883,9 +900,10 @@ describe('ContextToolbox', () => {
     expect(findImageBySrc(container!, 'data:image/png;base64,aWNvbg==')).toBeNull();
     expect(findCardForText(container!, 'Fetched page').querySelector('[data-icon="globe"]')).toBeTruthy();
 
+    await openAddPanel();
     await changeInputByPlaceholder('https://example.com/article', 'example.com/second');
     await act(async () => {
-      findButtonByExactText(container!, 'Add').click();
+      findButtonByExactText(container!, 'Add URL').click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -893,6 +911,7 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).toContain('Fetched page');
     expect(container?.textContent).toContain('Second fetched page');
 
+    await openAddPanel();
     await act(async () => {
       findButtonByText(container!, 'Paste').click();
       await Promise.resolve();
@@ -963,9 +982,10 @@ describe('ContextToolbox', () => {
         root?.render(<ContextToolbox />);
         await Promise.resolve();
       });
+      await openAddPanel();
       await changeInputByPlaceholder('https://example.com/article', 'example.org/guide');
       await act(async () => {
-        findButtonByExactText(container!, 'Add').click();
+        findButtonByExactText(container!, 'Add URL').click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -987,9 +1007,10 @@ describe('ContextToolbox', () => {
         await Promise.resolve();
       });
 
+      await openAddPanel();
       await changeInputByPlaceholder('https://example.com/article', 'example.net/story');
       await act(async () => {
-        findButtonByExactText(container!, 'Add').click();
+        findButtonByExactText(container!, 'Add URL').click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -997,7 +1018,7 @@ describe('ContextToolbox', () => {
       expect(fetchWebPageMock).toHaveBeenCalledWith('https://example.net/story');
       expect(container?.textContent).not.toContain('URL added without preview.');
       expect(container?.textContent).toContain('example.net');
-      expect(container?.textContent).not.toContain('Preview unavailable');
+      expect(container?.textContent).toContain('Page unavailable · URL only');
       expect(notifyErrorMock).toHaveBeenCalledWith(
         'Could not fetch URL preview',
         expect.objectContaining({ description: 'https://example.net/story' }),
@@ -1021,9 +1042,10 @@ describe('ContextToolbox', () => {
         root?.render(<ContextToolbox />);
         await Promise.resolve();
       });
+      await openAddPanel();
       await changeInputByPlaceholder('https://example.com/article', 'http://127.0.0.1:54579/accentuee');
       await act(async () => {
-        findButtonByExactText(container!, 'Add').click();
+        findButtonByExactText(container!, 'Add URL').click();
         await Promise.resolve();
         await Promise.resolve();
       });
@@ -1054,6 +1076,7 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
 
+    await openAddPanel();
     await act(async () => {
       findButtonByText(container!, 'Paste').click();
       await Promise.resolve();
