@@ -462,6 +462,12 @@ describe('ContextToolbox', () => {
     if (button.getAttribute('aria-expanded') === 'false') await act(async () => button.click());
   };
 
+  const openLinkPicker = async () => {
+    await openAddPanel();
+    const button = findButtonByExactText(container!, 'Link');
+    if (button.getAttribute('aria-expanded') === 'false') await act(async () => button.click());
+  };
+
   beforeEach(() => {
     frenchToolDescriptions = false;
     container = document.createElement('div');
@@ -549,11 +555,13 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).not.toContain('Interesting source');
     expect(container?.textContent).not.toContain('Excerpt available');
     expect(container?.querySelector('[title="Excerpt available"]')).toBeTruthy();
-    expect(container?.textContent).not.toContain('Upload');
+    expect(container?.querySelector('[data-tour-id=chat-context-upload]')).toBeNull();
     await openAddPanel();
     expect(container?.querySelector('[data-tour-id=chat-context-upload]')?.getAttribute('title')).toContain('Only selected files are attached.');
-    expect(container?.textContent).toContain('Upload');
-    expect(container?.textContent).toContain('Paste');
+    for (const label of ['File', 'Folder', 'Project', 'Link', 'Conversation', 'Clipboard']) {
+      expect(findButtonByExactText(container!, label)).toBeTruthy();
+    }
+    await act(async () => findButtonByExactText(container!, 'Link').click());
     expect(container?.textContent).toContain('Add URL');
     expect(container?.querySelector('input[placeholder="https://example.com/article"]')).toBeTruthy();
     expect(container?.textContent).not.toContain('Screenshot');
@@ -610,7 +618,7 @@ describe('ContextToolbox', () => {
     });
     await openAddPanel();
     await act(async () => {
-      findButtonByText(container!, 'Paste').click();
+      findButtonByExactText(container!, 'Clipboard').click();
     });
     await act(async () => {
       selectedConversationIdMock = null;
@@ -634,7 +642,7 @@ describe('ContextToolbox', () => {
     }));
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => { root?.render(<ContextToolbox />); });
-    await openAddPanel();
+    await openLinkPicker();
     await changeInputByPlaceholder('https://example.com/article', 'example.com/delayed');
     await act(async () => { findButtonByExactText(container!, 'Add URL').click(); });
     await act(async () => {
@@ -642,7 +650,7 @@ describe('ContextToolbox', () => {
       root?.render(<ContextToolbox />);
     });
     await act(async () => {
-      expect(container?.querySelector<HTMLInputElement>('input[placeholder="https://example.com/article"]')?.value).toBe('');
+      expect(container?.querySelector('input[placeholder="https://example.com/article"]')).toBeNull();
       resolvePreview({ url: 'https://example.com/delayed', title: 'Delayed preview',
         snippet: 'Original URL only', content: 'Original URL only', favicon: '' });
       await Promise.resolve();
@@ -708,7 +716,9 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
     expect(container?.textContent).not.toContain('Prior decision');
-    await act(async () => findButtonByText(container!, 'Next message only').click());
+    expect(container?.textContent).not.toContain('Next message');
+    await openAddPanel();
+    await act(async () => findButtonByExactText(container!, 'Conversation').click());
     expect(container?.textContent).toContain('Prior decision');
     expect(container?.textContent).not.toContain('Private other project');
     expect(container?.textContent).not.toContain('Running source');
@@ -717,8 +727,8 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
     await act(async () => { root?.render(<ContextToolbox />); });
-    expect(container?.textContent).toContain('Other topic');
-    await act(async () => findButtonByText(container!, 'Next message only').click());
+    expect(container?.textContent).toContain('Next message');
+    expect(findButtonByText(container!, 'Context').textContent).toContain('2');
     expect(container?.textContent).not.toContain('Other topic');
     expect(container?.textContent?.match(/Prior decision/g)).toHaveLength(1);
     expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeNull();
@@ -726,6 +736,9 @@ describe('ContextToolbox', () => {
       id: 'source-conv', kind: 'conversation', title: 'Prior decision',
       data: { conversationId: 'source-conv' },
     });
+    await clickActionForText(container!, 'Prior decision', 'x');
+    expect(removeComposerContextRefMock).toHaveBeenCalledWith('source-conv', 'conversation');
+    expect(removeCitationMock).not.toHaveBeenCalled();
   });
 
   it('keeps search available when more than six conversations qualify', async () => {
@@ -734,7 +747,9 @@ describe('ContextToolbox', () => {
     }));
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => { root?.render(<ContextToolbox />); });
-    await act(async () => findButtonByText(container!, 'Next message only').click());
+    expect(container?.textContent).not.toContain('Next message');
+    await openAddPanel();
+    await act(async () => findButtonByExactText(container!, 'Conversation').click());
     expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeTruthy();
   });
 
@@ -803,6 +818,30 @@ describe('ContextToolbox', () => {
     expect(removeCitationMock).toHaveBeenCalledWith('citation-new-1');
     expect(container?.textContent).not.toContain('first.md');
     expect(container?.textContent).toContain('second.md');
+  });
+
+  it('only imports confirmed project files and skips dependency directories', async () => {
+    const { ContextToolbox } = await loadContextToolbox();
+    await act(async () => root?.render(<ContextToolbox />));
+    await openAddPanel();
+    await act(async () => findButtonByExactText(container!, 'Project').click());
+    const input = container!.querySelector<HTMLInputElement>('input[webkitdirectory]')!;
+    const files = ['src/guide.md', 'private.md', 'node_modules/vendor.md'].map(path =>
+      Object.defineProperty(new File([path], path.split('/').pop()!), 'webkitRelativePath', { value: 'Demo/' + path }));
+    Object.defineProperty(input, 'files', { value: files });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(container?.textContent).toContain('Demo/src/guide.md');
+    expect(container?.textContent).not.toContain('vendor.md');
+    expect(findButtonByExactText(container!, 'Upload (0)').disabled).toBe(true);
+    expect(addCitationMock).not.toHaveBeenCalled();
+    await act(async () => container!.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => {
+      findButtonByExactText(container!, 'Upload (1)').click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(addCitationMock).toHaveBeenCalledTimes(1);
+    expect(addCitationMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'guide.md' }));
+    expect(container?.textContent).not.toContain('private.md');
   });
 
   it('rejects non-text uploads with an error toast', async () => {
@@ -881,7 +920,7 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).toContain('47 B');
     expect(container?.textContent).not.toContain('Uploaded file full body');
 
-    await openAddPanel();
+    await openLinkPicker();
     await changeInputByPlaceholder('https://example.com/article', 'example.com/article');
     await act(async () => {
       findButtonByExactText(container!, 'Add URL').click();
@@ -909,7 +948,7 @@ describe('ContextToolbox', () => {
     expect(findImageBySrc(container!, 'data:image/png;base64,aWNvbg==')).toBeNull();
     expect(findCardForText(container!, 'Fetched page').querySelector('[data-icon="globe"]')).toBeTruthy();
 
-    await openAddPanel();
+    await openLinkPicker();
     await changeInputByPlaceholder('https://example.com/article', 'example.com/second');
     await act(async () => {
       findButtonByExactText(container!, 'Add URL').click();
@@ -922,7 +961,7 @@ describe('ContextToolbox', () => {
 
     await openAddPanel();
     await act(async () => {
-      findButtonByText(container!, 'Paste').click();
+      findButtonByExactText(container!, 'Clipboard').click();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -949,7 +988,7 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).not.toContain('Clipboard text');
     expect(container?.textContent).not.toContain('No pasted text added');
     expect(container?.textContent).not.toContain('No links added');
-    expect(container?.querySelector('[data-tour-id="chat-context-paste"]')).toBeTruthy();
+    expect(container?.querySelector('[data-tour-id="chat-context-paste"]')).toBeNull();
   });
 
   it('renders only inline favicons without contacting a third-party image host', async () => {
@@ -991,7 +1030,7 @@ describe('ContextToolbox', () => {
         root?.render(<ContextToolbox />);
         await Promise.resolve();
       });
-      await openAddPanel();
+      await openLinkPicker();
       await changeInputByPlaceholder('https://example.com/article', 'example.org/guide');
       await act(async () => {
         findButtonByExactText(container!, 'Add URL').click();
@@ -1016,7 +1055,7 @@ describe('ContextToolbox', () => {
         await Promise.resolve();
       });
 
-      await openAddPanel();
+      await openLinkPicker();
       await changeInputByPlaceholder('https://example.com/article', 'example.net/story');
       await act(async () => {
         findButtonByExactText(container!, 'Add URL').click();
@@ -1051,7 +1090,7 @@ describe('ContextToolbox', () => {
         root?.render(<ContextToolbox />);
         await Promise.resolve();
       });
-      await openAddPanel();
+      await openLinkPicker();
       await changeInputByPlaceholder('https://example.com/article', 'http://127.0.0.1:54579/accentuee');
       await act(async () => {
         findButtonByExactText(container!, 'Add URL').click();
@@ -1087,7 +1126,7 @@ describe('ContextToolbox', () => {
 
     await openAddPanel();
     await act(async () => {
-      findButtonByText(container!, 'Paste').click();
+      findButtonByExactText(container!, 'Clipboard').click();
       await Promise.resolve();
       await Promise.resolve();
     });

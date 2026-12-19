@@ -37,6 +37,7 @@
     "chat.skillApprovalSkill": "Skill",
     "chat.skillApprovalScript": "Script",
     "chat.toolApprovalCategoryWeb": "Web",
+    "chat.contextToolbox.conversation": "Conversation",
     "chat.contextToolbox.tabs.sources": "Sources",
     "chat.contextToolbox.sortSource": "Source",
     "chat.questionnaireLabel": "Question",
