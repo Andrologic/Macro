@@ -188,6 +188,7 @@ const getConversationUsedSourceCitationsMock = (conversationId: string) =>
       citation.kind !== 'interesting',
   );
 const getMockCitationState = () => ({
+  draftFiles: [],
   citations: [...contextCitations, ...sourceCitations],
   getConversationContextCitations: getConversationContextCitationsMock,
   getConversationInterestingSourceCitations: getConversationInterestingSourceCitationsMock,

@@ -179,9 +179,13 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
         : [],
     [citations, effectiveConversationId]
   );
-  const fileCitations = useMemo(
-    () => contextCitations.filter((citation) => citation.type === 'file'),
-    [contextCitations]
+  const draftFiles = useCitationsStore(state => state.draftFiles);
+  const quotaFiles = useMemo(
+    () => [
+      ...contextCitations.filter(citation => citation.type === 'file'),
+      ...draftFiles.filter(file => file.conversationId === effectiveConversationId && file.submitting),
+    ],
+    [contextCitations, draftFiles, effectiveConversationId]
   );
   const contextCount = contextCitations.length + selectedConversationSources.length;
   const chatTools = getChatModeTools();
@@ -225,11 +229,11 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       releaseImport = acquireAttachmentImport();
       setFileImport({ conversationId: selectedConversationId });
       const prepared = await prepareConversationAttachments(files, {
-        existingBytes: fileCitations.reduce(
+        existingBytes: quotaFiles.reduce(
           (total, citation) => total + (citation.sizeBytes ?? 0),
           0,
         ),
-        existingCount: fileCitations.length,
+        existingCount: quotaFiles.length,
       });
       const conversationId = await ensureConversation();
       await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
@@ -288,7 +292,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       releaseImport?.();
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [addCitationAndPersist, closeAdd, ensureConversation, fileCitations, selectedConversationId, t]);
+  }, [addCitationAndPersist, closeAdd, ensureConversation, quotaFiles, selectedConversationId, t]);
 
   const handleDragOver = useCallback((event: React.DragEvent) => {
     if (activeTab !== 'context') return;
@@ -578,7 +582,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                   </div>
                 </>}
                 {(picker === 'folder' || picker === 'project') && directory && (
-                  <ContextDirectoryPicker files={directory} existingCount={fileCitations.length} onAttach={files => void handleFileSelect(files)} />
+                  <ContextDirectoryPicker files={directory} existingCount={quotaFiles.length} onAttach={files => void handleFileSelect(files)} />
                 )}
                 {picker === 'link' && <div data-tour-id="chat-context-add-url" className="space-y-2">
                   <div className="flex items-center gap-2">

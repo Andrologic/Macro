@@ -5,7 +5,7 @@
 
 import {
   acquireAttachmentImport, ConversationAttachmentError, MAX_CONVERSATION_ATTACHMENT_FILES,
-  MAX_CONVERSATION_ATTACHMENT_TOTAL_BYTES, persistConversationAttachments,
+  MAX_CONVERSATION_ATTACHMENT_TOTAL_BYTES, createAttachmentCitation,
   type PreparedConversationAttachment,
 } from '../services/conversationFileAttachments';
 import { create } from 'zustand';
@@ -34,7 +34,7 @@ interface CitationsState {
   draftFiles: DraftFile[];
   stageFiles: (conversationId: string, files: PreparedConversationAttachment[]) => void;
   discardDraftFile: (id: string) => void;
-  submitDraftFiles: (conversationId: string, ids: string[]) => Promise<(accepted: boolean) => void>;
+  submitDraftFiles: (conversationId: string, ids: string[]) => (accepted: boolean) => Promise<void>;
   citations: Citation[];
 
   // Actions
@@ -215,22 +215,10 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
   discardDraftFile: id => set(state => ({
     draftFiles: state.draftFiles.filter(file => file.id !== id || file.submitting),
   })),
-  submitDraftFiles: async (conversationId, ids) => {
+  submitDraftFiles: (conversationId, ids) => {
     const files = get().draftFiles.filter(file => file.conversationId === conversationId && ids.includes(file.id) && !file.submitting);
     if (files.length !== ids.length) throw new ConversationAttachmentError('import_busy');
     const release = acquireAttachmentImport();
-    const saved: string[] = [];
-    let settled = false;
-    const finish = (accepted: boolean) => {
-      if (settled) return;
-      settled = true;
-      if (!accepted) saved.forEach(id => get().removeCitation(id));
-      set(state => ({
-        draftFiles: accepted
-          ? state.draftFiles.filter(file => !ids.includes(file.id))
-          : state.draftFiles.map(file => ids.includes(file.id) ? { ...file, submitting: false } : file),
-      }));
-    };
     try {
       // The toolbox may have changed since the files were staged.
       const current = get().getConversationContextCitations(conversationId).filter(item => item.type === 'file');
@@ -239,21 +227,35 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
         throw new ConversationAttachmentError('total_too_large');
       }
       set(state => ({ draftFiles: state.draftFiles.map(file => ids.includes(file.id) ? { ...file, submitting: true } : file) }));
-      await persistConversationAttachments(files, conversationId, async citation => {
-        if (!get().draftFiles.some(file => file.conversationId === conversationId && file.submitting)) {
-          throw new Error('Conversation removed during attachment import');
-        }
-        const id = await get().addCitationAndPersist(citation);
-        saved.push(id);
-        return id;
-      });
-      return finish;
-    } catch (error) {
-      finish(false);
-      throw error;
     } finally {
       release();
     }
+
+    // Until acceptance, even a live read_file call or a reload must see no draft.
+    let settled = false;
+    return async accepted => {
+      if (settled) return;
+      settled = true;
+      const updateDraft = (id: string, remove: boolean) => set(state => ({
+        draftFiles: remove
+          ? state.draftFiles.filter(file => file.id !== id)
+          : state.draftFiles.map(file => file.id === id ? { ...file, submitting: false } : file),
+      }));
+      // Start every write synchronously so turn preparation sees the whole batch.
+      const failed: string[] = [];
+      await Promise.all(files.map(async file => {
+        if (!get().draftFiles.some(item => item.id === file.id && item.submitting)) return;
+        if (!accepted) return updateDraft(file.id, false);
+        try {
+          await get().addCitationAndPersist(createAttachmentCitation(file, conversationId));
+          updateDraft(file.id, true);
+        } catch {
+          updateDraft(file.id, false);
+          failed.push(file.fileName);
+        }
+      }));
+      if (failed.length) throw new Error(failed.join(', '));
+    };
   },
 
   hydrateConversationCitations: async (conversationId, options) => {

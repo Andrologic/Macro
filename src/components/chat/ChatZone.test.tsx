@@ -1743,9 +1743,12 @@ describe('ChatZone', () => {
     const original = useCitationsStore.getState().addCitationAndPersist;
     const persist = mock(async (input: Parameters<typeof original>[0]) => useCitationsStore.getState().addCitation(input));
     useCitationsStore.setState({ addCitationAndPersist: persist });
-    const send = mock(async () => {
+    let attempts = 0;
+    const send = mock(async ({ onUserMessagePublished }: { onUserMessagePublished: () => void }) => {
+      expect(useCitationsStore.getState().getConversationContextCitations('conv-1')).toHaveLength(0);
+      if (++attempts === 1) throw new Error('Rejected');
+      onUserMessagePublished();
       expect(useCitationsStore.getState().getConversationContextCitations('conv-1')[0].content).toBe('Draft');
-      if (persist.mock.calls.length === 1) throw new Error('Rejected');
       return { status: 'sent' as const, turnId: 'turn-1', assistantMessageId: 'assistant-1' };
     });
     chatState = { ...chatState, sendMessage: send };
@@ -1765,6 +1768,23 @@ describe('ChatZone', () => {
     } finally {
       useCitationsStore.setState({ addCitationAndPersist: original });
     }
+  });
+
+  it('keeps a file private while an active turn decides whether to accept a message', async () => {
+    const pending = createDeferred<void>();
+    chatState = { ...chatState, isStreaming: true, submitDuringActiveTurn: mock(async () => {
+      await pending.promise;
+      throw new Error('Rejected');
+    }) };
+    await act(async () => requireRoot().render(<ChatZone />));
+    await setComposerText('Review this next');
+    await attachDraftFile();
+    await clickSendButton();
+    expect(chatState.submitDuringActiveTurn).toHaveBeenCalledTimes(1);
+    expect(useCitationsStore.getState().getConversationContextCitations('conv-1')).toHaveLength(0);
+    await act(async () => { pending.resolve(); await pending.promise; });
+    expect(useCitationsStore.getState().citations).toHaveLength(0);
+    expect(useCitationsStore.getState().draftFiles[0].submitting).toBe(false);
   });
 
   it('keeps files in context when a direction is accepted during an active turn', async () => {

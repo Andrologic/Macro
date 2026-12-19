@@ -3186,22 +3186,24 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       notify.error(agsdlT("agsdl.staleChatSelection"), { description: toServiceError(error).message });
       return;
     } finally { runtimeCaptureInFlightRef.current = false; }
-    const transferFiles = async (id: string) => {
-      attachmentImportInFlightRef.current = true;
-      setIsAttachingFiles(true);
+    const reserveDraftFiles = (id: string) => {
       try {
-        return await useCitationsStore.getState().submitDraftFiles(id, stagedFiles.map(file => file.id));
+        const settle = useCitationsStore.getState().submitDraftFiles(id, stagedFiles.map(file => file.id));
+        return (accepted: boolean) => {
+          void settle(accepted).catch(error => {
+            notify.error(t('chat.contextToolbox.fileReadFailedTitle', 'Could not attach files'), {
+              description: toServiceError(error).message,
+            });
+          });
+        };
       } catch (error) {
         const description = error instanceof ConversationAttachmentError && error.code === 'too_many_files'
           ? t('chat.contextToolbox.tooManyFiles', 'A conversation can contain at most {{limit}} attached files.', { limit: MAX_CONVERSATION_ATTACHMENT_FILES })
           : error instanceof ConversationAttachmentError && error.code === 'total_too_large'
             ? t('chat.contextToolbox.totalTooLarge', 'Attachments exceed the cumulative {{limit}} MB limit.', { limit: MAX_CONVERSATION_ATTACHMENT_TOTAL_BYTES / 1024 / 1024 })
-            : error instanceof AttachmentPersistenceError ? error.failedName : t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.');
+            : t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.');
         notify.error(t('chat.contextToolbox.fileReadFailedTitle', 'Could not attach files'), { description });
         return null;
-      } finally {
-        attachmentImportInFlightRef.current = false;
-        setIsAttachingFiles(false);
       }
     };
     if (isBusySending) {
@@ -3235,7 +3237,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           submittedConversationId,
         );
         if (stagedFiles.length) {
-          settleFiles = await transferFiles(submittedConversationId);
+          settleFiles = reserveDraftFiles(submittedConversationId);
           if (!settleFiles || !ownsUnchangedComposer()) return;
         }
         const submission = await submitDuringActiveTurn(
@@ -3454,7 +3456,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       if (goalComposerEditSession && !pendingGoalEdit) return;
       if (agsdlContext?.contextKind === "runtime" && !ownsUnchangedComposer()) return;
       if (stagedFiles.length) {
-        settleFiles = await transferFiles(conversationId);
+        settleFiles = reserveDraftFiles(conversationId);
         if (!settleFiles || !ownsUnchangedComposer()) return;
       }
       const sendPromise = sendMessage({

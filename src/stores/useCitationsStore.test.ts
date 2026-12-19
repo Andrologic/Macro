@@ -65,7 +65,20 @@ describe('useCitationsStore', () => {
     useCitationsStore.setState({ citations: [] });
   });
 
-  it('rolls back a partial draft transfer without touching the existing context or another draft', async () => {
+  it('never writes pending or rejected drafts, even when reloading context', async () => {
+    const store = useCitationsStore.getState();
+    store.stageFiles('conv', await prepareConversationAttachments([new File(['draft'], 'draft.md')]));
+    const ids = useCitationsStore.getState().draftFiles.map(file => file.id);
+    const settle = store.submitDraftFiles('conv', ids);
+    await store.hydrateConversationCitations('conv');
+    expect(store.getConversationContextCitations('conv')).toEqual([]);
+    await settle(false);
+    await settle(true);
+    expect(upsertConversationCitationMock).not.toHaveBeenCalled();
+    expect(useCitationsStore.getState().draftFiles[0].submitting).toBe(false);
+  });
+
+  it('retains failed files for retry without losing accepted files or another draft', async () => {
     const store = useCitationsStore.getState();
     const shared = refreshFileCitation('conv', 'already shared');
     const files = await prepareConversationAttachments([new File(['a'], 'first.md'), new File(['b'], 'second.md')]);
@@ -76,9 +89,13 @@ describe('useCitationsStore', () => {
       if (input.title === 'second.md') throw new Error('Write failed');
       return input;
     });
-    await expect(store.submitDraftFiles('conv', ids)).rejects.toThrow('second.md');
-    expect(store.getConversationContextCitations('conv').map(item => item.id)).toEqual([shared]);
-    expect(useCitationsStore.getState().draftFiles.filter(file => !file.submitting)).toHaveLength(4);
+    const settle = store.submitDraftFiles('conv', ids);
+    const saving = settle(true);
+    expect(store.getConversationContextCitations('conv').map(item => item.title)).toEqual(['notes.md', 'first.md', 'second.md']);
+    await expect(saving).rejects.toThrow('second.md');
+    expect(store.getConversationContextCitations('conv').map(item => item.id)).toContain(shared);
+    expect(store.getConversationContextCitations('conv').map(item => item.title)).toEqual(['notes.md', 'first.md']);
+    expect(useCitationsStore.getState().draftFiles.filter(file => !file.submitting)).toHaveLength(3);
     store.clearConversationCitations('conv');
     expect(useCitationsStore.getState().draftFiles.map(file => file.conversationId)).toEqual(['other', 'other']);
   });
