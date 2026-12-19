@@ -1259,14 +1259,14 @@ Une future synchronisation de cet historique peut exister plus tard, mais ne fai
 
 ### 17.5 Accès outils
 
-Macro n'intègre pas de recherche web. L'outil `web_fetch` (« Lire une page web »)
-lit une adresse précise, et le champ URL de la boîte à outils ajoute la page au
-contexte de la conversation. Ce champ lit la page même quand l'outil est coupé :
-l'interrupteur décide seulement de ce que le modèle peut appeler, alors qu'ici
-c'est l'utilisateur qui demande la lecture. Un fournisseur de recherche peut s'ajouter comme
-serveur MCP. Une ancienne section `webSearch` du document des outils est
-acceptée puis ignorée, et les clés Tavily ou Brave déjà enregistrées
-apparaissent parmi les secrets inutilisés, que l'utilisateur peut supprimer.
+Macro n’intègre pas de recherche web. L’outil `web_fetch` (« Lire une page web »)
+lit une adresse précise. Si la lecture est désactivée dans les paramètres
+globaux des outils, la boîte à outils ajoute uniquement le lien, sans contacter
+le site. L’interrupteur du Chat limite les appels du modèle. Le désactiver seul
+laisse l’utilisateur demander la lecture en ajoutant une URL.
+Les profils ayant désactivé `webSearch.fetchEnabled` gardent la lecture
+désactivée dans les paramètres globaux. Les anciennes clés de recherche figurent
+parmi les secrets inutilisés. Un serveur MCP peut fournir la recherche web.
 
 L'assistant ne tient pas de carnet de passages : Macro n'a plus d'outil pour
 marquer, relire ou modifier des extraits, ni d'onglet Sources dans la boîte à

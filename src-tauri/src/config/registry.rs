@@ -177,7 +177,7 @@ pub fn default_document(kind: ConfigDocumentKind) -> Value {
     }
 }
 
-/// Retired Tools sections: older profiles keep them, Macro ignores them.
+/// Retired sections are excluded after carrying forward URL opt-outs.
 pub(crate) const LEGACY_TOOLS_FIELDS: [&str; 2] = ["languageServer", "webSearch"];
 
 pub fn schema_for_kind(kind: ConfigDocumentKind) -> RootSchema {
@@ -577,6 +577,29 @@ fn validate_skill_paths(value: &Value, scope: &ConfigScope) -> Vec<(String, Stri
     diagnostics
 }
 
+pub(super) fn legacy_fetch_denied(value: &Value) -> bool {
+    value.pointer("/webSearch/fetchEnabled") == Some(&Value::Bool(false))
+}
+
+pub(crate) fn retire_tools_fields(value: &mut Value) {
+    let denied = legacy_fetch_denied(value);
+    if let Some(fields) = value.as_object_mut() {
+        for field in LEGACY_TOOLS_FIELDS {
+            fields.remove(field);
+        }
+        // Older settings saves wrote every built-in switch, including default true.
+        if denied {
+            if let Some(tools) = fields
+                .entry("builtIn")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+            {
+                tools.insert("web_fetch".into(), Value::Bool(false));
+            }
+        }
+    }
+}
+
 // Keep raw profile values and etags available for edits and pending approvals.
 pub(super) fn active_document(kind: ConfigDocumentKind, value: &Value) -> Cow<'_, Value> {
     if kind == ConfigDocumentKind::Tools
@@ -585,11 +608,7 @@ pub(super) fn active_document(kind: ConfigDocumentKind, value: &Value) -> Cow<'_
             .any(|field| value.get(field).is_some())
     {
         let mut active = value.clone();
-        if let Some(fields) = active.as_object_mut() {
-            for field in LEGACY_TOOLS_FIELDS {
-                fields.remove(field);
-            }
-        }
+        retire_tools_fields(&mut active);
         Cow::Owned(active)
     } else {
         Cow::Borrowed(value)

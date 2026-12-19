@@ -1,7 +1,7 @@
 use super::registry::{
     active_document, apply_modes_for_paths, classify_sensitive_paths, collect_leaf_pointers,
-    default_document, effective_documents, project_overlay_is_restrictive, schema_map,
-    sparse_document, strip_default_values, validate_document, LEGACY_TOOLS_FIELDS,
+    default_document, effective_documents, legacy_fetch_denied, project_overlay_is_restrictive,
+    schema_map, sparse_document, strip_default_values, validate_document, LEGACY_TOOLS_FIELDS,
 };
 use super::types::*;
 use chrono::Utc;
@@ -1290,6 +1290,15 @@ impl ConfigManager {
         let approved_path = approved_document_path(self.root(), &key);
         let pending_path = pending_document_path(self.root(), &key);
         let mut runtime_diagnostics = Vec::new();
+        // An absent or corrupt approved copy cannot grant access. Carry only the
+        // restriction forward, never the rest of an unverified legacy section.
+        let recovery_baseline = || {
+            let mut baseline = sparse_document(kind);
+            if kind == ConfigDocumentKind::Tools && legacy_fetch_denied(&value) {
+                baseline["builtIn"] = serde_json::json!({"web_fetch": false});
+            }
+            baseline
+        };
         let mut approved = if approved_path.exists() {
             match read_json_value(&approved_path) {
                 Ok(approved)
@@ -1302,7 +1311,7 @@ impl ConfigManager {
                 }
                 Ok(_) | Err(_) => {
                     backup_corrupt_runtime_file(&approved_path);
-                    let baseline = sparse_document(kind);
+                    let baseline = recovery_baseline();
                     write_runtime_json(&approved_path, &baseline, &key.scope).map_err(|error| {
                         ConfigApiError::new(
                             "config.approved.recovery_failed",
@@ -1321,7 +1330,7 @@ impl ConfigManager {
                 }
             }
         } else {
-            let baseline = sparse_document(kind);
+            let baseline = recovery_baseline();
             write_runtime_json(&approved_path, &baseline, &key.scope).map_err(|error| {
                 ConfigApiError::new(
                     "config.approved.create_failed",
@@ -2023,6 +2032,24 @@ impl ConfigManager {
             )
         })?;
 
+        // Only a deliberate change in built-in settings can lift an old opt-out.
+        // Preserve all other legacy consent, including any pending differences.
+        let mut consent = Cow::Borrowed(&approved);
+        if key.kind == ConfigDocumentKind::Tools
+            && request.source == ConfigChangeSource::UserInterface
+            && request.patch.iter().any(|op| {
+                matches!(op.op.as_str(), "add" | "replace")
+                    && matches!(op.path.as_str(), "/builtIn" | "/builtIn/web_fetch")
+            })
+            && proposed.pointer("/builtIn/web_fetch") == Some(&Value::Bool(true))
+            && (legacy_fetch_denied(&approved) || legacy_fetch_denied(&proposed))
+        {
+            for document in [&mut proposed, consent.to_mut()] {
+                if let Some(web) = document.get_mut("webSearch").and_then(Value::as_object_mut) {
+                    web.remove("fetchEnabled");
+                }
+            }
+        }
         let defaults = default_document(request.kind);
         strip_default_values(&mut proposed, &defaults);
         let validation = validate_document(request.kind, &request.scope, &proposed);
@@ -2050,7 +2077,7 @@ impl ConfigManager {
         let needs_approval =
             request.source != ConfigChangeSource::UserInterface && !sensitive_paths.is_empty();
         let new_etag = etag(&proposed);
-        let safe = with_approved_legacy(key.kind, &proposed, &approved);
+        let safe = with_approved_legacy(key.kind, &proposed, &consent);
         let durable_pending = needs_approval.then(|| {
             (DurablePendingSensitiveChange {
                 pending: PendingSensitiveConfigChange {
@@ -3953,6 +3980,9 @@ fn with_approved_legacy<'a>(
         return Cow::Borrowed(proposed);
     }
     let mut projected = proposed.clone();
+    if legacy_fetch_denied(proposed) && !legacy_fetch_denied(approved) {
+        projected["builtIn"]["web_fetch"] = Value::Bool(false);
+    }
     if let Some(object) = projected.as_object_mut() {
         for field in LEGACY_TOOLS_FIELDS {
             if let Some(legacy) = approved.get(field) {
@@ -5072,6 +5102,77 @@ mod tests {
         assert_eq!(
             effective.pointer("/providers/openai/deleted"),
             Some(&json!(true))
+        );
+    }
+
+    #[tokio::test]
+    async fn legacy_fetch_denial_without_approved_copy_is_restrictive() {
+        let (_temp, manager) = manager().await;
+        let root = manager.root().to_path_buf();
+        let key = DocumentKey {
+            kind: ConfigDocumentKind::Tools,
+            scope: ConfigScope::User,
+        };
+        let mut legacy = sparse_document(key.kind);
+        legacy["webSearch"] = json!({"fetchEnabled":false, "enabled":true});
+        atomic_write_json(&root.join(key.kind.file_name()), &legacy).unwrap();
+        fs::remove_file(approved_document_path(&root, &key)).unwrap();
+        drop(manager);
+        let manager = ConfigManager::initialize(root.clone()).await.unwrap();
+        assert_eq!(
+            manager.effective_user_document(key.kind).await["builtIn"]["web_fetch"],
+            false
+        );
+        assert!(manager.list_pending_changes().await.is_empty());
+        assert!(read_json_value(&approved_document_path(&root, &key))
+            .unwrap()
+            .get("webSearch")
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn legacy_fetch_denial_survives_upgrade_until_user_enables_fetch() {
+        let (_temp, manager) = manager().await;
+        let root = manager.root().to_path_buf();
+        let key = DocumentKey {
+            kind: ConfigDocumentKind::Tools,
+            scope: ConfigScope::User,
+        };
+        let mut legacy = sparse_document(key.kind);
+        legacy["webSearch"] = json!({"fetchEnabled": false, "enabled": false});
+        legacy["builtIn"] = json!({"web_fetch": true});
+        atomic_write_json(&root.join(key.kind.file_name()), &legacy).unwrap();
+        write_runtime_json(&approved_document_path(&root, &key), &legacy, &key.scope).unwrap();
+        drop(manager);
+        let manager = ConfigManager::initialize(root.clone()).await.unwrap();
+        assert_eq!(
+            manager.get_snapshot(&[]).await.unwrap().effective["tools"]["builtIn"]["web_fetch"],
+            false
+        );
+        let document = manager
+            .get_document(key.kind, key.scope.clone())
+            .await
+            .unwrap();
+        manager
+            .apply_patch(ConfigPatchRequest {
+                kind: key.kind,
+                scope: key.scope,
+                expected_etag: document.etag,
+                patch: vec![JsonPatchOperation {
+                    op: "replace".into(),
+                    path: "/builtIn".into(),
+                    from: None,
+                    value: Some(json!({"web_fetch":true})),
+                }],
+                source: ConfigChangeSource::UserInterface,
+            })
+            .await
+            .unwrap();
+        drop(manager);
+        let manager = ConfigManager::initialize(root).await.unwrap();
+        assert_eq!(
+            manager.get_snapshot(&[]).await.unwrap().effective["tools"]["builtIn"]["web_fetch"],
+            true
         );
     }
 
