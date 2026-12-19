@@ -547,10 +547,11 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).toContain('Tools');
     expect(container?.textContent).not.toContain('Sources');
     expect(container?.textContent).not.toContain('Interesting source');
-    expect(container?.textContent).toContain('Excerpt available');
+    expect(container?.textContent).not.toContain('Excerpt available');
+    expect(container?.querySelector('[title="Excerpt available"]')).toBeTruthy();
     expect(container?.textContent).not.toContain('Upload');
     await openAddPanel();
-    expect(container?.textContent).toContain('Only selected files are attached.');
+    expect(container?.querySelector('[data-tour-id=chat-context-upload]')?.getAttribute('title')).toContain('Only selected files are attached.');
     expect(container?.textContent).toContain('Upload');
     expect(container?.textContent).toContain('Paste');
     expect(container?.textContent).toContain('Add URL');
@@ -564,8 +565,8 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('These settings apply to all Chat conversations.');
-    expect(container?.textContent).toContain('Built-in Tools');
+    expect(container?.textContent).toContain('All conversations');
+    expect(container?.textContent).not.toContain('Built-in Tools');
     expect(container?.querySelector('select[aria-label="Agent workspace"]')).toBeNull();
     for (const label of ['Web Fetch', 'Question', 'Read File', 'Terminal']) {
       expect(container?.textContent).toContain(label);
@@ -696,6 +697,7 @@ describe('ContextToolbox', () => {
     conversationsMock = [
       { id: 'chat-conv', title: 'Current work', project_id: 'project-1', updated_at: '2026-09-28T12:00:00Z' },
       { id: 'source-conv', title: 'Prior decision', project_id: 'project-1', updated_at: '2026-09-27T12:00:00Z' },
+      { id: 'another', title: 'Other topic', project_id: 'project-1', updated_at: '2026-09-27T11:00:00Z' },
       { id: 'other-conv', title: 'Private other project', project_id: 'project-2', updated_at: '2026-09-28T11:00:00Z' },
       { id: 'active-conv', title: 'Running source', project_id: 'project-1', updated_at: '2026-09-28T11:30:00Z' },
     ];
@@ -705,7 +707,8 @@ describe('ContextToolbox', () => {
       root?.render(<ContextToolbox />);
       await Promise.resolve();
     });
-    expect(container?.textContent).toContain('for the next message.');
+    expect(container?.textContent).not.toContain('Prior decision');
+    await act(async () => findButtonByText(container!, 'Next message only').click());
     expect(container?.textContent).toContain('Prior decision');
     expect(container?.textContent).not.toContain('Private other project');
     expect(container?.textContent).not.toContain('Running source');
@@ -714,6 +717,9 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
     await act(async () => { root?.render(<ContextToolbox />); });
+    expect(container?.textContent).toContain('Other topic');
+    await act(async () => findButtonByText(container!, 'Next message only').click());
+    expect(container?.textContent).not.toContain('Other topic');
     expect(container?.textContent?.match(/Prior decision/g)).toHaveLength(1);
     expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeNull();
     expect(addComposerContextRefMock).toHaveBeenCalledWith({
@@ -728,17 +734,20 @@ describe('ContextToolbox', () => {
     }));
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => { root?.render(<ContextToolbox />); });
+    await act(async () => findButtonByText(container!, 'Next message only').click());
     expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeTruthy();
   });
 
-  it('shows French descriptions for the Chat tools without changing their names', async () => {
+  it('keeps French tool descriptions in tooltips and out of the list', async () => {
     frenchToolDescriptions = true;
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => root?.render(<ContextToolbox />));
     await act(async () => { findButtonByText(container!, 'Tools').click(); });
     for (const tool of chatTools) {
       expect(container?.textContent).toContain(tool.name);
-      expect(container?.textContent).toContain(fr.chat.contextToolbox.toolDescriptions[tool.id as keyof typeof fr.chat.contextToolbox.toolDescriptions]);
+      const description = fr.chat.contextToolbox.toolDescriptions[tool.id as keyof typeof fr.chat.contextToolbox.toolDescriptions];
+      expect(findCardForText(container!, tool.name).title).toBe(description);
+      expect(container?.textContent).not.toContain(description);
       expect(container?.textContent).not.toContain(tool.description);
     }
   });
