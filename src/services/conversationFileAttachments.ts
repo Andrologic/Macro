@@ -272,8 +272,12 @@ export const prepareConversationAttachments = async (
     if (looksBinary(content)) {
       throw new ConversationAttachmentError('binary_content', file.name);
     }
+    const relative = file.webkitRelativePath;
+    const validRelativePath = relative && relative.endsWith('/' + file.name)
+      && !relative.includes('\\') && !/^[a-z]:/i.test(relative)
+      && relative.split('/').every(part => part && part !== '.' && part !== '..');
     prepared.push({
-      fileName: file.name,
+      fileName: validRelativePath ? relative : file.name,
       content,
       sizeBytes: file.size,
       mimeType: file.type || 'text/plain',

@@ -873,7 +873,7 @@ describe('ContextToolbox', () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
     expect(addCitationMock).toHaveBeenCalledTimes(1);
-    expect(addCitationMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'guide.md' }));
+    expect(addCitationMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Demo/src/guide.md' }));
     expect(container?.textContent).not.toContain('private.md');
   });
 

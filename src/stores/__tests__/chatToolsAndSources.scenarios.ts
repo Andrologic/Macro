@@ -808,6 +808,22 @@ export const registerChatToolsAndSourcesScenarios = (
 
       expect(String(result)).toContain('FILE: notes.md');
       expect(String(result)).toContain('full attached file body');
+
+      for (const folder of ['tests', 'src']) {
+        const name = `Demo/${folder}/index.ts`;
+        context.citationRecords.push({
+          ...context.citationRecords[0], id: folder, title: name, source: name,
+          path: `attachment://${folder}/${name}`, content: `body from ${folder}`,
+        });
+      }
+      const read = async (file: string) => String(await streamOptions.onToolCall?.('read_file', { file }, 'read-' + file));
+      const ambiguous = await read('index.ts');
+      expect(ambiguous).toContain('Ambiguous file');
+      expect(ambiguous).toContain('Demo/tests/index.ts');
+      expect(ambiguous).toContain('Demo/src/index.ts');
+      expect(ambiguous).not.toContain('body from');
+      expect(await read('Demo/src/index.ts')).toContain('body from src');
+      expect(await read('attachment://tests/Demo/tests/index.ts')).toContain('body from tests');
     });
 
     it('persists slash-tagged file refs and reads their workspace content lazily', async () => {

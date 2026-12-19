@@ -1250,8 +1250,11 @@ Il doit fonctionner sur :
 Les fichiers attachés en mode Chat sont limités à la conversation. La boîte à
 outils ajoute les fichiers directement au contexte, sans les afficher dans le
 composeur. Les fichiers texte choisis dans le composeur restent dans le brouillon
-pendant la session. À l’envoi, ils rejoignent le contexte de la conversation.
+pendant la session. Ils rejoignent le contexte dès que le message est accepté.
 Si l’envoi est refusé avant acceptation, ils restent disponibles dans le brouillon.
+Les fichiers sélectionnés dans un dossier ou un projet conservent leur chemin
+relatif. Si plusieurs fichiers correspondent au nom demandé, `read_file` indique
+les chemins disponibles pour préciser la demande.
 Les images restent liées au message.
 
 Il n'y a pas d'exigence de bibliothèque de contexte réutilisable entre plusieurs conversations.

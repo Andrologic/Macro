@@ -5204,19 +5204,22 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return `No file provided. Available files: ${available.join(", ") || "none"}`;
     }
 
-    const match = fileCitations.find((citation) => {
-      const title = normalizeContextLookup(citation.title);
-      const source = normalizeContextLookup(citation.source);
-      const path = normalizeContextLookup(citation.path);
-      return (
-        requested === title ||
-        requested === source ||
-        requested === path ||
-        title.includes(requested) ||
-        source.includes(requested) ||
-        path.includes(requested)
-      );
-    });
+    const candidates = fileCitations.map(citation => ({
+      citation,
+      labels: [citation.title, citation.source, citation.path],
+    }));
+    let matches = candidates.filter(({ labels }) => labels.includes(requestedRaw));
+    if (!matches.length) {
+      matches = candidates.filter(({ labels }) => labels.some(label => normalizeContextLookup(label) === requested));
+    }
+    if (!matches.length) {
+      matches = candidates.filter(({ labels }) => labels.some(label => normalizeContextLookup(label).includes(requested)));
+    }
+    if (matches.length > 1) {
+      const paths = matches.map(({ citation }) => citation.path || citation.title || citation.source);
+      return `Ambiguous file "${requestedRaw}". Use an exact path: ${paths.join(", ")}`;
+    }
+    const match = matches[0]?.citation;
 
     const matchedFileRef = findFileRefForRequest(fileRefs, requested);
 
