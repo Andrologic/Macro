@@ -108,6 +108,10 @@ export const registerComposerDraftQueueScenarios = (
       });
 
       await drainComposerDraftWrites();
+      // A pre-upgrade draft may also contain a passage whose citation no longer exists.
+      const stored = JSON.parse(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)!);
+      stored[contextKey].contextRefs.push({ id: 'old', kind: 'source', title: 'Old passage', snippet: 'Retired text' });
+      window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify(stored));
       ({ useChatStore } = await context.loadChatStore());
       await useChatStore.getState().initializeCritical();
 

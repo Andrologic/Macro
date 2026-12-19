@@ -7,6 +7,7 @@ pub use commands::*;
 pub(crate) use manager::{atomic_write_json, AgsdlHostPermissionsLease, ExecutionToolsLease};
 pub use manager::{ConfigApiError, ConfigManager};
 pub(crate) use registry::default_document;
+pub(crate) use registry::retire_tools_fields;
 pub(crate) use registry::validate_document;
 pub use registry::{descriptors, schema_for_kind};
 pub use types::*;

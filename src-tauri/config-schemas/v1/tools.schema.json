@@ -95,16 +95,7 @@
       "format": "uint32",
       "minimum": 0.0
     },
-    "webSearch": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/WebSearchSettings"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    }
+    "webSearch": true
   },
   "additionalProperties": false,
   "definitions": {
@@ -224,19 +215,19 @@
             "type"
           ],
           "properties": {
-            "client_id": {
+            "clientId": {
               "type": [
                 "string",
                 "null"
               ]
             },
-            "client_metadata_url": {
+            "clientMetadataUrl": {
               "type": [
                 "string",
                 "null"
               ]
             },
-            "client_secret_ref": {
+            "clientSecretRef": {
               "type": [
                 "string",
                 "null"
@@ -594,44 +585,6 @@
         "balanced",
         "yolo"
       ]
-    },
-    "WebSearchSettings": {
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "fetchEnabled": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "maxResults": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint32",
-          "minimum": 0.0
-        },
-        "provider": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "secretRef": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "additionalProperties": false
     }
   }
 }

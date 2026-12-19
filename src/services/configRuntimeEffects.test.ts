@@ -30,7 +30,6 @@ const createMockStore = <T extends object>(initialState: T) => {
 const loadProviderConfigs = mock(async () => undefined);
 const loadToolSettings = mock(async () => undefined);
 const refreshSkills = mock(async () => undefined);
-const refreshWebSearchSettings = mock(async () => undefined);
 const applyConfiguredLanguage = mock(async () => undefined);
 const resolveSupportedLanguage = mock((language: string) => language);
 const translate = mock(() => 'Could not save configuration');
@@ -71,7 +70,6 @@ mock.module('../stores/useProviderStore', () => ({ useProviderStore: providerSto
 mock.module('../stores/useToolsStore', () => ({ useToolsStore: toolsStore }));
 mock.module('../stores/useSkillsStore', () => ({ useSkillsStore: skillsStore }));
 mock.module('./preferences', () => ({ subscribePreferencePersistenceErrors }));
-mock.module('./webSearchSettings', () => ({ refreshWebSearchSettings }));
 
 const {
   disposeConfigRuntimeEffectsForTests,
@@ -101,7 +99,6 @@ const clearMockCalls = () => {
   loadProviderConfigs.mockClear();
   loadToolSettings.mockClear();
   refreshSkills.mockClear();
-  refreshWebSearchSettings.mockClear();
   applyConfiguredLanguage.mockClear();
   resolveSupportedLanguage.mockClear();
   translate.mockClear();
@@ -155,7 +152,6 @@ describe('configRuntimeEffects', () => {
     expect(applyConfiguredLanguage).toHaveBeenCalledWith('fr', expect.objectContaining({ isActive: expect.any(Function) }));
     expect(loadProviderConfigs).toHaveBeenCalledTimes(1);
     expect(loadToolSettings).toHaveBeenCalledTimes(1);
-    expect(refreshWebSearchSettings).toHaveBeenCalledTimes(1);
     expect(refreshSkills).toHaveBeenCalledTimes(1);
   });
 
@@ -190,7 +186,6 @@ describe('configRuntimeEffects', () => {
     expect(applyConfiguredLanguage).toHaveBeenCalledWith('fr', expect.objectContaining({ isActive: expect.any(Function) }));
     expect(loadProviderConfigs).not.toHaveBeenCalled();
     expect(loadToolSettings).not.toHaveBeenCalled();
-    expect(refreshWebSearchSettings).not.toHaveBeenCalled();
     expect(refreshSkills).not.toHaveBeenCalled();
   });
 
@@ -205,7 +200,6 @@ describe('configRuntimeEffects', () => {
     useConfigStore.setState({ snapshot: providersChanged });
     expect(loadProviderConfigs).toHaveBeenCalledTimes(1);
     expect(loadToolSettings).not.toHaveBeenCalled();
-    expect(refreshWebSearchSettings).not.toHaveBeenCalled();
     expect(refreshSkills).not.toHaveBeenCalled();
 
     const toolsChanged = snapshot({
@@ -215,7 +209,6 @@ describe('configRuntimeEffects', () => {
     useConfigStore.setState({ snapshot: toolsChanged });
     expect(loadProviderConfigs).toHaveBeenCalledTimes(1);
     expect(loadToolSettings).toHaveBeenCalledTimes(1);
-    expect(refreshWebSearchSettings).toHaveBeenCalledTimes(1);
     expect(refreshSkills).not.toHaveBeenCalled();
 
     useConfigStore.setState({
@@ -226,7 +219,6 @@ describe('configRuntimeEffects', () => {
     });
     expect(loadProviderConfigs).toHaveBeenCalledTimes(1);
     expect(loadToolSettings).toHaveBeenCalledTimes(1);
-    expect(refreshWebSearchSettings).toHaveBeenCalledTimes(1);
     expect(refreshSkills).toHaveBeenCalledTimes(1);
     expect(applyConfiguredLanguage).not.toHaveBeenCalled();
   });
@@ -241,7 +233,6 @@ describe('configRuntimeEffects', () => {
     expect(applyConfiguredLanguage).not.toHaveBeenCalled();
     expect(loadProviderConfigs).not.toHaveBeenCalled();
     expect(loadToolSettings).not.toHaveBeenCalled();
-    expect(refreshWebSearchSettings).not.toHaveBeenCalled();
     expect(refreshSkills).not.toHaveBeenCalled();
   });
 

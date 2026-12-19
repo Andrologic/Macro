@@ -910,7 +910,7 @@ const isProtectedToolContext = (toolName: string): boolean => {
 
 const inferToolDigestKind = (toolName: string): ToolContextDigestKind => {
   if (toolName === 'read' || toolName === 'read_file') return 'file_read';
-  if (toolName === 'web_search' || toolName === 'web_fetch') return 'web_result';
+  if (toolName === 'web_fetch') return 'web_result';
   if (toolName.startsWith('git_')) return 'git_result';
   if (toolName.startsWith('terminal_')) return 'terminal_result';
   return 'tool_result';

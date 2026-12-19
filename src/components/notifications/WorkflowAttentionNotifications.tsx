@@ -230,11 +230,11 @@ export const WorkflowAttentionNotifications = () => {
       for (const prompt of prompts) {
         const key = `operate-private-access:${prompt.id}`;
         if (notices.has(key)) continue;
-        notify.actionRequired(t('chatPrivateCall.title', 'Service access'), {
+        notify.actionRequired(t('secretRequest.title', 'Private information requested'), {
           notificationKey: key,
           description: `${prompt.toolName} · ${prompt.destination}`,
           actions: [{
-            label: t('chatPrivateCall.openRequest', 'Open request'),
+            label: t('secretRequest.openRequest', 'Open request'),
             variant: 'primary',
             onClick: () => {
               if (!operatePrivateAccess.getState().some(item => item.id === prompt.id)) return;

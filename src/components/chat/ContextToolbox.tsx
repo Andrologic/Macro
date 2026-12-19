@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../stores/useChatStore';
 import { isConversationRuntimeActive } from '../../domains/chat/runtimeState';
@@ -6,10 +6,11 @@ import { useCitationsStore } from '../../stores/useCitationsStore';
 import type { Citation } from '../../stores/useCitationsStore';
 import { useProviderStore } from '../../stores/useProviderStore';
 import { useToolsStore } from '../../stores/useToolsStore';
-import { extractDomain, fetchWebPage } from '../../services/webSearch';
+import { selectEffectiveConfigDocument, useConfigStore } from '../../stores/useConfigStore';
+import { canAnswerSecretRequests, isPrivateCallServer, loadStorableSecretRefs, storableSecretRefs } from '../../services/chatPrivateCall';
+import { extractDomain, fetchWebPage } from '../../services/webFetch';
 import { toServiceError } from '../../services/contracts/errors';
-import { getWebSearchSettings } from '../../services/webSearchSettings';
-import { compareLocalized, formatRelativeTimeShort } from '../../i18n/format';
+import { formatRelativeTimeShort } from '../../i18n/format';
 import { cn } from '../../utils/cn';
 import { Icon, type IconName } from '../ui/Icon';
 import { Input } from '../ui/Input';
@@ -32,17 +33,14 @@ interface ContextToolboxProps {
   className?: string;
 }
 
-type ToolboxTab = 'context' | 'tools' | 'sources';
-type SourceFilter = 'all' | 'interesting' | 'used';
-type SourceSort = 'recent' | 'title' | 'source';
+type ToolboxTab = 'context' | 'tools';
 
 const TOOL_DESCRIPTION_KEYS: Record<string, string> = {
-  web_search: 'chat.contextToolbox.toolDescriptions.web_search',
   web_fetch: 'chat.contextToolbox.toolDescriptions.web_fetch',
   question: 'chat.contextToolbox.toolDescriptions.question',
+  request_secret: 'chat.contextToolbox.toolDescriptions.request_secret',
   read_file: 'chat.contextToolbox.toolDescriptions.read_file',
   terminal_create_session: 'chat.contextToolbox.toolDescriptions.terminal_create_session',
-  mark_source_passage: 'chat.contextToolbox.toolDescriptions.mark_source_passage',
 };
 
 const createManualMessageId = (): string =>
@@ -75,7 +73,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     addComposerContextRef,
     removeComposerContextRef,
   } = useChatStore();
-  const { getChatModeTools, isChatToolEnabled, toggleChatTool } = useToolsStore();
+  const { getChatModeTools, isChatToolEnabled, isToolEnabled, toggleChatTool } = useToolsStore();
   const citations = useCitationsStore((state) => state.citations);
   const addCitation = useCitationsStore((state) => state.addCitation);
   const addCitationAndPersist = useCitationsStore((state) => state.addCitationAndPersist);
@@ -87,21 +85,33 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
   const [isFetchingUrl, setIsFetchingUrl] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [urlError, setUrlError] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
-  const [sourceSearch, setSourceSearch] = useState('');
   const [conversationSearch, setConversationSearch] = useState('');
-  const [sourceSort, setSourceSort] = useState<SourceSort>('recent');
-  const [expandedSourceIds, setExpandedSourceIds] = useState<Set<string>>(() => new Set());
   const [failedFaviconUrls, setFailedFaviconUrls] = useState<Set<string>>(() => new Set());
   const [lastAddedContextCitationId, setLastAddedContextCitationId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const locale = i18n.resolvedLanguage || i18n.language;
-  const webSearchSettings = getWebSearchSettings();
-  const hasSelectedWebSearchKey =
-    webSearchSettings.provider === 'tavily'
-      ? webSearchSettings.hasTavilySecret
-      : webSearchSettings.hasBraveSecret;
+  const configSnapshot = useConfigStore(state => state.snapshot);
+  const toolsConfig = selectEffectiveConfigDocument<{
+    riskLevel?: string; mcpServers?: Record<string, Record<string, unknown>>;
+  }>(configSnapshot, 'tools');
+  const mcpServers = toolsConfig?.mcpServers ?? {};
+  // On the desktop, Rust says which saved places a write would accept.
+  const [nativeStorableRefs, setNativeStorableRefs] = useState<string[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    void loadStorableSecretRefs().then(refs => { if (current) setNativeStorableRefs(refs); });
+    return () => { current = false; };
+  }, [configSnapshot]);
+  const storableRefs = nativeStorableRefs ?? storableSecretRefs({ declaredMcpServers: mcpServers });
+  // Chat has no project, so the global tools document decides what a secret request can reach.
+  const secretRequestUnavailable = !canAnswerSecretRequests()
+    ? t('chat.contextToolbox.secretRequestDesktopOnly', 'Available only in the desktop app.')
+    : toolsConfig?.riskLevel === 'strict'
+      ? t('chat.contextToolbox.secretRequestStrict', 'Unavailable at the strict risk level.')
+      : !Object.values(mcpServers).some(isPrivateCallServer) && storableRefs.length === 0
+        ? t('chat.contextToolbox.secretRequestNoServer', 'Add an MCP server in Settings > Tools to receive the values.')
+        : null;
   const effectiveConversationId = selectedConversationId;
   const targetConversation = conversations.find((conversation) => conversation.id === effectiveConversationId);
   const selectedConversationSources = composerContextRefs.filter((ref) => ref.kind === 'conversation');
@@ -131,19 +141,6 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
         : [],
     [citations, effectiveConversationId]
   );
-  const sourceCitations = useMemo(
-    () =>
-      effectiveConversationId
-        ? citations
-            .filter(
-              (citation) =>
-                citation.conversationId === effectiveConversationId &&
-                citation.scope === 'source'
-            )
-            .sort((left, right) => new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime())
-        : [],
-    [citations, effectiveConversationId]
-  );
   const fileCitations = useMemo(
     () => contextCitations.filter((citation) => citation.type === 'file'),
     [contextCitations]
@@ -157,21 +154,11 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     [contextCitations]
   );
   const contextCount = contextCitations.length;
-  const interestingSourceCitations = useMemo(
-    () => sourceCitations.filter((citation) => (citation.kind || 'used') === 'interesting'),
-    [sourceCitations]
-  );
-  const usedSourceCitations = useMemo(
-    () => sourceCitations.filter((citation) => (citation.kind || 'used') === 'used'),
-    [sourceCitations]
-  );
-  const sourcePassageCount = sourceCitations.length;
   const chatTools = getChatModeTools();
 
   const tabs: Array<{ id: ToolboxTab; label: string; icon: IconName; count?: number }> = [
     { id: 'context', label: t('chat.contextToolbox.tabs.context', 'Context'), icon: 'paperclip', count: contextCount },
     { id: 'tools', label: t('chat.contextToolbox.tabs.tools', 'Tools'), icon: 'tool', count: chatTools.length },
-    { id: 'sources', label: t('chat.contextToolbox.tabs.sources', 'Sources'), icon: 'file-text', count: sourcePassageCount },
   ];
 
   const ensureConversation = useCallback(async () => {
@@ -299,25 +286,17 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     setActiveTab('context');
     setIsFetchingUrl(true);
     try {
-      if (getWebSearchSettings().fetchEnabled) {
-        const fetched = await fetchWebPage(normalizedUrl);
-        await addContextCitationAndReveal({
-          type: 'web',
-          source: fetched.url,
-          title: fetched.title,
-          snippet: fetched.snippet,
-          content: fetched.content,
-          url: fetched.url,
-          favicon: fetched.favicon,
-        }, conversationId);
-      } else {
-        await addContextCitationAndReveal({
-          type: 'web',
-          source: normalizedUrl,
-          title: extractDomain(normalizedUrl),
-          url: normalizedUrl,
-        }, conversationId);
-      }
+      // A global refusal also prevents previews. The Chat switch only limits model calls.
+      const fetched = isToolEnabled('web_fetch') ? await fetchWebPage(normalizedUrl) : null;
+      await addContextCitationAndReveal({
+        type: 'web',
+        source: fetched?.url ?? normalizedUrl,
+        title: fetched?.title ?? extractDomain(normalizedUrl),
+        snippet: fetched?.snippet,
+        content: fetched?.content,
+        url: fetched?.url ?? normalizedUrl,
+        favicon: fetched?.favicon,
+      }, conversationId);
       setUrlInput('');
       setUrlError('');
       window.setTimeout(() => urlInputRef.current?.focus(), 0);
@@ -380,68 +359,8 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     fileInputRef.current?.click();
   }, []);
 
-  const filteredSourceCitations = useMemo(() => {
-    const query = sourceSearch.trim().toLowerCase();
-    return [...sourceCitations]
-      .filter((citation) => {
-        const kind = citation.kind || 'used';
-        if (sourceFilter !== 'all' && kind !== sourceFilter) return false;
-        if (!query) return true;
-        return [citation.title, citation.snippet, citation.source, citation.url, citation.reason]
-          .filter(Boolean)
-          .some((value) => value!.toLowerCase().includes(query));
-      })
-      .sort((left, right) => {
-        if (sourceSort === 'recent') {
-          return new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime();
-        }
-        if (sourceSort === 'title') {
-          return compareLocalized(left.title, right.title, locale);
-        }
-        return compareLocalized(left.url || left.source || '', right.url || right.source || '', locale);
-      });
-  }, [locale, sourceCitations, sourceFilter, sourceSearch, sourceSort]);
-
-  const toggleSourceExpansion = useCallback((citationId: string) => {
-    setExpandedSourceIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(citationId)) {
-        next.delete(citationId);
-      } else {
-        next.add(citationId);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleAddSourceToComposer = useCallback((citation: Citation) => {
-    addComposerContextRef({
-      id: citation.id,
-      kind: 'source',
-      title: citation.title,
-      subtitle: citation.source,
-      data: citation,
-    });
-  }, [addComposerContextRef]);
-
-  const handleRemoveSourceCitation = useCallback((citationId: string) => {
-    removeCitation(citationId);
-    removeComposerContextRef(citationId, 'source');
-    setExpandedSourceIds((previous) => {
-      if (!previous.has(citationId)) return previous;
-      const next = new Set(previous);
-      next.delete(citationId);
-      return next;
-    });
-  }, [removeCitation, removeComposerContextRef]);
-
   const renderToolTooltip = (toolId: string) => {
-    if (toolId === 'web_search' && !hasSelectedWebSearchKey) {
-      return t('chat.contextToolbox.webSearchKeyTooltip', 'Add an API key in Settings > Tools > Web Search');
-    }
-    if (toolId === 'web_fetch' && !webSearchSettings.fetchEnabled) {
-      return t('chat.contextToolbox.webFetchDisabledTooltip', 'Enable Web Fetch in Settings > Tools > Web Search');
-    }
+    if (toolId === 'request_secret' && secretRequestUnavailable) return secretRequestUnavailable;
     if (!nativeToolsSupported) {
       return t('chat.contextToolbox.nativeToolTooltip', 'The selected model does not support native tool calls.');
     }
@@ -744,15 +663,17 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                 {chatTools.length > 0 ? chatTools.map((tool) => {
                   const tooltip = renderToolTooltip(tool.id);
                   const disabled = Boolean(tooltip);
+                  const toolName = t(`tools.labels.${tool.id}`, tool.name);
+                  const reasonId = `context-toolbox-${tool.id}-unavailable`;
                   return (
-                    <div key={tool.id} className={cn('relative group flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-accent transition-colors', disabled && 'opacity-50')}>
-                      <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0"><Icon name={tool.icon as any} size={12} className="text-primary" /></div>
+                    <div key={tool.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-accent transition-colors">
+                      <div className={cn('w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0', disabled && 'opacity-50')}><Icon name={tool.icon as any} size={12} className="text-primary" /></div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm text-foreground">{tool.name}</p>
-                        <p className="text-xs text-muted-foreground truncate">{TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description}</p>
+                        <p className={cn('text-sm text-foreground', disabled && 'opacity-50')}>{toolName}</p>
+                        <p className={cn('text-xs text-muted-foreground truncate', disabled && 'opacity-50')}>{TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description}</p>
+                        {tooltip && <p id={reasonId} className="mt-0.5 text-xs text-muted-foreground break-words">{tooltip}</p>}
                       </div>
-                      <Switch aria-label={tool.name} checked={isChatToolEnabled(tool.id)} disabled={disabled} onCheckedChange={() => { if (!disabled) toggleChatTool(tool.id); }} />
-                      {tooltip && <div className="pointer-events-none absolute -top-2 right-2 hidden group-hover:block z-10"><div className="rounded-md border border-border bg-popover px-2 py-1 text-xs text-foreground shadow-md whitespace-nowrap">{tooltip}</div></div>}
+                      <Switch aria-label={toolName} aria-describedby={tooltip ? reasonId : undefined} checked={isChatToolEnabled(tool.id)} disabled={disabled} onCheckedChange={() => { if (!disabled) toggleChatTool(tool.id); }} />
                     </div>
                   );
                 }) : <p className="text-sm text-muted-foreground text-center py-4">{t('chat.contextToolbox.noToolsEnabled', 'No tools enabled')}</p>}
@@ -761,97 +682,6 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
           </div>
         )}
 
-        {activeTab === 'sources' && (
-          <div className="space-y-4">
-            {sourcePassageCount > 0 && <div className="flex items-center justify-between gap-3">
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2"><Icon name="book-open" size={12} />{t('chat.contextToolbox.tabs.sources', 'Sources')}</h3>
-              <span className="text-xs text-muted-foreground">{t('chat.contextToolbox.sourceSummary', '{{interesting}} found • {{used}} used • {{total}} passages', { interesting: interestingSourceCitations.length, used: usedSourceCitations.length, total: sourcePassageCount, count: sourcePassageCount })}</span>
-            </div>}
-            {!isChatToolEnabled('mark_source_passage') && <div className="rounded-md border border-muted bg-muted/50 px-2.5 py-1.5"><p className="text-[11px] text-muted-foreground"><span className="font-medium">{t('chat.contextToolbox.collectionDisabledTitle', 'Collection disabled')}</span> {t('chat.contextToolbox.collectionDisabledDescription', 'Enable the Sources tool to save new passages.')}</p></div>}
-            {sourcePassageCount > 0 && <div className="space-y-2">
-              <Input value={sourceSearch} onChange={(event) => setSourceSearch(event.target.value)} placeholder={t('chat.contextToolbox.sourceSearchPlaceholder', 'Search sources')} className="h-9" />
-              <div className="flex items-center gap-2">
-                {[
-                  { key: 'all' as SourceFilter, label: t('common.all', 'All'), active: 'bg-primary/10 text-primary border-primary/30', title: t('common.all', 'All') },
-                  { key: 'interesting' as SourceFilter, label: t('chat.contextToolbox.found', 'Found'), active: 'bg-muted/50 text-muted-foreground border-border', title: t('chat.contextToolbox.foundTooltip', "Passage spotted during analysis") },
-                  { key: 'used' as SourceFilter, label: t('chat.contextToolbox.used', 'Used'), active: 'bg-primary/10 text-primary border-primary/30', title: t('chat.contextToolbox.usedTooltip', 'Passage used in a response') },
-                ].map((option) => (
-                  <button key={option.key} onClick={() => setSourceFilter(option.key)} title={option.title} className={cn('px-2.5 py-1 text-xs rounded-md border transition-colors', sourceFilter === option.key ? option.active : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent')}>
-                    {option.label}
-                  </button>
-                ))}
-                <select value={sourceSort} onChange={(event) => setSourceSort(event.target.value as SourceSort)} className="ml-auto shrink-0 h-8 w-auto rounded-md border border-border bg-card pl-2 pr-7 text-xs text-muted-foreground">
-                  <option value="recent">{t('chat.contextToolbox.sortRecent', 'Most recent')}</option>
-                  <option value="title">{t('chat.contextToolbox.sortTitle', 'Title')}</option>
-                  <option value="source">{t('chat.contextToolbox.sortSource', 'Source')}</option>
-                </select>
-              </div>
-            </div>}
-            {sourceCitations.length > 0 ? (
-              <div className="space-y-2">
-                {filteredSourceCitations.length > 0 ? filteredSourceCitations.map((citation) => {
-                  const kind = citation.kind || 'used';
-                  const isInteresting = kind === 'interesting';
-                  const isExpanded = expandedSourceIds.has(citation.id);
-                  const isInComposer = composerContextRefs.some((ref) => ref.id === citation.id && ref.kind === 'source');
-                  const passage = citation.content || citation.snippet;
-                  const kindTooltip = isInteresting
-                    ? t('chat.contextToolbox.foundTooltip', "Passage spotted during analysis")
-                    : t('chat.contextToolbox.usedTooltip', 'Passage used in a response');
-                  return (
-                    <div key={citation.id} className={cn('rounded-lg border px-2.5 py-1.5 transition-colors hover:bg-accent/50', isInteresting ? 'border-border bg-muted/50' : 'border-primary/30 bg-primary/10')}>
-                      <button
-                        type="button"
-                        onClick={() => toggleSourceExpansion(citation.id)}
-                        aria-expanded={isExpanded}
-                        className="flex w-full items-start gap-1.5 text-left"
-                      >
-                        <div className={cn('w-5 h-5 rounded flex items-center justify-center shrink-0 mt-0.5', isInteresting ? 'bg-muted/50' : 'bg-primary/10')}>
-                          <Icon name={isInteresting ? 'sparkles' : 'check'} size={10} className={cn(isInteresting ? 'text-muted-foreground' : 'text-primary')} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <p className="text-[13px] leading-5 text-foreground truncate">{citation.title}</p>
-                            <span title={kindTooltip} className={cn('text-[10px] px-1.5 py-0.5 rounded border shrink-0', isInteresting ? 'text-muted-foreground border-border bg-muted/50' : 'text-primary border-primary/30 bg-primary/10')}>
-                              {isInteresting ? t('chat.contextToolbox.found', 'Found') : t('chat.contextToolbox.used', 'Used')}
-                            </span>
-                            <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={12} className="ml-auto shrink-0 text-muted-foreground" />
-                          </div>
-                          <div className="flex items-center gap-1.5 text-[11px] leading-4 text-muted-foreground min-w-0">
-                            <span className="truncate">{citation.url || citation.source}</span>
-                            <span className="shrink-0">•</span>
-                            <span className="shrink-0">{formatRelativeTimeShort(citation.timestamp, Date.now(), locale)}</span>
-                          </div>
-                          {citation.reason && <p className={cn('text-[11px] leading-4 text-muted-foreground mt-0.5', isExpanded ? 'whitespace-pre-wrap' : 'line-clamp-1')}>{citation.reason}</p>}
-                          {passage && <p className={cn('text-[11px] leading-4 text-foreground/90 mt-0.5', isExpanded ? 'whitespace-pre-wrap' : 'line-clamp-2')}>{passage}</p>}
-                        </div>
-                      </button>
-                      <div className="mt-1 flex items-center gap-1">
-                        {citation.url && <button onClick={() => window.open(citation.url!, '_blank', 'noopener,noreferrer')} title={t('chat.contextToolbox.openSource', 'Open source')} className="p-1 rounded border border-border hover:bg-accent transition-colors"><Icon name="external-link" size={12} className="text-muted-foreground" /></button>}
-                        <button onClick={() => window.dispatchEvent(new CustomEvent('macro:focus-message', { detail: { messageId: citation.messageId } }))} title={t('chat.contextToolbox.viewInResponse', 'View in response')} className="p-1 rounded border border-border hover:bg-accent transition-colors"><Icon name="message-square" size={12} className="text-muted-foreground" /></button>
-                        {passage && <button onClick={() => navigator.clipboard.writeText(passage).catch(() => undefined)} title={t('chat.contextToolbox.copySnippet', 'Copy snippet')} className="p-1 rounded border border-border hover:bg-accent transition-colors"><Icon name="copy" size={12} className="text-muted-foreground" /></button>}
-                        <button
-                          onClick={() => handleAddSourceToComposer(citation)}
-                          disabled={isInComposer}
-                          title={isInComposer ? t('chat.contextToolbox.sourceAlreadyInComposer', 'Already in composer') : t('chat.contextToolbox.addSourceToComposer', 'Add to composer')}
-                          className={cn('p-1 rounded border border-border transition-colors', isInComposer ? 'text-primary bg-primary/10 cursor-default' : 'text-muted-foreground hover:text-foreground hover:bg-accent')}
-                        >
-                          <Icon name={isInComposer ? 'check' : 'plus'} size={12} />
-                        </button>
-                        <button onClick={() => handleRemoveSourceCitation(citation.id)} title={t('common.delete', 'Delete')} className="p-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors ml-auto"><Icon name="trash" size={12} /></button>
-                      </div>
-                    </div>
-                  );
-                }) : <div className="text-center py-6 border border-dashed border-border rounded-lg"><p className="text-sm text-muted-foreground">{t('chat.contextToolbox.noSourceResults', 'No results for this filter')}</p></div>}
-              </div>
-            ) : (
-              <div className="text-center py-8">
-                <Icon name="book-open" size={32} className="text-muted-foreground/30 mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">{t('chat.contextToolbox.noPassagesMarked', 'No marked passages')}</p>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </aside>
   );

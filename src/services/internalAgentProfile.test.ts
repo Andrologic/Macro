@@ -106,7 +106,7 @@ describe("internalAgentProfile", () => {
         "git_diff",
         "terminal_run",
         "apply_patch",
-        "web_search",
+        "web_fetch",
       ],
       "repo_auditor"
     );
@@ -129,7 +129,7 @@ describe("internalAgentProfile", () => {
       "apply_patch",
       "delete",
       "write",
-      "web_search",
+      "web_fetch",
     ];
 
     expect(

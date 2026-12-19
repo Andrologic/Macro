@@ -1072,9 +1072,10 @@ describe('ChatZone', () => {
       ],
     };
     const request = {
-      id: 'private-test', conversationId: 'conv-1', assistantMessageId: 'assistant-1',
+      kind: 'mcp_call' as const, id: 'private-test', conversationId: 'conv-1', assistantMessageId: 'assistant-1',
       destination: 'https://docs.example.test/mcp', reason: 'Read status',
-      serverId: 'docs', toolName: 'status', argumentsText: '{}',
+      serverId: 'docs', toolName: 'status', argumentsText: '{}', headerName: 'authorization',
+      fields: [{ name: 'TOKEN', label: 'Docs token', secret: true }],
     };
     const tokenField = () => requireContainer().querySelector<HTMLInputElement>('#chat-message-assistant-1 input[type="password"]');
     try {

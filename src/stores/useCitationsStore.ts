@@ -33,27 +33,6 @@ interface CitationsState {
   addCitationAndPersist: (
     citation: Omit<Citation, 'id' | 'timestamp'>,
   ) => Promise<string>;
-  addSourcePassage: (payload: {
-    conversationId: string;
-    messageId: string;
-    title: string;
-    passage: string;
-    source?: string;
-    url?: string;
-    kind?: SourcePassageKind;
-    reason?: string;
-  }) => string;
-  addWebCitations: (results: WebSearchResult[], messageId: string, conversationId: string) => void;
-  updateSourcePassage: (payload: {
-    conversationId: string;
-    citationId: string;
-    title?: string;
-    passage?: string;
-    source?: string;
-    url?: string;
-    kind?: SourcePassageKind;
-    reason?: string | null;
-  }) => boolean;
   removeCitation: (id: string) => void;
   clearConversationCitations: (conversationId: string) => void;
   clearConversationCitationsBulk: (conversationIds: string[]) => void;
@@ -65,15 +44,6 @@ interface CitationsState {
   getConversationInterestingSourceCitations: (conversationId: string) => Citation[];
   getConversationUsedSourceCitations: (conversationId: string) => Citation[];
   getCitationsByType: (conversationId: string, type: CitationType) => Citation[];
-}
-
-// Web search result type for easy conversion
-export interface WebSearchResult {
-  url: string;
-  title: string;
-  snippet: string;
-  score?: number;
-  favicon?: string;
 }
 
 const isCitationType = (value: string): value is CitationType =>
@@ -412,122 +382,6 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
       }));
       throw error;
     }
-  },
-
-  addSourcePassage: ({ conversationId, messageId, title, passage, source, url, kind = 'used', reason }) => {
-    const id = `cite-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const normalizedTitle = title.trim();
-    const normalizedPassage = passage.trim();
-    const normalizedReason = typeof reason === 'string' ? reason.trim() : undefined;
-
-    const existing = get().citations.find((c) =>
-      c.conversationId === conversationId &&
-      c.type === 'source_passage' &&
-      c.title === normalizedTitle &&
-      (c.snippet || '') === normalizedPassage
-    );
-    if (existing) {
-      const existingKind = existing.kind || 'used';
-      if (kind === 'used' && existingKind === 'interesting') {
-        const timestamp = new Date().toISOString();
-        let updatedCitation: Citation | null = null;
-        set((state) => ({
-          citations: state.citations.map((citation) =>
-            citation.id === existing.id
-              ? (updatedCitation = {
-                  ...citation,
-                  kind: 'used',
-                  reason: normalizedReason || citation.reason,
-                  timestamp,
-                })
-              : citation
-          ),
-        }));
-        if (updatedCitation) persistCitationAsync(updatedCitation);
-      }
-      return existing.id;
-    }
-
-    const citation: Citation = {
-      id,
-      type: 'source_passage',
-      scope: 'source',
-      source: source || url || title,
-      title: normalizedTitle,
-      snippet: normalizedPassage,
-      content: normalizedPassage,
-      url,
-      messageId,
-      conversationId,
-      kind,
-      reason: normalizedReason || undefined,
-      timestamp: new Date().toISOString(),
-    };
-
-    set((state) => ({
-      citations: [...state.citations, citation],
-    }));
-    persistCitationAsync(citation);
-
-    return id;
-  },
-
-  addWebCitations: (results, messageId, conversationId) => {
-    results.forEach((result) => {
-      get().addCitation({
-        type: 'web',
-        scope: 'context',
-        source: result.url,
-        title: result.title,
-        snippet: result.snippet,
-        url: result.url,
-        favicon: result.favicon,
-        messageId,
-        conversationId,
-      });
-    });
-  },
-
-  updateSourcePassage: ({ conversationId, citationId, title, passage, source, url, kind, reason }) => {
-    const citation = get().citations.find((c) => c.id === citationId);
-    if (!citation) return false;
-    if (citation.conversationId !== conversationId) return false;
-    if (citation.scope !== 'source' || citation.type !== 'source_passage') return false;
-
-    const nextTitle = typeof title === 'string' ? title.trim() : citation.title;
-    const nextPassage = typeof passage === 'string' ? passage.trim() : (citation.snippet || '');
-    const nextSource = typeof source === 'string' ? source.trim() : citation.source;
-    const nextUrl = typeof url === 'string' ? url.trim() : citation.url;
-    const nextKind = kind || citation.kind || 'used';
-    const nextReason = reason === null
-      ? undefined
-      : typeof reason === 'string'
-        ? (reason.trim() || undefined)
-        : citation.reason;
-
-    if (!nextTitle || !nextPassage) return false;
-
-    let updatedCitation: Citation | null = null;
-    set((state) => ({
-      citations: state.citations.map((c) =>
-        c.id === citationId
-          ? (updatedCitation = {
-              ...c,
-              title: nextTitle,
-              snippet: nextPassage,
-              content: nextPassage,
-              source: nextSource || nextUrl || nextTitle,
-              url: nextUrl || undefined,
-              kind: nextKind,
-              reason: nextReason,
-              timestamp: new Date().toISOString(),
-            })
-          : c
-      ),
-    }));
-    if (updatedCitation) persistCitationAsync(updatedCitation);
-
-    return true;
   },
 
   removeCitation: (id) => {

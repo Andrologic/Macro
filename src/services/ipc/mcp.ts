@@ -151,13 +151,24 @@ export interface PrivateCallPrompt {
   id: string;
   destination: string;
   toolName: string;
+  /** Header that carries the value; `authorization` means a Bearer token. */
+  headerName: string;
 }
+
+export interface PrivateSecretField {
+  name: string;
+  secret: boolean;
+}
+
+export type PrivateDelivery = { kind: "bearer" } | { kind: "header"; name: string };
 
 export async function mcpPrivateCall(params: {
   selector: MCPRuntimeSelector;
   toolName: string;
   arguments: Record<string, unknown>;
   resultSelection?: PrivateResultSelection;
+  fields: PrivateSecretField[];
+  delivery: PrivateDelivery;
   chatAdmission?: import("./chatAdmission").ChatToolAdmission;
 }, receive: (prompt: PrivateCallPrompt) => void): Promise<PrivateCallOutcome> {
   const channel = new Channel<PrivateCallPrompt>();
@@ -171,7 +182,44 @@ export async function mcpPrivateCall(params: {
   });
 }
 
-export async function mcpPrivateReply(id: string, value: string | null): Promise<void> {
-  // The token travels only over the desktop IPC, including in development.
-  return invokeNative("mcp_private_reply", { id, value });
+/** Where one value is saved, as Rust resolved it from the configuration. */
+/** Characters a saved value may hold, decided by how it is later sent. */
+export type SecretValueRule = "text" | "header";
+
+export type SecretStoreTarget = { field: string; rule: SecretValueRule; replaces: boolean } & (
+  | { kind: "mcpEnv"; serverId: string; serverName: string | null; key: string; header: boolean }
+  | { kind: "mcpOauthClient"; serverId: string; serverName: string | null }
+);
+
+export interface SecretStorePrompt {
+  id: string;
+  targets: SecretStoreTarget[];
+}
+
+/** The references a `store` destination accepts now, as Rust checks them before writing. */
+export function secretRequestStorableRefs(): Promise<string[]> {
+  return invokeNative("secret_request_storable_refs");
+}
+
+/** Saves the values typed in the private card under references the configuration declares. */
+export async function secretRequestStore(params: {
+  fields: PrivateSecretField[];
+  /** One reference per field, in field order. */
+  secretRefs: string[];
+  chatAdmission?: import("./chatAdmission").ChatToolAdmission;
+}, receive: (prompt: SecretStorePrompt) => void): Promise<PrivateCallOutcome> {
+  const channel = new Channel<SecretStorePrompt>();
+  channel.onmessage = receive;
+  return invokeNative("secret_request_store", {
+    ...params,
+    ...(params.chatAdmission ? {
+      chatAdmission: { ...params.chatAdmission, requestId: crypto.randomUUID() },
+    } : {}),
+    channel,
+  });
+}
+
+export async function mcpPrivateReply(id: string, values: Record<string, string> | null): Promise<void> {
+  // Values travel only over the desktop IPC, including in development.
+  return invokeNative("mcp_private_reply", { id, values });
 }

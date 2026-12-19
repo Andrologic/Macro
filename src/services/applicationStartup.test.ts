@@ -9,7 +9,7 @@ const deferred = <T>() => {
 const dependencies = () => ({
   install: mock(() => () => undefined), restore: mock(async () => false),
   initializeConfiguration: mock(async () => undefined), initializeLanguage: mock(async () => undefined),
-  initializeSearch: mock(async () => undefined), installEffects: mock(() => () => undefined),
+  installEffects: mock(() => () => undefined),
   render: mock(() => undefined), renderRecovery: mock(() => undefined),
   reload: mock(() => undefined), report: mock(() => undefined),
 } satisfies ApplicationStartupDependencies);
@@ -30,7 +30,7 @@ for (const stage of ['restore', 'initializeConfiguration', 'initializeLanguage']
     expect(deps.render).not.toHaveBeenCalled();
     expect(deps.renderRecovery).not.toHaveBeenCalled();
     if (stage === 'restore') expect(deps.initializeConfiguration).not.toHaveBeenCalled();
-    if (stage === 'initializeConfiguration') expect(deps.initializeSearch).not.toHaveBeenCalled();
+    if (stage === 'initializeConfiguration') expect(deps.initializeLanguage).not.toHaveBeenCalled();
   });
 }
 test('retired backup failure cannot start the recovery pipeline', async () => {

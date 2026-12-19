@@ -2,7 +2,6 @@ import type { ChatIntentReceipt, ChatWorkPhase, ProviderAdmission } from '../ipc
 import type { AppMode, ChatCompletionReason, GenerationAttempt, MCPTool, ProjectMount, ProviderTurnState, ReasoningEffort, ReasoningTransportMode, ToolTrace } from '../../types';
 import type { InternalAgentProfile } from '../internalAgentProfile';
 import type { ImageContextMetadata } from '../contextTokenEstimation';
-import type { WebSearchOptions } from '../webSearch';
 
 export type ToolErrorKind = 'validation' | 'execution' | 'permission' | 'aborted' | 'uncertain';
 
@@ -152,9 +151,7 @@ export interface StreamingChatOptions {
   onGenerationAttemptProgress?: (attempt: GenerationAttempt) => void;
   signal?: AbortSignal;
   // Tool calling options
-  enableWebSearch?: boolean;
   enableWebFetch?: boolean;
-  webSearchOptions?: WebSearchOptions;
   mcpTools?: MCPTool[];
   onToolCall?: (
     toolName: string,

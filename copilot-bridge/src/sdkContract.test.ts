@@ -47,7 +47,7 @@ describe('installed Copilot SDK contract', () => {
   });
 
   it('keeps the frontend web exclusion and schema at the SDK builder boundary', () => {
-    const tools = collectAllowedTools({ allowedTools: new Set(['web_fetch', 'ast_grep']), enableWebFetch: false, enableWebSearch: false }) as ReturnType<typeof definitions>;
+    const tools = collectAllowedTools({ allowedTools: new Set(['web_fetch', 'ast_grep']), enableWebFetch: false }) as ReturnType<typeof definitions>;
     tools[0].function.parameters = { type: 'object', properties: { pattern: { type: 'string', enum: ['fixture'] } }, required: ['pattern'] };
     const sdkTools = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ['web_fetch', 'ast_grep'], tools });
     expect(sdkTools.map(tool => tool.name)).toEqual(['ast_grep']);
@@ -57,7 +57,7 @@ describe('installed Copilot SDK contract', () => {
   it.each([false, true])('preserves web availability %s and scoped schemas through the session configuration and handler', async enabled => {
     const allowed = ['web_fetch', 'skill_activate', 'skill_read_resource', 'skill_run_script', 'apply_patch', 'ast_grep'];
     const tools = collectAllowedTools({
-      allowedTools: new Set(allowed), enableWebFetch: enabled, enableWebSearch: false,
+      allowedTools: new Set(allowed), enableWebFetch: enabled,
       skillToolIds: ['approved-skill'], runnableSkillToolIds: ['trusted-skill'],
     }) as ReturnType<typeof definitions>;
     // Exercise a narrowed schema on an executable route. Skills are unsupported,
@@ -137,7 +137,7 @@ describe('installed Copilot SDK contract', () => {
   it('routes native AgSDL tools through the frontend relay with their scoped arguments', async () => {
     const ids = ['agsdl_get', 'agsdl_update'];
     const tools = collectAllowedTools({
-      allowedTools: new Set(ids), enableWebFetch: false, enableWebSearch: false,
+      allowedTools: new Set(ids), enableWebFetch: false,
     });
     const requestTool = mock(async (request: { toolName: string }) => request.toolName === 'agsdl_update'
       ? { result: 'Draft is locked', isError: true, errorKind: 'permission', interrupt: false }
@@ -173,7 +173,7 @@ describe('installed Copilot SDK contract', () => {
     const options = { controlChannel: { requestTool } as unknown as BridgeControlChannel };
     const request = {
       request_id: 'preview-turn', model_id: 'model', messages: [], allowed_tool_ids: ids,
-      tools: collectAllowedTools({ allowedTools: new Set(ids), enableWebFetch: false, enableWebSearch: false }),
+      tools: collectAllowedTools({ allowedTools: new Set(ids), enableWebFetch: false }),
     };
     const readOnly = __testables.buildSessionToolConfig({ ...request, allowed_tool_ids: ['preview_snapshot'] }, options);
     expect([...readOnly.availableTools!]).toEqual(['preview_snapshot']);
@@ -204,14 +204,13 @@ describe('installed Copilot SDK contract', () => {
     expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'mcp_search', args: { query: 'docs' } }));
   });
 
-  it('dispatches every advertised SDK tool to a frontend, local source, or tool-host route', async () => {
+  it('dispatches every advertised SDK tool to a frontend or tool-host route', async () => {
     const ids = filterCopilotSupportedToolIds(MACRO_TOOL_REGISTRY.map(entry => entry.id));
     const requestTool = mock(async () => ({ result: 'relayed', interrupt: false }));
     const tools = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ids, tools: definitions(ids) }, {
       controlChannel: { requestTool } as unknown as BridgeControlChannel,
     });
     expect(tools.map(tool => tool.name)).toEqual(ids);
-    const local = new Set(['mark_source_passage', 'read_sources', 'edit_source_passage']);
     for (const tool of tools) {
       requestTool.mockClear();
       const result = await tool.handler({}, invocation(tool.name));
@@ -219,11 +218,6 @@ describe('installed Copilot SDK contract', () => {
         expect(result).toBe('relayed');
         expect(requestTool).toHaveBeenCalledTimes(1);
         expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: tool.name, args: {} }));
-      } else if (local.has(tool.name)) {
-        if (tool.name === 'read_sources') expect(JSON.parse(String(result))).toEqual({ total: 0, passages: [] });
-        if (tool.name === 'mark_source_passage') expect(result).toBe('Error executing mark_source_passage: mark_source_passage requires both title and passage.');
-        if (tool.name === 'edit_source_passage') expect(result).toBe('Error executing edit_source_passage: edit_source_passage requires citation_id and action.');
-        expect(requestTool).not.toHaveBeenCalled();
       } else {
         expect(['git_status', 'git_log', 'git_diff']).toContain(tool.name);
         expect(result).toBe(`Error executing ${tool.name}: No workspace is configured for this Copilot request.`);
@@ -237,7 +231,11 @@ describe('installed Copilot SDK contract', () => {
     const [tool] = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ids, tools: definitions(ids) }, {
       controlChannel: { requestTool } as unknown as BridgeControlChannel,
     });
-    const args = { server_id: 'catalogue', tool_name: 'read_status', reason: 'Read the catalogue status', arguments: {} };
+    const args = {
+      reason: 'Read the catalogue status',
+      fields: [{ name: 'API_KEY', label: 'Catalogue API key' }],
+      destination: { kind: 'mcp_call', server_id: 'catalogue', tool_name: 'read_status', arguments: {} },
+    };
     expect(__testables.inferMacroMode(ids)).toBe('Chat');
     await expect(tool.handler(args, invocation(tool.name, args))).resolves.toBe('The authenticated MCP call completed.');
     expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'request_secret', args }));

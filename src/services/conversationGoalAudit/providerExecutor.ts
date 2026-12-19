@@ -199,7 +199,6 @@ export const createGoalAuditProviderExecutor = (
             { role: "user", content: input.authorization.serializedContext },
           ],
           allowedToolIds: [...allowedToolIds],
-          enableWebSearch: false,
           enableWebFetch: false,
           maxTurns: Math.min(input.authorization.remainingTurns ?? input.authorization.policy.limits.maxTurns ?? 4, 4),
           signal,

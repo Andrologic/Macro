@@ -34,7 +34,6 @@ const SHARED_CONTEXT_TOOLS = [
   ...CONFIG_TOOLS,
   ...SKILL_READ_TOOLS,
   "read_file",
-  "web_search",
   "web_fetch",
 ] as const;
 
@@ -52,11 +51,7 @@ const CHAT_SAFE_TOOLS = [
   ...CONFIG_TOOLS,
   ...SKILL_READ_TOOLS,
   ...SKILL_EXECUTION_TOOLS,
-  "mark_source_passage",
-  "read_sources",
-  "edit_source_passage",
   "read_file",
-  "web_search",
   "web_fetch",
   ...TERMINAL_TOOLS,
 ] as const;

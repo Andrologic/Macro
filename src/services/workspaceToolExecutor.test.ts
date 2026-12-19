@@ -3716,8 +3716,8 @@ async function checkpointConversationFixture(params: {
   const ports: ChatToolExecutionPorts = {
     runtime: {read: () => ({...EMPTY_CONVERSATION_RUNTIME, phase: "streaming", sessionId: "session", turnId: "turn", assistantMessageId: "assistant"}), messages: () => [message], updateTrace: () => {}, persistPartial: async () => {}},
     approvals: {epoch: 0, resolvers: new Map(), mutationVersions: new Map(), challenges: new Set(), serialize: async (_id, run) => run(), pending: () => undefined, publish: () => {}, grants: () => [], writeGrants: () => {}},
-    policy: {isSourceToolEnabled: async () => true, executionContext: () => operation.executionContext, loadRiskLevel: async () => "yolo", mcpRuntime: () => ({servers: [], tools: []}), resolveMcpRuntime: async () => ({servers: [], tools: [], failures: []}), isPlanReplicaDivergence: (_error): _error is never => false, webConfig: () => ({enableWebSearch: false, enableWebFetch: false, webSearchOptions: undefined})},
-    sources: {readFile: unexpected, readSources: unexpected, editSource: unexpected, containsPassage: unexpected, addWebCitations: () => {}, addCitation: () => "", addSourcePassage: () => ""},
+    policy: {isSourceToolEnabled: async () => true, executionContext: () => operation.executionContext, loadRiskLevel: async () => "yolo", mcpRuntime: () => ({servers: [], tools: []}), resolveMcpRuntime: async () => ({servers: [], tools: [], failures: []}), isPlanReplicaDivergence: (_error): _error is never => false},
+    sources: {readFile: unexpected, addCitation: () => ""},
     handlers: {configVirtualScope: async () => undefined, skill: async () => undefined, mcp: unexpected, taskTodo: async () => undefined, taskArtifact: async () => undefined, architect: async () => undefined},
     terminal: {cachedSession: () => undefined, createSession: unexpected, readSession: unexpected, runCommand: unexpected, killSession: unexpected},
     workspace: {executor: async () => executor, resolvePromotion: () => ({task: undefined, projectIds: [], unavailableResult: null}), promote: async () => null,

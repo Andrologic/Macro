@@ -110,3 +110,24 @@ export function serviceReply(agent: string, prompt: string, previous: string[], 
   if (!order.received) return `${heading}\n\nLe colis est encore en préparation. Demandez une annulation avant expédition plutôt qu’un retour.`;
   return `${heading}\n\n${damage ? 'Conservez l’emballage et joignez une photo de la casse à la demande de remplacement.' : 'Dans Mes commandes, choisissez « Retourner cet article », puis indiquez le motif du retour.'} Aucun envoi n’a été effectué.`;
 }
+
+export type SupportRoute = 'commande' | 'retour';
+
+/** Customer service circuit: route the customer message, then draft the reply the operator validates. */
+export function supportCase(message: string, source?: string) {
+  const damage = /cass|bris|abîm|endommag/i.test(message);
+  const route: SupportRoute = damage || /retour|rembours|échang|annul/i.test(message) ? 'retour' : 'commande';
+  const id = message.match(/\bMC-\d+\b/i)?.[0].toUpperCase();
+  const triage = `${route === 'retour' ? 'Retour ou casse' : 'Suivi de commande'} — ${id ? 'commande ' + id : 'référence non indiquée'}. `
+    + `Demande transmise au référent ${route === 'retour' ? 'Retours' : 'Commandes'}.`;
+  const order = id ? readOrders(source ?? '').find(item => item.id === id) : undefined;
+  const body = !id
+    ? (damage ? 'Nous sommes désolés que votre article soit arrivé endommagé. Conservez l’emballage et indiquez-nous le numéro de votre commande.'
+      : 'Pouvez-vous nous indiquer le numéro de votre commande ? Nous reviendrons vers vous dès réception.')
+    : !order ? `Nous ne retrouvons pas la commande ${id}. Pouvez-vous vérifier le numéro indiqué sur votre confirmation ?`
+    : route === 'commande' ? `Votre commande ${order.id} (${order.article.toLocaleLowerCase('fr')}) : ${order.status.charAt(0).toLocaleLowerCase('fr')}${order.status.slice(1)}`
+    : !order.received ? `Votre commande ${order.id} est encore en préparation. Nous pouvons l’annuler avant son expédition : aucun retour ne sera nécessaire.`
+    : damage ? `Nous sommes désolés que l’article de votre commande ${order.id} (${order.article.toLocaleLowerCase('fr')}) soit arrivé endommagé. Conservez l’emballage et joignez une photo de la casse à votre demande de remplacement dans Mes commandes.`
+    : `Pour retourner votre ${order.article.toLocaleLowerCase('fr')}, choisissez « Retourner cet article » dans Mes commandes, puis indiquez le motif du retour.`;
+  return { route, triage, reply: `Bonjour,\n\n${body}\n\nBien cordialement,\nLe service client` };
+}

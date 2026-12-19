@@ -19,7 +19,6 @@ import { usePerformanceMonitor } from "./hooks/usePerformanceMonitor";
 import { initializeI18n } from "./i18n";
 import { installFrontendDiagnostics } from "./services/frontendDiagnostics";
 import { registerAppStateGetter } from "./services/appStateRuntime";
-import { refreshWebSearchSettings } from "./services/webSearchSettings";
 import { installConfigRuntimeEffects } from "./services/configRuntimeEffects";
 import { useAppStore } from "./stores/useAppStore";
 import { initializeConfigRuntime, stopConfigRuntime } from "./stores/useConfigStore";
@@ -139,7 +138,6 @@ const application = createApplicationStartup({
   restore: restoreBackupBrowserState,
   initializeConfiguration: initializeConfigRuntime,
   initializeLanguage: initializeI18n,
-  initializeSearch: refreshWebSearchSettings,
   installEffects: (owner) => {
     const stop = installConfigRuntimeEffects({ providers, tools }, owner);
     return () => { void owner.track(stop()); };

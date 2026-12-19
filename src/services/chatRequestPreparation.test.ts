@@ -71,8 +71,8 @@ describe("chat request preparation", () => {
     expect(persist).toHaveBeenCalledWith("user", f.prepared.persistableProviderInputItemsByMessageId.user);
     expect(result.fileToolContext).toHaveLength(1);
     expect(result.fileToolContext[0].content).toBe(f.prepared.citations[0].content);
-    expect(result.enableWebSearch).toBe(true);
-    expect(result.enableWebFetch).toBe(false);
+    // The tool switch already filtered allowedToolIds.
+    expect(result.enableWebFetch).toBe(true);
     expect(result.skillToolIds).toEqual(["skill"]);
     const diagnostics = result.contextDiagnosticsBaselineSeed;
     expect(diagnostics.messagesForRequest[1]).not.toBe(f.compacted.messages[1]);

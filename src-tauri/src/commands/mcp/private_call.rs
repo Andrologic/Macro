@@ -21,8 +21,102 @@ pub(crate) struct PrivateCalls(Mutex<HashMap<String, PendingCall>>);
 
 struct PendingCall {
     id: String,
-    answer: Option<oneshot::Sender<http::HeaderValue>>,
+    fields: Vec<SecretFieldSpec>,
+    usage: PendingUse,
+    answer: Option<oneshot::Sender<Answer>>,
     cancel: CancellationToken,
+}
+
+/// What the pending request does with the values once they arrive.
+pub(super) enum PendingUse {
+    /// One masked credential sent in this header of a single MCP call.
+    Header(ResolvedDelivery),
+    /// Values saved in the vault, in field order, each with the character rule
+    /// of the place where it is later used.
+    Store(Vec<ValueRule>),
+}
+
+/// Characters a saved value may hold, decided by how it is later sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ValueRule {
+    /// Any single-line text: environment variables and OAuth client secrets.
+    Text,
+    /// The whole value of a named HTTP header: visible ASCII, inner spaces allowed.
+    Header,
+}
+
+impl ValueRule {
+    pub(super) fn accepts(self, value: &str) -> bool {
+        match self {
+            Self::Text => true,
+            Self::Header => header_text(value, true),
+        }
+    }
+}
+
+pub(super) enum Answer {
+    Header(http::HeaderValue),
+    Values(Vec<String>),
+}
+
+/// A request waiting for the user's answer. Dropping it closes the request and
+/// cancels the work that depends on it.
+pub(super) struct PendingRequest<'a> {
+    _lease: CallLease<'a>,
+    pub(super) id: String,
+    received: oneshot::Receiver<Answer>,
+    pub(super) cancel: CancellationToken,
+}
+
+/// Registers the request for this webview. Each webview handles one at a time.
+pub(super) fn open_request<'a>(
+    calls: &'a PrivateCalls,
+    owner: &'a str,
+    fields: Vec<SecretFieldSpec>,
+    usage: PendingUse,
+) -> Result<PendingRequest<'a>, McpRuntimeError> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let (answer, received) = oneshot::channel();
+    let cancel = CancellationToken::new();
+    let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
+    if pending.contains_key(owner) {
+        return Err(McpRuntimeError::new(
+            "MCP_PRIVATE_CALL_BUSY",
+            "A private request is already active.",
+        ));
+    }
+    pending.insert(
+        owner.into(),
+        PendingCall {
+            id: id.clone(),
+            fields,
+            usage,
+            answer: Some(answer),
+            cancel: cancel.clone(),
+        },
+    );
+    drop(pending);
+    Ok(PendingRequest {
+        _lease: CallLease { calls, owner },
+        id,
+        received,
+        cancel,
+    })
+}
+
+impl PendingRequest<'_> {
+    pub(super) async fn answer(&mut self, wait: Duration) -> Result<Answer, PrivateCallOutcome> {
+        tokio::select! {
+            biased;
+            _ = self.cancel.cancelled() => Err(PrivateCallOutcome::Declined),
+            response = tokio::time::timeout(wait, &mut self.received) => match response {
+                Ok(Ok(answer)) => Ok(answer),
+                Ok(Err(_)) => Err(PrivateCallOutcome::Declined),
+                Err(_) => Err(PrivateCallOutcome::Expired),
+            }
+        }
+    }
 }
 
 struct CallLease<'a> {
@@ -86,29 +180,114 @@ impl PrivateResultSelection {
     }
 }
 
+/// A field of the private card. Rust only needs the name and whether the value
+/// is masked; labels and placeholders stay in the webview.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SecretFieldSpec {
+    pub(super) name: String,
+    pub(super) secret: bool,
+}
+
+const MAX_SECRET_FIELDS: usize = 8;
+const MAX_SECRET_VALUE_BYTES: usize = 4096;
+
+fn valid_field_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    name.len() <= 64
+        && chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+pub(super) fn valid_fields(fields: &[SecretFieldSpec]) -> bool {
+    (1..=MAX_SECRET_FIELDS).contains(&fields.len())
+        && fields.iter().enumerate().all(|(index, field)| {
+            valid_field_name(&field.name)
+                && !fields[..index].iter().any(|other| other.name == field.name)
+        })
+}
+
+/// Header names made to carry an API key or token. A model-chosen name outside
+/// this list could land in tracing or routing logs, so it is refused. Keep in
+/// sync with `SECRET_REQUEST_HEADERS` in `src/shared/macroToolRegistry.ts`.
+const SECRET_HEADERS: [&str; 10] = [
+    "x-api-key",
+    "api-key",
+    "apikey",
+    "x-api-token",
+    "x-auth-token",
+    "x-access-token",
+    "x-token",
+    "private-token",
+    "x-goog-api-key",
+    "ocp-apim-subscription-key",
+];
+
+/// How the single masked value reaches the MCP server.
+#[derive(Clone, Default, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum PrivateDelivery {
+    #[default]
+    Bearer,
+    Header {
+        name: String,
+    },
+}
+
+#[derive(Clone)]
+pub(super) struct ResolvedDelivery {
+    name: http::HeaderName,
+    bearer: bool,
+}
+
+impl PrivateDelivery {
+    fn resolve(&self) -> Option<ResolvedDelivery> {
+        match self {
+            Self::Bearer => Some(ResolvedDelivery {
+                name: http::header::AUTHORIZATION,
+                bearer: true,
+            }),
+            Self::Header { name } => {
+                let header = http::HeaderName::from_bytes(name.as_bytes()).ok()?;
+                SECRET_HEADERS
+                    .contains(&header.as_str())
+                    .then_some(ResolvedDelivery {
+                        name: header,
+                        bearer: false,
+                    })
+            }
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PrivateCallPrompt {
     id: String,
     destination: String,
     tool_name: String,
+    header_name: String,
 }
 
-fn unavailable() -> McpRuntimeError {
+pub(super) fn unavailable() -> McpRuntimeError {
     McpRuntimeError::new(
         "MCP_PRIVATE_CALL_UNAVAILABLE",
         "Private authentication is unavailable for this MCP operation.",
     )
 }
 
-fn failed() -> McpRuntimeError {
+pub(super) fn failed() -> McpRuntimeError {
     McpRuntimeError::new(
         "MCP_PRIVATE_CALL_FAILED",
         "The private MCP call could not be confirmed.",
     )
 }
 
-fn destination(definition: &McpServerDefinition, tool: &str) -> Option<String> {
+fn destination(
+    definition: &McpServerDefinition,
+    tool: &str,
+    header: &http::HeaderName,
+) -> Option<String> {
     let McpTransport::StreamableHttp { url, headers } = &definition.transport else {
         return None;
     };
@@ -117,9 +296,9 @@ fn destination(definition: &McpServerDefinition, tool: &str) -> Option<String> {
             definition.authorization,
             Some(McpAuthorization::OAuth { .. })
         )
-        || headers
-            .keys()
-            .any(|name| name.eq_ignore_ascii_case("authorization"))
+        || headers.keys().any(|name| {
+            name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case(header.as_str())
+        })
         || definition
             .disabled_tools
             .as_ref()
@@ -187,6 +366,8 @@ pub(crate) async fn mcp_private_call(
     tool_name: String,
     arguments: Value,
     result_selection: Option<PrivateResultSelection>,
+    fields: Vec<SecretFieldSpec>,
+    delivery: Option<PrivateDelivery>,
     chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
     channel: Channel<PrivateCallPrompt>,
 ) -> Result<PrivateCallOutcome, McpRuntimeError> {
@@ -201,9 +382,17 @@ pub(crate) async fn mcp_private_call(
         || result_selection
             .as_ref()
             .is_some_and(|selection| !selection.is_valid())
+        // An MCP call carries exactly one masked value: the credential.
+        || !valid_fields(&fields)
+        || fields.len() != 1
+        || !fields[0].secret
     {
         return Err(unavailable());
     }
+    let delivery = delivery
+        .unwrap_or_default()
+        .resolve()
+        .ok_or_else(unavailable)?;
     let key = McpRuntimeKey {
         server_id: selector.server_id,
         project_id: None,
@@ -212,48 +401,29 @@ pub(crate) async fn mcp_private_call(
     };
     let tool_id = build_mcp_tool_id(&key.server_id, &tool_name);
     let (approved_definition, definition) = current_definition(&manager, &key, &tool_id).await?;
-    let destination = destination(&definition, &tool_name).ok_or_else(unavailable)?;
+    let destination =
+        destination(&definition, &tool_name, &delivery.name).ok_or_else(unavailable)?;
 
-    let id = uuid::Uuid::new_v4().to_string();
-    let (answer, received) = oneshot::channel();
-    let cancel = CancellationToken::new();
     let owner = webview.label();
-    {
-        let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
-        if pending.contains_key(owner) {
-            return Err(McpRuntimeError::new(
-                "MCP_PRIVATE_CALL_BUSY",
-                "A private request is already active.",
-            ));
-        }
-        pending.insert(
-            owner.into(),
-            PendingCall {
-                id: id.clone(),
-                answer: Some(answer),
-                cancel: cancel.clone(),
-            },
-        );
-    }
-    let _lease = CallLease {
-        calls: calls.inner(),
+    let mut request = open_request(
+        calls.inner(),
         owner,
-    };
+        fields,
+        PendingUse::Header(delivery.clone()),
+    )?;
+    let cancel = request.cancel.clone();
     channel
         .send(PrivateCallPrompt {
-            id,
+            id: request.id.clone(),
             destination,
             tool_name: tool_name.clone(),
+            header_name: delivery.name.to_string(),
         })
         .map_err(|_| unavailable())?;
-    let header = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => return Ok(PrivateCallOutcome::Declined),
-        response = tokio::time::timeout(Duration::from_secs(120), received) => match response {
-            Ok(Ok(header)) => header,
-            Ok(Err(_)) => return Ok(PrivateCallOutcome::Declined),
-            Err(_) => return Ok(PrivateCallOutcome::Expired),
-        }
+    let header = match request.answer(Duration::from_secs(120)).await {
+        Ok(Answer::Header(header)) => header,
+        Ok(Answer::Values(_)) => return Err(unavailable()),
+        Err(outcome) => return Ok(outcome),
     };
 
     let manager = manager.inner().clone();
@@ -273,7 +443,7 @@ pub(crate) async fn mcp_private_call(
             current,
             tool_name,
             arguments,
-            header,
+            (delivery.name, header),
             call_cancel.clone(),
         );
         tokio::pin!(call);
@@ -315,11 +485,49 @@ pub(crate) async fn mcp_private_call(
     operation(CancellationToken::new()).await
 }
 
-fn bearer_header(value: &str) -> Option<http::HeaderValue> {
-    if value.is_empty() || value.len() > 4096 || value.bytes().any(|b| !b.is_ascii_graphic()) {
+fn valid_value(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_SECRET_VALUE_BYTES
+        && !value.chars().any(char::is_control)
+}
+
+/// Every declared field must be answered, and nothing else.
+fn read_values<'a>(
+    fields: &[SecretFieldSpec],
+    values: &'a BTreeMap<String, String>,
+) -> Option<Vec<(&'a str, bool)>> {
+    (values.len() == fields.len())
+        .then(|| {
+            fields
+                .iter()
+                .map(|field| {
+                    let value = values.get(&field.name)?;
+                    valid_value(value).then_some((value.as_str(), field.secret))
+                })
+                .collect()
+        })
+        .flatten()
+}
+
+/// HTTP headers carry visible ASCII reliably, so accented letters are refused.
+/// Inner spaces are allowed when the value is not a Bearer token.
+fn header_text(value: &str, spaces: bool) -> bool {
+    let visible = |b: u8| b.is_ascii_graphic() || (spaces && b == b' ');
+    value.bytes().all(visible) && !value.starts_with(' ') && !value.ends_with(' ')
+}
+
+/// A Bearer token is one visible ASCII word. A named header also accepts inner
+/// spaces, as some keys and passwords contain them.
+fn credential_header(delivery: &ResolvedDelivery, value: &str) -> Option<http::HeaderValue> {
+    if !header_text(value, !delivery.bearer) {
         return None;
     }
-    http::HeaderValue::from_str(&format!("Bearer {value}")).ok()
+    let value = if delivery.bearer {
+        format!("Bearer {value}")
+    } else {
+        value.to_owned()
+    };
+    http::HeaderValue::from_str(&value).ok()
 }
 
 #[tauri::command]
@@ -327,22 +535,35 @@ pub(crate) fn mcp_private_reply(
     calls: State<'_, PrivateCalls>,
     webview: Webview,
     id: String,
-    value: Option<String>,
+    values: Option<BTreeMap<String, String>>,
 ) -> Result<(), McpRuntimeError> {
     let mut pending = calls.0.lock().unwrap_or_else(|e| e.into_inner());
     let call = pending
         .get_mut(webview.label())
         .filter(|call| call.id == id)
         .ok_or_else(unavailable)?;
-    let Some(value) = value else {
+    let Some(values) = values else {
         call.cancel.cancel();
         return Ok(());
     };
-    let header = bearer_header(&value).ok_or_else(unavailable)?;
+    let answer = read_values(&call.fields, &values)
+        .and_then(|values| match &call.usage {
+            PendingUse::Header(delivery) => match values.as_slice() {
+                [(value, true)] => credential_header(delivery, value).map(Answer::Header),
+                _ => None,
+            },
+            PendingUse::Store(rules) => values
+                .iter()
+                .zip(rules)
+                .map(|((value, _), rule)| rule.accepts(value).then(|| (*value).to_owned()))
+                .collect::<Option<Vec<_>>>()
+                .map(Answer::Values),
+        })
+        .ok_or_else(unavailable)?;
     call.answer
         .take()
         .ok_or_else(unavailable)?
-        .send(header)
+        .send(answer)
         .map_err(|_| unavailable())
 }
 
@@ -404,23 +625,136 @@ mod tests {
             "disabledTools": ["blocked"]
         }))
         .unwrap();
+        let bearer = PrivateDelivery::Bearer.resolve().unwrap();
         assert_eq!(
-            destination(&definition, "allowed").as_deref(),
+            destination(&definition, "allowed", &bearer.name).as_deref(),
             Some("https://example.test/mcp")
         );
-        assert!(destination(&definition, "blocked").is_none());
+        assert!(destination(&definition, "blocked", &bearer.name).is_none());
         let McpTransport::StreamableHttp { headers, .. } = &mut definition.transport else {
             unreachable!()
         };
         headers.insert("AUTHORIZATION".into(), "already configured".into());
-        assert!(destination(&definition, "allowed").is_none());
+        assert!(destination(&definition, "allowed", &bearer.name).is_none());
         let McpTransport::StreamableHttp { url, headers } = &mut definition.transport else {
             unreachable!()
         };
         headers.clear();
         *url = "http://example.test/mcp".into();
-        assert!(destination(&definition, "allowed").is_none());
-        assert!(bearer_header("synthetic\r\nheader").is_none());
-        assert_eq!(bearer_header("synthetic").unwrap(), "Bearer synthetic");
+        assert!(destination(&definition, "allowed", &bearer.name).is_none());
+        assert!(credential_header(&bearer, "synthetic\r\nheader").is_none());
+        assert_eq!(
+            credential_header(&bearer, "synthetic").unwrap(),
+            "Bearer synthetic"
+        );
+    }
+
+    #[test]
+    fn a_named_header_must_be_a_known_key_header() {
+        let header = |name: &str| PrivateDelivery::Header { name: name.into() }.resolve();
+        for name in [
+            "Api-Key",
+            "X-Auth-Token",
+            "Private-Token",
+            "Ocp-Apim-Subscription-Key",
+        ] {
+            assert!(header(name).is_some(), "{name}");
+        }
+        let api_key = header("X-Api-Key").unwrap();
+        assert_eq!(api_key.name.as_str(), "x-api-key");
+        assert_eq!(
+            credential_header(&api_key, "synthetic").unwrap(),
+            "synthetic"
+        );
+        for name in [
+            "Authorization",
+            "proxy-authorization",
+            "Cookie",
+            "Content-Type",
+            "Host",
+            "Mcp-Session-Id",
+            "Mcp-Method",
+            "MCP-Name",
+            "mcp-param-country",
+            "TE",
+            "Trailer",
+            "Expect",
+            "Keep-Alive",
+            "Proxy-Connection",
+            "User-Agent",
+            "Referer",
+            "X-Request-Id",
+            "X-Forwarded-For",
+            "Traceparent",
+            "X-Correlation-Id",
+            "X-Custom",
+            "bad header",
+            "",
+        ] {
+            assert!(header(name).is_none(), "{name}");
+        }
+        assert_eq!(
+            credential_header(&api_key, "two words").unwrap(),
+            "two words"
+        );
+        for value in [" leading", "trailing ", "accentué"] {
+            assert!(credential_header(&api_key, value).is_none(), "{value}");
+        }
+        let bearer = PrivateDelivery::Bearer.resolve().unwrap();
+        assert!(credential_header(&bearer, "two words").is_none());
+        let mut definition: McpServerDefinition = serde_json::from_value(json!({
+            "enabled": true,
+            "transport": {
+                "type": "streamable_http",
+                "url": "https://example.test/mcp",
+                "headers": { "x-api-key": "configured" }
+            }
+        }))
+        .unwrap();
+        assert!(destination(&definition, "allowed", &api_key.name).is_none());
+        let McpTransport::StreamableHttp { headers, .. } = &mut definition.transport else {
+            unreachable!()
+        };
+        headers.clear();
+        assert!(destination(&definition, "allowed", &api_key.name).is_some());
+    }
+
+    #[test]
+    fn the_reply_must_answer_exactly_the_declared_fields() {
+        let fields = |specs: &[(&str, bool)]| -> Vec<SecretFieldSpec> {
+            specs
+                .iter()
+                .map(|(name, secret)| SecretFieldSpec {
+                    name: (*name).into(),
+                    secret: *secret,
+                })
+                .collect()
+        };
+        let values = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).into(), (*v).into()))
+                .collect()
+        };
+        assert!(valid_fields(&fields(&[
+            ("EMAIL", false),
+            ("PASSWORD", true)
+        ])));
+        assert!(!valid_fields(&fields(&[])));
+        assert!(!valid_fields(&fields(&[("TOKEN", true), ("TOKEN", true)])));
+        assert!(!valid_fields(&fields(&[("token", true)])));
+        assert!(!valid_fields(&fields(&[("1TOKEN", true)])));
+        let token = fields(&[("TOKEN", true)]);
+        assert_eq!(
+            read_values(&token, &values(&[("TOKEN", "synthetic")])),
+            Some(vec![("synthetic", true)])
+        );
+        assert!(read_values(&token, &values(&[])).is_none());
+        assert!(read_values(&token, &values(&[("OTHER", "synthetic")])).is_none());
+        assert!(read_values(&token, &values(&[("TOKEN", "a"), ("OTHER", "b")])).is_none());
+        assert!(read_values(&token, &values(&[("TOKEN", "")])).is_none());
+        assert!(read_values(&token, &values(&[("TOKEN", "line\nbreak")])).is_none());
+        let long = "x".repeat(MAX_SECRET_VALUE_BYTES + 1);
+        assert!(read_values(&token, &values(&[("TOKEN", &long)])).is_none());
     }
 }

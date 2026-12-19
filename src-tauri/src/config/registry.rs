@@ -137,7 +137,6 @@ pub fn default_document(kind: ConfigDocumentKind) -> Value {
             "agsdlHostPermissions": "read-only",
             "builtIn": {},
             "modes": {},
-            "webSearch": { "enabled": false, "fetchEnabled": true, "provider": "tavily", "secretRef": null, "maxResults": 5 },
             "mcpServers": {},
             "projectMcpApprovals": {},
             "projectCommands": {},
@@ -178,7 +177,8 @@ pub fn default_document(kind: ConfigDocumentKind) -> Value {
     }
 }
 
-pub(super) const LEGACY_LANGUAGE_SERVER: &str = "languageServer";
+/// Retired sections are excluded after carrying forward URL opt-outs.
+pub(crate) const LEGACY_TOOLS_FIELDS: [&str; 2] = ["languageServer", "webSearch"];
 
 pub fn schema_for_kind(kind: ConfigDocumentKind) -> RootSchema {
     match kind {
@@ -189,15 +189,14 @@ pub fn schema_for_kind(kind: ConfigDocumentKind) -> RootSchema {
         ConfigDocumentKind::Tools => {
             let mut schema = schema_for!(ToolsDocument);
             // Match active_document: old profiles may carry any value here.
-            schema
+            let properties = &mut schema
                 .schema
                 .object
                 .get_or_insert_with(Default::default)
-                .properties
-                .insert(
-                    LEGACY_LANGUAGE_SERVER.into(),
-                    schemars::schema::Schema::Bool(true),
-                );
+                .properties;
+            for field in LEGACY_TOOLS_FIELDS {
+                properties.insert(field.into(), schemars::schema::Schema::Bool(true));
+            }
             schema
         }
         ConfigDocumentKind::Skills => schema_for!(SkillsDocument),
@@ -380,10 +379,17 @@ fn validate_mcp_secret_refs(value: &Value) -> Vec<(String, &'static str, String)
                         .to_string(),
                 ));
             }
-            let client_id = authorization.get("clientId").and_then(Value::as_str);
-            let client_metadata_url = authorization
-                .get("clientMetadataUrl")
-                .and_then(Value::as_str);
+            // Written camelCase; older files may still carry snake_case.
+            let field = |camel: &str, snake: &str| {
+                [camel, snake].into_iter().find_map(|name| {
+                    authorization
+                        .get(name)
+                        .and_then(Value::as_str)
+                        .map(|value| (name.to_owned(), value))
+                })
+            };
+            let client_id = field("clientId", "client_id").map(|(_, value)| value);
+            let client_metadata_url = field("clientMetadataUrl", "client_metadata_url");
             if client_id.is_some() && client_metadata_url.is_some() {
                 diagnostics.push((
                     format!("/mcpServers/{server_id}/authorization"),
@@ -392,7 +398,7 @@ fn validate_mcp_secret_refs(value: &Value) -> Vec<(String, &'static str, String)
                         .to_string(),
                 ));
             }
-            if let Some(reference) = authorization.get("clientSecretRef").and_then(Value::as_str) {
+            if let Some((name, reference)) = field("clientSecretRef", "client_secret_ref") {
                 let valid = client_id.is_some()
                     && matches!(
                         crate::core::mcp_ids::parse_mcp_oauth_client_secret_ref(reference),
@@ -400,24 +406,20 @@ fn validate_mcp_secret_refs(value: &Value) -> Vec<(String, &'static str, String)
                     );
                 if !valid {
                     diagnostics.push((
-                        format!(
-                            "/mcpServers/{server_id}/authorization/clientSecretRef"
-                        ),
+                        format!("/mcpServers/{server_id}/authorization/{name}"),
                         "config.tools.mcp_oauth_client_secret_ref_invalid",
                         "Le secret OAuth doit cibler ce serveur et accompagner un client préenregistré."
                             .to_string(),
                     ));
                 }
             }
-            if let Some(url) = client_metadata_url {
+            if let Some((name, url)) = client_metadata_url {
                 let valid = url::Url::parse(url).ok().is_some_and(|url| {
                     url.scheme() == "https" && url.host_str().is_some() && url.path() != "/"
                 });
                 if !valid {
                     diagnostics.push((
-                        format!(
-                            "/mcpServers/{server_id}/authorization/clientMetadataUrl"
-                        ),
+                        format!("/mcpServers/{server_id}/authorization/{name}"),
                         "config.tools.mcp_oauth_client_metadata_url_invalid",
                         "Le document de métadonnées client doit être une URL HTTPS avec un chemin non racine."
                             .to_string(),
@@ -575,13 +577,38 @@ fn validate_skill_paths(value: &Value, scope: &ConfigScope) -> Vec<(String, Stri
     diagnostics
 }
 
+pub(super) fn legacy_fetch_denied(value: &Value) -> bool {
+    value.pointer("/webSearch/fetchEnabled") == Some(&Value::Bool(false))
+}
+
+pub(crate) fn retire_tools_fields(value: &mut Value) {
+    let denied = legacy_fetch_denied(value);
+    if let Some(fields) = value.as_object_mut() {
+        for field in LEGACY_TOOLS_FIELDS {
+            fields.remove(field);
+        }
+        // Older settings saves wrote every built-in switch, including default true.
+        if denied {
+            if let Some(tools) = fields
+                .entry("builtIn")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+            {
+                tools.insert("web_fetch".into(), Value::Bool(false));
+            }
+        }
+    }
+}
+
 // Keep raw profile values and etags available for edits and pending approvals.
 pub(super) fn active_document(kind: ConfigDocumentKind, value: &Value) -> Cow<'_, Value> {
-    if kind == ConfigDocumentKind::Tools && value.get(LEGACY_LANGUAGE_SERVER).is_some() {
+    if kind == ConfigDocumentKind::Tools
+        && LEGACY_TOOLS_FIELDS
+            .iter()
+            .any(|field| value.get(field).is_some())
+    {
         let mut active = value.clone();
-        if let Some(fields) = active.as_object_mut() {
-            fields.remove(LEGACY_LANGUAGE_SERVER);
-        }
+        retire_tools_fields(&mut active);
         Cow::Owned(active)
     } else {
         Cow::Borrowed(value)
@@ -1128,14 +1155,6 @@ pub fn descriptors() -> Vec<ConfigDescriptor> {
             Restrictive,
             ApprovalRequired,
             Live,
-        ),
-        descriptor(
-            Tools,
-            "/webSearch",
-            &["user"],
-            Deep,
-            ApprovalRequired,
-            Reconnect,
         ),
         descriptor(
             Tools,
@@ -2588,6 +2607,44 @@ mod tests {
     }
 
     #[test]
+    fn mcp_oauth_validation_reads_the_older_snake_case_spelling() {
+        let mut document = sparse_document(ConfigDocumentKind::Tools);
+        document["mcpServers"] = json!({
+            "remote": {
+                "transport": {
+                    "type": "streamable_http",
+                    "url": "https://mcp.example.test/mcp"
+                },
+                "authorization": {
+                    "type": "oauth",
+                    "client_id": "macro-desktop",
+                    "client_secret_ref": "macro-secret://mcp-oauth-client/remote"
+                }
+            }
+        });
+        let valid = validate_document(ConfigDocumentKind::Tools, &ConfigScope::User, &document);
+        assert!(valid.valid, "{:?}", valid.diagnostics);
+
+        document["mcpServers"]["remote"]["authorization"]["client_secret_ref"] =
+            json!("macro-secret://mcp-oauth-client/other");
+        document["mcpServers"]["remote"]["authorization"]["client_metadata_url"] =
+            json!("https://client.example.test/metadata.json");
+        let invalid = validate_document(ConfigDocumentKind::Tools, &ConfigScope::User, &document);
+        let paths = invalid
+            .diagnostics
+            .iter()
+            .map(|entry| (entry.code.as_str(), entry.path.as_deref()))
+            .collect::<Vec<_>>();
+        assert!(paths.contains(&(
+            "config.tools.mcp_oauth_client_secret_ref_invalid",
+            Some("/mcpServers/remote/authorization/client_secret_ref")
+        )));
+        assert!(paths
+            .iter()
+            .any(|(code, _)| *code == "config.tools.mcp_oauth_client_identity_ambiguous"));
+    }
+
+    #[test]
     fn descriptor_registry_covers_each_setting_root_and_no_removed_target() {
         let mut targets = BTreeSet::new();
         let registry = descriptors();
@@ -2610,7 +2667,7 @@ mod tests {
                         property.as_str(),
                         "$schema" | "schemaVersion" | "extensions"
                     ) && !(kind == ConfigDocumentKind::Tools
-                        && property.as_str() == LEGACY_LANGUAGE_SERVER)
+                        && LEGACY_TOOLS_FIELDS.contains(&property.as_str()))
                 })
                 .cloned()
                 .collect::<BTreeSet<_>>();

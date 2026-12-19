@@ -399,3 +399,108 @@ fn local_store_reads_legacy_chatgpt_session_shapes_without_external_secret_acces
     assert_eq!(decoded.account_id.as_deref(), Some("acct-123"));
     assert_eq!(decoded.auth_source, "oauth");
 }
+
+#[test]
+fn a_batch_of_keys_is_saved_whole_or_not_at_all() {
+    let _guard = super::lock_test_store();
+    let temp = tempfile::tempdir().expect("tempdir");
+    init(temp.path()).expect("initialize local secret store");
+    set_api_key("mcp-env:clients:DB_USER", "previous").unwrap();
+    let batch = |user: &str, password: &str| {
+        vec![
+            ("mcp-env:clients:DB_USER".to_string(), user.to_string()),
+            (
+                "mcp-env:clients:DB_PASSWORD".to_string(),
+                password.to_string(),
+            ),
+        ]
+    };
+    let current = || {
+        (
+            get_api_key("mcp-env:clients:DB_USER").unwrap(),
+            get_api_key("mcp-env:clients:DB_PASSWORD").unwrap(),
+        )
+    };
+
+    // A value saved elsewhere since the card opened stops the whole batch.
+    assert!(!super::api_keys::set_api_keys(
+        &batch("synthetic-user", "synthetic password"),
+        &["mcp-env:clients:DB_USER".to_string()],
+    )
+    .unwrap());
+    assert_eq!(current(), (Some("previous".into()), None));
+
+    // A reserved identifier anywhere in the batch refuses it before writing.
+    let mut reserved = batch("synthetic-user", "synthetic password");
+    reserved.push((format!("architect-launch:{}", "a".repeat(64)), "x".into()));
+    assert!(matches!(
+        super::api_keys::set_api_keys(&reserved, &[]),
+        Err(super::SecretError::ReservedIdentifier)
+    ));
+    assert_eq!(current(), (Some("previous".into()), None));
+
+    assert!(
+        super::api_keys::set_api_keys(&batch("synthetic-user", "mot de passe été"), &[]).unwrap()
+    );
+    assert_eq!(
+        current(),
+        (
+            Some("synthetic-user".into()),
+            Some("mot de passe été".into())
+        )
+    );
+}
+
+#[test]
+fn a_batch_write_failure_leaves_the_file_whole_and_the_cache_unused() {
+    use super::store::{install_write_failure, WriteFailure};
+    let _guard = super::lock_test_store();
+    let temp = tempfile::tempdir().expect("tempdir");
+    let path = temp.path().join("provider-secrets.json");
+    let batch = [
+        (
+            "mcp-env:clients:DB_USER".to_string(),
+            "synthetic-user".to_string(),
+        ),
+        (
+            "mcp-env:clients:DB_PASSWORD".to_string(),
+            "synthetic".to_string(),
+        ),
+    ];
+    for (failure, saved) in [
+        (WriteFailure::BeforeReplace, false),
+        (WriteFailure::AfterReplace, true),
+    ] {
+        init(temp.path()).expect("initialize local secret store");
+        set_api_key("mcp-env:clients:DB_USER", "previous").unwrap();
+        delete_api_key("mcp-env:clients:DB_PASSWORD").unwrap();
+        // Warm the cache with the previous value.
+        assert_eq!(
+            get_api_key("mcp-env:clients:DB_USER").unwrap().as_deref(),
+            Some("previous")
+        );
+        // The first write of the mutation rotates the security epoch.
+        install_write_failure(path.clone(), 1, failure);
+        assert!(super::api_keys::set_api_keys(&batch, &[]).is_err());
+        // The cache no longer answers for these keys while the policy is revoked.
+        assert!(get_api_key("mcp-env:clients:DB_USER").is_err());
+
+        init(temp.path()).expect("reopen local secret store");
+        let expected = if saved {
+            (
+                Some("synthetic-user".to_string()),
+                Some("synthetic".to_string()),
+            )
+        } else {
+            (Some("previous".to_string()), None)
+        };
+        assert_eq!(
+            (
+                get_api_key("mcp-env:clients:DB_USER").unwrap(),
+                get_api_key("mcp-env:clients:DB_PASSWORD").unwrap(),
+            ),
+            expected,
+            "{failure:?}"
+        );
+    }
+}

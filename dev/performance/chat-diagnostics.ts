@@ -103,7 +103,7 @@ function launch(): AssistantStreamLaunch {
       taskId: "fixture-task", branchName: "develop", workspacePath: "/synthetic/fixture-project",
     },
     fileToolContext: [], allowedToolIds: ["read"], riskLevel: "balanced", scopedTurnConfiguration: null,
-    showToolTraces: true, enableWebSearch: false, enableWebFetch: false, webSearchOptions: undefined,
+    showToolTraces: true, enableWebFetch: false,
     mcpTools: [], mcpServers: [], skillToolIds: [], runnableSkillToolIds: [], maxTurns: 10,
     abortController: new AbortController(),
   };

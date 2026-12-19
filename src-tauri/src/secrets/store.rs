@@ -104,6 +104,8 @@ pub(super) struct SecretNamespaces {
     speech: BTreeMap<String, String>,
     #[serde(default)]
     mcp: BTreeMap<String, String>,
+    // Web search was removed; older vaults may still hold its keys, which
+    // the unused-secret cleanup lists for deletion.
     #[serde(default, rename = "webSearch")]
     web_search: BTreeMap<String, String>,
     #[serde(default)]
@@ -178,7 +180,18 @@ impl LocalSecretStore {
 
     pub(super) fn write_file(&self, data: &ProviderSecretsFile) -> Result<(), SecretError> {
         let serialized = serialize_provider_secrets(data)?;
-        write_private_file_atomically(&self.path, &serialized, || Ok(()))?;
+        let failure = injected_write_failure(&self.path);
+        if failure == Some(WriteFailure::BeforeReplace) {
+            return Err(
+                std::io::Error::other("injected secret write failure before replacement").into(),
+            );
+        }
+        write_private_file_atomically(&self.path, &serialized, || match failure {
+            Some(WriteFailure::AfterReplace) => Err(std::io::Error::other(
+                "injected secret write failure after replacement",
+            )),
+            _ => Ok(()),
+        })?;
         Ok(())
     }
 
@@ -453,6 +466,53 @@ fn repair_checkpoint(path: &Path, point: &str) -> Result<(), std::io::Error> {
         std::process::exit(73);
     }
     Ok(())
+}
+
+/// Where an injected test failure interrupts a write of the secret file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only the test hook constructs a failure")
+)]
+pub(super) enum WriteFailure {
+    BeforeReplace,
+    AfterReplace,
+}
+
+// Armed only by tests: the write of `path` after `skip` successful ones fails.
+#[cfg(test)]
+static WRITE_FAILURE: LazyLock<Mutex<Option<(PathBuf, usize, WriteFailure)>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+#[cfg(test)]
+pub(super) fn install_write_failure(path: PathBuf, skip: usize, failure: WriteFailure) {
+    *WRITE_FAILURE
+        .lock()
+        .expect("secret write failure hook mutex") = Some((path, skip, failure));
+}
+
+#[cfg(test)]
+fn injected_write_failure(path: &Path) -> Option<WriteFailure> {
+    let mut hook = WRITE_FAILURE
+        .lock()
+        .expect("secret write failure hook mutex");
+    match hook.as_mut() {
+        Some((target, skip, _)) if target == path && *skip > 0 => {
+            *skip -= 1;
+            None
+        }
+        Some((target, _, failure)) if target == path => {
+            let failure = *failure;
+            *hook = None;
+            Some(failure)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(not(test))]
+fn injected_write_failure(_path: &Path) -> Option<WriteFailure> {
+    None
 }
 
 #[cfg(test)]

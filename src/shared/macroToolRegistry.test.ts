@@ -190,7 +190,7 @@ describe('macroToolRegistry', () => {
     expect(
       filterCopilotSupportedToolIds([
         'read_file',
-        'web_search',
+        'retired_tool',
         'plan_get',
         'strategy_generate',
         'ast_grep',

@@ -11,6 +11,11 @@ The format is based on Keep a Changelog, and this project uses versions from `pa
 - Added local profile backup and restore controls, preserving queued instructions and responses needed for recovery.
 - Added read-only conversation assistance for verified Git conflicts, with explicit recovery actions for missing remotes, upstream branches, and failed synchronization.
 
+### Removed
+
+- Removed integrated Tavily and Brave web search. Saved search keys appear among unused secrets. Profiles with `webSearch.fetchEnabled: false` keep URL reading disabled until the user enables Web Fetch in global tool settings.
+- Removed the source passage tools (`mark_source_passage`, `read_sources`, `edit_source_passage`) and the Chat toolbox Sources tab. Passages saved by earlier versions stay in conversation data and compaction summaries but are no longer shown or sent to the model.
+
 ### Fixed
 
 - Replaced expandable generation-attempt details with a plain, spaced message, including while a tool awaits approval.

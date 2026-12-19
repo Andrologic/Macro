@@ -60,7 +60,7 @@ async function fixture(readBarrier?: Promise<void>) {
   const options: StreamingChatOptions = { providerAdmission: { kind: 'utility' },
     providerId: 'fixture', providerType: 'openai', modelId: 'fixture', baseUrl: 'https://example.invalid',
     messages: [{ role: 'user', content: 'Initial request' }], signal: controller.signal,
-    enableWebSearch: false, enableWebFetch: false, onToken() {}, onComplete() {}, onError(error) { throw error; },
+    enableWebFetch: false, onToken() {}, onComplete() {}, onError(error) { throw error; },
     hasPendingSteers: () => accepts() && owner.hasPendingSteers(identity),
     preparePendingSteers: requestId => owner.deliverSteers(identity, requestId, accepts),
     onSteerRequestEnded: requestId => owner.steerRequestEnded(identity, requestId), isRequestCurrent: accepts,

@@ -37,7 +37,6 @@ fn architect_allowed_tool_ids() -> &'static [&'static str] {
         "skill_read_resource",
         "skill_run_script",
         "read_file",
-        "web_search",
         "web_fetch",
         "list",
         "read",
@@ -71,11 +70,7 @@ fn chat_allowed_tool_ids() -> &'static [&'static str] {
         "skill_activate",
         "skill_read_resource",
         "skill_run_script",
-        "mark_source_passage",
-        "read_sources",
-        "edit_source_passage",
         "read_file",
-        "web_search",
         "web_fetch",
         "terminal_create_session",
         "terminal_run",
@@ -95,7 +90,6 @@ fn implement_allowed_tool_ids() -> &'static [&'static str] {
         "skill_read_resource",
         "skill_run_script",
         "read_file",
-        "web_search",
         "web_fetch",
         "list",
         "read",
@@ -318,11 +312,7 @@ mod tests {
                 "skill_activate".to_string(),
                 "skill_read_resource".to_string(),
                 "skill_run_script".to_string(),
-                "mark_source_passage".to_string(),
-                "read_sources".to_string(),
-                "edit_source_passage".to_string(),
                 "read_file".to_string(),
-                "web_search".to_string(),
                 "web_fetch".to_string(),
                 "terminal_create_session".to_string(),
                 "terminal_run".to_string(),
@@ -340,15 +330,9 @@ mod tests {
         assert!(policy
             .allowed_tool_ids
             .contains(&"skill_run_script".to_string()));
-        assert!(policy
+        assert!(!policy
             .allowed_tool_ids
             .contains(&"mark_source_passage".to_string()));
-        assert!(policy
-            .allowed_tool_ids
-            .contains(&"read_sources".to_string()));
-        assert!(policy
-            .allowed_tool_ids
-            .contains(&"edit_source_passage".to_string()));
         assert!(!policy.allowed_tool_ids.contains(&"write".to_string()));
         assert!(!policy.allowed_tool_ids.contains(&"git_commit".to_string()));
         assert!(policy

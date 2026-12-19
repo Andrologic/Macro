@@ -13,12 +13,10 @@ export const registerChatToolsAndSourcesScenarios = (
 ) => {
   const {
     appState,
-    createCitationId,
     createConversation,
     createIdleChatStoreState,
     createSkillManifest,
     createTerminalSessionFromChatDto,
-    ensureCitationContentLoadedMock,
     fetchWebPageMock,
     flushAsyncWork,
     fsReadFileWithOptionsMock,
@@ -36,7 +34,6 @@ export const registerChatToolsAndSourcesScenarios = (
     terminalSessionsFromChat,
     toolsStoreState,
     updateMessageMock,
-    webSearchMock,
   } = context;
 
   describe('useChatStore Chat tools and sources', () => {
@@ -205,7 +202,7 @@ export const registerChatToolsAndSourcesScenarios = (
       appState.selectedGroupId = null;
       appState.selectedProjectId = null;
       getToolModePolicyMock.mockResolvedValueOnce({
-        allowed_tool_ids: ['question', 'read_file', 'web_search'],
+        allowed_tool_ids: ['question', 'read_file', 'web_fetch'],
         enforce_macro_only_writes: false,
       });
 
@@ -617,7 +614,7 @@ export const registerChatToolsAndSourcesScenarios = (
       appState.mode = 'Chat';
       appState.selectedGroupId = null;
       appState.selectedProjectId = null;
-      toolsStoreState.getEnabledChatToolIds = () => ['read_file', 'web_search', 'web_fetch'];
+      toolsStoreState.getEnabledChatToolIds = () => ['read_file', 'web_fetch'];
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
@@ -1081,7 +1078,7 @@ export const registerChatToolsAndSourcesScenarios = (
       appState.mode = 'Chat';
       appState.selectedGroupId = null;
       appState.selectedProjectId = null;
-      toolsStoreState.getEnabledChatToolIds = () => ['read_file', 'web_search', 'web_fetch'];
+      toolsStoreState.getEnabledChatToolIds = () => ['read_file', 'web_fetch'];
 
       const { useChatStore } = await loadChatStore();
       const { useSkillsStore } = await import('../useSkillsStore');
@@ -1461,7 +1458,7 @@ export const registerChatToolsAndSourcesScenarios = (
       });
     });
 
-    it('persists, reads, updates, reclassifies, and deletes chat source passages', async () => {
+    it('aborts a pending web_fetch operation when the conversation stops', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
       appState.selectedGroupId = null;
@@ -1498,472 +1495,7 @@ export const registerChatToolsAndSourcesScenarios = (
 
       await useChatStore.getState().sendMessage({
         conversationId: 'chat-conv',
-        content: 'Garde les sources importantes.',
-      });
-
-      const streamOptions = ((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0] ?? null) as {
-        onToolCall?: (toolName: string, args: Record<string, unknown>, toolCallId?: string) => Promise<unknown>;
-      };
-
-      context.citationRecords.push({
-        id: createCitationId(),
-        type: 'file',
-        scope: 'context',
-        source: 'notes.md',
-        title: 'notes.md',
-        snippet: 'Macro keeps source passages in the chat conversation.',
-        content: 'Macro keeps source passages in the chat conversation.',
-        messageId: 'context-message',
-        conversationId: 'chat-conv',
-        timestamp: new Date().toISOString(),
-        path: 'notes.md',
-      });
-
-      const markResult = await streamOptions.onToolCall?.(
-        'mark_source_passage',
-        {
-          title: 'Important fact',
-          passage: 'Macro keeps source passages in the chat conversation.',
-          kind: 'used',
-          source: 'notes.md',
-        },
-        'call-source',
-      );
-      const citationId = context.citationRecords.find((citation) => citation.scope === 'source')?.id;
-      expect(String(markResult)).toContain('Source passage marked successfully');
-      expect(citationId).toBeTruthy();
-
-      const readResult = await streamOptions.onToolCall?.('read_sources', {}, 'call-read-sources');
-      expect(String(readResult)).toContain(String(citationId));
-      expect(String(readResult)).toContain('Macro keeps source passages');
-
-      await streamOptions.onToolCall?.(
-        'edit_source_passage',
-        {
-          citation_id: citationId,
-          action: 'update',
-          title: 'Updated fact',
-          passage: 'Updated source passage.',
-        },
-        'call-update-source',
-      );
-      expect(context.citationRecords.find((citation) => citation.id === citationId)?.title).toBe('Updated fact');
-
-      await streamOptions.onToolCall?.(
-        'edit_source_passage',
-        {
-          citation_id: citationId,
-          action: 'reclassify',
-          kind: 'interesting',
-        },
-        'call-reclassify-source',
-      );
-      expect(context.citationRecords.find((citation) => citation.id === citationId)?.kind).toBe('interesting');
-
-      await streamOptions.onToolCall?.(
-        'edit_source_passage',
-        {
-          citation_id: citationId,
-          action: 'delete',
-        },
-        'call-delete-source',
-      );
-      expect(context.citationRecords.some((citation) => citation.id === citationId)).toBe(false);
-    });
-
-    it('rejects chat source passages that are absent from read source content', async () => {
-      providerState.selectedSupportsNativeToolCalling = () => true;
-      appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            id: 'chat-conv',
-            title: 'Conversation chat-conv',
-            description: '',
-            scope_mode: 'Chat',
-            task_id: null,
-            group_id: null,
-            project_id: null,
-            last_message: '',
-            message_count: 0,
-            updated_at: '2026-03-19T00:00:00.000Z',
-            is_unread: false,
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'chat-conv',
-        content: 'Garde les sources importantes.',
-      });
-
-      const streamOptions = ((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0] ?? null) as {
-        onToolCall?: (toolName: string, args: Record<string, unknown>, toolCallId?: string) => Promise<unknown>;
-      };
-
-      const markResult = await streamOptions.onToolCall?.(
-        'mark_source_passage',
-        {
-          title: 'Unsupported fact',
-          passage: 'This passage was never present in a read source.',
-          kind: 'used',
-          source: 'missing.md',
-        },
-        'call-source',
-      );
-
-      expect(String(markResult)).toBe(
-        'Error executing tool mark_source_passage: passage is not present in any read source content.',
-      );
-      expect(context.citationRecords.some((citation) => citation.scope === 'source')).toBe(false);
-    });
-
-    it('marks chat source passages from context snippets without loading full content', async () => {
-      providerState.selectedSupportsNativeToolCalling = () => true;
-      appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            id: 'chat-conv',
-            title: 'Conversation chat-conv',
-            description: '',
-            scope_mode: 'Chat',
-            task_id: null,
-            group_id: null,
-            project_id: null,
-            last_message: '',
-            message_count: 0,
-            updated_at: '2026-03-19T00:00:00.000Z',
-            is_unread: false,
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'chat-conv',
-        content: 'Garde les sources importantes.',
-      });
-
-      const streamOptions = ((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0] ?? null) as {
-        onToolCall?: (toolName: string, args: Record<string, unknown>, toolCallId?: string) => Promise<unknown>;
-      };
-
-      context.citationRecords.push(
-        {
-          id: 'context-snippet',
-          type: 'file',
-          scope: 'context',
-          source: 'notes.md',
-          title: 'notes.md',
-          snippet: 'Snippet provenance is enough for this passage.',
-          messageId: 'context-message',
-          conversationId: 'chat-conv',
-          timestamp: '2026-03-19T00:00:00.000Z',
-          path: 'notes.md',
-        },
-        {
-          id: 'context-extra',
-          type: 'file',
-          scope: 'context',
-          source: 'other.md',
-          title: 'other.md',
-          snippet: 'Other snippet',
-          messageId: 'context-message',
-          conversationId: 'chat-conv',
-          timestamp: '2026-03-19T00:00:01.000Z',
-          path: 'other.md',
-        },
-      );
-      ensureCitationContentLoadedMock.mockClear();
-
-      const markResult = await streamOptions.onToolCall?.(
-        'mark_source_passage',
-        {
-          title: 'Snippet fact',
-          passage: 'provenance is enough',
-          kind: 'used',
-          source: 'notes.md',
-        },
-        'call-source-snippet',
-      );
-
-      expect(String(markResult)).toContain('Source passage marked successfully');
-      expect(ensureCitationContentLoadedMock).not.toHaveBeenCalled();
-    });
-
-    it('stops loading context citations after the first lazy source passage match', async () => {
-      providerState.selectedSupportsNativeToolCalling = () => true;
-      appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            id: 'chat-conv',
-            title: 'Conversation chat-conv',
-            description: '',
-            scope_mode: 'Chat',
-            task_id: null,
-            group_id: null,
-            project_id: null,
-            last_message: '',
-            message_count: 0,
-            updated_at: '2026-03-19T00:00:00.000Z',
-            is_unread: false,
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'chat-conv',
-        content: 'Garde les sources importantes.',
-      });
-
-      const streamOptions = ((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0] ?? null) as {
-        onToolCall?: (toolName: string, args: Record<string, unknown>, toolCallId?: string) => Promise<unknown>;
-      };
-
-      context.citationRecords.push(
-        {
-          id: 'context-first',
-          type: 'file',
-          scope: 'context',
-          source: 'first.md',
-          title: 'first.md',
-          snippet: 'Light preview only',
-          messageId: 'context-message',
-          conversationId: 'chat-conv',
-          timestamp: '2026-03-19T00:00:00.000Z',
-          path: 'first.md',
-        },
-        {
-          id: 'context-second',
-          type: 'file',
-          scope: 'context',
-          source: 'second.md',
-          title: 'second.md',
-          snippet: 'Another preview only',
-          messageId: 'context-message',
-          conversationId: 'chat-conv',
-          timestamp: '2026-03-19T00:00:01.000Z',
-          path: 'second.md',
-        },
-      );
-      ensureCitationContentLoadedMock.mockClear();
-      ensureCitationContentLoadedMock.mockImplementation(async (id: string) => {
-        const citation = context.citationRecords.find((candidate) => candidate.id === id) ?? null;
-        if (!citation) return null;
-        if (id === 'context-first') {
-          citation.content = 'The full body contains the durable passage.';
-        }
-        return citation;
-      });
-
-      const markResult = await streamOptions.onToolCall?.(
-        'mark_source_passage',
-        {
-          title: 'Lazy fact',
-          passage: 'durable passage',
-          kind: 'used',
-          source: 'first.md',
-        },
-        'call-source-lazy',
-      );
-
-      expect(String(markResult)).toContain('Source passage marked successfully');
-      expect(ensureCitationContentLoadedMock).toHaveBeenCalledTimes(1);
-      expect(ensureCitationContentLoadedMock).toHaveBeenCalledWith('context-first');
-    });
-
-    it('limits chat source reads before loading source passage content', async () => {
-      providerState.selectedSupportsNativeToolCalling = () => true;
-      appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            id: 'chat-conv',
-            title: 'Conversation chat-conv',
-            description: '',
-            scope_mode: 'Chat',
-            task_id: null,
-            group_id: null,
-            project_id: null,
-            last_message: '',
-            message_count: 0,
-            updated_at: '2026-03-19T00:00:00.000Z',
-            is_unread: false,
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'chat-conv',
-        content: 'Relis les sources.',
-      });
-
-      const streamOptions = ((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0] ?? null) as {
-        onToolCall?: (toolName: string, args: Record<string, unknown>, toolCallId?: string) => Promise<unknown>;
-      };
-
-      context.citationRecords.push(
-        {
-          id: 'source-new',
-          type: 'source_passage',
-          scope: 'source',
-          source: 'new.md',
-          title: 'Newest source',
-          snippet: 'Newest preview',
-          messageId: 'assistant-new',
-          conversationId: 'chat-conv',
-          timestamp: '2026-03-19T00:02:00.000Z',
-          kind: 'used',
-        },
-        {
-          id: 'source-old',
-          type: 'source_passage',
-          scope: 'source',
-          source: 'old.md',
-          title: 'Old source',
-          snippet: 'Old preview',
-          messageId: 'assistant-old',
-          conversationId: 'chat-conv',
-          timestamp: '2026-03-19T00:01:00.000Z',
-          kind: 'used',
-        },
-      );
-      ensureCitationContentLoadedMock.mockClear();
-      ensureCitationContentLoadedMock.mockImplementation(async (id: string) => {
-        const citation = context.citationRecords.find((candidate) => candidate.id === id) ?? null;
-        if (citation) {
-          citation.content = `Full content for ${citation.title}`;
-        }
-        return citation;
-      });
-
-      const readResult = await streamOptions.onToolCall?.(
-        'read_sources',
-        { limit: 1 },
-        'call-read-limited-sources',
-      );
-
-      expect(ensureCitationContentLoadedMock).toHaveBeenCalledTimes(1);
-      expect(ensureCitationContentLoadedMock).toHaveBeenCalledWith('source-new');
-      expect(String(readResult)).toContain('source-new');
-      expect(String(readResult)).not.toContain('source-old');
-    });
-
-    it.each(['web_search', 'web_fetch'])('aborts a pending %s operation when the conversation stops', async (tool) => {
-      providerState.selectedSupportsNativeToolCalling = () => true;
-      appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-      context.streamingWebSearchConfig = {
-        enableWebSearch: true,
-        enableWebFetch: true,
-        webSearchOptions: {
-          provider: 'tavily',
-          tavilyApiKey: 'tvly-test',
-          braveApiKey: '',
-          maxResults: 5,
-        },
-      };
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            id: 'chat-conv',
-            title: 'Conversation chat-conv',
-            description: '',
-            scope_mode: 'Chat',
-            task_id: null,
-            group_id: null,
-            project_id: null,
-            last_message: '',
-            message_count: 0,
-            updated_at: '2026-03-19T00:00:00.000Z',
-            is_unread: false,
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'chat-conv',
-        content: 'Cherche puis ouvre une page.',
+        content: 'Ouvre une page.',
       });
 
       const streamOptions = ((streamChatMock as unknown as {
@@ -1978,12 +1510,8 @@ export const registerChatToolsAndSourcesScenarios = (
         receivedSignal = signal;
         signal?.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
       });
-      if (tool === 'web_search') {
-        webSearchMock.mockImplementationOnce((_query, options) => pending(options?.signal));
-      } else {
-        fetchWebPageMock.mockImplementationOnce((_url, signal) => pending(signal));
-      }
-      const operation = streamOptions.onToolCall!(tool, { query: 'Synthetic query', url: 'https://example.com/synthetic' }, 'pending-web');
+      fetchWebPageMock.mockImplementationOnce((_url, signal) => pending(signal));
+      const operation = streamOptions.onToolCall!('web_fetch', { url: 'https://example.com/synthetic' }, 'pending-web');
       const settled = operation.catch(() => undefined);
       await flushAsyncWork();
       expect(receivedSignal).toBe(streamOptions.signal);
@@ -1994,22 +1522,12 @@ export const registerChatToolsAndSourcesScenarios = (
       expect(context.citationRecords).toHaveLength(0);
     });
 
-    it('executes chat web search and fetch tools through the app handler', async () => {
+    it('executes the chat web fetch tool through the app handler', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
       appState.selectedGroupId = null;
       appState.selectedProjectId = null;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
-      context.streamingWebSearchConfig = {
-        enableWebSearch: true,
-        enableWebFetch: true,
-        webSearchOptions: {
-          provider: 'tavily',
-          tavilyApiKey: 'tvly-test',
-          braveApiKey: '',
-          maxResults: 5,
-        },
-      };
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
@@ -2041,7 +1559,7 @@ export const registerChatToolsAndSourcesScenarios = (
 
       await useChatStore.getState().sendMessage({
         conversationId: 'chat-conv',
-        content: 'Cherche puis ouvre une page.',
+        content: 'Ouvre une page.',
       });
 
       const streamOptions = ((streamChatMock as unknown as {
@@ -2050,21 +1568,6 @@ export const registerChatToolsAndSourcesScenarios = (
         signal: AbortSignal;
         onToolCall?: (toolName: string, args: Record<string, unknown>, toolCallId?: string) => Promise<unknown>;
       };
-
-      const searchResult = await streamOptions.onToolCall?.(
-        'web_search',
-        { query: 'Macro chat sources' },
-        'call-web-search',
-      );
-      expect(webSearchMock).toHaveBeenCalledWith(
-        'Macro chat sources',
-        { ...context.streamingWebSearchConfig.webSearchOptions, signal: streamOptions.signal, chatAdmission: {
-          context: { handle: expect.any(String), runtime: 'store-unit-runtime' },
-          identity: { conversationId: 'chat-conv', turnId: expect.any(String), messageId: expect.any(String), callId: 'call-web-search' },
-        } },
-      );
-      expect(String(searchResult)).toContain('Search Result');
-      expect(context.citationRecords.some((citation) => citation.url === 'https://example.com/search-result')).toBe(true);
 
       const fetchResult = await streamOptions.onToolCall?.(
         'web_fetch',
@@ -2077,26 +1580,6 @@ export const registerChatToolsAndSourcesScenarios = (
       });
       expect(String(fetchResult)).toContain('Fetched full page content');
       expect(context.citationRecords.some((citation) => citation.content === 'Fetched full page content.')).toBe(true);
-
-      const markResult = await streamOptions.onToolCall?.(
-        'mark_source_passage',
-        {
-          title: 'Fetched page',
-          passage: 'Fetched full page content.',
-          kind: 'used',
-          url: 'https://example.com/page',
-        },
-        'call-mark-web-source',
-      );
-      expect(String(markResult)).toContain('Source passage marked successfully');
-      expect(
-        context.citationRecords.some(
-          (citation) =>
-            citation.scope === 'source' &&
-            citation.title === 'Fetched page' &&
-            citation.snippet === 'Fetched full page content.',
-        ),
-      ).toBe(true);
     });
 
   });

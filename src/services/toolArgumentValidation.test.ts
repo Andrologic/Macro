@@ -6,31 +6,31 @@ import {
 } from './toolArgumentValidation';
 
 describe('tool argument validation', () => {
-  it('rejects a missing required citation before executing edit_source_passage', () => {
-    const schema = requireMacroToolRegistryEntry('edit_source_passage').parameters;
-    const issues = validateToolArguments({ action: 'reclassify' }, schema);
+  it('rejects a missing required ETag before executing config_patch', () => {
+    const schema = requireMacroToolRegistryEntry('config_patch').parameters;
+    const issues = validateToolArguments({ document: 'tools', patch: [] }, schema);
 
     expect(issues).toEqual([
-      { path: '$.citation_id', message: 'required value is missing' },
+      { path: '$.expected_etag', message: 'required value is missing' },
     ]);
-    expect(formatToolArgumentValidationError('edit_source_passage', issues)).toContain(
-      '$.citation_id required value is missing',
+    expect(formatToolArgumentValidationError('config_patch', issues)).toContain(
+      '$.expected_etag required value is missing',
     );
   });
 
   it('rejects wrong types and enum values', () => {
-    const schema = requireMacroToolRegistryEntry('edit_source_passage').parameters;
+    const schema = requireMacroToolRegistryEntry('config_patch').parameters;
     const issues = validateToolArguments(
-      { citation_id: 42, action: 'rename' },
+      { document: 'other', expected_etag: 42, patch: [] },
       schema,
     );
 
     expect(issues).toEqual([
-      { path: '$.citation_id', message: 'expected string, received number' },
       {
-        path: '$.action',
-        message: 'expected one of: update, reclassify, delete',
+        path: '$.document',
+        message: 'expected one of: runtime, settings, agents, providers, tools, skills, git',
       },
+      { path: '$.expected_etag', message: 'expected string, received number' },
     ]);
   });
 
@@ -50,16 +50,15 @@ describe('tool argument validation', () => {
 
   it('reports an empty required identifier once', () => {
     const issues = validateToolArguments(
-      { citation_id: '', action: 'reclassify' },
-      requireMacroToolRegistryEntry('edit_source_passage').parameters,
+      { url: '' },
+      requireMacroToolRegistryEntry('web_fetch').parameters,
     );
 
-    expect(issues).toEqual([{ path: '$.citation_id', message: 'required value is missing' }]);
+    expect(issues).toEqual([{ path: '$.url', message: 'required value is missing' }]);
   });
 
   it('rejects empty required queries, URLs, paths, and search patterns', () => {
     for (const [toolName, args] of [
-      ['web_search', { query: '' }],
       ['web_fetch', { url: '' }],
       ['read', { path: '' }],
       ['write', { path: '', content: '' }],
