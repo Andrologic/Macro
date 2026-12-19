@@ -77,9 +77,7 @@ export async function runToolCallingLoop(
   const tools = collectAllowedTools({
     allowedTools: originalAllowedTools,
     architectProject: options.architectProject,
-    enableWebSearch: options.enableWebSearch ?? true,
     enableWebFetch: options.enableWebFetch ?? true,
-    webSearchOptions: options.webSearchOptions,
     mcpTools: options.mcpTools,
     skillToolIds: options.skillToolIds,
     runnableSkillToolIds: options.runnableSkillToolIds,

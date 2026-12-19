@@ -8,7 +8,7 @@ import type { StreamingChatOptions, ToolResult } from "./contracts";
 import { requireMacroToolRegistryEntry, toFunctionToolShape } from "../../shared/macroToolRegistry";
 
 const collect = (ids: string[], extra: Partial<Parameters<typeof collectAllowedTools>[0]> = {}) =>
-  collectAllowedTools({ allowedTools: new Set(ids), enableWebFetch: false, enableWebSearch: false, ...extra });
+  collectAllowedTools({ allowedTools: new Set(ids), enableWebFetch: false, ...extra });
 const names = (tools: unknown[]) => tools.map(getFunctionToolName);
 
 describe("tool availability at the model boundary", () => {
@@ -101,17 +101,15 @@ describe("tool availability at the model boundary", () => {
   });
 
   it("preserves independent web, skill and MCP availability gates", () => {
-    const ids = ["apply_patch", "ast_grep", "web_search", "web_fetch", "skill_activate", "skill_read_resource", "skill_run_script", "mcp__fixture__read", "not_registered"];
+    const ids = ["apply_patch", "ast_grep", "web_fetch", "skill_activate", "skill_read_resource", "skill_run_script", "mcp__fixture__read", "not_registered"];
     expect(names(collect(ids))).toEqual(["apply_patch", "ast_grep"]);
     const extra = {
-      enableWebSearch: true, enableWebFetch: true,
-      webSearchOptions: { configured: true }, skillToolIds: ["fixture"], runnableSkillToolIds: ["trusted"],
+      enableWebFetch: true, skillToolIds: ["fixture"], runnableSkillToolIds: ["trusted"],
       mcpTools: [{ id: "mcp__fixture__read", serverId: "fixture", name: "read", description: "Read fixture", inputSchema: { type: "object", properties: {} } },
         { id: "mcp__fixture__denied", serverId: "fixture", name: "denied", description: "Denied fixture", inputSchema: { type: "object" } }],
     };
     expect(names(collect(ids, extra)).sort()).toEqual(ids.filter(id => id !== "not_registered").sort());
     expect(names(collect([], extra))).toEqual([]);
-    expect(names(collect(ids, { enableWebSearch: true }))).not.toContain("web_search");
     expect(names(collect(ids, { skillToolIds: ["fixture"] }))).not.toContain("skill_run_script");
   });
 

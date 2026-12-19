@@ -16,11 +16,7 @@ const CHAT_ALLOWED_TOOL_IDS = [
   "skill_activate",
   "skill_read_resource",
   "skill_run_script",
-  "mark_source_passage",
-  "read_sources",
-  "edit_source_passage",
   "read_file",
-  "web_search",
   "web_fetch",
   "terminal_create_session",
   "terminal_run",
@@ -51,11 +47,10 @@ describe("toolModePolicy", () => {
     expect(policy.allowedToolIds.includes("skill_activate")).toBe(true);
     expect(policy.allowedToolIds.includes("skill_read_resource")).toBe(true);
     expect(policy.allowedToolIds.includes("skill_run_script")).toBe(true);
-    expect(policy.allowedToolIds.includes("mark_source_passage")).toBe(true);
-    expect(policy.allowedToolIds.includes("read_sources")).toBe(true);
-    expect(policy.allowedToolIds.includes("edit_source_passage")).toBe(true);
+    expect(policy.allowedToolIds.includes("mark_source_passage")).toBe(false);
+    expect(policy.allowedToolIds.includes("read_sources")).toBe(false);
+    expect(policy.allowedToolIds.includes("edit_source_passage")).toBe(false);
     expect(policy.allowedToolIds.includes("read_file")).toBe(true);
-    expect(policy.allowedToolIds.includes("web_search")).toBe(true);
     expect(policy.allowedToolIds.includes("web_fetch")).toBe(true);
     expect(policy.enforceMacroOnlyWrites).toBe(false);
   });
@@ -129,7 +124,6 @@ describe("toolModePolicy", () => {
       "skill_activate",
       "skill_read_resource",
       "read_file",
-      "web_search",
       "web_fetch",
       "list",
       "read",

@@ -108,7 +108,7 @@ original exact records stay recoverable, including before compaction.
 
 Reference preparation is explicitly Global Chat with no project, task, group or
 folder. It adds one identified synthetic local user instruction without
-persisting it. Tools, MCP, web search and skills are empty for this reference;
+persisting it. Tools, MCP, web fetch and skills are empty for this reference;
 this imposes no restriction on a later ordinary send. Any indispensable
 unavailable dependency refuses. Effects belong to an ephemeral draft: feedback,
 status, event, checkpoint and provider-items copies are retained and transmitted,

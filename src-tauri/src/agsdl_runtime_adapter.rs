@@ -436,7 +436,7 @@ impl argentic_runtime::content_network::ContentNetwork for MacroContentNetwork {
         argentic_runtime::content_network::NetworkResource,
     > {
         Box::pin(async move {
-            let result = crate::commands::web_search::fetch_content_with_admission(
+            let result = crate::commands::web_fetch::fetch_content_with_admission(
                 url,
                 cancel,
                 &mut |target, ip| {

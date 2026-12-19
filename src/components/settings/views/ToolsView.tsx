@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useToolsStore } from '../../../stores/useToolsStore';
 import { Icon } from '../../ui/Icon';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui/Tabs';
-import { Input } from '../../ui/Input';
 import { Switch } from '../../ui/Switch';
-import { cn } from '../../../utils/cn';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useProviderStore } from '../../../stores/useProviderStore';
 import { getToolModePolicy } from '../../../services/toolModePolicy';
@@ -15,13 +13,6 @@ import {
   DEFAULT_TOOL_RISK_LEVEL,
   filterDeniedToolIdsForRiskLevel,
 } from '../../../services/toolSecurityPolicy';
-import {
-  getWebSearchSettings,
-  refreshWebSearchSettings,
-  saveWebSearchSettings,
-  setWebSearchApiKey,
-} from '../../../services/webSearchSettings';
-import type { WebSearchSettings } from '../../../services/webSearchSettings';
 import { MCPServersPanel } from '../mcp/MCPServersPanel';
 import {
   SettingsCollectionHeader,
@@ -89,19 +80,10 @@ export const ToolsView: React.FC = () => {
   );
 
   const { query, setQuery, matches } = useSettingsSearch();
-  const [activeToolsTab, setActiveToolsTab] = useState('websearch');
-  const [webSearchSettings, setWebSearchSettings] = useState<WebSearchSettings>(getWebSearchSettings);
-  const [webSearchSecretDraft, setWebSearchSecretDraft] = useState('');
-  const hasSelectedWebSearchKey = useMemo(() => {
-    if (webSearchSettings.provider === 'tavily') {
-      return webSearchSettings.hasTavilySecret;
-    }
-    return webSearchSettings.hasBraveSecret;
-  }, [webSearchSettings]);
+  const [activeToolsTab, setActiveToolsTab] = useState('tools');
 
   useEffect(() => {
     loadSettings();
-    void refreshWebSearchSettings().then(setWebSearchSettings);
   }, [loadSettings]);
 
   useEffect(() => {
@@ -133,34 +115,6 @@ export const ToolsView: React.FC = () => {
     };
   }, []);
 
-  const updateWebSearchSettings = async (updates: Partial<WebSearchSettings>) => {
-    const provider = updates.provider ?? webSearchSettings.provider;
-    const providerHasSecret = provider === 'tavily'
-      ? webSearchSettings.hasTavilySecret
-      : webSearchSettings.hasBraveSecret;
-    const nextSettings = {
-      ...webSearchSettings,
-      ...updates,
-      secretRef: providerHasSecret ? `macro-secret://web-search/${provider}` : null,
-    };
-    setWebSearchSettings(nextSettings);
-    setWebSearchSettings(await saveWebSearchSettings(nextSettings));
-  };
-
-  const commitWebSearchSecret = async () => {
-    const value = webSearchSecretDraft.trim();
-    if (!value) return;
-    const next = await setWebSearchApiKey(webSearchSettings.provider, value);
-    setWebSearchSettings(next);
-    setWebSearchSecretDraft('');
-  };
-
-  const deleteWebSearchSecret = async () => {
-    const next = await setWebSearchApiKey(webSearchSettings.provider, null);
-    setWebSearchSettings(next);
-    setWebSearchSecretDraft('');
-  };
-
   const filteredTools = useMemo(
     () => Object.values(internalTools).filter(
       (tool) => tool.config?.visible !== false && matches(tool.name, tool.description, tool.category, t(`tools.labels.${tool.id}`, tool.name))
@@ -190,7 +144,7 @@ export const ToolsView: React.FC = () => {
       )}
 
       <Tabs
-        defaultValue="websearch"
+        defaultValue="tools"
         value={activeToolsTab}
         onValueChange={(nextTab) => {
           setActiveToolsTab(nextTab);
@@ -199,10 +153,6 @@ export const ToolsView: React.FC = () => {
         className="flex-1 flex flex-col overflow-hidden"
       >
         <TabsList className="mb-4 shrink-0 overflow-x-auto">
-          <TabsTrigger value="websearch" className="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs">
-            <Icon name="search" size={14} />
-            {t('tools.tabs.webSearch', 'Web Search')}
-          </TabsTrigger>
           <TabsTrigger value="tools" className="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs">
             <Icon name="tool" size={14} />
             {t('tools.tabs.builtInTools', 'Built-in Tools')}
@@ -213,114 +163,6 @@ export const ToolsView: React.FC = () => {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="websearch" className="flex-1 overflow-y-auto pr-2 space-y-4">
-          <div className="p-4 bg-card border border-border rounded-xl">
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">
-                  {t('tools.webSearch.providerLabel', 'Search Provider')}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    aria-pressed={webSearchSettings.provider === 'tavily'}
-                    onClick={() => void updateWebSearchSettings({ provider: 'tavily' })}
-                    className={cn(
-                      'flex-1 px-4 py-2 rounded-lg border text-sm font-medium transition-colors',
-                      webSearchSettings.provider === 'tavily'
-                        ? 'bg-primary/10 border-primary text-primary'
-                        : 'bg-card border-border text-muted-foreground hover:bg-accent'
-                    )}
-                  >
-                    {t('tools.webSearch.tavilyRecommended', 'Tavily (Recommended)')}
-                  </button>
-                  <button
-                    aria-pressed={webSearchSettings.provider === 'brave'}
-                    onClick={() => void updateWebSearchSettings({ provider: 'brave' })}
-                    className={cn(
-                      'flex-1 px-4 py-2 rounded-lg border text-sm font-medium transition-colors',
-                      webSearchSettings.provider === 'brave'
-                        ? 'bg-primary/10 border-primary text-primary'
-                        : 'bg-card border-border text-muted-foreground hover:bg-accent'
-                    )}
-                  >
-                    {t('tools.webSearch.braveSearch', 'Brave Search')}
-                  </button>
-                </div>
-              </div>
-
-              {webSearchSettings.provider === 'tavily' && (
-                <div className="space-y-2">
-                  <label htmlFor="web-search-key" className="text-sm font-medium text-foreground">
-                    {t('tools.webSearch.tavilyApiKey', 'Tavily API Key')}
-                  </label>
-                  <Input
-                    id="web-search-key"
-                    type="password"
-                    placeholder="tvly-xxxxxxxxxxxxxxxx"
-                    value={webSearchSecretDraft}
-                    onChange={(event) => setWebSearchSecretDraft(event.target.value)}
-                    onBlur={() => void commitWebSearchSecret()}
-                    className="font-mono"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('tools.webSearch.getApiKeyAt', 'Get your API key at')}{' '}
-                    <a
-                      href="https://tavily.com"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary hover:underline"
-                    >
-                      tavily.com
-                    </a>
-                  </p>
-                </div>
-              )}
-
-              {webSearchSettings.provider === 'brave' && (
-                <div className="space-y-2">
-                  <label htmlFor="web-search-key" className="text-sm font-medium text-foreground">
-                    {t('tools.webSearch.braveApiKey', 'Brave Search API Key')}
-                  </label>
-                  <Input
-                    id="web-search-key"
-                    type="password"
-                    placeholder="BSAxxxxxxxxxxxxxxxx"
-                    value={webSearchSecretDraft}
-                    onChange={(event) => setWebSearchSecretDraft(event.target.value)}
-                    onBlur={() => void commitWebSearchSecret()}
-                    className="font-mono"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('tools.webSearch.getApiKeyAt', 'Get your API key at')}{' '}
-                    <a
-                      href="https://brave.com/search/api/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary hover:underline"
-                    >
-                      brave.com/search/api
-                    </a>
-                  </p>
-                </div>
-              )}
-
-              {hasSelectedWebSearchKey && (
-                <div className="flex items-center gap-2 text-xs pt-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span className="text-muted-foreground">{t('tools.webSearch.configured', 'Configured')}</span>
-                  <button
-                    type="button"
-                    className="ml-auto text-destructive hover:underline"
-                    onClick={() => void deleteWebSearchSecret()}
-                  >
-                    {t('common.delete', 'Delete')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </TabsContent>
-
         <TabsContent value="tools" className="flex-1 overflow-y-auto pr-2 space-y-3">
           <SettingsCollectionHeader
             searchPlaceholder={t('tools.searchBuiltInTools', 'Search tools...')}
@@ -328,8 +170,6 @@ export const ToolsView: React.FC = () => {
           />
           <p className="text-xs text-muted-foreground">{modeHint}</p>
           {filteredTools.map((tool) => {
-            const webSearchLockedByKey = tool.id === 'web_search' && !hasSelectedWebSearchKey;
-            const switchDisabled = webSearchLockedByKey;
             const label = t(`tools.labels.${tool.id}`, tool.name);
             const modes = [
               chatPolicy.allowedToolIds.includes(tool.id) && t('header.chat', 'Chat'),
@@ -356,22 +196,11 @@ export const ToolsView: React.FC = () => {
                   </div>
                 </details>
                 <Switch
-                  checked={webSearchLockedByKey ? false : isToolEnabled(tool.id)}
-                  disabled={switchDisabled}
-                  onCheckedChange={() => {
-                    if (switchDisabled) return;
-                    void toggleTool(tool.id);
-                  }}
-                  className={cn(switchDisabled && 'opacity-50')}
+                  checked={isToolEnabled(tool.id)}
+                  onCheckedChange={() => void toggleTool(tool.id)}
                   aria-label={label}
                   id={tool.id}
                 />
-                {webSearchLockedByKey && (
-                  <button type="button" onClick={() => { setActiveToolsTab('websearch'); setQuery(''); }}
-                    className="w-full pl-6 text-left text-xs text-primary hover:underline">
-                    {t('tools.webSearch.enableTooltipNeedKey', 'Add an API key in Web Search settings to enable this tool.')}
-                  </button>
-                )}
 
               </div>
             );

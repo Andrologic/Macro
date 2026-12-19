@@ -3299,32 +3299,8 @@
         "web"
       ],
       "name": "WebFetchResourceDto",
-      "origin": "macro_lib::commands::web_search::WebFetchResourceDto",
+      "origin": "macro_lib::commands::web_fetch::WebFetchResourceDto",
       "path": "WebFetchResourceDto.ts"
-    },
-    {
-      "families": [
-        "web"
-      ],
-      "name": "WebSearchResultDto",
-      "origin": "macro_lib::commands::web_search::WebSearchResultDto",
-      "path": "WebSearchResultDto.ts"
-    },
-    {
-      "families": [
-        "web"
-      ],
-      "name": "WebSearchSecretInput",
-      "origin": "macro_lib::commands::web_search::WebSearchSecretInput",
-      "path": "WebSearchSecretInput.ts"
-    },
-    {
-      "families": [
-        "web"
-      ],
-      "name": "WebSearchSecretStatus",
-      "origin": "macro_lib::commands::web_search::WebSearchSecretStatus",
-      "path": "WebSearchSecretStatus.ts"
     },
     {
       "families": [

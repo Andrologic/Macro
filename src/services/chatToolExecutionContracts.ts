@@ -2,18 +2,16 @@ import type { handleConfigVirtualScopeToolCall } from "./configVirtualScope";
 import type { isArchitectPlanReplicaDivergenceError } from "./architectPlanService";
 import type { handleSkillToolCall } from "./skills/chatIntegration";
 import type { callScopedMcpTool, resolveScopedMcpRuntime } from "./scopedMcpRuntime";
-import type { getStreamingWebSearchConfig } from "./webSearchSettings";
 import type { ChatQueries } from "../domains/contracts";
 import type {
   AgentCodeCheckpointFile, AgentType, AppMode, ConversationApprovalGrant,
   ConversationRuntimeState, ChatMessage, MCPServer, MCPTool, PendingToolApproval, ToolRiskLevel, ToolTrace,
 } from "../types";
-import type { Citation, SourcePassageKind } from "../types/citation";
+import type { Citation } from "../types/citation";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { ToolCallResolution } from "./streamingChat";
 import type { resolveExplicitMutatingToolProjectTargets } from "./workspaceToolExecutor";
 import type { TerminalSessionDto } from "./tauriIpc";
-import type { webSearch } from "./webSearch";
 
 export type PendingToolApprovalResolution =
   | { kind: "allow_once" }
@@ -49,7 +47,6 @@ export interface ChatToolExecutionPorts {
   policy: {
     isPlanReplicaDivergence: typeof isArchitectPlanReplicaDivergenceError;
     resolveMcpRuntime: typeof resolveScopedMcpRuntime;
-    webConfig: typeof getStreamingWebSearchConfig;
     isSourceToolEnabled(name: string, mode: AppMode, agentType: AgentType | null): Promise<boolean>;
     executionContext(conversationId: string): ProjectExecutionContext;
     loadRiskLevel(): Promise<ToolRiskLevel>;
@@ -57,15 +54,7 @@ export interface ChatToolExecutionPorts {
   };
   sources: {
     readFile: ConversationTool;
-    readSources: ConversationTool;
-    editSource(conversationId: string, args: Record<string, unknown>): string | Promise<string>;
-    containsPassage(conversationId: string, passage: string): Promise<boolean>;
-    addWebCitations(results: Awaited<ReturnType<typeof webSearch>>, messageId: string, conversationId: string): void;
     addCitation(citation: Omit<Citation, "id" | "timestamp">): string;
-    addSourcePassage(payload: {
-      conversationId: string; messageId: string; title: string; passage: string;
-      source?: string; url?: string; kind?: SourcePassageKind; reason?: string;
-    }): string;
   };
   handlers: {
     configVirtualScope: typeof handleConfigVirtualScopeToolCall;

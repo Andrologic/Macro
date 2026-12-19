@@ -13,9 +13,13 @@ import { applyScopedToolRestrictions, loadScopedTurnConfiguration } from "./conf
 import { evaluateToolSecurity } from "./toolSecurityPolicy";
 import { sameApprovalExecutionScope } from "./toolApprovalRecovery";
 import { validateQuestionToolArgs, buildQuestionnaireHiddenContextBlock, DEFAULT_QUESTIONNAIRE_INTRO } from "./chatQuestionnaires";
-import { webSearch, fetchWebPage, formatSearchResultsAsContext } from "./webSearch";
+import { fetchWebPage } from "./webFetch";
 import { handleConfigToolCall } from "./configToolIntegration";
-import { canOfferChatPrivateCall, isPrivateCallServer, readPrivateResultSelection, runChatPrivateCall } from "./chatPrivateCall";
+import {
+  canOfferChatPrivateCall, isPrivateCallServer, readSecretRequest, runChatPrivateCall, runChatSecretStore, SecretRequestError,
+  storableSecretRefs,
+  type SecretRequest,
+} from "./chatPrivateCall";
 
 export type { ChatToolExecutionPorts } from "./chatToolExecutionContracts";
 
@@ -165,13 +169,66 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
     }
     if (normalizedToolName === "request_secret") {
       const scoped = operation.scopedTurnConfiguration;
-      const { server_id: serverId, tool_name: toolName } = args;
-      if (modeAtSend !== "Chat" || !scoped || !canOfferChatPrivateCall(scoped) ||
-        typeof serverId !== "string" || typeof toolName !== "string" ||
-        !applyScopedToolRestrictions([buildMCPToolId(serverId, toolName)], scoped).length) {
+      if (modeAtSend !== "Chat" || !scoped || !canOfferChatPrivateCall(scoped)) {
+        return toolFailure("Secret requests are unavailable in this conversation.", "permission");
+      }
+      let request: SecretRequest;
+      try {
+        request = readSecretRequest(args);
+      } catch (error) {
+        return toolFailure(
+          error instanceof SecretRequestError ? error.message : "Invalid secret request.",
+          "validation",
+        );
+      }
+      const destination = request.destination;
+      if (destination.kind === "store") {
+        const refs = Object.values(destination.secretRefs);
+        const storable = storableSecretRefs(scoped);
+        const undeclared = refs.filter(ref => !storable.includes(ref));
+        if (undeclared.length) {
+          return toolFailure(
+            `Not declared in the configuration: ${undeclared.join(", ")}. A store destination accepts: ${storable.join(", ")}. A reference added during this turn becomes available on the next turn.`,
+            "validation",
+          );
+        }
+        const revalidate = async () => {
+          const context = ports.policy.executionContext(conversationId);
+          const current = await loadScopedTurnConfiguration({
+            projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
+          });
+          return !!current && current.riskLevel === scoped.riskLevel &&
+            applyScopedToolRestrictions([normalizedToolName], current).length === 1 &&
+            refs.every(ref => storableSecretRefs(current).includes(ref)) &&
+            await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend) &&
+            isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
+        };
+        try {
+          const outcome = await runChatSecretStore({ ...request, destination }, {
+            conversationId, assistantMessageId, signal, chatAdmission, revalidate,
+          });
+          if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
+          switch (outcome.kind) {
+            case "completed": return `The user's values were saved in Macro's vault under ${refs.join(", ")}. Their content is not shared with you.`;
+            case "declined": return toolFailure("The user declined the secret request, or it is no longer authorized.", "permission");
+            case "expired": return toolFailure("The secret request expired before the user answered.");
+            case "uncertain": return {
+              kind: "result", isError: true, errorKind: "uncertain",
+              result: "The user's values may have been saved: Macro's vault failed during the write. Ask the user to check Macro's settings before retrying.",
+            };
+            default: return toolFailure("The user's values could not be saved. Ask the user before retrying.");
+          }
+        } catch {
+          return isCurrentOperation()
+            ? toolFailure("The user's values could not be saved. Ask the user before retrying.")
+            : TOOL_EXECUTION_ABORTED_RESULT;
+        }
+      }
+      const { serverId, toolName, resultSelection } = destination;
+      const target = buildMCPToolId(serverId, toolName);
+      if (!applyScopedToolRestrictions([target], scoped).length) {
         return toolFailure("Private authentication is unavailable for this MCP tool.", "permission");
       }
-      const target = buildMCPToolId(serverId, toolName);
       const revalidate = async () => {
         const context = ports.policy.executionContext(conversationId);
         const current = await loadScopedTurnConfiguration({
@@ -183,36 +240,30 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend) &&
           isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
       };
-      let resultSelection: ReturnType<typeof readPrivateResultSelection>;
       try {
-        resultSelection = readPrivateResultSelection(args.result_selection);
-      } catch {
-        return toolFailure("Provide a result field and two to eight distinct choices.", "validation");
-      }
-      try {
-        const outcome = await runChatPrivateCall(args, scoped, {
-          conversationId, assistantMessageId, signal, chatAdmission, revalidate, resultSelection,
+        const outcome = await runChatPrivateCall({ ...request, destination }, scoped, {
+          conversationId, assistantMessageId, signal, chatAdmission, revalidate,
         });
         if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
         switch (outcome.kind) {
           case "completed": {
-            if (!resultSelection) return "The authenticated MCP call completed.";
+            if (!resultSelection) return "The MCP call made with the user's secret completed.";
             const choice = outcome.choice === null ? undefined : resultSelection.choices[outcome.choice];
             return choice === undefined
-              ? "The authenticated MCP call completed without a matching result choice."
+              ? "The MCP call made with the user's secret completed without a matching result choice."
               : JSON.stringify({ field: resultSelection.field, value: choice });
           }
-          case "toolError": return toolFailure("The authenticated MCP tool reported an error.");
-          case "declined": return toolFailure("The private token request was declined or is no longer authorized.", "permission");
-          case "expired": return toolFailure("The private token request expired.");
+          case "toolError": return toolFailure("The MCP tool called with the user's secret reported an error.");
+          case "declined": return toolFailure("The user declined the secret request, or it is no longer authorized.", "permission");
+          case "expired": return toolFailure("The secret request expired before the user answered.");
           case "uncertain": return {
             kind: "result", isError: true, errorKind: "uncertain",
-            result: "The authenticated MCP call may have taken effect. Check its outcome before retrying.",
+            result: "The MCP call made with the user's secret may have taken effect. Check its outcome before retrying.",
           };
         }
       } catch {
         return isCurrentOperation()
-          ? toolFailure("The private MCP call could not be confirmed. Ask the user before retrying.")
+          ? toolFailure("The MCP call made with the user's secret could not be confirmed. Ask the user before retrying.")
           : TOOL_EXECUTION_ABORTED_RESULT;
       }
     }
@@ -430,35 +481,9 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       };
     }
 
-    if (normalizedToolName === "web_search") {
-      const query = typeof args.query === "string" ? args.query.trim() : "";
-      if (!query) return "Missing query for web_search.";
-      const { enableWebSearch, webSearchOptions } = ports.policy.webConfig();
-      if (
-        !enableWebSearch ||
-        (!webSearchOptions?.configured &&
-          !webSearchOptions?.tavilyApiKey &&
-          !webSearchOptions?.braveApiKey)
-      ) {
-        return "Web search is not configured for this provider.";
-      }
-      const results = await webSearch(query, { ...webSearchOptions, signal, chatAdmission });
-      if (!isCurrentOperation()) {
-        return TOOL_EXECUTION_ABORTED_RESULT;
-      }
-      if (results.length > 0) {
-        ports.sources.addWebCitations(results, assistantMessageId, conversationId);
-      }
-      return formatSearchResultsAsContext(results);
-    }
-
     if (normalizedToolName === "web_fetch") {
       const url = typeof args.url === "string" ? args.url.trim() : "";
       if (!url) return "Missing URL for web_fetch.";
-      const { enableWebFetch } = ports.policy.webConfig();
-      if (!enableWebFetch) {
-        return "Web fetch is disabled for this provider.";
-      }
       const fetched = await fetchWebPage(url, signal, chatAdmission);
       if (!isCurrentOperation()) {
         return TOOL_EXECUTION_ABORTED_RESULT;
@@ -523,40 +548,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         },
       );
       return isCurrentOperation() ? result : TOOL_EXECUTION_ABORTED_RESULT;
-    }
-
-    if (normalizedToolName === "mark_source_passage") {
-      const title = typeof args.title === "string" ? args.title.trim() : "";
-      const passage = typeof args.passage === "string" ? args.passage.trim() : "";
-      if (!title || !passage) {
-        return "Missing title or passage for mark_source_passage.";
-      }
-      if (!(await ports.sources.containsPassage(conversationId, passage))) {
-        return "Error executing tool mark_source_passage: passage is not present in any read source content.";
-      }
-      if (!isCurrentOperation()) {
-        return TOOL_EXECUTION_ABORTED_RESULT;
-      }
-      const kind = (args.kind === "interesting" || args.kind === "used" ? args.kind : undefined) || "used";
-      const citationId = ports.sources.addSourcePassage({
-        conversationId,
-        messageId: assistantMessageId,
-        title,
-        passage,
-        source: typeof args.source === "string" ? args.source : undefined,
-        url: typeof args.url === "string" ? args.url : undefined,
-        kind,
-        reason: typeof args.reason === "string" ? args.reason : undefined,
-      });
-      return `Source passage marked successfully (citation_id=${citationId}, kind=${kind}).`;
-    }
-
-    if (normalizedToolName === "read_sources") {
-      return await ports.sources.readSources(conversationId, args);
-    }
-
-    if (normalizedToolName === "edit_source_passage") {
-      return ports.sources.editSource(conversationId, args);
     }
 
     const taskTodoToolResult = await ports.handlers.taskTodo(

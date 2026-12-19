@@ -1004,8 +1004,6 @@ fn is_strict_observe_tool(tool_id: &str) -> bool {
             | "skill_activate"
             | "skill_read_resource"
             | "read_file"
-            | "read_sources"
-            | "mark_source_passage"
             | "list"
             | "read"
             | "glob"

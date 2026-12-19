@@ -305,9 +305,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::terminal::TerminalPromptContext>("terminal")?;
     registry.add::<ipc_contracts::terminal::TerminalOutputEvent>("terminal")?;
     registry.add::<ipc_contracts::speech::UpdateSpeechProviderParams>("speech")?;
-    registry.add::<ipc_contracts::web::WebSearchSecretInput>("web")?;
-    registry.add::<ipc_contracts::web::WebSearchSecretStatus>("web")?;
-    registry.add::<ipc_contracts::web::WebSearchResultDto>("web")?;
     registry.add::<ipc_contracts::web::WebFetchResourceDto>("web")?;
     registry
         .add::<ipc_contracts::instructions::RepositoryInstructionProjectInput>("instructions")?;

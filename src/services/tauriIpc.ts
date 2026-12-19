@@ -218,12 +218,11 @@ OrphanSecretDto
 } from "./ipc/config.types";
 
 export type {
-NativeWebFetchResource,NativeWebSearchResult,WebSearchSecretStatus
+NativeWebFetchResource
 } from "./ipc/web.types";
 
 export {
-cancelWebSearchExecution,webFetchExecute,webSearchExecute,webSearchGetSecretStatus,
-webSearchSetSecret
+cancelWebFetchExecution,webFetchExecute
 } from "./ipc/web";
 
 export type {

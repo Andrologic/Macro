@@ -51,7 +51,6 @@ import { REMOTE_UNSUPPORTED_IN_REMOTE_MODE } from '../serviceRuntime';
 export { resolveRemoteConfig };
 
 const LEGACY_TOOL_ID_MAP: Record<string, string> = {
-  'web-search': 'web_search',
   'file-read': 'read_file',
 };
 

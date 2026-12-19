@@ -15,11 +15,13 @@ const projectSeeds = [
   { id: 'demo-meridian', name: 'Meridian Commerce', mount: 'meridian', description: 'Commandes, service client et remboursements.', tags: ['TypeScript', 'Commerce', 'Support'] },
   { id: 'demo-empty', name: 'Projet vierge', mount: 'new-project', description: 'Un projet sans blueprint local pour essayer la bibliothèque commune.', tags: [] },
 ];
-export const demoProjects: Project[] = projectSeeds.map(seed => ({
+export interface DemoProjectSeed { id: string; name: string; mount: string; description: string; tags?: string[] }
+export const demoProject = (seed: DemoProjectSeed): Project => ({
   id: seed.id, name: seed.name, mountName: seed.mount, path: `/demo/${seed.mount}`,
   created_at: DEMO_DATE, status: 'active', gitSetupState: 'ready',
-  metadata: { description: seed.description, tags: seed.tags, team_members: [], api_contracts: [], dependencies: [] },
-}));
+  metadata: { description: seed.description, tags: seed.tags ?? [], team_members: [], api_contracts: [], dependencies: [] },
+});
+export const demoProjects: Project[] = projectSeeds.map(demoProject);
 export const demoTasks: Task[] = [];
 // Demo blueprints are AgSDL documents read from the pool, as a user would import them.
 function poolPlan({ id, source, meta }: DemoPoolEntry) {

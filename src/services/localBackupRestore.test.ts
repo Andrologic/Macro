@@ -49,7 +49,6 @@ it('blocks normal startup on browser storage failure and retries before hydratio
     install: () => () => {}, restore: restoreBackupBrowserState,
     initializeConfiguration: async () => { events.push('configuration'); },
     initializeLanguage: async () => { events.push('language'); },
-    initializeSearch: async () => { events.push('search'); },
     installEffects: () => { events.push('effects'); return () => {}; },
     render: () => { events.push('hydrate'); },
     renderRecovery: () => { events.push('recovery'); },
@@ -71,7 +70,7 @@ it('blocks normal startup on browser storage failure and retries before hydratio
   events.length = 0;
   const reopened = createApplicationStartup(dependencies);
   await reopened.start();
-  expect(events).toEqual(['configuration', 'language', 'search', 'effects', 'hydrate']);
+  expect(events).toEqual(['configuration', 'language', 'effects', 'hydrate']);
   await reopened.stop();
 });
 
@@ -95,7 +94,7 @@ it('shows native profile recovery before reading backup status or configuration'
   const startup = createApplicationStartup({
     install: () => () => {}, restore: restoreBackupBrowserState,
     initializeConfiguration, initializeLanguage: async () => {},
-    initializeSearch: async () => {}, installEffects: () => () => {},
+    installEffects: () => () => {},
     render, renderRecovery, reload: () => {}, report: () => {},
   });
   await startup.start();

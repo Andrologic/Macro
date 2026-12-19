@@ -21,11 +21,7 @@ interface ResolveInternalAgentProfileParams {
 }
 
 const PLAN_EXPLORER_TOOL_IDS = new Set([
-  "mark_source_passage",
-  "read_sources",
-  "edit_source_passage",
   "read_file",
-  "web_search",
   "web_fetch",
   "list",
   "read",
@@ -41,11 +37,7 @@ const PLAN_EXPLORER_TOOL_IDS = new Set([
 ]);
 
 const TASK_REVIEWER_TOOL_IDS = new Set([
-  "mark_source_passage",
-  "read_sources",
-  "edit_source_passage",
   "read_file",
-  "web_search",
   "web_fetch",
   "list",
   "read",

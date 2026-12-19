@@ -38,13 +38,7 @@ test('Operate loads each demo run through the production read adapter and its sa
     const cards = projectViewer(capture.authoredSource).graphs.flatMap(graph => graph.cards);
     if (state.occurrences.kind !== 'ready' || state.humans.kind !== 'ready') throw new Error('Missing demo run projection');
     for (const { activation } of state.occurrences.value) {
-      if (record.version.blueprintId === 'support-desk') {
-        expect(activation.step).toBeNull();
-        expect(activation.instanceId).toBe('thread-' + activation.agent);
-        expect(activation.workText).toContain(activation.agent === 'orders' ? 'MC-1042' : 'MC-1043');
-      } else {
-        expect(cards.some(card => card.path === `/flow/steps/${activation.step?.[0]}`)).toBe(true);
-      }
+      expect(cards.some(card => card.path === `/flow/steps/${activation.step?.[0]}`)).toBe(true);
     }
     for (const request of state.humans.value) {
       humanRequests.add(request.content.kind);
@@ -388,4 +382,53 @@ test('a clear transcript goes straight to the report without asking for names', 
   expect(result.items).toContainEqual(expect.objectContaining({ kind: 'activation', value: expect.objectContaining({
     step: ['write'], workText: expect.stringContaining('Lou publiera le formulaire vendredi.'),
   }) }));
+});
+
+test('Architect and Operate share the demo projects and each run stays in its system project', async () => {
+  const { invoke, conversations } = createDemoRuntime(undefined, { architect: true });
+  const architectProjects = await invoke('architect_list_projects', {}) as Array<{ id: string; name: string }>;
+  const workspaceProjects = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;
+  expect(workspaceProjects.map(({ id, name }) => ({ id, name }))).toEqual(architectProjects);
+  const systemProject = new Map<string, string>();
+  for (const project of architectProjects) {
+    for (const blueprint of await invoke('architect_list_blueprints', { projectId: project.id }) as Array<{ id: string }>) systemProject.set(blueprint.id, project.id);
+  }
+  const records = await invoke('architect_launch_run_systems', {}) as ArchiveRunRecord[];
+  expect(records.length).toBeGreaterThan(0);
+  for (const record of records) expect(record.projectId).toBe(systemProject.get(record.version.blueprintId));
+  const [schedule] = await invoke('architect_schedule_list', {}) as ScheduledLaunch[];
+  expect(schedule.configuration.projectId).toBe(systemProject.get(schedule.version.blueprintId));
+  expect(conversations.filter(conversation => conversation.scope_mode === 'Chat').every(conversation => conversation.project_id === null)).toBe(true);
+  const created = await invoke('architect_create_project', { name: 'Atelier' }) as { id: string };
+  const after = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;
+  expect(after.some(project => project.id === created.id && project.name === 'Atelier')).toBe(true);
+});
+
+test.each([
+  ['Ma tasse MC-1043 est arrivée cassée.', 'returns', 'photo de la casse'],
+  ['Où en est ma commande MC-1042 ?', 'orders', 'en préparation'],
+])('routes a customer message to its referent and waits for validation — %s', async (message, referent, excerpt) => {
+  let now = Date.now();
+  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { identity, source } = await invoke('architect_launch_start', { request: {
+    version: { blueprintId: 'support-desk', number: 3 }, configuration: { workingFolder: null }, startMessage: message,
+  } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
+  const scope = { ...identity, source };
+  const read = () => invoke('execution_read_runtime_projection030', { scope }) as Promise<RuntimeProjectionPage030>;
+  const tick = async () => {
+    now += 5_000;
+    await invoke('architect_launch_run_systems');
+    return read();
+  };
+  const steps = (page: RuntimeProjectionPage030) => page.items.flatMap(item => item.kind === 'activation' ? item.value.step ?? [] : []);
+  expect(steps(await read())).toEqual(['sort']);
+  expect(steps(await tick())).toEqual([referent, 'sort']);
+  expect(steps(await tick())).toContain('validate');
+  const { requests: [request] } = await invoke('execution_read_humans030', { scope }) as HumanPage030;
+  expect(request.content).toMatchObject({ kind: 'approval', choices: ['approuver', 'refuser'], message: expect.stringContaining(excerpt) });
+  expect((await tick()).verdict).toBeNull();
+  await invoke('execution_submit_human030', { input: {
+    scope, requestId: request.id, expectedRevision: request.revision, answer: { kind: 'approval', choice: 'approuver', comment: '' },
+  } });
+  expect(await read()).toMatchObject({ verdict: 'succeeded' });
 });

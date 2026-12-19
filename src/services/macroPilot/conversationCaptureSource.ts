@@ -11,6 +11,7 @@ import type { KernelStorage } from './kernel';
 import type { ConversationManagementSource } from './conversationManager';
 import { assistantTurnRequiresUserReply } from '../chatDbMappers';
 import { assistantProvenance } from './assistantProvenance';
+import { chatPrivateCallCard } from '../chatPrivateCall';
 
 /** Persisted reads deliberately bypass the optional transcript cache. Store reads
  * supply the same branch-qualified task catalog as supervision and current activity; no selection, lazy loading, or source writes. */
@@ -36,6 +37,11 @@ export function desktopConversationCaptureSource(ports: DesktopStorePorts): Conv
       const approval = chat.pendingToolApprovalByConversationId[conversationId];
       if (approval && approval.recoveryState !== 'interrupted') return { activity: 'idle', generatingMessageId: null, attention: 'tool_approval' };
       if (chat.getActiveQuestionnaire?.(conversationId)?.mode === 'pending_reply') return { activity: 'idle', generatingMessageId: null, attention: 'user_request' };
+      // A secret request is answered only on the desktop. Remote clients learn
+      // that the conversation needs the user, never its fields or values.
+      if (chatPrivateCallCard.getState()?.conversationId === conversationId) {
+        return { activity: 'idle', generatingMessageId: null, attention: 'user_request' };
+      }
       // The store removes idle runtimes after a completed turn. Absence is
       // the normal idle state, not a request for user attention.
       if (!runtime) return { activity: 'idle', generatingMessageId: null };

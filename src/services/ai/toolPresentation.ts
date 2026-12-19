@@ -32,6 +32,7 @@ export const formatToolTraceDetail = (toolName: string, args: Record<string, unk
     return typeof args.tool_id === 'string' ? args.tool_id : undefined;
   }
 
+  // Web search was removed; older transcripts still record its query as the trace detail.
   if (toolName === 'web_search') {
     return typeof args.query === 'string' ? args.query : undefined;
   }
@@ -44,6 +45,7 @@ export const formatToolTraceDetail = (toolName: string, args: Record<string, unk
     return typeof args.kind === 'string' ? args.kind : undefined;
   }
 
+  // The source passage tools were removed; older transcripts still record their details.
   if (toolName === 'mark_source_passage') {
     const title = typeof args.title === 'string' ? args.title.trim() : '';
     const kind = typeof args.kind === 'string' ? args.kind.trim() : '';

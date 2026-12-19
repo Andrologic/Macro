@@ -16,7 +16,6 @@ import type { RepositoryInstructionContext } from "./repositoryInstructions";
 import type { ContextLimitFootprintFields } from "./modelContextLimits";
 import type { loadScopedTurnConfiguration, applyScopedToolRestrictions, ScopedTurnConfiguration } from "./configurationClient";
 import type { resolveScopedMcpRuntime, ScopedMcpRuntimeFailure } from "./scopedMcpRuntime";
-import type { getStreamingWebSearchConfig } from "./webSearchSettings";
 import { normalizeChatMaxTurns, type ChatMaxTurnsPreference } from "./chatTurnLimits";
 import { toServiceError } from "./contracts/errors";
 import { selectInjectableMCPToolIds } from "./mcp/injection";
@@ -43,8 +42,8 @@ export type PreparedAssistantStreamLaunch = Pick<AssistantStreamLaunch,
   "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "showToolTraces" |
   "messagesForRequest" | "contextDiagnosticsBaselineSeed" | "executionContext" |
-  "fileToolContext" | "internalAgentProfile" | "enableWebSearch" | "enableWebFetch" |
-  "webSearchOptions" | "mcpTools" | "mcpServers" | "skillToolIds" |
+  "fileToolContext" | "internalAgentProfile" | "enableWebFetch" |
+  "mcpTools" | "mcpServers" | "skillToolIds" |
   "runnableSkillToolIds" | "guidedToolRetry" | "maxTurns" | "compactionDecision" | "resources"
 >;
 
@@ -110,7 +109,6 @@ export interface ChatRequestPreparationPorts {
     restrictTools: typeof applyScopedToolRestrictions;
     loadRiskLevel(): Promise<ToolRiskLevel>;
     loadMaxTurns(): Promise<ChatMaxTurnsPreference | undefined>;
-    webSearch: typeof getStreamingWebSearchConfig;
   };
   skills: {
     createPermissionSnapshot(conversationId: string, turnId: string): SkillPermissionSnapshot;
@@ -533,8 +531,8 @@ export const prepareAssistantStreamLaunch = async (
     }
   });
   const fileToolContext = Array.from(fileToolContextByPath.values());
-  const { enableWebSearch, enableWebFetch, webSearchOptions } =
-    captured ?? ports.configuration.webSearch();
+  // The tool switch already decides whether web_fetch is in allowedToolIds.
+  const enableWebFetch = captured ? captured.enableWebFetch : true;
   const guidedToolRetry = captured ? captured.guidedToolRetry : ports.tools.guidedRetry({
     userContent: params.userContent,
     allowedToolIds,
@@ -592,9 +590,7 @@ export const prepareAssistantStreamLaunch = async (
     executionContext: preparedRequest.executionContext,
     fileToolContext,
     internalAgentProfile,
-    enableWebSearch,
     enableWebFetch,
-    webSearchOptions,
     mcpTools,
     mcpServers,
     skillToolIds,

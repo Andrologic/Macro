@@ -409,9 +409,6 @@ export type { UpsertConversationToolboxStateInput } from './UpsertConversationTo
 export type { UpsertProjectContextStateInput } from './UpsertProjectContextStateInput';
 export type { UpsertSessionContextStateInput } from './UpsertSessionContextStateInput';
 export type { WebFetchResourceDto } from './WebFetchResourceDto';
-export type { WebSearchResultDto } from './WebSearchResultDto';
-export type { WebSearchSecretInput } from './WebSearchSecretInput';
-export type { WebSearchSecretStatus } from './WebSearchSecretStatus';
 export type { WebviewResourceRelease } from './WebviewResourceRelease';
 export type { WorkspaceArchitectActivatePlanChatRequestDto } from './WorkspaceArchitectActivatePlanChatRequestDto';
 export type { WorkspaceArchitectActivatePlanHeadRequestDto } from './WorkspaceArchitectActivatePlanHeadRequestDto';

@@ -13,6 +13,7 @@ import type { AppMode, ReasoningEffort, ToolRiskLevel } from '../types';
 import { remoteRequest, resolveRemoteConfig } from './providers/remoteHttp';
 import type { OrphanSecretDto } from './tauriIpc';
 import * as tauriIpc from './tauriIpc';
+import { secretRequestStorableRefs } from './ipc/mcp';
 import { normalizeReasoningEffortValue } from './reasoningCatalog';
 
 const isNativeConfigClientAvailable = (): boolean =>
@@ -48,6 +49,17 @@ export interface ScopedTurnConfiguration {
   modeTools: Readonly<Record<string, boolean>>;
   allowedMcpServerIds: readonly string[];
   mcpServers: Readonly<Record<string, Record<string, unknown>>>;
+  /**
+   * Every MCP server of the global tools document, enabled or not. Chat saves
+   * secrets only under references these servers declare.
+   */
+  declaredMcpServers?: Readonly<Record<string, Record<string, unknown>>>;
+  /**
+   * In desktop Chat, the references Rust would accept for a `store`
+   * destination: it also refuses places an AI provider reads and servers a
+   * loaded project redefines.
+   */
+  storableSecretRefs?: readonly string[];
 }
 
 export interface ScopedModelSelection {
@@ -185,6 +197,9 @@ export const resolveScopedTurnConfiguration = (
     modeTools: asBooleanMap(modes[context.mode]),
     allowedMcpServerIds: Object.keys(mcpServers).sort(),
     mcpServers,
+    declaredMcpServers: Object.fromEntries(
+      Object.entries(asRecord(tools.mcpServers)).map(([id, definition]) => [id, asRecord(definition)]),
+    ),
   };
 };
 
@@ -208,7 +223,12 @@ export const loadScopedTurnConfiguration = async (context: {
   if (!snapshotLoader && !isConfigurationClientAvailable()) return null;
   const projectIds = normalizeProjectIds(context.projectIds);
   const snapshot = await (snapshotLoader ?? configurationGetSnapshot)(projectIds);
-  return resolveScopedTurnConfiguration(snapshot, { ...context, projectIds });
+  const config = resolveScopedTurnConfiguration(snapshot, { ...context, projectIds });
+  if (context.mode === 'Chat' && !snapshotLoader && isNativeConfigClientAvailable()) {
+    // Unknown destinations offer nothing rather than a value Rust would refuse.
+    config.storableSecretRefs = await secretRequestStorableRefs().catch(() => []);
+  }
+  return config;
 };
 
 export const applyScopedToolRestrictions = (

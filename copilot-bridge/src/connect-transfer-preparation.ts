@@ -49,7 +49,7 @@ export async function prepareReference(ports: TransferPorts, projection: Portabl
       }, getSkillById: unavailable, getEnabledLoadableSkills: unavailable }),
       executionContext: () => context, loadRiskLevel: async () => root.risk,
       repositoryInstructions: async execution => { ensure(execution.projectIds.length === 0, 5); return { contextBlock: null, sources: [], issues: [], totalBytes: 0 }; },
-      contextCitations: () => projection.citations.filter(c => c.scope === 'context'), sourceCitations: () => projection.citations.filter(c => c.scope === 'source'),
+      contextCitations: () => projection.citations.filter(c => c.scope === 'context'),
       orderedMessages: () => messages, composerContextRefs: unavailable, messageImages: () => projection.images,
       loadModePrompt: async () => target.modePrompt, internalAgentProfilePromptKey: () => null, loadPrompt: unavailable,
       conversationTaskId: () => null, task: unavailable, previousAssistantContext: () => null,
@@ -63,7 +63,7 @@ export async function prepareReference(ports: TransferPorts, projection: Portabl
       tools: { ensureLoaded: unavailable, loadStatus: unavailable, mcpSnapshot: unavailable, allowedForMode: unavailable,
         filterForImplementTask: unavailable, filterForArchitectPlan: unavailable, resolveScopedMcp: unavailable, reportUnavailableMcpServers: unavailable,
         definitions: ids => { ensure(ids.length === 0); return []; }, guidedRetry: unavailable },
-      configuration: { loadScoped: unavailable, restrictTools: unavailable, loadRiskLevel: unavailable, loadMaxTurns: unavailable, webSearch: unavailable },
+      configuration: { loadScoped: unavailable, restrictTools: unavailable, loadRiskLevel: unavailable, loadMaxTurns: unavailable },
       skills: { createPermissionSnapshot: () => snapshot, publishFeedback: (id, value) => { draft.feedback.push({ id, value }); }, toolIdsForRequest: unavailable },
       context: { executionContext: () => context, prepareMessages: async () => prepareChatMessages({ conversationId: target.conversationId,
         allowedToolIds: [], modeAtSend: 'Chat', skillPermissionSnapshot: snapshot, executionContextOverride: context, riskLevelOverride: root.risk }, messagePorts),
@@ -90,8 +90,8 @@ export async function prepareReference(ports: TransferPorts, projection: Portabl
       providerConfig: { id: target.providerId, name: target.providerId, providerType: root.provider_type, baseUrl: target.baseUrl,
         hasStoredApiKey: false, isEnabled: true, isLocal: true },
       turnCapabilities: { allowedToolIds: [], riskLevel: root.risk, scopedTurnConfiguration: null, showToolTraces: false, internalAgentProfile: null,
-        mcpTools: [], mcpServers: [], skillToolIds: [], runnableSkillToolIds: [], enableWebSearch: false, enableWebFetch: false,
-        webSearchOptions: {}, guidedToolRetry: undefined, maxTurns: integer(root.max_turns) || null } }, requestPorts);
+        mcpTools: [], mcpServers: [], skillToolIds: [], runnableSkillToolIds: [], enableWebFetch: false,
+        guidedToolRetry: undefined, maxTurns: integer(root.max_turns) || null } }, requestPorts);
     await ports.policy();
     const sink = ports.client.start.handles.draft;
     const { messagesForRequest: diagnosticMessages, citations: diagnosticCitations, ...diagnosticSeed } = launch.contextDiagnosticsBaselineSeed;

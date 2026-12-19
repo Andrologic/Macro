@@ -493,7 +493,7 @@ Lors du premier envoi d'une tâche indépendante encore au brouillon, Macro enre
 
 Avant ce premier envoi, l'instruction de démarrage flotte au bas de la conversation, au-dessus de toute la zone de composition et de ses contrôles, et non dans l'en-tête. La notice disparaît dès que le premier message est accepté. Macro vide alors le composer sans attendre la fin de la préparation. Si l'envoi échoue avant d'être accepté, Macro restaure le brouillon et ses pièces jointes.
 
-Macro persiste localement le brouillon non envoyé de chaque composer. Les sélections AgSDL utilisent les mêmes références que les skills, fichiers et sources : leur identité et leur révision sont sauvegardées avec le brouillon. Le texte, les images collées et les références de contexte sont isolés par conversation ou par contexte de tâche et reviennent après un redémarrage complet. Un envoi accepté efface le brouillon envoyé. Un échec le conserve. La restauration respecte les modifications faites pendant l’envoi et ne rattache pas les anciennes références à une nouvelle saisie. L’édition d’un message reprend ses références enregistrées ; annuler cette édition rend le brouillon précédent. L'archivage ou la suppression définitive d'une conversation efface son brouillon, et Macro ignore au chargement tout brouillon invalide, archivé ou rattaché à une conversation absente.
+Macro persiste localement le brouillon non envoyé de chaque composer. Les sélections AgSDL utilisent les mêmes références que les skills et les fichiers : leur identité et leur révision sont sauvegardées avec le brouillon. Le texte, les images collées et les références de contexte sont isolés par conversation ou par contexte de tâche et reviennent après un redémarrage complet. Un envoi accepté efface le brouillon envoyé. Un échec le conserve. La restauration respecte les modifications faites pendant l’envoi et ne rattache pas les anciennes références à une nouvelle saisie. L’édition d’un message reprend ses références enregistrées ; annuler cette édition rend le brouillon précédent. L'archivage ou la suppression définitive d'une conversation efface son brouillon, et Macro ignore au chargement tout brouillon invalide, archivé ou rattaché à une conversation absente.
 
 Avant sa première conversation, un plan Architect garde son brouillon, références comprises, et le retrouve après un redémarrage. Le premier envoi crée la conversation du plan et l'y rattache aussitôt. Si cet envoi est refusé, par exemple faute de fournisseur, le brouillon revient dans cette conversation, qui est reprise après un redémarrage sans en créer une autre. L'archivage ou la suppression du plan efface ce brouillon ; un plan restauré repart d'un composer vide.
 
@@ -687,7 +687,7 @@ Exemples :
 
 - visualisateur AgSDL ou graphe d'un plan historique
 - review des changements
-- contexte, outils ou sources
+- contexte ou outils
 
 ### 8.6 Footer
 
@@ -1259,6 +1259,23 @@ Une future synchronisation de cet historique peut exister plus tard, mais ne fai
 
 ### 17.5 Accès outils
 
+Macro n’intègre pas de recherche web. L’outil `web_fetch` (« Lire une page web »)
+lit une adresse précise. Si la lecture est désactivée dans les paramètres
+globaux des outils, la boîte à outils ajoute uniquement le lien, sans contacter
+le site. L’interrupteur du Chat limite les appels du modèle. Le désactiver seul
+laisse l’utilisateur demander la lecture en ajoutant une URL.
+Les profils ayant désactivé `webSearch.fetchEnabled` gardent la lecture
+désactivée dans les paramètres globaux. Les anciennes clés de recherche figurent
+parmi les secrets inutilisés. Un serveur MCP peut fournir la recherche web.
+
+L'assistant ne tient pas de carnet de passages : Macro n'a plus d'outil pour
+marquer, relire ou modifier des extraits, ni d'onglet Sources dans la boîte à
+outils. Les passages enregistrés par d'anciennes versions restent dans les
+données de la conversation et dans ses résumés de compaction, mais ne sont plus
+affichés ni renvoyés au modèle. La restauration d’un brouillon écarte les
+références à ces passages et conserve les autres pièces jointes. Un message déjà
+envoyé qui citait un passage par `/` garde cette référence dans l’historique.
+
 Les résultats MCP conservent des blocs typés dans l’historique. Le
 [contrat MCP](mcp-tool-results.md) décrit les limites, les formats transmis au
 modèle, les replis explicites et le retour à une ancienne version.
@@ -1274,13 +1291,57 @@ dans ces formulaires et ne conserve ni réponse ni état opaque dans l'historiqu
 Les demandes URL et les formulaires des serveurs legacy restent explicitement
 refusés.
 
-Sur l’application de bureau, l’outil `request_secret` affiche une carte privée
-sous la réponse de l’assistant pour autoriser un appel ponctuel à un outil MCP
-sur un serveur HTTPS déjà configuré. La carte affiche le motif et l’adresse du
-destinataire. Les détails de la demande contiennent le nom de l’outil et les
-paramètres. Le jeton est utilisé en mémoire, sans redirection. Le modèle reçoit
-le statut de l’appel. La saisie et la réponse du serveur restent hors du
-contexte du modèle et de l’historique.
+Sur l’application de bureau, l’outil `request_secret` (« Demander un secret »)
+affiche une carte privée sous la réponse de l’assistant. Il demande des valeurs
+que seul l’utilisateur connaît : mot de passe, clé d’API, jeton ou code. Le
+modèle déclare d’avance la destination des valeurs, et Macro ne les utilise que
+pour elle. La [note de conception](secret-requests-design.md) décrit les
+destinations prévues ; les destinations `mcp_call` et `store` sont disponibles.
+
+Cette destination autorise un appel ponctuel à un outil MCP sur un serveur HTTPS
+déjà configuré. Elle prend un seul champ masqué, transmis comme jeton Bearer ou
+dans un en-tête nommé, que la configuration du serveur ne définit pas déjà.
+Seuls les noms d’en-têtes faits pour porter une clé ou un jeton sont acceptés,
+comme `X-Api-Key`, `Api-Key`, `X-Auth-Token` ou `Private-Token` : un autre nom,
+par exemple un en-tête de traçage, pourrait finir dans les journaux du serveur.
+La valeur ne contient que des caractères
+ASCII visibles ; un en-tête nommé accepte aussi des espaces à l’intérieur. La
+carte affiche son titre, le motif attribué à l’assistant, l’adresse du
+destinataire, le libellé du champ, un lien facultatif vers une page de connexion
+HTTPS proposée par l’assistant avec son domaine complet, et un bouton pour
+vérifier la valeur saisie. Les détails contiennent le nom de l’outil, le mode de
+transmission et les paramètres. La valeur est utilisée en mémoire, sans
+redirection. Le modèle reçoit le statut de l’appel. La saisie et la réponse du
+serveur restent hors du contexte du modèle et de l’historique. Pendant
+l’attente, Macro Connect présente la conversation comme « Réponse demandée »,
+sans transmettre la carte. La boîte à outils indique sous le nom de l’outil
+pourquoi il est indisponible : hors de l’application de bureau, au niveau de
+risque strict ou sans serveur MCP pour recevoir les valeurs.
+
+La destination `store` enregistre les valeurs dans le coffre local de Macro et
+remplace celles qui y figurent déjà. Chaque champ, masqué ou non, va vers sa
+propre référence `macro-secret://`, que la configuration effective doit déjà
+déclarer : une référence qu’un serveur MCP utilise dans son environnement, ses en-têtes ou le secret client
+OAuth de son autorisation, que ce serveur soit activé ou non. Le modèle ne peut pas créer de référence ; pour en
+ajouter une, il passe d’abord par la configuration, soumise à approbation. Les
+clés des fournisseurs d’IA restent dans les réglages, qui gèrent aussi leur
+activation ; une référence dont l’emplacement est aussi celui d’un fournisseur
+d’IA déclaré est refusée. Une demande peut réunir jusqu’à huit champs, par exemple un
+identifiant et un mot de passe. Une valeur tient sur une ligne et peut contenir
+des accents et des espaces, sauf si elle sera envoyée dans un en-tête HTTP, où
+la règle des en-têtes s’applique. La carte indique pour chaque champ où il sera
+enregistré et signale une valeur déjà présente. Elle n’apparaît que si la
+demande est encore permise. Juste avant l’écriture, Macro vérifie que la
+configuration déclare toujours ces références, que la définition des serveurs
+destinataires n’a pas changé et qu’aucune valeur n’est apparue à un endroit
+annoncé vide. Les valeurs sont
+écrites toutes ensemble ou pas du tout, et les serveurs MCP concernés se
+reconnectent avec elles à leur prochaine utilisation. Un serveur qu’un projet
+ouvert redéfinit est refusé, car ce projet pourrait envoyer la valeur ailleurs.
+Si le coffre échoue pendant l’écriture, l’assistant apprend que les valeurs sont
+peut-être enregistrées et demande de vérifier les réglages. Le modèle reçoit seulement le statut et les références
+utilisées. La demande expire après 120 secondes pour un champ et 300 secondes à
+partir de deux.
 
 Pour les appels MCP ordinaires, lorsque le catalogue autorisé dépasse douze outils ou 16 000 caractères de schémas, Macro présente au modèle une recherche et un appel ciblé plutôt que tous les schémas. La recherche retourne au plus cinq outils autorisés dans une réponse de 24 Ko. Un outil doit avoir été trouvé pendant le tour avant son appel ; il garde ses propres contrôles de permissions, de validation, d'approbation et de génération du serveur. Les petits catalogues restent présentés directement. La découverte ne demande aucune interaction supplémentaire à l'utilisateur.
 

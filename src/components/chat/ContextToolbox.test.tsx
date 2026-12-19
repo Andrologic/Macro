@@ -30,14 +30,6 @@ type MockCitation = {
 
 const chatTools = [
   {
-    id: 'web_search',
-    name: 'Web Search',
-    description: 'Search the web',
-    category: 'web',
-    icon: 'search',
-    status: 'enabled',
-  },
-  {
     id: 'web_fetch',
     name: 'Web Fetch',
     description: 'Fetch a URL',
@@ -67,14 +59,6 @@ const chatTools = [
     description: 'Run individually approved commands',
     category: 'terminal',
     icon: 'terminal',
-    status: 'enabled',
-  },
-  {
-    id: 'mark_source_passage',
-    name: 'Sources',
-    description: 'Track source passages',
-    category: 'ai',
-    icon: 'book-open',
     status: 'enabled',
   },
 ];
@@ -127,6 +111,7 @@ const createInitialSourceCitations = (): MockCitation[] => [
   },
 ];
 
+let globalFetchEnabled = true;
 const enabledToolIds = new Set(chatTools.map((tool) => tool.id));
 let contextCitations: MockCitation[] = createInitialContextCitations();
 let sourceCitations: MockCitation[] = createInitialSourceCitations();
@@ -238,7 +223,6 @@ const notifyErrorMock = mock((_title: string, _options?: unknown) => undefined);
 let clipboardReadTextMock = mock(async () => 'clipboard text');
 let fetchWebPageShouldFail = false;
 let fetchWebPageFailure: unknown = null;
-let webFetchEnabledMock = true;
 const fetchWebPageMock = mock(async (url: string) => {
   if (fetchWebPageShouldFail) {
     throw fetchWebPageFailure ?? new Error('preview failed');
@@ -268,17 +252,6 @@ const findButtonByText = (container: HTMLElement, text: string): HTMLButtonEleme
   );
   expect(button).toBeTruthy();
   return button as HTMLButtonElement;
-};
-
-const clickIconButton = async (container: HTMLElement, iconName: string) => {
-  const icon = container.querySelector(`[data-icon="${iconName}"]`);
-  expect(icon).toBeTruthy();
-  const button = icon?.closest('button');
-  expect(button).toBeTruthy();
-  await act(async () => {
-    (button as HTMLButtonElement | null)?.click();
-    await Promise.resolve();
-  });
 };
 
 const findButtonByExactText = (container: HTMLElement, text: string): HTMLButtonElement => {
@@ -378,7 +351,7 @@ const loadContextToolbox = async () => {
         fallbackOrOptions?: string | { defaultValue?: string },
         maybeOptions?: { defaultValue?: string },
       ) => {
-        if (frenchToolDescriptions && (_key.startsWith('chat.contextToolbox.toolDescriptions.') || _key === 'chat.contextToolbox.sourceSummary' || _key === 'chat.newConversation')) {
+        if (frenchToolDescriptions && (_key.startsWith('chat.contextToolbox.toolDescriptions.') || _key === 'chat.newConversation')) {
           const values = typeof fallbackOrOptions === 'object' ? fallbackOrOptions : maybeOptions;
           return frenchI18n.t(_key, { ...values });
         }
@@ -427,24 +400,15 @@ const loadContextToolbox = async () => {
   mock.module('../../stores/useToolsStore', () => ({
     useToolsStore: () => ({
       getChatModeTools: () => chatTools,
+      isToolEnabled: () => globalFetchEnabled,
       isChatToolEnabled: (toolId: string) => enabledToolIds.has(toolId),
       toggleChatTool: toggleChatToolMock,
     }),
   }));
 
-  mock.module('../../services/webSearch', () => ({
+  mock.module('../../services/webFetch', () => ({
     extractDomain: (url: string) => new URL(url).hostname,
     fetchWebPage: fetchWebPageMock,
-  }));
-
-  mock.module('../../services/webSearchSettings', () => ({
-    getWebSearchSettings: () => ({
-      provider: 'tavily',
-      tavilyApiKey: 'tvly-test',
-      braveApiKey: '',
-      enabled: true,
-      fetchEnabled: webFetchEnabledMock,
-    }),
   }));
 
   mock.module('../../i18n/format', () => ({
@@ -511,7 +475,6 @@ describe('ContextToolbox', () => {
     citationSubscribers.clear();
     fetchWebPageShouldFail = false;
     fetchWebPageFailure = null;
-    webFetchEnabledMock = true;
     focusEvents.length = 0;
     inputChangeHandlers.clear();
     clipboardReadTextMock = mock(async () => 'clipboard text');
@@ -569,7 +532,7 @@ describe('ContextToolbox', () => {
     mock.restore();
   });
 
-  it('keeps Context, Tools, and Sources usable without dead Screenshot or MCP entries', async () => {
+  it('keeps Context and Tools usable without Sources, dead Screenshot or MCP entries', async () => {
     const { ContextToolbox } = await loadContextToolbox();
 
     await act(async () => {
@@ -579,7 +542,8 @@ describe('ContextToolbox', () => {
 
     expect(container?.textContent).toContain('Context');
     expect(container?.textContent).toContain('Tools');
-    expect(container?.textContent).toContain('Sources');
+    expect(container?.textContent).not.toContain('Sources');
+    expect(container?.textContent).not.toContain('Interesting source');
     expect(container?.textContent).toContain('Upload');
     expect(container?.textContent).toContain('Paste');
     expect(container?.textContent).toContain('Added links');
@@ -596,85 +560,17 @@ describe('ContextToolbox', () => {
 
     expect(container?.textContent).toContain('Built-in Tools');
     expect(container?.querySelector('select[aria-label="Agent workspace"]')).toBeNull();
-    for (const label of ['Web Search', 'Web Fetch', 'Question', 'Read File', 'Terminal', 'Sources']) {
+    for (const label of ['Web Fetch', 'Question', 'Read File', 'Terminal']) {
       expect(container?.textContent).toContain(label);
     }
-    for (const label of ['Read Sources', 'Edit Sources', 'List Files', 'Need', 'Plan']) {
+    for (const label of ['Sources', 'List Files', 'Need', 'Plan']) {
       expect(container?.textContent).not.toContain(label);
     }
-    expect(container?.querySelectorAll('[role="switch"]').length).toBe(6);
+    expect(container?.querySelectorAll('[role="switch"]').length).toBe(4);
     expect(
       findCardForText(container!, 'Terminal').querySelector('[role="switch"]')
         ?.hasAttribute('disabled'),
     ).toBe(false);
-
-    await act(async () => {
-      findButtonByText(container!, 'Sources').click();
-      await Promise.resolve();
-    });
-
-    expect(container?.textContent).toContain('Interesting source');
-    expect(container?.textContent).toContain('Used source');
-    expect(container?.textContent).toContain('Found');
-    expect(container?.textContent).toContain('Used');
-    expect(container?.innerHTML).toContain('text-primary');
-    expect(container?.innerHTML).not.toContain('amber-');
-
-    const interestingCard = findCardForText(container!, 'Interesting source');
-    const sourceToggle = interestingCard.querySelector('button[aria-expanded]') as HTMLButtonElement;
-    expect(sourceToggle).toBeTruthy();
-    expect(sourceToggle.getAttribute('aria-expanded')).toBe('false');
-    const sourceSnippet = Array.from(interestingCard.querySelectorAll('p')).find(
-      (node) => node.textContent === 'Macro stores source passages.',
-    );
-    expect(sourceSnippet?.className).toContain('line-clamp-2');
-    await act(async () => {
-      sourceToggle.click();
-      await Promise.resolve();
-    });
-    expect(sourceToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(sourceSnippet?.className).toContain('whitespace-pre-wrap');
-
-    await clickActionForText(container!, 'Interesting source', 'plus');
-    expect(addComposerContextRefMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'source-interesting',
-        kind: 'source',
-        title: 'Interesting source',
-        subtitle: 'notes.md',
-        data: expect.objectContaining({
-          id: 'source-interesting',
-        }),
-      }),
-    );
-
-    await clickIconButton(container!, 'message-square');
-    expect(focusEvents).toContainEqual({ messageId: 'assistant-1' });
-
-    await clickIconButton(container!, 'copy');
-    expect(clipboardWriteTextMock).toHaveBeenCalledWith('Macro stores source passages.');
-
-    const searchInput = container?.querySelector('input[placeholder="Search sources"]') as HTMLInputElement;
-    expect(searchInput).toBeTruthy();
-    const sourceSearchChange = inputChangeHandlers.get('Search sources');
-    expect(sourceSearchChange).toBeTruthy();
-    await act(async () => {
-      sourceSearchChange?.({
-        target: { value: 'missing phrase' },
-      } as React.ChangeEvent<HTMLInputElement>);
-      await Promise.resolve();
-    });
-    expect(container?.textContent).toContain('No results for this filter');
-
-    await act(async () => {
-      sourceSearchChange?.({
-        target: { value: '' },
-      } as React.ChangeEvent<HTMLInputElement>);
-      await Promise.resolve();
-    });
-    await clickIconButton(container!, 'trash');
-    expect(removeCitationMock).toHaveBeenCalledWith('source-interesting');
-    expect(removeComposerContextRefMock).toHaveBeenCalledWith('source-interesting', 'source');
   });
 
   it('clears the previous conversation context when the selection is cleared', async () => {
@@ -768,12 +664,12 @@ describe('ContextToolbox', () => {
     expect(container?.textContent).not.toContain('delayed.md');
   });
 
-  it('names all six tool switches and preserves their activation state', async () => {
+  it('names all four tool switches and preserves their activation state', async () => {
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => { root?.render(<ContextToolbox />); });
     await act(async () => { findButtonByText(container!, 'Tools').click(); });
     const switches = container!.querySelectorAll<HTMLButtonElement>('[role="switch"]');
-    expect(switches).toHaveLength(6);
+    expect(switches).toHaveLength(4);
     for (const [index, control] of Array.from(switches).entries()) {
       expect(control.getAttribute('aria-label')).toBe(chatTools[index].name);
       expect(control.getAttribute('aria-checked')).toBe('true');
@@ -822,36 +718,7 @@ describe('ContextToolbox', () => {
     expect(container?.querySelector('input[placeholder="Find a conversation"]')).toBeTruthy();
   });
 
-  it('shows source composer references as already added', async () => {
-    composerContextRefs = [
-      {
-        id: 'source-interesting',
-        kind: 'source',
-        title: 'Interesting source',
-        subtitle: 'notes.md',
-        data: sourceCitations[0],
-      },
-    ];
-    const { ContextToolbox } = await loadContextToolbox();
-
-    await act(async () => {
-      root?.render(<ContextToolbox />);
-      await Promise.resolve();
-    });
-
-    await act(async () => {
-      findButtonByText(container!, 'Sources').click();
-      await Promise.resolve();
-    });
-
-    const interestingCard = findCardForText(container!, 'Interesting source');
-    const alreadyAddedButton = interestingCard.querySelector('button[title="Already in composer"]') as HTMLButtonElement;
-    expect(alreadyAddedButton).toBeTruthy();
-    expect(alreadyAddedButton.disabled).toBe(true);
-    expect(alreadyAddedButton.querySelector('[data-icon="check"]')).toBeTruthy();
-  });
-
-  it('shows French descriptions for the six Chat tools without changing their names', async () => {
+  it('shows French descriptions for the Chat tools without changing their names', async () => {
     frenchToolDescriptions = true;
     const { ContextToolbox } = await loadContextToolbox();
     await act(async () => root?.render(<ContextToolbox />));
@@ -861,41 +728,6 @@ describe('ContextToolbox', () => {
       expect(container?.textContent).toContain(fr.chat.contextToolbox.toolDescriptions[tool.id as keyof typeof fr.chat.contextToolbox.toolDescriptions]);
       expect(container?.textContent).not.toContain(tool.description);
     }
-  });
-
-  it('uses singular and plural French passage summaries', async () => {
-    frenchToolDescriptions = true;
-    sourceCitations = createInitialSourceCitations().slice(0, 1);
-    const { ContextToolbox } = await loadContextToolbox();
-    await act(async () => root?.render(<ContextToolbox />));
-    await act(async () => { findButtonByText(container!, 'Sources').click(); });
-    expect(container?.textContent).toContain('1 passage');
-    expect(container?.textContent).not.toContain('1 passages');
-    await act(async () => {
-      sourceCitations = createInitialSourceCitations();
-      emitCitationChange();
-    });
-    expect(container?.textContent).toContain('2 passages');
-  });
-
-  it('disables Web Fetch in the Chat tools list when URL fetching is disabled globally', async () => {
-    webFetchEnabledMock = false;
-    const { ContextToolbox } = await loadContextToolbox();
-
-    await act(async () => {
-      root?.render(<ContextToolbox />);
-      await Promise.resolve();
-    });
-
-    await act(async () => {
-      findButtonByText(container!, 'Tools').click();
-      await Promise.resolve();
-    });
-
-    const webFetchRow = findCardForText(container!, 'Web Fetch');
-    expect(webFetchRow.textContent).toContain('Fetch a URL');
-    expect(webFetchRow.querySelector('[role="switch"]')?.hasAttribute('disabled')).toBe(true);
-    expect(toggleChatToolMock).not.toHaveBeenCalled();
   });
 
   it('keeps uploaded files visible when the toolbox creates the chat conversation', async () => {
@@ -1122,6 +954,42 @@ describe('ContextToolbox', () => {
     expect(findCardForText(container!, 'Remote icon').querySelector('[data-icon="globe"]')).toBeTruthy();
     expect(findImageBySrc(container!, 'data:image/png;base64,AQIDBA==')).toBeTruthy();
     expect(container?.querySelector('img[src^="https://"]')).toBeNull();
+  });
+
+  it('keeps only the link when URL reading is globally disabled', async () => {
+    globalFetchEnabled = false;
+    try {
+      const { ContextToolbox } = await loadContextToolbox();
+      await act(async () => { root?.render(<ContextToolbox />); });
+      await changeInputByPlaceholder('https://example.com/article', 'example.org/guide');
+      await act(async () => { findButtonByExactText(container!, 'Add').click(); });
+      expect(fetchWebPageMock).not.toHaveBeenCalled();
+      expect(container?.textContent).toContain('example.org');
+      expect(notifyErrorMock).not.toHaveBeenCalled();
+    } finally {
+      globalFetchEnabled = true;
+    }
+  });
+
+  it('reads a URL the user adds even when the model may not use Web Fetch', async () => {
+    // The switch governs the model's tool; adding a URL is the user's own request.
+    enabledToolIds.delete('web_fetch');
+    const { ContextToolbox } = await loadContextToolbox();
+    try {
+      await act(async () => {
+        root?.render(<ContextToolbox />);
+        await Promise.resolve();
+      });
+      await changeInputByPlaceholder('https://example.com/article', 'example.org/guide');
+      await act(async () => {
+        findButtonByExactText(container!, 'Add').click();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fetchWebPageMock).toHaveBeenCalledWith('https://example.org/guide');
+    } finally {
+      enabledToolIds.add('web_fetch');
+    }
   });
 
   it('shows a visible URL fallback when preview fetching fails', async () => {

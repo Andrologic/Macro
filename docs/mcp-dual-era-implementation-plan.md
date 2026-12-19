@@ -378,7 +378,7 @@ Critères de fin :
 
 Travail :
 
-- extraire une protection SSRF commune depuis le chemin de recherche web ;
+- extraire une protection SSRF commune depuis le chemin de lecture d'URL (`web_fetch`) ;
 - ajouter HTTP legacy et moderne ;
 - mettre en place les règles de repli fondées sur le statut et le corps ;
 - prendre en charge les références secrètes d'en-tête actuellement refusées ;

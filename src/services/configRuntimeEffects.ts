@@ -7,7 +7,6 @@ import type { ProvidersCommands, ToolsCommands } from '../domains/contracts';
 import { useSkillsStore } from '../stores/useSkillsStore';
 import type { ConfigDocumentKind, ConfigSnapshot } from '../types/generated/config';
 import { subscribePreferencePersistenceErrors } from './preferences';
-import { refreshWebSearchSettings } from './webSearchSettings';
 
 let cleanup: (() => Promise<void>) | null = null;
 
@@ -99,7 +98,6 @@ export const installConfigRuntimeEffects = (dependencies: {
       }
       if (changed(previous, nextSnapshot, 'tools')) {
         run(dependencies.tools.loadSettings(owner));
-        run(refreshWebSearchSettings(owner));
       }
       if (changed(previous, nextSnapshot, 'skills')) {
         run(useSkillsStore.getState().refreshSkills(owner));

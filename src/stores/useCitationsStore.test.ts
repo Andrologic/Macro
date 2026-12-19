@@ -31,6 +31,20 @@ mock.module('../services/tauriIpc', () => ({
 let importCounter = 0;
 let useCitationsStore: typeof useCitationsStoreValue;
 
+// Re-adding a file citation with the same path is the store's in-place edit.
+const refreshFileCitation = (conversationId: string, text: string): string =>
+  useCitationsStore.getState().addCitation({
+    type: 'file',
+    scope: 'context',
+    source: 'notes.md',
+    title: 'notes.md',
+    path: 'notes.md',
+    snippet: text,
+    content: text,
+    messageId: 'message-new',
+    conversationId,
+  });
+
 describe('useCitationsStore', () => {
   beforeEach(async () => {
     listConversationCitationsMock.mockReset();
@@ -299,18 +313,18 @@ describe('useCitationsStore', () => {
     expect(useCitationsStore.getState().citations).toEqual([]);
   });
 
-  it('preserves a source edit when the persisted citation catalogue finishes loading', async () => {
+  it('preserves a citation edit when the persisted citation catalogue finishes loading', async () => {
     const existing = {
       id: 'cite-edit-during-hydration',
-      type: 'source_passage' as const,
-      scope: 'source' as const,
+      type: 'file' as const,
+      scope: 'context' as const,
       source: 'notes.md',
-      title: 'Persisted source',
+      title: 'notes.md',
+      path: 'notes.md',
       snippet: 'Original passage',
       messageId: 'message-old',
       conversationId: 'chat-conv',
       timestamp: '2026-07-04T12:01:00Z',
-      kind: 'used' as const,
     };
     useCitationsStore.setState({ citations: [existing] });
     let finishHydration: ((citations: DbConversationCitation[]) => void) | undefined;
@@ -324,11 +338,7 @@ describe('useCitationsStore', () => {
       .getState()
       .hydrateConversationCitations('chat-conv');
     await Promise.resolve();
-    expect(useCitationsStore.getState().updateSourcePassage({
-      conversationId: 'chat-conv',
-      citationId: existing.id,
-      passage: 'Edited passage',
-    })).toBe(true);
+    expect(refreshFileCitation('chat-conv', 'Edited passage')).toBe(existing.id);
     finishHydration?.([{
       id: existing.id,
       conversation_id: existing.conversationId,
@@ -341,10 +351,10 @@ describe('useCitationsStore', () => {
       content: null,
       url: null,
       favicon: null,
-      path: null,
+      path: existing.path,
       language: null,
       size_bytes: null,
-      kind: existing.kind,
+      kind: null,
       reason: null,
       created_at: existing.timestamp,
       updated_at: existing.timestamp,
@@ -379,18 +389,18 @@ describe('useCitationsStore', () => {
     expect(await ordinary).toEqual(existing);
   });
 
-  it('keeps a source edit when deferred citation content finishes loading', async () => {
+  it('keeps a citation edit when deferred citation content finishes loading', async () => {
     const existing = {
       id: 'cite-edit-during-content-load',
-      type: 'source_passage' as const,
-      scope: 'source' as const,
+      type: 'file' as const,
+      scope: 'context' as const,
       source: 'notes.md',
-      title: 'Persisted source',
+      title: 'notes.md',
+      path: 'notes.md',
       snippet: 'Original passage',
       messageId: 'message-old',
       conversationId: 'chat-conv',
       timestamp: '2026-07-04T12:01:00Z',
-      kind: 'used' as const,
     };
     useCitationsStore.setState({ citations: [existing] });
     let finishContent: ((content: string | null) => void) | undefined;
@@ -404,11 +414,7 @@ describe('useCitationsStore', () => {
       .getState()
       .ensureCitationContentLoaded(existing.id);
     await Promise.resolve();
-    expect(useCitationsStore.getState().updateSourcePassage({
-      conversationId: 'chat-conv',
-      citationId: existing.id,
-      passage: 'Edited passage',
-    })).toBe(true);
+    expect(refreshFileCitation('chat-conv', 'Edited passage')).toBe(existing.id);
     finishContent?.('Stale persisted passage');
     const loaded = await loading;
 
@@ -492,14 +498,7 @@ describe('useCitationsStore', () => {
   });
 
   it('does not reload citation content that is already in memory', async () => {
-    const id = useCitationsStore.getState().addSourcePassage({
-      conversationId: 'chat-conv',
-      messageId: 'message-1',
-      title: 'Finding',
-      passage: 'Already loaded body',
-      source: 'notes.md',
-      kind: 'used',
-    });
+    const id = refreshFileCitation('chat-conv', 'Already loaded body');
 
     const loaded = await useCitationsStore.getState().ensureCitationContentLoaded(id);
 
@@ -660,24 +659,20 @@ describe('useCitationsStore', () => {
     );
 
     const persistence = useCitationsStore.getState().addCitationAndPersist({
-      type: 'source_passage',
-      scope: 'source',
+      type: 'file',
+      scope: 'context',
       source: 'notes.md',
-      title: 'Original passage',
+      title: 'notes.md',
+      path: 'notes.md',
       snippet: 'Original passage',
       content: 'Original passage',
       messageId: 'message-1',
       conversationId: 'chat-conv',
-      kind: 'used',
     });
     await Promise.resolve();
     const added = useCitationsStore.getState().citations[0];
     expect(added).toBeDefined();
-    expect(useCitationsStore.getState().updateSourcePassage({
-      conversationId: 'chat-conv',
-      citationId: added!.id,
-      passage: 'Edited passage',
-    })).toBe(true);
+    expect(refreshFileCitation('chat-conv', 'Edited passage')).toBe(added!.id);
     rejectPersistence?.(new Error('injected citation persistence failure after edit'));
 
     await expect(persistence).rejects.toThrow('injected citation persistence failure after edit');
@@ -847,95 +842,4 @@ describe('useCitationsStore', () => {
     });
   });
 
-  it('deduplicates web citations added from search results by conversation URL', () => {
-    useCitationsStore.getState().addWebCitations(
-      [
-        {
-          url: 'https://example.com/article',
-          title: 'Original title',
-          snippet: 'Original snippet',
-          favicon: 'https://example.com/favicon.ico',
-        },
-      ],
-      'message-1',
-      'chat-conv',
-    );
-
-    useCitationsStore.getState().addWebCitations(
-      [
-        {
-          url: 'https://example.com/article',
-          title: 'Updated title',
-          snippet: 'Updated snippet',
-          favicon: 'https://example.com/new.ico',
-        },
-      ],
-      'message-2',
-      'chat-conv',
-    );
-
-    expect(useCitationsStore.getState().citations).toHaveLength(1);
-    expect(useCitationsStore.getState().citations[0]).toMatchObject({
-      title: 'Updated title',
-      snippet: 'Updated snippet',
-      favicon: 'https://example.com/new.ico',
-      messageId: 'message-2',
-    });
-  });
-
-  it('reclassifies duplicate source passages from interesting to used without creating duplicates', () => {
-    const firstId = useCitationsStore.getState().addSourcePassage({
-      conversationId: 'chat-conv',
-      messageId: 'message-1',
-      title: 'Finding',
-      passage: 'The same passage can become useful later.',
-      kind: 'interesting',
-      reason: 'Worth saving',
-    });
-
-    const secondId = useCitationsStore.getState().addSourcePassage({
-      conversationId: 'chat-conv',
-      messageId: 'message-2',
-      title: 'Finding',
-      passage: 'The same passage can become useful later.',
-      kind: 'used',
-      reason: 'Used in the answer',
-    });
-
-    expect(secondId).toBe(firstId);
-    expect(useCitationsStore.getState().citations).toHaveLength(1);
-    expect(useCitationsStore.getState().citations[0]).toMatchObject({
-      id: firstId,
-      kind: 'used',
-      reason: 'Used in the answer',
-    });
-  });
-
-  it('keeps duplicate used source passages from being downgraded to interesting', () => {
-    const firstId = useCitationsStore.getState().addSourcePassage({
-      conversationId: 'chat-conv',
-      messageId: 'message-1',
-      title: 'Finding',
-      passage: 'A used passage remains used.',
-      kind: 'used',
-      reason: 'Used in the answer',
-    });
-
-    const secondId = useCitationsStore.getState().addSourcePassage({
-      conversationId: 'chat-conv',
-      messageId: 'message-2',
-      title: 'Finding',
-      passage: 'A used passage remains used.',
-      kind: 'interesting',
-      reason: 'Looks interesting again',
-    });
-
-    expect(secondId).toBe(firstId);
-    expect(useCitationsStore.getState().citations).toHaveLength(1);
-    expect(useCitationsStore.getState().citations[0]).toMatchObject({
-      id: firstId,
-      kind: 'used',
-      reason: 'Used in the answer',
-    });
-  });
 });

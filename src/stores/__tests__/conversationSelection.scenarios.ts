@@ -423,7 +423,7 @@ export const registerConversationSelectionScenarios = (
       expect(JSON.stringify(request.messages)).not.toContain('Context marker source-c');
     });
 
-    it('restores persisted toolbox composer source refs after selecting a conversation', async () => {
+    it('discards retired passage refs from the toolbox after selecting a conversation', async () => {
       context.tauriAvailable = true;
       context.citationRecords = [
         {
@@ -468,18 +468,7 @@ export const registerConversationSelectionScenarios = (
       await useChatStore.getState().selectConversation('conv-b');
 
       expect(getConversationToolboxStateMock).toHaveBeenCalledWith('conv-b');
-      expect(useChatStore.getState().composerContextRefs).toEqual([
-        expect.objectContaining({
-          id: 'source-1',
-          kind: 'source',
-          title: 'Persisted source',
-          subtitle: 'notes.md',
-          data: expect.objectContaining({
-            id: 'source-1',
-            conversationId: 'conv-b',
-          }),
-        }),
-      ]);
+      expect(useChatStore.getState().composerContextRefs).toEqual([]);
     });
 
     it('ignores removed legacy context kinds while hydrating a conversation', async () => {
@@ -545,27 +534,25 @@ export const registerConversationSelectionScenarios = (
       context.citationRecords = [
         {
           id: 'source-a',
-          type: 'source_passage',
-          scope: 'source',
+          type: 'file',
+          scope: 'context',
           source: 'a.md',
           title: 'Source A',
           snippet: 'Passage A',
           messageId: 'assistant-a',
           conversationId: 'conv-a',
           timestamp: '2026-03-19T00:00:00.000Z',
-          kind: 'used',
         },
         {
           id: 'source-b',
-          type: 'source_passage',
-          scope: 'source',
+          type: 'file',
+          scope: 'context',
           source: 'b.md',
           title: 'Source B',
           snippet: 'Passage B',
           messageId: 'assistant-b',
           conversationId: 'conv-b',
           timestamp: '2026-03-19T00:01:00.000Z',
-          kind: 'used',
         },
       ];
       const staleToolboxState = createDeferred<{

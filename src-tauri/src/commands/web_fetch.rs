@@ -1,10 +1,7 @@
 use crate::commands::{command_error, CommandResult};
-use crate::config::{ConfigDocumentKind, ConfigManager};
-use crate::secrets;
 use base64::Engine;
 use futures::StreamExt;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -14,18 +11,10 @@ use std::time::{Duration, Instant};
 use tauri::State;
 use tokio::sync::Notify;
 
-const TAVILY_PROVIDER: &str = "tavily";
-const BRAVE_PROVIDER: &str = "brave";
-const DEFAULT_MAX_RESULTS: u32 = 5;
-const MAX_RESULTS: u32 = 20;
 const WEB_FETCH_PAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
 const WEB_FETCH_FAVICON_MAX_BYTES: usize = 256 * 1024;
 const WEB_FETCH_MAX_REDIRECTS: usize = 5;
 const WEB_FETCH_TIMEOUT: Duration = Duration::from_secs(20);
-const WEB_SEARCH_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const WEB_SEARCH_TIMEOUT: Duration = Duration::from_secs(30);
-const WEB_SEARCH_RESPONSE_MAX_BYTES: usize = 4 * 1024 * 1024;
-const WEB_SEARCH_ERROR_MAX_BYTES: usize = 64 * 1024;
 const WEB_OPERATION_PRE_CANCEL_TTL: Duration = Duration::from_secs(60);
 const MAX_WEB_OPERATION_PRE_CANCELLED: usize = 256;
 
@@ -170,7 +159,7 @@ fn register_web_operation_cancellation_owned(
 }
 
 fn web_operation_cancelled_error() -> crate::commands::CommandError {
-    command_error("The web search or fetch was cancelled.")
+    command_error("The web fetch was cancelled.")
 }
 
 fn ensure_web_operation_active(
@@ -202,33 +191,6 @@ where
             Ok(value)
         }
     }
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WebSearchSecretInput {
-    pub provider: String,
-    pub value: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WebSearchSecretStatus {
-    pub provider: String,
-    pub has_secret: bool,
-    pub secret_ref: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WebSearchResultDto {
-    pub url: String,
-    pub title: String,
-    pub snippet: String,
-    pub score: f64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -555,159 +517,6 @@ where
     unreachable!("the redirect loop always returns or continues within its bound")
 }
 
-fn normalize_provider(provider: &str) -> CommandResult<&'static str> {
-    match provider.trim().to_ascii_lowercase().as_str() {
-        TAVILY_PROVIDER => Ok(TAVILY_PROVIDER),
-        BRAVE_PROVIDER => Ok(BRAVE_PROVIDER),
-        _ => Err(command_error(
-            "Search provider must be 'tavily' or 'brave'.",
-        )),
-    }
-}
-
-fn secret_id(provider: &str) -> String {
-    format!("web-search:{provider}")
-}
-
-fn secret_reference(provider: &str) -> String {
-    format!("macro-secret://web-search/{provider}")
-}
-
-#[tauri::command]
-pub async fn web_search_get_secret_status(
-    provider: String,
-) -> CommandResult<WebSearchSecretStatus> {
-    let provider = normalize_provider(&provider)?;
-    let has_secret = secrets::get_api_key_async(&secret_id(provider))
-        .await
-        .map_err(|error| command_error(format!("Failed to check secret: {error}")))?
-        .is_some_and(|value| !value.trim().is_empty());
-    Ok(WebSearchSecretStatus {
-        provider: provider.to_string(),
-        has_secret,
-        secret_ref: secret_reference(provider),
-    })
-}
-
-#[tauri::command]
-pub async fn web_search_set_secret(
-    input: WebSearchSecretInput,
-) -> CommandResult<WebSearchSecretStatus> {
-    let provider = normalize_provider(&input.provider)?;
-    match input.value.as_deref().map(str::trim) {
-        Some(value) if !value.is_empty() => {
-            secrets::set_api_key_async(&secret_id(provider), value).await
-        }
-        _ => secrets::delete_api_key_async(&secret_id(provider)).await,
-    }
-    .map_err(|error| command_error(format!("Failed to update secret: {error}")))?;
-
-    web_search_get_secret_status(provider.to_string()).await
-}
-
-#[tauri::command]
-pub async fn web_search_execute(
-    manager: State<'_, ConfigManager>,
-    query: String,
-    include_raw_content: Option<bool>,
-    execution_id: Option<String>,
-    admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
-    ai_state: State<'_, crate::ai::AiState>,
-    webview: tauri::Webview,
-    chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
-) -> CommandResult<Vec<WebSearchResultDto>> {
-    if let Some(admission) = chat_admission {
-        let execution_id = Some(execution_id.unwrap_or_else(|| admission.request_id.clone()));
-        let (reservation, work) = super::chat_admission::admit_tool(
-            &admission_runtime,
-            &ai_state,
-            webview.label(),
-            admission,
-        )
-        .await?;
-        let manager = manager.inner().clone();
-        let received = reservation
-            .spawn_tool(work, move |cancel| async move {
-                web_search_execute_owned(
-                    &manager,
-                    query,
-                    include_raw_content,
-                    execution_id,
-                    Some(cancel),
-                )
-                .await
-            })
-            .map_err(command_error)?;
-        return received.await.map_err(command_error)?;
-    }
-    web_search_execute_owned(&manager, query, include_raw_content, execution_id, None).await
-}
-
-async fn web_search_execute_owned(
-    manager: &ConfigManager,
-    query: String,
-    include_raw_content: Option<bool>,
-    execution_id: Option<String>,
-    native_cancel: Option<tokio_util::sync::CancellationToken>,
-) -> CommandResult<Vec<WebSearchResultDto>> {
-    let (cancellation, _cancellation_guard) =
-        register_web_operation_cancellation_owned(execution_id.as_deref(), native_cancel)?;
-    ensure_web_operation_active(cancellation.as_deref())?;
-
-    let query = query.trim();
-    if query.is_empty() {
-        return Err(command_error("The search query is empty."));
-    }
-
-    let tools = await_web_operation(
-        cancellation.as_deref(),
-        manager.effective_user_document(ConfigDocumentKind::Tools),
-    )
-    .await?;
-    let settings = tools.get("webSearch").and_then(Value::as_object);
-    let enabled = settings
-        .and_then(|value| value.get("enabled"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !enabled {
-        return Err(command_error("Web search is disabled in tools.json."));
-    }
-
-    let provider = normalize_provider(
-        settings
-            .and_then(|value| value.get("provider"))
-            .and_then(Value::as_str)
-            .unwrap_or(TAVILY_PROVIDER),
-    )?;
-    let max_results = settings
-        .and_then(|value| value.get("maxResults"))
-        .and_then(Value::as_u64)
-        .and_then(|value| u32::try_from(value).ok())
-        .unwrap_or(DEFAULT_MAX_RESULTS)
-        .clamp(1, MAX_RESULTS);
-    let api_key = secrets::get_api_key_async(&secret_id(provider))
-        .await
-        .map_err(|error| command_error(format!("Failed to read secret: {error}")))?
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| command_error("No web search API key is configured."))?;
-    ensure_web_operation_active(cancellation.as_deref())?;
-
-    match provider {
-        TAVILY_PROVIDER => {
-            search_tavily(
-                query,
-                &api_key,
-                max_results,
-                include_raw_content.unwrap_or(false),
-                cancellation.as_deref(),
-            )
-            .await
-        }
-        BRAVE_PROVIDER => search_brave(query, &api_key, max_results, cancellation.as_deref()).await,
-        _ => unreachable!(),
-    }
-}
-
 #[tauri::command]
 pub async fn web_fetch_execute(
     url: String,
@@ -762,7 +571,7 @@ async fn web_fetch_execute_owned(
 }
 
 #[tauri::command]
-pub fn web_search_cancel_execution(execution_id: String) -> CommandResult<bool> {
+pub fn web_fetch_cancel_execution(execution_id: String) -> CommandResult<bool> {
     let execution_id = execution_id.trim();
     validate_web_operation_id(execution_id)?;
 
@@ -791,236 +600,6 @@ pub fn web_search_cancel_execution(execution_id: String) -> CommandResult<bool> 
     }
     registry.pre_cancelled.insert(execution_id.to_string(), now);
     Ok(false)
-}
-
-async fn search_tavily(
-    query: &str,
-    api_key: &str,
-    max_results: u32,
-    include_raw_content: bool,
-    cancellation: Option<&WebOperationCancellation>,
-) -> CommandResult<Vec<WebSearchResultDto>> {
-    ensure_web_operation_active(cancellation)?;
-    let client = web_search_client()?;
-    let response = await_web_operation(
-        cancellation,
-        client
-            .post("https://api.tavily.com/search")
-            .bearer_auth(api_key)
-            .json(&json!({
-                "query": query,
-                "max_results": max_results,
-                "include_raw_content": if include_raw_content { Value::String("markdown".to_string()) } else { Value::Bool(false) },
-                "include_answer": "basic",
-                "include_favicon": false,
-                "search_depth": "basic"
-            }))
-            .send(),
-    )
-    .await?
-    .map_err(|error| command_error(format!("Tavily search failed: {error}")))?;
-    let status = response.status();
-    if !status.is_success() {
-        let detail =
-            read_bounded_response(response, WEB_SEARCH_ERROR_MAX_BYTES, "Tavily", cancellation)
-                .await?;
-        return Err(command_error(format!(
-            "Tavily rejected the request ({status}){}.",
-            format_http_error_detail(&detail),
-        )));
-    }
-    let body = read_bounded_response(
-        response,
-        WEB_SEARCH_RESPONSE_MAX_BYTES,
-        "Tavily",
-        cancellation,
-    )
-    .await?;
-    ensure_web_operation_active(cancellation)?;
-    let payload = serde_json::from_slice::<Value>(&body)
-        .map_err(|error| command_error(format!("Invalid Tavily response: {error}")))?;
-    Ok(payload
-        .get("results")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|result| {
-            let url = result.get("url")?.as_str()?.to_string();
-            let title = result.get("title")?.as_str()?.to_string();
-            let snippet = if include_raw_content {
-                result
-                    .get("raw_content")
-                    .and_then(Value::as_str)
-                    .or_else(|| result.get("content").and_then(Value::as_str))
-            } else {
-                result.get("content").and_then(Value::as_str)
-            }
-            .unwrap_or_default()
-            .to_string();
-            Some(WebSearchResultDto {
-                url,
-                title,
-                snippet,
-                score: result.get("score").and_then(Value::as_f64).unwrap_or(1.0),
-            })
-        })
-        .collect())
-}
-
-async fn search_brave(
-    query: &str,
-    api_key: &str,
-    max_results: u32,
-    cancellation: Option<&WebOperationCancellation>,
-) -> CommandResult<Vec<WebSearchResultDto>> {
-    ensure_web_operation_active(cancellation)?;
-    let mut url = reqwest::Url::parse("https://api.search.brave.com/res/v1/web/search")
-        .map_err(|error| command_error(format!("Invalid Brave URL: {error}")))?;
-    url.query_pairs_mut()
-        .append_pair("q", query)
-        .append_pair("count", &max_results.to_string())
-        .append_pair("extra_snippets", "true");
-    let client = web_search_client()?;
-    let response = await_web_operation(
-        cancellation,
-        client
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/json")
-            .header("X-Subscription-Token", api_key)
-            .send(),
-    )
-    .await?
-    .map_err(|error| command_error(format!("Brave search failed: {error}")))?;
-    let status = response.status();
-    if !status.is_success() {
-        let detail = read_bounded_response(
-            response,
-            WEB_SEARCH_ERROR_MAX_BYTES,
-            "Brave Search",
-            cancellation,
-        )
-        .await?;
-        return Err(command_error(format!(
-            "Brave Search rejected the request ({status}){}.",
-            format_http_error_detail(&detail),
-        )));
-    }
-    let body = read_bounded_response(
-        response,
-        WEB_SEARCH_RESPONSE_MAX_BYTES,
-        "Brave Search",
-        cancellation,
-    )
-    .await?;
-    ensure_web_operation_active(cancellation)?;
-    let payload = serde_json::from_slice::<Value>(&body)
-        .map_err(|error| command_error(format!("Invalid Brave response: {error}")))?;
-    Ok(payload
-        .pointer("/web/results")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|result| {
-            let url = result.get("url")?.as_str()?.to_string();
-            let title = result.get("title")?.as_str()?.to_string();
-            let mut snippets = vec![result
-                .get("description")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()];
-            snippets.extend(
-                result
-                    .get("extra_snippets")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string),
-            );
-            Some(WebSearchResultDto {
-                url,
-                title,
-                snippet: snippets
-                    .into_iter()
-                    .filter(|value| !value.trim().is_empty())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                score: 1.0,
-            })
-        })
-        .collect())
-}
-
-fn web_search_client() -> CommandResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(WEB_SEARCH_CONNECT_TIMEOUT)
-        .timeout(WEB_SEARCH_TIMEOUT)
-        .build()
-        .map_err(|error| command_error(format!("Failed to prepare web search transport: {error}")))
-}
-
-fn append_bounded_chunk(
-    body: &mut Vec<u8>,
-    chunk: &[u8],
-    max_bytes: usize,
-    provider: &str,
-) -> CommandResult<()> {
-    let next_len = body
-        .len()
-        .checked_add(chunk.len())
-        .ok_or_else(|| command_error(format!("{provider} response is too large.")))?;
-    if next_len > max_bytes {
-        return Err(command_error(format!(
-            "{provider} response is too large (limit: {max_bytes} bytes)."
-        )));
-    }
-    body.extend_from_slice(chunk);
-    Ok(())
-}
-
-async fn read_bounded_response(
-    response: reqwest::Response,
-    max_bytes: usize,
-    provider: &str,
-    cancellation: Option<&WebOperationCancellation>,
-) -> CommandResult<Vec<u8>> {
-    if response
-        .content_length()
-        .is_some_and(|content_length| content_length > max_bytes as u64)
-    {
-        return Err(command_error(format!(
-            "{provider} response is too large (limit: {max_bytes} bytes)."
-        )));
-    }
-
-    let mut body = Vec::with_capacity(
-        response
-            .content_length()
-            .unwrap_or_default()
-            .min(max_bytes as u64) as usize,
-    );
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = await_web_operation(cancellation, stream.next()).await? {
-        let chunk = chunk.map_err(|error| {
-            command_error(format!(
-                "Reading {provider} response was interrupted: {error}"
-            ))
-        })?;
-        append_bounded_chunk(&mut body, &chunk, max_bytes, provider)?;
-    }
-    ensure_web_operation_active(cancellation)?;
-    Ok(body)
-}
-
-fn format_http_error_detail(body: &[u8]) -> String {
-    let detail = String::from_utf8_lossy(body);
-    let detail = detail.trim();
-    if detail.is_empty() {
-        String::new()
-    } else {
-        format!(" : {detail}")
-    }
 }
 
 #[cfg(test)]
@@ -1135,85 +714,9 @@ mod tests {
         server.await.unwrap();
     }
 
-    #[tokio::test]
-    async fn web_search_client_does_not_forward_api_key_on_redirect() {
-        use axum::{
-            http::{header, StatusCode},
-            routing::any,
-            Router,
-        };
-
-        let followed = Arc::new(AtomicBool::new(false));
-        let leak_flag = followed.clone();
-        let app = Router::new()
-            .route(
-                "/start",
-                any(|| async {
-                    (
-                        StatusCode::TEMPORARY_REDIRECT,
-                        [(header::LOCATION, "/leak")],
-                    )
-                }),
-            )
-            .route(
-                "/leak",
-                any(move || {
-                    let flag = leak_flag.clone();
-                    async move {
-                        flag.store(true, Ordering::SeqCst);
-                        StatusCode::OK
-                    }
-                }),
-            );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-        let response = web_search_client()
-            .unwrap()
-            .get(format!("http://{address}/start"))
-            .header("X-Subscription-Token", "test-key")
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
-        assert!(!followed.load(Ordering::SeqCst));
-        server.abort();
-    }
-
-    #[test]
-    fn web_search_secret_references_are_stable_and_do_not_contain_values() {
-        assert_eq!(
-            secret_reference(TAVILY_PROVIDER),
-            "macro-secret://web-search/tavily"
-        );
-        assert_eq!(secret_id(BRAVE_PROVIDER), "web-search:brave");
-        assert!(normalize_provider("unknown").is_err());
-    }
-
-    #[test]
-    fn web_search_response_buffers_are_bounded_before_appending() {
-        let mut body = vec![0_u8; 4];
-        append_bounded_chunk(&mut body, &[1, 2], 6, "Test").expect("within limit");
-        assert_eq!(body.len(), 6);
-
-        let error = append_bounded_chunk(&mut body, &[3], 6, "Test").expect_err("over limit");
-        assert!(error.message.contains("limit: 6 bytes"));
-        assert_eq!(body.len(), 6, "the overflowing chunk must not be appended");
-    }
-
-    #[test]
-    fn web_search_http_error_details_are_empty_or_bounded_text() {
-        assert_eq!(format_http_error_detail(b" \n"), "");
-        assert_eq!(
-            format_http_error_detail(b"quota exceeded"),
-            " : quota exceeded"
-        );
-    }
-
     #[test]
     fn web_operation_ids_reject_empty_path_and_oversized_values() {
-        assert!(validate_web_operation_id("web-search-123").is_ok());
+        assert!(validate_web_operation_id("web-fetch-123").is_ok());
         assert!(validate_web_operation_id("").is_err());
         assert!(validate_web_operation_id("nested/request").is_err());
         assert!(validate_web_operation_id(&"x".repeat(129)).is_err());
@@ -1221,11 +724,11 @@ mod tests {
 
     #[tokio::test]
     async fn web_operation_cancellation_reaches_an_active_operation() {
-        let execution_id = format!("web-search-active-{}", std::process::id());
+        let execution_id = format!("web-fetch-active-{}", std::process::id());
         let (cancellation, guard) = register_web_operation_cancellation(Some(&execution_id))
             .expect("register web cancellation");
         let cancellation = cancellation.expect("registered cancellation");
-        assert!(web_search_cancel_execution(execution_id.clone()).expect("cancel active"));
+        assert!(web_fetch_cancel_execution(execution_id.clone()).expect("cancel active"));
         tokio::time::timeout(Duration::from_millis(100), cancellation.cancelled())
             .await
             .expect("cancellation notification");
@@ -1241,8 +744,8 @@ mod tests {
 
     #[tokio::test]
     async fn web_operation_cancellation_before_registration_is_not_lost() {
-        let execution_id = format!("web-search-before-register-{}", std::process::id());
-        assert!(!web_search_cancel_execution(execution_id.clone()).expect("record cancellation"));
+        let execution_id = format!("web-fetch-before-register-{}", std::process::id());
+        assert!(!web_fetch_cancel_execution(execution_id.clone()).expect("record cancellation"));
 
         let (cancellation, guard) = register_web_operation_cancellation(Some(&execution_id))
             .expect("register pre-cancelled web operation");

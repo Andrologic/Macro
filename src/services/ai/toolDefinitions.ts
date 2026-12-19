@@ -1,4 +1,3 @@
-import type { WebSearchOptions } from '../webSearch';
 import { isMacroToolCopilotBuiltInOverride, type JsonSchema, type MacroToolRegistryEntry, requireMacroToolRegistryEntry, toFunctionToolShape } from '../../shared/macroToolRegistry';
 import { demoWorkflowJourney } from '../operateWorkspace';
 import { toMCPFunctionToolShape } from '../mcp';
@@ -6,7 +5,6 @@ import { allowedMcpTools, mcpDiscoveryToolShapes, shouldDiscoverMcpTools } from 
 import type { MCPTool } from '../../types';
 
 // Tool definitions for the LLM
-export const WEB_SEARCH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('web_search'));
 export const WEB_FETCH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('web_fetch'));
 export const QUESTION_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('question'));
 const REQUEST_SECRET_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('request_secret'));
@@ -15,13 +13,6 @@ export const CONFIG_GET_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry
 export const CONFIG_VALIDATE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('config_validate'));
 export const CONFIG_PATCH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('config_patch'));
 export const MAX_SKILL_TOOL_ENUM_IDS = 120;
-export const MARK_SOURCE_PASSAGE_TOOL = toFunctionToolShape(
-  requireMacroToolRegistryEntry('mark_source_passage')
-);
-export const READ_SOURCES_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('read_sources'));
-export const EDIT_SOURCE_PASSAGE_TOOL = toFunctionToolShape(
-  requireMacroToolRegistryEntry('edit_source_passage')
-);
 export const READ_FILE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('read_file'));
 export const LIST_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('list'));
 export const READ_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('read'));
@@ -121,9 +112,7 @@ export const buildSkillToolShape = (
  */
 export const collectAllowedTools = (params: {
   allowedTools: Set<string>;
-  enableWebSearch: boolean;
   enableWebFetch: boolean;
-  webSearchOptions?: WebSearchOptions;
   mcpTools?: MCPTool[];
   skillToolIds?: string[];
   runnableSkillToolIds?: string[];
@@ -131,9 +120,7 @@ export const collectAllowedTools = (params: {
 }): unknown[] => {
   const {
     allowedTools,
-    enableWebSearch,
     enableWebFetch,
-    webSearchOptions,
     mcpTools,
     skillToolIds = [],
     runnableSkillToolIds = [],
@@ -165,9 +152,6 @@ export const collectAllowedTools = (params: {
     tools.push(buildSkillToolShape('skill_run_script', runnableSkillToolIds));
   }
   if (allowedTools.has('read_file')) tools.push(READ_FILE_TOOL);
-  if (allowedTools.has('mark_source_passage')) tools.push(MARK_SOURCE_PASSAGE_TOOL);
-  if (allowedTools.has('read_sources')) tools.push(READ_SOURCES_TOOL);
-  if (allowedTools.has('edit_source_passage')) tools.push(EDIT_SOURCE_PASSAGE_TOOL);
   if (allowedTools.has('git_status')) tools.push(GIT_STATUS_TOOL);
   if (allowedTools.has('git_diff')) tools.push(GIT_DIFF_TOOL);
   if (allowedTools.has('git_log')) tools.push(GIT_LOG_TOOL);
@@ -185,15 +169,6 @@ export const collectAllowedTools = (params: {
   if (allowedTools.has('terminal_kill')) tools.push(TERMINAL_KILL_TOOL);
   for (const id of ['preview_snapshot', 'preview_act']) {
     if (allowedTools.has(id)) tools.push(toFunctionToolShape(requireMacroToolRegistryEntry(id)));
-  }
-  if (
-    allowedTools.has('web_search') &&
-    enableWebSearch &&
-    (webSearchOptions?.configured ||
-      webSearchOptions?.tavilyApiKey ||
-      webSearchOptions?.braveApiKey)
-  ) {
-    tools.push(WEB_SEARCH_TOOL);
   }
   if (allowedTools.has('web_fetch') && enableWebFetch) tools.push(WEB_FETCH_TOOL);
   if (allowedTools.has('agsdl_get')) tools.push(params.architectProject ? agsdlToolShape('agsdl_get', true) : AGSDL_GET_TOOL);

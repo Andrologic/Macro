@@ -382,6 +382,36 @@ describe('persisted MCP definition mapping', () => {
     );
   });
 
+  it('keeps an OAuth client written in the older snake_case spelling when saved again', () => {
+    const original = {
+      crm: {
+        name: 'CRM',
+        enabled: true,
+        transport: { type: 'streamable_http', url: 'https://mcp.example.com/mcp' },
+        authorization: {
+          type: 'oauth',
+          client_id: 'macro-desktop',
+          client_secret_ref: 'macro-secret://mcp-oauth-client/crm',
+          scopes: ['tools:read'],
+        },
+      },
+    } as unknown as Record<string, PersistedMCPServer>;
+
+    const repersisted = toPersistedMCPServers(toRuntimeMCPServers(original));
+    expect(repersisted.crm.authorization).toEqual({
+      type: 'oauth',
+      clientId: 'macro-desktop',
+      clientSecretRef: 'macro-secret://mcp-oauth-client/crm',
+      scopes: ['tools:read'],
+    });
+    expect(
+      normalizeMCPAuthorization({
+        type: 'oauth',
+        client_metadata_url: 'https://client.example.com/metadata.json',
+      })
+    ).toEqual({ type: 'oauth', clientMetadataUrl: 'https://client.example.com/metadata.json' });
+  });
+
   it('preserves policy fields through the settings input pipeline', () => {
     const runtime = toRuntimeMCPServers({
       files: {

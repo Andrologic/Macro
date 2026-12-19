@@ -95,8 +95,6 @@ export const chatRequestPreparationFixture = () => {
       loadScoped: async () => scoped,
       restrictTools: (ids, config) => ids.filter(id => config?.builtInTools[id] !== false && config?.modeTools[id] !== false),
       loadRiskLevel: async () => "yolo", loadMaxTurns: async () => 12,
-      webSearch: () => ({ enableWebSearch: true, enableWebFetch: false,
-        webSearchOptions: { provider: "brave", configured: true, maxResults: 3 } }),
     },
     skills: {
       createPermissionSnapshot: () => snapshot, publishFeedback: () => {},
