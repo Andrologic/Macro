@@ -1271,6 +1271,9 @@ Les interrupteurs de l’onglet Outils s’appliquent à la conversation ouverte
 Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
 désactivations sont mémorisées localement par conversation et ne modifient
 pas les paramètres globaux. Un outil interdit globalement reste indisponible.
+Dans les paramètres des outils, « Activer par défaut dans le Chat » permet de
+lever une désactivation héritée de l’ancienne boîte à outils sans modifier les
+choix propres à chaque conversation.
 Changer de conversation pendant une réponse ne change pas les réglages du
 fil qui exécute les outils.
 

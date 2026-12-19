@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'balanced');
 const loadSettingsMock = mock(async () => undefined);
 const refreshMcpRuntimeSnapshotMock = mock(async () => undefined);
+const restoreChatToolDefault = mock(async (_id: string) => undefined);
 const toggleToolMock = mock(async () => undefined);
 const toggleMcpServerMock = mock(() => undefined);
 const upsertMcpServerMock = mock(async () => undefined);
@@ -92,6 +93,8 @@ const loadToolsView = async () => {
   mock.module('../../../stores/useToolsStore', () => ({
     useToolsStore: () => ({
       internalTools,
+      legacyChatDisabledIds: ['web_fetch'],
+      restoreChatToolDefault,
       mcpServers,
       loadSettings: loadSettingsMock,
       refreshMCPRuntimeSnapshot: refreshMcpRuntimeSnapshotMock,
@@ -260,6 +263,15 @@ describe('ToolsView', () => {
     expect(container?.textContent).not.toContain('Security & approvals');
     expect(container?.textContent).not.toContain('Architect Tool Autonomy');
     expect(loadSettingsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers an explicit Chat reset without toggling the global tool', async () => {
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+    const reset = Array.from(container!.querySelectorAll('button')).find(button => button.textContent === 'Enable by default in Chat');
+    await act(async () => reset?.click());
+    expect(restoreChatToolDefault).toHaveBeenCalledWith('web_fetch');
+    expect(toggleToolMock).not.toHaveBeenCalled();
   });
 
   it('shows MCP validation next to the first invalid field', async () => {

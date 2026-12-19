@@ -7,7 +7,7 @@ import type { MCPRuntimeSnapshotDto, MCPRuntimeServerSnapshot } from '../service
 import { toServiceError } from '../services/contracts/errors';
 import { normalizeArchitectToolId } from '../services/architectToolNames';
 import { getToolModePolicy } from '../services/toolModePolicy';
-import { getEffectiveConfigDocument } from '../services/configDocuments';
+import { getEffectiveConfigDocument, patchUserConfigTopLevel } from '../services/configDocuments';
 import { isConfigurationClientAvailable } from '../services/configurationClient';
 import { callScopedMcpTool } from '../services/scopedMcpRuntime';
 import { loadPreference, PREF_KEYS, savePreference } from '../services/preferences';
@@ -154,6 +154,8 @@ interface ToolsStore {
   // Internal Tools
   internalTools: Record<string, Tool>;
   chatToolStates: Record<string, boolean>;
+  legacyChatDisabledIds: string[];
+  restoreChatToolDefault: (toolId: string) => Promise<void>;
   disabledToolsByConversation: ConversationToolSettings | null;
 
   // MCP Servers
@@ -194,6 +196,7 @@ interface ToolsStore {
 export const useToolsStore = create<ToolsStore>((set, get) => ({
   internalTools: {},
   chatToolStates: {},
+  legacyChatDisabledIds: [],
   disabledToolsByConversation: null,
   mcpServers: [],
   isLoading: false,
@@ -224,8 +227,8 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
           chatToolStates[tool.id] = true;
           return;
         }
-        const defaultEnabled = isToolEnabledState(tool);
-        chatToolStates[tool.id] = persistedChatStates[tool.id] ?? defaultEnabled;
+        // Global enablement is checked live, including after a Settings toggle.
+        chatToolStates[tool.id] = persistedChatStates[tool.id] ?? true;
       });
       Object.values(CHAT_TOGGLE_GROUPS).forEach((groupIds) => {
         const representativeId = groupIds[0];
@@ -276,6 +279,9 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
       set({
         internalTools: nextInternalTools,
         chatToolStates: nextChatToolStates,
+        legacyChatDisabledIds: shouldPreserveLocalState ? currentState.legacyChatDisabledIds :
+          Object.values(loadedTools).filter(tool => isVisibleChatTool(tool) && !isLockedTool(tool)
+            && persistedChatStates[tool.id] === false).map(tool => tool.id),
         disabledToolsByConversation: currentState.disabledToolsByConversation ?? disabledTools,
         mcpServers: nextMcpServers,
         isLoading: false,
@@ -577,6 +583,7 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
       set({
         internalTools: {},
         chatToolStates: {},
+        legacyChatDisabledIds: [],
         mcpServers: [],
         isLoading: false,
       });
@@ -586,6 +593,25 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
         lastError: toServiceError(error).message,
       });
     }
+  },
+
+  // Only an explicit Settings action may clear the old cross-conversation opt-out.
+  restoreChatToolDefault: async toolId => {
+    await enqueueToolSettingsMutation(async () => {
+      const state = get();
+      const tool = state.internalTools[toolId];
+      if (!tool || !state.legacyChatDisabledIds.includes(toolId) || !isToolEnabledState(tool)) return;
+      const ids = getChatToggleGroupIds(tool);
+      await patchUserConfigTopLevel('tools', 'modes', (current: ToolsModeConfigDocument['modes']) => {
+        const chat = { ...current?.Chat };
+        for (const id of ids) delete chat[id];
+        return { ...current, Chat: chat };
+      });
+      settingsMutationVersion += 1;
+      await get().loadSettings();
+      const error = get().lastError;
+      if (error) throw new Error(error);
+    });
   },
 
   toggleChatTool: async (toolId, conversationId) => {

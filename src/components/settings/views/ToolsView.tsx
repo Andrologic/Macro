@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToolsStore } from '../../../stores/useToolsStore';
+import { notify } from '../../ui/toastService';
 import { Icon } from '../../ui/Icon';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui/Tabs';
 import { Switch } from '../../ui/Switch';
@@ -24,6 +25,8 @@ export const ToolsView: React.FC = () => {
   const { t } = useTranslation();
   const {
     internalTools,
+    legacyChatDisabledIds,
+    restoreChatToolDefault,
     mcpServers,
     loadSettings,
     refreshMCPRuntimeSnapshot,
@@ -195,6 +198,16 @@ export const ToolsView: React.FC = () => {
                     )}
                   </div>
                 </details>
+                {legacyChatDisabledIds.includes(tool.id) && isToolEnabled(tool.id) && (
+                  <button
+                    type="button"
+                    className="min-h-6 text-xs text-primary hover:underline"
+                    onClick={() => void restoreChatToolDefault(tool.id).catch(() =>
+                      notify.error(t('settings.configuration.saveFailed', 'Could not save configuration')))}
+                  >
+                    {t('tools.restoreChatDefault', 'Enable by default in Chat')}
+                  </button>
+                )}
                 <Switch
                   checked={isToolEnabled(tool.id)}
                   onCheckedChange={() => void toggleTool(tool.id)}

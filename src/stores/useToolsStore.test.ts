@@ -45,8 +45,19 @@ const buildToolSettings = (): Record<string, Tool> =>
     ]),
   );
 
-const loadUseToolsStore = async () => {
+type ModeSettings = Record<string, Record<string, boolean>>;
+
+const loadUseToolsStore = async (config?: { modes: ModeSettings }) => {
   mock.restore();
+  if (config) {
+    mock.module('../services/configurationClient', () => ({ isConfigurationClientAvailable: () => true }));
+    mock.module('../services/configDocuments', () => ({
+      getEffectiveConfigDocument: async () => config,
+      patchUserConfigTopLevel: async (_kind: string, _key: string, update: (value: ModeSettings) => ModeSettings) => {
+        config.modes = update(config.modes);
+      },
+    }));
+  }
 
   mock.module('../services', () => ({
     services: {
@@ -206,6 +217,22 @@ describe('useToolsStore chat toolbox policy', () => {
     expect(state.getEnabledChatToolIds('one')).toContain('web_fetch');
     expect(state.getEnabledChatToolIds('two')).not.toContain('question');
     await state.toggleChatTool('question', 'two');
+  });
+
+  it('restores a legacy Chat opt-out explicitly while preserving other modes and local choices', async () => {
+    const config: { modes: ModeSettings } = { modes: { Chat: { read_file: false, web_fetch: false }, Implement: { read_file: false } } };
+    const { useToolsStore } = await loadUseToolsStore(config);
+    const tools = useToolsStore.getState();
+    await tools.loadSettings();
+    expect(tools.isChatToolEnabled('read_file', 'one')).toBe(false);
+    expect(useToolsStore.getState().legacyChatDisabledIds).toContain('read_file');
+    await tools.toggleChatTool('question', 'one');
+    await tools.restoreChatToolDefault('read_file');
+    expect(config.modes).toEqual({ Chat: { web_fetch: false }, Implement: { read_file: false } });
+    expect(tools.isChatToolEnabled('read_file', 'one')).toBe(true);
+    expect(tools.isChatToolEnabled('question', 'one')).toBe(false);
+    expect(tools.isChatToolEnabled('question', 'two')).toBe(true);
+    expect(useToolsStore.getState().legacyChatDisabledIds).toEqual(['web_fetch']);
   });
 
   it('serializes rapid built-in tool toggles and persists both changes', async () => {

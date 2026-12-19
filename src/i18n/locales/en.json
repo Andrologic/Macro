@@ -2528,6 +2528,7 @@
     "builtInTools": "Built-in Tools",
     "builtInToolsDescription": "Control which tools models can use",
     "mcpServersDescription": "Manage external tool connections",
+    "restoreChatDefault": "Enable by default in Chat",
     "searchBuiltInTools": "Search tools...",
     "searchMcpServers": "Search MCP servers...",
     "enabled": "Enabled",

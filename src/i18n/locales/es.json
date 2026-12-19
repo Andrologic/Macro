@@ -2522,6 +2522,7 @@
   "tools": {
     "builtInToolsDescription": "Controla qué herramientas pueden usar los modelos",
     "mcpServersDescription": "Gestiona las conexiones de herramientas externas",
+    "restoreChatDefault": "Activar por defecto en el chat",
     "searchBuiltInTools": "Buscar herramientas...",
     "searchMcpServers": "Buscar servidores MCP...",
     "title": "Configuración de herramientas",

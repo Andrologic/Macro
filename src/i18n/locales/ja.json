@@ -2522,6 +2522,7 @@
   "tools": {
     "builtInToolsDescription": "モデルが使用できるツールを管理します",
     "mcpServersDescription": "外部ツールへの接続を管理します",
+    "restoreChatDefault": "チャットで既定で有効にする",
     "searchBuiltInTools": "ツールを検索...",
     "searchMcpServers": "MCP サーバーを検索...",
     "title": "ツールの構成",

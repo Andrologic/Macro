@@ -2522,6 +2522,7 @@
   "tools": {
     "builtInToolsDescription": "모델이 사용할 수 있는 도구를 관리합니다",
     "mcpServersDescription": "외부 도구 연결을 관리합니다",
+    "restoreChatDefault": "채팅에서 기본으로 사용",
     "searchBuiltInTools": "도구 검색...",
     "searchMcpServers": "MCP 서버 검색...",
     "title": "도구 구성",

@@ -2528,6 +2528,7 @@
     "builtInTools": "Outils intégrés",
     "builtInToolsDescription": "Contrôlez les outils que les modèles peuvent utiliser",
     "mcpServersDescription": "Gérez les connexions aux outils externes",
+    "restoreChatDefault": "Activer par défaut dans le Chat",
     "searchBuiltInTools": "Rechercher des outils...",
     "searchMcpServers": "Rechercher des serveurs MCP...",
     "enabled": "Activé",
