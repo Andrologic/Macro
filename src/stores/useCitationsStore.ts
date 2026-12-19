@@ -3,6 +3,11 @@
  * Manages sources used in chat conversations (web pages, files, documents)
  */
 
+import {
+  acquireAttachmentImport, ConversationAttachmentError, MAX_CONVERSATION_ATTACHMENT_FILES,
+  MAX_CONVERSATION_ATTACHMENT_TOTAL_BYTES, createAttachmentCitation,
+  type PreparedConversationAttachment,
+} from '../services/conversationFileAttachments';
 import { create } from 'zustand';
 import * as tauriIpc from '../services/tauriIpc';
 export type {
@@ -18,7 +23,18 @@ import type {
   SourcePassageKind,
 } from '../types/citation';
 
+interface DraftFile extends PreparedConversationAttachment {
+  id: string;
+  conversationId: string;
+  submitting: boolean;
+}
+
 interface CitationsState {
+  // Draft bytes are session-only. They never enter context queries or hydration.
+  draftFiles: DraftFile[];
+  stageFiles: (conversationId: string, files: PreparedConversationAttachment[]) => void;
+  discardDraftFile: (id: string) => void;
+  submitDraftFiles: (conversationId: string, ids: string[]) => (accepted: boolean) => Promise<void>;
   citations: Citation[];
 
   // Actions
@@ -190,6 +206,57 @@ const invalidateCitationHydration = (conversationId: string): void => {
 
 export const useCitationsStore = create<CitationsState>((set, get) => ({
   citations: [],
+  draftFiles: [],
+  stageFiles: (conversationId, files) => set(state => ({
+    draftFiles: [...state.draftFiles, ...files.map(file => ({
+      ...file, conversationId, id: crypto.randomUUID(), submitting: false,
+    }))],
+  })),
+  discardDraftFile: id => set(state => ({
+    draftFiles: state.draftFiles.filter(file => file.id !== id || file.submitting),
+  })),
+  submitDraftFiles: (conversationId, ids) => {
+    const files = get().draftFiles.filter(file => file.conversationId === conversationId && ids.includes(file.id) && !file.submitting);
+    if (files.length !== ids.length) throw new ConversationAttachmentError('import_busy');
+    const release = acquireAttachmentImport();
+    try {
+      // The toolbox may have changed since the files were staged.
+      const current = get().getConversationContextCitations(conversationId).filter(item => item.type === 'file');
+      if (current.length + files.length > MAX_CONVERSATION_ATTACHMENT_FILES) throw new ConversationAttachmentError('too_many_files');
+      if ([...current, ...files].reduce((sum, item) => sum + (item.sizeBytes ?? 0), 0) > MAX_CONVERSATION_ATTACHMENT_TOTAL_BYTES) {
+        throw new ConversationAttachmentError('total_too_large');
+      }
+      set(state => ({ draftFiles: state.draftFiles.map(file => ids.includes(file.id) ? { ...file, submitting: true } : file) }));
+    } finally {
+      release();
+    }
+
+    // Until acceptance, even a live read_file call or a reload must see no draft.
+    let settled = false;
+    return async accepted => {
+      if (settled) return;
+      settled = true;
+      const updateDraft = (id: string, remove: boolean) => set(state => ({
+        draftFiles: remove
+          ? state.draftFiles.filter(file => file.id !== id)
+          : state.draftFiles.map(file => file.id === id ? { ...file, submitting: false } : file),
+      }));
+      // Start every write synchronously so turn preparation sees the whole batch.
+      const failed: string[] = [];
+      await Promise.all(files.map(async file => {
+        if (!get().draftFiles.some(item => item.id === file.id && item.submitting)) return;
+        if (!accepted) return updateDraft(file.id, false);
+        try {
+          await get().addCitationAndPersist(createAttachmentCitation(file, conversationId));
+          updateDraft(file.id, true);
+        } catch {
+          updateDraft(file.id, false);
+          failed.push(file.fileName);
+        }
+      }));
+      if (failed.length) throw new Error(failed.join(', '));
+    };
+  },
 
   hydrateConversationCitations: async (conversationId, options) => {
     if (!tauriIpc.isTauriAvailable()) return;
@@ -398,6 +465,7 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
   clearConversationCitations: (conversationId) => {
     invalidateCitationHydration(conversationId);
     set((state) => ({
+      draftFiles: state.draftFiles.filter(file => file.conversationId !== conversationId),
       citations: state.citations.filter((c) => c.conversationId !== conversationId),
     }));
     deletePersistedConversationCitationsAsync(conversationId);
@@ -408,6 +476,7 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
     conversationIds.forEach(invalidateCitationHydration);
     const ids = new Set(conversationIds);
     set((state) => ({
+      draftFiles: state.draftFiles.filter(file => !ids.has(file.conversationId)),
       citations: state.citations.filter((citation) => !ids.has(citation.conversationId)),
     }));
     conversationIds.forEach(deletePersistedConversationCitationsAsync);

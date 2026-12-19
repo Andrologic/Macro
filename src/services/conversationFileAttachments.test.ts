@@ -23,6 +23,15 @@ describe('conversationFileAttachments', () => {
     expect(CONVERSATION_ATTACHMENT_ACCEPT).toContain('application/json');
   });
 
+  it('distinguishes same-name files and excludes absolute and traversal paths', async () => {
+    const files = ['Demo/src/index.ts', 'Demo/tests/index.ts', '/private/index.ts', 'C:/private/index.ts', '../index.ts']
+      .map(value => Object.defineProperty(new File(['file'], 'index.ts'), 'webkitRelativePath', { value }));
+    const prepared = await prepareConversationAttachments(files);
+    expect(prepared.map(file => file.fileName)).toEqual([
+      'Demo/src/index.ts', 'Demo/tests/index.ts', 'index.ts', 'index.ts', 'index.ts',
+    ]);
+  });
+
   it('rejects an oversized file before reading any content', async () => {
     let sliceCalls = 0;
     const file = {

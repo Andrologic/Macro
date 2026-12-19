@@ -65,6 +65,41 @@ describe('useCitationsStore', () => {
     useCitationsStore.setState({ citations: [] });
   });
 
+  it('never writes pending or rejected drafts, even when reloading context', async () => {
+    const store = useCitationsStore.getState();
+    store.stageFiles('conv', await prepareConversationAttachments([new File(['draft'], 'draft.md')]));
+    const ids = useCitationsStore.getState().draftFiles.map(file => file.id);
+    const settle = store.submitDraftFiles('conv', ids);
+    await store.hydrateConversationCitations('conv');
+    expect(store.getConversationContextCitations('conv')).toEqual([]);
+    await settle(false);
+    await settle(true);
+    expect(upsertConversationCitationMock).not.toHaveBeenCalled();
+    expect(useCitationsStore.getState().draftFiles[0].submitting).toBe(false);
+  });
+
+  it('retains failed files for retry without losing accepted files or another draft', async () => {
+    const store = useCitationsStore.getState();
+    const shared = refreshFileCitation('conv', 'already shared');
+    const files = await prepareConversationAttachments([new File(['a'], 'first.md'), new File(['b'], 'second.md')]);
+    store.stageFiles('conv', files);
+    store.stageFiles('other', files);
+    const ids = useCitationsStore.getState().draftFiles.filter(file => file.conversationId === 'conv').map(file => file.id);
+    upsertConversationCitationMock.mockImplementation(async input => {
+      if (input.title === 'second.md') throw new Error('Write failed');
+      return input;
+    });
+    const settle = store.submitDraftFiles('conv', ids);
+    const saving = settle(true);
+    expect(store.getConversationContextCitations('conv').map(item => item.title)).toEqual(['notes.md', 'first.md', 'second.md']);
+    await expect(saving).rejects.toThrow('second.md');
+    expect(store.getConversationContextCitations('conv').map(item => item.id)).toContain(shared);
+    expect(store.getConversationContextCitations('conv').map(item => item.title)).toEqual(['notes.md', 'first.md']);
+    expect(useCitationsStore.getState().draftFiles.filter(file => !file.submitting)).toHaveLength(3);
+    store.clearConversationCitations('conv');
+    expect(useCitationsStore.getState().draftFiles.map(file => file.conversationId)).toEqual(['other', 'other']);
+  });
+
   it('propagates inventory failures to strict export callers instead of reporting an empty inventory', async () => {
     listConversationCitationsMock.mockImplementation(async () => { throw new Error('Inventory unavailable'); });
     await expect(useCitationsStore.getState().hydrateConversationCitations('conv', { throwOnError: true })).rejects.toThrow('Inventory unavailable');

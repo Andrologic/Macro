@@ -6,6 +6,15 @@ export class AttachmentPersistenceError extends Error {
   }
 }
 
+export const createAttachmentCitation = (attachment: PreparedConversationAttachment, conversationId: string) => {
+  const messageId = `manual-${crypto.randomUUID()}`;
+  return toConversationFileCitation(attachment, {
+    conversationId,
+    messageId,
+    path: `attachment://${messageId}/${attachment.fileName}`,
+  });
+};
+
 export const persistConversationAttachments = async (
   prepared: readonly PreparedConversationAttachment[],
   conversationId: string,
@@ -13,13 +22,8 @@ export const persistConversationAttachments = async (
 ): Promise<string[]> => {
   const ids: string[] = [];
   for (const attachment of prepared) {
-    const messageId = `manual-${crypto.randomUUID()}`;
     try {
-      ids.push(await persist(toConversationFileCitation(attachment, {
-        conversationId,
-        messageId,
-        path: `attachment://${messageId}/${attachment.fileName}`,
-      })));
+      ids.push(await persist(createAttachmentCitation(attachment, conversationId)));
     } catch (error) {
       throw new AttachmentPersistenceError(
         prepared.slice(0, ids.length).map((item) => item.fileName),
@@ -268,8 +272,12 @@ export const prepareConversationAttachments = async (
     if (looksBinary(content)) {
       throw new ConversationAttachmentError('binary_content', file.name);
     }
+    const relative = file.webkitRelativePath;
+    const validRelativePath = relative && relative.endsWith('/' + file.name)
+      && !relative.includes('\\') && !/^[a-z]:/i.test(relative)
+      && relative.split('/').every(part => part && part !== '.' && part !== '..');
     prepared.push({
-      fileName: file.name,
+      fileName: validRelativePath ? relative : file.name,
       content,
       sizeBytes: file.size,
       mimeType: file.type || 'text/plain',

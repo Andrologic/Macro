@@ -13,6 +13,7 @@ import { toServiceError } from '../../services/contracts/errors';
 import { formatRelativeTimeShort } from '../../i18n/format';
 import { cn } from '../../utils/cn';
 import { Icon, type IconName } from '../ui/Icon';
+import { ContextDirectoryPicker } from './ContextDirectoryPicker';
 import { Input } from '../ui/Input';
 import { Switch } from '../ui/Switch';
 import { notify } from '../ui/toastService';
@@ -81,15 +82,50 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
   const nativeToolsSupported = useProviderStore((state) => state.selectedSupportsNativeToolCalling());
 
   const [activeTab, setActiveTab] = useState<ToolboxTab>('context');
+  const [adding, setAdding] = useState(false);
+  const [fileImport, setFileImport] = useState<{ conversationId: string | null; error?: string } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isFetchingUrl, setIsFetchingUrl] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [urlError, setUrlError] = useState('');
+  const [picker, setPicker] = useState<'link' | 'conversation' | 'folder' | 'project' | null>(null);
+  const [directory, setDirectory] = useState<File[] | null>(null);
+  const directoryRef = useRef<HTMLInputElement>(null);
   const [conversationSearch, setConversationSearch] = useState('');
+  const closeAdd = useCallback(() => {
+    setAdding(false);
+    setPicker(null);
+    setDirectory(null);
+    setConversationSearch('');
+  }, []);
   const [failedFaviconUrls, setFailedFaviconUrls] = useState<Set<string>>(() => new Set());
-  const [lastAddedContextCitationId, setLastAddedContextCitationId] = useState<string | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const focusAction = useRef<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const urlInputRef = useRef<HTMLInputElement>(null);
+  const activePicker = (picker === 'folder' || picker === 'project') && !directory ? null : picker;
+  const returnToMenu = () => {
+    setPicker(null);
+    setDirectory(null);
+    setConversationSearch('');
+    setUrlError('');
+    focusAction.current = picker;
+  };
+  useEffect(() => {
+    if (!adding || activeTab !== 'context') return;
+    if (activePicker) {
+      menuRef.current?.querySelector<HTMLElement>('input:not(:disabled), [data-choice]')?.focus();
+    } else if (focusAction.current) {
+      menuRef.current?.querySelector<HTMLButtonElement>(`[data-action="${focusAction.current}"]`)?.focus();
+      focusAction.current = null;
+    }
+  }, [adding, activePicker, activeTab]);
+  useEffect(() => {
+    setUrlInput('');
+    setUrlError('');
+    closeAdd();
+  }, [closeAdd, selectedConversationId]);
   const locale = i18n.resolvedLanguage || i18n.language;
   const configSnapshot = useConfigStore(state => state.snapshot);
   const toolsConfig = selectEffectiveConfigDocument<{
@@ -124,7 +160,9 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       .sort((left, right) => right.updated_at.localeCompare(left.updated_at));
   }, [conversations, conversationRuntimeById, targetConversation]);
   const showConversationSearch = eligibleConversations.length > 6;
-  const showConversationSources = !targetConversation || eligibleConversations.length > 0 || selectedConversationSources.length > 0;
+  const canChooseSource = selectedConversationSources.length < 3 && eligibleConversations.some(
+    conversation => !selectedConversationSources.some(ref => ref.id === conversation.id),
+  );
   const sourceQuery = showConversationSearch ? conversationSearch.trim().toLocaleLowerCase() : '';
   const availableConversationSources = eligibleConversations.filter(conversation =>
     !selectedConversationSources.some(ref => ref.id === conversation.id) &&
@@ -141,24 +179,20 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
         : [],
     [citations, effectiveConversationId]
   );
-  const fileCitations = useMemo(
-    () => contextCitations.filter((citation) => citation.type === 'file'),
-    [contextCitations]
+  const draftFiles = useCitationsStore(state => state.draftFiles);
+  const quotaFiles = useMemo(
+    () => [
+      ...contextCitations.filter(citation => citation.type === 'file'),
+      ...draftFiles.filter(file => file.conversationId === effectiveConversationId && file.submitting),
+    ],
+    [contextCitations, draftFiles, effectiveConversationId]
   );
-  const documentCitations = useMemo(
-    () => contextCitations.filter((citation) => citation.type === 'document'),
-    [contextCitations]
-  );
-  const webCitations = useMemo(
-    () => contextCitations.filter((citation) => citation.type === 'web'),
-    [contextCitations]
-  );
-  const contextCount = contextCitations.length;
+  const contextCount = contextCitations.length + selectedConversationSources.length;
   const chatTools = getChatModeTools();
 
   const tabs: Array<{ id: ToolboxTab; label: string; icon: IconName; count?: number }> = [
     { id: 'context', label: t('chat.contextToolbox.tabs.context', 'Context'), icon: 'paperclip', count: contextCount },
-    { id: 'tools', label: t('chat.contextToolbox.tabs.tools', 'Tools'), icon: 'tool', count: chatTools.length },
+    { id: 'tools', label: t('chat.contextToolbox.tabs.tools', 'Tools'), icon: 'tool' },
   ];
 
   const ensureConversation = useCallback(async () => {
@@ -183,26 +217,27 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       conversationId,
     });
     setActiveTab('context');
-    setLastAddedContextCitationId(citationId);
     return { citationId, conversationId };
   }, [addCitation, ensureConversation]);
 
-  const handleFileSelect = useCallback(async (files: FileList | null) => {
+  const handleFileSelect = useCallback(async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setActiveTab('context');
+    closeAdd();
     let releaseImport: (() => void) | undefined;
     try {
       releaseImport = acquireAttachmentImport();
+      setFileImport({ conversationId: selectedConversationId });
       const prepared = await prepareConversationAttachments(files, {
-        existingBytes: fileCitations.reduce(
+        existingBytes: quotaFiles.reduce(
           (total, citation) => total + (citation.sizeBytes ?? 0),
           0,
         ),
-        existingCount: fileCitations.length,
+        existingCount: quotaFiles.length,
       });
       const conversationId = await ensureConversation();
-      const ids = await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
-      setLastAddedContextCitationId(ids.at(-1) ?? null);
+      await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
+      setFileImport(null);
     } catch (error) {
       console.error('Failed to attach files:', error);
       const attachmentError = error instanceof ConversationAttachmentError ? error : null;
@@ -246,6 +281,9 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                     { file: attachmentError.fileName ?? '' },
                   )
                 : attachmentError?.fileName;
+      if (releaseImport) {
+        setFileImport({ conversationId: selectedConversationId, error: description || t('chat.contextToolbox.fileReadFailedTitle', 'Could not attach files') });
+      }
       notify.error(
         t('chat.contextToolbox.fileReadFailedTitle', 'Could not attach files'),
         { description },
@@ -254,7 +292,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       releaseImport?.();
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [addCitationAndPersist, ensureConversation, fileCitations, t]);
+  }, [addCitationAndPersist, closeAdd, ensureConversation, quotaFiles, selectedConversationId, t]);
 
   const handleDragOver = useCallback((event: React.DragEvent) => {
     if (activeTab !== 'context') return;
@@ -269,6 +307,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
   }, [handleFileSelect]);
 
   const handleAddUrl = async () => {
+    if (isFetchingUrl) return;
     const raw = urlInput.trim();
     const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     if (!raw) {
@@ -282,10 +321,11 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       setUrlError(t('chat.invalidUrl', 'Invalid URL'));
       return;
     }
-    const conversationId = await ensureConversation();
     setActiveTab('context');
     setIsFetchingUrl(true);
+    let conversationId: string | undefined;
     try {
+      conversationId = await ensureConversation();
       // A global refusal also prevents previews. The Chat switch only limits model calls.
       const fetched = isToolEnabled('web_fetch') ? await fetchWebPage(normalizedUrl) : null;
       await addContextCitationAndReveal({
@@ -299,7 +339,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       }, conversationId);
       setUrlInput('');
       setUrlError('');
-      window.setTimeout(() => urlInputRef.current?.focus(), 0);
+      setPicker(current => current === 'link' ? null : current);
     } catch (error) {
       console.error('Failed to fetch URL preview:', error);
       notify.error(
@@ -310,6 +350,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
             : normalizedUrl,
         }
       );
+      if (!conversationId) return;
       await addContextCitationAndReveal({
         type: 'web',
         source: normalizedUrl,
@@ -318,7 +359,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
       }, conversationId);
       setUrlInput('');
       setUrlError('');
-      window.setTimeout(() => urlInputRef.current?.focus(), 0);
+      setPicker(current => current === 'link' ? null : current);
     } finally {
       setIsFetchingUrl(false);
     }
@@ -355,6 +396,12 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     }
   }, [addContextCitationAndReveal, ensureConversation, t]);
 
+  const openDirectory = (kind: 'folder' | 'project') => {
+    setDirectory(null);
+    setPicker(kind);
+    directoryRef.current?.click();
+  };
+
   const handleUploadClick = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
@@ -367,20 +414,54 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     return null;
   };
 
+  const selectionHint = t('chat.contextToolbox.selection', 'Choose files from a project or folder. Only selected files are attached.');
+  const handleAction = (id: string) => {
+    switch (id) {
+      case 'file': return handleUploadClick();
+      case 'project':
+      case 'folder': return openDirectory(id);
+      case 'conversation':
+      case 'link': return setPicker(id);
+      case 'clipboard':
+        closeAdd();
+        void handlePaste();
+    }
+  };
+  const actions: Array<{
+    id: string; label: string; icon: IconName;
+    disabled?: boolean; hint?: string; tour?: string;
+  }> = [
+    { id: 'file', label: t('chat.contextToolbox.file', 'File'), icon: 'file', tour: 'chat-context-upload', hint: selectionHint },
+    { id: 'folder', label: t('chat.contextToolbox.folder', 'Folder'), icon: 'folder', hint: selectionHint },
+    { id: 'project', label: t('project.project', 'Project'), icon: 'folder-git-2', hint: selectionHint },
+    { id: 'link', label: t('chat.contextToolbox.link', 'Link'), icon: 'link' },
+    { id: 'conversation', label: t('chat.contextToolbox.conversation', 'Conversation'), icon: 'message-square',
+      disabled: !canChooseSource,
+      hint: targetConversation ? t('chat.contextToolbox.conversationSourcesHint', 'Choose up to three conversations in this project. Relevant passages are selected and cited when you send.')
+        : t('chat.contextToolbox.selectConversationFirst', 'Open a conversation to add a source.') },
+    { id: 'clipboard', label: t('chat.contextToolbox.clipboard', 'Clipboard'), icon: 'clipboard', tour: 'chat-context-paste' },
+  ];
+  const pickerLabel = actions.find(action => action.id === activePicker)?.label;
+
   return (
     <aside
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || activeTab !== 'context' || !adding) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (activePicker) returnToMenu();
+        else {
+          closeAdd();
+          addButtonRef.current?.focus();
+        }
+      }}
       className={cn('h-full w-full bg-card border-l border-border flex flex-col', className)}
+      aria-label={t('chat.toolbox', 'Toolbox')}
       data-tour-id="chat-toolbox-panel"
       onDragOver={handleDragOver}
       onDragLeave={(event) => { event.preventDefault(); setIsDragging(false); }}
       onDrop={handleDrop}
     >
-      <div className="h-12 border-b border-border flex items-center justify-between px-4">
-        <h1 className="text-sm font-semibold text-foreground flex items-center gap-2">
-          <Icon name="layout-grid" size={16} className="text-primary" />
-          {t('chat.toolbox', 'Toolbox')}
-        </h1>
-      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -389,10 +470,20 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
         className="hidden"
         onChange={(event) => void handleFileSelect(event.target.files)}
       />
-      <div className="h-10 border-b border-border flex items-center px-2 gap-1" data-tour-id="chat-toolbox-tabs">
+      <input type="file" multiple className="hidden" ref={directoryRef} {...{ webkitdirectory: '' }}
+        onChange={event => {
+          const files = Array.from(event.target.files ?? []);
+          // Only inspect local paths until the user confirms a selection.
+          setDirectory(picker === 'project'
+            ? files.filter(file => !/(^|\/)(\.git|node_modules|target)(\/|$)/.test(file.webkitRelativePath))
+            : files);
+          event.target.value = '';
+        }} />
+      <div className="h-12 shrink-0 border-b border-border flex items-center px-2 gap-1" data-tour-id="chat-toolbox-tabs">
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={cn(
               'flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200',
@@ -409,9 +500,9 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-y-auto p-4 relative">
+      <div ref={scrollRef} className="relative flex-1 overflow-y-auto scroll-pt-12 px-3 pb-3">
         {isDragging && activeTab === 'context' && (
-          <div className="absolute inset-0 bg-primary/10 border-2 border-dashed border-primary/50 m-4 rounded-lg flex items-center justify-center z-10 pointer-events-none">
+          <div className="absolute inset-0 bg-primary/10 border-2 border-dashed border-primary/50 m-4 rounded-lg flex items-center justify-center z-20 pointer-events-none">
             <div className="text-center">
               <Icon name="upload" size={24} className="text-primary mx-auto mb-2" />
               <p className="text-sm text-primary font-medium">{t('chat.contextToolbox.dropFilesHere', 'Drop files here')}</p>
@@ -420,260 +511,187 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
         )}
 
         {activeTab === 'context' && (
-          <div className="space-y-4">
-            {showConversationSources && <section className="space-y-2">
-              <h3 className="flex items-center justify-between text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                {t('chat.contextToolbox.conversationSources', 'Conversation sources')}
-                {targetConversation && <span className="tabular-nums tracking-normal"
-                  title={t('chat.contextToolbox.conversationSourcesHint', 'Choose up to three conversations in this project. Relevant passages are selected and cited when you send.')}>
-                  {selectedConversationSources.length} / 3
-                </span>}
-              </h3>
-              {targetConversation ? (
-                <>
-                  {selectedConversationSources.map((ref) => (
-                    <div key={ref.id} className="flex items-center gap-2 rounded-md border border-primary/25 bg-primary/10 px-2 py-1.5 text-xs">
-                      <Icon name="check" size={12} className="text-primary" />
-                      <span className="min-w-0 flex-1 truncate">{ref.title}</span>
-                      <button type="button" onClick={() => removeComposerContextRef(ref.id, 'conversation')}
-                        aria-label={t('chat.contextToolbox.removeConversationSource', 'Remove conversation source')}
-                        className="text-muted-foreground hover:text-foreground"><Icon name="x" size={12} /></button>
-                    </div>
-                  ))}
-                  {selectedConversationSources.length < 3 && <>
-                    {showConversationSearch && <Input
-                      value={conversationSearch}
-                      onChange={(event) => setConversationSearch(event.target.value)}
-                      placeholder={t('chat.contextToolbox.searchConversations', 'Find a conversation')}
-                      className="h-8"
-                    />}
-                    <div className="max-h-48 overflow-y-auto space-y-1">
-                      {availableConversationSources.map((conversation) => (
-                        <button
-                          key={conversation.id}
-                          type="button"
-                          onClick={() => addComposerContextRef({
+          <section className="space-y-2">
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-card pt-3 pb-1">
+                <h3 className="text-xs font-semibold" title={t('chat.contextToolbox.sharing', 'Until removed, titles and excerpts or URLs are sent to the AI. With Read File enabled, it can also read attached files and pasted text.')}>{t('chat.contextToolbox.thisChat', 'This conversation')}</h3>
+                <button ref={addButtonRef} type="button" aria-expanded={adding} onClick={() => {
+                  if (adding) return closeAdd();
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                  setAdding(true);
+                }}
+                  className={cn('flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    adding ? 'bg-accent text-foreground hover:bg-muted' : 'bg-primary text-primary-foreground hover:bg-primary/90')}>
+                  <Icon name={adding ? 'x' : 'plus'} size={13} />
+                  {adding ? t('common.close', 'Close') : t('common.add', 'Add')}
+                </button>
+              </div>
+              {adding && <div ref={menuRef} className="space-y-2 rounded-lg border border-border bg-popover p-2 shadow-sm">
+                {activePicker ? (
+                  <div className="flex items-center gap-2 border-b border-border pb-2">
+                    <button type="button" onClick={returnToMenu} aria-label={t('common.previous', 'Previous')}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                      <Icon name="arrow-left" size={15} />
+                    </button>
+                    <span className="truncate text-xs font-medium">{pickerLabel}</span>
+                    {activePicker === 'conversation' && <span className="ml-auto pr-1 text-xs tabular-nums text-muted-foreground">{selectedConversationSources.length} / 3</span>}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(6.5rem,30%)),1fr))] gap-1">
+                    {actions.map(action => (
+                      <button key={action.id} type="button" onClick={() => handleAction(action.id)} disabled={action.disabled}
+                        data-action={action.id} data-tour-id={action.tour} title={action.hint ?? action.label}
+                        className="group flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-md bg-muted/40 px-1 py-2.5 text-xs transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+                        <Icon name={action.icon} size={17} className="text-muted-foreground group-hover:text-primary" />
+                        <span className="max-w-full truncate">{action.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {picker === 'conversation' && canChooseSource && <>
+                  {showConversationSearch && <Input
+                    value={conversationSearch}
+                    onChange={(event) => setConversationSearch(event.target.value)}
+                    placeholder={t('chat.contextToolbox.searchConversations', 'Find a conversation')}
+                    className="h-8"
+                  />}
+                  <div className="max-h-48 overflow-y-auto space-y-1">
+                    {!availableConversationSources.length && <p className="text-xs text-muted-foreground">{t('chat.noResults', 'No conversations found')}</p>}
+                    {availableConversationSources.map((conversation) => (
+                      <button
+                        key={conversation.id}
+                        data-choice="" title={conversation.title}
+                        type="button"
+                        onClick={() => {
+                          addComposerContextRef({
                             id: conversation.id,
                             kind: 'conversation',
                             title: conversation.title,
                             data: { conversationId: conversation.id },
-                          })}
-                          className="flex w-full items-center gap-2 rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-accent"
-                        >
-                          <Icon name="message-square" size={12} />
-                          <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
-                          <span className="shrink-0 text-[10px] text-muted-foreground">
-                            {formatRelativeTimeShort(conversation.updated_at, Date.now(), locale)}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </>}
-                </>
-              ) : <p className="text-xs text-muted-foreground">{t('chat.contextToolbox.selectConversationFirst', 'Open a conversation to add a source.')}</p>}
-            </section>}
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('chat.contextToolbox.attachedFiles', 'Attached files')}</h3>
-                  {fileCitations.length > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{fileCitations.length}</span>}
-                </div>
-                <button
-                  onClick={handleUploadClick}
-                  title={t('chat.contextToolbox.dropFilesOrClick', 'Drop files here or click to add')}
-                  data-tour-id="chat-context-upload"
-                  className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
-                >
-                  <Icon name="upload" size={13} className="text-muted-foreground" />
-                  {t('chat.contextToolbox.upload', 'Upload')}
+                          });
+                          closeAdd();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-accent focus-visible:bg-accent"
+                      >
+                        <Icon name="message-square" size={12} />
+                        <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {formatRelativeTimeShort(conversation.updated_at, Date.now(), locale)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>}
+                {(picker === 'folder' || picker === 'project') && directory && (
+                  <ContextDirectoryPicker files={directory} existingCount={quotaFiles.length} onAttach={files => void handleFileSelect(files)} />
+                )}
+                {picker === 'link' && <div data-tour-id="chat-context-add-url" className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      disabled={isFetchingUrl}
+                      aria-label={t('chat.contextToolbox.addUrl', 'Add URL')}
+                      value={urlInput}
+                      onChange={(event) => { setUrlInput(event.target.value); if (urlError) setUrlError(''); }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') { event.preventDefault(); void handleAddUrl(); }
+                      }}
+                      error={Boolean(urlError)}
+                      placeholder={t('chat.contextToolbox.urlPlaceholder', 'https://example.com/article')}
+                      className="h-9 min-w-0 flex-1"
+                    />
+                    <button onClick={() => void handleAddUrl()} disabled={isFetchingUrl} className="h-9 shrink-0 rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 transition-colors">
+                      {isFetchingUrl ? t('chat.contextToolbox.fetching', 'Fetching...') : t('chat.contextToolbox.addUrl', 'Add URL')}
+                    </button>
+                  </div>
+                  {urlError && <p role="alert" className="text-xs text-destructive">{urlError}</p>}
+                </div>}
+              </div>}
+              {fileImport && fileImport.conversationId === selectedConversationId && (
+                fileImport.error
+                  ? <p role="alert" className="text-xs text-destructive break-words">{fileImport.error}</p>
+                  : <p role="status" className="text-xs text-muted-foreground">{t('chat.contextToolbox.reading', 'Reading files…')}</p>
+              )}
+              {!adding && !contextCount && fileImport?.conversationId !== selectedConversationId && (
+                <button type="button" onClick={handleUploadClick} className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 py-5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-foreground">
+                  <Icon name="upload" size={18} />
+                  {t('chat.contextToolbox.dropFilesHere', 'Drop files here')}
                 </button>
-              </div>
-              {fileCitations.length > 0 && (
-                <div className="space-y-2">
-                  {fileCitations.map((citation) => {
-                    const sizeLabel = formatByteSize(citation.sizeBytes);
-                    const metadata = [
-                      sizeLabel,
-                      formatRelativeTimeShort(citation.timestamp, Date.now(), locale),
-                    ].filter(Boolean);
-                    return (
-                      <div
-                        key={citation.id}
-                        className={cn(
-                          'flex items-center gap-3 rounded-lg border border-border px-3 py-2 transition-colors hover:bg-accent/50',
-                          citation.id === lastAddedContextCitationId && 'border-primary/50 bg-primary/5 ring-1 ring-primary/20'
-                        )}
-                      >
-                        <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center shrink-0">
-                          <Icon name="file" size={14} className="text-muted-foreground" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-foreground truncate">{citation.title}</p>
-                          <p className="text-xs text-muted-foreground truncate">{metadata.join(' • ')}</p>
-                        </div>
-                        <button
-                          onClick={() => removeCitation(citation.id)}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                          title={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
-                          aria-label={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
-                        >
-                          <Icon name="x" size={12} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
               )}
-            </section>
-
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2"><Icon name="link" size={12} />{t('chat.contextToolbox.addedLinks', 'Added links')}</h3>
-                  {webCitations.length > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{webCitations.length}</span>}
+              {contextCitations.map((citation) => {
+                const web = citation.type === 'web';
+                const favicon = web && isInlineFavicon(citation.favicon) && !failedFaviconUrls.has(citation.favicon) ? citation.favicon : null;
+                const metadata = [
+                  web ? (citation.url ? extractDomain(citation.url) : citation.source) : formatByteSize(citation.sizeBytes),
+                  formatRelativeTimeShort(citation.timestamp, Date.now(), locale),
+                ].filter(Boolean).join(' · ');
+                const label = <>
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted">
+                    {favicon ? <img src={favicon} alt="" className="size-4 shrink-0" onError={() => handleFaviconError(favicon)} />
+                      : <Icon name={web ? 'globe' : citation.type === 'file' ? 'file' : 'clipboard'} size={15} className="shrink-0 text-muted-foreground" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span title={web ? citation.url : citation.title} className="block truncate text-sm">{citation.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground" title={citation.snippet ? t('chat.contextToolbox.excerpt', 'Excerpt available') : undefined}>{metadata}</span>
+                    {!citation.snippet && <span className="block text-xs text-amber-700 dark:text-amber-300">{web
+                        ? t('chat.contextToolbox.urlOnly', 'Page unavailable · URL only')
+                        : t('chat.contextToolbox.noExcerpt', 'No excerpt available')}</span>}
+                  </span>
+                </>;
+                return (
+                  <div key={citation.id} className="flex items-center gap-2 rounded-lg border border-border px-2 py-1.5 hover:bg-accent/50">
+                    {web && citation.url
+                      ? <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-primary"
+                          title={citation.url} onClick={() => window.open(citation.url, '_blank', 'noopener,noreferrer')}>{label}</button>
+                      : <div className="flex min-w-0 flex-1 items-center gap-2">{label}</div>}
+                    <button type="button" onClick={() => removeCitation(citation.id)}
+                      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                      title={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
+                      aria-label={t('chat.contextToolbox.removeFromContext', 'Remove from context') + ' · ' + citation.title}>
+                      <Icon name="x" size={12} />
+                    </button>
+                  </div>
+                );
+              })}
+              {selectedConversationSources.map(ref => (
+                <div key={ref.id} className="flex items-center gap-2 rounded-lg border border-border px-2 py-1.5 hover:bg-accent/50">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Icon name="message-square" size={15} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm" title={ref.title}>{ref.title}</span>
+                    <span className="block text-xs text-primary">{t('chat.contextToolbox.nextOnly', 'Next message')}</span>
+                  </span>
+                  <button type="button" onClick={() => removeComposerContextRef(ref.id, 'conversation')}
+                    aria-label={t('chat.contextToolbox.removeConversationSource', 'Remove conversation source') + ' · ' + ref.title}
+                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Icon name="x" size={12} /></button>
                 </div>
-              </div>
-              <div data-tour-id="chat-context-add-url" className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Input
-                    ref={urlInputRef}
-                    value={urlInput}
-                    onChange={(event) => { setUrlInput(event.target.value); if (urlError) setUrlError(''); }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') { event.preventDefault(); void handleAddUrl(); }
-                      if (event.key === 'Escape') { event.preventDefault(); setUrlInput(''); setUrlError(''); }
-                    }}
-                    error={Boolean(urlError)}
-                    placeholder={t('chat.contextToolbox.urlPlaceholder', 'https://example.com/article')}
-                    className="h-9 min-w-0 flex-1"
-                  />
-                  <button onClick={() => void handleAddUrl()} disabled={isFetchingUrl} className="h-9 shrink-0 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 transition-colors">
-                    {isFetchingUrl ? t('chat.contextToolbox.fetching', 'Fetching...') : t('common.add', 'Add')}
-                  </button>
-                </div>
-                {urlError && <p className="text-xs text-red-500">{urlError}</p>}
-              </div>
-              {webCitations.length > 0 && (
-                <div className="space-y-2">
-                  {webCitations.map((citation) => {
-                    const metadata = [
-                      citation.url ? extractDomain(citation.url) : citation.source,
-                      formatRelativeTimeShort(citation.timestamp, Date.now(), locale),
-                    ].filter(Boolean);
-                    const faviconSrc = isInlineFavicon(citation.favicon) ? citation.favicon : '';
-                    const showFavicon = faviconSrc && !failedFaviconUrls.has(faviconSrc);
-                    return (
-                      <div
-                        key={citation.id}
-                        className={cn(
-                          'flex items-center gap-3 rounded-lg border border-border px-3 py-2 transition-colors hover:bg-accent/50',
-                          citation.id === lastAddedContextCitationId && 'border-primary/50 bg-primary/5 ring-1 ring-primary/20'
-                        )}
-                      >
-                        <button onClick={() => citation.url && window.open(citation.url, '_blank', 'noopener,noreferrer')} className="w-8 h-8 rounded-md bg-muted flex items-center justify-center shrink-0 overflow-hidden" title={t('chat.contextToolbox.openSource', 'Open source')}>
-                          {showFavicon ? (
-                            <img
-                              src={faviconSrc}
-                              alt=""
-                              className="w-4 h-4"
-                              onError={() => handleFaviconError(faviconSrc)}
-                            />
-                          ) : (
-                            <Icon name="globe" size={14} className="text-muted-foreground" />
-                          )}
-                        </button>
-                        <button onClick={() => citation.url && window.open(citation.url, '_blank', 'noopener,noreferrer')} className="flex-1 min-w-0 text-left" title={t('chat.contextToolbox.openSource', 'Open source')}>
-                          <p className="text-sm text-foreground truncate hover:text-primary transition-colors">{citation.title}</p>
-                          <p className="text-xs text-muted-foreground truncate">{metadata.join(' • ')}</p>
-                        </button>
-                        <button
-                          onClick={() => removeCitation(citation.id)}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                          title={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
-                          aria-label={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
-                        >
-                          <Icon name="x" size={12} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('chat.contextToolbox.pastedText', 'Pasted text')}</h3>
-                  {documentCitations.length > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">{documentCitations.length}</span>}
-                </div>
-                <button
-                  onClick={() => void handlePaste()}
-                  data-tour-id="chat-context-paste"
-                  className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground hover:bg-accent transition-colors"
-                >
-                  <Icon name="clipboard" size={13} className="text-muted-foreground" />
-                  {t('chat.contextToolbox.paste', 'Paste')}
-                </button>
-              </div>
-              {documentCitations.length > 0 && (
-                <div className="space-y-2">
-                  {documentCitations.map((citation) => {
-                    const metadata = [
-                      formatRelativeTimeShort(citation.timestamp, Date.now(), locale),
-                    ].filter(Boolean);
-                    return (
-                      <div
-                        key={citation.id}
-                        className={cn(
-                          'flex items-center gap-3 rounded-lg border border-border px-3 py-2 transition-colors hover:bg-accent/50',
-                          citation.id === lastAddedContextCitationId && 'border-primary/50 bg-primary/5 ring-1 ring-primary/20'
-                        )}
-                      >
-                        <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center shrink-0">
-                          <Icon name="clipboard" size={14} className="text-muted-foreground" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-foreground truncate">{citation.title}</p>
-                          <p className="text-xs text-muted-foreground truncate">{metadata.join(' • ')}</p>
-                        </div>
-                        <button
-                          onClick={() => removeCitation(citation.id)}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                          title={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
-                          aria-label={t('chat.contextToolbox.removeFromContext', 'Remove from context')}
-                        >
-                          <Icon name="x" size={12} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
+              ))}
+          </section>
         )}
 
         {activeTab === 'tools' && (
-          <div className="space-y-4">
+          <div className="space-y-3 pt-3">
             {!nativeToolsSupported && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{t('chat.contextToolbox.toolsUnavailableWarning', 'Tools are unavailable for the currently selected provider or model. Select a model with native tool calling support to enable them.')}</div>}
             <section>
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">{t('chat.contextToolbox.builtInTools', 'Built-in Tools')}</h3>
+              <h3 className="mb-3 flex h-7 items-center text-xs font-semibold">
+                {selectedConversationId ? t('chat.contextToolbox.thisChat', 'This conversation')
+                  : t('chat.contextToolbox.openChat', 'Open a conversation to configure tools.')}
+              </h3>
               <div className="space-y-1">
                 {chatTools.length > 0 ? chatTools.map((tool) => {
                   const tooltip = renderToolTooltip(tool.id);
-                  const disabled = Boolean(tooltip);
+                  const disabled = !selectedConversationId || Boolean(tooltip) || !isChatToolEnabled(tool.id);
                   const toolName = t(`tools.labels.${tool.id}`, tool.name);
-                  const reasonId = `context-toolbox-${tool.id}-unavailable`;
+                  const description = TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description;
+                  const switchId = `context-toolbox-${tool.id}`;
+                  const reasonId = `${switchId}-unavailable`;
                   return (
-                    <div key={tool.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-accent transition-colors">
-                      <div className={cn('w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0', disabled && 'opacity-50')}><Icon name={tool.icon as any} size={12} className="text-primary" /></div>
+                    <div key={tool.id} title={tooltip || description} className="flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-accent transition-colors">
+                      <div className={cn('size-7 rounded-md flex items-center justify-center shrink-0 bg-muted text-muted-foreground', disabled && 'opacity-50')}><Icon name={tool.icon as IconName} size={15} /></div>
                       <div className="flex-1 min-w-0">
-                        <p className={cn('text-sm text-foreground', disabled && 'opacity-50')}>{toolName}</p>
-                        <p className={cn('text-xs text-muted-foreground truncate', disabled && 'opacity-50')}>{TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description}</p>
-                        {tooltip && <p id={reasonId} className="mt-0.5 text-xs text-muted-foreground break-words">{tooltip}</p>}
+                        <label htmlFor={switchId} className={cn('block text-sm text-foreground', disabled ? 'opacity-50' : 'cursor-pointer')}><span>{toolName}</span></label>
+                        {tooltip && <p id={reasonId} className="sr-only">{tooltip}</p>}
                       </div>
-                      <Switch aria-label={toolName} aria-describedby={tooltip ? reasonId : undefined} checked={isChatToolEnabled(tool.id)} disabled={disabled} onCheckedChange={() => { if (!disabled) toggleChatTool(tool.id); }} />
+                      <Switch id={switchId} aria-label={toolName} aria-description={description} aria-describedby={tooltip ? reasonId : undefined} checked={isChatToolEnabled(tool.id, selectedConversationId)} disabled={disabled} onCheckedChange={() => { if (!disabled && selectedConversationId) void toggleChatTool(tool.id, selectedConversationId); }} />
                     </div>
                   );
                 }) : <p className="text-sm text-muted-foreground text-center py-4">{t('chat.contextToolbox.noToolsEnabled', 'No tools enabled')}</p>}

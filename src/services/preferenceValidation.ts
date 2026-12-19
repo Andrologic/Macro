@@ -311,6 +311,11 @@ export const isPreferenceValueValid = (
     case 'macroEnabledProjects':
       return isRememberedProjectArray(value);
 
+    case 'chatDisabledToolsByConversation':
+      return isRecord(value) && Object.entries(value).every(
+        ([id, tools]) => isNonEmptyString(id) && isStringArray(tools),
+      );
+
     case 'architectPinnedPlanIds':
     case 'architectNavigatorExpandedScopeIds':
     case 'chatArchivedConversationIds':

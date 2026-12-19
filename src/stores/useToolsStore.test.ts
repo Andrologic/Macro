@@ -45,8 +45,19 @@ const buildToolSettings = (): Record<string, Tool> =>
     ]),
   );
 
-const loadUseToolsStore = async () => {
+type ModeSettings = Record<string, Record<string, boolean>>;
+
+const loadUseToolsStore = async (config?: { modes: ModeSettings }) => {
   mock.restore();
+  if (config) {
+    mock.module('../services/configurationClient', () => ({ isConfigurationClientAvailable: () => true }));
+    mock.module('../services/configDocuments', () => ({
+      getEffectiveConfigDocument: async () => config,
+      patchUserConfigTopLevel: async (_kind: string, _key: string, update: (value: ModeSettings) => ModeSettings) => {
+        config.modes = update(config.modes);
+      },
+    }));
+  }
 
   mock.module('../services', () => ({
     services: {
@@ -148,9 +159,9 @@ describe('useToolsStore chat toolbox policy', () => {
       expect(visibleChatToolIds).not.toContain(toolId);
     }
     expect(visibleChatToolIds).not.toContain('mark_source_passage');
-    expect(useToolsStore.getState().getEnabledChatToolIds()).not.toContain('read_sources');
+    expect(useToolsStore.getState().getEnabledChatToolIds('first')).not.toContain('read_sources');
 
-    const enabledRuntimeIds = useToolsStore.getState().getEnabledChatToolIds();
+    const enabledRuntimeIds = useToolsStore.getState().getEnabledChatToolIds('first');
     for (const toolId of CHAT_RUNTIME_IDS) {
       expect(enabledRuntimeIds).toContain(toolId);
     }
@@ -163,7 +174,7 @@ describe('useToolsStore chat toolbox policy', () => {
     const { useToolsStore } = await loadUseToolsStore();
 
     await useToolsStore.getState().loadSettings();
-    useToolsStore.getState().toggleChatTool('terminal_create_session');
+    await useToolsStore.getState().toggleChatTool('terminal_create_session', 'first');
 
     for (const toolId of [
       'terminal_create_session',
@@ -171,18 +182,57 @@ describe('useToolsStore chat toolbox policy', () => {
       'terminal_read',
       'terminal_kill',
     ]) {
-      expect(useToolsStore.getState().isChatToolEnabled(toolId)).toBe(false);
+      expect(useToolsStore.getState().isChatToolEnabled(toolId, 'first')).toBe(false);
+      expect(useToolsStore.getState().isChatToolEnabled(toolId, 'other')).toBe(true);
     }
 
-    useToolsStore.getState().toggleChatTool('terminal_create_session');
+    await useToolsStore.getState().toggleChatTool('terminal_create_session', 'first');
     for (const toolId of [
       'terminal_create_session',
       'terminal_run',
       'terminal_read',
       'terminal_kill',
     ]) {
-      expect(useToolsStore.getState().isChatToolEnabled(toolId)).toBe(true);
+      expect(useToolsStore.getState().isChatToolEnabled(toolId, 'first')).toBe(true);
     }
+  });
+
+  it('restores independent Chat choices and never overrides global restrictions', async () => {
+    const { useToolsStore } = await loadUseToolsStore();
+    await useToolsStore.getState().loadSettings();
+    const tools = useToolsStore.getState();
+    await Promise.all([tools.toggleChatTool('web_fetch', 'one'), tools.toggleChatTool('question', 'two')]);
+    const reloaded = (await loadUseToolsStore()).useToolsStore;
+    await reloaded.getState().loadSettings();
+    const state = reloaded.getState();
+    expect(state.getEnabledChatToolIds('one')).not.toContain('web_fetch');
+    expect(state.getEnabledChatToolIds('one')).toContain('question');
+    expect(state.getEnabledChatToolIds('two')).toContain('web_fetch');
+    expect(state.getEnabledChatToolIds('two')).not.toContain('question');
+    expect(state.getEnabledChatToolIds('new')).toContain('question');
+    reloaded.setState({ chatToolStates: { ...state.chatToolStates, read_file: false } });
+    await state.toggleChatTool('read_file', 'one');
+    expect(state.getEnabledChatToolIds('one')).not.toContain('read_file');
+    state.clearChatToolSettings(['one']);
+    expect(state.getEnabledChatToolIds('one')).toContain('web_fetch');
+    expect(state.getEnabledChatToolIds('two')).not.toContain('question');
+    await state.toggleChatTool('question', 'two');
+  });
+
+  it('restores a legacy Chat opt-out explicitly while preserving other modes and local choices', async () => {
+    const config: { modes: ModeSettings } = { modes: { Chat: { read_file: false, web_fetch: false }, Implement: { read_file: false } } };
+    const { useToolsStore } = await loadUseToolsStore(config);
+    const tools = useToolsStore.getState();
+    await tools.loadSettings();
+    expect(tools.isChatToolEnabled('read_file', 'one')).toBe(false);
+    expect(useToolsStore.getState().legacyChatDisabledIds).toContain('read_file');
+    await tools.toggleChatTool('question', 'one');
+    await tools.restoreChatToolDefault('read_file');
+    expect(config.modes).toEqual({ Chat: { web_fetch: false }, Implement: { read_file: false } });
+    expect(tools.isChatToolEnabled('read_file', 'one')).toBe(true);
+    expect(tools.isChatToolEnabled('question', 'one')).toBe(false);
+    expect(tools.isChatToolEnabled('question', 'two')).toBe(true);
+    expect(useToolsStore.getState().legacyChatDisabledIds).toEqual(['web_fetch']);
   });
 
   it('serializes rapid built-in tool toggles and persists both changes', async () => {

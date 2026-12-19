@@ -1443,7 +1443,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const citations = useCitationsStore((state) => state.citations);
   const addCitationAndPersist = useCitationsStore((state) => state.addCitationAndPersist);
   const removeCitation = useCitationsStore((state) => state.removeCitation);
-  const composerFileCitations = useMemo(
+  const sharedFiles = useMemo(
     () => selectedConversationId
       ? citations.filter(
           (citation) =>
@@ -1454,6 +1454,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       : [],
     [citations, selectedConversationId],
   );
+  const draftFiles = useCitationsStore(state => state.draftFiles);
+  const stagedFiles = useMemo(() => mode === 'Chat' && !composerEditSession && !goalComposerEditSession
+    ? draftFiles.filter(file => file.conversationId === selectedConversationId && !file.submitting)
+    : [], [draftFiles, mode, composerEditSession, goalComposerEditSession, selectedConversationId]);
+  const composerFileCitations = mode === 'Chat'
+    ? stagedFiles.map(file => ({ id: file.id, title: file.fileName, sizeBytes: file.sizeBytes }))
+    : sharedFiles;
   const hasUnsavedAssistantResponse = useMemo(
     () =>
       currentMessages.some(
@@ -2943,11 +2950,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     try {
       releaseImport = acquireAttachmentImport();
       const prepared = await prepareConversationAttachments(files, {
-        existingBytes: composerFileCitations.reduce(
+        existingBytes: [...sharedFiles, ...stagedFiles].reduce(
           (total, citation) => total + (citation.sizeBytes ?? 0),
           0,
         ),
-        existingCount: composerFileCitations.length,
+        existingCount: sharedFiles.length + stagedFiles.length,
       });
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current) {
         throw attachmentContextChanged();
@@ -2976,7 +2983,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           draftBeforeCreation.contextRefs.forEach(addComposerContextRef);
         }
       }
-      await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
+      if (mode === 'Chat') useCitationsStore.getState().stageFiles(conversationId, prepared);
+      else await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
       return targetContextKey;
     } catch (error) {
       console.error('Failed to attach composer files:', error);
@@ -3031,7 +3039,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [
     addCitationAndPersist,
     attachmentContextChanged,
-    composerFileCitations,
+    sharedFiles,
+    stagedFiles,
     ensureConversation,
     mode,
     selectedConversationId,
@@ -3177,6 +3186,26 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       notify.error(agsdlT("agsdl.staleChatSelection"), { description: toServiceError(error).message });
       return;
     } finally { runtimeCaptureInFlightRef.current = false; }
+    const reserveDraftFiles = (id: string) => {
+      try {
+        const settle = useCitationsStore.getState().submitDraftFiles(id, stagedFiles.map(file => file.id));
+        return (accepted: boolean) => {
+          void settle(accepted).catch(error => {
+            notify.error(t('chat.contextToolbox.fileReadFailedTitle', 'Could not attach files'), {
+              description: toServiceError(error).message,
+            });
+          });
+        };
+      } catch (error) {
+        const description = error instanceof ConversationAttachmentError && error.code === 'too_many_files'
+          ? t('chat.contextToolbox.tooManyFiles', 'A conversation can contain at most {{limit}} attached files.', { limit: MAX_CONVERSATION_ATTACHMENT_FILES })
+          : error instanceof ConversationAttachmentError && error.code === 'total_too_large'
+            ? t('chat.contextToolbox.totalTooLarge', 'Attachments exceed the cumulative {{limit}} MB limit.', { limit: MAX_CONVERSATION_ATTACHMENT_TOTAL_BYTES / 1024 / 1024 })
+            : t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.');
+        notify.error(t('chat.contextToolbox.fileReadFailedTitle', 'Could not attach files'), { description });
+        return null;
+      }
+    };
     if (isBusySending) {
       if (!selectedConversationId || !text) return;
       activeTurnSubmissionInFlightRef.current = true;
@@ -3196,6 +3225,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const queueGoal = useConversationGoalStore.getState().goalsByConversationId[submittedConversationId];
       const queueForGoal = (activeBehaviorOverride ?? activeTurnSendBehavior) === 'queue' &&
         queueGoal && !['paused', 'error', 'achieved'].includes(queueGoal.status);
+      let settleFiles: ((accepted: boolean) => void) | null = null;
       let goalTurnReserved = false;
       try {
         if (queueForGoal) {
@@ -3206,6 +3236,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         const internalAgentProfile = getConflictAssistantInternalAgentProfile(
           submittedConversationId,
         );
+        if (stagedFiles.length) {
+          settleFiles = reserveDraftFiles(submittedConversationId);
+          if (!settleFiles || !ownsUnchangedComposer()) return;
+        }
         const submission = await submitDuringActiveTurn(
           {
             conversationId: submittedConversationId,
@@ -3219,6 +3253,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           },
           activeBehaviorOverride ?? activeTurnSendBehavior,
         );
+        settleFiles?.(true);
         if (submission === 'queued' && queueForGoal) {
           conversationGoalProductFlow.reconcileQueuedTurns(submittedConversationId);
         }
@@ -3254,6 +3289,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           description: toServiceError(error).message,
         });
       } finally {
+        settleFiles?.(false);
         if (goalTurnReserved) conversationGoalProductFlow.releaseUserTurn(submittedConversationId);
         activeTurnSubmissionInFlightRef.current = false;
       }
@@ -3328,6 +3364,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       getConflictAssistantInternalAgentProfile(conversationId);
     let trackedGoal: import('../../types').ConversationGoalRecord | null = null;
     let pendingGoalEdit: import('../../types').ConversationGoalRecord | null = null;
+    let settleFiles: ((accepted: boolean) => void) | null = null;
     let userTurnReserved = false;
 
     if (goalCommand?.kind === 'activate') {
@@ -3418,8 +3455,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }
       if (goalComposerEditSession && !pendingGoalEdit) return;
       if (agsdlContext?.contextKind === "runtime" && !ownsUnchangedComposer()) return;
+      if (stagedFiles.length) {
+        settleFiles = reserveDraftFiles(conversationId);
+        if (!settleFiles || !ownsUnchangedComposer()) return;
+      }
       const sendPromise = sendMessage({
-        onUserMessagePublished: () => { transaction.accept(); finishPendingDraft(true); },
+        onUserMessagePublished: () => { settleFiles?.(true); transaction.accept(); finishPendingDraft(true); },
         conversationId,
         content,
         hiddenContext: serializeAgsdlChatContext(agsdlContext?.conversationId === conversationId ? agsdlContext : undefined, runtimeCapture),
@@ -3447,6 +3488,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }
       const result = await sendPromise;
       if (result.status === 'sent') {
+        settleFiles?.(true);
         if (pendingGoalEdit && goalCommand?.kind === 'activate') {
           try {
             trackedGoal = await conversationGoalProductFlow.activate(conversationId, goalCommand.objective,
@@ -3502,6 +3544,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         [sentConversationDraftKey()]: submissionError,
       }));
     } finally {
+      settleFiles?.(false);
       if (userTurnReserved) conversationGoalProductFlow.releaseUserTurn(conversationId);
     }
   };
@@ -4469,12 +4512,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               !activePendingToolApproval &&
               (composerImages.length > 0 || composerFileCitations.length > 0) && (
               <div
-                className="flex flex-wrap gap-2 rounded-lg border border-border bg-card/60 p-2"
+                className={mode === 'Chat' ? 'flex min-w-0 items-center gap-1.5 overflow-x-auto' : 'flex flex-wrap gap-2 rounded-lg border border-border bg-card/60 p-2'}
                 role="group"
                 aria-label={t('chat.composerAttachments', 'Message attachments')}
               >
                 {composerImages.map((image, index) => (
-                  <div key={image.id} className="relative w-16 h-16 rounded-md border border-border overflow-hidden bg-muted/30">
+                  <div key={image.id} className={cn('relative shrink-0 rounded-md border border-border overflow-hidden bg-muted/30', mode === 'Chat' ? 'size-9' : 'size-16')}>
                     <button
                       type="button"
                       onMouseDown={preventImageMouseDown}
@@ -4499,16 +4542,16 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 {composerFileCitations.map((citation) => (
                   <div
                     key={citation.id}
-                    className="flex h-16 min-w-0 max-w-[16rem] items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5"
+                    className={cn('flex max-w-[16rem] items-center rounded-md border border-border bg-muted/30', mode === 'Chat' ? 'h-8 shrink-0 gap-1.5 pl-2 pr-0.5' : 'h-16 min-w-0 gap-2 px-2.5')}
                   >
                     <Icon name="file-text" size={16} className="shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1" title={citation.snippet}>
+                    <div className="min-w-0 flex-1" title={citation.title}>
                       <p className="truncate text-xs font-medium text-foreground">{citation.title}</p>
-                      <p className="text-[11px] text-muted-foreground">{formatComposerAttachmentSize(citation.sizeBytes)}</p>
+                      {mode !== 'Chat' && <p className="text-[11px] text-muted-foreground">{formatComposerAttachmentSize(citation.sizeBytes)}</p>}
                     </div>
                     <button
                       type="button"
-                      onClick={() => removeCitation(citation.id)}
+                      onClick={() => mode === 'Chat' ? useCitationsStore.getState().discardDraftFile(citation.id) : removeCitation(citation.id)}
                       disabled={isComposerDisabled || isAttachingFiles}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                       title={t('chat.removeAttachedFile', 'Remove attached file')}

@@ -1247,7 +1247,15 @@ Il doit fonctionner sur :
 
 ### 17.3 Pièces jointes
 
-Les fichiers attachés en mode Chat sont limités à la conversation.
+Les fichiers attachés en mode Chat sont limités à la conversation. La boîte à
+outils ajoute les fichiers directement au contexte, sans les afficher dans le
+composeur. Les fichiers texte choisis dans le composeur restent dans le brouillon
+pendant la session. Ils rejoignent le contexte dès que le message est accepté.
+Si l’envoi est refusé avant acceptation, ils restent disponibles dans le brouillon.
+Les fichiers sélectionnés dans un dossier ou un projet conservent leur chemin
+relatif. Si plusieurs fichiers correspondent au nom demandé, `read_file` indique
+les chemins disponibles pour préciser la demande.
+Les images restent liées au message.
 
 Il n'y a pas d'exigence de bibliothèque de contexte réutilisable entre plusieurs conversations.
 
@@ -1258,6 +1266,16 @@ Le mode Chat doit conserver un historique local des conversations.
 Une future synchronisation de cet historique peut exister plus tard, mais ne fait pas partie du comportement local minimal.
 
 ### 17.5 Accès outils
+
+Les interrupteurs de l’onglet Outils s’appliquent à la conversation ouverte.
+Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
+désactivations sont mémorisées localement par conversation et ne modifient
+pas les paramètres globaux. Un outil interdit globalement reste indisponible.
+Dans les paramètres des outils, « Activer par défaut dans le Chat » permet de
+lever une désactivation héritée de l’ancienne boîte à outils sans modifier les
+choix propres à chaque conversation.
+Changer de conversation pendant une réponse ne change pas les réglages du
+fil qui exécute les outils.
 
 Macro n’intègre pas de recherche web. L’outil `web_fetch` (« Lire une page web »)
 lit une adresse précise. Si la lecture est désactivée dans les paramètres
