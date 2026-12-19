@@ -869,7 +869,7 @@ const buildProjectGroups = () => [
 ];
 
 const resetState = () => {
-  useCitationsStore.setState({ citations: [] });
+  useCitationsStore.setState({ citations: [], draftFiles: [] });
   useConversationGoalStore.setState({ goalsByConversationId: {} });
   useConversationArchiveStore.setState({
     archivedConversationIds: new Set(),
@@ -1688,7 +1688,16 @@ describe('ChatZone', () => {
     expect(requireContainer().textContent).not.toContain('Type your message');
   });
 
-  it('names the composer controls and previews removable file attachments', async () => {
+  const attachDraftFile = async () => {
+    const input = requireContainer().querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['Draft'], 'draft.md', { type: 'text/plain' })] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(resolve => window.setTimeout(resolve, 10));
+    });
+  };
+
+  it('names composer controls and only previews removable draft files', async () => {
     await act(async () => {
       requireRoot().render(<ChatZone />);
     });
@@ -1721,17 +1730,59 @@ describe('ChatZone', () => {
       await Promise.resolve();
     });
 
-    const removeFileButton = requireContainer().querySelector<HTMLButtonElement>(
-      '[aria-label="Remove attached file notes_[draft].md"]',
-    );
-    expect(requireContainer().textContent).toContain('notes_[draft].md');
-    expect(removeFileButton).not.toBeNull();
-
-    await act(async () => {
-      removeFileButton?.click();
-      await Promise.resolve();
-    });
     expect(requireContainer().textContent).not.toContain('notes_[draft].md');
+    await attachDraftFile();
+    expect(requireContainer().textContent).toContain('draft.md');
+    expect(useCitationsStore.getState().citations).toHaveLength(1);
+    await act(async () => requireContainer().querySelector<HTMLButtonElement>('[aria-label="Remove attached file draft.md"]')!.click());
+    expect(requireContainer().textContent).not.toContain('draft.md');
+    expect(useCitationsStore.getState().citations[0].id).toBe('composer-file-1');
+  });
+
+  it('moves a draft file into context only on send and restores it on rejection', async () => {
+    const original = useCitationsStore.getState().addCitationAndPersist;
+    const persist = mock(async (input: Parameters<typeof original>[0]) => useCitationsStore.getState().addCitation(input));
+    useCitationsStore.setState({ addCitationAndPersist: persist });
+    const send = mock(async () => {
+      expect(useCitationsStore.getState().getConversationContextCitations('conv-1')[0].content).toBe('Draft');
+      if (persist.mock.calls.length === 1) throw new Error('Rejected');
+      return { status: 'sent' as const, turnId: 'turn-1', assistantMessageId: 'assistant-1' };
+    });
+    chatState = { ...chatState, sendMessage: send };
+    try {
+      await act(async () => requireRoot().render(<ChatZone />));
+      await setComposerText('Review this');
+      await attachDraftFile();
+      expect(persist).not.toHaveBeenCalled();
+      await clickSendButton();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(useCitationsStore.getState().citations).toHaveLength(0);
+      expect(requireContainer().textContent).toContain('draft.md');
+      await clickSendButton();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(useCitationsStore.getState().citations).toHaveLength(1);
+      expect(requireContainer().textContent).not.toContain('draft.md');
+    } finally {
+      useCitationsStore.setState({ addCitationAndPersist: original });
+    }
+  });
+
+  it('keeps files in context when a direction is accepted during an active turn', async () => {
+    const original = useCitationsStore.getState().addCitationAndPersist;
+    useCitationsStore.setState({ addCitationAndPersist: async input => useCitationsStore.getState().addCitation(input) });
+    chatState = { ...chatState, isStreaming: true };
+    try {
+      await act(async () => requireRoot().render(<ChatZone />));
+      await setComposerText('Review this next');
+      await attachDraftFile();
+      expect(useCitationsStore.getState().citations).toHaveLength(0);
+      await clickSendButton();
+      expect(chatState.submitDuringActiveTurn).toHaveBeenCalledTimes(1);
+      expect(useCitationsStore.getState().draftFiles).toHaveLength(0);
+      expect(useCitationsStore.getState().getConversationContextCitations('conv-1')[0].title).toBe('draft.md');
+    } finally {
+      useCitationsStore.setState({ addCitationAndPersist: original });
+    }
   });
 
   it('blocks button and keyboard sends during image validation and resets the file input after failure', async () => {
@@ -1761,39 +1812,28 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('does not import images into another conversation after mixed-batch text persistence', async () => {
-    const persisted = createDeferred<string>();
-    const originalPersist = useCitationsStore.getState().addCitationAndPersist;
-    const persist = mock(() => persisted.promise);
-    useCitationsStore.setState({ addCitationAndPersist: persist });
+  it('does not import either part of a mixed batch after switching conversations during reading', async () => {
+    const bytes = createDeferred<ArrayBuffer>();
+    const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+    notes.arrayBuffer = mock(() => bytes.promise);
     chatState = { ...chatState, conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }] };
-    const image = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'draft.png', { type: 'image/png' });
+    const image = new File(['image'], 'draft.png', { type: 'image/png' });
     const imageSlice = mock(image.slice.bind(image));
     image.slice = imageSlice;
-    try {
-      await act(async () => { requireRoot().render(<ChatZone />); });
-      const input = requireContainer().querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, 'files', { value: [new File(['notes'], 'notes.txt', { type: 'text/plain' }), image] });
-      await act(async () => {
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        await new Promise((resolve) => window.setTimeout(resolve, 20));
-      });
-      expect(persist).toHaveBeenCalledTimes(1);
-      await act(async () => {
-        useChatStore.setState({ selectedConversationId: 'conv-2' });
-        await new Promise((resolve) => window.setTimeout(resolve, 20));
-      });
-      await act(async () => {
-        persisted.resolve('citation-id');
-        await new Promise((resolve) => window.setTimeout(resolve, 20));
-      });
-      expect(imageSlice).not.toHaveBeenCalled();
-      expect(notifyErrorMock).toHaveBeenCalled();
-      expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
-    } finally {
-      persisted.resolve('citation-id');
-      useCitationsStore.setState({ addCitationAndPersist: originalPersist });
-    }
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const input = requireContainer().querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [notes, image] });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(resolve => window.setTimeout(resolve, 10));
+    });
+    expect(notes.arrayBuffer).toHaveBeenCalledTimes(1);
+    await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
+    await act(async () => { bytes.resolve(new TextEncoder().encode('notes').buffer); });
+    expect(imageSlice).not.toHaveBeenCalled();
+    expect(notifyErrorMock).toHaveBeenCalled();
+    expect(useCitationsStore.getState().draftFiles).toHaveLength(0);
+    expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });
 
   it('migrates the whole draft and imports mixed-batch images when attachments create the conversation', async () => {
@@ -1823,6 +1863,8 @@ describe('ChatZone', () => {
       });
       expect(chatState.selectedConversationId).toBe('conv-1');
       expect(getComposerEditor().value).toBe('Keep this draft when creating the conversation.');
+      expect(requireContainer().textContent).toContain('notes.txt');
+      expect(useCitationsStore.getState().citations).toHaveLength(0);
       expect(requireContainer().querySelectorAll('img[alt="Pasted image"]').length).toBe(2);
     } finally {
       useCitationsStore.setState({ addCitationAndPersist: originalPersist });

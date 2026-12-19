@@ -1247,7 +1247,12 @@ Il doit fonctionner sur :
 
 ### 17.3 Pièces jointes
 
-Les fichiers attachés en mode Chat sont limités à la conversation.
+Les fichiers attachés en mode Chat sont limités à la conversation. La boîte à
+outils ajoute les fichiers directement au contexte, sans les afficher dans le
+composeur. Les fichiers texte choisis dans le composeur restent dans le brouillon
+pendant la session. À l’envoi, ils rejoignent le contexte de la conversation.
+Si l’envoi est refusé avant acceptation, ils restent disponibles dans le brouillon.
+Les images restent liées au message.
 
 Il n'y a pas d'exigence de bibliothèque de contexte réutilisable entre plusieurs conversations.
 

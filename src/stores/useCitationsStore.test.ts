@@ -65,6 +65,24 @@ describe('useCitationsStore', () => {
     useCitationsStore.setState({ citations: [] });
   });
 
+  it('rolls back a partial draft transfer without touching the existing context or another draft', async () => {
+    const store = useCitationsStore.getState();
+    const shared = refreshFileCitation('conv', 'already shared');
+    const files = await prepareConversationAttachments([new File(['a'], 'first.md'), new File(['b'], 'second.md')]);
+    store.stageFiles('conv', files);
+    store.stageFiles('other', files);
+    const ids = useCitationsStore.getState().draftFiles.filter(file => file.conversationId === 'conv').map(file => file.id);
+    upsertConversationCitationMock.mockImplementation(async input => {
+      if (input.title === 'second.md') throw new Error('Write failed');
+      return input;
+    });
+    await expect(store.submitDraftFiles('conv', ids)).rejects.toThrow('second.md');
+    expect(store.getConversationContextCitations('conv').map(item => item.id)).toEqual([shared]);
+    expect(useCitationsStore.getState().draftFiles.filter(file => !file.submitting)).toHaveLength(4);
+    store.clearConversationCitations('conv');
+    expect(useCitationsStore.getState().draftFiles.map(file => file.conversationId)).toEqual(['other', 'other']);
+  });
+
   it('propagates inventory failures to strict export callers instead of reporting an empty inventory', async () => {
     listConversationCitationsMock.mockImplementation(async () => { throw new Error('Inventory unavailable'); });
     await expect(useCitationsStore.getState().hydrateConversationCitations('conv', { throwOnError: true })).rejects.toThrow('Inventory unavailable');
