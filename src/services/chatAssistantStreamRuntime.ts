@@ -97,7 +97,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       skillToolIds: [...input.skillToolIds],
       runnableSkillToolIds: [...input.runnableSkillToolIds],
       guidedToolRetry: structuredClone(input.guidedToolRetry),
-      webSearchOptions: structuredClone(input.webSearchOptions),
       abortController: input.abortController ?? new AbortController(),
     };
     const streamTurnId = getMessageTurnId(params.assistantMessage);
@@ -387,9 +386,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           runnableSkillToolIds: streamLaunch.runnableSkillToolIds,
           guidedToolRetry: streamLaunch.guidedToolRetry,
           showToolTraces: streamLaunch.showToolTraces,
-          enableWebSearch: streamLaunch.enableWebSearch,
           enableWebFetch: streamLaunch.enableWebFetch,
-          webSearchOptions: streamLaunch.webSearchOptions,
           mcpTools: streamLaunch.mcpTools,
           mcpServers: streamLaunch.mcpServers,
           internalAgentProfile: streamLaunch.internalAgentProfile,
@@ -588,9 +585,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       focusedProjectId: params.executionContext.focusedProjectId,
       guidedToolRetry: params.guidedToolRetry,
       showToolTraces: params.showToolTraces,
-      enableWebSearch: params.enableWebSearch,
       enableWebFetch: params.enableWebFetch,
-      webSearchOptions: params.webSearchOptions,
       mcpTools: params.mcpTools,
       skillToolIds: params.skillToolIds,
       runnableSkillToolIds: params.runnableSkillToolIds,

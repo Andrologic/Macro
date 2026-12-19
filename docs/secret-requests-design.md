@@ -144,7 +144,6 @@ référence et remplace la valeur existante. Une même demande peut ainsi réuni
 identifiant et un mot de passe. Seules sont acceptées les références que la
 configuration effective utilise déjà :
 
-- `macro-secret://web-search/tavily` et `macro-secret://web-search/brave` ;
 - `macro-secret://mcp-env/<serveur>/<CLÉ>`, quand ce serveur l'utilise dans son
   environnement ou dans ses en-têtes ;
 - `macro-secret://mcp-oauth-client/<serveur>`, quand c'est le secret client OAuth
@@ -155,22 +154,23 @@ enregistrer les identifiants d'un serveur avant de l'activer. Le secret client
 OAuth s'écrit `clientSecretRef`, comme `clientId` et `clientMetadataUrl` ; la
 graphie `client_secret_ref` d'anciens fichiers reste lue partout (réglages,
 validation, moteur) et les réglages la réécrivent sous la forme officielle. Une référence ajoutée par la configuration pendant un tour
-n'est proposée qu'au tour suivant, et l'assistant en est averti. Le nettoyage des
-secrets inutilisés garde toujours les deux clés de recherche web, que le moteur
-lit sans référence.
+n'est proposée qu'au tour suivant, et l'assistant en est averti. La recherche
+web intégrée, qui offrait aussi ses clés Tavily et Brave, a été retirée ; ces
+clés restent dans le coffre comme secrets inutilisés, que l'utilisateur peut
+supprimer.
 
 Les clés des fournisseurs d'IA n'en font pas partie. Leurs réglages gèrent aussi
 l'activation du fournisseur et son état enregistré, qu'un simple enregistrement
 dans le coffre laisserait incohérents. Elles partagent pourtant la table du
 coffre sous l'identifiant nu du fournisseur. Un fournisseur personnalisé déclaré
-sous un identifiant comme `web-search:brave` lirait donc la valeur enregistrée
+sous un identifiant comme `mcp-env:crm:API_KEY` lirait donc la valeur enregistrée
 là : Rust refuse une cible dont l'identifiant de coffre est aussi celui d'un
 fournisseur déclaré.
 
 Le modèle ne peut pas créer de référence nouvelle. Pour ajouter une clé à un
 serveur, il passe d'abord par la configuration, qui reste soumise à
 approbation. Rust résout chaque référence et la carte affiche un nom lisible,
-par exemple « Clé de recherche web (Tavily) », avec l'avertissement « Remplace
+par exemple « variable API_KEY de crm », avec l'avertissement « Remplace
 la valeur enregistrée » quand une valeur existe déjà.
 
 Rust donne à chaque cible la règle de caractères de l'endroit où la valeur
@@ -179,8 +179,7 @@ part ensuite, et la carte l'applique :
 - texte libre, accents et espaces compris, pour une variable d'environnement ou
   un secret client OAuth ;
 - règle d'en-tête nommé (ASCII visible, espaces intérieurs admis) pour un
-  en-tête configuré et pour la clé Brave ;
-- un seul mot ASCII pour la clé Tavily, envoyée comme jeton Bearer.
+  en-tête configuré.
 
 Avant d'afficher la carte, l'interface revérifie que la demande est toujours
 permise ; sinon la demande se ferme avant toute saisie. Elle revérifie encore à
@@ -260,9 +259,9 @@ libellés `chatPrivateCall.*` sont renommés en conséquence.
 
 L'outil apparaît sous son nom français dans l'onglet Outils. Quand il est
 indisponible, la raison s'affiche sous son nom : hors de l'application de
-bureau, ou au niveau de risque strict. Depuis le lot 2, le coffre offre toujours
-au moins les clés de recherche web : l'outil ne dépend donc plus de la présence
-d'un serveur MCP compatible. Une destination impossible dans le contexte courant,
+bureau, au niveau de risque strict, ou sans serveur MCP pour recevoir les
+valeurs : ni serveur HTTPS compatible avec `mcp_call`, ni référence déclarée
+pour `store`. Une destination impossible dans le contexte courant,
 par exemple un `mcp_call` sans serveur adapté ou une référence non déclarée,
 renvoie au modèle un message qui liste ce qui est accepté. Une ligne par
 destination dans la boîte à outils reste possible avec le lot 3.

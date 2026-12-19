@@ -8,6 +8,7 @@ pub(crate) use manager::{atomic_write_json, AgsdlHostPermissionsLease, Execution
 pub use manager::{ConfigApiError, ConfigManager};
 pub(crate) use registry::default_document;
 pub(crate) use registry::validate_document;
+pub(crate) use registry::LEGACY_TOOLS_FIELDS;
 pub use registry::{descriptors, schema_for_kind};
 pub use types::*;
 pub use watcher::{ConfigWatcher, ConfigWatcherState};

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
-  isAllowedSecretHeader, isSendableSecretValue, readSecretRequest, SecretRequestError, secretValuePattern,
+  canOfferChatPrivateCall, isAllowedSecretHeader, isSendableSecretValue, readSecretRequest, SecretRequestError, secretValuePattern,
   storableSecretRefs,
 } from './chatPrivateCall';
-import { resolveScopedTurnConfiguration } from './configurationClient';
+import { resolveScopedTurnConfiguration, type ScopedTurnConfiguration } from './configurationClient';
 import type { ConfigSnapshot } from '../types/generated/config/ConfigSnapshot';
 import { requireMacroToolRegistryEntry, SECRET_REQUEST_HEADERS } from '../shared/macroToolRegistry';
 import { validateToolArguments } from './toolArgumentValidation';
@@ -34,7 +34,7 @@ describe('readSecretRequest', () => {
     expect(() => readSecretRequest(request({ destination: { ...mcpCall, secret_refs: {} } })))
       .toThrow('remove secret_refs');
     expect(() => readSecretRequest(request({ destination: {
-      kind: 'store', secret_refs: { API_KEY: 'macro-secret://web-search/brave' }, server_id: 'fixture',
+      kind: 'store', secret_refs: { API_KEY: 'macro-secret://mcp-env/fixture/API_KEY' }, server_id: 'fixture',
     } }))).toThrow('remove server_id');
   });
 
@@ -151,7 +151,7 @@ describe('store destination', () => {
 
   it.each([
     ['a field without reference', { DB_USER: refs.DB_USER }],
-    ['a reference without field', { ...refs, OTHER: 'macro-secret://web-search/brave' }],
+    ['a reference without field', { ...refs, OTHER: 'macro-secret://mcp-env/clients/OTHER' }],
     ['the same reference twice', { DB_USER: refs.DB_PASSWORD, DB_PASSWORD: refs.DB_PASSWORD }],
     ['a plain value', { ...refs, DB_USER: 'alice' }],
     ['no mapping', {}],
@@ -159,7 +159,7 @@ describe('store destination', () => {
     expect(() => readSecretRequest(store(secretRefs))).toThrow(SecretRequestError);
   });
 
-  it('offers the web search keys and the references MCP servers declare for themselves', () => {
+  it('offers only the references MCP servers declare for themselves', () => {
     expect(storableSecretRefs({ declaredMcpServers: {
       // A disabled server can receive its credentials before it is turned on.
       clients: { enabled: false, transport: { type: 'stdio', env: { ...refs, REGION: 'eu', OTHER: 'macro-secret://mcp-env/billing/KEY' } } },
@@ -175,8 +175,6 @@ describe('store destination', () => {
       refs.DB_USER,
       'macro-secret://mcp-oauth-client/billing',
       'macro-secret://mcp-oauth-client/crm',
-      'macro-secret://web-search/brave',
-      'macro-secret://web-search/tavily',
     ]);
   });
 
@@ -188,4 +186,35 @@ describe('store destination', () => {
     expect(config.mcpServers).toEqual({});
     expect(storableSecretRefs(config)).toContain(refs.DB_PASSWORD);
   });
+});
+
+describe('canOfferChatPrivateCall', () => {
+  const config = (overrides: Partial<ScopedTurnConfiguration>): ScopedTurnConfiguration => ({
+    projectIds: [], focusProjectId: null, riskLevel: 'balanced', maxTurns: null, models: {}, builtInTools: {},
+    modeTools: {}, allowedMcpServerIds: [], mcpServers: {}, declaredMcpServers: {}, ...overrides,
+  });
+  const desktop = <T,>(run: () => T): T => {
+    const scope = globalThis as { isTauri?: boolean };
+    const previous = scope.isTauri;
+    scope.isTauri = true;
+    try { return run(); } finally { scope.isTauri = previous; }
+  };
+  const stdio = { enabled: false, transport: { type: 'stdio', env: { DB_PASSWORD: 'macro-secret://mcp-env/clients/DB_PASSWORD' } } };
+
+  it('needs somewhere to send or save the values', () => desktop(() => {
+    expect(canOfferChatPrivateCall(config({}))).toBe(false);
+    // A disabled server can still receive its credentials in the vault.
+    expect(canOfferChatPrivateCall(config({ declaredMcpServers: { clients: stdio } }))).toBe(true);
+    expect(canOfferChatPrivateCall(config({ declaredMcpServers: { clients: stdio }, riskLevel: 'strict' }))).toBe(false);
+  }));
+
+  it('follows Rust when it refuses every declared reference', () => desktop(() => {
+    // For example a place an AI provider also reads, or a server a loaded project redefines.
+    const refused = config({ declaredMcpServers: { clients: stdio }, storableSecretRefs: [] });
+    expect(canOfferChatPrivateCall(refused)).toBe(false);
+    expect(storableSecretRefs(refused)).toEqual([]);
+    const accepted = config({ declaredMcpServers: {}, storableSecretRefs: ['macro-secret://mcp-env/clients/DB_PASSWORD'] });
+    expect(storableSecretRefs(accepted)).toEqual(['macro-secret://mcp-env/clients/DB_PASSWORD']);
+    expect(canOfferChatPrivateCall(accepted)).toBe(true);
+  }));
 });

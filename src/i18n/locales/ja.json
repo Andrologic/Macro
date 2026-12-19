@@ -32,8 +32,7 @@
     "privacyStore": "Macro はこれらの値をローカル保管庫に保存し、アシスタントには一切表示しません。",
     "targetVariable": "{{server}} の変数 {{key}}",
     "targetHeader": "{{server}} のヘッダー {{key}}",
-    "targetOauthClient": "{{server}} の OAuth クライアントシークレット",
-    "targetWebSearch": "Web 検索キー（{{provider}}）"
+    "targetOauthClient": "{{server}} の OAuth クライアントシークレット"
   },
   "remoteAuth": {
     "agentPrompt": "Macro ヘッドレスの認証トークン",
@@ -854,7 +853,6 @@
     "toolDenied": "拒否",
     "toolApprovalRecoveryWarning": "保存されたツールリクエストの一部を復元できませんでした。データは保持されています。この通知を閉じてチャットを続けられます。",
     "toolApprovalResumeCancelled": "新しいターンは開始されませんでした。もう一度再開できます。",
-    "sourcePassageEditApproval": "保存された箇所を編集する",
     "toolApprovalInterrupted": "このツールリクエストは中断されました。",
     "toolApprovalInterruptedHint": "再開すると新しいターンで現在のワークスペースを確認し、必要に応じて改めて承認を求めます。元のリクエストは履歴に残ります。",
     "toolApprovalResume": "新しいターンで再開",
@@ -877,7 +875,6 @@
     "toolApprovalCommandLabel": "要求されたコマンド",
     "toolApprovalSessionLabel": "対象セッション",
     "toolApprovalUrlLabel": "要求された URL",
-    "toolApprovalQueryLabel": "検索クエリ",
     "toolApprovalPathLabel": "対象パス",
     "toolApprovalDetailsLabel": "要求の詳細",
     "skillFeedbackLoadedOne": "{{name}} を読み込みました",
@@ -919,8 +916,7 @@
       "persistenceFailed": "保存済み: {{saved}}。{{file}}を保存できませんでした。残りのファイルは追加されていません。",
       "tabs": {
         "context": "コンテクスト",
-        "tools": "ツール",
-        "sources": "情報源"
+        "tools": "ツール"
       },
       "dropFilesHere": "ここにファイルをドロップします",
       "dropFilesOrClick": "ここにファイルをドロップするか、クリックして追加",
@@ -951,12 +947,10 @@
       "previewUnavailable": "プレビューを利用できません",
       "removeFromContext": "コンテキストから削除",
       "toolDescriptions": {
-        "web_search": "引用付きでWeb上の情報を検索する",
         "web_fetch": "指定したURLを直接取得して読む",
         "question": "回答を待つ構造化された質問を選択肢付きで提示する",
         "read_file": "このチャットに添付されたファイルとコンテキスト文書を読む",
         "terminal_create_session": "個別に承認されたコマンドをコンピューターで実行する",
-        "mark_source_passage": "重要な箇所とAIが使用した箇所を記録する",
         "request_secret": "パスワードやキーを非公開カードで尋ね、AI には表示しません"
       },
       "toolsUnavailableWarning": "現在選択されているプロバイダーまたはモデルではツールを使用できません。ネイティブ ツール呼び出しサポートを有効にするには、サポートを備えたモデルを選択します。",
@@ -964,31 +958,11 @@
       "noToolsEnabled": "有効なツールはありません",
       "mcpServers": "MCPサーバー",
       "noMcpServers": "MCP サーバーが接続されていません",
-      "webSearchKeyTooltip": "[設定] > [ツール] > [ウェブ検索] で API キーを追加します。",
-      "webFetchDisabledTooltip": "[設定] > [ツール] > [ウェブ検索] で Web Fetch を有効にします。",
       "nativeToolTooltip": "選択したモデルはネイティブ ツール呼び出しをサポートしていません。",
-      "sourceSummary": "{{interesting}}見つかった •{{used}}使用済み •{{total}}パッセージ",
-      "sourceSummary_one": "{{interesting}}見つかった •{{used}}使用済み •{{total}}パッセージ",
-      "sourceSummary_other": "{{interesting}}見つかった •{{used}}使用済み •{{total}}パッセージ",
-      "collectionDisabledTitle": "収集が無効になっています",
-      "collectionDisabledDescription": "新しいパッセージを保存するには、ソース ツールを有効にします。",
-      "sourceSearchPlaceholder": "ソースを検索する",
-      "found": "見つかった",
-      "used": "使用済み",
-      "foundTooltip": "分析中に見つかったパッセージ",
-      "usedTooltip": "回答で使用されたパッセージ",
-      "sortRecent": "最新の",
-      "sortTitle": "タイトル",
-      "sortSource": "ソース",
       "openSource": "オープンソース",
-      "viewInResponse": "応答して表示する",
-      "copySnippet": "スニペットをコピー",
-      "addSourceToComposer": "コンポーザーに追加",
-      "sourceAlreadyInComposer": "すでにコンポーザーにあります",
-      "noSourceResults": "このフィルターには結果がありません",
-      "noPassagesMarked": "マークされた通路はありません",
       "secretRequestDesktopOnly": "デスクトップアプリでのみ利用できます。",
-      "secretRequestStrict": "厳格なリスクレベルでは利用できません。"
+      "secretRequestStrict": "厳格なリスクレベルでは利用できません。",
+      "secretRequestNoServer": "[設定] > [ツール] で値を受け取る MCP サーバーを追加します。"
     },
     "conversationActions": "会話の操作",
     "conversationArchived": "会話をアーカイブしました",
@@ -2594,24 +2568,8 @@
     "needNativeToolSupportTooltip": "この tool を使うには、ネイティブのツール呼び出しをサポートするモデルを選択してください。",
     "noCustomMcpServers": "カスタム MCP サーバーが構成されていません。",
     "tabs": {
-      "webSearch": "ウェブ検索",
       "builtInTools": "内蔵ツール",
       "mcpServers": "MCPサーバー"
-    },
-    "webSearch": {
-      "title": "ウェブ検索",
-      "description": "AI が引用付きの最新情報を Web で検索できるようにします。",
-      "providerLabel": "検索プロバイダー",
-      "tavilyRecommended": "タヴィリー (推奨)",
-      "braveSearch": "Brave Search",
-      "tavilyApiKey": "タビリー API キー",
-      "braveApiKey": "Brave Search APIキー",
-      "getApiKeyAt": "API キーを次の場所で取得します。",
-      "tavilyFreeTier": "1 か月あたり 1000 件の無料検索",
-      "braveFreeTier": "2000 回の無料検索/月",
-      "configured": "設定済み",
-      "apiKeyRequired": "Web検索を有効にするために必要なAPIキー",
-      "enableTooltipNeedKey": "このツールを有効にするには、Web 検索設定に API キーを追加します。"
     },
     "mcp": {
       "editServer": "MCP サーバーを編集",
@@ -2681,7 +2639,6 @@
       }
     },
     "labels": {
-      "web_search": "ウェブを検索",
       "web_fetch": "ウェブページを読む",
       "question": "質問する",
       "request_secret": "シークレットを要求",
@@ -2708,9 +2665,6 @@
       "terminal_run": "コマンドを実行",
       "terminal_read": "ターミナルの出力を読む",
       "terminal_kill": "ターミナルを閉じる",
-      "mark_source_passage": "文章に印を付ける",
-      "read_sources": "ソースを読む",
-      "edit_source_passage": "文章を編集",
       "task_todo_get": "チェックリストを表示",
       "task_todo_update": "チェックリストを更新",
       "task_artifact_list": "成果物の一覧を表示",
@@ -3437,7 +3391,7 @@
     "startupRecovery": "ブラウザーデータの復元を完了できませんでした。ネイティブの復旧アーカイブは保持されています。診断を確認し、必要に応じてローカルストレージの空き容量を増やしてから、Macroを再起動してください。",
     "title": "バックアップと復元",
     "scope": "バックアップには、Architect のライブラリ（システム、下書き、保存済みの版）、実行とその履歴、Macro が作成した起動用リソースと作業フォルダー、会話、設定が含まれます。",
-    "secrets": "認証情報はすべてのバックアップから除外されます。プロバイダー、音声、Web 検索のキー、ツールのシークレット（環境変数とヘッダー）、サインイン情報が対象です。復元後は、このコンピューターでも別のコンピューターでも再接続してください。会話やファイルの内容には個人データが含まれることがあります。アーカイブは暗号化されません。安全な場所に保管してください。",
+    "secrets": "認証情報はすべてのバックアップから除外されます。プロバイダーと音声のキー、ツールのシークレット（環境変数とヘッダー）、サインイン情報が対象です。復元後は、このコンピューターでも別のコンピューターでも再接続してください。会話やファイルの内容には個人データが含まれることがあります。アーカイブは暗号化されません。安全な場所に保管してください。",
     "recovery": "復旧が必要です。元のデータは保持されています。",
     "path": "ローカルバックアップファイルの絶対パス",
     "export": "バックアップを準備",

@@ -72,11 +72,6 @@ export function SecretRequestCard({ request, onReply }: {
     return rule === 'header' ? { pattern: secretValuePattern(false), title: headerRule } : undefined;
   };
   const targetName = (target: SecretStoreTarget): string => {
-    if (target.kind === 'webSearch') {
-      return t('secretRequest.targetWebSearch', 'Web search key ({{provider}})', {
-        provider: target.provider === 'brave' ? 'Brave' : 'Tavily',
-      });
-    }
     const server = target.serverName || target.serverId;
     if (target.kind === 'mcpOauthClient') return t('secretRequest.targetOauthClient', 'OAuth client secret of {{server}}', { server });
     return target.header
@@ -235,8 +230,7 @@ export function SecretRequestCard({ request, onReply }: {
           {store?.targets.map((target, index) => <div key={fields[index]?.name ?? index}>
             <dt className="text-muted-foreground">{fieldLabel(fields[index] ?? TOKEN_FIELD)}</dt>
             <dd dir="ltr" className="break-all font-mono">
-              {target.kind === 'mcpEnv' ? `${target.serverId} / ${target.key}`
-                : target.kind === 'mcpOauthClient' ? target.serverId : target.provider}
+              {target.kind === 'mcpEnv' ? `${target.serverId} / ${target.key}` : target.serverId}
             </dd>
             {target.rule !== 'text' && <dd className="break-words">
               {t('secretRequest.sentInHeader', 'Sent later in an HTTP header')}

@@ -32,8 +32,7 @@
     "privacyStore": "Macro는 이 값을 로컬 보관함에 저장하며 어시스턴트에게 절대 보여주지 않습니다.",
     "targetVariable": "{{server}}의 변수 {{key}}",
     "targetHeader": "{{server}}의 헤더 {{key}}",
-    "targetOauthClient": "{{server}}의 OAuth 클라이언트 시크릿",
-    "targetWebSearch": "웹 검색 키({{provider}})"
+    "targetOauthClient": "{{server}}의 OAuth 클라이언트 시크릿"
   },
   "remoteAuth": {
     "agentPrompt": "Macro 헤드리스 인증 토큰",
@@ -854,7 +853,6 @@
     "toolDenied": "거부됨",
     "toolApprovalRecoveryWarning": "저장된 도구 요청 일부를 복원하지 못했습니다. 데이터는 보존되었습니다. 이 알림을 닫고 대화를 계속할 수 있습니다.",
     "toolApprovalResumeCancelled": "새 턴이 시작되지 않았습니다. 다시 재개할 수 있습니다.",
-    "sourcePassageEditApproval": "저장된 구절 편집",
     "toolApprovalInterrupted": "이 도구 요청이 중단되었습니다.",
     "toolApprovalInterruptedHint": "재개하면 새 턴에서 현재 워크스페이스를 확인하고 필요한 경우 새 승인을 요청합니다. 원래 요청은 기록에 남습니다.",
     "toolApprovalResume": "새 턴으로 재개",
@@ -877,7 +875,6 @@
     "toolApprovalCommandLabel": "요청된 명령",
     "toolApprovalSessionLabel": "대상 세션",
     "toolApprovalUrlLabel": "요청된 URL",
-    "toolApprovalQueryLabel": "검색어",
     "toolApprovalPathLabel": "대상 경로",
     "toolApprovalDetailsLabel": "요청 세부 정보",
     "skillFeedbackLoadedOne": "{{name}} 로드됨",
@@ -919,8 +916,7 @@
       "persistenceFailed": "저장됨: {{saved}}. {{file}}을 저장하지 못했습니다. 나머지 파일은 추가되지 않았습니다.",
       "tabs": {
         "context": "문맥",
-        "tools": "도구",
-        "sources": "출처"
+        "tools": "도구"
       },
       "dropFilesHere": "여기에 파일을 드롭하세요.",
       "dropFilesOrClick": "파일을 여기에 놓거나 클릭하여 추가",
@@ -951,12 +947,10 @@
       "previewUnavailable": "미리보기를 사용할 수 없음",
       "removeFromContext": "컨텍스트에서 제거",
       "toolDescriptions": {
-        "web_search": "출처를 인용하여 웹에서 정보 검색",
         "web_fetch": "지정된 URL을 직접 가져와 읽기",
         "question": "응답을 기다리는 구조화된 질문을 선택지와 함께 제시",
         "read_file": "이 채팅에 첨부된 파일과 맥락 문서 읽기",
         "terminal_create_session": "개별적으로 승인된 명령을 컴퓨터에서 실행",
-        "mark_source_passage": "관심 있는 구절과 AI가 사용한 구절 기록",
         "request_secret": "비공개 카드로 비밀번호나 키를 요청하며 AI에게는 보여 주지 않습니다"
       },
       "toolsUnavailableWarning": "현재 선택한 제공업체 또는 모델에서는 도구를 사용할 수 없습니다. 활성화하려면 기본 도구 호출 지원이 포함된 모델을 선택하세요.",
@@ -964,31 +958,11 @@
       "noToolsEnabled": "활성화된 도구가 없습니다.",
       "mcpServers": "MCP 서버",
       "noMcpServers": "연결된 MCP 서버가 없습니다.",
-      "webSearchKeyTooltip": "설정 > 도구 > 웹 검색에서 API 키를 추가하세요.",
-      "webFetchDisabledTooltip": "설정 > 도구 > 웹 검색에서 Web Fetch를 활성화하세요.",
       "nativeToolTooltip": "선택한 모델은 기본 도구 호출을 지원하지 않습니다.",
-      "sourceSummary": "{{interesting}}발견됨 •{{used}}사용됨 •{{total}}구절",
-      "sourceSummary_one": "{{interesting}}발견됨 •{{used}}사용됨 •{{total}}구절",
-      "sourceSummary_other": "{{interesting}}발견됨 •{{used}}사용됨 •{{total}}구절",
-      "collectionDisabledTitle": "컬렉션이 비활성화되었습니다.",
-      "collectionDisabledDescription": "새로운 구절을 저장하려면 소스 도구를 활성화하세요.",
-      "sourceSearchPlaceholder": "소스 검색",
-      "found": "설립하다",
-      "used": "사용된",
-      "foundTooltip": "분석 중 발견된 구절",
-      "usedTooltip": "응답에 사용된 구절",
-      "sortRecent": "가장 최근",
-      "sortTitle": "제목",
-      "sortSource": "원천",
       "openSource": "오픈 소스",
-      "viewInResponse": "응답으로 보기",
-      "copySnippet": "스니펫 복사",
-      "addSourceToComposer": "컴포저에 추가",
-      "sourceAlreadyInComposer": "이미 컴포저에 있음",
-      "noSourceResults": "이 필터에 대한 결과가 없습니다",
-      "noPassagesMarked": "표시된 구절 없음",
       "secretRequestDesktopOnly": "데스크톱 앱에서만 사용할 수 있습니다.",
-      "secretRequestStrict": "엄격한 위험 수준에서는 사용할 수 없습니다."
+      "secretRequestStrict": "엄격한 위험 수준에서는 사용할 수 없습니다.",
+      "secretRequestNoServer": "값을 받을 MCP 서버를 설정 > 도구에서 추가하세요."
     },
     "conversationActions": "대화 작업",
     "conversationArchived": "대화 보관됨",
@@ -2594,24 +2568,8 @@
     "needNativeToolSupportTooltip": "이 tool 을 사용하려면 네이티브 도구 호출을 지원하는 모델을 선택하세요.",
     "noCustomMcpServers": "사용자 정의 MCP 서버가 구성되지 않았습니다.",
     "tabs": {
-      "webSearch": "웹 검색",
       "builtInTools": "내장 도구",
       "mcpServers": "MCP 서버"
-    },
-    "webSearch": {
-      "title": "웹 검색",
-      "description": "AI를 사용하면 인용문이 포함된 최신 정보를 웹에서 검색할 수 있습니다.",
-      "providerLabel": "검색 프로바이더",
-      "tavilyRecommended": "타빌리(권장)",
-      "braveSearch": "Brave Search",
-      "tavilyApiKey": "타빌리 API 키",
-      "braveApiKey": "Brave Search API 키",
-      "getApiKeyAt": "다음에서 API 키를 받으세요.",
-      "tavilyFreeTier": "월별 무료 검색 1000회",
-      "braveFreeTier": "2000건의 무료 검색/월",
-      "configured": "구성됨",
-      "apiKeyRequired": "웹 검색을 활성화하려면 API 키가 필요합니다.",
-      "enableTooltipNeedKey": "이 도구를 활성화하려면 웹 검색 설정에 API 키를 추가하세요."
     },
     "mcp": {
       "editServer": "MCP 서버 편집",
@@ -2681,7 +2639,6 @@
       }
     },
     "labels": {
-      "web_search": "웹 검색",
       "web_fetch": "웹 페이지 읽기",
       "question": "질문하기",
       "request_secret": "비밀 요청",
@@ -2708,9 +2665,6 @@
       "terminal_run": "명령 실행",
       "terminal_read": "터미널 출력 읽기",
       "terminal_kill": "터미널 닫기",
-      "mark_source_passage": "구절 표시",
-      "read_sources": "출처 읽기",
-      "edit_source_passage": "구절 편집",
       "task_todo_get": "체크리스트 보기",
       "task_todo_update": "체크리스트 업데이트",
       "task_artifact_list": "결과물 목록 보기",
@@ -3437,7 +3391,7 @@
     "startupRecovery": "브라우저 데이터 복원을 완료하지 못했습니다. 기본 복구 아카이브는 보관됩니다. 진단을 확인하고 필요한 경우 로컬 저장 공간을 확보한 후 Macro를 다시 시작하세요.",
     "title": "백업 및 복원",
     "scope": "백업에는 Architect 라이브러리(시스템, 초안, 저장된 버전), 실행과 그 기록, Macro가 만든 실행용 리소스와 작업 폴더, 대화, 설정이 들어 있습니다.",
-    "secrets": "인증 정보는 모든 백업에서 제외됩니다. 공급자, 음성, 웹 검색 키와 도구의 비밀 값(환경 변수와 헤더), 로그인 정보가 해당합니다. 복원한 뒤에는 이 컴퓨터에서도, 다른 컴퓨터에서도 다시 연결하세요. 대화와 파일 내용에는 개인 데이터가 포함될 수 있습니다. 아카이브는 암호화되지 않으니 안전한 곳에 보관하세요.",
+    "secrets": "인증 정보는 모든 백업에서 제외됩니다. 공급자와 음성 키, 도구의 비밀 값(환경 변수와 헤더), 로그인 정보가 해당합니다. 복원한 뒤에는 이 컴퓨터에서도, 다른 컴퓨터에서도 다시 연결하세요. 대화와 파일 내용에는 개인 데이터가 포함될 수 있습니다. 아카이브는 암호화되지 않으니 안전한 곳에 보관하세요.",
     "recovery": "복구가 필요합니다. 원본 데이터는 보존됩니다.",
     "path": "로컬 백업 파일의 절대 경로",
     "export": "백업 준비",

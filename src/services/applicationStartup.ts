@@ -5,7 +5,6 @@ export interface ApplicationStartupDependencies {
   restore: () => Promise<boolean>;
   initializeConfiguration: (owner: LifecycleScope) => Promise<void>;
   initializeLanguage: (owner: LifecycleScope) => Promise<void>;
-  initializeSearch: (owner: LifecycleScope) => Promise<unknown>;
   installEffects: (owner: LifecycleScope) => () => void;
   render: (owner: LifecycleScope) => void;
   renderRecovery: (error: unknown) => void;
@@ -42,10 +41,7 @@ export function createApplicationStartup(dependencies: ApplicationStartupDepende
       try {
         await dependencies.initializeConfiguration(owner);
         if (!owner.isActive()) return;
-        await Promise.all([
-          owner.track(dependencies.initializeLanguage(owner)),
-          owner.track(dependencies.initializeSearch(owner)),
-        ]);
+        await owner.track(dependencies.initializeLanguage(owner));
         if (!owner.isActive()) return;
         owner.own(dependencies.installEffects(owner));
       } catch (error) {

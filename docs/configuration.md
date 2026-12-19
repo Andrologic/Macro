@@ -94,7 +94,7 @@ Chaque fichier commence au minimum par :
 | `settings.json` | Langue, apparence, zoom, code, raccourcis, notifications et applications d’ouverture |
 | `agents.json` | Prompts, limites de tours, compaction, revues, modèles dédiés et smart commit |
 | `providers.json` | Fournisseurs IA et vocaux, modèles manuels, overrides et dictée |
-| `tools.json` | Risque, outils par mode, recherche web, MCP, commandes projet et changement de projet |
+| `tools.json` | Risque, outils par mode, MCP, commandes projet et changement de projet |
 | `skills.json` | Racines, destinations d’installation, priorités et permissions de skills |
 | `git.json` | Branches, modèles de noms, politiques de merge et synchronisation metadata |
 
@@ -234,7 +234,9 @@ même namespace de secrets ou le même préfixe d’outils.
 l’application. Il est écrit atomiquement, avec une sauvegarde avant changement
 de version, des permissions Unix `0600` et une ACL Windows limitée à
 l’utilisateur courant. Ses namespaces séparent les fournisseurs, la dictée,
-les MCP, la recherche web et les secrets système.
+les MCP et les secrets système. Le namespace de l’ancienne recherche web reste
+lisible pour ouvrir les coffres existants ; ses clés figurent parmi les secrets
+orphelins.
 
 Supprimer un fournisseur ou une intégration ne supprime pas son secret. La vue
 de configuration liste les secrets devenus orphelins et exige une action de
@@ -381,9 +383,9 @@ ne sont pas réinitialisés. La suppression physique des anciennes colonnes et
 tables fera l’objet d’une migration ultérieure après la période de
 compatibilité.
 
-Macro ignore la clé `languageServer` dans les anciens fichiers `tools.json`.
-Le fichier brut conserve cette clé. La copie approuvée conserve uniquement la
-valeur LSP déjà approuvée, si elle existe. L’approbation d’un réglage actif
+Macro ignore les clés retirées `languageServer` et `webSearch` dans les
+anciens fichiers `tools.json`. Le fichier brut conserve ces clés. La copie
+approuvée conserve uniquement leur valeur déjà approuvée, si elle existe. L’approbation d’un réglage actif
 ne valide pas une modification LSP en attente. Une ancienne version qui
 rouvre le profil peut donc demander son approbation. Le format de la copie
 approuvée ne retrace pas l’origine du consentement déjà enregistré.
@@ -391,6 +393,6 @@ approuvée ne retrace pas l’origine du consentement déjà enregistré.
 Une sauvegarde portable transporte la configuration approuvée et écarte les
 propositions en attente. Si la copie approuvée de `tools.json` est absente,
 la sauvegarde conserve les réglages actifs disponibles et retire
-`languageServer`, faute d’approbation vérifiable. La restauration applique
+`languageServer` et `webSearch`, faute d’approbation vérifiable. La restauration applique
 la même règle aux anciennes archives. Le rollback local interne conserve
 les fichiers bruts, la copie approuvée et les demandes en attente.

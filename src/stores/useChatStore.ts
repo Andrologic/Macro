@@ -101,7 +101,7 @@ import {
 } from "../services/contextOverflow";
 import { providerHasCredentials, useProviderStore } from "./useProviderStore";
 import { useCitationsStore } from "./useCitationsStore";
-import type { Citation, SourcePassageKind } from "./useCitationsStore";
+import type { Citation } from "./useCitationsStore";
 import { useConversationArchiveStore } from "./useConversationArchiveStore";
 import {
   cancelStream,
@@ -126,7 +126,6 @@ import {
   ToolResultPreservationError,
   shouldSpillToolResult,
 } from "../services/toolResultArtifacts";
-import { getStreamingWebSearchConfig } from "../services/webSearchSettings";
 
 import { handleConfigVirtualScopeToolCall } from "../services/configVirtualScope";
 
@@ -5076,56 +5075,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
 
-  const getCitationBody = (citation: Citation): string => {
-    const body = citation.content ?? citation.snippet ?? "";
-    return citation.path?.startsWith("tool-output://") ? body : body.trim();
-  };
-
-  const normalizeSourcePassageText = (value: string): string =>
-    value.replace(/\s+/g, " ").trim();
-
-  const citationContainsSourcePassage = (
-    citation: Citation,
-    normalizedPassage: string,
-  ): boolean =>
-    [citation.content, citation.snippet]
-      .filter((value): value is string => typeof value === "string")
-      .some((value) =>
-        normalizeSourcePassageText(value).includes(normalizedPassage),
-      );
-
-  const isSourcePassagePresentInConversationContext = async (
-    conversationId: string,
-    passage: string,
-  ): Promise<boolean> => {
-    const normalizedPassage = normalizeSourcePassageText(passage);
-    if (!normalizedPassage) return false;
-    const citationsState = useCitationsStore.getState();
-    const contextCitations =
-      citationsState.getConversationContextCitations(conversationId);
-    if (
-      contextCitations.some((citation) =>
-        citationContainsSourcePassage(citation, normalizedPassage),
-      )
-    ) {
-      return true;
-    }
-
-    for (const citation of contextCitations) {
-      if (typeof citation.content === "string") continue;
-      const loadedCitation =
-        await useCitationsStore.getState().ensureCitationContentLoaded(citation.id);
-      if (
-        loadedCitation &&
-        citationContainsSourcePassage(loadedCitation, normalizedPassage)
-      ) {
-        return true;
-      }
-    }
-
-    return false;
-  };
-
   const getFileRefRelativePath = (
     ref: (ContextReference | PersistedContextReference) & { kind: "file" },
   ): string => {
@@ -5206,9 +5155,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (result.is_binary) {
         return `FILE: ${getFileRefPath(ref)}\nSOURCE: WORKSPACE\n\nBinary file (${result.size} bytes, encoding=${result.encoding}).`;
       }
-      // Record the read content on the conversation's context citation so
-      // mark_source_passage provenance validation can match passages from
-      // workspace files (addCitation dedupes file citations by path).
+      // Record the read content on the conversation's context citation
+      // (addCitation dedupes file citations by path).
       useCitationsStore.getState().addCitation({
         type: "file",
         scope: "context",
@@ -5310,125 +5258,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       language: matchForRead.language,
       notice: extractNotice,
     });
-  };
-
-  const normalizeSourcePassageKind = (value: unknown): SourcePassageKind | undefined =>
-    value === "interesting" || value === "used" ? value : undefined;
-
-  const readConversationSources = async (
-    conversationId: string,
-    args: Record<string, unknown>,
-  ): Promise<string> => {
-    const rawKind = typeof args.kind === "string" ? args.kind : "all";
-    const kind = rawKind === "interesting" || rawKind === "used" ? rawKind : "all";
-    const query = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
-    const limit =
-      typeof args.limit === "number" && Number.isFinite(args.limit)
-        ? Math.min(50, Math.max(1, Math.floor(args.limit)))
-        : 50;
-    const includeSnippet = args.include_snippet !== false;
-    let citations = useCitationsStore
-      .getState()
-      .getConversationSourceCitations(conversationId)
-      .filter((citation) => {
-        const citationKind = citation.kind || "used";
-        if (kind !== "all" && citationKind !== kind) return false;
-        if (!query) return true;
-        return [
-          citation.id,
-          citation.title,
-          citation.source,
-          citation.url,
-          citation.reason,
-          citation.snippet,
-          citation.content,
-        ]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(query));
-      })
-      .slice(0, limit);
-
-    if (includeSnippet) {
-      citations = (
-        await Promise.all(
-          citations.map((citation) =>
-            useCitationsStore
-              .getState()
-              .ensureCitationContentLoaded(citation.id),
-          ),
-        )
-      ).filter((citation): citation is Citation => Boolean(citation));
-    }
-
-    if (citations.length === 0) {
-      return "No source passages available.";
-    }
-
-    return [
-      "Saved source passages:",
-      ...citations.map((citation, index) => {
-        const lines = [
-          `[${index + 1}] citation_id=${citation.id}`,
-          `Title: ${citation.title}`,
-          `Kind: ${citation.kind || "used"}`,
-          `Source: ${citation.source}`,
-        ];
-        if (citation.url) lines.push(`URL: ${citation.url}`);
-        if (citation.reason) lines.push(`Reason: ${citation.reason}`);
-        if (includeSnippet) lines.push(`Passage: ${getCitationBody(citation)}`);
-        return lines.join("\n");
-      }),
-    ].join("\n\n");
-  };
-
-  const editConversationSource = (
-    conversationId: string,
-    args: Record<string, unknown>,
-  ): string => {
-    const citationId = typeof args.citation_id === "string" ? args.citation_id.trim() : "";
-    const action = typeof args.action === "string" ? args.action.trim() : "";
-    if (!citationId) return "Missing citation_id for edit_source_passage.";
-    if (!["update", "reclassify", "delete"].includes(action)) {
-      return 'Missing or invalid action for edit_source_passage. Use "update", "reclassify", or "delete".';
-    }
-
-    const citationsState = useCitationsStore.getState();
-    const existing = citationsState
-      .getConversationSourceCitations(conversationId)
-      .find((citation) => citation.id === citationId);
-    if (!existing) {
-      return `Source passage not found: ${citationId}`;
-    }
-
-    if (action === "delete") {
-      citationsState.removeCitation(citationId);
-      return `Source passage deleted (citation_id=${citationId}).`;
-    }
-
-    const kind = normalizeSourcePassageKind(args.kind);
-    if (action === "reclassify" && !kind) {
-      return 'Missing kind for action="reclassify". Use "interesting" or "used".';
-    }
-
-    const updated = citationsState.updateSourcePassage({
-      conversationId,
-      citationId,
-      title: typeof args.title === "string" ? args.title : undefined,
-      passage: typeof args.passage === "string" ? args.passage : undefined,
-      source: typeof args.source === "string" ? args.source : undefined,
-      url: typeof args.url === "string" ? args.url : undefined,
-      kind,
-      reason:
-        "reason" in args
-          ? typeof args.reason === "string"
-            ? args.reason
-            : null
-          : undefined,
-    });
-
-    return updated
-      ? `Source passage updated (citation_id=${citationId}).`
-      : `Source passage update failed (citation_id=${citationId}).`;
   };
 
   const handleTaskTodoToolCall = async (
@@ -5692,7 +5521,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     policy: {
       isPlanReplicaDivergence: isArchitectPlanReplicaDivergenceError,
       resolveMcpRuntime: resolveScopedMcpRuntime,
-      webConfig: getStreamingWebSearchConfig,
       isSourceToolEnabled,
       executionContext: resolveConversationExecutionContext,
       loadRiskLevel: loadToolRiskLevelPreference,
@@ -5703,12 +5531,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     sources: {
       readFile: readConversationFileContext,
-      readSources: readConversationSources,
-      editSource: editConversationSource,
-      containsPassage: isSourcePassagePresentInConversationContext,
-      addWebCitations: (...args) => useCitationsStore.getState().addWebCitations(...args),
       addCitation: (citation) => useCitationsStore.getState().addCitation(citation),
-      addSourcePassage: (passage) => useCitationsStore.getState().addSourcePassage(passage),
     },
     handlers: {
       configVirtualScope: handleConfigVirtualScopeToolCall,
@@ -6376,7 +6199,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       resolveRepositoryInstructionProjects({ executionContext, getProject }),
     ),
     contextCitations: id => useCitationsStore.getState().getConversationContextCitations(id).filter(item => !item.source.startsWith("macro-system-artifact:")),
-    sourceCitations: id => useCitationsStore.getState().getConversationSourceCitations(id),
     orderedMessages: getOrderedConversationMessages,
     composerContextRefs: () => get().composerContextRefs,
     messageImages: () => get().messageImagesByMessageId,
@@ -8349,7 +8171,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         restrictTools: applyScopedToolRestrictions,
         loadRiskLevel: loadToolRiskLevelPreference,
         loadMaxTurns: () => loadPreference<ChatMaxTurnsPreference>(PREF_KEYS.CHAT_MAX_TURNS),
-        webSearch: getStreamingWebSearchConfig,
       },
       skills: {
         createPermissionSnapshot: (conversationId, turnId) =>
@@ -8924,9 +8745,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         runnableSkillToolIds: streamLaunch.runnableSkillToolIds,
         guidedToolRetry: streamLaunch.guidedToolRetry,
         showToolTraces: streamLaunch.showToolTraces,
-        enableWebSearch: streamLaunch.enableWebSearch,
         enableWebFetch: streamLaunch.enableWebFetch,
-        webSearchOptions: streamLaunch.webSearchOptions,
         mcpTools: streamLaunch.mcpTools,
         mcpServers: streamLaunch.mcpServers,
         maxTurns: streamLaunch.maxTurns,

@@ -612,8 +612,6 @@ pub struct ToolsDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modes: Option<BTreeMap<String, BTreeMap<String, bool>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub web_search: Option<WebSearchSettings>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_servers: Option<BTreeMap<String, McpServerDefinition>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_mcp_approvals: Option<BTreeMap<String, ContentApproval>>,
@@ -624,21 +622,6 @@ pub struct ToolsDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(type = "Record<string, unknown> | null")]
     pub extensions: Option<BTreeMap<String, Value>>,
-}
-
-#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize, TS)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct WebSearchSettings {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fetch_enabled: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret_ref: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_results: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize, TS)]

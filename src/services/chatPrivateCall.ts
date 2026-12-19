@@ -3,6 +3,7 @@ import { isDemoBuild } from '../demoMode';
 import {
   mcpPrivateCall,
   mcpPrivateReply,
+  secretRequestStorableRefs,
   secretRequestStore,
   type PrivateCallOutcome,
   type PrivateCallPrompt,
@@ -11,7 +12,6 @@ import {
   type SecretStorePrompt,
   type SecretStoreTarget,
 } from './ipc/mcp';
-import { refreshWebSearchSettings } from './webSearchSettings';
 import { SECRET_REQUEST_HEADERS } from '../shared/macroToolRegistry';
 import type { ChatToolAdmission } from './ipc/chatAdmission';
 import type { ScopedTurnConfiguration } from './configurationClient';
@@ -107,21 +107,23 @@ export function isPrivateCallServer(definition: Record<string, unknown> | undefi
 /** Values are typed only in the desktop webview. The browser demo simulates it and drops them. */
 export const canAnswerSecretRequests = (): boolean => isTauri() || isDemoBuild === true;
 
-/** The vault always has the web search keys as destinations, so only the runtime and risk level matter. */
+/** Offered when an MCP server can receive a value, directly or through the vault. */
 export function canOfferChatPrivateCall(config: ScopedTurnConfiguration | null): boolean {
-  return canAnswerSecretRequests() && Boolean(config && config.riskLevel !== 'strict');
+  return canAnswerSecretRequests() && Boolean(config && config.riskLevel !== 'strict' && (
+    Object.values(config.mcpServers).some(isPrivateCallServer) || storableSecretRefs(config).length > 0));
 }
 
-const WEB_SEARCH_REFS = ['macro-secret://web-search/tavily', 'macro-secret://web-search/brave'];
-
 /**
- * References a `store` destination may use: the web search keys and the
- * `macro-secret://` values an MCP server already declares in its environment,
- * headers or OAuth client. Rust applies the same rule before saving, and also
+ * References a `store` destination may use: the `macro-secret://` values an
+ * MCP server already declares in its environment, headers or OAuth client. Rust applies the same rule before saving, and also
  * refuses a place an AI provider id shares in the vault.
  */
-export function storableSecretRefs(config: Pick<ScopedTurnConfiguration, 'declaredMcpServers'>): string[] {
-  const refs = new Set(WEB_SEARCH_REFS);
+export function storableSecretRefs(
+  config: Pick<ScopedTurnConfiguration, 'declaredMcpServers' | 'storableSecretRefs'>,
+): string[] {
+  // Rust's answer, when the desktop runtime gave one, is the authority.
+  if (config.storableSecretRefs) return [...config.storableSecretRefs];
+  const refs = new Set<string>();
   // Enabled or not: credentials can be saved before the server is turned on.
   for (const [serverId, definition] of Object.entries(config.declaredMcpServers ?? {})) {
     const transport = isRecord(definition.transport) ? definition.transport : {};
@@ -375,6 +377,10 @@ async function withSecretCard<P extends { id: string }>(
   }
 }
 
+/** What the toolbox shows: Rust's list on the desktop, the configuration's reading elsewhere. */
+export const loadStorableSecretRefs = (): Promise<string[] | null> =>
+  isTauri() || isDemoBuild === true ? secretRequestStorableRefs().catch(() => []) : Promise.resolve(null);
+
 export async function runChatSecretStore(
   request: SecretRequest & { destination: StoreDestination },
   context: SecretRequestContext,
@@ -382,7 +388,7 @@ export async function runChatSecretStore(
   const { conversationId, assistantMessageId, signal, chatAdmission, revalidate } = context;
   const { reason, fields, url, destination } = request;
   if (signal.aborted) throw new Error('Secret request is unavailable.');
-  const outcome = await withSecretCard<SecretStorePrompt>(signal, revalidate, prompt => ({
+  return withSecretCard<SecretStorePrompt>(signal, revalidate, prompt => ({
     kind: 'store', id: prompt.id, conversationId, assistantMessageId, reason, fields,
     ...(url ? { url } : {}), targets: prompt.targets,
   }), receive => secretRequestStore({
@@ -390,12 +396,6 @@ export async function runChatSecretStore(
     secretRefs: fields.map(field => destination.secretRefs[field.name]),
     chatAdmission,
   }, receive));
-  if ((outcome.kind === 'completed' || outcome.kind === 'uncertain') &&
-      Object.values(destination.secretRefs).some(ref => WEB_SEARCH_REFS.includes(ref))) {
-    // The toolbox and the next turn read the cached key status.
-    await refreshWebSearchSettings().catch(() => undefined);
-  }
-  return outcome;
 }
 
 export async function runChatPrivateCall(

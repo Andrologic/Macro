@@ -324,7 +324,6 @@ const ALL_INTERNAL_TOOL_IDS = [
   'read_sources',
   'edit_source_passage',
   'read_file',
-  'web_search',
   'web_fetch',
   'question',
   'list',
@@ -380,7 +379,6 @@ const toolsStoreState = {
     'skill_read_resource',
     'skill_run_script',
     'read_file',
-    'web_search',
     'web_fetch',
     'question',
   ],
@@ -941,13 +939,6 @@ const estimateChatCompletionSerializedPayloadTokensMock = mock(
       )
     )
 );
-const webSearchMock = mock(async (_query: string, _options?: { signal?: AbortSignal }) => [
-  {
-    url: 'https://example.com/search-result',
-    title: 'Search Result',
-    snippet: 'Relevant search context.',
-  },
-]);
 const fetchWebPageMock = mock(async (_url: string, _signal?: AbortSignal) => ({
   url: 'https://example.com/page',
   title: 'Fetched Page',
@@ -989,18 +980,6 @@ const fsWriteFileMock = mock(async (params: { path: string; content: string }) =
   revision: 'written-revision',
 }));
 const fsDeleteMock = mock(async () => undefined);
-let streamingWebSearchConfig = {
-  enableWebSearch: false,
-  enableWebFetch: false,
-  webSearchOptions: undefined as
-    | {
-        provider: 'tavily' | 'brave';
-        tavilyApiKey?: string;
-        braveApiKey?: string;
-        maxResults?: number;
-      }
-    | undefined,
-};
 const getToolModePolicyMock = mock(async (mode: AppMode) => {
   if (mode === 'Chat') {
     return {
@@ -1013,7 +992,6 @@ const getToolModePolicyMock = mock(async (mode: AppMode) => {
         'read_sources',
         'edit_source_passage',
         'read_file',
-        'web_search',
         'web_fetch',
       ],
       enforce_macro_only_writes: false,
@@ -1031,7 +1009,6 @@ const getToolModePolicyMock = mock(async (mode: AppMode) => {
         'edit_source_passage',
         'question',
         'read_file',
-        'web_search',
         'web_fetch',
         'list',
         'read',
@@ -1065,7 +1042,6 @@ const getToolModePolicyMock = mock(async (mode: AppMode) => {
       'edit_source_passage',
       'question',
       'read_file',
-      'web_search',
       'web_fetch',
       'list',
       'read',
@@ -1698,26 +1674,6 @@ const registerUseChatStoreMocks = async () => {
           });
           return id;
         },
-        addWebCitations: (
-          results: Array<{ url: string; title: string; snippet: string }>,
-          messageId: string,
-          conversationId: string,
-        ) => {
-          results.forEach((result) => {
-            citationRecords.push({
-              id: createCitationId(),
-              type: 'web',
-              scope: 'context',
-              source: result.url,
-              title: result.title,
-              snippet: result.snippet,
-              messageId,
-              conversationId,
-              timestamp: new Date().toISOString(),
-              url: result.url,
-            });
-          });
-        },
         updateSourcePassage: (payload: {
           conversationId: string;
           citationId: string;
@@ -1841,34 +1797,9 @@ const registerUseChatStoreMocks = async () => {
     estimateChatCompletionSerializedPayloadTokens: estimateChatCompletionSerializedPayloadTokensMock,
   }));
 
-  mock.module('../services/webSearchSettings', () => ({
-    WEB_SEARCH_SETTINGS_KEY: 'macro_web_search_settings',
-    DEFAULT_WEB_SEARCH_SETTINGS: {
-      tavilyApiKey: '',
-      braveApiKey: '',
-      provider: 'tavily',
-      enabled: true,
-      fetchEnabled: true,
-    },
-    getWebSearchSettings: () => ({
-      tavilyApiKey: '',
-      braveApiKey: '',
-      provider: 'tavily',
-      enabled: true,
-      fetchEnabled: true,
-    }),
-    saveWebSearchSettings: mock(() => undefined),
-    getStreamingWebSearchConfig: () => streamingWebSearchConfig,
-  }));
-
-  mock.module('../services/webSearch', () => ({
-    webSearch: webSearchMock,
+  mock.module('../services/webFetch', () => ({
     fetchWebPage: fetchWebPageMock,
     extractDomain: (url: string) => new URL(url).hostname,
-    formatSearchResultsAsContext: (results: Array<{ url: string; title: string; snippet: string }>) =>
-      results
-        .map((result, index) => `[${index + 1}] ${result.title}\nURL: ${result.url}\n${result.snippet}`)
-        .join('\n\n'),
   }));
 
   mock.module('../services/workspaceToolExecutor', () => ({
@@ -2808,7 +2739,6 @@ const useChatStoreScenarioContext = {
   waitForToolboxPersistence,
   waitForConversationDiagnostics,
   waitForStreamCallCount,
-  webSearchMock,
   async enableRealProjectExecutionContext() {
     const realModulePath = "../services/projectExecutionContext.ts?queue-tests";
     const real = await import(realModulePath);
@@ -2853,12 +2783,6 @@ const useChatStoreScenarioContext = {
   },
   set gitBranchesByRepo(value: typeof gitBranchesByRepo) {
     gitBranchesByRepo = value;
-  },
-  get streamingWebSearchConfig() {
-    return streamingWebSearchConfig;
-  },
-  set streamingWebSearchConfig(value: typeof streamingWebSearchConfig) {
-    streamingWebSearchConfig = value;
   },
 };
 
@@ -3010,7 +2934,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     streamChatMock.mockClear();
     executeWorkspaceToolMock.mockClear();
     sendChatNonStreamingMock.mockClear();
-    webSearchMock.mockClear();
     fetchWebPageMock.mockClear();
     fsReadFileWithOptionsMock.mockClear();
     fsReadFileWithOptionsMock.mockImplementation(async () => ({
@@ -3039,11 +2962,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     }));
     fsDeleteMock.mockClear();
     fsDeleteMock.mockImplementation(async () => undefined);
-    streamingWebSearchConfig = {
-      enableWebSearch: false,
-      enableWebFetch: false,
-      webSearchOptions: undefined,
-    };
     getToolModePolicyMock.mockClear();
     getLocalProjectContextStateMock.mockClear();
     syncArchitectPlanChatFromConversationMock.mockClear();
@@ -3104,7 +3022,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       'skill_read_resource',
       'skill_run_script',
       'read_file',
-      'web_search',
       'web_fetch',
       'question',
       'mark_source_passage',

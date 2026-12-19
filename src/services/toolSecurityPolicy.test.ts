@@ -125,27 +125,6 @@ describe("toolSecurityPolicy", () => {
     expect(result.decision).toBe("deny");
   });
 
-  it("uses a tool-level remember key for web search grants", () => {
-    const result = evaluateToolSecurity(
-      "web_search",
-      { query: "latest bun release notes" },
-      {
-        mode: "Chat",
-        riskLevel: "balanced",
-        grants: [
-          {
-            toolId: "web_search",
-            rememberKey: "tool:web_search",
-            createdAt: "2026-04-21T00:00:00.000Z",
-          },
-        ],
-      },
-    );
-
-    expect(result.decision).toBe("allow");
-    expect(result.normalizedCall.rememberKey).toBe("tool:web_search");
-  });
-
   it("requires approval for web fetches and scopes grants to the domain", () => {
     const initial = evaluateToolSecurity(
       "web_fetch",
@@ -404,7 +383,7 @@ describe("toolSecurityPolicy", () => {
 
   it("removes escape tools from the strict model surface", () => {
     const result = filterDeniedToolIdsForRiskLevel(
-      ["web_search", "strategy_delete", "strategy_update"],
+      ["web_fetch", "strategy_delete", "strategy_update"],
       "strict",
     );
 

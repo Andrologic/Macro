@@ -85,7 +85,7 @@ describe('copilot bridge tool registration', () => {
     for (const [toolCallId, toolName] of [
       ['rejected', 'read_file'], ['accepted', 'read_file'],
       ['git-rejected', 'git_status'], ['git-accepted', 'git_status'],
-      ['native', 'mark_source_passage'],
+      ['native', 'view'],
     ]) {
       __testables.handleCopilotSessionEvent({
         event: { type: 'tool.execution_start', data: { toolCallId, toolName, arguments: {} } },

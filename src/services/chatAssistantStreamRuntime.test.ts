@@ -58,8 +58,8 @@ function launch(conversationId: string, sessionId = `${conversationId}-session`)
       taskId: `${conversationId}-task`, branchName: "develop", workspacePath,
     },
     fileToolContext: [], allowedToolIds: ["read"], riskLevel: "balanced",
-    scopedTurnConfiguration: null, showToolTraces: true, enableWebSearch: false,
-    enableWebFetch: false, webSearchOptions: undefined, mcpTools: [], mcpServers: [],
+    scopedTurnConfiguration: null, showToolTraces: true,
+    enableWebFetch: false, mcpTools: [], mcpServers: [],
     skillToolIds: [], runnableSkillToolIds: [], maxTurns: 10,
     abortController: new AbortController(),
   };
@@ -857,7 +857,6 @@ for (const changeGeneration of [false, true]) {
       resolveScopedMcpRuntime(definitions, servers, { ...options, deps: mcp.deps }));
     prep.ports.configuration.loadRiskLevel = async () => "balanced";
     prep.ports.configuration.loadMaxTurns = async () => 1;
-    prep.ports.configuration.webSearch = () => ({ enableWebSearch: true, enableWebFetch: true, webSearchOptions: undefined });
     prep.ports.skills.toolIdsForRequest = () => ({ skillToolIds: ["new-skill"], runnableSkillToolIds: [] });
     h.prepare.mockImplementation(request => prepareAssistantStreamLaunch(request, prep.ports));
     h.execute.mockImplementation((operation, name, args) => {
@@ -874,7 +873,6 @@ for (const changeGeneration of [false, true]) {
     const recovered = h.calls[1];
     expect(recovered.options.allowedToolIds).toEqual(params.allowedToolIds);
     expect(recovered.options.maxTurns).toBe(7);
-    expect(recovered.options.enableWebSearch).toBe(false);
     expect(recovered.options.enableWebFetch).toBe(false);
     expect(recovered.options.skillToolIds).toEqual([]);
     expect(await recovered.options.onToolCall?.("mcp__docs__read", {}, "after-overflow")).toBe("ok");

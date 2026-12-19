@@ -256,19 +256,17 @@ it('names a single saved value in the destination block and shows the other targ
   const render = async (target: Record<string, unknown>) => {
     await act(async () => {
       root.render(<SecretRequestCard request={{
-        kind: 'store', reason: 'Configure the search', fields: [{ name: 'KEY', label: 'Key', secret: true }],
+        kind: 'store', reason: 'Configure the server', fields: [{ name: 'KEY', label: 'Key', secret: true }],
         targets: [{ field: 'KEY', ...target } as never],
       }} onReply={async () => undefined} />);
     });
     return container.querySelector('dl')!.textContent!;
   };
   try {
-    expect(await render({ kind: 'webSearch', provider: 'brave', rule: 'header', replaces: true }))
-      .toBe('RecipientSaved as Web search key (Brave)Replaces the saved value');
+    expect(await render({
+      kind: 'mcpEnv', serverId: 'billing', serverName: null, key: 'X-Api-Key', header: true, rule: 'header', replaces: true,
+    })).toBe('RecipientSaved as X-Api-Key header of billingReplaces the saved value');
     expect(container.querySelector('input')!.pattern).toBe('[!-~]([ -~]*[!-~])?');
-    // Tavily receives its key as a Bearer token: one word.
-    await render({ kind: 'webSearch', provider: 'tavily', rule: 'bearer', replaces: false });
-    expect(container.querySelector('input')!.pattern).toBe('[!-~]+');
     expect(await render({ kind: 'mcpOauthClient', serverId: 'crm', serverName: 'Support CRM', rule: 'text', replaces: false }))
       .toBe('RecipientSaved as OAuth client secret of Support CRM');
     expect(container.querySelector('input')!.pattern).toBe('');

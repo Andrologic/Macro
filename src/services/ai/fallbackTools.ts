@@ -1,4 +1,4 @@
-import { webSearch, fetchWebPage, formatSearchResultsAsContext } from '../webSearch';
+import { fetchWebPage } from '../webFetch';
 import { formatConversationFilePage } from '../conversationFileTool';
 import type { StreamingChatOptions, ToolCallResolution, ToolResult } from './contracts';
 import { normalizeToolCallResolution, throwIfToolAborted } from './toolCallResolution';
@@ -7,20 +7,10 @@ import { normalizeToolCallResolution, throwIfToolAborted } from './toolCallResol
 export async function executeFallbackTool(params: {
   name: string; args: Record<string, unknown>; callId: string;
   options: StreamingChatOptions; allowedTools: ReadonlySet<string>;
-  appendSystemChunk(chunk: string): void;
 }): Promise<ToolCallResolution> {
-  const { name, args, callId, options, allowedTools, appendSystemChunk } = params;
-  const { enableWebSearch = true, enableWebFetch = true, webSearchOptions, signal, onToolCall, fileToolContext = [] } = options;
+  const { name, args, callId, options, allowedTools } = params;
+  const { enableWebFetch = true, signal, onToolCall, fileToolContext = [] } = options;
   throwIfToolAborted(signal);
-  if (name === 'web_search') {
-    if (!enableWebSearch || (!webSearchOptions?.configured && !webSearchOptions?.tavilyApiKey && !webSearchOptions?.braveApiKey)) {
-      return { kind: 'result', result: 'Web search is not configured for this provider.', isError: true, errorKind: 'execution' };
-    }
-    const results = await webSearch(typeof args.query === 'string' ? args.query : '', { ...webSearchOptions, signal });
-    throwIfToolAborted(signal);
-    if (options.showToolTraces) appendSystemChunk(`\n\n🔍 **Recherche web:** "${args.query}"\n`);
-    return { kind: 'result', result: formatSearchResultsAsContext(results) };
-  }
   if (name === 'web_fetch') {
     if (!enableWebFetch) return { kind: 'result', result: 'Web fetch is disabled for this provider.', isError: true, errorKind: 'permission' };
     const url = typeof args.url === 'string' ? args.url : '';
@@ -29,9 +19,6 @@ export async function executeFallbackTool(params: {
     throwIfToolAborted(signal);
     return { kind: 'result', result: `TITLE: ${page.title}\nURL: ${page.url}\n\n${page.content}` };
   }
-  if (name === 'read_sources') return { kind: 'result', result: 'No source passages available.' };
-  if (name === 'edit_source_passage') return { kind: 'result', result: 'Source passage edit request processed.' };
-  if (name === 'mark_source_passage') return { kind: 'result', result: 'Error executing tool mark_source_passage: source tracking is unavailable in this context.', isError: true, errorKind: 'execution' };
   if (name !== 'read_file') return { kind: 'result', result: `Unsupported tool: ${name}`, isError: true, errorKind: 'execution' };
 
   let toolResult = '';

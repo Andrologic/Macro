@@ -104,6 +104,8 @@ pub(super) struct SecretNamespaces {
     speech: BTreeMap<String, String>,
     #[serde(default)]
     mcp: BTreeMap<String, String>,
+    // Web search was removed; older vaults may still hold its keys, which
+    // the unused-secret cleanup lists for deletion.
     #[serde(default, rename = "webSearch")]
     web_search: BTreeMap<String, String>,
     #[serde(default)]

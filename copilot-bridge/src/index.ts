@@ -45,17 +45,6 @@ interface ToolHostClient {
   bearerToken: string;
 }
 
-interface SourcePassageRecord {
-  id: string;
-  title: string;
-  passage: string;
-  source?: string;
-  url?: string;
-  kind: 'interesting' | 'used';
-  reason?: string;
-  updated_at: string;
-}
-
 interface CliProbe {
   cliPath: string;
   installed: boolean;
@@ -473,236 +462,6 @@ const validateToolViaHost = async (params: {
       payload.reason || `Tool ${params.toolId} is not allowed in this mode.`
     );
   }
-};
-
-const parseToolContextBlocks = (text: string): Array<{ tool: string | null; body: string }> => {
-  const blocks: Array<{ tool: string | null; body: string }> = [];
-  const regex = /<tool_context\b([^>]*)>([\s\S]*?)<\/tool_context>/gi;
-  let match: RegExpExecArray | null = null;
-  while ((match = regex.exec(text)) !== null) {
-    const attrs = match[1] || '';
-    const body = (match[2] || '').trim();
-    const toolMatch = /\btool="([^"]+)"/i.exec(attrs);
-    blocks.push({
-      tool: toolMatch?.[1] || null,
-      body,
-    });
-  }
-  return blocks;
-};
-
-const extractSourcePassages = (messages: BridgeChatMessage[]): Map<string, SourcePassageRecord> => {
-  const passages = new Map<string, SourcePassageRecord>();
-
-  for (const message of messages) {
-    const text = contentToText(message.content);
-    if (!text.includes('<tool_context')) continue;
-
-    for (const block of parseToolContextBlocks(text)) {
-      if (block.tool !== 'mark_source_passage' && block.tool !== 'edit_source_passage') {
-        continue;
-      }
-
-      let payload: unknown;
-      try {
-        payload = JSON.parse(block.body);
-      } catch {
-        continue;
-      }
-      if (!payload || typeof payload !== 'object') continue;
-      const record = payload as Record<string, unknown>;
-      if (record.type !== 'source_passage') continue;
-
-      if (record.action === 'mark') {
-        const citation = record.citation as SourcePassageRecord | undefined;
-        if (citation?.id) {
-          passages.set(citation.id, citation);
-        }
-        continue;
-      }
-
-      const citationId =
-        typeof record.citation_id === 'string' ? record.citation_id.trim() : '';
-      if (!citationId) continue;
-
-      if (record.action === 'delete') {
-        passages.delete(citationId);
-        continue;
-      }
-
-      const citation = record.citation as SourcePassageRecord | undefined;
-      if (citation?.id) {
-        passages.set(citation.id, citation);
-      }
-    }
-  }
-
-  return passages;
-};
-
-const readSourcePassages = (messages: BridgeChatMessage[], args: JsonRecord): string => {
-  const kind = typeof args.kind === 'string' ? args.kind.trim().toLowerCase() : 'all';
-  const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
-  const includeSnippet = args.include_snippet !== false;
-  const limitRaw = typeof args.limit === 'number' ? args.limit : 20;
-  const limit = Math.max(1, Math.min(Math.floor(limitRaw), 50));
-
-  const passages = Array.from(extractSourcePassages(messages).values())
-    .filter((citation) => kind === 'all' || citation.kind === kind)
-    .filter((citation) => {
-      if (!query) return true;
-      return [citation.title, citation.passage, citation.source, citation.url, citation.reason]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query));
-    })
-    .sort((left, right) => right.updated_at.localeCompare(left.updated_at))
-    .slice(0, limit)
-    .map((citation) => ({
-      citation_id: citation.id,
-      title: citation.title,
-      kind: citation.kind,
-      source: citation.source || null,
-      url: citation.url || null,
-      reason: citation.reason || null,
-      updated_at: citation.updated_at,
-      ...(includeSnippet ? { passage: citation.passage } : {}),
-    }));
-
-  return JSON.stringify(
-    {
-      total: passages.length,
-      passages,
-    },
-    null,
-    2
-  );
-};
-
-const markSourcePassage = (args: JsonRecord): string => {
-  const title = typeof args.title === 'string' ? args.title.trim() : '';
-  const passage = typeof args.passage === 'string' ? args.passage.trim() : '';
-  if (!title || !passage) {
-    throw new BridgeError(
-      'invalid_source_passage',
-      'mark_source_passage requires both title and passage.'
-    );
-  }
-
-  const citation: SourcePassageRecord = {
-    id: `srcp_${randomUUID()}`,
-    title,
-    passage,
-    source: typeof args.source === 'string' ? args.source.trim() || undefined : undefined,
-    url: typeof args.url === 'string' ? args.url.trim() || undefined : undefined,
-    kind: args.kind === 'interesting' ? 'interesting' : 'used',
-    reason: typeof args.reason === 'string' ? args.reason.trim() || undefined : undefined,
-    updated_at: new Date().toISOString(),
-  };
-
-  return JSON.stringify(
-    {
-      type: 'source_passage',
-      action: 'mark',
-      citation,
-    },
-    null,
-    2
-  );
-};
-
-const editSourcePassage = (messages: BridgeChatMessage[], args: JsonRecord): string => {
-  const citationId = typeof args.citation_id === 'string' ? args.citation_id.trim() : '';
-  const action = typeof args.action === 'string' ? args.action.trim().toLowerCase() : '';
-  if (!citationId || !action) {
-    throw new BridgeError(
-      'invalid_source_passage',
-      'edit_source_passage requires citation_id and action.'
-    );
-  }
-
-  const passages = extractSourcePassages(messages);
-  const existing = passages.get(citationId);
-  if (!existing) {
-    throw new BridgeError(
-      'source_passage_not_found',
-      `Unknown source passage citation_id "${citationId}".`
-    );
-  }
-
-  if (action === 'delete') {
-    return JSON.stringify(
-      {
-        type: 'source_passage',
-        action: 'delete',
-        citation_id: citationId,
-      },
-      null,
-      2
-    );
-  }
-
-  if (action === 'reclassify') {
-    const nextKind = args.kind === 'interesting' ? 'interesting' : args.kind === 'used' ? 'used' : null;
-    if (!nextKind) {
-      throw new BridgeError(
-        'invalid_source_passage',
-        'edit_source_passage with action="reclassify" requires kind.'
-      );
-    }
-
-    return JSON.stringify(
-      {
-        type: 'source_passage',
-        action: 'edit',
-        citation_id: citationId,
-        citation: {
-          ...existing,
-          kind: nextKind,
-          updated_at: new Date().toISOString(),
-        },
-      },
-      null,
-      2
-    );
-  }
-
-  if (action !== 'update') {
-    throw new BridgeError(
-      'invalid_source_passage',
-      `Unsupported edit_source_passage action "${action}".`
-    );
-  }
-
-  const nextTitle = typeof args.title === 'string' ? args.title.trim() : existing.title;
-  const nextPassage =
-    typeof args.passage === 'string' ? args.passage.trim() : existing.passage;
-  if (!nextTitle || !nextPassage) {
-    throw new BridgeError(
-      'invalid_source_passage',
-      'Updated source passage requires non-empty title and passage.'
-    );
-  }
-
-  return JSON.stringify(
-    {
-      type: 'source_passage',
-      action: 'edit',
-      citation_id: citationId,
-      citation: {
-        ...existing,
-        title: nextTitle,
-        passage: nextPassage,
-        source: typeof args.source === 'string' ? args.source.trim() || undefined : existing.source,
-        url: typeof args.url === 'string' ? args.url.trim() || undefined : existing.url,
-        reason:
-          typeof args.reason === 'string' ? args.reason.trim() || undefined : existing.reason,
-        kind: args.kind === 'interesting' || args.kind === 'used' ? args.kind : existing.kind,
-        updated_at: new Date().toISOString(),
-      },
-    },
-    null,
-    2
-  );
 };
 
 const serializeConversationPrompt = (messages: BridgeChatMessage[]): { system: string; prompt: string } => {
@@ -1313,11 +1072,7 @@ const CHAT_SAFE_TOOL_IDS = new Set([
   'skill_activate',
   'skill_read_resource',
   'skill_run_script',
-  'mark_source_passage',
-  'read_sources',
-  'edit_source_passage',
   'read_file',
-  'web_search',
   'web_fetch',
   'terminal_create_session',
   'terminal_run',
@@ -1451,18 +1206,6 @@ const executeCopilotMacroTool = async (
     });
     recordRelayResult?.(toolCallId, result);
     return toSdkToolResult(result);
-  }
-
-  if (toolId === 'mark_source_passage') {
-    return markSourcePassage(args);
-  }
-
-  if (toolId === 'read_sources') {
-    return readSourcePassages(request.messages, args);
-  }
-
-  if (toolId === 'edit_source_passage') {
-    return editSourcePassage(request.messages, args);
   }
 
   if (TOOL_HOST_GIT_READ_IDS.has(toolId)) {

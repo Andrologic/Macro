@@ -2,23 +2,6 @@ import type { Tool, MCPServer } from '../../types';
 
 // Internal Tools - Only real, functional tools
 export const BUILT_IN_TOOLS: Tool[] = [
-  // Web Search Tool (uses Tavily/Brave API)
-  {
-    id: 'web_search',
-    name: 'Web Search',
-    category: 'web',
-    status: 'enabled',
-    description: 'Search the web for information with citations',
-    icon: 'search',
-    config: {
-      enabled: true,
-      visible: true,
-      chatMode: true,
-      internal: false,
-      provider: 'tavily',
-      maxResults: 5,
-    },
-  },
   // Web fetch tool (direct URL retrieval, no API key required)
   {
     id: 'web_fetch',
@@ -525,55 +508,6 @@ export const BUILT_IN_TOOLS: Tool[] = [
       internal: false,
     },
   },
-  // Internal source citation helper (always enabled, visible in chat toolbox)
-  {
-    id: 'mark_source_passage',
-    name: 'Sources',
-    category: 'ai',
-    status: 'enabled',
-    description: 'Track interesting passages and passages used by the AI',
-    icon: 'book-open',
-    config: {
-      enabled: true,
-      visible: true,
-      chatMode: true,
-      chatToggleGroup: 'sources',
-      internal: true,
-    },
-  },
-  {
-    id: 'read_sources',
-    name: 'Read Sources',
-    category: 'ai',
-    status: 'enabled',
-    description: 'Read and filter source passages already saved in this conversation',
-    icon: 'book-open',
-    config: {
-      enabled: true,
-      visible: true,
-      chatMode: true,
-      chatToolboxVisible: false,
-      chatToggleGroup: 'sources',
-      internal: true,
-    },
-  },
-  {
-    id: 'edit_source_passage',
-    name: 'Edit Sources',
-    category: 'ai',
-    status: 'enabled',
-    description: 'Update, reclassify, or delete saved source passages',
-    icon: 'edit',
-    config: {
-      enabled: true,
-      visible: true,
-      chatMode: true,
-      chatToolboxVisible: false,
-      chatToggleGroup: 'sources',
-      internal: true,
-    },
-  },
-
   {
     id: 'task_todo_get',
     name: 'Read Task Todos',
@@ -671,7 +605,6 @@ export const BUILT_IN_MCP_SERVERS: MCPServer[] = [];
 
 // Default settings
 export const defaultToolSettings: Record<string, boolean> = {
-  web_search: true,
   web_fetch: true,
   preview_snapshot: true,
   preview_act: true,
@@ -705,9 +638,6 @@ export const defaultToolSettings: Record<string, boolean> = {
   terminal_run: true,
   terminal_read: true,
   terminal_kill: true,
-  mark_source_passage: true,
-  read_sources: true,
-  edit_source_passage: true,
   task_todo_get: true,
   task_todo_update: true,
   task_artifact_list: true,

@@ -184,17 +184,21 @@ export async function mcpPrivateCall(params: {
 
 /** Where one value is saved, as Rust resolved it from the configuration. */
 /** Characters a saved value may hold, decided by how it is later sent. */
-export type SecretValueRule = "text" | "header" | "bearer";
+export type SecretValueRule = "text" | "header";
 
 export type SecretStoreTarget = { field: string; rule: SecretValueRule; replaces: boolean } & (
   | { kind: "mcpEnv"; serverId: string; serverName: string | null; key: string; header: boolean }
   | { kind: "mcpOauthClient"; serverId: string; serverName: string | null }
-  | { kind: "webSearch"; provider: "tavily" | "brave" }
 );
 
 export interface SecretStorePrompt {
   id: string;
   targets: SecretStoreTarget[];
+}
+
+/** The references a `store` destination accepts now, as Rust checks them before writing. */
+export function secretRequestStorableRefs(): Promise<string[]> {
+  return invokeNative("secret_request_storable_refs");
 }
 
 /** Saves the values typed in the private card under references the configuration declares. */

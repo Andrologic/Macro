@@ -44,8 +44,6 @@ pub(crate) enum ValueRule {
     Text,
     /// The whole value of a named HTTP header: visible ASCII, inner spaces allowed.
     Header,
-    /// A Bearer token: one word of visible ASCII.
-    Bearer,
 }
 
 impl ValueRule {
@@ -53,7 +51,6 @@ impl ValueRule {
         match self {
             Self::Text => true,
             Self::Header => header_text(value, true),
-            Self::Bearer => header_text(value, false),
         }
     }
 }

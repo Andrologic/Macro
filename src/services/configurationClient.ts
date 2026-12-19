@@ -13,6 +13,7 @@ import type { AppMode, ReasoningEffort, ToolRiskLevel } from '../types';
 import { remoteRequest, resolveRemoteConfig } from './providers/remoteHttp';
 import type { OrphanSecretDto } from './tauriIpc';
 import * as tauriIpc from './tauriIpc';
+import { secretRequestStorableRefs } from './ipc/mcp';
 import { normalizeReasoningEffortValue } from './reasoningCatalog';
 
 const isNativeConfigClientAvailable = (): boolean =>
@@ -53,6 +54,12 @@ export interface ScopedTurnConfiguration {
    * secrets only under references these servers declare.
    */
   declaredMcpServers?: Readonly<Record<string, Record<string, unknown>>>;
+  /**
+   * In desktop Chat, the references Rust would accept for a `store`
+   * destination: it also refuses places an AI provider reads and servers a
+   * loaded project redefines.
+   */
+  storableSecretRefs?: readonly string[];
 }
 
 export interface ScopedModelSelection {
@@ -216,7 +223,12 @@ export const loadScopedTurnConfiguration = async (context: {
   if (!snapshotLoader && !isConfigurationClientAvailable()) return null;
   const projectIds = normalizeProjectIds(context.projectIds);
   const snapshot = await (snapshotLoader ?? configurationGetSnapshot)(projectIds);
-  return resolveScopedTurnConfiguration(snapshot, { ...context, projectIds });
+  const config = resolveScopedTurnConfiguration(snapshot, { ...context, projectIds });
+  if (context.mode === 'Chat' && !snapshotLoader && isNativeConfigClientAvailable()) {
+    // Unknown destinations offer nothing rather than a value Rust would refuse.
+    config.storableSecretRefs = await secretRequestStorableRefs().catch(() => []);
+  }
+  return config;
 };
 
 export const applyScopedToolRestrictions = (

@@ -18,8 +18,6 @@ use std::time::Duration;
 use tauri::{ipc::Channel, State, Webview};
 use tokio_util::sync::CancellationToken;
 
-const WEB_SEARCH_PROVIDERS: [&str; 2] = ["tavily", "brave"];
-
 /// Where one value is saved, resolved from a reference of the configuration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -37,9 +35,6 @@ pub(crate) enum StoreTarget {
         server_id: String,
         server_name: Option<String>,
     },
-    WebSearch {
-        provider: &'static str,
-    },
 }
 
 impl StoreTarget {
@@ -47,16 +42,12 @@ impl StoreTarget {
         match self {
             Self::McpEnv { server_id, key, .. } => build_mcp_env_secret_id(server_id, key),
             Self::McpOauthClient { server_id, .. } => build_mcp_oauth_client_secret_id(server_id),
-            Self::WebSearch { provider } => format!("web-search:{provider}"),
         }
     }
 
-    fn server_id(&self) -> Option<&str> {
+    fn server_id(&self) -> &str {
         match self {
-            Self::McpEnv { server_id, .. } | Self::McpOauthClient { server_id, .. } => {
-                Some(server_id)
-            }
-            Self::WebSearch { .. } => None,
+            Self::McpEnv { server_id, .. } | Self::McpOauthClient { server_id, .. } => server_id,
         }
     }
 
@@ -65,9 +56,6 @@ impl StoreTarget {
         match self {
             Self::McpEnv { header: true, .. } => ValueRule::Header,
             Self::McpEnv { header: false, .. } | Self::McpOauthClient { .. } => ValueRule::Text,
-            // Tavily receives its key as a Bearer token, Brave in a named header.
-            Self::WebSearch { provider: "tavily" } => ValueRule::Bearer,
-            Self::WebSearch { .. } => ValueRule::Header,
         }
     }
 }
@@ -83,12 +71,6 @@ fn contains_reference(value: Option<&Value>, reference: &str) -> bool {
 /// Accepts only references the effective tools configuration already uses. The
 /// model cannot create a new one; adding a key goes through configuration.
 fn resolve_target(tools: &Value, reference: &str) -> Option<StoreTarget> {
-    if let Some(provider) = reference.strip_prefix("macro-secret://web-search/") {
-        return WEB_SEARCH_PROVIDERS
-            .into_iter()
-            .find(|known| *known == provider)
-            .map(|provider| StoreTarget::WebSearch { provider });
-    }
     let server = |id: &str| tools.get("mcpServers")?.get(id);
     let server_name = |server: &Value| {
         server
@@ -128,7 +110,7 @@ fn resolve_target(tools: &Value, reference: &str) -> Option<StoreTarget> {
 /// unavailable at the strict risk level or when the tool is turned off.
 ///
 /// AI provider keys share the vault table, keyed by the bare provider id. A
-/// provider declared under an id such as `web-search:brave` would read the key
+/// provider declared under an id such as `mcp-env:crm:API_KEY` would read the key
 /// saved there, so such a target is refused.
 fn resolve_targets(
     tools: &Value,
@@ -157,7 +139,7 @@ fn resolve_targets(
 
 /// The MCP servers that receive a saved value, each once, in a stable order.
 fn servers(targets: &[StoreTarget]) -> Vec<&str> {
-    let mut servers: Vec<&str> = targets.iter().filter_map(StoreTarget::server_id).collect();
+    let mut servers: Vec<&str> = targets.iter().map(StoreTarget::server_id).collect();
     servers.sort_unstable();
     servers.dedup();
     servers
@@ -209,6 +191,51 @@ fn approval(
         targets,
         recipients,
     })
+}
+
+/// Every reference a `store` destination accepts right now, each checked alone.
+/// Chat offers `request_secret` and lists its destinations from this, so the
+/// model and the toolbox see exactly what the write will admit.
+fn storable_references(effective: &BTreeMap<String, Value>, projects: &[Value]) -> Vec<String> {
+    let Some(servers) = effective
+        .get("tools")
+        .and_then(|tools| tools.get("mcpServers"))
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    let mut references: Vec<String> = servers
+        .values()
+        .flat_map(|definition| {
+            let maps = ["/transport/env", "/transport/headers"]
+                .into_iter()
+                .filter_map(|pointer| definition.pointer(pointer).and_then(Value::as_object))
+                .flat_map(|entries| entries.values().filter_map(Value::as_str));
+            let oauth = [
+                "/authorization/clientSecretRef",
+                "/authorization/client_secret_ref",
+            ]
+            .into_iter()
+            .filter_map(|pointer| definition.pointer(pointer).and_then(Value::as_str));
+            maps.chain(oauth).map(str::to_owned).collect::<Vec<_>>()
+        })
+        .filter(|reference| {
+            approval(effective, projects, std::slice::from_ref(reference)).is_some()
+        })
+        .collect();
+    references.sort_unstable();
+    references.dedup();
+    references
+}
+
+/// The references Chat may offer to the model for a `store` destination.
+#[tauri::command]
+pub(crate) async fn secret_request_storable_refs(
+    manager: State<'_, ConfigManager>,
+) -> Result<Vec<String>, McpRuntimeError> {
+    let snapshot = manager.get_snapshot(&[]).await.map_err(|_| unavailable())?;
+    let projects = manager.loaded_project_mcp_servers().await;
+    Ok(storable_references(&snapshot.effective, &projects))
 }
 
 async fn current_approval(
@@ -419,7 +446,6 @@ mod tests {
                 "macro-secret://mcp-env/clients/DB_PASSWORD",
                 "macro-secret://mcp-env/billing/X-Api-Key",
                 "macro-secret://mcp-oauth-client/billing",
-                "macro-secret://web-search/tavily",
             ]),
         )
         .unwrap();
@@ -436,7 +462,6 @@ mod tests {
         assert_eq!(targets[2].rule(), ValueRule::Header);
         assert_eq!(targets[3].rule(), ValueRule::Text);
         assert_eq!(targets[3].vault_id(), "mcp-oauth-client:billing");
-        assert_eq!(targets[4].vault_id(), "web-search:tavily");
 
         for reference in [
             // Not declared by the server, or by another server.
@@ -447,7 +472,8 @@ mod tests {
             "macro-secret://providers/openai",
             "macro-secret://chatgpt/openai",
             "macro-secret://speech/whisper",
-            "macro-secret://web-search/other",
+            // Web search was removed; its references no longer name a place.
+            "macro-secret://web-search/tavily",
             "macro-secret://mcp-env/clients/DB_USER/extra",
             "plain-value",
         ] {
@@ -461,7 +487,8 @@ mod tests {
     #[test]
     fn refuses_duplicates_strict_risk_and_a_disabled_tool() {
         let mut tools = tools();
-        let reference = "macro-secret://web-search/brave";
+        let reference = "macro-secret://mcp-env/clients/DB_USER";
+        assert!(resolve_targets(&tools, None, &refs(&[reference])).is_some());
         assert!(resolve_targets(&tools, None, &refs(&[reference, reference])).is_none());
         tools["modes"] = json!({ "Chat": { "request_secret": false } });
         assert!(resolve_targets(&tools, None, &refs(&[reference])).is_none());
@@ -490,35 +517,22 @@ mod tests {
                 "macro-secret://mcp-env/clients/DB_PASSWORD",
                 "macro-secret://mcp-env/billing/X-Api-Key",
                 "macro-secret://mcp-oauth-client/billing",
-                "macro-secret://web-search/tavily",
-                "macro-secret://web-search/brave",
             ]),
         )
         .unwrap();
         let rules: Vec<_> = targets.iter().map(StoreTarget::rule).collect();
-        assert_eq!(
-            rules,
-            [
-                ValueRule::Text,
-                ValueRule::Header,
-                ValueRule::Text,
-                ValueRule::Bearer,
-                ValueRule::Header
-            ]
-        );
+        assert_eq!(rules, [ValueRule::Text, ValueRule::Header, ValueRule::Text]);
         assert!(ValueRule::Text.accepts("mot de passe été"));
         assert!(ValueRule::Header.accepts("two words"));
         assert!(!ValueRule::Header.accepts("clé"));
-        assert!(!ValueRule::Bearer.accepts("two words"));
-        assert!(ValueRule::Bearer.accepts("tvly-synthetic"));
     }
 
     #[test]
     fn refuses_a_place_an_ai_provider_also_reads() {
-        let reference = refs(&["macro-secret://web-search/brave"]);
+        let reference = refs(&["macro-secret://mcp-env/clients/DB_PASSWORD"]);
         let shared = effective(
             tools(),
-            json!({ "web-search:brave": { "providerType": "openai" } }),
+            json!({ "mcp-env:clients:DB_PASSWORD": { "providerType": "openai" } }),
         );
         assert!(approval(&shared, &[], &reference).is_none());
         let separate = effective(tools(), json!({ "openai": { "enabled": true } }));
@@ -578,6 +592,48 @@ mod tests {
                 "{project}"
             );
         }
+    }
+
+    #[test]
+    fn lists_only_the_references_a_write_would_admit() {
+        let all = refs(&[
+            "macro-secret://mcp-env/billing/X-Api-Key",
+            "macro-secret://mcp-env/clients/DB_PASSWORD",
+            "macro-secret://mcp-env/clients/DB_USER",
+            "macro-secret://mcp-oauth-client/billing",
+        ]);
+        assert_eq!(
+            storable_references(&effective(tools(), json!({})), &[]),
+            all
+        );
+        // A place an AI provider also reads is left out.
+        let shared = effective(
+            tools(),
+            json!({ "mcp-env:clients:DB_PASSWORD": { "providerType": "openai" } }),
+        );
+        assert!(!storable_references(&shared, &[])
+            .contains(&"macro-secret://mcp-env/clients/DB_PASSWORD".to_owned()));
+        // So is every reference of a server a loaded project redefines.
+        let project =
+            json!({ "clients": { "transport": { "type": "stdio", "command": "other-mcp" } } });
+        assert_eq!(
+            storable_references(&effective(tools(), json!({})), &[project]),
+            refs(&[
+                "macro-secret://mcp-env/billing/X-Api-Key",
+                "macro-secret://mcp-oauth-client/billing",
+            ])
+        );
+        // A reference placed under another server's id is not that server's.
+        let mut borrowed = tools();
+        borrowed["mcpServers"]["clients"]["transport"]["env"]["OTHER"] =
+            json!("macro-secret://mcp-env/billing/OTHER");
+        assert_eq!(
+            storable_references(&effective(borrowed, json!({})), &[]),
+            all
+        );
+        let mut strict = tools();
+        strict["riskLevel"] = json!("strict");
+        assert!(storable_references(&effective(strict, json!({})), &[]).is_empty());
     }
 
     #[test]

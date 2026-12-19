@@ -13,7 +13,7 @@ import { applyScopedToolRestrictions, loadScopedTurnConfiguration } from "./conf
 import { evaluateToolSecurity } from "./toolSecurityPolicy";
 import { sameApprovalExecutionScope } from "./toolApprovalRecovery";
 import { validateQuestionToolArgs, buildQuestionnaireHiddenContextBlock, DEFAULT_QUESTIONNAIRE_INTRO } from "./chatQuestionnaires";
-import { webSearch, fetchWebPage, formatSearchResultsAsContext } from "./webSearch";
+import { fetchWebPage } from "./webFetch";
 import { handleConfigToolCall } from "./configToolIntegration";
 import {
   canOfferChatPrivateCall, isPrivateCallServer, readSecretRequest, runChatPrivateCall, runChatSecretStore, SecretRequestError,
@@ -481,35 +481,9 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       };
     }
 
-    if (normalizedToolName === "web_search") {
-      const query = typeof args.query === "string" ? args.query.trim() : "";
-      if (!query) return "Missing query for web_search.";
-      const { enableWebSearch, webSearchOptions } = ports.policy.webConfig();
-      if (
-        !enableWebSearch ||
-        (!webSearchOptions?.configured &&
-          !webSearchOptions?.tavilyApiKey &&
-          !webSearchOptions?.braveApiKey)
-      ) {
-        return "Web search is not configured for this provider.";
-      }
-      const results = await webSearch(query, { ...webSearchOptions, signal, chatAdmission });
-      if (!isCurrentOperation()) {
-        return TOOL_EXECUTION_ABORTED_RESULT;
-      }
-      if (results.length > 0) {
-        ports.sources.addWebCitations(results, assistantMessageId, conversationId);
-      }
-      return formatSearchResultsAsContext(results);
-    }
-
     if (normalizedToolName === "web_fetch") {
       const url = typeof args.url === "string" ? args.url.trim() : "";
       if (!url) return "Missing URL for web_fetch.";
-      const { enableWebFetch } = ports.policy.webConfig();
-      if (!enableWebFetch) {
-        return "Web fetch is disabled for this provider.";
-      }
       const fetched = await fetchWebPage(url, signal, chatAdmission);
       if (!isCurrentOperation()) {
         return TOOL_EXECUTION_ABORTED_RESULT;
@@ -574,40 +548,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         },
       );
       return isCurrentOperation() ? result : TOOL_EXECUTION_ABORTED_RESULT;
-    }
-
-    if (normalizedToolName === "mark_source_passage") {
-      const title = typeof args.title === "string" ? args.title.trim() : "";
-      const passage = typeof args.passage === "string" ? args.passage.trim() : "";
-      if (!title || !passage) {
-        return "Missing title or passage for mark_source_passage.";
-      }
-      if (!(await ports.sources.containsPassage(conversationId, passage))) {
-        return "Error executing tool mark_source_passage: passage is not present in any read source content.";
-      }
-      if (!isCurrentOperation()) {
-        return TOOL_EXECUTION_ABORTED_RESULT;
-      }
-      const kind = (args.kind === "interesting" || args.kind === "used" ? args.kind : undefined) || "used";
-      const citationId = ports.sources.addSourcePassage({
-        conversationId,
-        messageId: assistantMessageId,
-        title,
-        passage,
-        source: typeof args.source === "string" ? args.source : undefined,
-        url: typeof args.url === "string" ? args.url : undefined,
-        kind,
-        reason: typeof args.reason === "string" ? args.reason : undefined,
-      });
-      return `Source passage marked successfully (citation_id=${citationId}, kind=${kind}).`;
-    }
-
-    if (normalizedToolName === "read_sources") {
-      return await ports.sources.readSources(conversationId, args);
-    }
-
-    if (normalizedToolName === "edit_source_passage") {
-      return ports.sources.editSource(conversationId, args);
     }
 
     const taskTodoToolResult = await ports.handlers.taskTodo(

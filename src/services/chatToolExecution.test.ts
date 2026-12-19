@@ -97,12 +97,10 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
       mcpRuntime: () => ({ servers: [...operation.mcpServers], tools: operation.mcpServers.flatMap((s) => s.tools ?? []) }),
       resolveMcpRuntime: mock(async () => ({ servers: [], tools: [], failures: [] })),
       isPlanReplicaDivergence: (_error): _error is never => false,
-      webConfig: () => ({ enableWebSearch: false, enableWebFetch: false, webSearchOptions: undefined }),
     },
     sources: {
-      readFile: mock(async () => "file"), readSources: mock(async () => "sources"), editSource: mock(async () => "edited"),
-      containsPassage: mock(async () => true), addWebCitations: mock(() => { }),
-      addCitation: mock(() => "citation"), addSourcePassage: mock(() => "passage"),
+      readFile: mock(async () => "file"),
+      addCitation: mock(() => "citation"),
     },
     handlers: {
       configVirtualScope: mock(async () => undefined), skill: mock(async () => undefined),
@@ -255,17 +253,7 @@ describe("chat tool execution policy and frozen ownership", () => {
 
   });
 
-  test("suppresses late source marking and checks cancellation between legacy handlers", async () => {
-    const f = setup("mark_source_passage");
-    f.operation.mode = "Chat";
-    const contains = deferred<boolean>();
-    f.ports.sources.containsPassage = () => contains.promise;
-    const running = f.run({ title: "A source", passage: "An observed passage" });
-    await checkpoint();
-    f.abort.abort();
-    contains.resolve(true);
-    expect(await running).toMatchObject({ errorKind: "aborted" });
-    expect(f.ports.sources.addSourcePassage).not.toHaveBeenCalled();
+  test("checks cancellation between legacy handlers", async () => {
     const g = setup();
     g.ports.handlers.configVirtualScope = async () => { g.abort.abort(); return undefined; };
     expect(await g.run()).toMatchObject({ errorKind: "aborted" });

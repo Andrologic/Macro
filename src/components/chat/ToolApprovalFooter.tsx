@@ -116,9 +116,7 @@ const ToolApprovalRequestFooter: React.FC<ToolApprovalFooterProps> = ({
         ? t('chat.toolApprovalSessionLabel', 'Session target')
         : pendingApproval.toolId === 'web_fetch'
           ? t('chat.toolApprovalUrlLabel', 'Requested URL')
-          : pendingApproval.toolId === 'web_search'
-            ? t('chat.toolApprovalQueryLabel', 'Search query')
-            : pendingApproval.toolId === 'read_file' ||
+          : pendingApproval.toolId === 'read_file' ||
                 pendingApproval.toolId === 'read' ||
                 pendingApproval.toolId === 'write' ||
                 pendingApproval.toolId === 'edit' ||

@@ -177,7 +177,6 @@ export const normalizeMCPServerPolicy = (
 };
 
 const LEGACY_TOOL_ID_MAP: Record<string, string> = {
-  'web-search': 'web_search',
   'file-read': 'read_file',
 };
 

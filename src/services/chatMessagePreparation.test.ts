@@ -18,7 +18,7 @@ const fixture = () => {
     app: () => app, skills: () => skills, executionContext: () => context,
     loadRiskLevel: async () => "balanced",
     repositoryInstructions: async () => ({ contextBlock: null, sources: [], issues: [], totalBytes: 0 }),
-    contextCitations: () => [], sourceCitations: () => [], orderedMessages: () => messages,
+    contextCitations: () => [], orderedMessages: () => messages,
     composerContextRefs: () => { throw new Error("A saved turn must own its context refs"); },
     messageImages: () => ({}), loadModePrompt: async () => "Local mode prompt",
     internalAgentProfilePromptKey: () => null, loadPrompt: async () => { throw new Error("No profile prompt"); },
@@ -75,14 +75,12 @@ describe("shared chat message preparation", () => {
     const opaque = { type: "function_call_output", call_id: "call", output: "saved result" };
     f.user.provider_input_items = [opaque, { type: "message", role: "user", content: [{ type: "input_text", text: "Saved user text" }] }];
     const original = structuredClone(f.user);
-    f.input.allowedToolIds = ["read_file", "mark_source_passage", "skill_activate"];
+    f.input.allowedToolIds = ["read_file", "skill_activate"];
     f.input.messageWithImagesId = f.user.id;
     f.ports.messageImages = () => ({ user: [{ id: "image", dataUrl: "data:image/png;base64,AQID", mimeType: "image/png", width: 3, height: 2, createdAt: f.user.timestamp }] });
     f.ports.repositoryInstructions = async () => ({ contextBlock: "Scoped repository instructions", sources: [], issues: [], totalBytes: 30 });
     const citation = { id: "context", type: "file" as const, scope: "context" as const, source: "src/context.ts", title: "Context", snippet: "x".repeat(4001), messageId: "user", conversationId: "conversation", timestamp: f.user.timestamp };
-    const source = { ...citation, id: "source", type: "source_passage" as const, scope: "source" as const, title: "Important", source: "Saved source", snippet: "Do not inject this source body" };
     f.ports.contextCitations = () => [citation];
-    f.ports.sourceCitations = () => [source];
     f.skills.getSkillById = () => skill;
     f.skills.getEnabledLoadableSkills = () => [skill];
     f.skills.prepareSkillsForTurn = mock(async () => ({ activatedSkills: [{ skillId: skill.id, body: "Skill body", activatedAt: f.user.timestamp }], systemInstructionBlocks: ["Skill body"], explicitSkillIds: [skill.id], warnings: ["Refresh the skill", "Skill no longer available in settings"], toolsAvailable: true, permissionSnapshot: f.snapshot }));
@@ -91,8 +89,7 @@ describe("shared chat message preparation", () => {
     expect(prepared.content).toEqual([{ type: "text", text: expect.stringContaining("Scoped repository instructions") }, { type: "image_url", image_url: { url: "data:image/png;base64,AQID" } }]);
     const text = (prepared.content as Array<{ text?: string }>)[0]!.text!;
     expect(text).toContain("x".repeat(4000) + "…");
-    expect(text).toContain("citation_id=source");
-    expect(text).not.toContain(source.snippet);
+    expect(text).not.toContain("Important Source");
     expect(text).toContain("File path: src/example.ts");
     expect(text).toContain("already loaded this explicit skill");
     expect(prepared.image_metadata?.[0]).toMatchObject({ width: 3, height: 2, mimeType: "image/png", sourceFingerprint: expect.any(String) });
@@ -114,9 +111,6 @@ describe("shared chat message preparation", () => {
     const assistant: ChatMessage = { ...f.user, id: "assistant", role: "assistant", content: "<think>hidden</think>\n[TOOL] read\nVisible answer", provider_input_items: [{ type: "reasoning", summary: "saved" }], provider_turn_state: { provider: "chatgpt", response_id: "synthetic-response", output_items: [] } };
     f.messages.unshift(assistant);
     f.user.provider_input_items = [{ type: "message", role: "user", content: "Original provider content" }];
-    f.ports.sourceCitations = () => { throw new Error("source citation read failure"); };
-    await expect(f.run()).rejects.toThrow("source citation read failure");
-    f.ports.sourceCitations = () => [];
     const result = await f.run();
     expect(result.preparedMessages[0]).toMatchObject({ content: "Visible answer", provider_turn_state: assistant.provider_turn_state, provider_input_items: assistant.provider_input_items });
     expect(result.preparedMessages[1]!.provider_input_items).toEqual(f.user.provider_input_items);

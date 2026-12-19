@@ -16,7 +16,6 @@ const storeMcpOAuthClientSecretMock = mock(async () =>
   'macro-secret://mcp-oauth-client/remote_mcp'
 );
 const deleteMcpOAuthClientSecretMock = mock(async () => undefined);
-const saveWebSearchSettingsMock = mock((_value?: unknown) => undefined);
 
 let importCounter = 0;
 let appState = { mode: 'Chat' as const };
@@ -25,12 +24,12 @@ let providerState = {
 };
 
 const internalTools = {
-  web_search: {
-    id: 'web_search',
-    name: 'Web Search',
-    description: 'Search the web',
+  web_fetch: {
+    id: 'web_fetch',
+    name: 'Web Fetch',
+    description: 'Fetch a URL',
     category: 'web',
-    icon: 'search',
+    icon: 'globe',
     status: 'enabled',
   },
 };
@@ -123,8 +122,8 @@ const loadToolsView = async () => {
     getToolModePolicy: (mode: 'Chat' | 'Architect' | 'Implement') => ({
       allowedToolIds:
         mode === 'Chat'
-          ? ['web_search']
-          : ['web_search', 'write', 'edit', 'terminal_run'],
+          ? ['web_fetch']
+          : ['web_fetch', 'write', 'edit', 'terminal_run'],
       enforceMacroOnlyWrites: mode === 'Architect',
     }),
   }));
@@ -137,25 +136,6 @@ const loadToolsView = async () => {
     ...actualPreferences,
     loadPreference: (key: string) => loadPreferenceMock(key),
   }));
-
-  const webSearchSettings = {
-    provider: 'tavily' as const,
-    enabled: true,
-    fetchEnabled: true,
-    hasTavilySecret: true,
-    hasBraveSecret: false,
-  };
-  const webSearchSettingsModule = {
-    getWebSearchSettings: () => webSearchSettings,
-    refreshWebSearchSettings: mock(async () => webSearchSettings),
-    saveWebSearchSettings: async (value: typeof webSearchSettings) => {
-      saveWebSearchSettingsMock(value);
-      return value;
-    },
-    setWebSearchApiKey: mock(async () => webSearchSettings),
-  };
-  mock.module('../../../services/webSearchSettings', () => webSearchSettingsModule);
-  mock.module('../../../services/webSearchSettings.ts', () => webSearchSettingsModule);
 
   mock.module('../../ui/Icon', () => ({
     Icon: ({ name }: { name: string }) => <span data-icon={name} />,
@@ -243,7 +223,6 @@ describe('ToolsView', () => {
     logoutMcpServerMock.mockClear();
     storeMcpOAuthClientSecretMock.mockClear();
     deleteMcpOAuthClientSecretMock.mockClear();
-    saveWebSearchSettingsMock.mockClear();
     mcpServers.length = 0;
     appState = { mode: 'Chat' };
     providerState = {
@@ -275,7 +254,7 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('Web Search');
+    expect(container?.textContent).toContain('Web Fetch');
     expect(container?.textContent).toContain('Built-in Tools');
     expect(container?.textContent).not.toContain('Max agent turns');
     expect(container?.textContent).not.toContain('Security & approvals');
@@ -317,8 +296,8 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    const webSearchSwitch = container?.querySelector<HTMLInputElement>('#web_search');
-    expect(webSearchSwitch?.disabled).toBe(false);
+    const webFetchSwitch = container?.querySelector<HTMLInputElement>('#web_fetch');
+    expect(webFetchSwitch?.disabled).toBe(false);
   });
 
   it('saves stdio MCP server configuration from the settings form', async () => {

@@ -4,19 +4,15 @@ import { BUILT_IN_TOOLS } from '../services/tools/builtInTools';
 import type { MCPServer, Tool } from '../types';
 
 const CHAT_TOOLBOX_IDS = [
-  'web_search',
   'web_fetch',
   'question',
   'request_secret',
   'read_file',
   'terminal_create_session',
-  'mark_source_passage',
 ];
 
 const CHAT_RUNTIME_IDS = [
   ...CHAT_TOOLBOX_IDS,
-  'read_sources',
-  'edit_source_passage',
   'terminal_run',
   'terminal_read',
   'terminal_kill',
@@ -151,8 +147,8 @@ describe('useToolsStore chat toolbox policy', () => {
     for (const toolId of NON_CHAT_TOOLBOX_IDS) {
       expect(visibleChatToolIds).not.toContain(toolId);
     }
-    expect(visibleChatToolIds).not.toContain('read_sources');
-    expect(visibleChatToolIds).not.toContain('edit_source_passage');
+    expect(visibleChatToolIds).not.toContain('mark_source_passage');
+    expect(useToolsStore.getState().getEnabledChatToolIds()).not.toContain('read_sources');
 
     const enabledRuntimeIds = useToolsStore.getState().getEnabledChatToolIds();
     for (const toolId of CHAT_RUNTIME_IDS) {
@@ -161,27 +157,6 @@ describe('useToolsStore chat toolbox policy', () => {
     for (const toolId of NON_CHAT_TOOLBOX_IDS) {
       expect(enabledRuntimeIds).not.toContain(toolId);
     }
-  });
-
-  it('keeps source helper tools behind the single visible Sources toggle', async () => {
-    const { useToolsStore } = await loadUseToolsStore();
-
-    await useToolsStore.getState().loadSettings();
-    useToolsStore.getState().toggleChatTool('mark_source_passage');
-
-    expect(useToolsStore.getState().isChatToolEnabled('mark_source_passage')).toBe(false);
-    expect(useToolsStore.getState().isChatToolEnabled('read_sources')).toBe(false);
-    expect(useToolsStore.getState().isChatToolEnabled('edit_source_passage')).toBe(false);
-
-    useToolsStore.getState().toggleChatTool('read_sources');
-    expect(useToolsStore.getState().isChatToolEnabled('mark_source_passage')).toBe(false);
-    expect(useToolsStore.getState().isChatToolEnabled('read_sources')).toBe(false);
-    expect(useToolsStore.getState().isChatToolEnabled('edit_source_passage')).toBe(false);
-
-    useToolsStore.getState().toggleChatTool('mark_source_passage');
-    expect(useToolsStore.getState().isChatToolEnabled('mark_source_passage')).toBe(true);
-    expect(useToolsStore.getState().isChatToolEnabled('read_sources')).toBe(true);
-    expect(useToolsStore.getState().isChatToolEnabled('edit_source_passage')).toBe(true);
   });
 
   it('keeps terminal runtime tools behind the single visible Terminal toggle', async () => {
@@ -224,7 +199,7 @@ describe('useToolsStore chat toolbox policy', () => {
     });
     updateToolSettings.mockImplementationOnce(async () => firstWrite);
 
-    const firstToggle = useToolsStore.getState().toggleTool('web_search');
+    const firstToggle = useToolsStore.getState().toggleTool('web_fetch');
     const secondToggle = useToolsStore.getState().toggleTool('question');
     await Promise.resolve();
     await Promise.resolve();
@@ -235,10 +210,10 @@ describe('useToolsStore chat toolbox policy', () => {
 
     expect(updateToolSettings.mock.calls).toHaveLength(2);
     expect(updateToolSettings.mock.calls[1]?.[0].tools).toMatchObject({
-      web_search: false,
+      web_fetch: false,
       question: false,
     });
-    expect(useToolsStore.getState().isToolEnabled('web_search')).toBe(false);
+    expect(useToolsStore.getState().isToolEnabled('web_fetch')).toBe(false);
     expect(useToolsStore.getState().isToolEnabled('question')).toBe(false);
   });
 

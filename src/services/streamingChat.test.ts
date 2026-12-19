@@ -76,7 +76,7 @@ import type {
 let streamingChatImportCounter = 0;
 const actualTauriIpc = await import('./tauriIpc');
 const actualTauriHttp = await import('./tauriHttp');
-const actualWebSearch = await import('./webSearch');
+const actualWebFetch = await import('./webFetch');
 
 const loadStreamingChat = async (
   fetchImpl?: ReturnType<typeof mock>,
@@ -84,15 +84,13 @@ const loadStreamingChat = async (
     invokeImpl?: ReturnType<typeof mock>;
     listenImpl?: ReturnType<typeof mock>;
     forceTauriAvailable?: boolean;
-    webSearchImpl?: typeof actualWebSearch.webSearch;
-    webFetchImpl?: typeof actualWebSearch.fetchWebPage;
+    webFetchImpl?: typeof actualWebFetch.fetchWebPage;
   }
 ) => {
   mock.restore();
-  mock.module('./webSearch', () => ({
-    ...actualWebSearch,
-    webSearch: options?.webSearchImpl ?? actualWebSearch.webSearch,
-    fetchWebPage: options?.webFetchImpl ?? actualWebSearch.fetchWebPage,
+  mock.module('./webFetch', () => ({
+    ...actualWebFetch,
+    fetchWebPage: options?.webFetchImpl ?? actualWebFetch.fetchWebPage,
   }));
   const invokeImpl = options?.invokeImpl ?? mock(async () => undefined);
   const actualCore = await import('@tauri-apps/api/core');
@@ -234,7 +232,6 @@ describe('Architect provider tools', () => {
     const { collectAllowedTools, getFunctionToolName } = await import('./ai/toolDefinitions');
     const tools = collectAllowedTools({
       allowedTools: new Set(['plan_create', 'plan_get', 'plan_update', 'strategy_generate', 'strategy_update', 'agsdl_get', 'agsdl_update']),
-      enableWebSearch: false,
       enableWebFetch: false,
     });
     expect(tools.map(getFunctionToolName)).toEqual(['agsdl_get', 'agsdl_update']);
@@ -506,7 +503,7 @@ describe('streamingChat SSE stream handling', () => {
     await streamChat({ providerAdmission: { kind: 'utility' },
       providerId: 'provider-1', providerType: 'openai', baseUrl: 'https://provider.invalid/v1',
       modelId: 'model', messages: [{ role: 'user', content: 'Hello.' }],
-      enableWebSearch: false, enableWebFetch: false, onToken: () => undefined, onComplete,
+      enableWebFetch: false, onToken: () => undefined, onComplete,
       onError: (error: Error) => { throw error; },
     });
     expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
@@ -541,7 +538,6 @@ describe('streamingChat SSE stream handling', () => {
       baseUrl: 'https://provider.invalid/v1/',
       modelId: 'model',
       messages: [{ role: 'user', content: 'Hello.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -581,7 +577,6 @@ describe('streamingChat SSE stream handling', () => {
       baseUrl: 'https://provider.invalid',
       modelId: 'model',
       messages: [{ role: 'user', content: 'Hello.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -633,7 +628,6 @@ describe('streamingChat SSE stream handling', () => {
       baseUrl: 'https://provider.invalid',
       modelId: 'model',
       messages: [{ role: 'user', content: 'Hello.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: (token: string) => emitted.push(token),
       onComplete: () => undefined,
@@ -716,7 +710,6 @@ describe('streamingChat SSE stream handling', () => {
       baseUrl: 'https://provider.invalid',
       modelId: 'model',
       messages: [{ role: 'user', content: 'Hello.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: (token: string) => emitted.push(token),
       onComplete,
@@ -736,14 +729,14 @@ describe('streamingChat tool rendering helpers', () => {
     mock.restore();
   });
 
-  it('formats short tool details for file reads and web search', async () => {
+  it('formats short tool details for file reads and web fetches', async () => {
     const { __testables } = await loadStreamingChat();
     expect(__testables.formatToolTraceDetail('read', { path: 'src/app.ts' })).toBe('src/app.ts');
     expect(__testables.formatToolTraceDetail('read_file', { file: 'README.md' })).toBe(
       'README.md'
     );
-    expect(__testables.formatToolTraceDetail('web_search', { query: 'macro desktop app' })).toBe(
-      'macro desktop app'
+    expect(__testables.formatToolTraceDetail('web_fetch', { url: 'https://example.com/page' })).toBe(
+      'https://example.com/page'
     );
   });
 
@@ -767,7 +760,6 @@ describe('streamingChat tool rendering helpers', () => {
     const { __testables } = await loadStreamingChat();
     const tools = __testables.collectAllowedTools({
       allowedTools: new Set(['skill_activate', 'skill_read_resource', 'skill_run_script']),
-      enableWebSearch: false,
       enableWebFetch: false,
       skillToolIds: ['global:agents:docs:aaa111'],
       runnableSkillToolIds: ['global:agents:docs:aaa111'],
@@ -1312,7 +1304,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-future',
       reasoningEffort: 'xhigh',
       messages: [{ role: 'user', content: 'Hello' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -1362,7 +1353,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-future',
       reasoningEffort: 'max',
       messages: [{ role: 'user', content: 'Hello' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -1404,7 +1394,7 @@ describe('streamingChat tool rendering helpers', () => {
       providerId: 'copilot', providerType: 'copilot', baseUrl: 'copilot://cli', modelId: 'gpt-test',
       reasoningEffort: 'high', reasoningTransportMode: 'openai_effort',
       messages: [{ role: 'user', content: 'Answer.' }],
-      enableWebSearch: false, enableWebFetch: false,
+      enableWebFetch: false,
       onToken: () => undefined, onComplete,
       onError: (error: Error) => { throw error; },
     });
@@ -1720,7 +1710,6 @@ describe('streamingChat tool rendering helpers', () => {
 
     const tools = __testables.collectAllowedTools({
       allowedTools: new Set(['mcp__github__list_issues']),
-      enableWebSearch: false,
       enableWebFetch: false,
       mcpTools: [
         {
@@ -2090,7 +2079,6 @@ describe('streamingChat tool rendering helpers', () => {
       reasoningEffort: 'high',
       messages: [{ role: 'user', content: 'Inspect README.' }],
       allowedToolIds: ['read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2184,7 +2172,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-4.1',
       messages: [{ role: 'user', content: 'Inspect README.' }],
       allowedToolIds: ['read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2227,7 +2214,7 @@ describe('streamingChat tool rendering helpers', () => {
             start(controller) {
               controller.enqueue(
                 encoder.encode(
-                  'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_edit","type":"function","function":{"name":"edit_source_passage","arguments":"{\\"action\\":\\"reclassify\\"}"}}]}}]}\n\n',
+                  'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_edit","type":"function","function":{"name":"config_patch","arguments":"{\\"document\\":\\"tools\\",\\"patch\\":[]}"}}]}}]}\n\n',
                 ),
               );
               controller.enqueue(encoder.encode('data: [DONE]\n\n'));
@@ -2244,7 +2231,7 @@ describe('streamingChat tool rendering helpers', () => {
         body: new ReadableStream({
           start(controller) {
             controller.enqueue(
-              encoder.encode('data: {"choices":[{"delta":{"content":"I need a citation id."}}]}\n\n'),
+              encoder.encode('data: {"choices":[{"delta":{"content":"I need the current ETag."}}]}\n\n'),
             );
             controller.enqueue(
               encoder.encode('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'),
@@ -2267,10 +2254,9 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'qwen3.5',
       messages: [
         { role: 'system', content: 'You are Macro.' },
-        { role: 'user', content: 'Reclassify the source.' },
+        { role: 'user', content: 'Change the tools settings.' },
       ],
-      allowedToolIds: ['edit_source_passage'],
-      enableWebSearch: false,
+      allowedToolIds: ['config_patch'],
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2291,7 +2277,7 @@ describe('streamingChat tool rendering helpers', () => {
     expect(followUpMessages.at(-1)).toEqual(
       expect.objectContaining({
         role: 'tool',
-        content: expect.stringContaining('$.citation_id required value is missing'),
+        content: expect.stringContaining('$.expected_etag required value is missing'),
       }),
     );
   });
@@ -2342,7 +2328,6 @@ describe('streamingChat tool rendering helpers', () => {
           },
         },
       ],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2386,7 +2371,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'model',
       messages: [{ role: 'user', content: 'Read the file.' }],
       allowedToolIds: ['read_file', 'read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2486,7 +2470,6 @@ describe('streamingChat tool rendering helpers', () => {
       baseUrl: 'https://example.com',
       modelId: 'gpt-4.1',
       messages: [{ role: 'user', content: 'Start.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2548,7 +2531,6 @@ describe('streamingChat tool rendering helpers', () => {
       baseUrl: 'https://opencode.ai/zen/go/v1',
       modelId: 'kimi-k2.6',
       messages: [{ role: 'user', content: 'Hello.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2665,7 +2647,6 @@ describe('streamingChat tool rendering helpers', () => {
       baseUrl: 'https://openrouter.ai/api/v1',
       modelId: 'openai/gpt-4.1',
       messages: [{ role: 'user', content: 'Huge prompt.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -2765,7 +2746,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'provider/reasoner',
       messages: [{ role: 'user', content: 'Inspect README.' }],
       allowedToolIds: ['read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -2849,7 +2829,6 @@ describe('streamingChat tool rendering helpers', () => {
       messages: [{ role: 'user', content: 'Inspect files.' }],
       allowedToolIds: ['read'],
       maxTurns: 3,
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -2909,7 +2888,6 @@ describe('streamingChat tool rendering helpers', () => {
       messages: [{ role: 'user', content: 'Inspect files.' }],
       allowedToolIds: ['read'],
       maxTurns: 3,
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -2985,7 +2963,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-4.1',
       messages: [{ role: 'user', content: 'Inspect files.' }],
       allowedToolIds: ['read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3057,7 +3034,6 @@ describe('streamingChat tool rendering helpers', () => {
       baseUrl: 'https://openrouter.ai/api/v1',
       modelId: 'openai/gpt-4.1',
       messages: [{ role: 'user', content: 'Say hi.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3124,7 +3100,6 @@ describe('streamingChat tool rendering helpers', () => {
         },
       ],
       allowedToolIds: ['question'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3227,7 +3202,6 @@ describe('streamingChat tool rendering helpers', () => {
           'The user explicitly asked you to use the question tool. Emit exactly one question tool call.',
         maxRetries: 1,
       },
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3324,7 +3298,6 @@ describe('streamingChat tool rendering helpers', () => {
         },
       ],
       allowedToolIds: ['question'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3402,7 +3375,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-5',
       messages: [{ role: 'user', content: 'Explain the change.' }],
       allowedToolIds: [],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: (token: string) => {
         streamed.push(token);
@@ -3501,7 +3473,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-test',
       messages: [{ role: 'user', content: 'Write a long answer.' }],
       allowedToolIds: ['read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: (token: string) => streamed.push(token),
       onComplete,
@@ -3586,7 +3557,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-test',
       messages: [{ role: 'user', content: 'Write a long answer.' }],
       allowedToolIds: ['read'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: (token: string) => streamed.push(token),
       onGenerationAttemptsUpdate: () => { attemptSnapshots.push(streamed.join('')); },
@@ -3659,7 +3629,6 @@ describe('streamingChat tool rendering helpers', () => {
       apiKey: 'test-key',
       modelId: 'gpt-test',
       messages: [{ role: 'user', content: 'Answer.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3712,7 +3681,6 @@ describe('streamingChat tool rendering helpers', () => {
       apiKey: 'test-key',
       modelId: 'gpt-test',
       messages: [{ role: 'user', content: 'Answer.' }],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3799,7 +3767,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-5',
       messages: [{ role: 'user', content: 'Charge le plan.' }],
       allowedToolIds: ['plan_get'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3875,7 +3842,6 @@ describe('streamingChat tool rendering helpers', () => {
       messages: [{ role: 'user', content: 'Hello' }],
       allowedToolIds: [],
       copilotSendTimeoutMs: 2_400_000,
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -3930,7 +3896,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-5',
       messages: [{ role: 'user', content: 'Search and inspect git status.' }],
       allowedToolIds: ['grep', 'web_fetch', 'git_status', 'apply_patch', 'ast_grep'],
-      enableWebSearch: false,
       enableWebFetch: true,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -3999,7 +3964,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-4.1',
       messages: [{ role: 'user', content: 'Search workspace.' }],
       allowedToolIds: ['grep'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -4098,7 +4062,6 @@ describe('streamingChat tool rendering helpers', () => {
       modelId: 'gpt-5',
       messages: [{ role: 'user', content: 'Analyse le projet.' }],
       allowedToolIds: ['read', 'glob'],
-      enableWebSearch: false,
       enableWebFetch: false,
       onToken: () => undefined,
       onToolTracesUpdate,
@@ -4270,11 +4233,11 @@ describe('streamingChat tool rendering helpers', () => {
 
 describe('streamingChat shared tool batch cancellation', () => {
   for (const transport of ['native', 'http'] as const) {
-    for (const toolName of ['web_search', 'web_fetch'] as const) {
+    for (const toolName of ['web_fetch'] as const) {
       it(`cancels ${toolName} fallback on ${transport} without publishing late output or another turn`, async () => {
         const controller = new AbortController();
         const callbacks = new Map<string, (event: { payload: Record<string, unknown> }) => void>();
-        const toolCall = { id: 'web-call', type: 'function', function: { name: toolName, arguments: JSON.stringify(toolName === 'web_search' ? { query: 'query' } : { url: 'https://example.invalid' }) } };
+        const toolCall = { id: 'web-call', type: 'function', function: { name: toolName, arguments: JSON.stringify({ url: 'https://example.invalid' }) } };
         let providerCalls = 0;
         let seenSignal: AbortSignal | undefined;
         const invokeImpl = mock(async (command: string, payload?: { request?: { request_id: string } }) => {
@@ -4294,12 +4257,6 @@ describe('streamingChat shared tool batch cancellation', () => {
             callbacks.set(name, callback);
             return () => { callbacks.delete(name); };
           }),
-          webSearchImpl: async (_query, options) => {
-            seenSignal = options?.signal;
-            controller.abort();
-            await Promise.resolve();
-            return [{ title: 'late-result', url: 'https://example.invalid', snippet: 'late-result' }];
-          },
           webFetchImpl: async (_url, signal) => {
             seenSignal = signal;
             controller.abort();
@@ -4314,7 +4271,7 @@ describe('streamingChat shared tool batch cancellation', () => {
           providerId: 'fixture', providerType: transport === 'native' ? 'chatgpt' : 'openai',
           baseUrl: 'https://example.invalid', apiKey: 'fixture-key', modelId: 'fixture',
           messages: [{ role: 'user', content: 'Inspect the page' }], allowedToolIds: [toolName],
-          webSearchOptions: { configured: true }, signal: controller.signal,
+          signal: controller.signal,
           onToken: () => undefined, onComplete: (result: StreamCompletionResult) => completed.push(result), onError, onToolResult: onResult,
         });
         expect(seenSignal?.aborted).toBe(true);

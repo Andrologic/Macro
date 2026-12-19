@@ -9,7 +9,6 @@ import type { InternalAgentProfile } from "./internalAgentProfile";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { ScopedTurnConfiguration } from "./configurationClient";
 import type { ChatMaxTurnsPreference } from "./chatTurnLimits";
-import type { getStreamingWebSearchConfig } from "./webSearchSettings";
 import type { ArchitectPlanRecord } from './architectPlanService';
 /** Application copies of an admitted backing. This grants no execution authority. */
 export interface ChatRequestResources {
@@ -116,11 +115,7 @@ export interface AssistantStreamLaunch {
       maxRetries?: number;
     };
     showToolTraces: boolean;
-    enableWebSearch: boolean;
     enableWebFetch: boolean;
-    webSearchOptions: ReturnType<
-      typeof getStreamingWebSearchConfig
-    >["webSearchOptions"];
     mcpTools: MCPTool[];
     mcpServers: MCPServer[];
     skillToolIds: string[];
@@ -141,7 +136,7 @@ export type ChatTurnCapabilities = Pick<AssistantStreamLaunch,
   "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "mcpServers" | "mcpTools" |
   "internalAgentProfile" | "skillToolIds" | "runnableSkillToolIds" | "guidedToolRetry" |
-  "showToolTraces" | "enableWebSearch" | "enableWebFetch" | "webSearchOptions" | "maxTurns" | "architectPlanContext"
+  "showToolTraces" | "enableWebFetch" | "maxTurns" | "architectPlanContext"
 >;
 
 export interface PrepareAssistantStreamParams {

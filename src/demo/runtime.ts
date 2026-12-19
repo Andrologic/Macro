@@ -298,7 +298,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       // Chat only offers the simulated secret request; other tools have no demo scenario.
       case 'tool_get_mode_policy': return { allowed_tool_ids: args.mode === 'Chat' ? ['request_secret'] : [], enforce_macro_only_writes: true, capabilities: [] };
       case 'repository_instructions_load': return { sources: [], issues: [], totalBytes: 0, fileLimit: 16, byteLimit: 65536 };
-      case 'web_search_get_secret_status': return { provider: args.provider, hasSecret: false, secretRef: 'demo' };
       case 'plugin:app|version': return '0.0.0-demo';
       case 'window_maximize': return;
       case 'mcp_runtime_connect': {
@@ -321,6 +320,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
             headerName: delivery?.kind === 'header' ? string(delivery.name).toLowerCase() : 'authorization' });
         });
       }
+      case 'secret_request_storable_refs': return Object.values(demoStoreRefs);
       case 'secret_request_store': {
         // Like the desktop app, a single secret request may wait for an answer at a time.
         if (secretRequests.size > 0) throw new Error('A private request is already active.');

@@ -137,7 +137,6 @@ pub fn default_document(kind: ConfigDocumentKind) -> Value {
             "agsdlHostPermissions": "read-only",
             "builtIn": {},
             "modes": {},
-            "webSearch": { "enabled": false, "fetchEnabled": true, "provider": "tavily", "secretRef": null, "maxResults": 5 },
             "mcpServers": {},
             "projectMcpApprovals": {},
             "projectCommands": {},
@@ -178,7 +177,8 @@ pub fn default_document(kind: ConfigDocumentKind) -> Value {
     }
 }
 
-pub(super) const LEGACY_LANGUAGE_SERVER: &str = "languageServer";
+/// Retired Tools sections: older profiles keep them, Macro ignores them.
+pub(crate) const LEGACY_TOOLS_FIELDS: [&str; 2] = ["languageServer", "webSearch"];
 
 pub fn schema_for_kind(kind: ConfigDocumentKind) -> RootSchema {
     match kind {
@@ -189,15 +189,14 @@ pub fn schema_for_kind(kind: ConfigDocumentKind) -> RootSchema {
         ConfigDocumentKind::Tools => {
             let mut schema = schema_for!(ToolsDocument);
             // Match active_document: old profiles may carry any value here.
-            schema
+            let properties = &mut schema
                 .schema
                 .object
                 .get_or_insert_with(Default::default)
-                .properties
-                .insert(
-                    LEGACY_LANGUAGE_SERVER.into(),
-                    schemars::schema::Schema::Bool(true),
-                );
+                .properties;
+            for field in LEGACY_TOOLS_FIELDS {
+                properties.insert(field.into(), schemars::schema::Schema::Bool(true));
+            }
             schema
         }
         ConfigDocumentKind::Skills => schema_for!(SkillsDocument),
@@ -580,10 +579,16 @@ fn validate_skill_paths(value: &Value, scope: &ConfigScope) -> Vec<(String, Stri
 
 // Keep raw profile values and etags available for edits and pending approvals.
 pub(super) fn active_document(kind: ConfigDocumentKind, value: &Value) -> Cow<'_, Value> {
-    if kind == ConfigDocumentKind::Tools && value.get(LEGACY_LANGUAGE_SERVER).is_some() {
+    if kind == ConfigDocumentKind::Tools
+        && LEGACY_TOOLS_FIELDS
+            .iter()
+            .any(|field| value.get(field).is_some())
+    {
         let mut active = value.clone();
         if let Some(fields) = active.as_object_mut() {
-            fields.remove(LEGACY_LANGUAGE_SERVER);
+            for field in LEGACY_TOOLS_FIELDS {
+                fields.remove(field);
+            }
         }
         Cow::Owned(active)
     } else {
@@ -1131,14 +1136,6 @@ pub fn descriptors() -> Vec<ConfigDescriptor> {
             Restrictive,
             ApprovalRequired,
             Live,
-        ),
-        descriptor(
-            Tools,
-            "/webSearch",
-            &["user"],
-            Deep,
-            ApprovalRequired,
-            Reconnect,
         ),
         descriptor(
             Tools,
@@ -2651,7 +2648,7 @@ mod tests {
                         property.as_str(),
                         "$schema" | "schemaVersion" | "extensions"
                     ) && !(kind == ConfigDocumentKind::Tools
-                        && property.as_str() == LEGACY_LANGUAGE_SERVER)
+                        && LEGACY_TOOLS_FIELDS.contains(&property.as_str()))
                 })
                 .cloned()
                 .collect::<BTreeSet<_>>();

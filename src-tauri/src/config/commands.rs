@@ -53,9 +53,7 @@ fn referenced_secret_ids(documents: &[Value]) -> (BTreeSet<String>, BTreeSet<Str
         collect_secret_references(document, &mut references);
     }
     for reference in references {
-        if let Some(id) = reference.strip_prefix("macro-secret://web-search/") {
-            api_keys.insert(format!("web-search:{id}"));
-        } else if let Some(id) = reference.strip_prefix("macro-secret://mcp-env/") {
+        if let Some(id) = reference.strip_prefix("macro-secret://mcp-env/") {
             api_keys.insert(format!("mcp-env:{}", id.replacen('/', ":", 1)));
         } else if let Some(server_id) = parse_mcp_oauth_client_secret_ref(&reference) {
             api_keys.insert(build_mcp_oauth_client_secret_id(server_id));
@@ -85,9 +83,6 @@ fn referenced_secret_ids(documents: &[Value]) -> (BTreeSet<String>, BTreeSet<Str
     // The registered controlled Claude engine consumes this reserved secret
     // without creating an HTTP provider document.
     api_keys.insert("claude-native".into());
-    // Web search reads its key directly, whether or not a document names it.
-    api_keys.insert("web-search:tavily".into());
-    api_keys.insert("web-search:brave".into());
     (api_keys, sessions)
 }
 
@@ -507,8 +502,7 @@ mod tests {
             }),
             json!({
                 "providers": { "custom-provider": { "enabled": true } },
-                "speechProviders": { "dictation": { "enabled": true } },
-                "webSearch": { "secretRef": "macro-secret://web-search/brave" }
+                "speechProviders": { "dictation": { "enabled": true } }
             }),
         ];
         let (api_keys, sessions) = referenced_secret_ids(&documents);
@@ -517,14 +511,15 @@ mod tests {
         assert!(sessions.contains("custom-provider"));
         assert!(api_keys.contains("speech-provider:dictation"));
         assert!(api_keys.contains("speech:dictation"));
-        assert!(api_keys.contains("web-search:brave"));
     }
 
     #[test]
-    fn web_search_keys_stay_in_use_without_a_reference() {
-        let (api_keys, _) = referenced_secret_ids(&[json!({ "webSearch": { "secretRef": null } })]);
-        assert!(api_keys.contains("web-search:tavily"));
-        assert!(api_keys.contains("web-search:brave"));
+    fn keys_of_the_removed_web_search_are_no_longer_in_use() {
+        let (api_keys, _) = referenced_secret_ids(&[json!({
+            "webSearch": { "secretRef": "macro-secret://web-search/brave" }
+        })]);
+        assert!(!api_keys.contains("web-search:tavily"));
+        assert!(!api_keys.contains("web-search:brave"));
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -172,9 +172,7 @@ pub mod speech {
 }
 
 pub mod web {
-    pub use crate::commands::web_search::{
-        WebFetchResourceDto, WebSearchResultDto, WebSearchSecretInput, WebSearchSecretStatus,
-    };
+    pub use crate::commands::web_fetch::WebFetchResourceDto;
 }
 
 pub mod instructions {

@@ -118,8 +118,7 @@ async function runSequentialToolBatch(params: ToolBatchParams & {
           const parsedArgs = args as Record<string, unknown>;
           const custom = await invokeToolHandler(options.onToolCall, name, parsedArgs, call.id, options.signal);
           if (options.showToolTraces) accumulator.appendSystemChunk(formatToolUsageLabel(name, parsedArgs), false);
-          resolution = custom ?? await executeFallbackTool({ name, args: parsedArgs, callId: call.id, options, allowedTools,
-            appendSystemChunk: chunk => accumulator.appendSystemChunk(chunk, false) });
+          resolution = custom ?? await executeFallbackTool({ name, args: parsedArgs, callId: call.id, options, allowedTools });
           throwIfToolAborted(options.signal);
         }
       }

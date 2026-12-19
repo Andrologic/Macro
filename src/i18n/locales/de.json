@@ -32,8 +32,7 @@
     "privacyStore": "Macro speichert diese Werte in seinem lokalen Tresor und zeigt sie dem Assistenten nie.",
     "targetVariable": "Variable {{key}} von {{server}}",
     "targetHeader": "Header {{key}} von {{server}}",
-    "targetOauthClient": "OAuth-Client-Secret von {{server}}",
-    "targetWebSearch": "Websuche-Schlüssel ({{provider}})"
+    "targetOauthClient": "OAuth-Client-Secret von {{server}}"
   },
   "remoteAuth": {
     "agentPrompt": "Macro-Headless-Zugriffstoken",
@@ -854,7 +853,6 @@
     "toolDenied": "verweigert",
     "toolApprovalRecoveryWarning": "Einige gespeicherte Werkzeuganfragen konnten nicht wiederhergestellt werden. Ihre Daten wurden beibehalten. Du kannst diesen Hinweis schließen und weiterchatten.",
     "toolApprovalResumeCancelled": "Der neue Durchgang wurde nicht gestartet. Sie können es erneut versuchen.",
-    "sourcePassageEditApproval": "Eine gespeicherte Textstelle bearbeiten",
     "toolApprovalInterrupted": "Diese Werkzeuganfrage wurde unterbrochen.",
     "toolApprovalInterruptedHint": "Die Fortsetzung startet einen neuen Durchgang, prüft den aktuellen Workspace und fordert bei Bedarf eine neue Genehmigung an. Die ursprüngliche Anfrage bleibt im Verlauf.",
     "toolApprovalResume": "Mit neuem Durchgang fortsetzen",
@@ -877,7 +875,6 @@
     "toolApprovalCommandLabel": "Angeforderter Befehl",
     "toolApprovalSessionLabel": "Zielsitzung",
     "toolApprovalUrlLabel": "Angeforderte URL",
-    "toolApprovalQueryLabel": "Suchanfrage",
     "toolApprovalPathLabel": "Zielpfad",
     "toolApprovalDetailsLabel": "Angeforderte Details",
     "skillFeedbackLoadedOne": "{{name}} geladen",
@@ -919,8 +916,7 @@
       "persistenceFailed": "Gespeichert: {{saved}}. {{file}} konnte nicht gespeichert werden; weitere Dateien wurden nicht hinzugefügt.",
       "tabs": {
         "context": "Kontext",
-        "tools": "Werkzeuge",
-        "sources": "Quellen"
+        "tools": "Werkzeuge"
       },
       "dropFilesHere": "Legen Sie die Dateien hier ab",
       "dropFilesOrClick": "Dateien hier ablegen oder klicken, um hinzuzufügen",
@@ -951,12 +947,10 @@
       "previewUnavailable": "Vorschau nicht verfügbar",
       "removeFromContext": "Aus dem Kontext entfernen",
       "toolDescriptions": {
-        "web_search": "Im Web nach Informationen mit Quellenangaben suchen",
         "web_fetch": "Eine bestimmte URL direkt abrufen und lesen",
         "question": "Eine blockierende strukturierte Frage mit geführten Antworten stellen",
         "read_file": "Angehängte Dateien und Kontextdokumente in diesem Chat lesen",
         "terminal_create_session": "Einzeln genehmigte Befehle auf dem Computer ausführen",
-        "mark_source_passage": "Interessante und von der KI verwendete Textstellen erfassen",
         "request_secret": "Passwort oder Schlüssel in einer privaten Karte anfordern, ohne ihn der KI zu zeigen"
       },
       "toolsUnavailableWarning": "Für den aktuell ausgewählten Anbieter oder das aktuell ausgewählte Modell sind keine Tools verfügbar. Wählen Sie ein Modell mit nativer Tool-Call-Unterstützung aus, um diese zu aktivieren.",
@@ -964,31 +958,11 @@
       "noToolsEnabled": "Keine Tools aktiviert",
       "mcpServers": "MCP-Server",
       "noMcpServers": "Keine MCP-Server verbunden",
-      "webSearchKeyTooltip": "Fügen Sie unter Einstellungen > Extras > Websuche einen API-Schlüssel hinzu",
-      "webFetchDisabledTooltip": "Aktivieren Sie Web Fetch unter Einstellungen > Extras > Websuche",
       "nativeToolTooltip": "Das ausgewählte Modell unterstützt keine nativen Toolaufrufe.",
-      "sourceSummary": "{{interesting}} gefunden • {{used}} gebraucht • {{total}} Passagen",
-      "sourceSummary_one": "{{interesting}} gefunden • {{used}} gebraucht • {{total}} Passage",
-      "sourceSummary_other": "{{interesting}} gefunden • {{used}} gebraucht • {{total}} Passagen",
-      "collectionDisabledTitle": "Sammlung deaktiviert",
-      "collectionDisabledDescription": "Aktivieren Sie das Quellen-Tool, um neue Passagen zu speichern.",
-      "sourceSearchPlaceholder": "Quellen durchsuchen",
-      "found": "Gefunden",
-      "used": "Gebraucht",
-      "foundTooltip": "Während der Analyse erkannter Abschnitt",
-      "usedTooltip": "In einer Antwort verwendeter Abschnitt",
-      "sortRecent": "Neueste",
-      "sortTitle": "Titel",
-      "sortSource": "Quelle",
       "openSource": "Open Source",
-      "viewInResponse": "Als Antwort ansehen",
-      "copySnippet": "Ausschnitt kopieren",
-      "addSourceToComposer": "Zum Composer hinzufügen",
-      "sourceAlreadyInComposer": "Bereits im Composer",
-      "noSourceResults": "Keine Ergebnisse für diesen Filter",
-      "noPassagesMarked": "Keine markierten Passagen",
       "secretRequestDesktopOnly": "Nur in der Desktop-App verfügbar.",
-      "secretRequestStrict": "Auf der strengen Risikostufe nicht verfügbar."
+      "secretRequestStrict": "Auf der strengen Risikostufe nicht verfügbar.",
+      "secretRequestNoServer": "Fügen Sie unter Einstellungen > Extras einen MCP-Server hinzu, der die Werte empfängt."
     },
     "conversationActions": "Unterhaltungsaktionen",
     "conversationArchived": "Unterhaltung archiviert",
@@ -2594,24 +2568,8 @@
     "needNativeToolSupportTooltip": "Wähle ein Modell mit nativem Tool-Calling, um dieses Tool zu verwenden.",
     "noCustomMcpServers": "Keine benutzerdefinierten MCP-Server konfiguriert.",
     "tabs": {
-      "webSearch": "Websuche",
       "builtInTools": "Integrierte Tools",
       "mcpServers": "MCP-Server"
-    },
-    "webSearch": {
-      "title": "Websuche",
-      "description": "Ermöglichen Sie der KI, das Internet mit Zitaten nach aktuellen Informationen zu durchsuchen.",
-      "providerLabel": "Search-Provider",
-      "tavilyRecommended": "Tavily (empfohlen)",
-      "braveSearch": "Brave Search",
-      "tavilyApiKey": "Tavily-API-Schlüssel",
-      "braveApiKey": "Brave Search API-Schlüssel",
-      "getApiKeyAt": "Holen Sie sich Ihren API-Schlüssel unter",
-      "tavilyFreeTier": "1000 kostenlose Suchanfragen/Monat",
-      "braveFreeTier": "2000 kostenlose Suchanfragen/Monat",
-      "configured": "Konfiguriert",
-      "apiKeyRequired": "API-Schlüssel zum Aktivieren der Websuche erforderlich",
-      "enableTooltipNeedKey": "Fügen Sie in den Websucheinstellungen einen API-Schlüssel hinzu, um dieses Tool zu aktivieren."
     },
     "mcp": {
       "editServer": "MCP-Server bearbeiten",
@@ -2681,7 +2639,6 @@
       }
     },
     "labels": {
-      "web_search": "Im Web suchen",
       "web_fetch": "Webseite lesen",
       "question": "Frage stellen",
       "request_secret": "Geheimnis anfordern",
@@ -2708,9 +2665,6 @@
       "terminal_run": "Befehl ausführen",
       "terminal_read": "Terminalausgabe lesen",
       "terminal_kill": "Terminal schließen",
-      "mark_source_passage": "Textstelle markieren",
-      "read_sources": "Quellen lesen",
-      "edit_source_passage": "Textstelle bearbeiten",
       "task_todo_get": "Checkliste anzeigen",
       "task_todo_update": "Checkliste aktualisieren",
       "task_artifact_list": "Ergebnisse auflisten",
@@ -3437,7 +3391,7 @@
     "startupRecovery": "Die Wiederherstellung der Browserdaten konnte nicht abgeschlossen werden. Das native Wiederherstellungsarchiv bleibt erhalten. Prüfen Sie die Diagnose, geben Sie bei Bedarf lokalen Speicher frei und starten Sie Macro erneut.",
     "title": "Sicherung und Wiederherstellung",
     "scope": "Eine Sicherung enthält Ihre Architect-Bibliothek (Systeme, Entwürfe und gespeicherte Versionen), Ihre Ausführungen samt Verlauf, die Startressourcen und Arbeitsordner, die Macro dafür angelegt hat, Ihre Unterhaltungen und Ihre Einstellungen.",
-    "secrets": "Zugangsdaten sind von jeder Sicherung ausgeschlossen: Schlüssel für Anbieter, Sprache und Websuche, Geheimnisse von Werkzeugen (Umgebungsvariablen und Header) und Anmeldungen. Verbinden Sie sie nach einer Wiederherstellung erneut, auf diesem Computer ebenso wie auf einem anderen. Unterhaltungen und Dateiinhalte können private Daten enthalten. Das Archiv ist nicht verschlüsselt: Bewahren Sie es sicher auf.",
+    "secrets": "Zugangsdaten sind von jeder Sicherung ausgeschlossen: Schlüssel für Anbieter und Sprache, Geheimnisse von Werkzeugen (Umgebungsvariablen und Header) und Anmeldungen. Verbinden Sie sie nach einer Wiederherstellung erneut, auf diesem Computer ebenso wie auf einem anderen. Unterhaltungen und Dateiinhalte können private Daten enthalten. Das Archiv ist nicht verschlüsselt: Bewahren Sie es sicher auf.",
     "recovery": "Wiederherstellung erforderlich. Die Originaldaten bleiben erhalten.",
     "path": "Absoluter Pfad zur lokalen Sicherungsdatei",
     "export": "Sicherung vorbereiten",

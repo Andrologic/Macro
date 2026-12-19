@@ -2256,7 +2256,7 @@ normale. Les motifs de filtrage et les motifs inconnus restent explicites dans
 le transcript, y compris après rechargement, et ne déclenchent pas les effets
 d’une fin normale.
 
-L’arrêt d’un tour transmet son signal aux outils `web_search` et `web_fetch`,
+L’arrêt d’un tour transmet son signal à l’outil `web_fetch`,
 y compris les lectures de favicon. Chaque appel natif annulable porte un
 identifiant d’exécution ; la commande d’annulation interrompt l’attente réseau
 et la lecture du corps. Le registre conserve temporairement les annulations

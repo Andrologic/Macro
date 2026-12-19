@@ -18,13 +18,11 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useChatStore } from '../../../stores/useChatStore';
-import { useCitationsStore } from '../../../stores/useCitationsStore';
 import { useSkillsStore } from '../../../stores/useSkillsStore';
 import { useTaskStore } from '../../../stores/useTaskStore';
 import { resolveProjectExecutionContext } from '../../../services/projectExecutionContext';
 import { getPlanExecutionModesByProjectId } from '../../../services/planExecutionModes';
 import { searchWorkspaceFiles } from '../../../services/workspaceFileSearch';
-import type { Citation } from '../../../stores/useCitationsStore';
 import type { ContextRefKind, Project, SkillManifest, WorkspaceFileReference } from '../../../types';
 import { cn } from '../../../utils/cn';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -46,7 +44,7 @@ interface SlashTriggerState {
   allowsCommand: boolean;
 }
 
-type SlashContextKind = 'skill' | 'file' | 'source';
+type SlashContextKind = 'skill' | 'file';
 
 interface SlashReferenceMenuItem extends SlashContextRankCandidate {
   key: string;
@@ -62,7 +60,7 @@ interface SlashReferenceMenuItem extends SlashContextRankCandidate {
   label?: string;
   searchText: string;
   disabled?: boolean;
-  data: SkillManifest | WorkspaceFileReference | Citation;
+  data: SkillManifest | WorkspaceFileReference;
   score?: number;
 }
 
@@ -212,7 +210,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
   const selectedConversationId = useChatStore((state) => state.selectedConversationId);
   const conversations = useChatStore((state) => state.conversations);
   const allSkills = useSkillsStore((state) => state.skills);
-  const citations = useCitationsStore((state) => state.citations);
   const settingsBySkillId = useSkillsStore((state) => state.settingsBySkillId);
   const isLoadingSkills = useSkillsStore((state) => state.isLoading);
   const loadSettings = useSkillsStore((state) => state.loadSettings);
@@ -454,49 +451,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
       };
     });
 
-    const sourceCitations = selectedConversationId
-      ? Array.from(
-          new Map(
-            citations
-              .filter(
-                (citation) =>
-                  citation.conversationId === selectedConversationId &&
-                  citation.scope === 'source',
-              )
-              .map((citation) => [citation.id, citation]),
-          ).values(),
-        )
-          .sort(
-            (left, right) =>
-              new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime(),
-          )
-      : [];
-
-    const sourceItems: SlashReferenceMenuItem[] = sourceCitations.map((citation) => {
-      const key = `source:${citation.id}`;
-      return {
-        key,
-        kind: 'source',
-        refKind: 'source',
-        id: citation.id,
-        title: citation.title,
-        subtitle: citation.source || citation.url,
-        icon: 'book-open',
-        iconClassName: 'text-primary',
-        searchText: [
-          citation.title,
-          citation.snippet ?? '',
-          citation.content ?? '',
-          citation.source,
-          citation.url ?? '',
-          citation.reason ?? '',
-        ].join(' '),
-        useCount: slashUsage[key]?.useCount,
-        lastUsedAt: slashUsage[key]?.lastUsedAt,
-        data: citation,
-      };
-    });
-
     const goalCommandItem: SlashCommandMenuItem = {
       key: 'command:goal',
       kind: 'command',
@@ -512,7 +466,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
     return rankSlashContextCandidates(
       [
         ...(trigger?.allowsCommand ? [goalCommandItem] : []),
-        ...sourceItems,
         ...skillItems,
         ...fileItems,
       ],
@@ -525,12 +478,10 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
   }, [
     activeArchitectPlanId,
     allSkills,
-    citations,
     fileResults,
     mode,
     settingsBySkillId,
     slashUsage,
-    selectedConversationId,
     t,
     trigger?.query,
     trigger?.allowsCommand,

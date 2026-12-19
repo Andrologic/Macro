@@ -46,7 +46,6 @@ export interface ChatMessagePreparationPorts {
   loadRiskLevel(): Promise<ToolRiskLevel>;
   repositoryInstructions(context: ProjectExecutionContext, getProject: AppSnapshot["getProjectById"]): Promise<RepositoryInstructionContext>;
   contextCitations(conversationId: string): Citation[];
-  sourceCitations(conversationId: string): Citation[];
   orderedMessages(conversationId: string): ChatMessage[];
   composerContextRefs(): ContextReference[];
   messageImages(): Record<string, MessageImageAttachment[]>;
@@ -191,10 +190,7 @@ export const prepareChatMessages = async (
     executionContext, projectId => appState.getProjectById(projectId),
   );
   const contextCitations = ports.contextCitations(conversationId);
-  const sourceCitations = ports.sourceCitations(conversationId);
-  const citations = allowedToolIds.includes("mark_source_passage")
-    ? [...contextCitations, ...sourceCitations]
-    : contextCitations;
+  const citations = contextCitations;
   const fileCitations = contextCitations.filter(
     (c) => c.type === "file" || c.type === "document",
   );
@@ -264,23 +260,10 @@ export const prepareChatMessages = async (
       }
 
       if (citations.length > 0) {
-        let contextIndex = 0;
-        let sourceIndex = 0;
         const contextBlock = citations
-          .map((c) => {
-            if (c.scope === "source") {
-              sourceIndex += 1;
-              return `[Important Source ${sourceIndex}: ${c.title}] (citation_id=${c.id}, kind=${c.kind || "used"}, source=${c.source})`;
-            }
-            contextIndex += 1;
-            return `[Context ${contextIndex}: ${c.title}]\n${truncateInjectedContextSnippet(c.snippet || c.source || "")}`;
-          })
+          .map((c, index) => `[Context ${index + 1}: ${c.title}]\n${truncateInjectedContextSnippet(c.snippet || c.source || "")}`)
           .join("\n\n---\n\n");
-        const readSourcesHint =
-          sourceIndex > 0
-            ? "\n\nUse read_sources to review the full text of saved Important Source passages."
-            : "";
-        const citationsBlock = `CONTEXT INFORMATION:\n\n${contextBlock}${readSourcesHint}`;
+        const citationsBlock = `CONTEXT INFORMATION:\n\n${contextBlock}`;
         blocks.push(citationsBlock);
         persistableBlocks.push(citationsBlock);
       }
@@ -499,21 +482,6 @@ export const prepareChatMessages = async (
   if (allowedToolIds.includes("read_file")) {
     systemInstructions.push(
       `When the user asks to inspect or analyze an attached file, call read_file first using the file name/path. Available files: ${availableFiles || "none"}.`,
-    );
-  }
-  if (allowedToolIds.includes("mark_source_passage")) {
-    systemInstructions.push(
-      'Use mark_source_passage for source tracking. Use kind="interesting" for key excerpts worth keeping while analyzing sources. Use kind="used" only for excerpts you actually used in your final answer. Always include concise title and exact passage. Add source or url when available, and reason when helpful. Only mark genuinely important passages.',
-    );
-  }
-  if (allowedToolIds.includes("read_sources")) {
-    systemInstructions.push(
-      "Use read_sources when you need to review previously saved source passages before answering or editing citations.",
-    );
-  }
-  if (allowedToolIds.includes("edit_source_passage")) {
-    systemInstructions.push(
-      'Use edit_source_passage to reclassify saved source passages from kind="interesting" to kind="used" at the end of your answer when you actually used them. Use action="update" or action="delete" only when the user explicitly asks to update or delete saved source passages.',
     );
   }
   if (allowedToolIds.includes("question")) {

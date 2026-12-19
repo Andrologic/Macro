@@ -1,7 +1,7 @@
 use super::registry::{
     active_document, apply_modes_for_paths, classify_sensitive_paths, collect_leaf_pointers,
     default_document, effective_documents, project_overlay_is_restrictive, schema_map,
-    sparse_document, strip_default_values, validate_document, LEGACY_LANGUAGE_SERVER,
+    sparse_document, strip_default_values, validate_document, LEGACY_TOOLS_FIELDS,
 };
 use super::types::*;
 use chrono::Utc;
@@ -2667,14 +2667,15 @@ impl ConfigManager {
     ) -> Result<(Value, Option<DurablePendingSensitiveChange>), ConfigApiError> {
         recover_config_publication(self.root(), key, canonical_path, project_root)?;
         let (approved, mut pending) = read_runtime_state(self.root(), key, project_root)?;
-        // An older process can publish a user LSP request after startup.
-        // Reclassify only a current request, under the canonical file lock.
+        // An older process can publish a request for a retired section after
+        // startup. Reclassify only a current request, under the canonical file lock.
         if let Some(legacy) = pending.as_mut().filter(|entry| {
             key.kind == ConfigDocumentKind::Tools
                 && key.scope == ConfigScope::User
                 && entry.canonical_proposal.is_none()
-                && entry.canonical_document().get(LEGACY_LANGUAGE_SERVER)
-                    != approved.get(LEGACY_LANGUAGE_SERVER)
+                && LEGACY_TOOLS_FIELDS
+                    .iter()
+                    .any(|field| entry.canonical_document().get(field) != approved.get(field))
                 && entry.approved_etag == etag(&approved)
         }) {
             let path = pending_document_path(self.root(), key);
@@ -3945,16 +3946,20 @@ fn with_approved_legacy<'a>(
     approved: &Value,
 ) -> Cow<'a, Value> {
     if kind != ConfigDocumentKind::Tools
-        || proposed.get(LEGACY_LANGUAGE_SERVER) == approved.get(LEGACY_LANGUAGE_SERVER)
+        || LEGACY_TOOLS_FIELDS
+            .iter()
+            .all(|field| proposed.get(field) == approved.get(field))
     {
         return Cow::Borrowed(proposed);
     }
     let mut projected = proposed.clone();
     if let Some(object) = projected.as_object_mut() {
-        if let Some(legacy) = approved.get(LEGACY_LANGUAGE_SERVER) {
-            object.insert(LEGACY_LANGUAGE_SERVER.into(), legacy.clone());
-        } else {
-            object.remove(LEGACY_LANGUAGE_SERVER);
+        for field in LEGACY_TOOLS_FIELDS {
+            if let Some(legacy) = approved.get(field) {
+                object.insert(field.into(), legacy.clone());
+            } else {
+                object.remove(field);
+            }
         }
     }
     Cow::Owned(projected)

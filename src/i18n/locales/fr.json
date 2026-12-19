@@ -32,8 +32,7 @@
     "privacyStore": "Macro enregistre ces valeurs dans son coffre local et ne les montre jamais à l’assistant.",
     "targetVariable": "variable {{key}} de {{server}}",
     "targetHeader": "en-tête {{key}} de {{server}}",
-    "targetOauthClient": "secret client OAuth de {{server}}",
-    "targetWebSearch": "clé de recherche web ({{provider}})"
+    "targetOauthClient": "secret client OAuth de {{server}}"
   },
   "remoteAuth": {
     "agentPrompt": "Jeton d’accès au serveur sans interface de Macro",
@@ -854,7 +853,6 @@
     "toolDenied": "refusé",
     "toolApprovalRecoveryWarning": "Certaines demandes d’outil enregistrées n’ont pas pu être restaurées. Leurs données ont été conservées. Vous pouvez fermer cet avertissement et continuer à discuter.",
     "toolApprovalResumeCancelled": "Le nouveau tour n’a pas démarré. Vous pouvez reprendre à nouveau.",
-    "sourcePassageEditApproval": "Modifier un passage enregistré",
     "toolApprovalInterrupted": "Cette demande d’outil a été interrompue.",
     "toolApprovalInterruptedHint": "La reprise démarre un nouveau tour qui vérifie le workspace actuel et redemande une approbation si nécessaire. La demande initiale reste dans l’historique.",
     "toolApprovalResume": "Reprendre dans un nouveau tour",
@@ -877,7 +875,6 @@
     "toolApprovalCommandLabel": "Commande demandée",
     "toolApprovalSessionLabel": "Cible de session",
     "toolApprovalUrlLabel": "URL demandée",
-    "toolApprovalQueryLabel": "Requête de recherche",
     "toolApprovalPathLabel": "Chemin ciblé",
     "toolApprovalDetailsLabel": "Détails demandés",
     "skillFeedbackLoadedOne": "{{name}} chargée",
@@ -919,8 +916,7 @@
       "persistenceFailed": "Enregistrés : {{saved}}. Impossible d’enregistrer {{file}} ; les fichiers suivants n’ont pas été ajoutés.",
       "tabs": {
         "context": "Contexte",
-        "tools": "Outils",
-        "sources": "Sources"
+        "tools": "Outils"
       },
       "dropFilesHere": "Déposez les fichiers ici",
       "dropFilesOrClick": "Déposez les fichiers ici ou cliquez pour ajouter",
@@ -951,12 +947,10 @@
       "previewUnavailable": "Aperçu indisponible",
       "removeFromContext": "Retirer du contexte",
       "toolDescriptions": {
-        "web_search": "Rechercher des informations sur le Web avec des citations",
         "web_fetch": "Récupérer et lire directement une URL précise",
         "question": "Poser une question bloquante structurée avec des réponses guidées",
         "read_file": "Lire les fichiers joints et les documents de contexte de cette conversation",
         "terminal_create_session": "Exécuter sur l’ordinateur des commandes approuvées individuellement",
-        "mark_source_passage": "Suivre les passages intéressants et ceux utilisés par l’IA",
         "request_secret": "Demander un mot de passe ou une clé dans une carte privée, sans le montrer à l’IA"
       },
       "toolsUnavailableWarning": "Les tools ne sont pas disponibles pour le provider ou le modèle actuellement sélectionné. Sélectionnez un modèle compatible avec le tool calling natif pour les activer.",
@@ -964,31 +958,11 @@
       "noToolsEnabled": "Aucun outil activé",
       "mcpServers": "Serveurs MCP",
       "noMcpServers": "Aucun serveur MCP connecté",
-      "webSearchKeyTooltip": "Ajoutez une clé API dans Paramètres > Outils > Recherche sur le Web",
-      "webFetchDisabledTooltip": "Activez Web Fetch dans Paramètres > Outils > Recherche sur le Web",
       "nativeToolTooltip": "Le modèle sélectionné ne prend pas en charge les appels d'outils natifs.",
-      "sourceSummary": "{{interesting}} trouvé • {{used}} utilisé • {{total}} passages",
-      "sourceSummary_one": "{{interesting}} trouvé • {{used}} utilisé • {{total}} passage",
-      "sourceSummary_other": "{{interesting}} trouvé • {{used}} utilisé • {{total}} passages",
-      "collectionDisabledTitle": "Collecte désactivée",
-      "collectionDisabledDescription": "Activez l'outil Sources pour enregistrer de nouveaux passages.",
-      "sourceSearchPlaceholder": "Sources de recherche",
-      "found": "Trouvé",
-      "used": "Utilisé",
-      "foundTooltip": "Passage repéré pendant l'analyse",
-      "usedTooltip": "Passage utilisé dans une réponse",
-      "sortRecent": "Le plus récent",
-      "sortTitle": "Titre",
-      "sortSource": "Source",
       "openSource": "Source ouverte",
-      "viewInResponse": "Afficher en réponse",
-      "copySnippet": "Copier l'extrait",
-      "addSourceToComposer": "Ajouter au composer",
-      "sourceAlreadyInComposer": "Déjà dans le composer",
-      "noSourceResults": "Aucun résultat pour ce filtre",
-      "noPassagesMarked": "Aucun passage enregistré.",
       "secretRequestDesktopOnly": "Disponible uniquement dans l’application de bureau.",
-      "secretRequestStrict": "Indisponible au niveau de risque strict."
+      "secretRequestStrict": "Indisponible au niveau de risque strict.",
+      "secretRequestNoServer": "Ajoutez un serveur MCP dans Paramètres > Outils pour recevoir les valeurs."
     },
     "conversationActions": "Actions de conversation",
     "conversationArchived": "Conversation archivée",
@@ -2594,24 +2568,8 @@
     "needNativeToolSupportTooltip": "Sélectionnez un modèle compatible avec le tool calling natif pour utiliser cet outil.",
     "noCustomMcpServers": "Aucun serveur MCP personnalisé configuré.",
     "tabs": {
-      "webSearch": "Recherche web",
       "builtInTools": "Outils intégrés",
       "mcpServers": "Serveurs MCP"
-    },
-    "webSearch": {
-      "title": "Recherche sur le Web",
-      "description": "Permettez à l’IA de rechercher sur le Web des informations à jour avec des citations.",
-      "providerLabel": "Moteur de recherche",
-      "tavilyRecommended": "Tavily",
-      "braveSearch": "Brave Search",
-      "tavilyApiKey": "Clé API Tavily",
-      "braveApiKey": "Clé API Brave Search",
-      "getApiKeyAt": "Obtenez votre clé API sur",
-      "tavilyFreeTier": "1000 recherches gratuites/mois",
-      "braveFreeTier": "2000 recherches gratuites/mois",
-      "configured": "Configuré",
-      "apiKeyRequired": "Clé API requise pour activer la recherche sur le Web",
-      "enableTooltipNeedKey": "Ajoutez une clé API pour activer la recherche web."
     },
     "mcp": {
       "editServer": "Modifier le serveur MCP",
@@ -2681,7 +2639,6 @@
       }
     },
     "labels": {
-      "web_search": "Rechercher sur le Web",
       "web_fetch": "Lire une page web",
       "question": "Poser une question",
       "request_secret": "Demander un secret",
@@ -2708,9 +2665,6 @@
       "terminal_run": "Exécuter une commande",
       "terminal_read": "Lire la sortie du terminal",
       "terminal_kill": "Fermer un terminal",
-      "mark_source_passage": "Marquer un passage",
-      "read_sources": "Lire les sources",
-      "edit_source_passage": "Modifier un passage",
       "task_todo_get": "Consulter la liste de suivi",
       "task_todo_update": "Mettre à jour la liste de suivi",
       "task_artifact_list": "Lister les livrables",
@@ -3412,7 +3366,7 @@
     "exclusions": "Ne sont pas inclus : les dossiers que vous avez choisis vous-même, comme vos projets et leur historique Git. Gardez-en votre propre copie. Les identifiants ne passent jamais sur un autre ordinateur : après une restauration, reconnectez vos fournisseurs et vos outils.",
     "title": "Sauvegarde et restauration",
     "scope": "Une sauvegarde contient votre bibliothèque Architect (systèmes, brouillons et versions enregistrées), vos exécutions et leur historique, les ressources de lancement et les dossiers de travail créés par Macro, vos conversations et vos réglages.",
-    "secrets": "Les identifiants sont exclus de toute sauvegarde : clés des fournisseurs, de la voix et de la recherche web, secrets des outils (variables d’environnement et en-têtes) et connexions. Après une restauration, reconnectez-les, sur cet ordinateur comme sur un autre. Les conversations et les fichiers peuvent contenir des données privées. L’archive n’est pas chiffrée : conservez-la en lieu sûr.",
+    "secrets": "Les identifiants sont exclus de toute sauvegarde : clés des fournisseurs et de la voix, secrets des outils (variables d’environnement et en-têtes) et connexions. Après une restauration, reconnectez-les, sur cet ordinateur comme sur un autre. Les conversations et les fichiers peuvent contenir des données privées. L’archive n’est pas chiffrée : conservez-la en lieu sûr.",
     "recovery": "Récupération nécessaire. Les données originales sont conservées.",
     "path": "Chemin absolu du fichier de sauvegarde local",
     "export": "Préparer une sauvegarde",

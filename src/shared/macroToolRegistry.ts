@@ -38,9 +38,6 @@ export interface MacroToolRegistryEntry {
 }
 
 const COPILOT_SUPPORTED_TOOL_ID_SET = new Set([
-  "mark_source_passage",
-  "read_sources",
-  "edit_source_passage",
   "question",
   "request_secret",
   "read_file",
@@ -159,21 +156,6 @@ export const SECRET_REQUEST_HEADERS = [
 ] as const;
 
 export const MACRO_TOOL_REGISTRY = [
-  objectTool(
-    "web_search",
-    "Search the web for current information. Use this when you need up-to-date information about any topic.",
-    {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          minLength: 1,
-          description: "The search query to look up",
-        },
-      },
-      required: ["query"],
-    },
-  ),
   copilotBuiltInOverrideTool("web_fetch", "Fetch and read the content of a specific URL.", {
     type: "object",
     properties: {
@@ -187,7 +169,7 @@ export const MACRO_TOOL_REGISTRY = [
   }),
   objectTool(
     "request_secret",
-    "Ask the user for private values only they know, such as a password, API key, access token or PIN. Macro shows a private card with one single-line input per field, states where the values will go, and uses them only for the destination declared here. The values never enter the conversation. Never ask the user to paste a secret into the conversation. Destination mcp_call: run one tool on an enabled HTTPS MCP server with exactly one masked field, sent as a Bearer token (default) or in a named header such as X-Api-Key. Header values accept unaccented visible characters only; a named header also allows inner spaces. Only header names made for keys and tokens are accepted (see delivery.name). Supply the configured server ID and exact MCP tool name; you can inspect the tools configuration with config_get when available. For reads, optionally name a top-level string field in structuredContent and list its expected values; Macro returns a matching choice or a generic completion status. Destination store: save each field in Macro's vault under a macro-secret:// reference the configuration already declares, replacing any saved value. Accepted references are the web search keys (macro-secret://web-search/tavily, macro-secret://web-search/brave) and the references an MCP server uses in its env, headers or OAuth clientSecretRef, such as macro-secret://mcp-env/<server>/<KEY>. Values may contain any characters on one line, except values later sent in an HTTP header, which follow the header rule above. Use store for passwords and passphrases a configured MCP server needs; to add a new reference, change the configuration first.",
+    "Ask the user for private values only they know, such as a password, API key, access token or PIN. Macro shows a private card with one single-line input per field, states where the values will go, and uses them only for the destination declared here. The values never enter the conversation. Never ask the user to paste a secret into the conversation. Destination mcp_call: run one tool on an enabled HTTPS MCP server with exactly one masked field, sent as a Bearer token (default) or in a named header such as X-Api-Key. Header values accept unaccented visible characters only; a named header also allows inner spaces. Only header names made for keys and tokens are accepted (see delivery.name). Supply the configured server ID and exact MCP tool name; you can inspect the tools configuration with config_get when available. For reads, optionally name a top-level string field in structuredContent and list its expected values; Macro returns a matching choice or a generic completion status. Destination store: save each field in Macro's vault under a macro-secret:// reference the configuration already declares, replacing any saved value. Accepted references are the ones an MCP server uses in its env, headers or OAuth clientSecretRef, such as macro-secret://mcp-env/<server>/<KEY>. Values may contain any characters on one line, except values later sent in an HTTP header, which follow the header rule above. Use store for passwords and passphrases a configured MCP server needs; to add a new reference, change the configuration first.",
     {
       type: "object",
       properties: {
@@ -298,43 +280,6 @@ export const MACRO_TOOL_REGISTRY = [
         },
       },
       required: ["questions"],
-    },
-  ),
-  objectTool(
-    "mark_source_passage",
-    'Store important source passages. Use kind="interesting" for notable excerpts and kind="used" for excerpts directly used in the final answer.',
-    {
-      type: "object",
-      properties: {
-        title: {
-          type: "string",
-          description: "Short title of the passage.",
-        },
-        passage: {
-          type: "string",
-          description: "Important excerpt to save.",
-        },
-        kind: {
-          type: "string",
-          enum: ["interesting", "used"],
-          description:
-            "Classification of the passage: interesting while analyzing, or used in the final answer.",
-        },
-        reason: {
-          type: "string",
-          description:
-            "Optional short reason describing why this passage matters.",
-        },
-        source: {
-          type: "string",
-          description: "Source label such as filename or site/domain.",
-        },
-        url: {
-          type: "string",
-          description: "URL of the source when available.",
-        },
-      },
-      required: ["title", "passage"],
     },
   ),
   objectTool(
@@ -478,81 +423,6 @@ export const MACRO_TOOL_REGISTRY = [
         },
       },
       required: ["skill_id", "script_path"],
-    },
-  ),
-  objectTool(
-    "read_sources",
-    "Read saved source passages from the current conversation. Can filter by kind and query.",
-    {
-      type: "object",
-      properties: {
-        kind: {
-          type: "string",
-          enum: ["all", "interesting", "used"],
-          description: "Optional filter by source passage kind.",
-        },
-        query: {
-          type: "string",
-          description:
-            "Optional keyword filter over title, passage, source, url, and reason.",
-        },
-        limit: {
-          type: "number",
-          description: "Optional maximum number of passages to return (1-50).",
-        },
-        include_snippet: {
-          type: "boolean",
-          description:
-            "Include full passage snippets in results. Defaults to true.",
-        },
-      },
-      required: [],
-    },
-  ),
-  objectTool(
-    "edit_source_passage",
-    "Update, reclassify, or delete a saved source passage by citation_id.",
-    {
-      type: "object",
-      properties: {
-        citation_id: {
-          type: "string",
-          minLength: 1,
-          description: "ID of the source citation to modify.",
-        },
-        action: {
-          type: "string",
-          enum: ["update", "reclassify", "delete"],
-          description: "Type of modification to apply.",
-        },
-        title: {
-          type: "string",
-          description: 'Updated title for action="update".',
-        },
-        passage: {
-          type: "string",
-          description: 'Updated passage text for action="update".',
-        },
-        source: {
-          type: "string",
-          description: 'Updated source label for action="update".',
-        },
-        url: {
-          type: "string",
-          description: 'Updated URL for action="update".',
-        },
-        reason: {
-          type: "string",
-          description: 'Updated or new reason for action="update".',
-        },
-        kind: {
-          type: "string",
-          enum: ["interesting", "used"],
-          description:
-            'Required for action="reclassify". Optional for action="update".',
-        },
-      },
-      required: ["citation_id", "action"],
     },
   ),
   copilotBuiltInOverrideTool(

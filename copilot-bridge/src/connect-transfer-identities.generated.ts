@@ -38,7 +38,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "copilot-bridge/src/connect-transfer-preparation.ts",
-    "sha256": "bf386e29f7555f247b59dd12cd53402981bcf238e1a3300d106e2293ff441b9b"
+    "sha256": "160701342d675194c4850006f6b2b2bc8743813fca36bfaf2128600d8c59af2f"
   },
   {
     "path": "copilot-bridge/src/connect-transfer-protocol.ts",
@@ -150,7 +150,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/ai/toolPresentation.ts",
-    "sha256": "0d32a2431993499d58e76d86f0067bfba09d6366c087e6a22e0798fd3a1faee3"
+    "sha256": "00923cbe8ce6c548e4062c5d9874d70fd76a589df79c7c794ac2dc865520a5a1"
   },
   {
     "path": "src/services/architectToolNames.ts",
@@ -166,7 +166,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/chatMessagePreparation.ts",
-    "sha256": "3fed422bedfb3235a7a9e6749bb6bebfae5162fc883b4b941377fb56ccda49f2"
+    "sha256": "a2b04cc117187d0164c78794d03396acf2e1d74eae09e35270056910cc801bc7"
   },
   {
     "path": "src/services/chatQuestionnaires.ts",
@@ -178,7 +178,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/chatRequestPreparation.ts",
-    "sha256": "5012e72e4dfd9062afbe5384aced66d2eaefe16182300728b1ccddb643b7af35"
+    "sha256": "d35742b8ab3939e37ea4df50244fcf98c0b7efb846e6842aa96ed932d984d4a2"
   },
   {
     "path": "src/services/chatStreamCompactionMessages.ts",
@@ -194,7 +194,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/contextCompaction.ts",
-    "sha256": "46354cbe9ecb6a4ec1e21d9082b89342b36023d78362d26d410f1bd251618c46"
+    "sha256": "7c158256e54b95973c6bc35bbfd0ea161dd10b39cda66345045ce756e72ab812"
   },
   {
     "path": "src/services/contextCompactionOrchestrator.ts",
@@ -310,11 +310,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/toolModePolicy.ts",
-    "sha256": "fb4fe09a9038faa26ae0c8c0acaf1880af594d04e36697d8cb12dc03b8bed080"
+    "sha256": "078fe8bfc4cd8294055ce1d70e01d9be5477104583ad889735c9419e052aaef4"
   },
   {
     "path": "src/services/toolSecurityPolicy.ts",
-    "sha256": "ff644d3cee1060ebda96ee7065f8fd9925c7c886082f3c1b31a7bf30d0504045"
+    "sha256": "f7668523b8e1f74501c80f4231977e1368dcdb735ad3732723e7a26d1305c8ff"
   },
   {
     "path": "src/services/toolTraceState.ts",
@@ -338,7 +338,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/shared/macroToolRegistry.ts",
-    "sha256": "d63f9bd3e097d239dbc1ed838ead5fc686f2e49d525b65d6e4d7c672fc252a41"
+    "sha256": "61a60505f664471a49b1eca6b3a2a6b31c46d68be6c67b8eef5c4c8ee01ff009"
   },
   {
     "path": "src/shared/toolOutputLimits.ts",
@@ -468,5 +468,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "01d3a5d1e75fef13ddae39a4ec8f93d87ec7981b89c580e769ffc566982845ed"
+  "preparation_set_sha256": "9088975a904ef3e4652919b3174b4ea048424ae8d0d70d67cb892fef9f82da21"
 } as const;

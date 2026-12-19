@@ -1240,10 +1240,13 @@ fn make_config_file_portable(files: &mut BTreeMap<String, Entry>, file: &str) ->
         let bytes = STANDARD.decode(&entry.data).map_err(|e| e.to_string())?;
         let mut json: serde_json::Value =
             serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        // A raw-only Tools document cannot establish consent for a legacy executable.
+        // A raw-only Tools document cannot establish consent for a retired section,
+        // such as a legacy executable, that an older Macro would still honor.
         if file == "tools.json" && !has_approved {
             if let Some(object) = json.as_object_mut() {
-                object.remove("languageServer");
+                for field in crate::config::LEGACY_TOOLS_FIELDS {
+                    object.remove(field);
+                }
             }
         }
         strip_credentials(&mut json);
@@ -4124,6 +4127,7 @@ mod tests {
         approved["riskLevel"] = json!("strict");
         let mut raw = approved.clone();
         raw["languageServer"] = json!({"enabled": true, "executable": "/example/pending"});
+        raw["webSearch"] = json!({"enabled": true, "provider": "brave"});
         raw["riskLevel"] = json!("yolo");
         let active_path = config.join("tools.json");
         let approved_path = config.join(".runtime/approved/user/tools.json");
@@ -4189,9 +4193,9 @@ mod tests {
         unproven.files.remove(baseline);
         fs::write(&archive_path, serde_json::to_vec(&unproven).unwrap()).unwrap();
         let restored_unproven = load_restore_archive(&archive_path, &data).await.unwrap();
-        assert!(archived_tools(&restored_unproven, active)
-            .get("languageServer")
-            .is_none());
+        let unproven_tools = archived_tools(&restored_unproven, active);
+        assert!(unproven_tools.get("languageServer").is_none());
+        assert!(unproven_tools.get("webSearch").is_none());
 
         queue_restore(&data, &exported);
         process_startup(&data, &config).await.unwrap();

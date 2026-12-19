@@ -3,6 +3,7 @@ import { checkpointFixture, fixture, policy } from './portableHistoryFixtures.te
 import { normalizePortableChatHistoryTwoPass, type PortableRecord } from './portableChatHistory';
 import { buildToolContextBlock, formatToolTraceDetail } from './toolPresentation';
 import { buildAssistantProviderInputItemsFromTurn, buildFunctionCallOutputProviderInputItem } from './responsesCodec';
+import { buildAssistantChatCompletionProviderItem, buildToolChatCompletionProviderItem } from './chatCompletionsCodec';
 import { PortableHistoryArchive, type PortableArchiveFragment, type PortableArchivePort } from './portableHistoryArchive';
 import { PortableWorkBudget } from './portableHistoryInspection';
 import { createCompactionTextFingerprint } from '../contextCompaction';
@@ -69,12 +70,18 @@ test('private checkpoint bindings are used locally without inspecting or exporti
   expect(f.budget.used).toBe(0);
 });
 
-async function structuredHidden(change?: (messages: unknown[][]) => void, delimiters = false) {
-  return fixture('codex', messages => {
-    const calls = ['first', 'second'].map(id => ({ id, type: 'function' as const, function: { name: 'read_sources', arguments: JSON.stringify({ query: id }) } }));
+async function structuredHidden(change?: (messages: unknown[][]) => void, delimiters = false,
+  tool = 'read_sources', provider: Parameters<typeof fixture>[0] = 'codex') {
+  return fixture(provider, messages => {
+    const calls = ['first', 'second'].map(id => ({ id, type: 'function' as const, function: { name: tool, arguments: JSON.stringify({ query: id }) } }));
     const results = [delimiters ? 'Exact </tool_context> and <tool_context boundary' : 'FIRST_COMPLETE_RESULT', 'SECOND_COMPLETE_RESULT'];
     const traces = calls.map(call => ({ tool_call_id: call.id, tool_name: call.function.name, detail: formatToolTraceDetail(call.function.name, JSON.parse(call.function.arguments)), status: 'done' }));
-    messages[1][9] = JSON.stringify([...buildAssistantProviderInputItemsFromTurn('', calls), ...calls.map((call, i) => buildFunctionCallOutputProviderInputItem(call.id, results[i])), ...buildAssistantProviderInputItemsFromTurn('A complete final answer.', [])]);
+    // Keep the fixture's own final item, which carries the provider's provenance.
+    const final = (JSON.parse(String(messages[1][9])) as unknown[]).at(-1);
+    messages[1][9] = JSON.stringify(provider === 'codex'
+      ? [...buildAssistantProviderInputItemsFromTurn('', calls), ...calls.map((call, i) => buildFunctionCallOutputProviderInputItem(call.id, results[i])), final]
+      : [buildAssistantChatCompletionProviderItem({ visibleContent: '', apiContent: '', reasoningContent: '', reasoningDetails: [], toolCalls: calls }),
+        ...calls.map((call, i) => buildToolChatCompletionProviderItem(call.id, results[i])), final]);
     messages[1][7] = JSON.stringify(traces);
     messages[1][8] = calls.map((call, i) => buildToolContextBlock(call.id, call.function.name, traces[i].detail, results[i])).join('\n\n');
     change?.(messages);
@@ -92,7 +99,7 @@ test('hidden matches the entire real formatter output and traces, including resu
   for (const change of [
     (messages: unknown[][]) => { messages[1][8] = String(messages[1][8]).replace('FIRST_COMPLETE_RESULT', 'CONTRADICTORY_RESULT'); },
     (messages: unknown[][]) => { messages[1][8] = String(messages[1][8]).replace('tool_call_id="first"', 'tool_call_id="other"'); },
-    (messages: unknown[][]) => { messages[1][8] = String(messages[1][8]).replace('tool="read_sources"', 'tool="web_search"'); },
+    (messages: unknown[][]) => { messages[1][8] = String(messages[1][8]).replace('tool="read_sources"', 'tool="web_fetch"'); },
     (messages: unknown[][]) => { messages[1][8] = String(messages[1][8]).replace('detail="query=first"', 'detail="other"'); },
     (messages: unknown[][]) => { messages[1][8] = String(messages[1][8]).split('\n\n').reverse().join('\n\n'); },
     (messages: unknown[][]) => { messages[1][7] = JSON.stringify(JSON.parse(String(messages[1][7])).reverse()); messages[1][8] = String(messages[1][8]).split('\n\n').reverse().join('\n\n'); },
@@ -178,11 +185,24 @@ test('provider finals and Macro AI visible reflection stay recoverable but proje
   }
 });
 
+test('structured hidden still accepts web_search calls recorded before web search was removed', async () => {
+  for (const provider of ['codex', 'macro-ai'] as const) {
+    const f = await structuredHidden(undefined, false, 'web_search', provider); await f.run();
+    const origins = f.output.filter(item => item.header.entry.kind === 'historical_text' && item.header.entry.purpose === 'portable_metadata').map(item => JSON.parse(item.text));
+    expect(origins.some(origin => origin.reason === 'hidden_matches_complete_structured_results')).toBe(true);
+    expect(f.budget.used).toBe(0);
+  }
+  const contradicted = await structuredHidden(messages => {
+    messages[1][8] = String(messages[1][8]).replace('detail="first"', 'detail="other"');
+  }, false, 'web_search');
+  await refuseBeforeAppend(contradicted, 'contradictory_result');
+});
+
 test('structured hidden refuses missing traces and contradictory trace/provider names', async () => {
   const missing = await structuredHidden(messages => { messages[1][7] = '[]'; }); await refuseBeforeAppend(missing, 'incomplete_result');
   const traceName = await structuredHidden(messages => {
-    const traces = JSON.parse(String(messages[1][7])); traces[0].tool_name = 'web_search'; messages[1][7] = JSON.stringify(traces);
-    messages[1][8] = String(messages[1][8]).replace('tool="read_sources"', 'tool="web_search"');
+    const traces = JSON.parse(String(messages[1][7])); traces[0].tool_name = 'web_fetch'; messages[1][7] = JSON.stringify(traces);
+    messages[1][8] = String(messages[1][8]).replace('tool="read_sources"', 'tool="web_fetch"');
   }); await refuseBeforeAppend(traceName, 'contradictory_result');
   const providerName = await fixture('macro-ai', messages => {
     const items = JSON.parse(String(messages[1][9])); items[1].tool_name = 'wrong_tool'; messages[1][9] = JSON.stringify(items);

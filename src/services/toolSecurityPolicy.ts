@@ -20,8 +20,7 @@ type RememberStrategy =
 type DestructiveStrategy =
   | "never"
   | "always"
-  | "apply_patch_delete"
-  | "edit_source_passage_delete";
+  | "apply_patch_delete";
 
 type ToolSecurityDefinition = {
   actionGroup: ToolSecurityActionGroup;
@@ -50,10 +49,6 @@ export const TOOL_LEVEL_REMEMBER_KEY_TOOL_IDS = new Set<string>([
   "skill_read_resource",
   "skill_run_script",
   "read_file",
-  "web_search",
-  "mark_source_passage",
-  "read_sources",
-  "edit_source_passage",
   "plan_create",
   "strategy_generate",
   "strategy_update",
@@ -124,18 +119,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     rememberStrategy: "tool",
     destructiveStrategy: "always",
     summary: "Run a skill script",
-  },
-  read_sources: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Read saved source passages",
-  },
-  mark_source_passage: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Save a source passage",
   },
   list: {
     actionGroup: "observe",
@@ -251,12 +234,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     destructiveStrategy: "apply_patch_delete",
     summary: "Apply a multi-file patch",
   },
-  edit_source_passage: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "edit_source_passage_delete",
-    summary: "Edit a saved source passage",
-  },
   plan_update: {
     actionGroup: "change",
     rememberStrategy: "tool",
@@ -306,12 +283,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     rememberStrategy: "path",
     destructiveStrategy: "always",
     summary: "Delete a workspace file",
-  },
-  web_search: {
-    actionGroup: "escape",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Search the web",
   },
   web_fetch: {
     actionGroup: "escape",
@@ -441,9 +412,7 @@ export const getToolSecuritySummaryPresentation = (
   if (call.toolId === 'preview_act') {
     return translate('implement.operatePanel.agentApproval', 'Allow this action on the shared local preview?');
   }
-  return call.toolId === 'edit_source_passage' && call.summary === TOOL_SECURITY_DEFINITIONS.edit_source_passage.summary
-    ? translate('chat.sourcePassageEditApproval', 'Edit a saved source passage')
-    : call.summary;
+  return call.summary;
 };
 
 export interface ToolSecurityEvaluation {
@@ -600,9 +569,6 @@ const getPrimaryDetail = (
   if (toolId === "web_fetch") {
     return cleanString(args.url) ?? undefined;
   }
-  if (toolId === "web_search") {
-    return cleanString(args.query) ?? undefined;
-  }
   if (toolId === "read_file") {
     return cleanString(args.file) ?? undefined;
   }
@@ -680,8 +646,6 @@ const isCallDestructive = (
       return true;
     case "apply_patch_delete":
       return parseApplyPatchTargets(cleanString(args.patch_text)).hasDelete;
-    case "edit_source_passage_delete":
-      return cleanString(args.action) === "delete";
     default:
       return false;
   }
