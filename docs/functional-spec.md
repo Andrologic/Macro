@@ -1271,21 +1271,22 @@ pas les paramètres globaux. Un outil interdit globalement reste indisponible.
 Changer de conversation pendant une réponse ne change pas les réglages du
 fil qui exécute les outils.
 
-Macro n'intègre pas de recherche web. L'outil `web_fetch` (« Lire une page web »)
-lit une adresse précise, et le champ URL de la boîte à outils ajoute la page au
-contexte de la conversation. Ce champ lit la page même quand l'outil est coupé :
-l'interrupteur décide seulement de ce que le modèle peut appeler, alors qu'ici
-c'est l'utilisateur qui demande la lecture. Un fournisseur de recherche peut s'ajouter comme
-serveur MCP. Une ancienne section `webSearch` du document des outils est
-acceptée puis ignorée, et les clés Tavily ou Brave déjà enregistrées
-apparaissent parmi les secrets inutilisés, que l'utilisateur peut supprimer.
+Macro n’intègre pas de recherche web. L’outil `web_fetch` (« Lire une page web »)
+lit une adresse précise. Si la lecture est désactivée dans les paramètres
+globaux des outils, la boîte à outils ajoute uniquement le lien, sans contacter
+le site. L’interrupteur du Chat limite les appels du modèle. Le désactiver seul
+laisse l’utilisateur demander la lecture en ajoutant une URL.
+Les profils ayant désactivé `webSearch.fetchEnabled` gardent la lecture
+désactivée dans les paramètres globaux. Les anciennes clés de recherche figurent
+parmi les secrets inutilisés. Un serveur MCP peut fournir la recherche web.
 
 L'assistant ne tient pas de carnet de passages : Macro n'a plus d'outil pour
 marquer, relire ou modifier des extraits, ni d'onglet Sources dans la boîte à
 outils. Les passages enregistrés par d'anciennes versions restent dans les
 données de la conversation et dans ses résumés de compaction, mais ne sont plus
-affichés ni renvoyés au modèle. Un message qui citait un passage par `/` garde
-cette référence.
+affichés ni renvoyés au modèle. La restauration d’un brouillon écarte les
+références à ces passages et conserve les autres pièces jointes. Un message déjà
+envoyé qui citait un passage par `/` garde cette référence dans l’historique.
 
 Les résultats MCP conservent des blocs typés dans l’historique. Le
 [contrat MCP](mcp-tool-results.md) décrit les limites, les formats transmis au

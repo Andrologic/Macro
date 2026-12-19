@@ -13,7 +13,7 @@ The format is based on Keep a Changelog, and this project uses versions from `pa
 
 ### Removed
 
-- Removed the integrated Tavily and Brave web search; `web_fetch` still reads a given URL. Saved search keys now appear among unused secrets, and an old `webSearch` tools section is ignored. The former `fetchEnabled` flag is gone: only the Web Fetch tool switch turns URL reading off, so profiles that relied on `fetchEnabled: false` read URLs again until that switch is turned off.
+- Removed integrated Tavily and Brave web search. Saved search keys appear among unused secrets. Profiles with `webSearch.fetchEnabled: false` keep URL reading disabled until the user enables Web Fetch in global tool settings.
 - Removed the source passage tools (`mark_source_passage`, `read_sources`, `edit_source_passage`) and the Chat toolbox Sources tab. Passages saved by earlier versions stay in conversation data and compaction summaries but are no longer shown or sent to the model.
 
 ### Fixed

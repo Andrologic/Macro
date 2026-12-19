@@ -383,8 +383,11 @@ ne sont pas réinitialisés. La suppression physique des anciennes colonnes et
 tables fera l’objet d’une migration ultérieure après la période de
 compatibilité.
 
-Macro ignore les clés retirées `languageServer` et `webSearch` dans les
-anciens fichiers `tools.json`. Le fichier brut conserve ces clés. La copie
+Macro écarte les anciennes sections `languageServer` et `webSearch` de
+`tools.json` après avoir reporté un éventuel refus `webSearch.fetchEnabled: false`
+sur `builtIn.web_fetch`. Ce refus prévaut même si l’ancien profil enregistrait
+l’interrupteur intégré à sa valeur par défaut `true`. Réactiver la lecture dans
+les paramètres globaux retire ce refus. Le fichier brut conserve les autres clés. La copie
 approuvée conserve uniquement leur valeur déjà approuvée, si elle existe. L’approbation d’un réglage actif
 ne valide pas une modification LSP en attente. Une ancienne version qui
 rouvre le profil peut donc demander son approbation. Le format de la copie

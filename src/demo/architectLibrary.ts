@@ -15,7 +15,7 @@ export const demoArchitectProjects: DemoProjectSeed[] = [
   { id: 'demo-empty-library', name: 'Projet vierge', mount: 'new-project', description: 'Un projet sans système.' },
 ];
 
-export function createDemoArchitectLibrary(onProjectCreated: (project: ArchitectProject) => void = () => { }) {
+export function createDemoArchitectLibrary() {
   const projects: ArchitectProject[] = demoArchitectProjects.map(({ id, name }) => ({ id, name }));
   const conversations: DbConversation[] = [];
   const messages: ReturnType<typeof demoMessage>[] = [];
@@ -280,6 +280,11 @@ export function createDemoArchitectLibrary(onProjectCreated: (project: Architect
   const listVersions = (id: string) => versions.get(id) ?? [];
 
   return { conversations, messages, version, listVersions,
+    createProject(name: string) {
+      const project = { id: crypto.randomUUID(), name };
+      projects.push(project);
+      return project;
+    },
     forConversation: (id: string) => [...drafts.values()].find(record => record.conversationId === id),
     blueprintName: (id: string) => draft(id).name, invoke(command: string, args: Record<string, unknown>) {
     const id = args.blueprintId as string;
@@ -287,12 +292,6 @@ export function createDemoArchitectLibrary(onProjectCreated: (project: Architect
     switch (command) {
       case 'architect_migrate_legacy': return { status: 'complete', discovered: 0, inserted: 0, alreadyImported: 0, divergentPlans: 0, issues: [] };
       case 'architect_list_projects': return projects;
-      case 'architect_create_project': {
-        const project = { id: crypto.randomUUID(), name: args.name as string };
-        projects.push(project);
-        onProjectCreated(project);
-        return project;
-      }
       case 'architect_create_blueprint':
         return newDraft(args.projectId as string, args.name as string, args.document as BlueprintDocument);
       case 'architect_adapt_version': {

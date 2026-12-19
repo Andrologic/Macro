@@ -144,10 +144,12 @@ référence et remplace la valeur existante. Une même demande peut ainsi réuni
 identifiant et un mot de passe. Seules sont acceptées les références que la
 configuration effective utilise déjà :
 
-- `macro-secret://mcp-env/<serveur>/<CLÉ>`, quand ce serveur l'utilise dans son
-  environnement ou dans ses en-têtes ;
-- `macro-secret://mcp-oauth-client/<serveur>`, quand c'est le secret client OAuth
-  de ce serveur.
+- `macro-secret://mcp-env/<serveur>/<CLÉ>` pour une variable d’environnement
+  d’un serveur `stdio` ou un en-tête d’un serveur `streamable_http`.
+- `macro-secret://mcp-oauth-client/<serveur>` pour le secret client OAuth
+  d’un serveur `streamable_http`.
+
+Le coffre refuse les destinations SSE, car le moteur ne prend pas en charge ce transport.
 
 Ces serveurs sont ceux du document global des outils, activés ou non : on peut
 enregistrer les identifiants d'un serveur avant de l'activer. Le secret client

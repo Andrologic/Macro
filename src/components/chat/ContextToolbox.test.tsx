@@ -111,6 +111,7 @@ const createInitialSourceCitations = (): MockCitation[] => [
   },
 ];
 
+let globalFetchEnabled = true;
 const enabledToolIds = new Set(chatTools.map((tool) => tool.id));
 let contextCitations: MockCitation[] = createInitialContextCitations();
 let sourceCitations: MockCitation[] = createInitialSourceCitations();
@@ -399,6 +400,7 @@ const loadContextToolbox = async () => {
   mock.module('../../stores/useToolsStore', () => ({
     useToolsStore: () => ({
       getChatModeTools: () => chatTools,
+      isToolEnabled: () => globalFetchEnabled,
       isChatToolEnabled: (toolId: string) => enabledToolIds.has(toolId),
       toggleChatTool: toggleChatToolMock,
     }),
@@ -1049,6 +1051,22 @@ describe('ContextToolbox', () => {
     expect(findCardForText(container!, 'Remote icon').querySelector('[data-icon="globe"]')).toBeTruthy();
     expect(findImageBySrc(container!, 'data:image/png;base64,AQIDBA==')).toBeTruthy();
     expect(container?.querySelector('img[src^="https://"]')).toBeNull();
+  });
+
+  it('keeps only the link when URL reading is globally disabled', async () => {
+    globalFetchEnabled = false;
+    try {
+      const { ContextToolbox } = await loadContextToolbox();
+      await act(async () => { root?.render(<ContextToolbox />); });
+      await openLinkPicker();
+      await changeInputByPlaceholder('https://example.com/article', 'example.org/guide');
+      await act(async () => { findButtonByExactText(container!, 'Add URL').click(); });
+      expect(fetchWebPageMock).not.toHaveBeenCalled();
+      expect(container?.textContent).toContain('example.org');
+      expect(notifyErrorMock).not.toHaveBeenCalled();
+    } finally {
+      globalFetchEnabled = true;
+    }
   });
 
   it('reads a URL the user adds even when the model may not use Web Fetch', async () => {

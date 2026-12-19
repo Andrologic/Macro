@@ -74,7 +74,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     addComposerContextRef,
     removeComposerContextRef,
   } = useChatStore();
-  const { getChatModeTools, isChatToolEnabled, toggleChatTool } = useToolsStore();
+  const { getChatModeTools, isChatToolEnabled, isToolEnabled, toggleChatTool } = useToolsStore();
   const citations = useCitationsStore((state) => state.citations);
   const addCitation = useCitationsStore((state) => state.addCitation);
   const addCitationAndPersist = useCitationsStore((state) => state.addCitationAndPersist);
@@ -322,15 +322,16 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     let conversationId: string | undefined;
     try {
       conversationId = await ensureConversation();
-      const fetched = await fetchWebPage(normalizedUrl);
+      // A global refusal also prevents previews. The Chat switch only limits model calls.
+      const fetched = isToolEnabled('web_fetch') ? await fetchWebPage(normalizedUrl) : null;
       await addContextCitationAndReveal({
         type: 'web',
-        source: fetched.url,
-        title: fetched.title,
-        snippet: fetched.snippet,
-        content: fetched.content,
-        url: fetched.url,
-        favicon: fetched.favicon,
+        source: fetched?.url ?? normalizedUrl,
+        title: fetched?.title ?? extractDomain(normalizedUrl),
+        snippet: fetched?.snippet,
+        content: fetched?.content,
+        url: fetched?.url ?? normalizedUrl,
+        favicon: fetched?.favicon,
       }, conversationId);
       setUrlInput('');
       setUrlError('');
