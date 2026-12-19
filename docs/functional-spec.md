@@ -1272,8 +1272,9 @@ L'assistant ne tient pas de carnet de passages : Macro n'a plus d'outil pour
 marquer, relire ou modifier des extraits, ni d'onglet Sources dans la boîte à
 outils. Les passages enregistrés par d'anciennes versions restent dans les
 données de la conversation et dans ses résumés de compaction, mais ne sont plus
-affichés ni renvoyés au modèle. Un message qui citait un passage par `/` garde
-cette référence.
+affichés ni renvoyés au modèle. La restauration d’un brouillon écarte les
+références à ces passages et conserve les autres pièces jointes. Un message déjà
+envoyé qui citait un passage par `/` garde cette référence dans l’historique.
 
 Les résultats MCP conservent des blocs typés dans l’historique. Le
 [contrat MCP](mcp-tool-results.md) décrit les limites, les formats transmis au

@@ -5784,7 +5784,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             candidate.id === ref.id &&
             candidate.conversationId === conversationId,
         );
-      if (!citation) return null;
+      if (!citation || citation.type === "source_passage") return null;
       return {
         id: citation.id,
         kind: "source",
@@ -5888,39 +5888,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const conversationId = contextKey.startsWith("conversation:")
       ? contextKey.slice("conversation:".length)
       : "";
-    const seen = new Set<string>();
-    return persistedRefs
-      .map((ref) => {
-        const restored = rebuildComposerContextRef(conversationId, ref);
-        if (restored || ref.kind !== "source") return restored;
-        const source: Citation = {
-          id: ref.id,
-          type: "source_passage",
-          scope: "source",
-          source: ref.sourceLabel ?? ref.subtitle ?? ref.title,
-          title: ref.title,
-          snippet: ref.snippet,
-          content: ref.snippet,
-          messageId: "",
-          conversationId,
-          timestamp: "",
-          url: ref.url,
-        };
-        return {
-          id: ref.id,
-          kind: "source" as const,
-          title: ref.title,
-          subtitle: ref.subtitle,
-          data: source,
-        };
-      })
-      .filter((ref): ref is ContextReference => {
-        if (!ref) return false;
-        const key = `${ref.kind}:${ref.id}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+    return restoreComposerContextRefsFromPersisted(conversationId, persistedRefs);
   };
 
   const serializeComposerDrafts = (
