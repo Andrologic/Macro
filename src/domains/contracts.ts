@@ -31,7 +31,7 @@ export interface ProjectsQueries {
   groups(): readonly ProjectGroup[];
 }
 export interface ToolsQueries {
-  enabledChatToolIds(): readonly string[];
+  enabledChatToolIds(conversationId: string): readonly string[];
   enabledMCPToolIds(): readonly string[];
 }
 export interface ToolsCommands {

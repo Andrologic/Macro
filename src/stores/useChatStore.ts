@@ -4809,7 +4809,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         taskStatus,
       });
       const allowedToolIds = await getAllowedToolIdsForCurrentMode(
-        internalAgentProfile,
+        params.conversationId, internalAgentProfile,
       );
       const preparedRequest = await prepareMessagesForRequest(
         params.conversationId,
@@ -5033,8 +5033,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
   const isSourceToolEnabled = async (
     toolId: string,
-    modeOverride?: AppMode,
-    agentTypeOverride?: AgentType | null,
+    modeOverride: AppMode,
+    agentTypeOverride: AgentType | null,
+    conversationId: string,
   ): Promise<boolean> => {
     const mode = modeOverride ?? useAppStore.getState().mode;
     const toolsState = useToolsStore.getState();
@@ -5062,7 +5063,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
 
     if (mode === "Chat") {
-      return toolsState.isChatToolEnabled(toolId);
+      return toolsState.isChatToolEnabled(toolId, conversationId);
     }
 
     return toolsState.isToolEnabled(toolId);
@@ -6904,6 +6905,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
   };
 
   const getAllowedToolIdsForCurrentMode = async (
+    conversationId: string,
     internalAgentProfile?: InternalAgentProfile | null,
     modeOverride?: AppMode,
     agentTypeOverride?: AgentType | null,
@@ -7014,7 +7016,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     });
 
     if (mode === "Chat") {
-      const enabledChatTools = toolsState.getEnabledChatToolIds();
+      const enabledChatTools = toolsState.getEnabledChatToolIds(conversationId);
       return finalizeAllowedToolIds(
         [
           ...enabledChatTools.filter((toolId) =>
@@ -8152,7 +8154,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           const tools = useToolsStore.getState();
           return { servers: tools.mcpServers ?? [], enabledTools: () => tools.getEnabledMCPTools() };
         },
-        allowedForMode: getAllowedToolIdsForCurrentMode,
+        allowedForMode: (...args) => getAllowedToolIdsForCurrentMode(params.conversationId, ...args),
         filterForImplementTask: filterToolIdsForImplementTask,
         filterForArchitectPlan: (ids, context) => demoWorkflowJourney ? filterToolIdsForArchitectPlan(ids, context, capturedPlan) : ids,
         resolveScopedMcp: (...args) => guardPreparationEffect(() => resolveScopedMcpRuntime(...args)),
@@ -8902,7 +8904,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         taskStatus,
       });
       const allowedToolIds = await getAllowedToolIdsForCurrentMode(
-        internalAgentProfile,
+        conversationId, internalAgentProfile,
       );
       const preparedRequest = await prepareMessagesForRequest(
         conversationId,
@@ -9048,7 +9050,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         taskStatus,
       });
       const allowedToolIds = await getAllowedToolIdsForCurrentMode(
-        internalAgentProfile,
+        conversationId, internalAgentProfile,
       );
       const preparedRequest = await prepareMessagesForRequest(
         conversationId,
@@ -12798,6 +12800,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       conversationCompactionStateCache.delete(conversationId);
       clearAgentCodeCheckpoints(conversationId);
       clearConversationCitationsIfAvailable(conversationId);
+      useToolsStore.getState().clearChatToolSettings?.([conversationId]);
       removeConversationSelectionData(conversationId);
       await applyLocalConversationRemoval([conversationId]);
       await runCleanup("sélection", () =>
@@ -12897,6 +12900,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             }),
         );
         clearConversationCitationsBulkIfAvailable(uniqueIds);
+        useToolsStore.getState().clearChatToolSettings?.(uniqueIds);
         uniqueIds.forEach((conversationId) => {
           conversationCompactionStateCache.delete(conversationId);
           clearAgentCodeCheckpoints(conversationId);
@@ -12970,6 +12974,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       conversationCompactionStateCache.delete(conversationId);
       clearAgentCodeCheckpoints(conversationId);
       clearConversationCitationsIfAvailable(conversationId);
+      useToolsStore.getState().clearChatToolSettings?.([conversationId]);
       removeConversationSelectionData(conversationId);
       await applyLocalConversationRemoval([conversationId]);
 

@@ -667,11 +667,14 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
           <div className="space-y-3 pt-3">
             {!nativeToolsSupported && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{t('chat.contextToolbox.toolsUnavailableWarning', 'Tools are unavailable for the currently selected provider or model. Select a model with native tool calling support to enable them.')}</div>}
             <section>
-              <h3 className="mb-3 flex h-7 items-center text-xs font-semibold">{t('chat.contextToolbox.globalTools', 'All conversations')}</h3>
+              <h3 className="mb-3 flex h-7 items-center text-xs font-semibold">
+                {selectedConversationId ? t('chat.contextToolbox.thisChat', 'This conversation')
+                  : t('chat.contextToolbox.openChat', 'Open a conversation to configure tools.')}
+              </h3>
               <div className="space-y-1">
                 {chatTools.length > 0 ? chatTools.map((tool) => {
                   const tooltip = renderToolTooltip(tool.id);
-                  const disabled = Boolean(tooltip);
+                  const disabled = !selectedConversationId || Boolean(tooltip) || !isChatToolEnabled(tool.id);
                   const toolName = t(`tools.labels.${tool.id}`, tool.name);
                   const description = TOOL_DESCRIPTION_KEYS[tool.id] ? t(TOOL_DESCRIPTION_KEYS[tool.id], tool.description) : tool.description;
                   const switchId = `context-toolbox-${tool.id}`;
@@ -683,7 +686,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
                         <label htmlFor={switchId} className={cn('block text-sm text-foreground', disabled ? 'opacity-50' : 'cursor-pointer')}><span>{toolName}</span></label>
                         {tooltip && <p id={reasonId} className="sr-only">{tooltip}</p>}
                       </div>
-                      <Switch id={switchId} aria-label={toolName} aria-description={description} aria-describedby={tooltip ? reasonId : undefined} checked={isChatToolEnabled(tool.id)} disabled={disabled} onCheckedChange={() => { if (!disabled) toggleChatTool(tool.id); }} />
+                      <Switch id={switchId} aria-label={toolName} aria-description={description} aria-describedby={tooltip ? reasonId : undefined} checked={isChatToolEnabled(tool.id, selectedConversationId)} disabled={disabled} onCheckedChange={() => { if (!disabled && selectedConversationId) void toggleChatTool(tool.id, selectedConversationId); }} />
                     </div>
                   );
                 }) : <p className="text-sm text-muted-foreground text-center py-4">{t('chat.contextToolbox.noToolsEnabled', 'No tools enabled')}</p>}

@@ -47,7 +47,7 @@ export interface ChatToolExecutionPorts {
   policy: {
     isPlanReplicaDivergence: typeof isArchitectPlanReplicaDivergenceError;
     resolveMcpRuntime: typeof resolveScopedMcpRuntime;
-    isSourceToolEnabled(name: string, mode: AppMode, agentType: AgentType | null): Promise<boolean>;
+    isSourceToolEnabled(name: string, mode: AppMode, agentType: AgentType | null, conversationId: string): Promise<boolean>;
     executionContext(conversationId: string): ProjectExecutionContext;
     loadRiskLevel(): Promise<ToolRiskLevel>;
     mcpRuntime(): { servers: MCPServer[]; tools: MCPTool[] };

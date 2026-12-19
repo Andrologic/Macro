@@ -195,7 +195,7 @@ const getMockCitationState = () => ({
   addCitationAndPersist: async (citation: Parameters<typeof addCitationMock>[0]) => addCitationMock(citation),
   removeCitation: removeCitationMock,
 });
-const toggleChatToolMock = mock((_toolId: string) => undefined);
+const toggleChatToolMock = mock((_toolId: string, _conversationId: string) => undefined);
 const createConversationMock = mock(async () => {
   selectedConversationIdMock = 'chat-conv';
   emitCitationChange();
@@ -573,7 +573,7 @@ describe('ContextToolbox', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('All conversations');
+    expect(container?.textContent).toContain('This conversation');
     expect(container?.textContent).not.toContain('Built-in Tools');
     expect(container?.querySelector('select[aria-label="Agent workspace"]')).toBeNull();
     for (const label of ['Web Fetch', 'Question', 'Read File', 'Terminal']) {
@@ -716,11 +716,19 @@ describe('ContextToolbox', () => {
     const enabled = Array.from(switches).find((control) => !control.disabled)!;
     const index = Array.from(switches).indexOf(enabled);
     await act(async () => { enabled.click(); });
-    expect(toggleChatToolMock).toHaveBeenCalledWith(chatTools[index].id);
+    expect(toggleChatToolMock).toHaveBeenCalledWith(chatTools[index].id, 'chat-conv');
     const label = container!.querySelector<HTMLLabelElement>(`label[for="${enabled.id}"]`)!;
     expect(label.textContent).toBe(chatTools[index].name);
     await act(async () => label.click());
     expect(toggleChatToolMock).toHaveBeenCalledTimes(2);
+    selectedConversationIdMock = 'other-chat';
+    await act(async () => root?.render(<ContextToolbox />));
+    await act(async () => enabled.click());
+    expect(toggleChatToolMock).toHaveBeenLastCalledWith(chatTools[index].id, 'other-chat');
+    selectedConversationIdMock = null;
+    await act(async () => root?.render(<ContextToolbox />));
+    expect(enabled.disabled).toBe(true);
+    expect(container?.textContent).toContain('Open a conversation to configure tools.');
   });
 
   it('offers only conversations in the current project as explicit sources', async () => {

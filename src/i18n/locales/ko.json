@@ -920,7 +920,7 @@
       "nextOnly": "다음 메시지",
       "noFiles": "일치하는 파일 없음",
       "moreFiles": "파일 더 보기",
-      "globalTools": "모든 대화",
+      "openChat": "도구를 설정하려면 대화를 여세요.",
       "conversationSources": "대화 출처",
       "conversationSourcesHint": "이 프로젝트에서 최대 3개의 대화를 선택하세요. 전송할 때 관련 구절을 선택하고 출처를 표시합니다.",
       "searchConversations": "대화 찾기",

@@ -920,7 +920,7 @@
       "nextOnly": "Próximo mensaje",
       "noFiles": "Ningún archivo encontrado",
       "moreFiles": "Mostrar más archivos",
-      "globalTools": "Todas las conversaciones",
+      "openChat": "Abre una conversación para configurar las herramientas.",
       "conversationSources": "Conversaciones como fuentes",
       "conversationSourcesHint": "Elige hasta tres conversaciones de este proyecto. Los pasajes pertinentes se seleccionan y citan al enviar.",
       "searchConversations": "Buscar una conversación",

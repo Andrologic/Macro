@@ -7,9 +7,10 @@ import type { MCPRuntimeSnapshotDto, MCPRuntimeServerSnapshot } from '../service
 import { toServiceError } from '../services/contracts/errors';
 import { normalizeArchitectToolId } from '../services/architectToolNames';
 import { getToolModePolicy } from '../services/toolModePolicy';
-import { getEffectiveConfigDocument, patchUserConfigTopLevel } from '../services/configDocuments';
+import { getEffectiveConfigDocument } from '../services/configDocuments';
 import { isConfigurationClientAvailable } from '../services/configurationClient';
 import { callScopedMcpTool } from '../services/scopedMcpRuntime';
+import { loadPreference, PREF_KEYS, savePreference } from '../services/preferences';
 import { createSerialQueue } from '../services/serialQueue';
 import {
   isMCPServerEnabled,
@@ -19,7 +20,6 @@ import {
   toMCPServerSettingsMap,
 } from '../services/mcp';
 
-export const CHAT_MODE_TOOL_SETTINGS_KEY = 'macro_chat_mode_tool_settings';
 let chatModeToolIds: Set<string> | null = null;
 const getChatModeToolIds = (): Set<string> => {
   chatModeToolIds ??= new Set(getToolModePolicy('Chat').allowedToolIds);
@@ -94,17 +94,11 @@ const loadChatModeToolSettings = async (): Promise<Record<string, boolean>> => {
   return chatModeSettingsCache;
 };
 
-const persistChatModeToolSettings = (settings: Record<string, boolean>): void => {
-  chatModeSettingsCache = normalizeChatModeSettings(settings);
-  if (!isConfigurationClientAvailable()) return;
-  void getEffectiveConfigDocument<ToolsModeConfigDocument>('tools')
-    .then((config) => patchUserConfigTopLevel('tools', 'modes', {
-      ...(config.modes ?? {}),
-      Chat: chatModeSettingsCache,
-    }))
-    .catch((error: unknown) => {
-      useToolsStore.setState({ lastError: toServiceError(error).message });
-    });
+type ConversationToolSettings = Record<string, string[]>;
+const enqueueConversationSettings = createSerialQueue();
+const persistConversationSettings = (settings: ConversationToolSettings) => {
+  return enqueueConversationSettings(() => savePreference(PREF_KEYS.CHAT_DISABLED_TOOLS_BY_CONVERSATION, settings))
+    .catch(error => useToolsStore.setState({ lastError: toServiceError(error).message }));
 };
 
 let settingsMutationVersion = 0;
@@ -160,6 +154,7 @@ interface ToolsStore {
   // Internal Tools
   internalTools: Record<string, Tool>;
   chatToolStates: Record<string, boolean>;
+  disabledToolsByConversation: ConversationToolSettings | null;
 
   // MCP Servers
   mcpServers: MCPServer[];
@@ -183,11 +178,12 @@ interface ToolsStore {
   deleteMCPOAuthClientSecret: (serverId: string) => Promise<void>;
   saveAll: (tools?: Record<string, boolean>, servers?: Record<string, boolean>) => Promise<void>;
   resetToDefaults: () => Promise<void>;
-  toggleChatTool: (toolId: string) => void;
-  isChatToolEnabled: (toolId: string) => boolean;
+  toggleChatTool: (toolId: string, conversationId: string) => Promise<void>;
+  clearChatToolSettings: (conversationIds: string[]) => void;
+  isChatToolEnabled: (toolId: string, conversationId?: string | null) => boolean;
   getChatModeTools: () => Tool[];
-  getEnabledChatTools: () => Tool[];
-  getEnabledChatToolIds: () => string[];
+  getEnabledChatTools: (conversationId: string) => Tool[];
+  getEnabledChatToolIds: (conversationId: string) => string[];
   getEnabledMCPTools: () => MCPTool[];
   getEnabledMCPToolIds: () => string[];
   getMCPToolById: (toolId: string) => { server: MCPServer; tool: MCPTool } | null;
@@ -198,6 +194,7 @@ interface ToolsStore {
 export const useToolsStore = create<ToolsStore>((set, get) => ({
   internalTools: {},
   chatToolStates: {},
+  disabledToolsByConversation: null,
   mcpServers: [],
   isLoading: false,
   lastError: null,
@@ -217,6 +214,8 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
 
       const loadedTools = toolsDto.tools as unknown as Record<string, Tool>;
       const persistedChatStates = await loadChatModeToolSettings();
+      const disabledTools = get().disabledToolsByConversation ??
+        await loadPreference<ConversationToolSettings>(PREF_KEYS.CHAT_DISABLED_TOOLS_BY_CONVERSATION);
       lifecycle?.assertActive();
       const chatToolStates: Record<string, boolean> = {};
       Object.values(loadedTools).forEach((tool) => {
@@ -277,6 +276,7 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
       set({
         internalTools: nextInternalTools,
         chatToolStates: nextChatToolStates,
+        disabledToolsByConversation: currentState.disabledToolsByConversation ?? disabledTools,
         mcpServers: nextMcpServers,
         isLoading: false,
       });
@@ -588,33 +588,44 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     }
   },
 
-  toggleChatTool: (toolId: string) => {
+  toggleChatTool: async (toolId, conversationId) => {
     const state = get();
     const tool = state.internalTools[toolId];
-    if (!tool || !isVisibleChatTool(tool) || isLockedTool(tool)) return;
+    const settings = state.disabledToolsByConversation;
+    if (!conversationId || !settings || !tool || !isVisibleChatTool(tool) || isLockedTool(tool) ||
+        !state.isChatToolEnabled(toolId)) return;
 
-    settingsMutationVersion += 1;
-
-    const nextEnabled = !(state.chatToolStates[toolId] ?? isToolEnabledState(tool));
-    const nextStates = { ...state.chatToolStates };
-    getChatToggleGroupIds(tool).forEach((groupToolId) => {
-      const groupTool = state.internalTools[groupToolId];
-      if (groupTool && isChatEligibleTool(groupTool) && !isLockedTool(groupTool)) {
-        nextStates[groupToolId] = nextEnabled;
-      }
-    });
-    persistChatModeToolSettings(nextStates);
-    set({ chatToolStates: nextStates });
+    const disabled = new Set(Object.hasOwn(settings, conversationId) ? settings[conversationId] : []);
+    const enable = disabled.has(toolId);
+    for (const id of getChatToggleGroupIds(tool)) {
+      if (enable) disabled.delete(id);
+      else disabled.add(id);
+    }
+    const next = { ...settings, [conversationId]: [...disabled] };
+    if (!disabled.size) delete next[conversationId];
+    set({ disabledToolsByConversation: next });
+    await persistConversationSettings(next);
   },
 
-  isChatToolEnabled: (toolId: string) => {
+  clearChatToolSettings: conversationIds => {
+    const current = get().disabledToolsByConversation;
+    if (!current || !conversationIds.some(id => Object.hasOwn(current, id))) return;
+    const next = { ...current };
+    conversationIds.forEach(id => { delete next[id]; });
+    set({ disabledToolsByConversation: next });
+    void persistConversationSettings(next);
+  },
+
+  isChatToolEnabled: (toolId, conversationId) => {
     const state = get();
     const tool = state.internalTools[toolId];
     if (!tool || !isChatEligibleTool(tool)) return false;
     const globallyEnabled = isToolEnabledState(tool);
     if (!globallyEnabled) return false;
     if (isLockedTool(tool)) return true;
-    return state.chatToolStates[toolId] ?? globallyEnabled;
+    if (state.chatToolStates[toolId] === false) return false;
+    const settings = state.disabledToolsByConversation;
+    return !conversationId || !settings || !Object.hasOwn(settings, conversationId) || !settings[conversationId].includes(toolId);
   },
 
   getChatModeTools: () => {
@@ -622,15 +633,15 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     return tools.filter((tool) => isVisibleChatTool(tool));
   },
 
-  getEnabledChatTools: () => {
+  getEnabledChatTools: (conversationId: string) => {
     const state = get();
-    return state.getChatModeTools().filter((tool) => state.isChatToolEnabled(tool.id));
+    return state.getChatModeTools().filter((tool) => state.isChatToolEnabled(tool.id, conversationId));
   },
 
-  getEnabledChatToolIds: () => {
+  getEnabledChatToolIds: (conversationId: string) => {
     const state = get();
     return Object.values(state.internalTools)
-      .filter((tool) => isChatEligibleTool(tool) && state.isChatToolEnabled(tool.id))
+      .filter((tool) => isChatEligibleTool(tool) && state.isChatToolEnabled(tool.id, conversationId))
       .map((tool) => tool.id);
   },
 

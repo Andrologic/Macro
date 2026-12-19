@@ -202,6 +202,16 @@ describe("chat tool execution policy and frozen ownership", () => {
     );
   });
 
+  test("checks the originating Chat conversation before executing a tool", async () => {
+    const f = setup("web_fetch");
+    f.operation.mode = "Chat";
+    f.operation.agentType = null;
+    const enabled = mock(async () => false);
+    f.ports.policy.isSourceToolEnabled = enabled;
+    expect(await f.run({ url: "https://example.com" })).toMatchObject({ isError: true });
+    expect(enabled).toHaveBeenCalledWith("web_fetch", "Chat", null, "conversation");
+  });
+
   test("blocks obsolete sessions before routing and when source policy finishes late", async () => {
     const f = setup();
     f.runtime.sessionId = "new-session";

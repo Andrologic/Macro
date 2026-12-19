@@ -1264,6 +1264,13 @@ Une future synchronisation de cet historique peut exister plus tard, mais ne fai
 
 ### 17.5 Accès outils
 
+Les interrupteurs de l’onglet Outils s’appliquent à la conversation ouverte.
+Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
+désactivations sont mémorisées localement par conversation et ne modifient
+pas les paramètres globaux. Un outil interdit globalement reste indisponible.
+Changer de conversation pendant une réponse ne change pas les réglages du
+fil qui exécute les outils.
+
 Macro n'intègre pas de recherche web. L'outil `web_fetch` (« Lire une page web »)
 lit une adresse précise, et le champ URL de la boîte à outils ajoute la page au
 contexte de la conversation. Ce champ lit la page même quand l'outil est coupé :

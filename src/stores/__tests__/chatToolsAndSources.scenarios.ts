@@ -614,7 +614,8 @@ export const registerChatToolsAndSourcesScenarios = (
       appState.mode = 'Chat';
       appState.selectedGroupId = null;
       appState.selectedProjectId = null;
-      toolsStoreState.getEnabledChatToolIds = () => ['read_file', 'web_fetch'];
+      const enabledForChat = mock(() => ['read_file', 'web_fetch']);
+      toolsStoreState.getEnabledChatToolIds = enabledForChat;
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
@@ -658,6 +659,7 @@ export const registerChatToolsAndSourcesScenarios = (
         };
         allowedToolIds: string[];
       };
+      expect(enabledForChat).toHaveBeenCalledWith('chat-conv');
       expect(streamOptions.allowedToolIds).not.toContain('question');
       expect(streamOptions.guidedToolRetry).toBeUndefined();
     });

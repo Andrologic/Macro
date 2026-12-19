@@ -149,6 +149,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         normalizedToolName,
         modeAtSend,
         agentTypeAtSend,
+        conversationId,
       ))
     ) {
       if (!isCurrentOperation()) {
@@ -200,7 +201,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           return !!current && current.riskLevel === scoped.riskLevel &&
             applyScopedToolRestrictions([normalizedToolName], current).length === 1 &&
             refs.every(ref => storableSecretRefs(current).includes(ref)) &&
-            await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend) &&
+            await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend, conversationId) &&
             isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
         };
         try {
@@ -237,7 +238,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         return !!current && current.riskLevel === scoped.riskLevel &&
           applyScopedToolRestrictions([normalizedToolName, target], current).length === 2 &&
           Object.hasOwn(current.mcpServers, serverId) && isPrivateCallServer(current.mcpServers[serverId]) &&
-          await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend) &&
+          await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend, conversationId) &&
           isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
       };
       try {
@@ -396,7 +397,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
             executionMcpServers = currentMcpRuntime.servers;
             executionMcpProjectIds = currentConfiguration?.projectIds ?? currentExecutionContext.projectIds;
           } else {
-            currentToolEnabled = currentToolEnabled && await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend);
+            currentToolEnabled = currentToolEnabled && await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend, conversationId);
           }
           if (!isCurrentOperation()) return { kind: "deny" } as PendingToolApprovalResolution;
           if (currentRiskLevel !== riskLevel || !currentToolEnabled ||

@@ -27,7 +27,7 @@ export const projects: ProjectsQueries & ProjectsCommands = {
   groups: () => useAppStore.getState().projectGroups,
 };
 export const tools: ToolsQueries & ToolsCommands = {
-  enabledChatToolIds: () => useToolsStore.getState().getEnabledChatToolIds(),
+  enabledChatToolIds: conversationId => useToolsStore.getState().getEnabledChatToolIds(conversationId),
   enabledMCPToolIds: () => useToolsStore.getState().getEnabledMCPToolIds(),
   loadSettings: (context) => useToolsStore.getState().loadSettings(context),
   callMCPTool: (id, args) => useToolsStore.getState().callMCPTool(id, args),
