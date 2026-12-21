@@ -2378,23 +2378,6 @@
     "selectPlanAction": "Select a plan",
     "noStrategyDiscussionDescription": "Discuss the plan with Architect, then generate the strategy when the scope is clear."
   },
-  "git": {
-    "gitTree": "Git Tree",
-    "gitGraph": "Git Graph",
-    "branches": "Branches",
-    "commits": "Commits",
-    "changes": "Changes",
-    "staged": "Staged",
-    "unstaged": "Unstaged",
-    "noCommitsInBranch": "No commits in this branch yet.",
-    "legend": "Legend",
-    "done": "Done",
-    "planned": "Planned",
-    "inProgress": "In Progress",
-    "reviewDiff": "Review Diff",
-    "acceptChanges": "Accept changes",
-    "totalChanges": "total changes"
-  },
   "providers": {
     "backToProviders": "Back to providers",
     "macroAi": {

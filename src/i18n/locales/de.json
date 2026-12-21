@@ -2378,23 +2378,6 @@
     "selectPlanAction": "Plan auswählen",
     "noStrategyDiscussionDescription": "Besprich den Plan mit Architect und generiere die Strategie, sobald der Umfang klar ist."
   },
-  "git": {
-    "gitTree": "Git-Baum",
-    "gitGraph": "Git-Diagramm",
-    "branches": "Zweige",
-    "commits": "Commits",
-    "changes": "Änderungen",
-    "staged": "Vorgemerkt",
-    "unstaged": "Nicht vorgemerkt",
-    "noCommitsInBranch": "Noch keine Commits in diesem Zweig.",
-    "legend": "Legende",
-    "done": "Fertig",
-    "planned": "Geplant",
-    "inProgress": "In Bearbeitung",
-    "reviewDiff": "Diff prüfen",
-    "acceptChanges": "Akzeptieren Sie Änderungen",
-    "totalChanges": "totale Veränderungen"
-  },
   "providers": {
     "backToProviders": "Zurück zu den Anbietern",
     "emptyDescription": "Fügen Sie einen Anbieter hinzu, um Macro mit einem KI-Dienst zu verbinden.",

@@ -2378,23 +2378,6 @@
     "selectPlanAction": "Sélectionner un plan",
     "noStrategyDiscussionDescription": "Discutez du plan avec Architect, puis générez la stratégie lorsque le périmètre est clair."
   },
-  "git": {
-    "gitTree": "Arbre Git",
-    "gitGraph": "Graphe Git",
-    "branches": "Branches",
-    "commits": "Commits",
-    "changes": "Changements",
-    "staged": "Indexés",
-    "unstaged": "Non indexés",
-    "noCommitsInBranch": "Aucun commit dans cette branche pour le moment.",
-    "legend": "Légende",
-    "done": "Terminé",
-    "planned": "Prévu",
-    "inProgress": "En cours",
-    "reviewDiff": "Voir le diff",
-    "acceptChanges": "Accepter les modifications",
-    "totalChanges": "changements totaux"
-  },
   "providers": {
     "backToProviders": "Retour aux fournisseurs",
     "macroAi": {
