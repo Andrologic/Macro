@@ -462,33 +462,7 @@ jobs:
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          mkdir -p release-assets
-
-          copy_asset() {
-            local artifact_directory="$1"
-            local pattern="$2"
-            local destination="$3"
-            local source
-            source="$(find "downloaded-artifacts/${artifact_directory}" -type f -name "$pattern" | sort | head -n 1)"
-            if [ -z "$source" ]; then
-              echo "::error::Missing release asset matching ${artifact_directory}/${pattern}"
-              find "downloaded-artifacts/${artifact_directory}" -type f | sort
-              exit 1
-            fi
-            cp "$source" "release-assets/${destination}"
-          }
-
-          copy_asset release-macos '*.dmg' "Macro_${VERSION}_macOS_universal.dmg"
-          copy_asset release-macos '*.app.tar.gz' "Macro_${VERSION}_macOS_universal.app.tar.gz"
-          copy_asset release-macos '*.app.tar.gz.sig' "Macro_${VERSION}_macOS_universal.app.tar.gz.sig"
-          copy_asset release-windows-x64 '*.exe' "Macro_${VERSION}_Windows_x64_setup.exe"
-          copy_asset release-windows-x64 '*.exe.sig' "Macro_${VERSION}_Windows_x64_setup.exe.sig"
-          copy_asset release-windows-arm64 '*.exe' "Macro_${VERSION}_Windows_ARM64_setup.exe"
-          copy_asset release-windows-arm64 '*.exe.sig' "Macro_${VERSION}_Windows_ARM64_setup.exe.sig"
-          copy_asset release-linux '*.AppImage' "Macro_${VERSION}_Linux_x64.AppImage"
-          copy_asset release-linux '*.AppImage.sig' "Macro_${VERSION}_Linux_x64.AppImage.sig"
-          copy_asset release-linux '*.deb' "Macro_${VERSION}_Linux_x64.deb"
-          copy_asset release-linux '*.rpm' "Macro_${VERSION}_Linux_x64.rpm"
+          bun dev/release/release-assets.mjs release "$VERSION"
 
       - name: Write release notes
         env:

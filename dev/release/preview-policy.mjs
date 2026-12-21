@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { expectedReleaseAssetNames } from './release-assets.mjs';
 import { validateUpdaterManifest } from './verify-updater.mjs';
 
 const SHA = /^[0-9a-f]{40}$/i;
@@ -49,22 +50,7 @@ function requireSha(value, label) {
 }
 
 export function expectedPreviewAssetNames(version) {
-  const normalized = requireVersion(version);
-  return [
-    `Macro_${normalized}_macOS_universal.dmg`,
-    `Macro_${normalized}_macOS_universal.app.tar.gz`,
-    `Macro_${normalized}_macOS_universal.app.tar.gz.sig`,
-    `Macro_${normalized}_Windows_x64_setup.exe`,
-    `Macro_${normalized}_Windows_x64_setup.exe.sig`,
-    `Macro_${normalized}_Windows_ARM64_setup.exe`,
-    `Macro_${normalized}_Windows_ARM64_setup.exe.sig`,
-    `Macro_${normalized}_Linux_x64.AppImage`,
-    `Macro_${normalized}_Linux_x64.AppImage.sig`,
-    `Macro_${normalized}_Linux_x64.deb`,
-    `Macro_${normalized}_Linux_x64.rpm`,
-    'latest.json',
-    'SHA256SUMS.txt',
-  ];
+  return expectedReleaseAssetNames(requireVersion(version));
 }
 
 export function sourceShaFromReleaseBody(body) {

@@ -32,7 +32,7 @@ function validateAssetName(value, label = 'assetName') {
   return assetName;
 }
 
-function validateVersion(version, channel) {
+export function validateVersion(version, channel) {
   const normalized = requireNonEmpty(version, 'version').replace(/^v/, '');
   const expectedPattern = channel === 'preview' ? PREVIEW_VERSION : STABLE_VERSION;
   if (!expectedPattern.test(normalized)) {
