@@ -55,6 +55,8 @@ export const isPathInside = (parentPath: string, candidatePath: string): boolean
 };
 
 const createMermaidParserSourcePlugin = () => {
+  // The recovered sources import langium and chevrotain directly. Keep both
+  // in Macro's dependencies even though the published parser bundles them.
   const parserPackageRoot = resolve(projectRoot, "node_modules/@mermaid-js/parser");
   const parserDistRoot = resolve(parserPackageRoot, "dist");
   const parserSourceRoot = resolve(parserPackageRoot, "src");
