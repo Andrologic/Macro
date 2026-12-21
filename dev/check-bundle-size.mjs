@@ -27,14 +27,14 @@ const BUDGETS = [
 
 const formatKiB = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 
+const failures = [];
 const assetFiles = readdirSync(ASSETS_DIR)
   .filter((fileName) => fileName.endsWith('.js'))
-  .map((fileName) => ({
-    fileName,
-    sizeBytes: statSync(join(ASSETS_DIR, fileName)).size,
-  }));
-
-const failures = [];
+  .map((fileName) => {
+    const file = statSync(join(ASSETS_DIR, fileName));
+    if (!file.isFile() || file.size === 0) failures.push(`Invalid or empty JavaScript chunk: ${fileName}`);
+    return { fileName, sizeBytes: file.size };
+  });
 
 for (const budget of BUDGETS) {
   const candidates = assetFiles.filter(({ fileName }) => {
@@ -48,6 +48,7 @@ for (const budget of BUDGETS) {
   });
 
   if (candidates.length === 0) {
+    if (budget.name === 'entry') failures.push('Missing built entry chunk');
     continue;
   }
 
@@ -63,7 +64,7 @@ for (const budget of BUDGETS) {
 }
 
 if (failures.length > 0) {
-  console.error('Bundle size budget exceeded:');
+  console.error('Bundle size validation failed:');
   failures.forEach((failure) => console.error(`- ${failure}`));
   process.exit(1);
 }
