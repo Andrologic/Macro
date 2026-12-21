@@ -521,3 +521,73 @@ async fn recovery_retains_a_suspended_uncommitted_one_time_launch() {
     let (occurrence, _) = claim(&pool, &id, due + 1, due + 1).await.unwrap().unwrap();
     assert_eq!(occurrence.due_at, due);
 }
+
+#[tokio::test]
+async fn restart_releases_the_schedule_and_folder_only_after_physical_work_ends() {
+    let (data, pool, key, _manager) = fixture().await;
+    let scope = start::scope_for(data.path(), &owner(&key.blueprint_id)).unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    let input: SaveSchedule =
+        serde_json::from_value(wire_request(&key, None, true, false, false)).unwrap();
+    let timing = input.timing.unwrap().validate(NOW).unwrap();
+    let id = persist(&mut db, None, &key, &Settings::default(), Some(timing))
+        .await
+        .unwrap();
+    // A previous occurrence paused before shutdown, with no terminal verdict.
+    sqlx::raw_sql(
+        r#"INSERT INTO engine_flow030_runs VALUES ('run','flow','snapshot','epoch','{}',
+            '{"versions":{"contract":"agsdl-0.5.0"}}',
+            '{"paused":true,"stopping":false,"activations":[{"physical":false}]}');
+           INSERT INTO engine_flow030_owners VALUES ('run','flow','snapshot','epoch','owner','generation','live',hex(zeroblob(32)));
+           INSERT INTO engine_start030_requests VALUES ('request','{}','run','flow','snapshot','epoch','{}','{}');"#,
+    )
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO architect_launch_runs VALUES ('run',?,1,hex(zeroblob(32)),NULL,?,0,'{}')",
+    )
+    .bind(&key.blueprint_id)
+    .bind(data.path().to_str().unwrap())
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO architect_launch_schedule_runs VALUES ('run',?,?)")
+        .bind(&id)
+        .bind(NOW)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(has_active_run(&mut db, &id).await.unwrap());
+    assert!(folder_in_use(&mut db, &scope, None).await.unwrap());
+    let physical = "UPDATE engine_flow030_runs SET state_json=json_set(state_json,'$.activations[0].physical',?) WHERE system_id='run'";
+    sqlx::query(physical)
+        .bind(true)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    drop(db);
+    api::interrupt_previous_runs(&pool).await.unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    assert!(has_active_run(&mut db, &id).await.unwrap());
+    assert!(folder_in_use(&mut db, &scope, None).await.unwrap());
+    sqlx::query(physical)
+        .bind(false)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(!has_active_run(&mut db, &id).await.unwrap());
+    assert!(!folder_in_use(&mut db, &scope, None).await.unwrap());
+    sqlx::query("INSERT INTO engine_stop_quarantine VALUES ('run','flow')")
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(has_active_run(&mut db, &id).await.unwrap());
+    assert!(folder_in_use(&mut db, &scope, None).await.unwrap());
+    sqlx::query("DELETE FROM engine_stop_quarantine WHERE system_id='run'")
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    drop(db);
+    assert!(claim(&pool, &id, NOW + HOUR, NOW).await.unwrap().is_some());
+}

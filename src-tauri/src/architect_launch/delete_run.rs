@@ -36,16 +36,10 @@ async fn delete_records(
     let mut connection = pool.acquire().await?;
     let mut tx = connection.begin_with("BEGIN IMMEDIATE").await?;
     let system = &scope.system_start_id;
-    let row = sqlx::query(
-        "SELECT r.invocation_id,r.snapshot_id,r.source_json,
-                (r.state_json ->> '$.verdict' IS NOT NULL OR
-                 (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-0.5.0', 'agsdl-prototype-run-input') AND i.system_id IS NOT NULL))
-                 AND NOT EXISTS(SELECT 1 FROM engine_stop_quarantine q WHERE q.system_id=r.system_id)
-                 AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations')
-                                WHERE value ->> '$.physical'=1) AS finished
-         FROM engine_flow030_runs r LEFT JOIN engine_flow030_interruptions i USING(system_id)
-         WHERE r.system_id=?",
-    )
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT r.invocation_id,r.snapshot_id,r.source_json,({FINISHED_RUN_SQL}) AS finished
+         FROM engine_flow030_runs r WHERE r.system_id=?",
+    )))
     .bind(system)
     .fetch_optional(&mut *tx)
     .await?;
