@@ -133,6 +133,16 @@ describe('updater release verification', () => {
     expect(validateUpdaterManifest(manifest())).toEqual([]);
   });
 
+  test('rejects coerced versions and dates without an RFC 3339 timestamp', () => {
+    const value = manifest();
+    expect(validateUpdaterManifest({ ...value, version: [value.version] })).toEqual([
+      expect.stringContaining('Manifest version'),
+    ]);
+    expect(validateUpdaterManifest({ ...value, pub_date: '2026' })).toEqual([
+      expect.stringContaining('Manifest pub_date'),
+    ]);
+  });
+
   test('accepts a prerelease manifest pinned to the preview tag', () => {
     const value = manifest('0.2.1-nightly.20260830.42');
     for (const platform of Object.values(value.platforms)) {

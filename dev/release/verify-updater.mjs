@@ -7,7 +7,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { expectedReleaseAssetNames, updaterAssetName } from './release-assets.mjs';
-import { UPDATER_TARGETS } from './updater-manifest.mjs';
+import { isValidPubDate, UPDATER_TARGETS } from './updater-manifest.mjs';
 
 const STABLE_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const PREVIEW_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(?:nightly\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|rc\.(0|[1-9][0-9]*))$/;
@@ -16,7 +16,8 @@ const DEFAULT_TAURI_CONFIG = resolve(RELEASE_DIRECTORY, '../../src-tauri/tauri.c
 const MINISIGN_VERIFIER_MANIFEST = resolve(RELEASE_DIRECTORY, 'minisign-verifier/Cargo.toml');
 
 function normalizedVersion(version, channel) {
-  const value = String(version ?? '').replace(/^v/, '');
+  if (typeof version !== 'string') return null;
+  const value = version.replace(/^v/, '');
   if (channel === 'preview') {
     return PREVIEW_VERSION.test(value) ? value : null;
   }
@@ -58,8 +59,8 @@ export function validateUpdaterManifest(
   if (typeof manifest.notes !== 'string') {
     errors.push('Manifest notes must be a string.');
   }
-  if (typeof manifest.pub_date !== 'string' || Number.isNaN(Date.parse(manifest.pub_date))) {
-    errors.push('Manifest pub_date must be a valid date.');
+  if (!isValidPubDate(manifest.pub_date)) {
+    errors.push('Manifest pub_date must be a valid RFC 3339 date.');
   }
 
   if (!manifest.platforms || typeof manifest.platforms !== 'object') {

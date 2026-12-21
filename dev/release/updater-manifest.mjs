@@ -42,9 +42,13 @@ export function validateVersion(version, channel) {
   return normalized;
 }
 
+export function isValidPubDate(value) {
+  return typeof value === 'string' && RFC3339.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 function validatePubDate(pubDate) {
   const value = requireNonEmpty(pubDate, 'pub_date');
-  if (!RFC3339.test(value) || Number.isNaN(Date.parse(value))) {
+  if (!isValidPubDate(value)) {
     throw new Error(`Updater pub_date must be a valid RFC 3339 date; found "${pubDate}".`);
   }
   return value;
