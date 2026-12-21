@@ -15,7 +15,7 @@ export const UPDATER_TARGETS = Object.freeze([
 const STABLE_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const PREVIEW_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(?:nightly\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|rc\.(0|[1-9][0-9]*))$/;
 const REPOSITORY = /^[^/\s]+\/[^/\s]+$/;
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
 function requireNonEmpty(value, label) {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -32,7 +32,7 @@ function validateAssetName(value, label = 'assetName') {
   return assetName;
 }
 
-function validateVersion(version, channel) {
+export function validateVersion(version, channel) {
   const normalized = requireNonEmpty(version, 'version').replace(/^v/, '');
   const expectedPattern = channel === 'preview' ? PREVIEW_VERSION : STABLE_VERSION;
   if (!expectedPattern.test(normalized)) {
@@ -42,9 +42,21 @@ function validateVersion(version, channel) {
   return normalized;
 }
 
+export function isValidPubDate(value) {
+  if (typeof value !== 'string') return false;
+  const match = RFC3339.exec(value);
+  if (!match) return false;
+
+  // Check the local calendar date before any offset conversion or Date normalization.
+  const [year, month, day] = match.slice(1).map(Number);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth[month - 1];
+}
+
 function validatePubDate(pubDate) {
   const value = requireNonEmpty(pubDate, 'pub_date');
-  if (!RFC3339.test(value) || Number.isNaN(Date.parse(value))) {
+  if (!isValidPubDate(value)) {
     throw new Error(`Updater pub_date must be a valid RFC 3339 date; found "${pubDate}".`);
   }
   return value;

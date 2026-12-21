@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { UPDATE_CHANNELS } from './channel-manifests.mjs';
-import { UPDATER_TARGETS } from './updater-manifest.mjs';
+import { isValidPubDate, UPDATER_TARGETS } from './updater-manifest.mjs';
 
 function expectedAssetPrefix(repository, tag) {
   return `/${repository}/releases/download/${encodeURIComponent(tag)}/`;
@@ -26,8 +26,8 @@ export function validateChannelManifest(manifest, {
     errors.push(`Channel manifest version must be ${version}; found ${manifest.version}.`);
   }
   if (typeof manifest.notes !== 'string') errors.push('Channel manifest notes must be a string.');
-  if (typeof manifest.pub_date !== 'string' || Number.isNaN(Date.parse(manifest.pub_date))) {
-    errors.push('Channel manifest pub_date must be a valid date.');
+  if (!isValidPubDate(manifest.pub_date)) {
+    errors.push('Channel manifest pub_date must be a valid RFC 3339 date.');
   }
 
   const platformKeys = manifest.platforms && typeof manifest.platforms === 'object'

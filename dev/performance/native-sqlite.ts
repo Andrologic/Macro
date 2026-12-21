@@ -20,7 +20,21 @@ export const schema13ContentFixture = 'content-v3-native:mixed-256;assistant-14-
 export const nativeContentFixture = 'content-v4-native-catalog:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema14;metadata100;after50;window50';
 export const schema15ContentFixture = 'content-v5-native-inactive-storage:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema15;metadata100;after50;window50';
 export const schema16ContentFixture = 'content-v6-native-source-capture:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema16;metadata100;after50;window50';
-export const currentNativeContentFixture = 'content-v7-native-chat-admission:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema17;metadata100;after50;window50';
+export const schema17ContentFixture = 'content-v7-native-chat-admission:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema17;metadata100;after50;window50';
+export const currentNativeContentFixture = 'content-v8-native-argentic-recovery:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema55;metadata100;after50;window50';
+
+// Keep each report tied to the exact fresh-pool migration set used for its measurements.
+const through = (last: number) => [1, ...Array.from({ length: last - 2 }, (_, i) => i + 3)];
+const contentProtocols = new Map([
+  [3, { fixture: null, migrations: through(12) }],
+  [4, { fixture: schema13ContentFixture, migrations: through(13) }],
+  [5, { fixture: nativeContentFixture, migrations: through(14) }],
+  [6, { fixture: schema15ContentFixture, migrations: through(15) }],
+  [7, { fixture: schema16ContentFixture, migrations: through(16) }],
+  [8, { fixture: schema17ContentFixture, migrations: through(17) }],
+  [9, { fixture: currentNativeContentFixture, migrations: [...through(48), 52, 54, 55] }],
+]);
+
 export function stageVerifiedBinary(source: string, destination: string, expected: BuildIdentity,
   readIdentity: (binary: string) => unknown = (binary) =>
     JSON.parse(execFileSync(binary, ['--build-identity'], { encoding: 'utf8' }))) {
@@ -46,16 +60,13 @@ export function validateContentBaseline(value: unknown, pilot: boolean): void {
     return value as Record<string, unknown>;
   };
   const data = object(value);
-  const native = data.schema === 4 || data.schema === 5 || data.schema === 6 || data.schema === 7 || data.schema === 8;
-  const catalogRuntime = data.schema === 5 || data.schema === 6 || data.schema === 7 || data.schema === 8;
-  const inactiveRuntime = data.schema === 6 || data.schema === 7 || data.schema === 8;
-  const sourceRuntime = data.schema === 7 || data.schema === 8;
-  const admissionRuntime = data.schema === 8;
+  const protocol = typeof data.schema === 'number' ? contentProtocols.get(data.schema) : undefined;
+  const native = data.schema !== 3;
   const samples = pilot ? 3 : 100;
-  if ((!native && data.schema !== 3) || data.mode !== 'content-baseline' || data.pilot !== pilot ||
+  if (!protocol || data.mode !== 'content-baseline' || data.pilot !== pilot ||
       data.reference_eligible !== !pilot || data.warmup !== (pilot ? 1 : 10) || data.samples !== samples ||
       typeof data.fixture_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.fixture_sha256)) throw new Error('Invalid content baseline header');
-  if (native && (data.fixture !== (admissionRuntime ? currentNativeContentFixture : sourceRuntime ? schema16ContentFixture : inactiveRuntime ? schema15ContentFixture : catalogRuntime ? nativeContentFixture : schema13ContentFixture) || data.percentile !== 'nearest-rank' ||
+  if (native && (data.fixture !== protocol.fixture || data.percentile !== 'nearest-rank' ||
       data.raw_observation_order !== 'execution order, warmup excluded')) throw new Error('Invalid native content fixture');
   if (native) for (const key of ['native_large_receipt_refused', 'native_prefix_exact', 'native_missing_suffix_refused', 'native_stale_token_refused']) {
     if (object(data.admission_controls)[key] !== true) throw new Error('Missing native admission control');
@@ -78,7 +89,7 @@ export function validateContentBaseline(value: unknown, pilot: boolean): void {
     if (entry.initial_messages !== size || entry.final_messages !== size ||
         entry.bounded_admitted !== (index < 2) || ['exact_14_fields', 'missing', 'writes_and_resets', 'metadata_fts', 'reopen', 'integrity', 'cleanup'].some(key => object(entry.checks)[key] !== true)) throw new Error('Invalid content fixture checks');
     const runtime = object(entry.runtime);
-    if (JSON.stringify(runtime.migrations) !== JSON.stringify([1,3,4,5,6,7,8,9,10,11,12,...(native ? [13, ...(catalogRuntime ? [14, ...(inactiveRuntime ? [15, ...(sourceRuntime ? [16, ...(admissionRuntime ? [17] : [])] : [])] : [])] : [])] : [])]) || runtime.journal_mode !== 'wal' || runtime.synchronous !== 1 || runtime.foreign_keys !== 1) throw new Error('Invalid content runtime');
+    if (JSON.stringify(runtime.migrations) !== JSON.stringify(protocol.migrations) || runtime.journal_mode !== 'wal' || runtime.synchronous !== 1 || runtime.foreign_keys !== 1) throw new Error('Invalid content runtime');
     if (native && ['native_fields_positions_tokens','native_mutations_before_reset','native_admission_bytes','native_reopen'].some(key => object(entry.checks)[key] !== true)) throw new Error('Missing native fixture check');
     const cells = object(entry.cells);
     const expected = [...names, ...(entry.bounded_admitted ? ['serde_bounded_messages'] : []),
@@ -133,7 +144,7 @@ export function validateContentBaseline(value: unknown, pilot: boolean): void {
 
 /** The current executable cannot publish a historical report as a new run. */
 export function validateCurrentContentBaseline(value: unknown, pilot: boolean): void {
-  if (!value || typeof value !== 'object' || (value as Record<string, unknown>).schema !== 8) throw new Error('Current content run requires protocol 8');
+  if (!value || typeof value !== 'object' || (value as Record<string, unknown>).schema !== 9) throw new Error('Current content run requires protocol 9');
   validateContentBaseline(value, pilot);
   const fixtureHash = createHash('sha256').update(currentNativeContentFixture)
     .update(readFileSync(join(root, 'src-tauri/examples/performance-sqlite/content_baseline.rs'))).digest('hex');

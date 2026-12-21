@@ -20,6 +20,16 @@ const baseManifest = () => ({
 });
 
 describe('updater channel verification', () => {
+  test('rejects impossible publication dates in per-platform manifests', () => {
+    const manifest = createChannelManifests(baseManifest(), 'stable')['stable-windows-aarch64'];
+    const options = { channel: 'stable', target: 'windows-aarch64', version: '0.1.1', tag: 'v0.1.1' };
+    for (const pubDate of ['2026-02-31T12:00:00Z', '2026-12-21T24:00:00Z']) {
+      expect(validateChannelManifest({ ...manifest, pub_date: pubDate }, options)).toEqual([
+        expect.stringContaining('pub_date'),
+      ]);
+    }
+  });
+
   test('accepts complete stable manifests including Windows ARM64', () => {
     const root = mkdtempSync(join(tmpdir(), 'macro-channel-verify-'));
     try {

@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { updaterAssetName } from './release-assets.mjs';
 import { UPDATER_TARGETS } from './updater-manifest.mjs';
 import { validateUpdaterManifest, verifyLocalUpdaterAssets } from './verify-updater.mjs';
 
@@ -49,7 +50,9 @@ function createSignedReleaseFixture(
   { version, channel, tag }: { version: string; channel: 'stable' | 'preview'; tag: string },
 ) {
   const notesPath = join(root, 'release-notes.md');
-  const manifestPath = join(root, 'latest.json');
+  const assets = join(root, 'release-assets');
+  mkdirSync(assets);
+  const manifestPath = join(assets, 'latest.json');
   const configPath = join(root, 'tauri.conf.json');
   writeFileSync(notesPath, `Synthetic ${channel} release ${version}.\n`);
   writeFileSync(configPath, JSON.stringify({ plugins: { updater: { pubkey: TEST_PUBLIC_KEY } } }));
@@ -63,26 +66,31 @@ function createSignedReleaseFixture(
     '--pub-date', '2026-09-16T10:20:30Z',
     '--output', manifestPath,
   ];
-  const assetNames: string[] = [];
+  const assetNames = new Set<string>();
   for (const target of UPDATER_TARGETS) {
-    const assetName = `Macro_${version}_${target}.bundle`;
-    const assetPath = join(root, assetName);
-    const signaturePath = join(root, `${assetName}.sig`);
+    const assetName = updaterAssetName(version, target);
+    const assetPath = join(assets, assetName);
+    const signaturePath = join(assets, `${assetName}.sig`);
     writeFileSync(assetPath, 'test');
     writeFileSync(signaturePath, TEST_SIGNATURES[version]);
-    assetNames.push(assetName, `${assetName}.sig`);
+    assetNames.add(assetName).add(`${assetName}.sig`);
     manifestArguments.push('--artifact', target, assetPath, signaturePath, assetName);
   }
 
   const generated = runBunScript('updater-manifest.mjs', manifestArguments);
   expect(generated.status).toBe(0);
 
-  assetNames.push('latest.json');
+  for (const suffix of ['macOS_universal.dmg', 'Linux_x64.deb', 'Linux_x64.rpm']) {
+    const name = `Macro_${version}_${suffix}`;
+    writeFileSync(join(assets, name), 'installer');
+    assetNames.add(name);
+  }
+  assetNames.add('latest.json');
   writeFileSync(
-    join(root, 'SHA256SUMS.txt'),
-    `${assetNames.map((name) => `${createHash('sha256').update(readFileSync(join(root, name))).digest('hex')}  ${name}`).join('\n')}\n`,
+    join(assets, 'SHA256SUMS.txt'),
+    `${[...assetNames].map((name) => `${createHash('sha256').update(readFileSync(join(assets, name))).digest('hex')}  ${name}`).join('\n')}\n`,
   );
-  return { manifestPath, configPath, root };
+  return { manifestPath, configPath, root: assets };
 }
 
 function verifySignedReleaseFixture(
@@ -99,14 +107,14 @@ function verifySignedReleaseFixture(
   ]);
 }
 
-function manifest() {
+function manifest(version = '0.2.0') {
   return {
-    version: '0.2.0',
+    version,
     notes: 'Release notes',
     pub_date: '2026-08-19T10:20:30Z',
     platforms: Object.fromEntries(UPDATER_TARGETS.map((target) => [target, {
       signature: TEST_SIGNATURE,
-      url: `https://github.com/Andrologic/Macro/releases/download/v0.2.0/Macro_${target}.bundle`,
+      url: `https://github.com/Andrologic/Macro/releases/download/v0.2.0/${updaterAssetName(version, target)}`,
     }])),
   };
 }
@@ -125,9 +133,25 @@ describe('updater release verification', () => {
     expect(validateUpdaterManifest(manifest())).toEqual([]);
   });
 
-  test('accepts a prerelease manifest pinned to the preview tag', () => {
+  test('rejects coerced versions', () => {
     const value = manifest();
-    value.version = '0.2.1-nightly.20260830.42';
+    expect(validateUpdaterManifest({ ...value, version: [value.version] })).toEqual([
+      expect.stringContaining('Manifest version'),
+    ]);
+  });
+
+  test.each(['2026', '2026-02-31T12:00:00Z', '2026-12-21T24:00:00Z'])('rejects invalid pub_date %s', (pubDate) => {
+    expect(validateUpdaterManifest({ ...manifest(), pub_date: pubDate })).toEqual([
+      expect.stringContaining('Manifest pub_date'),
+    ]);
+  });
+
+  test('accepts a leap day with a numeric offset', () => {
+    expect(validateUpdaterManifest({ ...manifest(), pub_date: '2024-02-29T00:15:00+05:45' })).toEqual([]);
+  });
+
+  test('accepts a prerelease manifest pinned to the preview tag', () => {
+    const value = manifest('0.2.1-nightly.20260830.42');
     for (const platform of Object.values(value.platforms)) {
       platform.url = platform.url.replace(
         '/releases/download/v0.2.0/',
@@ -141,6 +165,9 @@ describe('updater release verification', () => {
     );
 
     value.version = '0.2.1-rc.1';
+    for (const platform of Object.values(value.platforms)) {
+      platform.url = platform.url.replace('0.2.1-nightly.20260830.42', value.version);
+    }
     expect(validateUpdaterManifest(value, { channel: 'preview' })).toEqual([]);
     expect(validateUpdaterManifest(value)).toContain(
       'Manifest version must be a stable x.y.z version; found "0.2.1-rc.1".',
@@ -166,43 +193,64 @@ describe('updater release verification', () => {
     ]));
   });
 
+  test('rejects null entries, wrong architectures and nested download paths', () => {
+    const value = manifest();
+    Object.assign(value.platforms, { 'linux-x86_64': null });
+    value.platforms['windows-aarch64'].url = value.platforms['windows-x86_64'].url;
+    value.platforms['darwin-x86_64'].url = value.platforms['darwin-x86_64'].url.replace('/Macro_', '/other/Macro_');
+    expect(validateUpdaterManifest(value)).toEqual(expect.arrayContaining([
+      expect.stringContaining('linux-x86_64'),
+      expect.stringContaining('windows-aarch64'),
+      expect.stringContaining('darwin-x86_64'),
+    ]));
+  });
+
+  test('checks every installer and rejects extra files or duplicate checksums', () => {
+    const root = mkdtempSync(join(tmpdir(), 'macro-release-set-'));
+    try {
+      const fixture = createSignedReleaseFixture(root, { version: '0.2.0', channel: 'stable', tag: 'v0.2.0' });
+      const path = join(fixture.root, 'SHA256SUMS.txt');
+      const original = readFileSync(path, 'utf8');
+      const first = original.split('\n')[0];
+      writeFileSync(path, `${original}${first}\n`);
+      expect(verifySignedReleaseFixture(fixture, 'stable').stderr).toContain('Duplicate checksum');
+      writeFileSync(path, original.replace(/^.*\.rpm$/m, ''));
+      writeFileSync(join(fixture.root, 'Macro_0.2.0_macOS_universal.dmg'), 'changed');
+      writeFileSync(join(fixture.root, 'Macro_0.2.0_Linux_x64.deb'), '');
+      writeFileSync(join(fixture.root, 'unexpected.exe'), 'extra');
+      const result = verifySignedReleaseFixture(fixture, 'stable');
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('Checksum mismatch for Macro_0.2.0_macOS_universal.dmg');
+      expect(result.stderr).toContain('Empty release asset: Macro_0.2.0_Linux_x64.deb');
+      expect(result.stderr).toContain('Checksum file does not contain Macro_0.2.0_Linux_x64.rpm');
+      expect(result.stderr).toContain('Unexpected release asset: unexpected.exe');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test('verifies downloaded assets and checksums', () => {
     const root = mkdtempSync(join(tmpdir(), 'macro-updater-verify-'));
     try {
-      const value = manifest();
-      const checksums = [];
-      for (const target of UPDATER_TARGETS) {
-        const assetName = `Macro_${target}.bundle`;
-        const content = 'test';
-        const assetPath = join(root, assetName);
-        const signatureName = `${assetName}.sig`;
-        const signatureContent = TEST_SIGNATURE;
-        writeFileSync(assetPath, content);
-        writeFileSync(join(root, signatureName), signatureContent);
-        checksums.push(`${createHash('sha256').update(content).digest('hex')}  ${assetName}`);
-        checksums.push(`${createHash('sha256').update(signatureContent).digest('hex')}  ${signatureName}`);
-      }
-      writeFileSync(join(root, 'latest.json'), JSON.stringify(value));
-      checksums.push(`${createHash('sha256').update(readFileSync(join(root, 'latest.json'))).digest('hex')}  latest.json`);
-      const checksumsPath = join(root, 'SHA256SUMS.txt');
-      writeFileSync(checksumsPath, `${checksums.join('\n')}\n`);
-
-      expect(verifyLocalUpdaterAssets(value, root, checksumsPath, { publicKey: TEST_PUBLIC_KEY })).toEqual([]);
-      writeFileSync(join(root, 'Macro_linux-x86_64.bundle'), 'changed');
-      expect(verifyLocalUpdaterAssets(value, root, checksumsPath, { publicKey: TEST_PUBLIC_KEY })).toEqual(expect.arrayContaining([
-        'Checksum mismatch for Macro_linux-x86_64.bundle.',
+      const fixture = createSignedReleaseFixture(root, { version: '0.2.0', channel: 'stable', tag: 'v0.2.0' });
+      const value = JSON.parse(readFileSync(fixture.manifestPath, 'utf8'));
+      const checksumsPath = join(fixture.root, 'SHA256SUMS.txt');
+      expect(verifyLocalUpdaterAssets(value, fixture.root, checksumsPath, { publicKey: TEST_PUBLIC_KEY })).toEqual([]);
+      writeFileSync(join(fixture.root, 'Macro_0.2.0_Linux_x64.AppImage'), 'changed');
+      expect(verifyLocalUpdaterAssets(value, fixture.root, checksumsPath, { publicKey: TEST_PUBLIC_KEY })).toEqual(expect.arrayContaining([
+        'Checksum mismatch for Macro_0.2.0_Linux_x64.AppImage.',
         expect.stringContaining('Updater signature verification failed for'),
       ]));
 
-      writeFileSync(join(root, 'Macro_windows-x86_64.bundle.sig'), 'wrong-signature');
-      expect(verifyLocalUpdaterAssets(value, root, checksumsPath, { publicKey: TEST_PUBLIC_KEY })).toEqual(expect.arrayContaining([
-        'Updater signature content does not match latest.json for windows-x86_64: Macro_windows-x86_64.bundle.sig',
-        'Checksum mismatch for Macro_windows-x86_64.bundle.sig.',
+      writeFileSync(join(fixture.root, 'Macro_0.2.0_Windows_x64_setup.exe.sig'), 'wrong-signature');
+      expect(verifyLocalUpdaterAssets(value, fixture.root, checksumsPath, { publicKey: TEST_PUBLIC_KEY })).toEqual(expect.arrayContaining([
+        'Updater signature content does not match latest.json for windows-x86_64: Macro_0.2.0_Windows_x64_setup.exe.sig',
+        'Checksum mismatch for Macro_0.2.0_Windows_x64_setup.exe.sig.',
       ]));
 
-      rmSync(join(root, 'Macro_windows-x86_64.bundle.sig'));
-      expect(verifyLocalUpdaterAssets(value, root, undefined, { publicKey: TEST_PUBLIC_KEY })).toContain(
-        'Missing downloaded updater signature for windows-x86_64: Macro_windows-x86_64.bundle.sig',
+      rmSync(join(fixture.root, 'Macro_0.2.0_Windows_x64_setup.exe.sig'));
+      expect(verifyLocalUpdaterAssets(value, fixture.root, undefined, { publicKey: TEST_PUBLIC_KEY })).toContain(
+        'Missing downloaded updater signature for windows-x86_64: Macro_0.2.0_Windows_x64_setup.exe.sig',
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -214,8 +262,8 @@ describe('updater release verification', () => {
     try {
       const value = manifest();
       for (const target of UPDATER_TARGETS) {
-        const assetName = `Macro_${target}.bundle`;
-        const signature = `synthetic-signature-${target}`;
+        const assetName = updaterAssetName(value.version, target);
+        const signature = `synthetic-signature-${assetName}`;
         value.platforms[target].signature = signature;
         writeFileSync(join(root, assetName), 'test');
         writeFileSync(join(root, `${assetName}.sig`), signature);
@@ -334,9 +382,9 @@ describe('updater release verification', () => {
       for (const target of UPDATER_TARGETS) {
         const signature = TEST_SIGNATURES['0.2.1-rc.1'];
         manifest.platforms[target].signature = signature;
-        writeFileSync(join(root, `Macro_0.2.0_${target}.bundle.sig`), signature);
+        writeFileSync(join(fixture.root, `${updaterAssetName(manifest.version, target)}.sig`), signature);
       }
-      expect(verifyLocalUpdaterAssets(manifest, root, undefined, { publicKey: TEST_PUBLIC_KEY }))
+      expect(verifyLocalUpdaterAssets(manifest, fixture.root, undefined, { publicKey: TEST_PUBLIC_KEY }))
         .toEqual([expect.stringContaining('differs from manifest version')]);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -389,7 +437,7 @@ describe('updater release verification', () => {
         channel: 'stable',
         tag: 'v0.2.0',
       });
-      writeFileSync(join(malformedSignatureRoot, 'Macro_0.2.0_windows-x86_64.bundle.sig'), 'malformed-signature');
+      writeFileSync(join(fixture.root, 'Macro_0.2.0_Windows_x64_setup.exe.sig'), 'malformed-signature');
       const rejected = verifySignedReleaseFixture(fixture, 'stable');
       expect(rejected.status).not.toBe(0);
       expect(rejected.stderr).toContain('not valid base64');
@@ -404,10 +452,10 @@ describe('updater release verification', () => {
         channel: 'stable',
         tag: 'v0.2.0',
       });
-      writeFileSync(join(alteredAssetRoot, 'Macro_0.2.0_linux-x86_64.bundle'), 'tampered');
+      writeFileSync(join(fixture.root, 'Macro_0.2.0_Linux_x64.AppImage'), 'tampered');
       const rejected = verifySignedReleaseFixture(fixture, 'stable');
       expect(rejected.status).not.toBe(0);
-      expect(rejected.stderr).toContain('Checksum mismatch for Macro_0.2.0_linux-x86_64.bundle.');
+      expect(rejected.stderr).toContain('Checksum mismatch for Macro_0.2.0_Linux_x64.AppImage.');
       expect(rejected.stderr).toContain('Updater signature verification failed');
     } finally {
       rmSync(alteredAssetRoot, { recursive: true, force: true });

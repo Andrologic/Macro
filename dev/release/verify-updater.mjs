@@ -2,10 +2,12 @@
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { UPDATER_TARGETS } from './updater-manifest.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { expectedReleaseAssetNames, updaterAssetName } from './release-assets.mjs';
+import { isValidPubDate, UPDATER_TARGETS } from './updater-manifest.mjs';
 
 const STABLE_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const PREVIEW_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(?:nightly\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|rc\.(0|[1-9][0-9]*))$/;
@@ -14,7 +16,8 @@ const DEFAULT_TAURI_CONFIG = resolve(RELEASE_DIRECTORY, '../../src-tauri/tauri.c
 const MINISIGN_VERIFIER_MANIFEST = resolve(RELEASE_DIRECTORY, 'minisign-verifier/Cargo.toml');
 
 function normalizedVersion(version, channel) {
-  const value = String(version ?? '').replace(/^v/, '');
+  if (typeof version !== 'string') return null;
+  const value = version.replace(/^v/, '');
   if (channel === 'preview') {
     return PREVIEW_VERSION.test(value) ? value : null;
   }
@@ -56,8 +59,8 @@ export function validateUpdaterManifest(
   if (typeof manifest.notes !== 'string') {
     errors.push('Manifest notes must be a string.');
   }
-  if (typeof manifest.pub_date !== 'string' || Number.isNaN(Date.parse(manifest.pub_date))) {
-    errors.push('Manifest pub_date must be a valid date.');
+  if (!isValidPubDate(manifest.pub_date)) {
+    errors.push('Manifest pub_date must be a valid RFC 3339 date.');
   }
 
   if (!manifest.platforms || typeof manifest.platforms !== 'object') {
@@ -77,7 +80,9 @@ export function validateUpdaterManifest(
 
   for (const target of UPDATER_TARGETS) {
     const platform = manifest.platforms[target];
-    if (!platform || typeof platform !== 'object') {
+    if (!Object.hasOwn(manifest.platforms, target)) continue;
+    if (!platform || typeof platform !== 'object' || Array.isArray(platform)) {
+      errors.push(`Manifest platform must be an object for ${target}.`);
       continue;
     }
     if (typeof platform.signature !== 'string' || platform.signature.trim() === '') {
@@ -86,6 +91,9 @@ export function validateUpdaterManifest(
       errors.push(`Manifest signature for ${target} must contain signature content, not a URL.`);
     }
 
+    if (target === 'darwin-aarch64' && platform.signature !== manifest.platforms['darwin-x86_64']?.signature) {
+      errors.push('Both macOS targets must use the same universal archive signature.');
+    }
     let url;
     try {
       url = new URL(platform.url);
@@ -100,6 +108,9 @@ export function validateUpdaterManifest(
     if (url.protocol !== 'https:' || url.hostname !== 'github.com' || !url.pathname.startsWith(expectedPath)) {
       errors.push(`Manifest URL for ${target} must be an HTTPS URL pinned to the ${releaseTag || 'vX.Y.Z'} GitHub tag.`);
     }
+    if (version && platform.url !== `https://github.com${expectedPath}${updaterAssetName(version, target)}`) {
+      errors.push(`Manifest URL for ${target} must point to ${updaterAssetName(version, target)}.`);
+    }
     if (!assetNameFromUrl(platform.url)) {
       errors.push(`Manifest URL has no asset name for ${target}.`);
     }
@@ -113,7 +124,9 @@ function checksumEntries(checksumText) {
     if (!line.trim()) continue;
     const match = line.match(/^([a-f0-9]{64})\s+(.+)$/i);
     if (!match) throw new Error(`Invalid checksum line: ${line}`);
-    entries.set(match[2].trim(), match[1].toLowerCase());
+    const name = match[2].trim();
+    if (entries.has(name)) throw new Error(`Duplicate checksum for ${name}.`);
+    entries.set(name, match[1].toLowerCase());
   }
   return entries;
 }
@@ -171,7 +184,6 @@ export function verifyLocalUpdaterAssets(
     return [`Asset root does not exist or is not a directory: ${assetRoot}`];
   }
 
-  const assets = new Map();
   const assetPairs = [];
   for (const target of UPDATER_TARGETS) {
     const platform = manifest.platforms?.[target];
@@ -180,8 +192,6 @@ export function verifyLocalUpdaterAssets(
     const expectedSignature = typeof platform.signature === 'string'
       ? platform.signature.trim()
       : null;
-    assets.set(assetName, target);
-    assets.set(`${assetName}.sig`, `${target} signature`);
     const artifactPath = resolve(root, assetName);
     const signaturePath = resolve(root, `${assetName}.sig`);
     if (!existsSync(artifactPath) || !statSync(artifactPath).isFile()) {
@@ -208,24 +218,27 @@ export function verifyLocalUpdaterAssets(
 
   if (checksumsPath) {
     const entries = checksumEntries(readFileSync(resolve(checksumsPath), 'utf8'));
-    for (const assetName of assets.keys()) {
-      const path = resolve(root, assetName);
-      const expected = entries.get(assetName);
-      if (!expected) {
-        errors.push(`Checksum file does not contain ${assetName}.`);
-      } else if (existsSync(path) && statSync(path).isFile() && sha256(path) !== expected) {
-        errors.push(`Checksum mismatch for ${assetName}.`);
-      }
+    const expected = new Set(expectedReleaseAssetNames(manifest.version));
+    for (const name of readdirSync(root)) {
+      if (!expected.has(name)) errors.push(`Unexpected release asset: ${name}.`);
     }
-    const manifestName = basename(new URL('https://github.com/Andrologic/Macro/releases/latest/download/latest.json').pathname);
-    const manifestPath = resolve(root, manifestName);
-    const expectedManifestHash = entries.get(manifestName);
-    if (!expectedManifestHash) {
-      errors.push(`Checksum file does not contain ${manifestName}.`);
-    } else if (!existsSync(manifestPath) || !statSync(manifestPath).isFile()) {
-      errors.push(`Asset root does not contain ${manifestName}.`);
-    } else if (sha256(manifestPath) !== expectedManifestHash) {
-      errors.push(`Checksum mismatch for ${manifestName}.`);
+    expected.delete('SHA256SUMS.txt');
+    for (const name of entries.keys()) {
+      if (!expected.has(name)) errors.push(`Unexpected checksum for ${name}.`);
+    }
+    for (const name of expected) {
+      const path = resolve(root, name);
+      if (!existsSync(path) || !statSync(path).isFile()) {
+        errors.push(`Asset root does not contain ${name}.`);
+      } else if (statSync(path).size === 0) {
+        errors.push(`Empty release asset: ${name}.`);
+      } else if (!entries.has(name)) {
+        errors.push(`Checksum file does not contain ${name}.`);
+      } else if (sha256(path) !== entries.get(name)) {
+        errors.push(`Checksum mismatch for ${name}.`);
+      } else if (name === 'latest.json' && !isDeepStrictEqual(JSON.parse(readFileSync(path, 'utf8')), manifest)) {
+        errors.push('Downloaded latest.json differs from the verified manifest.');
+      }
     }
   }
   return errors;
@@ -266,8 +279,13 @@ async function main() {
   const channel = argumentValue(args, '--channel') ?? 'stable';
   const errors = validateUpdaterManifest(manifest, { channel });
   const assetRoot = argumentValue(args, '--asset-root');
-  if (assetRoot) {
-    errors.push(...verifyLocalUpdaterAssets(manifest, assetRoot, argumentValue(args, '--checksums'), {
+  const checksums = argumentValue(args, '--checksums');
+  if (args.includes('--asset-root') && !assetRoot) throw new Error('Argument --asset-root requires a path.');
+  if (args.includes('--checksums') && (!checksums || !assetRoot)) {
+    throw new Error('Checksum verification requires both --asset-root and --checksums paths.');
+  }
+  if (assetRoot && errors.length === 0) {
+    errors.push(...verifyLocalUpdaterAssets(manifest, assetRoot, checksums, {
       tauriConfigPath: argumentValue(args, '--tauri-config') ?? DEFAULT_TAURI_CONFIG,
     }));
   }
