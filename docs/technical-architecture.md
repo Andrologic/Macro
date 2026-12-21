@@ -1,22 +1,36 @@
-# Macro - Architecture Technique
+# Macro — Architecture technique
 
-## 1. Objet du document
+## Périmètre du code intégré
 
-Ce document décrit l'architecture technique de référence de Macro.
+À la PR #63, après la publication de 0.1.8, le client React et TypeScript utilise Zustand pour coordonner les vues. Les services passent par les [commandes IPC typées](../src/services/tauriIpc.ts) vers le backend Rust embarqué dans Tauri. Le [cahier des charges](agentic-systems.md) décrit aussi des déploiements futurs. Le parcours décrit ici est local.
 
-Il couvre :
-- les couches principales de l'application
-- les responsabilités de chaque couche
-- les flux de données entre frontend, runtime desktop et backend distant
-- la persistance locale et metadata
-- les mécanismes techniques reliés aux workflows du produit
+## Écriture et lecture d’un système
 
-Ce document n'est pas une roadmap et n'est pas une spécification fonctionnelle.
+Le [store de bibliothèque](../src/stores/useArchitectLibraryStore.ts) coordonne les opérations sur les projets et les systèmes. Le module Rust [architect_library](../src-tauri/src/architect_library/) sépare le stockage, l’import, les archives et les aperçus.
 
-La cible fonctionnelle du produit est définie dans `docs/functional-spec.md`.
-Les évolutions à venir et les écarts avec l'état courant relèvent de `docs/roadmap.md`.
+La bibliothèque d’Architect réside dans la base SQLite du profil. Le frontend passe par les commandes Tauri de la bibliothèque pour charger un brouillon, enregistrer avec sa révision attendue et figer une version. La base conserve l’identité de la version source d’une adaptation et les références qui empêchent la suppression d’une version utilisée.
+
+Lors de la migration des anciens profils, Macro convertit d’abord l’index de la bibliothèque SQLite. Le lecteur récupère ensuite les documents AgSDL 0.3 dans les métadonnées historiques. Une transaction enregistre les brouillons, leur première version et la fin de l’import. Une source historique illisible laisse l’import en attente. La bibliothèque convertie reste accessible. Les chemins de métadonnées Git décrits plus bas concernent le format historique et ses consommateurs.
+
+## De la version à l’exécution
+
+1. Le [store du lanceur](../src/stores/useArchitectLaunchStore.ts) ouvre la fenêtre avec une clé de version facultative. Ce choix d’interface est distinct de la création d’une exécution.
+2. Le module [architect_launch](../src-tauri/src/architect_launch/) traite les entrées, les ressources, les accès privés et les connexions MCP. Le [démarrage](../src-tauri/src/architect_launch/start.rs) utilise la version enregistrée.
+3. Le [planificateur local](../src-tauri/src/architect_launch/schedule.rs) réserve chaque occurrence avant le démarrage pour éviter une double soumission après redémarrage. La transaction de démarrage associe l’exécution à l’occurrence. Cette protection ne garantit pas la réussite du travail.
+4. Operate distingue les [onglets](../src/stores/useOperateTabsStore.ts) des [demandes à traiter](../src/stores/useOperateInboxStore.ts). Le [module de navigation](../src-tauri/src/operate_browser.rs) porte l’intégration navigateur côté hôte.
+
+## Contrats et conversations
+
+AgSDL 0.5.0 définit le contrat de document. Les dépendances Argentic Core, Harness et Runtime sont fixées à la même révision Git dans [Cargo.toml](../src-tauri/Cargo.toml). Pour vérifier la révision, consulter ce manifeste plutôt que les suffixes historiques `030` de certains modules.
+
+L’[adaptateur Chat](../src-tauri/src/ai/argentic_chat.rs) intègre le harness Argentic. La finalisation attend son verdict. Les réglages d’outils de la conversation s’appliquent aussi lors de l’exécution. La [spécification fonctionnelle](functional-spec.md) précise quand les fichiers du brouillon rejoignent le contexte.
 
 ---
+
+<details>
+<summary>Annexe historique — consulter les anciennes descriptions et décisions</summary>
+
+Les mentions « actuel », « cible » et les priorités ci-dessous se rapportent à leur époque. Pour le produit intégré, se reporter aux sections précédentes.
 
 ## 2. Vue d'ensemble
 
@@ -2744,3 +2758,5 @@ only table absence. HTTP joins send before retiring the request, on success and
 failure, and keeps the response body's separate resource alive until EOF or body
 cleanup. The command never searches window or app tables. A lost retirement reply
 remains uncertain; removing a table entry never stands in for joining active reads.
+
+</details>

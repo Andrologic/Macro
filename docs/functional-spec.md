@@ -1,8 +1,12 @@
-# Macro - Spécification Fonctionnelle
+# Macro — Spécification fonctionnelle
 
-## 1. Objet du document
+## Périmètre
 
-La [spécification des systèmes agentiques](agentic-systems.md) décrit la direction actuelle de Macro et le calendrier de livraison. À l’étape 1, un projet d’Architect regroupe des blueprints dans la bibliothèque locale de Macro. Chaque blueprint possède un brouillon modifiable et des versions numérotées, consultables en lecture seule. Adapter une version crée un nouveau blueprint et conserve sa provenance. Operate supervise les exécutions et Chat garde ses conversations indépendantes. Le lanceur prépare les versions depuis Architect ou Operate.
+Cette référence décrit le code intégré à `main` jusqu’à la PR #63, après la version publiée 0.1.8. Le [journal des changements](../CHANGELOG.md) distingue les livraisons. Le [cahier des charges](agentic-systems.md) fait autorité pour la cible.
+
+## Architect — concevoir et versionner
+
+Un projet de la bibliothèque locale regroupe des systèmes (blueprints). Chaque système possède un brouillon modifiable et des versions numérotées. Adapter une version crée un nouveau système et conserve sa provenance.
 
 Dans le panneau gauche d’Architect, chaque système est une ligne sélectionnable sous son projet. Sélectionner cette ligne ouvre le système et sa conversation. Le menu « Versions » dans l’en-tête du panneau droit permet de consulter le Flow du brouillon ou d’une version enregistrée. La conversation reste ouverte et les nouveaux messages s’adressent au brouillon modifiable. Une version enregistrée reste en lecture seule.
 
@@ -12,21 +16,28 @@ Le menu du système permet d’ajouter des fichiers texte UTF-8 dans le dossier 
 
 La liste des fichiers et l’aperçu en lecture seule ont chacun leur zone de défilement. Les fichiers Markdown et les tableaux CSV ou TSV affichent un aperçu avec accès au texte brut.
 
-Les descriptions de développement logiciel, de tâches de code et de revue Git ci-dessous documentent la version antérieure de Macro. Elles servent de référence pour lire les anciens profils et maintenir les clients historiques de Macro Pilot.
+## Operate — lancer et suivre
 
-Le document décrit :
-- ce qu'est Macro
-- ce que Macro doit permettre à un développeur de faire
-- comment les principaux workflows doivent fonctionner
-- quelles règles utilisateur constituent le contrat fonctionnel du produit
+Le lanceur s’ouvre depuis Architect avec la version choisie ou depuis Operate pour choisir une version. Les projets de démonstration sont accessibles dans les deux modes. Vérifier les entrées déclarées, les ressources et le dossier de travail avant le démarrage. Deux lancements d’une même version ont chacun leur historique.
 
-Ce document n'est pas un plan d'implémentation.
-Les écarts entre la cible et l'état courant, les phases de livraison et les priorités relèvent de `docs/roadmap.md`.
+Operate permet de suivre les exécutions, de répondre aux demandes des agents et de retrouver les exécutions archivées. Une programmation locale déclenche des exécutions à partir de la configuration enregistrée. Elle ne garantit aucune exécution sur un serveur lorsque le poste est éteint.
 
-Sauf mention explicite contraire, les exigences de ce document décrivent le comportement produit attendu, y compris quand certaines capacités ne sont pas encore entièrement stabilisées dans l'application.
-Pour la ligne 0.1, le contrat public est le workflow desktop local-first. Le remote et le mobile sont des pistes futures, non disponibles et non supportées dans le produit actuel. Macro 0.1 n'expose ni compte applicatif ni abonnement.
+Pour partager du contexte depuis Chrome, l’utilisateur associe explicitement un onglet à la tâche et vérifie les extraits avant leur envoi.
+
+## Chat — gérer le contexte d’une conversation
+
+Les conversations sont indépendantes des systèmes. Le sélecteur permet de choisir des fichiers dans un dossier. Les chemins relatifs distinguent les fichiers homonymes. Tant que l’envoi reste en attente ou échoue avant acceptation, les fichiers du brouillon restent hors du contexte de la conversation.
+
+Chaque conversation possède ses propres réglages d’outils. La désactivation globale de Web Fetch empêche la lecture des liens. La recherche web intégrée et l’onglet Sources ont été retirés. Une demande de secret permet d’enregistrer la valeur dans le coffre.
+
+Le [guide de démarrage](user-guide/getting-started.md) détaille le premier lancement. La [feuille de route](roadmap.md) précise les limites de cette description.
 
 ---
+
+<details>
+<summary>Annexe historique — consulter les anciennes descriptions et décisions</summary>
+
+Les mentions « actuel », « cible » et les priorités ci-dessous se rapportent à leur époque. Pour le produit intégré, se reporter aux sections précédentes.
 
 ## 2. Positionnement du produit
 
@@ -1759,3 +1770,5 @@ Ce document ne doit pas être modifié pour :
 - des détails d'implémentation bas niveau
 - des refactors internes sans impact produit
 - des expérimentations temporaires qui ne font pas partie de la cible produit
+
+</details>

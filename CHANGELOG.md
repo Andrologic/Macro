@@ -6,7 +6,21 @@ The format is based on Keep a Changelog, and this project uses versions from `pa
 
 ## Unreleased
 
+These changes accumulated after 0.1.8. The desktop workflow now centers on
+AgSDL systems. Earlier Git and task fixes below refer to the transition from
+the previous workflow.
+
+### Changed
+
+- Replaced Implement with Operate. Architect now manages local projects, editable system drafts and read-only versions. Adapting a version preserves its origin.
+- Adopted the AgSDL 0.5.0 contract and made Argentic the default agent harness.
+- Scoped Chat tool switches to each conversation. Files selected in a draft enter conversation context only when submission is accepted.
+
 ### Added
+
+- Added version launches from Architect and Operate, declared inputs, local schedules, run monitoring and shared demo projects.
+- Added pairing with a selected Chrome tab in Operate and a review step for sharing excerpts.
+- Added secret requests in Chat with an option to save values in the vault.
 
 - Added local profile backup and restore controls, preserving queued instructions and responses needed for recovery.
 - Added read-only conversation assistance for verified Git conflicts, with explicit recovery actions for missing remotes, upstream branches, and failed synchronization.
