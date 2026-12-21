@@ -591,3 +591,95 @@ async fn restart_releases_the_schedule_and_folder_only_after_physical_work_ends(
     drop(db);
     assert!(claim(&pool, &id, NOW + HOUR, NOW).await.unwrap().is_some());
 }
+
+#[tokio::test]
+async fn lost_mcp_secret_reports_a_schedule_issue_even_with_interactive_access() {
+    use tauri::Manager;
+
+    let _guard = crate::secrets::lock_test_store();
+    let data = tempfile::tempdir().unwrap();
+    crate::secrets::init(data.path()).unwrap();
+    let endpoint = "https://127.0.0.1:9/mcp";
+    let document = json!({
+        "projectFormat":"agsdl-project-2","contract":"agsdl-0.5.0","id":"reports","agents":{},
+        "mcpServers":{"reports":{"url":endpoint}},"secrets":{"reports":["TOKEN"]},
+        "flow":{"entry":"read","steps":{
+            "read":{"type":"call","mcp":{"server":"reports","tool":"read","requestSecret":true}}
+        }}
+    });
+    let (pool, key) = archive_fixture(data.path(), document).await;
+    let manager = ConfigManager::initialize(data.path().join("config"))
+        .await
+        .unwrap();
+    crate::architect_launch::tests::set_host_ceiling(&manager, json!("workspace")).await;
+    let mut wire = wire_request(&key, None, true, false, false);
+    wire["launch"]["configuration"]["remoteMcp"] = json!({
+        "reports":{(endpoint):{"delivery":{"TOKEN":{"type":"bearer"}}}}
+    });
+    let configuration: LaunchConfiguration =
+        serde_json::from_value(wire["launch"]["configuration"].clone()).unwrap();
+    let preview = prepare(
+        &manager,
+        &pool,
+        data.path(),
+        key.clone(),
+        Some(configuration.clone()),
+        BTreeMap::new(),
+    )
+    .await
+    .unwrap();
+    assert!(preview.secrets[0].request_at_run);
+    wire["launch"]["consentToken"] = json!(preview.consent_token);
+    set_secret(
+        &manager,
+        &pool,
+        data.path(),
+        key,
+        "reports",
+        "TOKEN",
+        "fixture",
+        Some(configuration),
+    )
+    .await
+    .unwrap();
+    save(
+        &manager,
+        &pool,
+        data.path(),
+        serde_json::from_value(wire).unwrap(),
+        || NOW,
+    )
+    .await
+    .unwrap();
+
+    // Simulate reopening the schedule with an empty vault.
+    let empty = tempfile::tempdir().unwrap();
+    crate::secrets::init(empty.path()).unwrap();
+    let app = tauri::test::mock_app();
+    app.manage(private_access::OperatePrivateAccess::default());
+    let host = crate::agsdl_host::HostState::new();
+    tick(&pool, NOW + HOUR, NOW, |occurrence, request| {
+        let runtime = start::Runtime {
+            host: &host,
+            manager: &manager,
+            pool: &pool,
+            app_data: data.path(),
+            tasks: StreamTasks::default(),
+            private_access: Some(private_access::ArchivePrivateAccess::for_app(app.handle())),
+        };
+        async move {
+            start::launch_occurrence(runtime, request, Some(occurrence), None)
+                .await
+                .map(|_| ())
+        }
+    })
+    .await
+    .unwrap();
+    let schedule = &list(&pool).await.unwrap()[0];
+    assert_eq!(
+        schedule.issue_code.as_deref(),
+        Some("MCP_SECRETS_UNAVAILABLE")
+    );
+    assert_eq!(schedule.next_at_ms, Some(NOW + 2 * HOUR));
+    assert!(run_systems(&pool).await.unwrap().is_empty());
+}
