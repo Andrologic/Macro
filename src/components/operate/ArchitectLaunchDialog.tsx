@@ -21,7 +21,7 @@ import { Select } from "../ui/Select";
 import { SpinnerIcon } from "../ui/SpinnerIcon";
 import { Textarea } from "../ui/Textarea";
 import { notify } from "../ui/toastService";
-import { LaunchChecklist, ModelRow, SecretRow, pendingCount } from "./launch/LaunchChecklist";
+import { LaunchChecklist, ModelRow, SecretRow } from "./launch/LaunchChecklist";
 import { LaunchConsent } from "./launch/LaunchConsent";
 import { LaunchFieldsForm } from "./launch/LaunchFieldsForm";
 import { LaunchMcpDetails, LaunchMcpNotes, LaunchMcpSettings } from "./launch/LaunchMcpDetails";
@@ -199,7 +199,9 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
 
   const current = preview?.version.blueprintId === blueprintId && preview.version.number === versionNumber ? preview : undefined;
   const folderConfirmed = !!current?.folderReuseToken && current.folderReuseToken === confirmedFolderToken;
-  const pending = current ? pendingCount(current, folderConfirmed) : 0;
+  // Scheduled launches must have all credentials stored before they can be saved.
+  const missingSecrets = current?.secrets.filter(secret => !secret.stored && (schedule || !secret.requestAtRun)) ?? [];
+  const pending = current ? current.blockers.length + missingSecrets.length + (current.folderReuseToken && !folderConfirmed ? 1 : 0) : 0;
   const fields = current?.launchFields;
   const launchValues = fields ? parseLaunchValues(fields, fieldInputs) : undefined;
   const release = fieldInputs.get("release")?.trim();
@@ -491,7 +493,7 @@ export default function ArchitectLaunchDialog({ initialVersion, schedule, onClos
         <LaunchReach preview={current} />
         {needsArgenticConfig && argenticConfigInput}
         <LaunchMcpSettings preview={current} disabled={busy || checking} onChange={setMcpSettings} />
-        <LaunchChecklist preview={current} overrides={modelOverrides} folderConfirmed={folderConfirmed} disabled={busy} checking={checking}
+        <LaunchChecklist preview={current} missingSecrets={missingSecrets} overrides={modelOverrides} folderConfirmed={folderConfirmed} disabled={busy} checking={checking}
           onOverride={override} onChooseFolder={() => void chooseFolder()}
           onConfirmFolder={confirmed => setConfirmedFolderToken(confirmed ? current.folderReuseToken : null)}
           onSecretSaved={secret => { setNotice(t("agsdl.launch.secretSaved", { name: secret.name })); setChecking(true); setRevision(value => value + 1); }}

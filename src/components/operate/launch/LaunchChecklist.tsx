@@ -12,12 +12,6 @@ import { availableModelsForAgent, classifyBlocker, codexGuides, selectClass } fr
 
 const compact = "!h-7 !px-3 !py-0 text-xs";
 
-/** How many things still stand between the person and the Launch button, outside the start message. */
-export function pendingCount(preview: LaunchPreview, folderConfirmed: boolean): number {
-  return preview.blockers.length + preview.secrets.filter(secret => !secret.stored && !secret.requestAtRun).length +
-    (preview.folderReuseToken && !folderConfirmed ? 1 : 0);
-}
-
 /**
  * One secret, asked in place. The value never comes back to the screen: a stored secret
  * shows only that it exists, and can be replaced.
@@ -108,8 +102,9 @@ export function ModelRow({ agent, availableModels, overrides, disabled, onOverri
 }
 
 /** The zone of things to settle before launching. It exists only when something is missing, and every row fixes itself. */
-export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled, checking, onOverride, onChooseFolder, onConfirmFolder, onSecretSaved, onOpenGuide, onRecheck }: {
+export function LaunchChecklist({ preview, missingSecrets, overrides, folderConfirmed, disabled, checking, onOverride, onChooseFolder, onConfirmFolder, onSecretSaved, onOpenGuide, onRecheck }: {
   preview: LaunchPreview;
+  missingSecrets: LaunchSecret[];
   overrides: LaunchModelOverrides;
   folderConfirmed: boolean;
   disabled?: boolean;
@@ -122,9 +117,8 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
   onRecheck: () => void;
 }) {
   const { t } = useAgsdlTranslation();
-  const missing = preview.secrets.filter(secret => !secret.stored && !secret.requestAtRun);
   const blockers = preview.blockers.map(blocker => ({ blocker, view: classifyBlocker(blocker) }));
-  const rows = missing.length + blockers.length + (preview.folderReuseToken ? 1 : 0);
+  const rows = missingSecrets.length + blockers.length + (preview.folderReuseToken ? 1 : 0);
   if (!rows) return null;
   const recheckable = blockers.some(({ view }) => view.kind === "author" || view.kind === "codex");
   return <section aria-label={t("agsdl.launch.blockers")} className="space-y-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
@@ -160,7 +154,7 @@ export function LaunchChecklist({ preview, overrides, folderConfirmed, disabled,
           {t("agsdl.launch.confirmFolderReuse")}
         </label>
       </li>}
-      {missing.map(secret => {
+      {missingSecrets.map(secret => {
         const remote = Object.hasOwn(preview.remoteMcp, secret.server) ? preview.remoteMcp[secret.server] : undefined;
         return <li key={JSON.stringify([preview.version, secret.server, secret.name, remote])}>
           <SecretRow version={preview.version} secret={secret} configuration={preview.configuration}
