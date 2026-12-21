@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>An AI development environment for planning, running, and reviewing software work across projects.</strong>
+  <strong>Design, run, and supervise AgSDL agent systems on your desktop.</strong>
 </p>
 
 <p align="center">
@@ -26,76 +26,33 @@
   <img alt="Built with Tauri" src="https://img.shields.io/badge/built%20with-Tauri-24c8db" />
 </p>
 
-Macro is a desktop development platform built for AI agents and the developers
-who supervise them. It coordinates projects, plans, worktrees, terminals,
-reviews, commits, and shared context so AI-assisted engineering can move faster
-without turning into an unreviewable stream of changes.
+Macro stores your systems in a local library and runs saved versions with
+Argentic. A version gives you a fixed starting point for a run while you
+continue editing the draft.
 
-Instead of giving an agent one repository and hoping it keeps the whole system
-in mind, Macro gives the work a structure: projects are grouped, plans can span
-multiple repositories, tasks run in isolated worktrees, and every result comes
-back through human review.
+**Which build are you using?** The walkthrough below describes the source
+tree after [v0.1.8](https://github.com/Andrologic/Macro/releases/tag/v0.1.8).
+For the published software development workflow, see the
+[versioned README](https://github.com/Andrologic/Macro/blob/v0.1.8/README.md).
+The [changelog](CHANGELOG.md) separates merged changes from releases.
 
-Use Macro when you need to:
+## Run your first system from source
 
-- give AI agents shared context across several repositories;
-- supervise one plan that executes across multiple projects;
-- run multiple implementation tasks without one dirty working tree;
-- keep the planning and execution trail available after the code is committed.
+1. Follow the [build instructions](INSTALL.md). In **Architect**, open a
+   project and describe a system in the conversation. Inspect its Flow and
+   resources, then save a numbered version.
+2. Open the launcher from **Architect** or **Operate**. Select the version,
+   check its inputs and working directory, then launch it. Operate also
+   supports local schedules.
+3. In **Operate**, follow the run and answer requests from agents. To try
+   a different design, edit the draft and save another version. Adapting a
+   saved version creates a separate system with a link to its origin.
 
-## What Makes Macro Different
+Use **Chat** for independent conversations. Choose files and tools for the
+conversation. Reading a URL requires Web Fetch to be enabled globally.
 
-- **Multi-project context by design.** Group related repositories into one
-  workspace so an AI agent can understand how a frontend, backend, mobile app,
-  shared package, or companion tool fit together.
-- **Plans can span projects.** Architect mode can turn one product intent into a
-  strategy that touches multiple repositories while keeping the work visible as
-  one coordinated plan.
-- **Parallel task execution with worktrees.** Macro prepares task branches and
-  worktrees so several AI tasks can progress on the same project without
-  fighting over one working directory.
-- **Review-first implementation.** Implement mode is built around tasks,
-  blockers, diffs, terminals, commits, and merge flow, not just chat messages.
-- **Auditable AI workflow metadata.** Macro keeps planning and execution context
-  in a dedicated `@macro` metadata flow so the reasoning behind the work can be
-  restored, reviewed, and synchronized separately from product code.
-
-## How It Works
-
-1. **Group your projects.** Open one repository or connect several related
-   repositories as a single product workspace.
-2. **Plan with Architect.** Describe the change, answer focused questions when
-   useful, then explicitly generate a strategy from the plan conversation,
-   inspected code, and selected projects.
-3. **Run tasks with Implement.** Start implementation tasks manually, let AI
-   agents work in prepared branches and worktrees, and keep terminal/test output
-   close to the task.
-4. **Review before accepting.** Inspect file changes, resolve blockers, generate
-   commits, and integrate task work back through the plan.
-5. **Keep context with `@macro`.** Plans, conversations, strategy, runtime state, and
-   chat transcript snapshots are stored as Macro metadata so the workflow has an
-   audit trail beyond the final code diff.
-
-## The `@macro` Metadata Branch
-
-Macro uses a dedicated `@macro` Git metadata flow to separate product code from
-workflow state.
-
-That branch exists to store the information that normal Git history does not
-capture well:
-
-- which plan created the work;
-- which conversation and strategy shaped the work before execution;
-- which tasks belong to which branches and projects;
-- what runtime state is needed to resume or audit the plan;
-- which conversations and plan snapshots explain the implementation context.
-
-Keeping this metadata separate has practical advantages. Product branches stay
-focused on code, while Macro can still preserve the coordination layer that made
-the code possible. In multi-project work, the same plan metadata can be present
-where it is needed so each repository keeps enough context to remain auditable.
-The separate sync flow also prepares Macro for remote and multi-machine
-supervision without mixing workflow state into application commits.
+See the [first system guide](docs/user-guide/getting-started.md) for a worked
+example and the [roadmap](docs/roadmap.md) for future plans.
 
 ## Get Macro
 

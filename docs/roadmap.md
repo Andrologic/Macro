@@ -1,33 +1,35 @@
-# Macro - Roadmap
+# Macro — Feuille de route
 
-## 1. Objet du document
+## Version publiée
 
-Ce document décrit la trajectoire de livraison de Macro.
+La [version 0.1.8](https://github.com/Andrologic/Macro/releases/tag/v0.1.8) du 30 septembre 2026 appartient au cycle de développement logiciel assisté. Son [README](https://github.com/Andrologic/Macro/blob/v0.1.8/README.md) décrit le parcours de cette époque. Les versions antérieures figurent dans le [journal des changements](../CHANGELOG.md).
 
-Il sert à :
-- identifier les écarts entre la cible produit et l'état actuel
-- prioriser les chantiers
-- définir un ordre de livraison cohérent
-- servir de support de pilotage produit et technique
+## Changements intégrés depuis 0.1.8
 
-La cible fonctionnelle est définie dans `docs/functional-spec.md`.
-L'architecture technique de référence est définie dans `docs/technical-architecture.md`.
+Repères dans l’[historique de main](https://github.com/Andrologic/Macro/compare/v0.1.8...e885d3fbe). Ces fusions ne constituent pas une publication.
 
----
+| Fusions | Résultat observable |
+| --- | --- |
+| #43 et #44 | Bibliothèque Architect, versions et supervision dans Operate à la place du parcours Implement. |
+| #51 à #53 | Entrées déclarées, contrat AgSDL 0.5.0 et exemples de démonstration. |
+| #56, #57 et #61 | Cartes d’exécution dans Operate et intégration du harness Argentic par défaut. |
+| #58 à #60 | Saisie privée, ajustements de conversation et association d’un onglet Chrome dans Operate. |
+| #62 et #63 | Projets de démonstration partagés, retrait de la recherche intégrée et sélection du contexte et des outils par conversation. |
 
-## 2. Règle de lecture
+La [spécification fonctionnelle](functional-spec.md) décrit les parcours et l’[architecture technique](technical-architecture.md) identifie les composants qui les portent.
 
-Cette roadmap est organisée en trois niveaux :
+## Cible et qualification
 
-- écarts constatés ou probables entre la cible et l'état actuel
-- chantiers prioritaires
-- séquence de livraison recommandée
+Le [cahier des charges](agentic-systems.md) reste la référence pour les décisions produit. Son découpage initial précède les fusions ci-dessus. Pour qualifier une livraison, vérifier notamment le passage du brouillon à une version, le lancement avec entrées déclarées, la reprise des programmations et l’isolation du contexte entre conversations. Le [protocole de vérification](agents/getting-started.md) précise les preuves à recueillir.
 
-Elle doit rester vivante.
-Un chantier livré doit être retiré ou marqué comme terminé.
-Un écart devenu obsolète doit être supprimé.
+Le serveur auto-hébergé, puis l’hébergement fourni par Macro, le transfert de fichiers vers une exécution distante et la place de marché de systèmes restent des objectifs ultérieurs sans date annoncée ici.
 
 ---
+
+<details>
+<summary>Annexe historique — consulter les anciennes descriptions et décisions</summary>
+
+Les mentions « actuel », « cible » et les priorités ci-dessous se rapportent à leur époque. Pour le produit intégré, se reporter aux sections précédentes.
 
 ## 3. État actuel synthétique
 
@@ -575,3 +577,5 @@ Chaque entrée importante de roadmap doit pouvoir être reliée à :
 - un impact sur `docs/technical-architecture.md`
 
 Lorsqu'un chantier est livré, son état doit être mis à jour plutôt que laissé implicite.
+
+</details>
