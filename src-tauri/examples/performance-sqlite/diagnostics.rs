@@ -77,8 +77,11 @@ async fn engine_read(pool: &SqlitePool, id: &str, expected: usize) -> Result<Val
                 ffi::sqlite3_bind_text(statement.0, 1, id.as_ptr(), -1, ffi::SQLITE_STATIC()),
                 ffi::SQLITE_OK,
             )?;
-            if ffi::sqlite3_column_count(statement.0) != 14 {
-                return Err("Diagnostic projection changed".into());
+            // Message fields, connect_message_origins.*, then has_restored_images.
+            const PROJECTED_COLUMNS: i32 = 14 + 7 + 1;
+            let columns = ffi::sqlite3_column_count(statement.0);
+            if columns != PROJECTED_COLUMNS {
+                return Err(format!("Diagnostic projection changed: expected {PROJECTED_COLUMNS} columns, got {columns}").into());
             }
             let mut count = 0;
             loop {
@@ -179,8 +182,8 @@ pub(super) async fn measure(pool: &SqlitePool, id: &str, size: usize) -> Result<
     let buffered_read = reads(&buffered, id, size).await;
     buffered.close().await;
     let buffered_read = buffered_read?;
-    // Replay create_message's stages, with identical statements and transaction
-    // mode, on this separate diagnostic fixture. Actual operation stays uninstrumented.
+    // Replay selected create_message stages on this separate diagnostic fixture.
+    // The local append has an explicit timestamp and no imported history.
     let mut series: Vec<Vec<f64>> = vec![Vec::new(); 9];
     for i in 0..WARMUP + SAMPLES {
         let message_id = format!("append-{i:06}");
@@ -303,6 +306,13 @@ pub(super) async fn measure(pool: &SqlitePool, id: &str, size: usize) -> Result<
     Ok(
         json!({"read":read,"exploratory_row_buffer_512":buffered_read,"engine_read":engine,"write":writes,"plans":plans,
         "schema_sha256":schema_hash,"schema_objects":schema.len(),
-        "boundary":"diagnostic replay, statements extracted from current source; no pure-engine write timing; SQLx execution includes dispatch, materialization and scheduling"}),
+        "boundary":"selected statements from current source, excludes the Connect publication timestamp lookup; no pure-engine write timing; SQLx execution includes dispatch, materialization and scheduling"}),
     )
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn diagnostic_replay_matches_the_current_message_projection() -> Result<()> {
+    super::run_case(3, true).await?;
+    Ok(())
 }

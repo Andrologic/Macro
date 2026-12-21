@@ -9,7 +9,7 @@ use repository::UpdateMessageContentInput;
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use sqlx::{Row, SqlitePool};
+use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -18,7 +18,7 @@ const PREFIX: &str = "chat:assistant-visible-provenance:v1:";
 const COUNT: &str =
     "SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND role IN ('user','assistant')";
 const FIXTURE: &str =
-    "content-v7-native-chat-admission:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema17;metadata100;after50;window50";
+    "content-v8-native-argentic-recovery:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema55;metadata100;after50;window50";
 
 #[derive(Default)]
 struct Cell {
@@ -413,12 +413,11 @@ pub(super) async fn check_runtime(pool: &SqlitePool, path: &std::path::Path) -> 
     let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
         .fetch_one(pool)
         .await?;
-    if versions != [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
-        || journal != "wal"
-        || sync != 1
-        || fk != 1
-    {
-        return Err("Content baseline requires exact schema17/WAL/NORMAL/FK runtime".into());
+    // Pin protocol 9 to a fresh pool. Migration 2 is historical and Architect
+    // installs 49–51 and 53 separately during cutover.
+    let expected = [1].into_iter().chain(3..=48).chain([52, 54, 55]);
+    if !versions.iter().copied().eq(expected) || journal != "wal" || sync != 1 || fk != 1 {
+        return Err("Content baseline requires exact schema55/WAL/NORMAL/FK runtime".into());
     }
     Ok(
         json!({"migrations":versions,"journal_mode":journal,"synchronous":sync,"foreign_keys":fk,
@@ -805,6 +804,15 @@ async fn controls() -> Result<Value> {
         }
         // Reject before SELECT * is evaluated, not merely after allocating the returned fields.
         sqlx::query("UPDATE messages SET generation_attempts_json=? WHERE id='large'").bind(json!({"synthetic":"x".repeat(4*1024*1024+1)}).to_string()).execute(&pool).await?;
+        // As in the repository admission tests, detach the search projection
+        // before replacing messages with a probe in this disposable database.
+        sqlx::raw_sql(
+            "DROP TRIGGER messages_search_insert;
+             DROP TRIGGER messages_search_delete;
+             DROP TRIGGER messages_search_update;
+             DROP TRIGGER messages_search_update_insert;
+             DROP VIEW message_search_content;",
+        ).execute(&pool).await?;
         sqlx::query("ALTER TABLE messages RENAME TO control_messages").execute(&pool).await?;
         sqlx::query("CREATE VIEW messages AS SELECT *,abs(-9223372036854775808) AS fetch_probe FROM control_messages").execute(&pool).await?;
         for refused in [repository::get_message(&pool,"large").await.map(|_|()),repository::list_messages_bounded(&pool,id).await.map(|_|())] {
@@ -852,7 +860,7 @@ pub(super) async fn run(pilot: bool) -> Result<Value> {
         cases.push(finish_case(pool, directory, outcome).await?);
     }
     Ok(
-        json!({"schema":8,"mode":"content-baseline","pilot":pilot,"reference_eligible":!pilot,
+        json!({"schema":9,"mode":"content-baseline","pilot":pilot,"reference_eligible":!pilot,
         "warmup":warmup,"samples":samples,"percentile":"nearest-rank","raw_observation_order":"execution order, warmup excluded",
         "fixture_sha256":format!("{:x}",Sha256::digest([FIXTURE.as_bytes(),include_str!("content_baseline.rs").as_bytes()].concat())),"fixture":FIXTURE,
         "boundary":"real Rust repository/SQLx/on-disk SQLite; no IPC, transport, capture, app or provider",
@@ -867,11 +875,18 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn admission_controls_run_on_the_current_search_schema() -> Result<()> {
+        controls().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn native_oracle_rejects_changed_fields_positions_and_unadvanced_mutation() -> Result<()>
     {
         let directory = tempfile::tempdir()?;
         let pool = db::create_pool(&directory.path().join("native-oracle.db")).await?;
         let result: Result<()> = async {
+            check_runtime(&pool, &directory.path().join("native-oracle.db")).await?;
             let id = "oracle";
             sqlx::query("INSERT INTO conversations(id,title,created_at,updated_at) VALUES(?,'Synthetic','2026-01-01','2026-01-01')").bind(id).execute(&pool).await?;
             let inputs = batch("seed",100,"2026-01-01T00:00:00Z");
