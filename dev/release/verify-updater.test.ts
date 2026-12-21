@@ -133,14 +133,21 @@ describe('updater release verification', () => {
     expect(validateUpdaterManifest(manifest())).toEqual([]);
   });
 
-  test('rejects coerced versions and dates without an RFC 3339 timestamp', () => {
+  test('rejects coerced versions', () => {
     const value = manifest();
     expect(validateUpdaterManifest({ ...value, version: [value.version] })).toEqual([
       expect.stringContaining('Manifest version'),
     ]);
-    expect(validateUpdaterManifest({ ...value, pub_date: '2026' })).toEqual([
+  });
+
+  test.each(['2026', '2026-02-31T12:00:00Z', '2026-12-21T24:00:00Z'])('rejects invalid pub_date %s', (pubDate) => {
+    expect(validateUpdaterManifest({ ...manifest(), pub_date: pubDate })).toEqual([
       expect.stringContaining('Manifest pub_date'),
     ]);
+  });
+
+  test('accepts a leap day with a numeric offset', () => {
+    expect(validateUpdaterManifest({ ...manifest(), pub_date: '2024-02-29T00:15:00+05:45' })).toEqual([]);
   });
 
   test('accepts a prerelease manifest pinned to the preview tag', () => {

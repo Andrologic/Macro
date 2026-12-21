@@ -26,6 +26,43 @@ function fixtureArtifacts(root: string) {
 }
 
 describe('updater manifest', () => {
+  test.each([
+    '2026-02-31T12:00:00Z',
+    '2026-12-21T24:00:00Z',
+    '1900-02-29T00:00:00Z',
+    '2026-04-31T00:00:00+02:00',
+    '2026-01-01T12:60:00Z',
+    '2026-01-01T12:00:60Z',
+    '2026-01-01T12:00:00+24:00',
+    '2026-01-01T12:00:00-03:60',
+  ])('rejects invalid publication timestamp %s before processing artifacts', (pubDate) => {
+    expect(() => createUpdaterManifest({
+      version: '0.2.0',
+      tag: 'v0.2.0',
+      repository: 'Andrologic/Macro',
+      pubDate,
+      artifacts: {},
+    })).toThrow('pub_date');
+  });
+
+  test('preserves leap days and offsets across UTC date boundaries', () => {
+    const root = mkdtempSync(join(tmpdir(), 'macro-updater-manifest-'));
+    try {
+      const artifacts = fixtureArtifacts(root);
+      for (const pubDate of ['2000-02-29T00:00:00+05:30', '2024-02-29T23:59:59.123-03:30']) {
+        expect(createUpdaterManifest({
+          version: '0.2.0',
+          tag: 'v0.2.0',
+          repository: 'Andrologic/Macro',
+          pubDate,
+          artifacts,
+        }).pub_date).toBe(pubDate);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('creates a complete deterministic manifest with tag-pinned URLs', () => {
     const root = mkdtempSync(join(tmpdir(), 'macro-updater-manifest-'));
     try {
