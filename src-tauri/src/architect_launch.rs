@@ -791,19 +791,25 @@ fn folder_reuse_token(scope: &Value) -> Result<String> {
     ))
 }
 
+// Argentic records interruption separately from the verdict. Release the folder
+// and schedule only when the same run would be eligible for deletion.
+const FINISHED_RUN_SQL: &str = "
+    (r.state_json ->> '$.verdict' IS NOT NULL OR
+        (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-0.5.0', 'agsdl-prototype-run-input')
+         AND EXISTS(SELECT 1 FROM engine_flow030_interruptions i WHERE i.system_id=r.system_id)))
+    AND NOT EXISTS(SELECT 1 FROM engine_stop_quarantine q WHERE q.system_id=r.system_id)
+    AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations') WHERE value ->> '$.physical'=1)";
+
 async fn folder_in_use(
     db: &mut SqliteConnection,
     scope: &Value,
     overlapping_schedule: Option<&str>,
 ) -> Result<bool> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS(SELECT 1 FROM architect_launch_runs launch
-          JOIN engine_flow030_runs run ON run.system_id=launch.system_id
+          JOIN engine_flow030_runs r ON r.system_id=launch.system_id
           JOIN engine_start030_requests start ON start.system_id=launch.system_id
-          WHERE (
-            json_extract(run.state_json,'$.verdict') IS NULL OR
-            EXISTS(SELECT 1 FROM json_each(run.state_json,'$.activations') WHERE json_extract(value,'$.physical')=1)
-          ) AND (
+          WHERE ({FINISHED_RUN_SQL}) IS NOT TRUE AND (
             launch.working_folder=? OR
             json_extract(json_extract(json_extract(start.capture_json,'$.privateCaptureJson'),
               '$.callScopeJson'),'$.rootIdentity')=?
@@ -811,7 +817,7 @@ async fn folder_in_use(
             SELECT 1 FROM architect_launch_schedule_runs scheduled
             WHERE scheduled.system_id=launch.system_id AND scheduled.schedule_id=?
           ))",
-    )
+    )))
     .bind(scope["root"].as_str())
     .bind(scope["rootIdentity"].as_str())
     .bind(overlapping_schedule)

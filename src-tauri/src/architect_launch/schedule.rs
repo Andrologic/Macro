@@ -409,16 +409,16 @@ impl Occurrence {
 }
 
 async fn has_active_run(db: &mut SqliteConnection, id: &str) -> Result<bool> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
             SELECT 1 FROM architect_launch_schedule_runs link
-            JOIN engine_flow030_runs run USING(system_id)
-            WHERE link.schedule_id=? AND (
-                json_extract(run.state_json,'$.verdict') IS NULL OR
-                EXISTS(SELECT 1 FROM json_each(run.state_json,'$.activations') WHERE json_extract(value,'$.physical')=1)
-            )
+            JOIN engine_flow030_runs r USING(system_id)
+            WHERE link.schedule_id=? AND ({FINISHED_RUN_SQL}) IS NOT TRUE
         )"
-    ).bind(id).fetch_one(db).await?)
+    )))
+    .bind(id)
+    .fetch_one(db)
+    .await?)
 }
 
 fn skip_missed(timing: &Timing, due: i64, cutoff: i64) -> Option<i64> {

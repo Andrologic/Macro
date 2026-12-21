@@ -969,6 +969,59 @@ it("keeps the version it was opened for: no picker, the check starts at once", a
   expect(primary().disabled).toBe(false);
 });
 
+it("requires a stored MCP secret for a schedule even when a manual run can ask later", async () => {
+  let stored = false;
+  install(() => preview({
+    secrets: [{ server: "reports", name: "TOKEN", stored, requestAtRun: !stored }],
+    remoteMcp: { reports: { url: "https://example.invalid/mcp", delivery: { TOKEN: "bearer" }, addressScope: "public" } },
+  }), command => {
+    if (command === "architect_launch_set_secret") { stored = true; return; }
+    if (command === "architect_schedule_save") return "schedule-1";
+    throw new Error(command);
+  });
+  await show();
+  expect(primary().disabled).toBe(false);
+  expect(dialog().querySelector('input[type="password"]')).toBeNull();
+  view.unmount();
+
+  view = createHost();
+  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {} }} />);
+  await flush();
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
+  expect(primary().disabled).toBe(true);
+  await fillField(dialog().querySelector('input[type="password"]')!, "fixture");
+  await click(byText("button", "Save secret", dialog()));
+  await flush();
+  expect(primary().disabled).toBe(false);
+  await click(primary());
+  const saved = calls.filter(call => call.command === "architect_schedule_save");
+  expect(saved).toHaveLength(1);
+  expect(JSON.stringify(saved[0].args)).not.toContain("fixture");
+});
+
+it("rechecks the model when the provider catalogue changes during schedule consent", async () => {
+  let available = true;
+  install(() => preview({
+    consentToken: "review", argenticModels: ["local/other"],
+    blockers: available ? [] : [{ code: "modelUnavailable", subject: "worker" }],
+  }), command => {
+    if (command !== "architect_schedule_save") throw new Error(command);
+    available = false;
+    throw { code: "modelUnavailable", pointer: "worker" };
+  });
+  view = createHost();
+  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {} }} />);
+  await flush();
+  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
+  await click(primary());
+  await click(primary());
+  await flush();
+  expect(available).toBe(false);
+  expect(primary().disabled).toBe(true);
+  expect(dialog().querySelector('input[type="file"]')).not.toBeNull();
+  expect(dialog().querySelector('[data-testid="schedule-first-at"]')).not.toBeNull();
+});
+
 it("uses the launch checks and consent to save a schedule without starting a run", async () => {
   const onSaved = spyOn({ saved: () => {} }, "saved");
   install(() => preview({ startMessageRequired: true, consentToken: "reviewed-permissions" }),

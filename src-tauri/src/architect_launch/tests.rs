@@ -999,7 +999,7 @@ fn runtime<'a>(
     }
 }
 
-async fn set_host_ceiling(manager: &ConfigManager, permissions: Value) {
+pub(super) async fn set_host_ceiling(manager: &ConfigManager, permissions: Value) {
     use crate::config::{ConfigChangeSource, ConfigDocumentKind, ConfigScope};
     let document = manager
         .get_document(ConfigDocumentKind::Tools, ConfigScope::User)

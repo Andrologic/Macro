@@ -199,9 +199,13 @@ pub(crate) async fn launch_occurrence(
         &launch_mcp,
     )
     .await?;
-    if let Some(secret) = secrets.iter().find(|secret| {
-        !secret.stored && !(secret.request_at_run && runtime.private_access.is_some())
-    }) {
+    // Argentic needs the private host even for stored tokens. Only a manual
+    // launch can defer a missing credential to an interactive prompt.
+    let can_prompt = occurrence.is_none() && runtime.private_access.is_some();
+    if let Some(secret) = secrets
+        .iter()
+        .find(|secret| !secret.stored && !(secret.request_at_run && can_prompt))
+    {
         return Err(launch_failure("MCP_SECRETS_UNAVAILABLE", &secret.server));
     }
 
