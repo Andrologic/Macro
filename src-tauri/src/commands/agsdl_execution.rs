@@ -282,6 +282,32 @@ pub(crate) async fn architect_launch_open_folder(
 }
 
 #[tauri::command]
+pub(crate) async fn architect_launch_list_files(
+    state: State<'_, DbPool>,
+    system_start_id: String,
+    path: String,
+) -> Result<Vec<crate::fs::dto::DirEntryDto>, crate::core::error::BackendError> {
+    launch::run_files::list(&run_files_pool(&state).await?, &system_start_id, &path).await
+}
+
+#[tauri::command]
+pub(crate) async fn architect_launch_read_file(
+    state: State<'_, DbPool>,
+    system_start_id: String,
+    path: String,
+) -> Result<crate::fs::dto::FileContentDto, crate::core::error::BackendError> {
+    launch::run_files::read(&run_files_pool(&state).await?, &system_start_id, &path).await
+}
+
+async fn run_files_pool(
+    state: &State<'_, DbPool>,
+) -> Result<sqlx::SqlitePool, crate::core::error::BackendError> {
+    pool(state)
+        .await
+        .map_err(|error| crate::core::error::BackendError::Validation(error.message))
+}
+
+#[tauri::command]
 pub async fn execution_read_runtime_projection030(
     state: State<'_, DbPool>,
     host: State<'_, crate::agsdl_host::HostState>,

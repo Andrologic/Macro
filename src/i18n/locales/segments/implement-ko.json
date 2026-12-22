@@ -3,6 +3,8 @@
     "runViews": "실행 보기",
     "run": "실행",
     "runTerminalUnavailable": "터미널은 이 컴퓨터에서 시작한 실행에서 사용할 수 있습니다.",
+    "runFilesUnavailable": "파일은 이 컴퓨터에서 시작한 실행에서 사용할 수 있습니다.",
+    "runFolder": "작업 폴더",
     "addTab": "탭 열기",
     "closeTab": "{{name}} 닫기",
     "browser": "브라우저",
@@ -129,7 +131,7 @@
     "noWorkspace": "이 작업에는 사용할 수 있는 작업 공간이 없습니다.",
     "noDiffWorkspace": "비교할 저장소나 복원 지점이 없습니다.",
     "emptyFolder": "이 폴더는 비어 있습니다.",
-    "readFailed": "작업 공간을 읽을 수 없습니다. 새로고침해 보세요.",
+    "readFailed": "이 내용을 읽을 수 없습니다. 새로고침해 보세요.",
     "previewUnavailable": "이 파일의 텍스트 미리 보기를 사용할 수 없습니다."
   },
   "viewExecutionGraph": "워크플로 보기",

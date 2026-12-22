@@ -3,6 +3,8 @@
     "runViews": "Ansichten der Ausführung",
     "run": "Ausführung",
     "runTerminalUnavailable": "Das Terminal ist für Ausführungen verfügbar, die auf diesem Computer gestartet wurden.",
+    "runFilesUnavailable": "Dateien sind für Ausführungen verfügbar, die auf diesem Computer gestartet wurden.",
+    "runFolder": "Arbeitsordner",
     "addTab": "Tab öffnen",
     "closeTab": "{{name}} schließen",
     "browser": "Webbrowser",
@@ -129,7 +131,7 @@
     "noWorkspace": "Für diese Aufgabe ist kein Arbeitsbereich verfügbar.",
     "noDiffWorkspace": "Für diese Aufgabe gibt es kein Repository und keinen Wiederherstellungspunkt zum Vergleichen.",
     "emptyFolder": "Dieser Ordner ist leer.",
-    "readFailed": "Arbeitsbereich konnte nicht gelesen werden. Aktualisiere die Ansicht.",
+    "readFailed": "Dieser Inhalt konnte nicht gelesen werden. Aktualisiere die Ansicht.",
     "previewUnavailable": "Für diese Datei ist keine Textvorschau verfügbar."
   },
   "viewExecutionGraph": "Workflow anzeigen",

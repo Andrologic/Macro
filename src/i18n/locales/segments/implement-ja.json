@@ -3,6 +3,8 @@
     "runViews": "実行のビュー",
     "run": "実行",
     "runTerminalUnavailable": "ターミナルは、このコンピューターで開始した実行で利用できます。",
+    "runFilesUnavailable": "ファイルは、このコンピューターで開始した実行で利用できます。",
+    "runFolder": "作業フォルダー",
     "addTab": "タブを開く",
     "closeTab": "{{name}} を閉じる",
     "browser": "ブラウザー",
@@ -129,7 +131,7 @@
     "noWorkspace": "このタスクに使用可能な作業領域はありません。",
     "noDiffWorkspace": "比較できるリポジトリまたは復元ポイントがありません。",
     "emptyFolder": "このフォルダーは空です。",
-    "readFailed": "作業領域を読み込めませんでした。再読み込みしてください。",
+    "readFailed": "この内容を読み込めませんでした。再読み込みしてください。",
     "previewUnavailable": "このファイルのテキストプレビューは利用できません。"
   },
   "viewExecutionGraph": "ワークフローを表示",

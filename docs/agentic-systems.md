@@ -90,8 +90,9 @@ On retire tout ce qui relève du développement logiciel :
 - le registre de projets en tant que dépôts de code ;
 - le panneau d’exécution d’Architect, puisque le suivi reste dans Operate.
 
-Le terminal intégré reste dans Operate. Il s’ouvre aussi dans le dossier de
-travail d’une exécution lancée sur l’ordinateur, à côté du suivi.
+Le terminal intégré reste dans Operate. Il s’ouvre dans le dossier de travail
+d’une exécution lancée sur l’ordinateur, à côté du suivi. « Fichiers » montre
+en lecture seule ce que les agents ont produit dans ce dossier.
 
 On garde le Chat, le moteur AgSDL et Argentic, les fournisseurs, les réglages,
 MCP, les skills, les notifications, Macro Connect, la dictée, les mises à jour

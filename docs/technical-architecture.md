@@ -1958,6 +1958,8 @@ La frontière frontend qui remet les résultats d'outils au flux applique une d�
 
 `terminal_create_run_tab` ouvre un PTY pour une exécution AgSDL. La commande reçoit l’identifiant de l’exécution et lit elle-même le dossier dans `architect_launch_runs`. Elle refuse avec `RUN_FOLDER_UNAVAILABLE` si le dossier est inconnu ou absent. L’onglet porte l’identifiant de tâche réservé `agsdl-run:<systemStartId>`. `execution_delete030` ferme ces onglets une fois l’exécution supprimée.
 
+`architect_launch_list_files` et `architect_launch_read_file` suivent la même règle : elles reçoivent l’identifiant de l’exécution et un chemin relatif, jamais un dossier. Le backend refuse les chemins absolus et `..`, vérifie que le dossier conservé n’a pas été remplacé par un lien, puis lit sous ce dossier avec les accès confinés de `fs::confined`. Un lien symbolique qui en sort est refusé.
+
 ### 13.6 Terminal agentique indépendant des projets
 
 Les quatre appels techniques `terminal_create_session`, `terminal_run`, `terminal_read` et `terminal_kill` forment l'outil terminal agentique et partagent un seul interrupteur visible. Ce terminal ne passe pas par l'exécuteur de workspace et son schéma n'expose aucun `project_id`. Le frontend crée toujours ses sessions avec `project_id: null`; son répertoire initial est le dossier personnel ou tout répertoire existant demandé. L’outil agentique refuse les sessions rattachées à un projet.

@@ -1,7 +1,8 @@
 # Navigateur d’Operate
 
 Dans **Operate**, sélectionnez une tâche ou une exécution, puis ouvrez le panneau
-droit. Le bouton **+** ouvre une page web ou un terminal, chacun dans son onglet.
+droit. Le bouton **+** ouvre une page web, un terminal ou les fichiers de l’exécution,
+chacun dans son onglet.
 Pour une exécution, le premier onglet garde le graphe et le suivi.
 
 Vous pouvez saisir une adresse HTTPS ou une adresse de développement comme

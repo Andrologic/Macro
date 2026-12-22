@@ -1063,6 +1063,8 @@ pub fn run() {
             commands::agsdl_execution::architect_launch_set_secret,
             commands::agsdl_execution::architect_launch_run_systems,
             commands::agsdl_execution::architect_launch_open_folder,
+            commands::agsdl_execution::architect_launch_list_files,
+            commands::agsdl_execution::architect_launch_read_file,
             commands::architect_library::architect_migrate_legacy,
             commands::architect_library::architect_export_original_envelope,
             commands::architect_library::architect_list_projects,

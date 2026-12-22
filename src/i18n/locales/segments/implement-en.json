@@ -3,6 +3,8 @@
     "runViews": "Execution views",
     "run": "Execution",
     "runTerminalUnavailable": "The terminal is available for executions started on this computer.",
+    "runFilesUnavailable": "Files are available for executions started on this computer.",
+    "runFolder": "Working folder",
     "addTab": "Open a tab",
     "closeTab": "Close {{name}}",
     "browser": "Browser",
@@ -129,7 +131,7 @@
     "noWorkspace": "This task has no available workspace.",
     "noDiffWorkspace": "There is no reviewable repository or checkpoint for this task.",
     "emptyFolder": "This folder is empty.",
-    "readFailed": "Could not read the workspace. Try refreshing.",
+    "readFailed": "Could not read this content. Try refreshing.",
     "previewUnavailable": "No text preview available for this file."
   },
   "viewExecutionGraph": "View workflow",

@@ -391,6 +391,7 @@ function portalReport({ results, release, answers }: Playback) {
   return [release || 'Bilan de la revue', results.keyboard, results.copy, conclusion].join('\n\n');
 }
 
+const reportFolder = 'comptes-rendus';
 const stepDelay = 4_000;
 const asSteps = (next: string | string[] | undefined) => typeof next === 'string' ? [next] : next ?? [];
 function startStage(run: DemoRun, playback: Playback, steps: string[], now: number) {
@@ -561,7 +562,24 @@ export function createDemoOperateExamples(
       if (!sameHumanScope030(scope, run.summary) || (scope.snapshotId != null && scope.snapshotId !== run.summary.snapshotId))
         fail('SCOPE_INVALID', 'Cette exécution appartient à un autre système.');
     };
+    const files = new Map(run.projection.items.flatMap(item => item.kind === 'activation' && item.value.phase === 'done' && item.value.step && item.value.workText
+      ? [[item.value.step[0] + '.md', item.value.workText] as const] : []));
+    const missing = () => fail('FILESYSTEM_NOT_FOUND', 'Fichier de démo introuvable.');
     switch (command) {
+      case 'architect_launch_list_files': {
+        const inside = args.path === reportFolder;
+        if (args.path && !inside) return missing();
+        const entry = (name: string, kind: string, size = 0) => ({ name, path: inside ? `${reportFolder}/${name}` : name, relative_path: name,
+          kind, size, language: null, is_hidden: false, is_readonly: false, modified: null, created: null });
+        return inside ? [...files].map(([name, content]) => entry(name, 'file', content.length))
+          : files.size ? [entry(reportFolder, 'directory')] : [];
+      }
+      case 'architect_launch_read_file': {
+        const content = files.get(String(args.path).slice(reportFolder.length + 1));
+        if (content === undefined) return missing();
+        return { content, language: 'markdown', is_binary: false, size: content.length, encoding: 'utf-8', revision: run.summary.revision,
+          workspace_identity: null, unix_mode: null };
+      }
       case 'execution_deliver030': {
         const delivery = args.request as DeliveryRequest030;
         checkScope(delivery.scope);

@@ -401,3 +401,71 @@ it('invites to launch a system unless the queue shows a task to select', async (
     removeTauriRuntimeMock();
   }
 });
+
+it('shows and opens the files a run produced, by run and relative path only', async () => {
+  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const operateTabs = useOperateTabsStore.getState();
+  const terminal = useTerminalStore.getState();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const reads: unknown[] = [];
+  let failure: Error | null = null;
+  installTauriRuntimeMock((command, args) => {
+    if (command === 'architect_launch_list_files' || command === 'architect_launch_read_file') {
+      reads.push(args);
+      if (failure) return Promise.reject(failure);
+      if (args?.path === 'comptes-rendus/scan.md') return Promise.resolve({ content: '', is_binary: true, language: 'binary', size: 3 });
+    }
+    return invoke(command, args);
+  });
+  const click = async (find: () => HTMLElement | null | undefined) => {
+    await act(async () => {
+      for (let wait = 0; wait < 50 && !find(); wait += 1) await new Promise(resolve => setTimeout(resolve, 10));
+      find()!.click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+    });
+  };
+  const row = (name: string) => () => [...host.querySelectorAll<HTMLElement>('aside li button')].find(item => item.textContent === name);
+  const openFiles = async () => {
+    await click(() => host.querySelector<HTMLElement>('[role="tablist"] + button[aria-haspopup="menu"]'));
+    await click(() => document.querySelector<HTMLElement>('[role="menuitem"][data-operate-surface="files"]'));
+  };
+  const tabs = () => [...host.querySelectorAll<HTMLElement>('aside [role="tab"]')].map(tab => tab.dataset.operateSurface);
+  try {
+    useTerminalStore.setState({ initialized: true, tabs: {}, tabOrder: [] });
+    configureProductionWorkflowRunAccess030();
+    await refreshArchiveRunAccess();
+    const { runs } = await invoke('execution_list_runs030', { request: { owner: { projectId: 'macro:architect-archive', planId: 'catalogue', branch: 'versions' } } }) as
+      { runs: { systemStartId: string; source: never }[] };
+    const { systemStartId, source } = runs.find(run => run.systemStartId.endsWith('catalogue-done'))!;
+    openWorkflowRun030({ scope: { systemStartId, source } });
+    await act(async () => root.render(<OperateDetailsPanel />));
+    await openFiles();
+    await click(row('comptes-rendus'));
+    await click(row('summarize.md'));
+    expect(tabs()).toEqual(['home', 'files', 'file']);
+    expect(reads).toEqual([{ systemStartId, path: '' }, { systemStartId, path: 'comptes-rendus' },
+      { systemStartId, path: 'comptes-rendus/summarize.md' }]);
+    await click(() => host.querySelector<HTMLElement>('[data-operate-surface="files"][role="tab"]'));
+    await click(row('scan.md'));
+    expect(host.textContent).toContain('implement.operatePanel.previewUnavailable');
+
+    failure = new Error('RUN_FOLDER_UNAVAILABLE');
+    await click(() => host.querySelector<HTMLElement>('aside button[aria-label="common.refresh"]'));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('terminal.runFolderUnavailable');
+
+    // A run that lives on another machine has no local folder to show.
+    await act(async () => openWorkflowRun030({ scope: { systemStartId, source }, machineId: 'office' }));
+    await click(() => host.querySelector<HTMLElement>('[role="tablist"] + button[aria-haspopup="menu"]'));
+    expect(document.querySelector<HTMLButtonElement>('[role="menuitem"][data-operate-surface="files"]')?.disabled).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    configureWorkflowRunAccess030(undefined);
+    openWorkflowRun030(null);
+    useTerminalStore.setState(terminal);
+    useOperateTabsStore.setState(operateTabs);
+    removeTauriRuntimeMock();
+  }
+});

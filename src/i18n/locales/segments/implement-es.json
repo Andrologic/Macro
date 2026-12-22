@@ -3,6 +3,8 @@
     "runViews": "Vistas de la ejecución",
     "run": "Ejecución",
     "runTerminalUnavailable": "El terminal está disponible para las ejecuciones iniciadas en este ordenador.",
+    "runFilesUnavailable": "Los archivos están disponibles para las ejecuciones iniciadas en este ordenador.",
+    "runFolder": "Carpeta de trabajo",
     "addTab": "Abrir una pestaña",
     "closeTab": "Cerrar {{name}}",
     "browser": "Navegador",
@@ -129,7 +131,7 @@
     "noWorkspace": "Esta tarea no tiene un espacio de trabajo disponible.",
     "noDiffWorkspace": "Esta tarea no tiene un repositorio ni un punto de restauración para comparar.",
     "emptyFolder": "Esta carpeta está vacía.",
-    "readFailed": "No se pudo leer el espacio de trabajo. Intenta actualizarlo.",
+    "readFailed": "No se pudo leer este contenido. Intenta actualizarlo.",
     "previewUnavailable": "No hay vista previa de texto para este archivo."
   },
   "viewExecutionGraph": "Ver workflow",

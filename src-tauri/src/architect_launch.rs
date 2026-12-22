@@ -28,6 +28,7 @@ pub(crate) mod entry;
 mod legacy_mcp;
 pub(crate) mod private_access;
 pub(crate) mod resources;
+pub(crate) mod run_files;
 pub(crate) use delete_run::delete_run;
 use legacy_mcp::secret_requirements;
 pub(crate) mod recovery;
