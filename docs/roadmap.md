@@ -25,8 +25,8 @@ Le [cahier des charges](agentic-systems.md) reste la référence pour les décis
 Le [cahier des charges de Macro Server](macro-server.md) prévoit trois étapes,
 sans date de livraison annoncée.
 
-1. Déployer depuis Architect une version sur son propre serveur Linux, la lancer
-   à la demande ou sur programmation et la superviser dans Operate.
+1. Associer un serveur Linux personnel. Déployer depuis Architect et lancer
+   chaque système dans Operate à la demande ou une fois par jour à heure fixe.
 2. Ajouter les déclenchements par événement, la mémoire entre exécutions,
    les conversations durables et les décisions depuis un appareil mobile.
 3. Proposer le même service hébergé par Macro et permettre de migrer un

@@ -43,7 +43,7 @@ Le mode Implement disparaît : Operate le remplace.
 | Version | Un état figé et numéroté d'un blueprint (v1, v2…), avec une note facultative. Elle prend la forme d'une archive. |
 | Archive | Le fichier `.agsdl` d’une version, au format ZIP avec un inventaire et une empreinte par fichier. Les réglages Macro l’accompagnent séparément lors d’un déploiement. |
 | Réglages Macro | Ce que l'auteur règle pour Macro sans changer le document : threads masqués, indication du message de départ, mode de dossier, champs de lancement. Ils accompagnent chaque version dans un fichier propre à Macro. |
-| Déploiement | Installation durable et nommée d’une version sur une machine, avec ses propres connexions, déclenchements, limites et historique. Une même version peut alimenter plusieurs déploiements. |
+| Déploiement | Installation durable d’une version sur une machine, avec ses accès et son historique. La première livraison prévoit un déploiement par système sur le serveur personnel. |
 | Exécution | Un lancement ponctuel ou issu d’un déploiement. Chaque exécution conserve sa version et sa configuration effective sur la machine qui la réalise. |
 | Thread | La conversation d'une instance d'agent dans une exécution. |
 | Configuration de lancement | Les réglages propres à la machine d’exécution, dont le dossier, les modèles de remplacement, les références aux accès et l’accord sur les permissions. |
@@ -154,8 +154,9 @@ cette destination.
   si une autre exécution l'utilise déjà. Ce réglage fait partie des réglages
   Macro.
 - **Harnais et modèles.** Macro vérifie que les harnais sont installés et
-  connectés. Si un modèle manque, l'utilisateur choisit un remplaçant pour cet
-  agent. Ce choix est enregistré dans l'exécution, pas dans la version.
+  connectés. En local, si un modèle manque, l’utilisateur choisit un remplaçant
+  pour cet agent. Ce choix vaut pour l’exécution. Si le serveur ne dispose
+  pas du modèle imposé par la version, il bloque le déploiement.
 - **Secrets.** Leurs noms viennent des déclarations du projet. Macro ne demande
   que ceux des serveurs MCP réellement utilisables par le flow, compte tenu des
   permissions des agents et des appels directs. Un serveur déclaré mais
@@ -254,7 +255,7 @@ Chaque geste a un nom distinct :
 | --- | --- | --- |
 | Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. La tâche reste prioritaire avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
 | Mettre en pause | Une exécution, depuis le menu du graphe | Plus aucun travail ne démarre, les travaux en cours sont interrompus. « Reprendre » relance l'exécution là où elle s'était arrêtée. |
-| Suspendre | Une programmation | Les échéances de cette règle ne déclenchent plus de lancement. La programmation est conservée. |
+| Suspendre | Une programmation locale | Les échéances de cette règle ne déclenchent plus de lancement. La programmation est conservée. |
 | Suspendre le déploiement | Un déploiement | Tous ses nouveaux départs sont bloqués. Les exécutions déjà admises continuent. |
 | Reporter | Un thread | La tâche passe dans « Reportées » jusqu'au moment choisi. L'exécution n'est pas affectée. |
 | Terminer | Une exécution | Arrêt définitif, avec confirmation, par le Stop du moteur. |
@@ -297,7 +298,7 @@ Chaque geste a un nom distinct :
 
 ### 3.9 Lancements différés et périodiques
 
-- Les lancements se programment depuis Operate : une fois à une date, ou
+- En local, les lancements se programment depuis Operate une fois à une date ou
   périodiquement avec des formules simples (chaque jour, certains jours de la
   semaine, un jour du mois, toutes les N heures).
 - La programmation enregistre le message de départ et utilise la configuration
@@ -309,8 +310,9 @@ Chaque geste a un nom distinct :
 - Sur une machine locale, une programmation ne part que si Macro est ouvert. Les
   échéances manquées donnent un seul lancement au démarrage suivant, sauf si la
   programmation demande de les ignorer.
-- Si l'exécution précédente tourne encore, le lancement n'a pas lieu et Macro le
-  signale, sauf option contraire.
+- Si l’exécution précédente tourne encore, Macro signale l’échéance ignorée.
+  Seules les programmations locales permettent d’autoriser le chevauchement
+  dans la première livraison.
 - Un lancement qui échoue faute de prérequis remonte dans « À traiter ». La
   création d'une programmation vérifie que la configuration est complète.
 - Les attentes à l'intérieur d'un flow sont hors périmètre. Elles dépendent de
@@ -318,35 +320,34 @@ Chaque geste a un nom distinct :
 
 ### 3.10 Serveur Macro
 
-Le [cahier des charges de Macro Server](macro-server.md) définit la cible et
-les critères de recette. L’utilisateur pourra déployer une version sur son
-serveur, éteindre son poste et retrouver les résultats et les demandes
-humaines depuis ses appareils autorisés.
+La [première version proposée](macro-server.md#première-version-proposée)
+permet de recevoir un rapport quotidien dans Operate même lorsque le poste
+personnel est éteint.
 
-- La rubrique **Machines** des paramètres réunit les ordinateurs et les serveurs
-  associés via Macro Connect. La première cible est un service Linux autonome
-  qui embarque Argentic et démarre sans session graphique.
-- Dans **Architect**, « Lancer » garde son usage ponctuel. « Déployer » prépare
-  une installation durable sur la machine choisie. La cible reçoit l’archive
-  et les réglages, vérifie ses capacités et ses accès, puis soumet son plan
-  à l’utilisateur. L’essai sur le serveur et l’activation sont distincts.
-- Dans **Operate**, « Activité » réunit les travaux locaux et distants.
-  « Déploiements » permet de lancer, suspendre, mettre à jour ou retirer une
-  installation et de consulter son historique et sa consommation.
-- Le serveur conserve la version, les références aux accès autorisés, les
-  déclenchements, les limites et les résultats. Il lance les travaux à la
-  demande ou selon le fuseau choisi par l’utilisateur. Chaque exécution
-  dispose d’un dossier propre et reste sur sa machine.
-- Les événements, la mémoire persistante et les conversations durables
-  prolongeront cette première livraison. L’hébergement géré par Macro
-  réutilisera le même service, le même protocole et les mêmes parcours.
+1. Le propriétaire associe un serveur Linux à Macro Connect. Il configure
+   une fois le fournisseur, le modèle par défaut et les accès sur ce serveur.
+2. Dans **Architect**, « Déployer » reprend le nom du système et la version
+   sélectionnée. L’utilisateur complète les entrées obligatoires manquantes
+   et confirme le plan et les permissions. « Mettre à jour » conserve
+   l’installation existante et son horaire.
+3. Dans **Operate**, le système se lance à la demande. Pour un passage
+   quotidien, saisir l’heure suffit. Le serveur conserve le fuseau du poste
+   au moment de la programmation. Les résultats, incidents et demandes
+   humaines rejoignent la liste habituelle.
+
+Le serveur peut accueillir plusieurs systèmes. Chaque système dispose d’une
+seule installation et d’un seul horaire facultatif. Les calendriers avancés,
+les installations multiples et les réglages de consommation individuels
+sont différés. L’hébergement géré par Macro réutilisera le même service.
 
 ### 3.11 Champs précis au lancement
 
 Dans les réglages de lancement d’Architect, l’auteur peut déclarer jusqu’à 16
 champs de type texte, nombre ou oui/non. Chaque champ a un libellé, une clé JSON
-unique et peut être obligatoire. Operate affiche le formulaire pour la version
-choisie. Le message de départ contient l’objet JSON dans son champ `prompt`.
+unique et peut être obligatoire. En local, Operate affiche le formulaire pour
+la version choisie. Pour le serveur, Architect demande les entrées obligatoires
+manquantes au déploiement. Le message de départ contient l’objet JSON dans
+son champ `prompt`.
 Les champs facultatifs laissés vides sont omis. En l’absence de schéma, les
 réglages de message libre s’appliquent.
 
@@ -359,11 +360,11 @@ lancement. Le manifeste `agsdl.json` utilise le marqueur de projet
 `agsdl-archive-2`. Macro continue à ouvrir les projets et archives créés
 pour l’expérience [AgSDL #23](https://github.com/Andrologic/AgSDL/issues/23).
 
-Operate affiche un champ de saisie JSON pour ces versions. La même validation
-s’applique au lancement direct et à la planification. La valeur validée est
-transmise comme ressource `input` au moteur, qui la conserve dans le plan du
-run. Le formulaire de champs propre à Macro reste disponible pour les
-versions ordinaires.
+En local, Operate affiche un champ de saisie JSON pour ces versions. La même
+validation s’applique au lancement direct, à la planification et au déploiement
+sur le serveur. La valeur validée est transmise comme ressource `input` au
+moteur, qui la conserve dans le plan du run. Le formulaire de champs propre
+à Macro reste disponible pour les versions ordinaires.
 
 ## 4. Plan de réalisation
 

@@ -16,34 +16,26 @@ contrat de Macro Connect.
 [Architecture](#architecture-commune) · [Hébergement](#préparer-lhébergement-par-macro) ·
 [Recette](#ordre-de-réalisation-et-critères-de-recette)
 
-## Ce que l’utilisateur doit pouvoir faire
+## Première version proposée
 
-> Je conçois un système dans Architect, je teste une version sur mon serveur,
-> je l’active et j’éteins mon ordinateur. Le système travaille aux heures convenues.
-> Quand je reviens dans Operate, je retrouve ses résultats, ses questions et ses incidents.
-> Je peux modifier le brouillon sans perturber le service.
+> Je déploie « Contrôle du catalogue » depuis Architect. Dans Operate, je lance
+> un premier contrôle. Une fois le rapport vérifié, je programme un passage
+> quotidien à 8 h. J’éteins mon ordinateur. Le lendemain, je retrouve le
+> rapport du jour ou l’explication de ce qui a empêché sa production.
 
-Par exemple, une même version d’un système de contrôle vérifie les catalogues
-de deux boutiques. Le déploiement « Boutique Nord » lit chaque matin
-à 8 h les données du jour via une connexion autorisée. « Boutique Sud » utilise
-une autre connexion le lundi à 9 h. Leurs rapports, limites et décisions restent
-séparés sur le serveur commun. L’utilisateur peut passer « Boutique Nord »
-en version 4 et laisser « Boutique Sud » en version 3.
+Le propriétaire associe **un serveur personnel** à Macro Connect. Il peut y
+déployer plusieurs systèmes, chacun avec une seule installation et une seule
+version active. Les programmations locales restent inchangées.
 
-### Trois étapes de livraison
+Une fois le serveur configuré, le déploiement demande une confirmation et
+les éventuelles entrées obligatoires manquantes. Le système se lance à la
+demande. Pour un passage quotidien, le seul réglage est **l’heure**.
 
-| Étape | Résultat attendu | Périmètre |
-| --- | --- | --- |
-| 1. Déployer sur son serveur | Un système fournit un résultat utilisable, ordinateur personnel éteint. | Linux, Argentic, un propriétaire et ses appareils, association Connect, déploiement depuis Architect, essais, lancements à la demande et programmés, suivi dans Operate, mises à jour manuelles, limites et restauration. |
-| 2. Automatiser dans la durée | Un système traite de nouvelles demandes ou données en retrouvant le contexte autorisé. | Événements, connecteurs métier, mémoire entre exécutions, échanges entre systèmes, conversations durables, notifications et décisions mobiles. |
-| 3. Choisir son hébergement | L’utilisateur peut créer une machine administrée par Macro ou revenir à son propre serveur. | Création d’instances isolées, maintenance, capacité, sauvegardes, facturation et migration dans les deux sens. |
-
-Pour la première livraison, qualifier le harnais Argentic sur une architecture
-Linux avec un fournisseur accessible sous le compte de service. La recette
-inclut une source de données accessible depuis le serveur, par exemple un
-outil MCP HTTP autorisé.
-Les autres systèmes d’exploitation, harnais, comptes personnels, outils locaux
-et transferts de fichiers avancés seront proposés selon les capacités vérifiées.
+| Livraison | Périmètre |
+| --- | --- |
+| 1. Serveur personnel | Une configuration Linux avec Argentic, déploiement depuis Architect, lancement manuel ou quotidien, résultats et décisions dans Operate. |
+| 2. Automatisation | Selon les usages, plusieurs installations d’une version, horaires avancés, événements, mémoire entre exécutions, échanges entre systèmes, conversations durables et accès mobile. |
+| 3. Hébergement par Macro | Même service sur une instance gérée, avec maintenance, sauvegardes et migration dans les deux sens. |
 
 ## Le déploiement
 
@@ -55,165 +47,128 @@ et transferts de fichiers avancés seront proposés selon les capacités vérifi
 | Exécution | Une demande admise crée un travail identifié avec sa version, sa configuration effective, ses entrées, ses fils de discussion, ses résultats et son dossier. |
 
 **Lancer** crée une exécution ponctuelle. **Déployer** installe une version pour
-des usages répétés. Le lancement et les programmations locales restent utilisables
-sans compte Connect et sans déploiement préalable.
+des usages répétés. En local, le lancement et les programmations restent
+utilisables sans compte Connect et sans déploiement préalable.
 
-Un système peut avoir plusieurs déploiements sur une même machine ou sur des
-machines différentes. Le serveur attribue un identifiant à chaque déploiement
-et conserve les révisions de sa configuration. Le nom sert à l’affichage.
-Chaque exécution issue d’un déploiement indique son identifiant, la révision
-de sa configuration, son déclencheur et l’identité de la version utilisée.
+Le serveur attribue un identifiant stable au déploiement et conserve les
+révisions de sa configuration. Chaque exécution sur le serveur indique
+le déploiement, sa révision, le déclencheur et la version utilisée.
 
-### Ajouter une machine
+### Associer le serveur une fois
 
-Dans **Paramètres → Machines**, Macro Connect présente cet ordinateur, les autres
-ordinateurs associés et les serveurs. Chaque ligne affiche le nom, le type,
-l’état de connexion, la dernière communication, les capacités et le nombre de
-déploiements. Les informations anciennes sont datées. « Ajouter une machine »
-permet de connecter un ordinateur ou d’installer un serveur personnel.
-« Créer un serveur hébergé par Macro » arrivera à l’étape 3.
+L’administrateur installe le service Linux et configure sur la cible un
+fournisseur, un modèle par défaut et les accès nécessaires aux données.
+Le propriétaire ouvre le lien d’association sur son ordinateur et confirme
+l’identité du serveur. Dans les paramètres de Macro Connect, une fiche indique
+son nom, son état, sa dernière communication et les éventuels blocages.
 
-1. L’administrateur installe le service sur la machine cible. La procédure vise
-   une seule commande d’installation et un démarrage automatique.
-2. Le service fournit un lien d’association. Depuis un appareil de confiance,
-   le propriétaire confirme l’identité de la machine et choisit son nom.
-3. L’administrateur configure les accès fournisseurs et les connexions nécessaires
-   sur le serveur. Macro indique les modèles, outils, ressources et accès utilisables
-   sous le compte de service. Macro explique comment résoudre chaque blocage.
-4. Le propriétaire gère les déploiements et les accès courants depuis Macro Desktop.
-   La commande d’administration locale reste disponible en cas de panne de Connect.
+La première livraison vise une seule architecture Linux et un seul fournisseur
+avec le harnais Argentic. Pour la recette, le serveur doit pouvoir lire les
+données du jour à chaque passage, par exemple via un outil MCP HTTP autorisé.
+La gestion de plusieurs serveurs et le paramétrage des fournisseurs depuis
+Operate sont différés.
 
-### Préparer, tester et activer dans Architect
+### Déployer depuis Architect
 
-**Enregistrer une version**, **Lancer** et **Déployer** sont trois actions
-distinctes. Depuis un brouillon modifié, Architect propose d’enregistrer une
-version avant de la déployer. Une version déjà enregistrée peut être choisie
-directement. Le choix « Où » présente les machines et précise les fonctions
-que chacune prend en charge.
+1. Sur une version enregistrée, choisir **Déployer**. Macro reprend le nom du
+   système et le serveur associé. Il demande uniquement les entrées obligatoires
+   manquantes. La version garde ses instructions et ses modèles déclarés.
+   Le modèle par défaut s’applique si la version laisse le choix à l’hôte.
+2. Le serveur vérifie la version et les accès. Il bloque le déploiement si
+   un modèle est incompatible, si une connexion manque ou reste ambiguë,
+   ou si le système dépend du portable. Macro indique comment résoudre le
+   problème. Il ne change jamais de modèle ou de compte sans accord.
+3. Vérifier la machine, la version, les entrées, les connexions et les
+   permissions, puis confirmer. Le déploiement est disponible **à la demande**.
+   Cette confirmation ne lance aucun travail et ne crée aucun horaire.
 
-1. **Configurer le déploiement** en choisissant le nom, la machine, la version,
-   les entrées, les modèles, les connexions, le déclenchement, les limites et
-   la durée de conservation. Les rapports arrivent dans Operate par défaut.
-2. **Vérifier les prérequis sur la cible** avant de confirmer le plan qu’elle
-   renvoie. La machine signale les programmes, modèles ou accès manquants.
-   Un système qui exige un dossier choisi sur le portable, un onglet ouvert
-   sur celui-ci ou une saisie privée à chaque départ ne peut pas démarrer seul.
-   L’interface explique comment rendre la source accessible au serveur.
-3. **Tester sur le serveur** si l’utilisateur souhaite essayer la version avant
-   de l’activer. L’interface indique les coûts et effets externes possibles
-   avant de demander son accord. L’essai apparaît dans Operate avec ses propres
-   entrées et son propre dossier. Il laisse les déclenchements et la version
-   en service inchangés.
-4. **Activer le déploiement** après avoir vérifié la version, la machine, les
-   permissions, les limites et la prochaine échéance éventuelle. La confirmation
-   enregistre sur le serveur la configuration et l’autorisation des futurs
-   départs. L’activation seule ne lance aucun travail.
+Le premier lancement manuel peut servir d’essai. Il exécute réellement le
+système. Operate signale les éventuels appels payants et les actions externes
+autorisées avant le lancement. Un environnement d’essai distinct est hors périmètre.
 
-### Administrer dans Operate
+### Piloter depuis Operate
 
-Macro conserve ses trois modes Architect, Operate et Chat. Operate réunit deux vues.
+Les tâches, rapports et demandes humaines rejoignent la liste existante avec
+le nom du serveur. Une ligne par déploiement indique la version active, le
+dernier résultat et le prochain départ éventuel.
 
-- **Activité** regroupe les exécutions locales et distantes dans « À traiter »,
-  « En cours », « Reportées » et « Terminées ». Les filtres incluent la machine,
-  le système, le déploiement et l’exécution. Une demande ouvre le bon fil.
-  Le graphe reste accessible à la demande.
-- **Déploiements** liste la machine, la version active, l’état, la dernière
-  exécution et le prochain déclenchement. La fiche réunit historique, résultats,
-  fichiers disponibles, consommation, connexions, permissions et réglages. Elle
-  donne accès aux actions de gestion. Les programmations locales restent
-  accessibles dans « Programmés » pendant l’évolution de cette vue.
+> **Contrôle du catalogue · v3**
+> Serveur personnel · Dernier rapport disponible · Demain à 8 h (Europe/Paris)
 
-| Geste | Conséquence |
-| --- | --- |
-| Lancer maintenant | Créer une exécution du déploiement actif sans déplacer la prochaine échéance. |
-| Suspendre le déploiement | Bloquer les nouveaux départs, y compris les départs manuels. Les travaux déjà admis restent visibles et suivent leur cours. |
-| Réactiver | Revérifier les prérequis et le mandat. Reprendre aux prochaines échéances sans rejouer la suspension volontaire. |
-| Mettre à jour | Préparer une autre version, l’essayer si besoin, puis confirmer le changement pour les futurs départs. |
-| Retirer le déploiement | Désactiver les déclenchements et révoquer le mandat. Indiquer les travaux encore actifs et le sort des données avant confirmation. La suppression de l’historique est une décision distincte. |
+Les lancements manuels et quotidiens réutilisent les entrées confirmées
+dans Architect.
 
-Suspendre une seule programmation laisse les autres déclenchements disponibles.
-Les [gestes d’Operate](agentic-systems.md#37-gestes-sur-les-threads-et-les-exécutions)
-gardent leur portée sur l’agent ou l’exécution.
+- **Lancer maintenant** crée une exécution sans déplacer l’échéance suivante.
+- **Programmer** permet de saisir une heure. Operate affiche le fuseau du
+  poste et le prochain départ. Enregistrer l’heure autorise les passages
+  quotidiens avec les permissions déjà approuvées. Effacer l’horaire ramène
+  le système au lancement à la demande.
+- **Suspendre le déploiement** bloque les nouveaux départs, même manuels.
+  **Réactiver** vérifie les accès et reprend au prochain horaire prévu.
+  Les travaux déjà admis suivent leur cours.
+- **Retirer** désactive les départs et révoque l’autorisation. Avant confirmation,
+  afficher les travaux encore actifs. La suppression de l’historique reste distincte.
 
-La fiche distingue l’état du déploiement, la disponibilité de la machine et
-l’état des exécutions. Un déploiement actif peut attendre sa prochaine échéance
-sans aucun agent en cours de travail. Si la machine est injoignable, Operate
-date le dernier état connu et attend sa confirmation avant d’annoncer le succès
-d’une commande.
+Une question ou une approbation ouvre le fil concerné dans « À traiter ».
+L’utilisateur peut répondre ou arrêter une exécution. Une machine injoignable
+garde son dernier état daté. Operate attend sa confirmation avant d’annoncer
+le succès d’une commande.
 
-### Mettre à jour sans interrompre le travail
+### Mettre à jour un déploiement
 
-Enregistrer une nouvelle version dans Architect laisse tous les déploiements
-inchangés. Operate propose la mise à jour par déploiement et affiche les écarts
-de permissions, d’entrées, de modèles, de connexions et de compatibilité des données.
+Si le système est déjà déployé, Architect propose **Mettre à jour** et présente
+les changements de version, d’entrées et de droits. Une nouvelle sauvegarde
+dans Architect ne change rien au serveur tant que le propriétaire n’a pas confirmé.
+
 La cible vérifie la nouvelle version avant de remplacer la révision active en
-une seule opération. Un échec laisse la précédente en service. Une mise à jour
-conserve les données compatibles et respecte une éventuelle suspension. Les
-exécutions déjà admises conservent leur version et leur configuration.
-
-Le retour à une version conservée suit les mêmes vérifications. Si les données
-persistantes sont incompatibles, expliquer le blocage et la migration ou la
-restauration nécessaire. Revenir à une version antérieure n’annule aucun effet
-déjà produit chez un tiers.
-
-Le choix de version est manuel à l’étape 1. Une politique automatique ultérieure
-ne pourra viser que la dernière version reçue et vérifiée de l’origine approuvée.
-Operate devra indiquer la date de réception et demander un nouvel accord si
-les permissions s’étendent ou si l’accord précédent devient invalide.
+une seule opération. Un échec laisse la précédente en service. Les exécutions
+déjà admises conservent leur version. La mise à jour conserve l’horaire et
+respecte une éventuelle suspension. Revenir à une version compatible utilise
+le même parcours et n’annule aucun effet déjà produit chez un tiers.
 
 ## Travailler sans application ouverte
 
-### Déclenchements
+### Une règle pour les lancements quotidiens
 
-| Mode | Comportement | Étape |
-| --- | --- | --- |
-| À la demande | Un appareil autorisé soumet une mission. Le serveur poursuit le travail après déconnexion. | 1 |
-| Sur programmation | La machine déclenche une exécution par échéance admise, avec les entrées enregistrées. | 1 |
-| Sur événement | Un connecteur, un webhook ou la fin d’un autre système apporte une nouvelle entrée. La cible vérifie l’origine, le droit, le format et l’identité de l’événement. Les livraisons répétées sont dédupliquées et les enchaînements bornés. | 2 |
-| Conversation durable | Un message retrouve une conversation et le contexte explicitement conservé. Le serveur sollicite les agents quand un travail arrive, sans appel de modèle pendant l’inactivité. | 2 |
+Le serveur conserve dans SQLite l’heure, le fuseau IANA du poste au moment
+de la programmation, les entrées et l’identité du déploiement. Un voyage de
+l’utilisateur ou un serveur réglé en UTC ne déplace pas l’heure convenue.
+Lors du changement d’heure, si l’heure prévue n’existe pas, le travail démarre
+au premier instant valide qui suit. Si elle se présente deux fois, seule la
+première occurrence compte.
 
-Une archive contient les ressources figées de la version. Une analyse quotidienne
-doit récupérer les données du jour sur une source accessible à la cible.
-Le précontrôle distingue les entrées enregistrées, les données à récupérer
-et les éventuelles décisions humaines. Si la source attendue est indisponible,
-le rapport signale l’échec ou la date des données effectivement utilisées.
+Chaque échéance est identifiée par la programmation et son instant UTC.
+Le serveur conserve la version et la configuration en vigueur au départ.
+Il distingue trois situations.
 
-### Horaires et incidents
+- **Le poste de l’utilisateur est éteint.** Le serveur lance le travail normalement.
+- **Le serveur était arrêté à l’heure prévue.** L’échéance est signalée comme
+  manquée. Il n’y a aucun lancement tardif automatique. « Lancer maintenant »
+  reste disponible si l’utilisateur souhaite rattraper le travail.
+- **Une exécution du déploiement est encore active**, y compris en attente
+  d’une décision. Le serveur ignore l’échéance et en indique la raison.
+  Un lancement manuel renvoie vers l’exécution active.
 
-Le planificateur du service enregistre dans SQLite la règle, le fuseau IANA
-choisi par l’utilisateur, les entrées et le rattachement au déploiement.
-Il calcule les échéances en UTC. Une réservation unique associe chaque
-programmation à son échéance UTC. La version et la configuration effectives
-sont fixées à l’admission de l’exécution.
+Une demande déjà admise dont la réponse s’est perdue conserve son identité.
+Chaque échéance laisse un résultat consultable ou un motif d’échec, de blocage
+ou d’interruption. Si la source attendue est indisponible, le rapport le signale
+et précise la date des données effectivement utilisées.
 
-- Les règles quotidiennes, hebdomadaires et mensuelles suivent l’heure locale du
-  fuseau choisi. Une heure absente passe à la première heure valide suivante,
-  une heure répétée utilise sa première occurrence et un jour mensuel absent est
-  sauté. « Toutes les N heures » compte le temps écoulé depuis son ancre UTC.
-- Après une indisponibilité, rattraper une seule fois la dernière échéance manquée
-  ou ignorer les échéances passées selon le réglage. Distinguer une échéance
-  manquée d’une demande déjà admise dont la réponse s’est perdue.
-- Par défaut, si l’exécution précédente travaille encore ou attend une décision,
-  ignorer le départ et en indiquer la raison. Le chevauchement explicite reste
-  soumis aux limites du déploiement et de la machine.
-- Chaque échéance laisse une trace consultable avec l’exécution correspondante
-  ou la raison du départ ignoré, bloqué ou interrompu. Les incidents nécessitant
-  une action apparaissent dans « À traiter ».
+### Une règle pour les coupures de Connect
 
-### Droits en l’absence du propriétaire
+En activant le déploiement, le propriétaire autorise le serveur à effectuer
+les départs convenus avec les permissions acceptées. Cette autorisation durable,
+appelée **mandat**, reste valide lorsque les applications sont fermées.
+Dissocier un appareil bloque ses commandes. Révoquer le mandat suspend les
+nouveaux départs du déploiement.
 
-L’activation crée sur la machine une autorisation durable, appelée **mandat**,
-qui lie le propriétaire, le déploiement, les déclenchements et les permissions
-acceptées. Le mandat reste valide lorsque l’utilisateur ferme toutes les
-applications. Dissocier un appareil bloque ses commandes. Révoquer le mandat
-suspend les nouveaux départs du déploiement.
-
-Lors d’une panne du relais, la machine poursuit les départs déjà autorisés dans
-la limite de validité du mandat et de sa politique locale. Elle suspend les
-départs à expiration et vérifie les révocations à la reconnexion. L’interface
-signale une révocation distante encore en attente de confirmation. Une nouvelle
-commande distante exige une autorisation valide. Le propriétaire conserve la
-possibilité de suspendre ou d’arrêter le service localement.
+Pendant une panne du relais, les lancements autorisés continuent tant que
+le mandat est valide. À expiration, les nouveaux départs sont suspendus.
+La même règle s’applique à tous les déploiements, sans mode hors ligne à choisir.
+Le propriétaire peut suspendre ou arrêter le service localement. Toute nouvelle
+commande distante requiert une autorisation valide. Une révocation à distance
+reste indiquée comme en attente jusqu’à confirmation de la cible. À la reconnexion,
+le serveur vérifie les révocations avant de renouveler le mandat.
 
 ### Questions et approbations
 
@@ -254,15 +209,10 @@ du système peuvent réduire les accès accordés par la machine. Le confinement
 des sous-processus protège la base, le coffre, les clés Connect, les autres
 exécutions et le reste de l’hôte. Seuls les profils vérifiés peuvent démarrer.
 
-Les rapports sont consultables dans Operate dès l’étape 1. Pour les fichiers
-téléchargeables, limiter les lectures aux fichiers ordinaires sous la racine
-de l’exécution. Vérifier les chemins et le type à l’ouverture, refuser les liens,
-borner les transferts et vérifier la taille et l’empreinte de la copie.
-L’envoi de fichiers à une exécution distante reste différé.
-
-« Supprimer » et la purge automatique respectent les travaux encore actifs,
-les références aux versions et les reçus nécessaires à la reprise. La suppression
-d’une exécution terminée libère son dossier sans effacer la mémoire du déploiement.
+Les rapports se lisent dans Operate. L’exploration du dossier distant et le
+transfert de fichiers de travail sont différés. La purge préserve les travaux actifs,
+les versions référencées et les reçus utiles à la reprise. La suppression d’une
+exécution terminée libère son dossier.
 
 ### Connexions et permissions
 
@@ -270,7 +220,7 @@ Le serveur dispose d’un coffre utilisable après démarrage sans ouverture de
 session graphique. Séparer l’identité Connect, les accès fournisseurs et les
 secrets MCP. À l’étape 1, l’administrateur fournit les identifiants dédiés sur
 la cible par saisie masquée ou par le gestionnaire de service. Le desktop
-sélectionne des connexions autorisées et affiche leur état.
+affiche les connexions nécessaires et leur état sans révéler leurs valeurs.
 
 Les droits d’utilisation des connexions sont propres au déploiement. Ils
 tiennent compte de son origine approuvée, de la destination MCP et du nom du
@@ -280,30 +230,24 @@ autorisé reçoit la valeur nécessaire. SQLite conserve les références et leu
 générations. Exclure les valeurs des archives, journaux, événements, arguments
 de commande, diagnostics et reçus.
 
-Un futur dépôt de secret depuis le desktop exigera un droit distinct, un canal
-chiffré de bout en bout vers la clé de la machine confirmée, une préparation
-identifiée et un reçu par opération. Vérifier la génération attendue pour éviter
-d’écraser une rotation concurrente.
-
 ### Limites et coûts
 
-La machine fixe des plafonds pour les travaux simultanés, la durée, les ressources
-de calcul, le stockage et les transferts. Chaque déploiement peut les resserrer,
-fixer une durée de conservation et limiter la consommation par exécution.
-Le serveur vérifie les limites avant chaque départ et pendant le travail. En cas
-de limite atteinte, il refuse le départ ou arrête le travail concerné de façon
-contrôlée et en explique la cause dans Operate.
+Le serveur vérifie avant le départ et pendant le travail les limites communes
+de durée, d’appels aux modèles, de travaux simultanés, de ressources et de
+stockage. Si un plafond est atteint, il refuse le départ ou arrête le travail
+concerné. Une même durée de conservation s’applique aux exécutions terminées.
+Ces valeurs sont documentées et vérifiées pendant la recette. Aucun formulaire
+de quotas ni de budgets par déploiement n’est prévu en première version.
 
-La fiche indique les consommations mesurées et distingue coût estimé et coût
-confirmé. Proposer un plafond de dépense uniquement si le fournisseur et le
-suivi permettent de le faire respecter. Dans les autres cas, afficher les
-limites réellement applicables, par exemple le nombre de requêtes ou la durée.
+Operate indique la cause d’un arrêt ou d’un départ refusé et les mesures de
+consommation disponibles. Un relevé manquant reste signalé comme tel.
+Les budgets en monnaie, les seuils d’alerte et les tableaux de coûts sont différés.
 
 ## Architecture commune
 
 | Composant | Responsabilité |
 | --- | --- |
-| Macro Desktop | Architect garde la bibliothèque et prépare les versions. Operate présente les plans, recueille les accords et pilote les exécutions locales et distantes. |
+| Macro Desktop | Architect garde la bibliothèque, prépare les versions et recueille l’accord de déploiement. Operate pilote les exécutions locales et distantes, affiche les résultats et recueille les réponses aux agents. |
 | Macro Connect | Associer les appareils, établir l’identité et les droits, annoncer les capacités et relayer les commandes, les reçus et les événements. |
 | Macro Server | Posséder les versions reçues, les déploiements, SQLite, le coffre, le planificateur, les dossiers et les journaux de la machine. Appliquer la politique locale. |
 | Argentic | Vérifier les sources AgSDL, exécuter les systèmes, gérer les agents, les appels d’outils, les décisions et les mécanismes de reprise admissibles. |
@@ -343,13 +287,11 @@ Une capacité annoncée permet d’afficher une action. À chaque lecture ou eff
 la cible vérifie l’acteur, l’instance, la génération des droits et, pour une
 modification, la révision attendue de la ressource.
 
-| Action | Autorisation requise |
-| --- | --- |
-| Lister, consulter le journal, ouvrir un fil | Lecture sur l’instance et sur la ressource concernée |
-| Répondre, envoyer un message, reprendre | Droit de réponse et état de l’interaction encore valide |
-| Approuver une action | Droit d’approbation lié à la demande et à son échéance |
-| Publier, tester, activer, mettre à jour, gérer les déclenchements | Droits sur la version et le déploiement, droit de lancement pour exécuter, accord sur le plan de la cible |
-| Modifier une connexion, suspendre, retirer, arrêter, supprimer ou télécharger | Droit explicite pour le geste et contrôle de la ressource visée |
+Un seul propriétaire pilote ses systèmes depuis ses appareils associés.
+Il n’attribue aucun rôle. Le serveur vérifie toujours le droit correspondant
+à chaque opération sur la ressource visée. Une lecture ne permet pas de lancer,
+une réponse ne vaut pas approbation et l’activation exige un accord sur le plan
+effectif. Seul l’administrateur local peut fournir ou modifier les secrets.
 
 Permettre au propriétaire de consulter, renouveler et révoquer les accès. Dès
 qu’une révocation est connue, interrompre les transferts concernés, invalider
@@ -372,7 +314,7 @@ Réautoriser également la consultation des reçus.
 3. **Calculer le plan.** Résoudre les modèles, programmes, outils, destinations,
    permissions et références au coffre sur la cible à partir des agents accessibles
    et des appels directs, y compris dans les compositions. Appliquer la même
-   validation aux essais, aux demandes manuelles et aux échéances pour les
+   validation aux demandes manuelles et aux échéances pour les
    [entrées déclarées](agentic-systems.md#311-champs-précis-au-lancement).
 4. **Recueillir l’accord.** Lier la décision à la machine, au déploiement, à
    l’origine, à la préparation et à l’empreinte du plan présenté. Redemander
@@ -385,11 +327,13 @@ Réautoriser également la consultation des reçus.
    révision de configuration sans secrets, l’éventuelle échéance et le reçu.
    Le moteur prend en charge cette exécution identifiée.
 
-La cible protège sa copie dès la publication. La bibliothèque d’origine réserve
-la version pendant le transfert. Après confirmation de la publication, elle
-peut libérer cette réservation tout en gardant la provenance et le lien vers
-les déploiements. Les usages locaux continuent de protéger la version locale.
-Une suppression dans Architect ne retire jamais un déploiement distant.
+Pour éviter qu’une machine disparue bloque la bibliothèque, le transfert
+s’appuie sur une copie locale temporaire vérifiée. La version d’origine est
+réservée le temps de préparer cette copie. Les usages locaux continuent de
+la protéger. Les copies temporaires inutilisées expirent automatiquement.
+La cible protège sa propre copie dès la publication. Une perte de reçu demande
+de vérifier l’état de l’opération avant toute relance. Ni l’expiration ni une
+suppression dans Architect ne retirent un déploiement distant.
 
 ### Reconnexion, panne et restauration
 
@@ -439,36 +383,52 @@ une possibilité de retour sans double lancement.
 
 ## Ordre de réalisation et critères de recette
 
-Les trois étapes décrivent la cible produit. Les lots suivants organisent la
-première livraison autour de la preuve d’autonomie.
-
-| Lot | Preuve attendue |
+| Lot de la première livraison | Preuve attendue |
 | --- | --- |
-| 1. Operate entre deux appareils | Depuis un second desktop, consulter une exécution AgSDL, répondre, approuver et arrêter. Deux réponses concurrentes ne produisent qu’une décision. Vérifier la révocation et la reconnexion. |
-| 2. Service Linux et association | Associer la machine, installer localement une version pour l’essai, redémarrer sans session graphique, retrouver le coffre et produire un rapport avec Argentic. Administrer le service localement pendant une panne du relais. |
-| 3. Déclenchements autonomes | À 8 h Europe/Paris sur un serveur en UTC, tous les desktops éteints, lire les données du jour et conserver le rapport ou le motif d’échec. Vérifier changement d’heure, chevauchement, mandat expiré, redémarrage et perte du reçu. |
-| 4. Déploiement depuis Architect | Refuser un transfert incomplet et une dépendance au portable. Tester puis activer deux déploiements de la même version. Vérifier la séparation des accès, mettre à jour un seul déploiement, garder les travaux en cours sur leur version et vérifier le retour arrière. |
-| 5. Distribution auto-hébergée | Installer un paquet signé, vérifier les limites, la rotation des accès et la purge, effectuer une mise à jour et restaurer sur une autre machine sans double départ. Retirer un déploiement sans toucher à l’autre. |
+| 1. Serveur personnel | Associer le service Linux. Redémarrer sans session graphique, retrouver les accès et produire un rapport avec Argentic depuis une version installée pour la recette. |
+| 2. Déploiement et lancement manuel | Depuis une version sans entrée obligatoire, déployer en vérifiant le plan sans remplir de formulaire. Retrouver la version dans Operate, la lancer, répondre à une demande et arrêter le travail. Vérifier qu’un transfert interrompu ou un reçu perdu ne crée ni doublon ni blocage de la bibliothèque. |
+| 3. Rapport quotidien | Saisir uniquement 8 h sur un poste réglé sur Europe/Paris, puis l’éteindre. Modifier les données à la source. Vérifier que le serveur en UTC produit un seul rapport à l’heure prévue avec les nouvelles données. Simuler ensuite une panne de la source et vérifier le motif affiché. Tester le changement d’heure, l’échéance manquée, le travail déjà actif et la reconnexion au relais. |
+| 4. Exploitation | Mettre à jour un système sans en créer un second, préserver les travaux en cours et la suspension. Vérifier le retrait, la révocation, l’isolement, les plafonds, la purge, le paquet signé et la restauration sans double départ. |
 
-À l’étape 2, vérifier qu’un événement livré deux fois crée un seul travail,
-qu’une conversation inactive ne sollicite aucun modèle et que deux déploiements
-ne peuvent pas lire leurs mémoires respectives sans partage autorisé. À l’étape 3,
-rejouer la recette sur une instance gérée et éprouver la migration aller-retour.
+### Évolutions hors de la première livraison
+
+- **Plusieurs installations et horaires.** Une même version pourra analyser
+  deux boutiques avec des connexions et des horaires indépendants. Les options
+  de calendrier, les essais séparés, le suivi détaillé des coûts et la gestion
+  de plusieurs machines attendront un usage qui les justifie.
+- **Événements et conversations.** À l’étape 2, vérifier qu’un événement
+  d’un connecteur, d’un webhook ou d’un autre système, même livré deux fois,
+  crée un seul travail autorisé. Une conversation durable retrouve le contexte
+  permis sans solliciter de modèle pendant l’inactivité.
+- **Fichiers et secrets.** Avant tout téléchargement, vérifier les droits, la
+  taille, l’intégrité et le confinement du fichier dans le dossier d’exécution.
+  Un futur dépôt de secret depuis le desktop exigera un canal chiffré de bout
+  en bout vers la machine confirmée, un droit distinct et un reçu par opération.
+- **Hébergement.** À l’étape 3, rejouer la recette sur une instance gérée
+  et vérifier la migration aller-retour.
 
 ### Points d’appui dans le dépôt
 
 | Existant | Évolution nécessaire |
 | --- | --- |
 | [Moteur embarqué](../src-tauri/src/agsdl_host.rs), [lancement](../src-tauri/src/architect_launch/start.rs) et [adaptateur Tauri](../src-tauri/src/commands/agsdl_execution.rs) | Extraire les services communs et fournir sur la cible un catalogue de versions vérifiées, indépendant de la bibliothèque de l’auteur. |
-| [Planificateur local](../src-tauri/src/architect_launch/schedule.rs) et [reprise](../src-tauri/src/architect_launch/recovery.rs) | Détacher le démarrage de Tauri, enregistrer le fuseau choisi et rapprocher les reçus. La reprise des agents actifs reste limitée. |
+| [Planificateur local](../src-tauri/src/architect_launch/schedule.rs) et [reprise](../src-tauri/src/architect_launch/recovery.rs) | Détacher le démarrage de Tauri, mémoriser le fuseau du poste à la programmation et rapprocher les reçus. La reprise des agents actifs reste limitée. |
 | [Catalogue Pilot](../src/services/macroPilot/desktopTaskCatalog.ts), [client Connect](../src/services/macroPilot/consumerTransport.ts) et [Operate](../src/services/operateInboxModel.ts) | Les tâches AgSDL sont exclues du catalogue actuel. Définir les lectures et commandes distantes, les négocier avec le relais et fournir un producteur Rust indépendant de l’interface. |
 | [Transfert de conversations](../contracts/macro-pilot/v2/transfer-transit/contract.md) et [réception native](../src-tauri/src/db/connect_transfer/staging.rs) | Réutiliser les mécanismes de segmentation et de reprise adaptés aux archives avec un contrat de publication propre. |
 | [Sauvegarde du profil](local-profile-backup.md) | La restauration desktop détache les accès et l’association. Qualifier la restauration autonome du serveur et des mandats. |
 
-### Questions à trancher avant qualification
+### Vérifications techniques avant la première livraison
 
-- Quelle architecture Linux, quel fournisseur et quel coffre permettent un démarrage sans intervention sous le compte de service ?
-- Quels droits Connect et quelles garanties de confidentialité de bout en bout retenir pour les archives, les résultats et les fils ?
-- Combien de temps un mandat reste-t-il valable sans relais et comment signaler au propriétaire le délai de prise en compte d’une révocation ?
-- Comment libérer une réservation de transfert si la machine disparaît avant de confirmer la publication ?
-- Quels plafonds et durées de conservation proposer par défaut, et quelles mesures de consommation chaque fournisseur garantit-il ?
+Ces choix relèvent de la qualification du serveur. L’utilisateur n’a pas à
+les refaire à chaque déploiement.
+
+- Qualifier une architecture Linux, un fournisseur et un coffre sous le compte
+  de service, y compris au redémarrage.
+- Fixer les garanties de confidentialité des archives, des résultats et des
+  fils sur Connect, puis vérifier les droits de chaque opération.
+- Fixer une durée commune de validité hors connexion. Vérifier que le propriétaire
+  voit quand une révocation est encore en attente.
+- Tester l’expiration des copies temporaires après la disparition d’une machine
+  et la récupération d’un reçu après reconnexion.
+- Calibrer les plafonds et la conservation sur les premiers usages, y compris
+  lorsque le fournisseur ne renvoie aucun relevé.
