@@ -196,6 +196,31 @@ describe('ConversationArchive', () => {
     expect(useChatStore.getState().selectedConversationId).toBe(active.id);
   });
 
+  it('keeps old Operate conversations readable, outside the Chat list and without writing', async () => {
+    const [chat] = useChatStore.getState().conversations;
+    const old = { ...chat, id: 'old-task', title: 'Corriger le lecteur', scope_mode: 'Implement' as const, task_id: 'missing-task' };
+    const unbound = { ...old, id: 'old-unbound', title: 'Sans tâche', task_id: null, updated_at: '2026-08-15T10:00:00.000Z' };
+    const selectConversation = mock(async () => true);
+    useChatStore.setState({ conversations: [chat, unbound, old], selectConversation });
+    invokeMock.mockImplementation(async (command, payload) => command === 'db_list_messages' && payload?.conversationId === 'old-task' ? [
+      { id: 'm1', role: 'user', content: 'La lecture repart de zéro.' },
+      { id: 'm2', role: 'tool', content: 'sortie interne' },
+      { id: 'm3', role: 'assistant', content: 'La position est conservée.' },
+    ] : undefined);
+    await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+    expect(container!.textContent).not.toContain('Corriger le lecteur');
+    expect(document.querySelector('[data-open-old-conversations]')).toBeNull();
+    await act(async () => { useViewFilterStore.setState({ chat: { ...DEFAULT_CHAT_VIEW_FILTERS, showArchived: true } }); await flushRender(); });
+    await act(async () => { await import('./OldConversationsDialog'); document.querySelector<HTMLButtonElement>('[data-open-old-conversations]')!.click(); await flushRender(); });
+    expect([...document.querySelectorAll('[data-old-conversation]')].map(item => item.getAttribute('data-old-conversation'))).toEqual(['old-task', 'old-unbound']);
+    invokeMock.mockClear();
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-old-conversation="old-task"]')!.click(); await flushRender(); });
+    expect([...document.querySelectorAll('[data-old-message]')].map(item => item.textContent)).toEqual(['La lecture repart de zéro.', 'La position est conservée.']);
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['db_list_messages']);
+    expect(selectConversation).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"] textarea')).toBeNull();
+  });
+
   it('activates only the focused row and leaves nested keyboard actions alone', async () => {
     const selectConversation = mock(async () => true);
     useChatStore.setState({ selectConversation });

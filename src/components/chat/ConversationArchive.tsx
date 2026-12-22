@@ -491,8 +491,11 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   );
 };
 
+const OldConversationsDialog = React.lazy(() => import('./OldConversationsDialog'));
+
 export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ className }) => {
   const [panelMenuPosition, setPanelMenuPosition] = useState<SidebarMenuPosition | null>(null);
+  const [showOldConversations, setShowOldConversations] = useState(false);
   const { t } = useTranslation();
   const {
     conversations,
@@ -518,6 +521,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     discardComposerDraftForConversation: state.discardComposerDraftForConversation,
   })));
 
+  const hasOldConversations = conversations.some(conversation => conversation.scope_mode === 'Implement');
   const [searchQuery, setSearchQuery] = useState('');
   const [focusedSearchMessageId, setFocusedSearchMessageId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -1478,7 +1482,20 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           ) : null}
         </div>
 
+        {showArchived && hasOldConversations && <div className="shrink-0 border-t border-border p-2">
+          <button type="button" data-open-old-conversations onClick={() => setShowOldConversations(true)}
+            className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary">
+            <Icon name="history" size={14} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{t('chat.oldConversations.title')}</span>
+            <Icon name="chevron-right" size={13} className="shrink-0" />
+          </button>
+        </div>}
+
       </aside>
+
+      {showOldConversations && <React.Suspense fallback={null}>
+        <OldConversationsDialog conversations={conversations} onClose={() => setShowOldConversations(false)} />
+      </React.Suspense>}
 
       <ConfirmPromptModal
         isOpen={isBulkDeleteOpen}

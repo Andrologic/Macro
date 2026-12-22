@@ -1006,6 +1006,12 @@
     },
     "archivedConversationPlaceholder": "계속하려면 이 대화를 복원하세요.",
     "noArchivedResults": "검색과 일치하는 보관된 대화가 없습니다.",
+    "oldConversations": {
+      "title": "이전 Operate 대화",
+      "description": "이전에 Operate가 실행하던 작업의 대화입니다. 내용을 읽을 수 있습니다. 삭제된 것은 없지만 더 이상 메시지를 받을 수 없습니다.",
+      "readFailed": "이 대화를 읽을 수 없습니다.",
+      "empty": "이 대화에는 메시지가 없습니다."
+    },
     "noArchivedConversations": "아직 보관된 대화가 없습니다",
     "noActiveConversationsDescription": "새 대화를 시작하면 여기에 표시됩니다.",
     "deleteArchivedConversationsTitle": "보관된 대화 삭제",

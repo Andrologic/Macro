@@ -1006,6 +1006,12 @@
     },
     "archivedConversationPlaceholder": "Stelle diese Unterhaltung wieder her, um fortzufahren.",
     "noArchivedResults": "Keine archivierte Konversation entspricht dieser Suche.",
+    "oldConversations": {
+      "title": "Alte Operate-Unterhaltungen",
+      "description": "Diese Unterhaltungen stammen aus Aufgaben, die Operate früher ausgeführt hat. Du kannst sie lesen. Nichts wurde gelöscht, sie nehmen aber keine Nachrichten mehr an.",
+      "readFailed": "Diese Unterhaltung konnte nicht gelesen werden.",
+      "empty": "Diese Unterhaltung enthält keine Nachrichten."
+    },
     "noArchivedConversations": "Noch keine archivierten Unterhaltungen",
     "noActiveConversationsDescription": "Starten Sie eine neue Unterhaltung, um sie hier zu sehen.",
     "deleteArchivedConversationsTitle": "Archivierte Unterhaltungen löschen",

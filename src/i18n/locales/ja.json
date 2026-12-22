@@ -1006,6 +1006,12 @@
     },
     "archivedConversationPlaceholder": "続行するには、この会話を復元してください。",
     "noArchivedResults": "この検索に一致するアーカイブ済みの会話はありません。",
+    "oldConversations": {
+      "title": "以前の Operate の会話",
+      "description": "以前 Operate が実行していたタスクの会話です。内容は閲覧できます。何も削除されていませんが、新しいメッセージは送れません。",
+      "readFailed": "この会話を読み込めませんでした。",
+      "empty": "この会話にはメッセージがありません。"
+    },
     "noArchivedConversations": "アーカイブ済みの会話はまだありません",
     "noActiveConversationsDescription": "新しい会話を始めるとここに表示されます。",
     "deleteArchivedConversationsTitle": "アーカイブ済みの会話を削除",

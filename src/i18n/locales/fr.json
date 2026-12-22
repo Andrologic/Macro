@@ -1006,6 +1006,12 @@
     },
     "archivedConversationPlaceholder": "Restaurez cette conversation pour continuer.",
     "noArchivedResults": "Aucune conversation archivée ne correspond à cette recherche",
+    "oldConversations": {
+      "title": "Anciennes conversations d’Operate",
+      "description": "Ces conversations viennent des tâches qu’Operate lançait auparavant. Vous pouvez les lire. Rien n’a été supprimé, mais elles ne reçoivent plus de messages.",
+      "readFailed": "Impossible de lire cette conversation.",
+      "empty": "Cette conversation ne contient aucun message."
+    },
     "noArchivedConversations": "Aucune conversation archivée pour le moment",
     "noActiveConversationsDescription": "Vos conversations sont actuellement dans les archives.",
     "deleteArchivedConversationsTitle": "Supprimer les conversations archivées",

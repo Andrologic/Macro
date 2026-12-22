@@ -1006,6 +1006,12 @@
     },
     "archivedConversationPlaceholder": "Restore this conversation to continue.",
     "noArchivedResults": "No archived conversations match this search",
+    "oldConversations": {
+      "title": "Old Operate conversations",
+      "description": "These conversations come from the tasks Operate used to run. You can read them. Nothing was deleted, and they can no longer receive messages.",
+      "readFailed": "Could not read this conversation.",
+      "empty": "This conversation has no messages."
+    },
     "noArchivedConversations": "No archived conversations yet",
     "noActiveConversationsDescription": "Start a new conversation to see it here.",
     "deleteArchivedConversationsTitle": "Delete archived conversations",
