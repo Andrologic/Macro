@@ -329,7 +329,7 @@
     "steps": {
       "welcome": {
         "title": "Macro へようこそ",
-        "body": "Architect で AgSDL ワークフローを設計し、Operate で実行状況を確認できます。Chat では会話ごとにコンテキストを持てます。",
+        "body": "Architect でシステムを設計し、Operate で実行状況を確認できます。Chat では会話ごとにコンテキストを持てます。",
         "points": [
           "ガイドは自動的にモードを切り替えます。",
           "手順で必要な場合、左右のパネルを開き直します。",
@@ -340,7 +340,7 @@
         "title": "モードセレクター",
         "body": "このセレクターで Architect、Operate、Chat を切り替えます。",
         "points": [
-          "Architect で AgSDL ワークフローを設計します。",
+          "Architect でシステムを設計します。",
           "Operate で実行状況を確認し、リクエストに回答します。",
           "Chat で会話を始め、ファイル、ソース、ツールを会話ごとに設定します。"
         ]
@@ -355,7 +355,7 @@
       },
       "architect-mode": {
         "title": "Architect モード",
-        "body": "各ブループリントには、AgSDL の下書き、設計用の会話、保存したバージョンがあります。"
+        "body": "各ブループリントには、下書き、設計用の会話、保存したバージョンがあります。"
       },
       "architect-navigator": {
         "title": "プロジェクトとシステム",
@@ -366,7 +366,7 @@
         "body": "ブループリントを開き、中央の会話で作りたいシステムを説明します。エージェントは下書きを読み取り、編集できます。"
       },
       "architect-agsdl": {
-        "title": "AgSDL ビューアー",
+        "title": "システムビューアー",
         "body": "左パネルでシステムを開くと、右側にグラフが表示されます。",
         "points": [
           "グラフでエージェントとその間のやり取りを確認できます。",
@@ -1772,7 +1772,7 @@
     "count_other": "{{count}}プロジェクト",
     "name": "プロジェクト名",
     "emptyWorkspaceTitle": "Macro を始めるにはプロジェクトを追加してください。",
-    "emptyWorkspaceBody": "Architect で設計した AgSDL システムは、プロジェクトに保存されます。",
+    "emptyWorkspaceBody": "Architect で設計したシステムは、プロジェクトに保存されます。",
     "emptyWorkspaceStrategyPanel": "プロジェクトを追加すると戦略を利用できます。",
     "emptyWorkspaceTasksPanel": "プロジェクトを追加するとタスクを利用できます。",
     "emptyWorkspaceChangesPanel": "プロジェクトを追加すると変更を利用できます。",
@@ -2663,10 +2663,10 @@
       "task_artifact_list": "成果物の一覧を表示",
       "task_artifact_get": "成果物を読む",
       "task_artifact_put": "成果物を保存",
-      "agsdl_get": "AGSDL システムを読む",
-      "agsdl_save_version": "AGSDL のバージョンを保存",
+      "agsdl_get": "システムを読む",
+      "agsdl_save_version": "システムのバージョンを保存",
       "agsdl_download": "システムのダウンロードを提案",
-      "agsdl_update": "AGSDL システムを更新"
+      "agsdl_update": "システムを更新"
     }
   },
   "account": {

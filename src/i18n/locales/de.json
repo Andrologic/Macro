@@ -329,7 +329,7 @@
     "steps": {
       "welcome": {
         "title": "Willkommen bei Macro",
-        "body": "Entwirf AgSDL-Workflows in Architect, verfolge Ausführungen in Operate und führe Unterhaltungen mit eigenem Kontext in Chat.",
+        "body": "Entwirf Systeme in Architect, verfolge Ausführungen in Operate und führe Unterhaltungen mit eigenem Kontext in Chat.",
         "points": [
           "Der Leitfaden wechselt den Modus automatisch.",
           "Das linke und rechte Panel werden wieder geöffnet, wenn ein Schritt sie benötigt.",
@@ -340,7 +340,7 @@
         "title": "Modusauswahl",
         "body": "Mit dieser Auswahl wechselst du zwischen Architect, Operate und Chat.",
         "points": [
-          "Entwirf AgSDL-Workflows in Architect.",
+          "Entwirf Systeme in Architect.",
           "Verfolge Ausführungen und beantworte Anfragen in Operate.",
           "Beginne in Chat eine Unterhaltung mit eigenen Dateien, Quellen und Werkzeugen."
         ]
@@ -355,7 +355,7 @@
       },
       "architect-mode": {
         "title": "Architect-Modus",
-        "body": "Zu jedem Blueprint gehören ein AgSDL-Entwurf, ein Entwurfsgespräch und gespeicherte Versionen."
+        "body": "Zu jedem Blueprint gehören ein Entwurf, ein Entwurfsgespräch und gespeicherte Versionen."
       },
       "architect-navigator": {
         "title": "Projekte und Systeme",
@@ -366,7 +366,7 @@
         "body": "Öffnen Sie einen Blueprint und beschreiben Sie das gewünschte System im Chat in der Mitte. Der Agent kann den Entwurf lesen und bearbeiten."
       },
       "architect-agsdl": {
-        "title": "AgSDL-Ansicht",
+        "title": "Systemansicht",
         "body": "Öffne links ein System, um rechts seinen Graphen anzuzeigen.",
         "points": [
           "Sieh dir im Graphen die Agenten und ihren Austausch an.",
@@ -1772,7 +1772,7 @@
     "count_other": "{{count}} Projekte",
     "name": "Projektname",
     "emptyWorkspaceTitle": "Füge ein Projekt hinzu, um mit Macro zu beginnen.",
-    "emptyWorkspaceBody": "In deinem Projekt findest du die AgSDL-Systeme, die du in Architect entwirfst.",
+    "emptyWorkspaceBody": "In deinem Projekt findest du die Systeme, die du in Architect entwirfst.",
     "emptyWorkspaceStrategyPanel": "Die Strategie ist verfügbar, nachdem du ein Projekt hinzugefügt hast.",
     "emptyWorkspaceTasksPanel": "Aufgaben sind verfügbar, nachdem du ein Projekt hinzugefügt hast.",
     "emptyWorkspaceChangesPanel": "Änderungen sind verfügbar, nachdem du ein Projekt hinzugefügt hast.",
@@ -2663,10 +2663,10 @@
       "task_artifact_list": "Ergebnisse auflisten",
       "task_artifact_get": "Ergebnis lesen",
       "task_artifact_put": "Ergebnis speichern",
-      "agsdl_get": "AGSDL-System lesen",
-      "agsdl_save_version": "AGSDL-Version speichern",
+      "agsdl_get": "System lesen",
+      "agsdl_save_version": "Systemversion speichern",
       "agsdl_download": "System zum Download anbieten",
-      "agsdl_update": "AGSDL-System aktualisieren"
+      "agsdl_update": "System aktualisieren"
     }
   },
   "account": {

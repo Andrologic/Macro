@@ -128,11 +128,11 @@ it("blocks an altered archive with a plain sentence, the technical reason on dem
 });
 
 it.each([
-  ["ARCHIVE_LAYOUT", "not a valid AgSDL archive"],
+  ["ARCHIVE_LAYOUT", "not a valid .agsdl archive"],
   ["PROJECT_PATH", "a path that leaves its folder"],
   ["ARCHIVE_LIMIT", "too large to import"],
   ["UNSUPPORTED_SOURCE", "agsdl.json"],
-  ["PROJECT", "could not open this project"],
+  ["PROJECT", "could not open this system"],
 ])("explains %s in terms of the file", async (code, expected) => {
   native(() => Promise.reject({ code: "ARCHITECT_PROJECT_ERROR", message: "x", details: { code, pointer: "", message: "m" } }));
   await mount();

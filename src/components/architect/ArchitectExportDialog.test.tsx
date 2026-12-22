@@ -67,7 +67,7 @@ it("offers the archive and the folder for a version, and warns that Macro settin
   expect(dialogText()).toContain("Archive (.agsdl)");
   expect(dialogText()).toContain("Project folder");
   expect(dialogText()).toContain("Macro’s own settings (hidden threads, etc.) are not included in the export.");
-  expect(document.querySelector('[role="dialog"] details')?.textContent).toContain("AgSDL#32");
+  expect(document.querySelector('[role="dialog"] details')?.textContent).toContain("Other Macro settings stay local.");
 });
 
 it("names what would be left behind when settings differ from their defaults", async () => {
@@ -145,7 +145,7 @@ it("builds file names from the blueprint name, never from an identifier", () => 
   expect(exportFileName('A/B:C*"D"', undefined)).toBe("A-B-C--D-");
   expect(exportFileName("  trailing dots...  ")).toBe("trailing dots");
   expect(exportFileName("\u0001\u0002", 1)).toBe("---v1");
-  expect(exportFileName("   ", 2)).toBe("AgSDL-v2");
+  expect(exportFileName("   ", 2)).toBe("System-v2");
 });
 
 it("lists only the Macro settings that differ from their defaults", () => {

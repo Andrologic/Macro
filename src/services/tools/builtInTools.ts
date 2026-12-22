@@ -579,8 +579,8 @@ export const BUILT_IN_TOOLS: Tool[] = [
     },
   },
   {
-    id: 'agsdl_get', name: 'Read AgSDL', category: 'productivity', status: 'enabled',
-    description: 'Read the plan AgSDL document and diagnostics', icon: 'git-merge',
+    id: 'agsdl_get', name: 'Read system', category: 'productivity', status: 'enabled',
+    description: 'Read the system and its diagnostics', icon: 'git-merge',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
   {
@@ -594,8 +594,8 @@ export const BUILT_IN_TOOLS: Tool[] = [
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
   {
-    id: 'agsdl_update', name: 'Edit AgSDL', category: 'productivity', status: 'enabled',
-    description: 'Edit and save the plan AgSDL document', icon: 'edit',
+    id: 'agsdl_update', name: 'Edit system', category: 'productivity', status: 'enabled',
+    description: 'Edit and save the system', icon: 'edit',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
 ];

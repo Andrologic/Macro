@@ -13602,7 +13602,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const capturedQueueSnapshot = behavior === "queue"
         ? structuredClone(captureSendSnapshot(payload.conversationId)) : null;
       if (hasMultipleAgsdlContexts(capturedContextRefs)) {
-        throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one AgSDL selection before sending.' }));
+        throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one system selection before sending.' }));
       }
       assertBlueprintAttachment(payload.conversationId, capturedContextRefs);
       payload.hiddenContext = submissionHiddenContext(capturedContextRefs, payload.hiddenContext);
@@ -13831,7 +13831,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         snapshot.provider.selectedReasoningEffort = pilotConversation?.reasoning_effort ?? null;
       }
       if (hasMultipleAgsdlContexts(payload.contextRefs ?? snapshot.composerContextRefs)) {
-        throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one AgSDL selection before sending.' }));
+        throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one system selection before sending.' }));
       }
       const capturedSourceRefs = deferredSubmission?.direction && payload.persistedUserMessage
         ? payload.persistedUserMessage.context_refs ?? payload.contextRefs ?? snapshot.composerContextRefs
@@ -14331,7 +14331,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     editMessage: async (messageId, newContent, options) => {
       const editContextRefs = options?.contextRefs ?? get().messages.find(message => message.id === messageId)?.context_refs;
       if (hasMultipleAgsdlContexts(editContextRefs)) {
-        throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one AgSDL selection before sending.' }));
+        throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one system selection before sending.' }));
       }
       const editedHiddenContext = options?.replaceStructuredFields ? options.hiddenContext : options?.hiddenContext ?? get().messages.find(message => message.id === messageId)?.hidden_context;
       const validatedHiddenContext = submissionHiddenContext(editContextRefs, editedHiddenContext);

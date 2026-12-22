@@ -329,7 +329,7 @@
     "steps": {
       "welcome": {
         "title": "Bienvenue dans Macro",
-        "body": "Utilisez Architect pour concevoir des workflows AgSDL, Operate pour suivre les exécutions et Chat pour les conversations qui ont leur propre contexte.",
+        "body": "Utilisez Architect pour concevoir des systèmes, Operate pour suivre les exécutions et Chat pour les conversations qui ont leur propre contexte.",
         "points": [
           "Le guide change de mode automatiquement.",
           "Les panneaux gauche et droit sont rouverts quand une étape en a besoin.",
@@ -340,7 +340,7 @@
         "title": "Le sélecteur de mode",
         "body": "Ce sélecteur permet de passer d’Architect à Operate ou à Chat.",
         "points": [
-          "Concevez des workflows AgSDL dans Architect.",
+          "Concevez des systèmes dans Architect.",
           "Suivez les exécutions et répondez aux demandes dans Operate.",
           "Ouvrez une conversation dans Chat avec ses propres fichiers, sources et outils."
         ]
@@ -355,7 +355,7 @@
       },
       "architect-mode": {
         "title": "Mode Architect",
-        "body": "Chaque blueprint réunit un brouillon AgSDL, sa conversation de conception et ses versions enregistrées."
+        "body": "Chaque blueprint réunit un brouillon, sa conversation de conception et ses versions enregistrées."
       },
       "architect-navigator": {
         "title": "Projets et systèmes",
@@ -366,7 +366,7 @@
         "body": "Ouvrez un blueprint, puis décrivez le système souhaité dans la conversation au centre. L’agent peut lire et modifier le brouillon."
       },
       "architect-agsdl": {
-        "title": "Visualiseur AgSDL",
+        "title": "Vue du système",
         "body": "Ouvrez un système dans le panneau gauche pour afficher son graphe à droite.",
         "points": [
           "Consultez les agents et leurs échanges dans le graphe.",
@@ -1772,7 +1772,7 @@
     "count_other": "{{count}} projets",
     "name": "Nom du projet",
     "emptyWorkspaceTitle": "Ajoutez un projet pour commencer avec Macro.",
-    "emptyWorkspaceBody": "Votre projet regroupe les systèmes AgSDL que vous concevez dans Architect.",
+    "emptyWorkspaceBody": "Votre projet regroupe les systèmes que vous concevez dans Architect.",
     "emptyWorkspaceStrategyPanel": "La stratégie sera disponible après l’ajout d’un projet.",
     "emptyWorkspaceTasksPanel": "Les tâches seront disponibles après l’ajout d’un projet.",
     "emptyWorkspaceChangesPanel": "Les changements seront disponibles après l’ajout d’un projet.",
@@ -2663,10 +2663,10 @@
       "task_artifact_list": "Lister les livrables",
       "task_artifact_get": "Lire un livrable",
       "task_artifact_put": "Enregistrer un livrable",
-      "agsdl_get": "Lire le système AGSDL",
-      "agsdl_save_version": "Enregistrer une version AGSDL",
+      "agsdl_get": "Lire le système",
+      "agsdl_save_version": "Enregistrer une version du système",
       "agsdl_download": "Proposer le système au téléchargement",
-      "agsdl_update": "Modifier le système AGSDL"
+      "agsdl_update": "Modifier le système"
     }
   },
   "account": {

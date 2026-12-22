@@ -40,7 +40,7 @@ describe("AgSDL viewer", () => {
   it("refuses a 0.2 document clearly without editing or execution controls", async () => {
     const source = '{"contract":"agsdl-0.2.0","id":"old","agents":{}}';
     await mount(source);
-    expect(container!.textContent).toContain('AgSDL 0.2 is no longer supported');
+    expect(container!.textContent).toContain('old format (AgSDL 0.2) that is no longer supported');
     expect(container!.querySelector('.agsdl-graph-node')).toBeNull();
     expect(useAgsdlStore.getState().sessions[key].source).toBe(source);
   });
@@ -212,7 +212,7 @@ describe("AgSDL viewer", () => {
   it("keeps an unreadable document recoverable through chat with technical details collapsed", async () => {
     await mount("{broken");
     const alert = container!.querySelector("[role=alert]")!;
-    expect(alert.querySelector("p")!.textContent).toContain("AgSDL");
+    expect(alert.querySelector("p")!.textContent).toContain("This system cannot be displayed.");
     expect(alert.querySelector("details")!.open).toBe(false);
     expect(alert.querySelector("details")!.textContent).toContain("Invalid JSON");
     expect(alert.querySelector("button")).toBeNull();

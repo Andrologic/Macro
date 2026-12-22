@@ -25,7 +25,7 @@ export async function prepareAgsdlChatContext(
   selection: Pick<AgsdlDocumentReference, "path" | "title" | "relatedPaths" | "diagnostic">,
 ): Promise<void> {
   const session = useAgsdlStore.getState().sessions[agsdlSessionKey(target)];
-  if (!session) throw new AgsdlUserError("agsdl.chatDocumentMissing", i18n.t("agsdl.chatDocumentMissing", { ns: "agsdl", defaultValue: "Load the AgSDL document first." }));
+  if (!session) throw new AgsdlUserError("agsdl.chatDocumentMissing", i18n.t("agsdl.chatDocumentMissing", { ns: "agsdl", defaultValue: "Load the system first." }));
   const path = resolveAgsdlSelectionPath(session.source, selection.path);
   const relatedPaths = selection.relatedPaths?.map(path => resolveAgsdlSelectionPath(session.source, path));
   const chat = useChatStore.getState();
@@ -43,7 +43,7 @@ export async function prepareAgsdlChatContext(
   };
   if (!conversationId || !(await ownsTarget()) || useChatStore.getState().selectedConversationId !== conversationId || ("blueprintId" in target &&
       !ownsBlueprintDraft(target.blueprintId))) {
-    throw new AgsdlUserError("agsdl.chatConversationMissing", i18n.t("agsdl.chatConversationMissing", { ns: "agsdl", defaultValue: "Open this plan’s conversation before attaching AgSDL context." }));
+    throw new AgsdlUserError("agsdl.chatConversationMissing", i18n.t("agsdl.chatConversationMissing", { ns: "agsdl", defaultValue: "Open this plan’s conversation before attaching system context." }));
   }
   const context: AgsdlChatContext = {
     ...target, ...selection, path, relatedPaths, document: "agsdl", id: crypto.randomUUID(),

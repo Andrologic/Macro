@@ -136,7 +136,7 @@
   "executionGraph": "Ejecución del workflow",
   "workflowGraph": "Grafo del workflow",
   "executionGraphError": "No se pudo cargar el workflow.",
-  "executionGraphEmpty": "No hay ninguna ejecución AgSDL vinculada a esta tarea.",
+  "executionGraphEmpty": "No hay ninguna ejecución de un sistema vinculada a esta tarea.",
   "openGraphTask": "Abrir tarea",
   "taskFilters": "Filtrar tareas",
   "tasksWithoutInteraction": "Sin acciones pendientes",

@@ -329,7 +329,7 @@
     "steps": {
       "welcome": {
         "title": "Welcome to Macro",
-        "body": "Use Architect to design AgSDL workflows, Operate to monitor executions, and Chat for conversations with their own context.",
+        "body": "Use Architect to design systems, Operate to monitor executions, and Chat for conversations with their own context.",
         "points": [
           "The guide changes mode automatically.",
           "The left and right panels reopen when a step needs them.",
@@ -340,7 +340,7 @@
         "title": "Mode selector",
         "body": "Use this selector to switch between Architect, Operate, and Chat.",
         "points": [
-          "Design AgSDL workflows in Architect.",
+          "Design systems in Architect.",
           "Monitor executions and respond to requests in Operate.",
           "Start a conversation with its own files, sources, and tools in Chat."
         ]
@@ -355,7 +355,7 @@
       },
       "architect-mode": {
         "title": "Architect mode",
-        "body": "Each blueprint has an AgSDL draft, a design conversation, and saved versions."
+        "body": "Each blueprint has a draft, a design conversation, and saved versions."
       },
       "architect-navigator": {
         "title": "Projects and systems",
@@ -366,7 +366,7 @@
         "body": "Open a blueprint and describe the system you want in the center conversation. The agent can read and edit the draft."
       },
       "architect-agsdl": {
-        "title": "AgSDL viewer",
+        "title": "System viewer",
         "body": "Open a system in the left panel to show its graph on the right.",
         "points": [
           "Inspect the agents and their exchanges in the graph.",
@@ -1772,7 +1772,7 @@
     "count_other": "{{count}} projects",
     "name": "Project name",
     "emptyWorkspaceTitle": "Add a project to start using Macro.",
-    "emptyWorkspaceBody": "Your project holds the AgSDL systems you design in Architect.",
+    "emptyWorkspaceBody": "Your project holds the systems you design in Architect.",
     "emptyWorkspaceStrategyPanel": "Strategy will be available after you add a project.",
     "emptyWorkspaceTasksPanel": "Tasks will be available after you add a project.",
     "emptyWorkspaceChangesPanel": "Changes will be available after you add a project.",
@@ -2663,10 +2663,10 @@
       "task_artifact_list": "List deliverables",
       "task_artifact_get": "Read a deliverable",
       "task_artifact_put": "Save a deliverable",
-      "agsdl_get": "Read the AGSDL system",
-      "agsdl_save_version": "Save an AGSDL version",
+      "agsdl_get": "Read the system",
+      "agsdl_save_version": "Save a system version",
       "agsdl_download": "Offer the system for download",
-      "agsdl_update": "Update the AGSDL system"
+      "agsdl_update": "Update the system"
     }
   },
   "account": {

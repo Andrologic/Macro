@@ -42,7 +42,7 @@ export const registerReplayAndEditingScenarios = (
             { id: 'first', kind: 'agsdl', title: 'First' },
             { id: 'foreign', kind: 'agsdl', title: 'Foreign' },
           ],
-        })).rejects.toThrow('Keep only one AgSDL selection');
+        })).rejects.toThrow('Keep only one system selection');
       }
       expect(useChatStore.getState().messages).toEqual([original]);
       expect(updateMessageMock).not.toHaveBeenCalled();
