@@ -2886,6 +2886,14 @@ describe('ChatZone', () => {
 
       await act(async () => library.setState({ projects: { status: 'ready', value: [{ id: 'p', name: 'Project' }] } }));
       expect(transcript?.textContent).not.toContain('Add a project to start using Macro.');
+
+      // Ask for a choice only when a system exists.
+      const message = () => transcript?.querySelector('[data-empty-state="panel"]')?.textContent;
+      const choose = message();
+      await act(async () => library.setState({ projectBlueprints: { p: { status: 'ready', value: [] } } }));
+      expect(message()).not.toBe(choose);
+      await act(async () => library.setState({ projectBlueprints: { p: { status: 'ready', value: [{ id: 'b' } as never] } } }));
+      expect(message()).toBe(choose);
     } finally {
       await act(async () => library.setState(previous));
     }

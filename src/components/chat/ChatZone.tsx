@@ -1328,6 +1328,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const libraryDraft = useArchitectLibraryStore(state => state.draft);
   const libraryDraftStatus = useArchitectLibraryStore(state => state.draftStatus);
   const isArchitectLibraryEmpty = useArchitectLibraryStore(({ projects }) => projects.status === "ready" && projects.value.length === 0);
+  const hasNoSystem = useArchitectLibraryStore(({ projects, projectBlueprints }) => projects.status === "ready" &&
+    projects.value.every(({ id }) => {
+      const blueprints = projectBlueprints[id];
+      return blueprints?.status === "ready" && blueprints.value.length === 0;
+    }));
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
   const libraryMode = mode === "Architect" && !demoWorkflowJourney;
   const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
@@ -2463,7 +2468,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       : t('architect.selectPlanAction');
   const librarySelectionMessage = isArchitectLibraryEmpty
     ? t("project.emptyWorkspaceTitle", "Add a project to start using Macro.")
-    : agsdlT("agsdl.library.chooseBlueprint");
+    : agsdlT(hasNoSystem ? "agsdl.library.createFirstSystem" : "agsdl.library.chooseBlueprint");
   const missingArchitectPlanMessage = libraryMode ? librarySelectionMessage : isMissingArchitectPlanActionUnavailable
     ? t('architect.projectNavigator.loadError')
     : missingArchitectPlanActionKind === 'create'
