@@ -1,11 +1,11 @@
 {
-  "version": "0.1.9-nightly.20261220.122",
-  "notes": "Macro 0.1.9-nightly.20261220.122 is a validated nightly build from main.\n\nWindows installers are not Authenticode-signed and may display an Unknown publisher warning.\n\n<!-- source-sha:e885d3fbe5076ea782e4d6af823636bc706308a3 -->\n",
-  "pub_date": "2026-12-20T08:08:16Z",
+  "version": "0.1.9-nightly.20261222.124",
+  "notes": "Macro 0.1.9-nightly.20261222.124 is a validated nightly build from main.\n\nWindows installers are not Authenticode-signed and may display an Unknown publisher warning.\n\n<!-- source-sha:c41fba7ca2bab34e7adfadf4cd41bf09e729bb94 -->\n",
+  "pub_date": "2026-12-22T08:51:59Z",
   "platforms": {
     "preview-windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVScUVqZHp3NWNuc1FUczdKRnp0djltNm1SQ2hwR0E1V0JGOVVQUjdzOEdmY0FuaExPMFlILzdZcVRrdGhVTm9maCtKR2hiOW1GY1JXdzNhNTg1VlFJdWN3N1N1QmltaUE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzU1OTY2CWZpbGU6TWFjcm9fMC4xLjktbmlnaHRseS4yMDI2MTIyMC4xMjJfYXJtNjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjktbmlnaHRseS4yMDI2MTIyMC4xMjIKVXEvOC9lWm5rL2pic2piSU1hcTRkMDZqUjJGM1ZOa05HWndVeG9ock4xSEdaVWd3UHJyUVlseHhiZVNRaVgxVE1JVEdiM0lLN3FUQ1NlTnlpOEpCQnc9PQo=",
-      "url": "https://github.com/Andrologic/Macro/releases/download/preview/Macro_0.1.9-nightly.20261220.122_Windows_ARM64_setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVScUVqZHp3NWNuc1VWU1EyV3J4OXZwUVBGZno1SmYrVGk5aTFBTzdHcDhQSnVIQlBaWlRTS3c0YnlLSVplcHpHQk0yek5TU2NuZnhTSXVCeVIwQW5KT3ZQM2dBNVBUNUFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTMwNTM4CWZpbGU6TWFjcm9fMC4xLjktbmlnaHRseS4yMDI2MTIyMi4xMjRfYXJtNjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjktbmlnaHRseS4yMDI2MTIyMi4xMjQKSlNHYWVYdDhtZHJ1a2NBbWVSakYrMUdBeWEyQkhHNEVoMXZlemoyM3p5bG5SanFqcEg4OWtJSCs0YVZqYnc3cnVXWDB2aUNKSnBKQjJZU01OWXV2QUE9PQo=",
+      "url": "https://github.com/Andrologic/Macro/releases/download/preview/Macro_0.1.9-nightly.20261222.124_Windows_ARM64_setup.exe"
     }
   }
 }

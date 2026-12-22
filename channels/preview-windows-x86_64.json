@@ -1,11 +1,11 @@
 {
-  "version": "0.1.9-nightly.20261220.122",
-  "notes": "Macro 0.1.9-nightly.20261220.122 is a validated nightly build from main.\n\nWindows installers are not Authenticode-signed and may display an Unknown publisher warning.\n\n<!-- source-sha:e885d3fbe5076ea782e4d6af823636bc706308a3 -->\n",
-  "pub_date": "2026-12-20T08:08:16Z",
+  "version": "0.1.9-nightly.20261222.124",
+  "notes": "Macro 0.1.9-nightly.20261222.124 is a validated nightly build from main.\n\nWindows installers are not Authenticode-signed and may display an Unknown publisher warning.\n\n<!-- source-sha:c41fba7ca2bab34e7adfadf4cd41bf09e729bb94 -->\n",
+  "pub_date": "2026-12-22T08:51:59Z",
   "platforms": {
     "preview-windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVScUVqZHp3NWNuc2NrVVJySEdnYUxXOVdvd0hDNHdoYzE2djFwOWV0OWtLeFAyODJTVmdzSHg5QXRMa2hwRkJoaHJLOTdOTW44anBCcGxjb05SZ09iVWk0WkpjTVBsVWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzU1NDMzCWZpbGU6TWFjcm9fMC4xLjktbmlnaHRseS4yMDI2MTIyMC4xMjJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMjAuMTIyClBtRnU2S2lkRkZwU2w1ZDJKM0dkN214R1AwMlNaZkN2OVFyVWlBRmxHS1hlN0UrN2dQeVJlazhDZmVTLzZEeFBXOFhPNEN1M2d4eklpQ1F3ajVUdkJRPT0K",
-      "url": "https://github.com/Andrologic/Macro/releases/download/preview/Macro_0.1.9-nightly.20261220.122_Windows_x64_setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVScUVqZHp3NWNuc2ZMekNoYS9BTFhxVmxkYzE1a2loZGhpZXZWRFNvazJma2NranVWS1BPa0RlTU1UWlQ5S0F1NVZybVJmSGZsdzM1TmhsMkQwT29mSU9sT0xzNTlyQWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTMwNDAzCWZpbGU6TWFjcm9fMC4xLjktbmlnaHRseS4yMDI2MTIyMi4xMjRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS45LW5pZ2h0bHkuMjAyNjEyMjIuMTI0CnBPQlpVZnFiUk9HYVJwZW8xWTZsdFVjelNvamM1WW9rOEFabTMrUk1YQ3VqWU5rSUU4MENOQkpaOW54ZmRNbFc0YnM4ZmZNTXllSWhtVngyd1I3cEFnPT0K",
+      "url": "https://github.com/Andrologic/Macro/releases/download/preview/Macro_0.1.9-nightly.20261222.124_Windows_x64_setup.exe"
     }
   }
 }
