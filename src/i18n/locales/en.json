@@ -635,10 +635,6 @@
     "maximize": "Maximize"
   },
   "chat": {
-    "modelInfoContext": "{{tokens}} context",
-    "modelInfoContextFull": "{{tokens}} token context",
-    "modelInfoImages": "Images",
-    "modelInfoTools": "Tools",
     "transfer": {
       "title": "Transfer conversation",
       "computer": "Computer",
@@ -762,7 +758,6 @@
     "messages": "messages",
     "selectProvider": "Select a provider",
     "selectModel": "Select a model",
-    "providerSelector": "Choose AI provider",
     "modelSearchLabel": "Search models",
     "modelSearchPlaceholder": "Search models…",
     "modelSearchClear": "Clear model search",
@@ -2381,8 +2376,7 @@
   "providers": {
     "backToProviders": "Back to providers",
     "macroAi": {
-      "included": "AI included with the Macro beta",
-      "dropdownNotice": "AI included with the beta"
+      "included": "AI included with the Macro beta"
     },
     "add": "Add Provider",
     "edit": "Edit Provider",

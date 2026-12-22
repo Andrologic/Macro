@@ -14,7 +14,6 @@ const sourceDirs = [
 ];
 const uiStringAuditFiles = [
   "src/components/ai/ModelDropdown.tsx",
-  "src/components/ai/ProviderDropdown.tsx",
   "src/components/chat/ContextToolbox.tsx",
   "src/components/layout/WindowControls.tsx",
   "src/components/modals/ImagePreviewModal.tsx",

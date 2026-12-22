@@ -635,10 +635,6 @@
     "maximize": "最大化する"
   },
   "chat": {
-    "modelInfoContext": "コンテキスト {{tokens}}",
-    "modelInfoContextFull": "{{tokens}} トークンのコンテキスト",
-    "modelInfoImages": "画像",
-    "modelInfoTools": "ツール",
     "transfer": {
       "title": "会話を転送",
       "computer": "コンピューター",
@@ -762,7 +758,6 @@
     "messages": "メッセージ",
     "selectProvider": "プロバイダーを選択してください",
     "selectModel": "モデルを選択してください",
-    "providerSelector": "AIプロバイダーを選択",
     "modelSearchLabel": "モデルを検索",
     "modelSearchPlaceholder": "モデルを検索…",
     "modelSearchClear": "モデル検索をクリア",
@@ -2382,8 +2377,7 @@
     "backToProviders": "プロバイダー一覧に戻る",
     "emptyDescription": "プロバイダーを追加して Macro を AI サービスに接続します。",
     "macroAi": {
-      "included": "Macro ベータに AI が含まれます",
-      "dropdownNotice": "ベータ版に AI が含まれます"
+      "included": "Macro ベータに AI が含まれます"
     },
     "add": "プロバイダーを追加",
     "edit": "プロバイダーを編集",

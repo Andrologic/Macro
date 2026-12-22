@@ -394,9 +394,7 @@ Le visualisateur AgSDL est chargé dans `ArchitectStrategyPanel`. `useAgsdlStore
 partage le document avec les outils `agsdl_get`/`agsdl_update`, par clé branche/plan.
 `AgsdlEditor` lit uniquement ce document de conception. Il ne souscrit plus au
 store d’exécution et ne propose ni lancement, ni capture historique, ni arrêt.
-Son en-tête contient `SaveSystemDialog`, puis l’agrandissement à droite. Le modal
-utilise `useAgsdlStore.save` pour conserver le travail et `saveBlueprint` pour créer
-une copie indépendante. `agsdlExport` préserve les octets de la source AgSDL ; le
+`saveBlueprint` crée une copie indépendante d’un système. `agsdlExport` préserve les octets de la source AgSDL ; le
 format `macro-agsdl-export` version 1 conserve aussi annexes et métadonnées dans
 une enveloppe distincte. Les fichiers URI externes ne sont pas téléchargés. La
 bibliothèque reste utilisée pour créer un système dans un plan vide.
@@ -466,7 +464,7 @@ Le contrat produit 0.3 est défini dans
 [`agsdlRunUi030.ts`](../src/types/agsdlRunUi030.ts) et son
 [raccord UI/runtime](agsdl-030.md#contrat-produit-des-runs-03). Ces types publics
 décrivent les vues et intentions adaptées aux DTO IPC et aux validations Rust.
-`useAgsdlExecutionStore` et les services IPC portent l’orchestration ; les
+Le lancement natif (`architect_launch`), `useOperateInboxStore` et les services IPC portent l’orchestration ; les
 composants capturent l’intention et rendent les faits natifs. Le moniteur 0.3
 est raccordé au shell. L’UI ne conduit ni outbox, ni horloge, ni scheduler,
 ni relecture de commit native. Le lancement produit exige la qualification

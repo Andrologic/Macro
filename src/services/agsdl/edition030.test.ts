@@ -2,7 +2,6 @@ import { expect, it } from "bun:test";
 import { projectViewer030 } from "./viewer030";
 import { componentProperties, propertyChanges } from "./componentProperties";
 import { agentModelChanges030, macroAgentConfiguration } from "./macroAgentConfiguration";
-import { renameStep, addAgent, addStep } from "./editing";
 
 const source = `{"contract":"agsdl-0.3.0","id":"demo","agents":{"a":{"harness":"codex","permissions":"read-only","harnessSettings":{"n":9007199254740993},"model":{"effort":"private-effort"}}},"flow":{"entry":"a","onError":{"step":"a"},"steps":{"a":{"type":"agent","agent":"a","next":{"failure":"b","done":[]}},"b":{"type":"approval","next":{"again":{"step":"a","message":{"resources":{"literal":{"value":{"step":"a","n":9007199254740993}}}}},"stop":[]}}}}}`;
 it("offers every standard agent property, exact subtrees, and independent optional model fields", () => {
@@ -22,17 +21,7 @@ it("rejects malformed exact JSON and missing required properties before producin
  expect(() => propertyChanges(props.fields,props.fields.map(field => field.label === "permissions" ? "" : field.value))).toThrow();
  expect(() => propertyChanges(props.fields,props.fields.map(field => field.label === "permissions" ? '{"a":1,"a":2}' : field.value))).toThrow();
 });
-it("renames scalar and object targets in their scope without touching literal data", () => {
- const changes = renameStep(source,0,0,"renamed");
- expect(changes).toContainEqual({op:"set",path:"/flow/onError/step",valueJson:'"renamed"'});
- expect(changes).toContainEqual({op:"set",path:"/flow/steps/b/next/again/step",valueJson:'"renamed"'});
- expect(changes.some(change => change.path.includes("/message/"))).toBe(false);
- expect(changes[0].valueJson).toContain('"failure":"b"');
- expect(addAgent(source).some(change => change.path.includes("configurations"))).toBe(false);
-});
-it("creates a string call command and permits absent join.next and parameterless compose.agents", () => {
- const call = addStep(source, 0, "call")[0];
- expect(typeof JSON.parse(call.valueJson!).command).toBe("string");
+it("permits absent join.next and parameterless compose.agents", () => {
  const doc = '{"contract":"agsdl-0.3.0","id":"x","agents":{},"flow":{"entry":"j","steps":{"j":{"type":"join","next":[]},"c":{"type":"compose","composition":"empty","agents":{},"next":{"done":[]}}}},"compositions":{"empty":{"entry":"j","steps":{"j":{"type":"join"}},"outputs":["done"]}}}';
  const cards = projectViewer030(doc).graphs[0].cards;
  for (const [index, name] of [[0, "next"], [1, "agents"]] as const) {

@@ -27,7 +27,6 @@ import { createDeferred } from '../test-utils/deferred';
 import { allowChatToolInvocationJournal } from '../test-utils/chatToolInvocationJournal';
 import { installArchitectPlanRuntimePorts } from '../services/architectPlanRuntimeService';
 import { installArchitectPlanPorts } from '../services/architectPlanReadContext';
-import { recoverFailedPlanActivation } from '../components/architect/planActivationRecovery';
 import { registerComposerDraftQueueScenarios } from './__tests__/composerDraftQueue.scenarios';
 import { registerChatDirectionRecoveryScenarios } from './__tests__/chatDirectionRecovery.scenarios';
 import { registerQueuedSubmissionRecoveryScenarios } from './__tests__/queuedSubmissionRecovery.scenarios';
@@ -4406,112 +4405,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     await expect(prefs.loadPersistedPreference<unknown>(prefs.PREF_KEYS.AI_CONTEXT_SELECTIONS)).rejects.toThrow('Synthetic state read refused');
     expect(stateSetValueMock).not.toHaveBeenCalled();
     expect(await prefs.loadPersistedPreference<unknown>(prefs.PREF_KEYS.AI_CONTEXT_SELECTIONS)).toEqual(nativePreferenceValues.aiContextSelections);
-  });
-
-  it('keeps the restored conversation when plan rollback queues context synchronization', async () => {
-    const { useChatStore } = await loadChatStore();
-    await useChatStore.getState().initializeCritical();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(appStoreSubscribers.size).toBeGreaterThan(0);
-    const ensureConversationForCurrentMode =
-      useChatStore.getState().ensureConversationForCurrentMode;
-    const ensureConversationSpy = mock(() =>
-      ensureConversationForCurrentMode());
-    useChatStore.setState({
-      ensureConversationForCurrentMode: ensureConversationSpy,
-    });
-
-    Object.assign(appState, {
-      activeArchitectPlanId: 'plan-b',
-      activePlanContext: {
-        id: 'plan-b',
-        targetBranch: 'develop',
-        status: 'draft',
-      },
-      architectPlanSwitch: {
-        requestId: 8,
-        targetPlanId: 'plan-b',
-        targetBranch: 'develop',
-        status: 'error',
-        startedAt: 2,
-        summaryHint: null,
-        errorMessage: 'Plan activation failed',
-      },
-    });
-    useChatStore.setState({
-      selectedConversationId: null,
-      selectedConversationIdsByMode: { Architect: null },
-      hydrationStatus: 'ready',
-      restoreStatus: 'resolving',
-      activeContextKey: 'Architect::plan::plan-b::develop::group-1::project-1',
-      selectionRequestId: 8,
-      pendingArchitectPlanSwitchRequestId: null,
-      lastError: null,
-    });
-
-    const previousAppState = {
-      activeArchitectPlanId: 'plan-a',
-      activePlanContext: {
-        id: 'plan-a',
-        targetBranch: 'develop',
-        status: 'draft' as const,
-      },
-      architectPlanSwitch: {
-        requestId: 7,
-        targetPlanId: 'plan-a',
-        targetBranch: 'develop',
-        status: 'ready',
-        startedAt: 1,
-        summaryHint: null,
-        errorMessage: null,
-      },
-    };
-    const previousChatState = {
-      selectedConversationId: 'conversation-a',
-      selectedConversationIdsByMode: { Architect: 'conversation-a' },
-      restoreStatus: 'ready' as const,
-      activeContextKey: 'Architect::plan::plan-a::develop::group-1::project-1',
-      selectionRequestId: 5,
-      pendingArchitectPlanSwitchRequestId: null,
-      lastError: 'Previous conversation warning',
-    };
-
-    recoverFailedPlanActivation({
-      previousAppState,
-      previousChatState,
-      invalidateConversationResolution: () =>
-        useChatStore.getState().invalidateConversationResolution(),
-      restoreAppState: (state) => useAppStoreMock.setState(state),
-      getChatSelectionRequestId: () =>
-        useChatStore.getState().selectionRequestId,
-      restoreChatState: (state) => useChatStore.setState(state),
-      error: new Error('Plan activation failed'),
-      openReplicaRepair: () => false,
-      resolveErrorMessage: () => 'Plan activation failed',
-      setError: () => undefined,
-      notifyError: () => undefined,
-    });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const state = useChatStore.getState();
-    expect(ensureConversationSpy).toHaveBeenCalledTimes(1);
-    expect(appState.activeArchitectPlanId).toBe('plan-a');
-    expect(appState.activePlanContext).toEqual(previousAppState.activePlanContext);
-    expect(appState.architectPlanSwitch).toEqual(previousAppState.architectPlanSwitch);
-    expect(state.selectedConversationId).toBe('conversation-a');
-    expect(state.selectedConversationIdsByMode).toEqual(
-      previousChatState.selectedConversationIdsByMode,
-    );
-    expect(state.restoreStatus).toBe('ready');
-    expect(state.activeContextKey).toBe(
-      'Architect::plan::plan-a::develop::group-1::project-1'
-    );
-    expect(state.selectionRequestId).toBe(11);
-    expect(state.pendingArchitectPlanSwitchRequestId).toBeNull();
-    expect(state.lastError).toBe('Previous conversation warning');
   });
 
   it('kills an active terminal_run when its conversation generation is stopped', async () => {

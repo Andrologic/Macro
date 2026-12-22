@@ -635,10 +635,6 @@
     "maximize": "maximizar"
   },
   "chat": {
-    "modelInfoContext": "Contexto {{tokens}}",
-    "modelInfoContextFull": "Contexto de {{tokens}} tokens",
-    "modelInfoImages": "Imágenes",
-    "modelInfoTools": "Herramientas",
     "transfer": {
       "title": "Transferir conversación",
       "computer": "Ordenador",
@@ -762,7 +758,6 @@
     "messages": "mensajes",
     "selectProvider": "Seleccione un proveedor",
     "selectModel": "Selecciona un modelo",
-    "providerSelector": "Elegir proveedor de IA",
     "modelSearchLabel": "Buscar modelos",
     "modelSearchPlaceholder": "Buscar modelos…",
     "modelSearchClear": "Borrar la búsqueda de modelos",
@@ -2382,8 +2377,7 @@
     "backToProviders": "Volver a los proveedores",
     "emptyDescription": "Añade un proveedor para conectar Macro con un servicio de IA.",
     "macroAi": {
-      "included": "IA incluida con la beta de Macro",
-      "dropdownNotice": "IA incluida con la beta"
+      "included": "IA incluida con la beta de Macro"
     },
     "add": "Añadir provider",
     "edit": "Editar provider",

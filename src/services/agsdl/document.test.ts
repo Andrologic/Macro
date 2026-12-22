@@ -6,7 +6,6 @@ import {
   sourceAt,
   validateDocument,
 } from "./document";
-import { addAgent, addDefinition, addStep, renameStep } from "./editing";
 import { AGSDL_EXAMPLES, createLegacyExample as createExample } from "./examples";
 import { projectDocument } from "./projection";
 import { run, stringify } from "../../vendor/agsdl/browser-reader.mjs";
@@ -91,38 +90,6 @@ describe("AgSDL document authoring", () => {
       expect(projection.nodes.length).toBe(5);
       expect(projection.edges.length).toBe(6);
     });
-
-  it("renames a step and its graph references without changing opaque instructions", async () => {
-    const original = createExample("release");
-    const source = applyChanges(
-      original,
-      renameStep(original, 0, 0, "quality-review"),
-    );
-    const doc = JSON.parse(source);
-    expect(doc.graphs[0].entry).toBe("quality-review");
-    expect(failures(await validateDocument(source))).toEqual([]);
-    expect(sourceAt(source, "/definitions")).toBe(
-      sourceAt(original, "/definitions"),
-    );
-  });
-
-  it("adds distinct complete agents and compatible definitions; disconnected steps remain diagnostic drafts", async () => {
-    let source = createExample("release");
-    for (let i = 0; i < 2; i++) source = applyChanges(source, addAgent(source));
-    for (const kind of ["Tool", "Instructions", "Skill"])
-      source = applyChanges(source, addDefinition(source, kind));
-    expect(failures(await validateDocument(source))).toEqual([]);
-    const keys = JSON.parse(source).definitions.map((value: { key: unknown }) =>
-      JSON.stringify(value.key),
-    );
-    expect(new Set(keys).size).toBe(keys.length);
-    const disconnected = applyChanges(source, addStep(source, 0, "condition"));
-    expect(
-      failures(await validateDocument(disconnected)).some(
-        (result) => result.unit === "G",
-      ),
-    ).toBe(true);
-  });
 
   it("reports unsupported contracts and invalid routes rather than claiming readiness", async () => {
     const source = createExample("release");

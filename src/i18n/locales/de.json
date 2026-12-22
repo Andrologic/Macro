@@ -635,10 +635,6 @@
     "maximize": "Maximieren"
   },
   "chat": {
-    "modelInfoContext": "{{tokens}} Kontext",
-    "modelInfoContextFull": "Kontext mit {{tokens}} Tokens",
-    "modelInfoImages": "Bilder",
-    "modelInfoTools": "Werkzeuge",
     "transfer": {
       "title": "Unterhaltung übertragen",
       "computer": "Rechner",
@@ -762,7 +758,6 @@
     "messages": "Nachrichten",
     "selectProvider": "Wählen Sie einen Anbieter aus",
     "selectModel": "Wählen Sie ein Modell aus",
-    "providerSelector": "KI-Anbieter auswählen",
     "modelSearchLabel": "Modelle suchen",
     "modelSearchPlaceholder": "Modelle suchen…",
     "modelSearchClear": "Modellsuche löschen",
@@ -2382,8 +2377,7 @@
     "backToProviders": "Zurück zu den Anbietern",
     "emptyDescription": "Fügen Sie einen Anbieter hinzu, um Macro mit einem KI-Dienst zu verbinden.",
     "macroAi": {
-      "included": "KI in der Macro-Beta enthalten",
-      "dropdownNotice": "KI in der Beta enthalten"
+      "included": "KI in der Macro-Beta enthalten"
     },
     "add": "Provider hinzufügen",
     "edit": "Provider bearbeiten",

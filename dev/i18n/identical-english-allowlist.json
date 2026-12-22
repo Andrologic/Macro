@@ -26,7 +26,6 @@
     "footer.sync.remoteNeededCodeAndMetadata": "code + @macro",
     "footer.sync.remoteNeededMetadata": "@macro",
     "footer.sync.remoteNeededCode": "code",
-    "chat.modelInfoImages": "Images",
     "chat.conversations": "Conversations",
     "chat.messages": "messages",
     "chat.agentTypeBuild": "Build",

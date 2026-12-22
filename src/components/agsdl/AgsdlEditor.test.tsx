@@ -2,9 +2,7 @@ import { afterEach,describe,expect,it,mock,spyOn } from "bun:test";
 import { act } from "react";
 import { createRoot,type Root } from "react-dom/client";
 import { createExample,createLegacyExample } from "../../services/agsdl/examples";
-import type { SourceRevision } from "../../services/agsdlExecution/contracts";
 import * as chatContext from "../../stores/agsdl/chatContext";
-import { useAgsdlExecutionStore } from "../../stores/useAgsdlExecutionStore";
 import { agsdlSessionKey,useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useChatStore } from "../../stores/useChatStore";
 import { AgsdlEditor } from "./AgsdlEditor";
@@ -21,7 +19,6 @@ afterEach(() => {
   mock.restore();
   container?.remove();
   useAgsdlStore.setState({ sessions: {} });
-  useAgsdlExecutionStore.setState({ owner: undefined, snapshot030: undefined, preflight: undefined });
   useChatStore.setState({ selectedConversationId: null, conversations: [] });
 });
 
@@ -109,20 +106,13 @@ describe("AgSDL viewer", () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
-  it("keeps Architect on the authored document even when an execution capture is selected", async () => {
+  it("shows the authored document in the component inspector", async () => {
     const authoredSource = createExample("feature");
     const currentDocument = JSON.parse(authoredSource);
     const agent = Object.keys(currentDocument.agents)[0];
     currentDocument.agents[agent].instructions = [{ value: "Current draft prompt" }];
     const currentSource = JSON.stringify(currentDocument);
     await mount(currentSource);
-    const owner = { projectId: "viewer-project", planId: target.planId, branch: target.branchName };
-    const source = { owner, revision: "1", sourceSha256: "a".repeat(64) } as SourceRevision;
-    const snapshot = { source, authoredSource, systemStartId: "viewer-run" } as unknown as import("../../services/ipc/agsdlExecution030").PublicSnapshot030;
-    act(() => {
-      useChatStore.setState({ selectedConversationId: "viewer-conversation", conversations: [{ id: "viewer-conversation", project_id: owner.projectId } as ReturnType<typeof useChatStore.getState>["conversations"][number]] });
-      useAgsdlExecutionStore.setState({ owner, conversationId: "viewer-conversation", snapshot030: snapshot });
-    });
     expect(container!.querySelector(".agsdl-native-dot, .agsdl-graph-caption")).toBeNull();
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
     await act(async () => {

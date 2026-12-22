@@ -635,10 +635,6 @@
     "maximize": "최대화"
   },
   "chat": {
-    "modelInfoContext": "컨텍스트 {{tokens}}",
-    "modelInfoContextFull": "{{tokens}} 토큰 컨텍스트",
-    "modelInfoImages": "이미지",
-    "modelInfoTools": "도구",
     "transfer": {
       "title": "대화 전송",
       "computer": "컴퓨터",
@@ -762,7 +758,6 @@
     "messages": "메시지",
     "selectProvider": "제공업체 선택",
     "selectModel": "모델을 선택하세요",
-    "providerSelector": "AI 제공업체 선택",
     "modelSearchLabel": "모델 검색",
     "modelSearchPlaceholder": "모델 검색…",
     "modelSearchClear": "모델 검색 지우기",
@@ -2382,8 +2377,7 @@
     "backToProviders": "공급자 목록으로 돌아가기",
     "emptyDescription": "공급자를 추가하여 Macro를 AI 서비스에 연결하세요.",
     "macroAi": {
-      "included": "Macro 베타에 AI 포함",
-      "dropdownNotice": "베타에 AI 포함"
+      "included": "Macro 베타에 AI 포함"
     },
     "add": "프로바이더 추가",
     "edit": "프로바이더 편집",
