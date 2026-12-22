@@ -2378,23 +2378,6 @@
     "selectPlanAction": "계획 선택",
     "noStrategyDiscussionDescription": "Architect와 계획을 논의하고 범위가 명확해지면 전략을 생성하세요."
   },
-  "git": {
-    "gitTree": "Git 트리",
-    "gitGraph": "Git 그래프",
-    "branches": "브랜치",
-    "commits": "커밋",
-    "changes": "변경 사항",
-    "staged": "스테이징됨",
-    "unstaged": "스테이징되지 않음",
-    "noCommitsInBranch": "이 브랜치에는 아직 커밋이 없습니다.",
-    "legend": "범례",
-    "done": "완료",
-    "planned": "예정",
-    "inProgress": "진행 중",
-    "reviewDiff": "diff 리뷰",
-    "acceptChanges": "변경 사항 수락",
-    "totalChanges": "총 변경사항"
-  },
   "providers": {
     "backToProviders": "공급자 목록으로 돌아가기",
     "emptyDescription": "공급자를 추가하여 Macro를 AI 서비스에 연결하세요.",

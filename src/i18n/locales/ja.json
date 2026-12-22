@@ -2378,23 +2378,6 @@
     "selectPlanAction": "プランを選択",
     "noStrategyDiscussionDescription": "Architect とプランについて話し合い、スコープが明確になったら戦略を生成します。"
   },
-  "git": {
-    "gitTree": "Git ツリー",
-    "gitGraph": "Git グラフ",
-    "branches": "ブランチ",
-    "commits": "コミット",
-    "changes": "変更点",
-    "staged": "ステージ済み",
-    "unstaged": "未ステージ",
-    "noCommitsInBranch": "このブランチにはまだコミットがありません。",
-    "legend": "凡例",
-    "done": "終わり",
-    "planned": "計画済み",
-    "inProgress": "進行中",
-    "reviewDiff": "diff をレビュー",
-    "acceptChanges": "変更を受け入れる",
-    "totalChanges": "合計の変更"
-  },
   "providers": {
     "backToProviders": "プロバイダー一覧に戻る",
     "emptyDescription": "プロバイダーを追加して Macro を AI サービスに接続します。",

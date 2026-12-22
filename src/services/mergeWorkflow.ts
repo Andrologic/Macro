@@ -102,21 +102,6 @@ export interface MergeWorkflowRuntimeState {
   lastLoadedAt: string | null;
 }
 
-export interface MergeWorkflowViewState {
-  phase: MergeWorkflowPhase | 'loading';
-  isLoading: boolean;
-  isPartial: boolean;
-  isBlocked: boolean;
-  isFailed: boolean;
-  isMerging: boolean;
-  isArchiving: boolean;
-  isBusy: boolean;
-  canMerge: boolean;
-  canRetry: boolean;
-  canResolveAutomatically: boolean;
-  canArchive: boolean;
-}
-
 export type MergeWorkflowIndicatorState =
   | 'merging'
   | 'merge_partial'
@@ -893,15 +878,6 @@ export const buildMergeWorkflowFailureState = (
   };
 };
 
-export const isMergeWorkflowRepositoryActionableByModal = (
-  repository: Pick<
-    MergeWorkflowRepositoryResult,
-    'recommendedAction' | 'mergeStrategy' | 'progressState'
-  >
-): boolean =>
-  repository.progressState === 'pending' &&
-  repository.recommendedAction === 'rebase_then_continue';
-
 export const isMergeWorkflowFileConflictRepository = (
   repository: Pick<
     MergeWorkflowRepositoryResult,
@@ -915,42 +891,6 @@ export const isMergeWorkflowFileConflictRepository = (
     repository.blockingKind === 'merge_conflict' ||
     repository.conflictFiles.length > 0
   );
-
-export const mergeWorkflowNeedsUserDecision = (
-  runtime: Pick<MergeWorkflowRuntimeState, 'repositories' | 'blockedRepositories'> | null | undefined
-): boolean =>
-  Boolean(runtime && runtime.blockedRepositories.length > 0);
-
-export const resolveMergeWorkflowViewState = (
-  runtime: MergeWorkflowRuntimeState | null | undefined,
-  options?: { canArchive?: boolean }
-): MergeWorkflowViewState => {
-  const phase = runtime?.phase ?? 'loading';
-  const isLoading = phase === 'loading' || phase === 'idle' || phase === 'loading_review';
-  const isMerging = phase === 'merging';
-  const isArchiving = phase === 'archiving';
-  const isBusy = isMerging || isArchiving;
-  const isPartial = phase === 'partial';
-  const isBlocked =
-    phase === 'blocked' || isPartial || Boolean(runtime?.blockedRepositories.length);
-  const isFailed = phase === 'failed';
-  const canArchive = (options?.canArchive ?? false) && !isLoading && !isBusy;
-
-  return {
-    phase,
-    isLoading,
-    isPartial,
-    isBlocked,
-    isFailed,
-    isMerging,
-    isArchiving,
-    isBusy,
-    canMerge: !isLoading && !isBusy && !isBlocked,
-    canRetry: !isLoading && !isBusy && (isBlocked || isFailed),
-    canResolveAutomatically: !isLoading && !isBusy && isBlocked,
-    canArchive,
-  };
-};
 
 export const resolveMergeWorkflowIndicatorState = (
   runtime: MergeWorkflowIndicatorSource | null | undefined

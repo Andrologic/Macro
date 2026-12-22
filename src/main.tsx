@@ -1,6 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { showMainWindow } from './services/tauriWindow';
-import { startGitCacheComposition } from './composition/gitCacheComposition';
 import { getPageLifecycleSignal } from './utils/pageLifecycle';
 import { createApplicationStartup, type ApplicationStartup } from './services/applicationStartup';
 import { createTerminalComposition } from './composition/terminalComposition';
@@ -117,7 +116,6 @@ const application = createApplicationStartup({
       ports.own(registerAppStateGetter(() => useAppStore.getState()));
       ports.own(startPlansComposition());
       owner.own(startNotificationComposition());
-      owner.own(startGitCacheComposition());
       const terminal = createTerminalComposition();
       owner.own(() => { void owner.track(terminal.stop()); });
       owner.own(() => { void owner.track(stopConfigRuntime()); });

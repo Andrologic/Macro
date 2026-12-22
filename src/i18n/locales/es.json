@@ -2378,23 +2378,6 @@
     "selectPlanAction": "Seleccionar un plan",
     "noStrategyDiscussionDescription": "Habla del plan con Architect y genera la estrategia cuando el alcance esté claro."
   },
-  "git": {
-    "gitTree": "Árbol Git",
-    "gitGraph": "Gráfico Git",
-    "branches": "Ramas",
-    "commits": "Confirmaciones",
-    "changes": "Cambios",
-    "staged": "Preparados",
-    "unstaged": "No preparados",
-    "noCommitsInBranch": "Todavía no hay confirmaciones en esta rama.",
-    "legend": "Leyenda",
-    "done": "hecho",
-    "planned": "planeado",
-    "inProgress": "En progreso",
-    "reviewDiff": "Revisar diff",
-    "acceptChanges": "Aceptar cambios",
-    "totalChanges": "cambios totales"
-  },
   "providers": {
     "backToProviders": "Volver a los proveedores",
     "emptyDescription": "Añade un proveedor para conectar Macro con un servicio de IA.",

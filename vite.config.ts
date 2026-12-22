@@ -55,6 +55,8 @@ export const isPathInside = (parentPath: string, candidatePath: string): boolean
 };
 
 const createMermaidParserSourcePlugin = () => {
+  // The recovered sources import langium and chevrotain directly. Keep both
+  // in Macro's dependencies even though the published parser bundles them.
   const parserPackageRoot = resolve(projectRoot, "node_modules/@mermaid-js/parser");
   const parserDistRoot = resolve(parserPackageRoot, "dist");
   const parserSourceRoot = resolve(parserPackageRoot, "src");
@@ -229,7 +231,6 @@ const manualVendorChunk = (moduleId: string): string | undefined => {
 
   if (
     hasNodePackage(moduleId, "@dnd-kit/core") ||
-    hasNodePackage(moduleId, "@dnd-kit/sortable") ||
     hasNodePackage(moduleId, "@dnd-kit/utilities")
   ) {
     return "dnd-vendor";
@@ -289,7 +290,6 @@ const manualVendorChunk = (moduleId: string): string | undefined => {
     hasNodePackage(moduleId, "remark-math") ||
     hasNodePackage(moduleId, "remark-parse") ||
     hasNodePackage(moduleId, "remark-rehype") ||
-    hasNodePackage(moduleId, "rehype-react") ||
     hasNodePackage(moduleId, "unified") ||
     hasNodePackage(moduleId, "micromark") ||
     hasNodePackage(moduleId, "mdast-util-from-markdown") ||
@@ -396,9 +396,7 @@ const manualVendorChunk = (moduleId: string): string | undefined => {
   if (
     hasNodePackage(moduleId, "i18next") ||
     hasNodePackage(moduleId, "react-i18next") ||
-    hasNodePackage(moduleId, "i18next-browser-languagedetector") ||
     hasNodePackage(moduleId, "lucide-react") ||
-    hasNodePackage(moduleId, "class-variance-authority") ||
     hasNodePackage(moduleId, "clsx") ||
     hasNodePackage(moduleId, "tailwind-merge")
   ) {
@@ -623,7 +621,6 @@ export default defineConfig(({ command, mode }): UserConfig => {
         "i18next",
         "react-i18next",
         "lucide-react",
-        "class-variance-authority",
         "clsx",
         "tailwind-merge",
       ],
