@@ -43,7 +43,8 @@ Le mode Implement disparaît : Operate le remplace.
 | Version | Un état figé et numéroté d'un blueprint (v1, v2…), avec une note facultative. Elle prend la forme d'une archive. |
 | Archive | Le fichier `.agsdl` d’une version, au format ZIP avec un inventaire et une empreinte par fichier. Les réglages Macro l’accompagnent séparément lors d’un déploiement. |
 | Réglages Macro | Ce que l'auteur règle pour Macro sans changer le document : threads masqués, indication du message de départ, mode de dossier, champs de lancement. Ils accompagnent chaque version dans un fichier propre à Macro. |
-| Déploiement | Installation durable d’une version sur une machine, avec ses accès et son historique. La première livraison prévoit un déploiement par système sur le serveur personnel. |
+| Espace privé | Sur un serveur personnel ou sur invitation, une instance Macro Connect réservée à un compte, avec ses données et ses accès. |
+| Déploiement | Installation durable d’une version dans un espace privé, avec ses accès et son historique. La première livraison prévoit un déploiement par système et par espace. |
 | Exécution | Un lancement ponctuel ou issu d’un déploiement. Chaque exécution conserve sa version et sa configuration effective sur la machine qui la réalise. |
 | Thread | La conversation d'une instance d'agent dans une exécution. |
 | Configuration de lancement | Les réglages propres à la machine d’exécution, dont le dossier, les modèles de remplacement, les références aux accès et l’accord sur les permissions. |
@@ -321,24 +322,31 @@ Chaque geste a un nom distinct :
 ### 3.10 Serveur Macro
 
 La [première version proposée](macro-server.md#première-version-proposée)
-permet de recevoir un rapport quotidien dans Operate même lorsque le poste
-personnel est éteint.
+prévoit deux usages sur la même installation Linux.
 
-1. Le propriétaire associe un serveur Linux à Macro Connect. Il configure
-   une fois le fournisseur, le modèle par défaut et les accès sur ce serveur.
-2. Dans **Architect**, « Déployer » reprend le nom du système et la version
-   sélectionnée. L’utilisateur complète les entrées obligatoires manquantes
-   et confirme le plan et les permissions. « Mettre à jour » conserve
-   l’installation existante et son horaire.
-3. Dans **Operate**, le système se lance à la demande. Pour un passage
-   quotidien, saisir l’heure suffit. Le serveur conserve le fuseau du poste
-   au moment de la programmation. Les résultats, incidents et demandes
-   humaines rejoignent la liste habituelle.
+- **Serveur personnel.** Une personne installe Macro Server sur une de ses
+  machines et l’associe à son compte Macro Connect. L’accès lui est réservé
+  par défaut.
+- **Serveur sur invitation.** L’administrateur choisit les comptes autorisés
+  et peut retirer chacun de ces accès. Chaque invité dispose de son propre
+  espace. Ses systèmes, tâches, fichiers, résultats et notifications restent
+  invisibles aux autres utilisateurs. Administrer les accès ne donne aucun
+  droit de consulter le contenu des tâches.
 
-Le serveur peut accueillir plusieurs systèmes. Chaque système dispose d’une
-seule installation et d’un seul horaire facultatif. Les calendriers avancés,
-les installations multiples et les réglages de consommation individuels
-sont différés. L’hébergement géré par Macro réutilisera le même service.
+Dans **Architect**, « Déployer » reprend l’espace du compte, le nom du
+système et la version sélectionnée. L’utilisateur complète les entrées
+obligatoires manquantes et confirme les permissions. « Mettre à jour »
+conserve l’installation existante et son horaire.
+
+Dans **Operate**, le système se lance à la demande. Pour un passage quotidien,
+saisir l’heure suffit. Le serveur conserve le fuseau du poste au moment de la
+programmation. Le travail continue même si le poste est éteint. À son retour,
+l’utilisateur retrouve ses rapports, incidents et demandes dans la liste
+habituelle.
+
+Chaque système dispose d’une installation par espace et d’un seul horaire
+facultatif. Les calendriers avancés, les installations multiples dans un même
+espace et les réglages de consommation individuels sont différés.
 
 ### 3.11 Champs précis au lancement
 
@@ -395,8 +403,8 @@ sont définis séparément.
 
 ## 5. Plus tard
 
-- Déploiements auto-hébergés, automatisation dans la durée, puis hébergement
-  par Macro avec migration dans les deux sens.
+- Serveur personnel et accès sur invitation, automatisation dans la durée,
+  puis hébergement par Macro avec migration dans les deux sens.
 - Attentes à l'intérieur d'un flow.
 - Affichage d'un thread masqué dans une seule exécution.
 - Envoi de fichiers vers une exécution distante.

@@ -1,17 +1,19 @@
 # Macro Server — cahier des charges
 
-**Décision produit du 22 décembre 2026.** Macro doit permettre à une personne de
-déployer ses systèmes agentiques sur une machine qu’elle administre, puis de les
-superviser depuis ses appareils. Le même service pourra ensuite être hébergé par
-Macro. Cette cible remplace la proposition du 23 novembre et précise la
+**Décision produit du 22 décembre 2026.** Une personne doit pouvoir installer
+Macro Server sur l’une de ses machines pour son usage personnel. Elle peut aussi
+ouvrir son serveur à des utilisateurs qu’elle choisit. Chacun exécute et suit
+ses propres tâches sans voir celles des autres. Cette cible remplace la
+proposition du 23 novembre et précise la
 [section 3.10 du cahier des charges général](agentic-systems.md#310-serveur-macro).
 
 Les fonctions serveur décrites ici restent à réaliser. Le
 [parcours disponible dans le code intégré](functional-spec.md) repose sur
-l’application locale. Les opérations AgSDL à distance devront être ajoutées au
-contrat de Macro Connect.
+l’application locale. Les invitations et les opérations AgSDL à distance
+devront être ajoutées au contrat de Macro Connect.
 
-[Déployer](#le-déploiement) · [Exécuter en autonomie](#travailler-sans-application-ouverte) ·
+[Accéder au serveur](#accéder-au-serveur) · [Déployer](#le-déploiement) ·
+[Exécuter en autonomie](#travailler-sans-application-ouverte) ·
 [Gérer les données et les coûts](#données-accès-et-consommation) ·
 [Architecture](#architecture-commune) · [Hébergement](#préparer-lhébergement-par-macro) ·
 [Recette](#ordre-de-réalisation-et-critères-de-recette)
@@ -23,19 +25,81 @@ contrat de Macro Connect.
 > quotidien à 8 h. J’éteins mon ordinateur. Le lendemain, je retrouve le
 > rapport du jour ou l’explication de ce qui a empêché sa production.
 
-Le propriétaire associe **un serveur personnel** à Macro Connect. Il peut y
-déployer plusieurs systèmes, chacun avec une seule installation et une seule
-version active. Les programmations locales restent inchangées.
+Ce parcours doit fonctionner dans deux situations dès la première livraison.
 
-Une fois le serveur configuré, le déploiement demande une confirmation et
-les éventuelles entrées obligatoires manquantes. Le système se lance à la
-demande. Pour un passage quotidien, le seul réglage est **l’heure**.
+- **Serveur personnel.** J’installe Macro Server sur une machine qui reste
+  allumée. J’y accède depuis mes appareils avec mon compte Macro Connect.
+- **Serveur sur invitation.** J’accepte l’invitation de la personne qui héberge
+  le serveur. Je déploie mes systèmes dans mon espace privé. Les autres
+  utilisateurs ne voient ni mes tâches ni mes résultats.
+
+Dans les deux cas, je complète les éventuelles entrées obligatoires et confirme
+le déploiement. Je peux lancer le système à la demande. Pour un passage
+quotidien, le seul réglage est **l’heure**. Les programmations locales restent
+inchangées.
 
 | Livraison | Périmètre |
 | --- | --- |
-| 1. Serveur personnel | Une configuration Linux avec Argentic, déploiement depuis Architect, lancement manuel ou quotidien, résultats et décisions dans Operate. |
+| 1. Serveur personnel ou sur invitation | Une configuration Linux avec Argentic, un espace privé par compte, déploiement depuis Architect, lancement manuel ou quotidien et suivi dans Operate. |
 | 2. Automatisation | Selon les usages, plusieurs installations d’une version, horaires avancés, événements, mémoire entre exécutions, échanges entre systèmes, conversations durables et accès mobile. |
-| 3. Hébergement par Macro | Même service sur une instance gérée, avec maintenance, sauvegardes et migration dans les deux sens. |
+| 3. Hébergement par Macro | Création d’instances à la demande, maintenance, sauvegardes, facturation et migration dans les deux sens. |
+
+## Accéder au serveur
+
+### Installer pour soi
+
+L’administrateur installe le service Linux et configure une fois le modèle et
+les accès nécessaires à ses systèmes. Il ouvre le lien d’association sur son
+ordinateur et confirme l’identité du serveur dans Macro Connect. Il peut alors
+déployer ses systèmes. Par défaut, seul son compte a accès au serveur.
+
+### Inviter une personne
+
+1. L’administrateur choisit **Autoriser un compte** sur le serveur et indique
+   l’identifiant Macro Connect que la personne lui a communiqué. Il peut
+   consulter la liste des invitations et des accès, puis les retirer.
+2. Seul le compte désigné reçoit l’invitation dans Macro Connect. Avant
+   d’accepter, la personne voit qui administre la machine, où ses données
+   seront traitées et quel modèle est proposé.
+3. À l’acceptation, le serveur crée un espace privé pour ce compte. Macro
+   Connect affiche le serveur, son état et ses éventuels blocages. La personne
+   peut déployer sa première version sans installer le service chez elle.
+
+L’administrateur garde son propre espace. La gestion des accès affiche les
+comptes autorisés et leur état. Elle ne donne aucun droit de consulter les
+tâches des invités, d’y répondre ou de les approuver. Les invités ne peuvent
+ni consulter cette liste ni inviter d’autres personnes. Il n’y a ni inscription
+publique ni réglage de rôles.
+
+La confidentialité entre utilisateurs s’applique aussi à leurs agents et à
+leurs outils. Une personne disposant des droits d’administration du système
+d’exploitation peut toutefois accéder aux données sur la machine. Macro en
+informe les invités avant leur accord.
+
+### Fournir le modèle
+
+**Proposition à valider pour le pilote**
+
+- **Usage personnel.** Le propriétaire configure un modèle local ou son propre
+  accès API si le fournisseur autorise cet usage. Ses accès personnels restent
+  réservés à son espace.
+- **Invités.** L’administrateur héberge un seul modèle pour les tâches des
+  invités et assume les coûts de calcul. Le compte Macro Connect suffit.
+  Les invités n’ont aucune clé API à fournir. Le serveur n’utilise aucun
+  abonnement personnel pour leurs tâches.
+
+Le premier candidat à tester est [gpt-oss-20b](https://help.openai.com/en/articles/11870455-openai-open-weight-models-gpt-oss),
+décrit dans un [exemple d’Argentic](https://github.com/Andrologic/argentic/blob/ed2ee6f035bcfcad2731a770f6e59637e3efa13b/crates/argentic-harness/README.md#run-a-read-only-work).
+Vérifier la licence et les conditions du modèle retenu, les appels d’outils,
+la qualité des rapports et la capacité à servir plusieurs espaces à la fois.
+
+Si le modèle local ne convient pas, l’exploitant pourra envisager une API
+professionnelle dont le contrat autorise l’intégration à une application
+proposée à des tiers. Seul le service détient la clé et appelle l’API pour
+les tâches autorisées. Aucun accès direct à cette API n’est proposé aux
+invités. Tout changement de destinataire des données doit être signalé et
+accepté avant l’envoi. Le serveur ne bascule jamais automatiquement vers un
+service externe.
 
 ## Le déploiement
 
@@ -43,42 +107,34 @@ demande. Pour un passage quotidien, le seul réglage est **l’heure**.
 | --- | --- |
 | Système | Architect conserve le brouillon, les versions et leur provenance dans la bibliothèque d’origine. |
 | Version | Une archive AgSDL et ses réglages Macro forment une copie immuable et numérotée. |
-| Déploiement | Une machine conserve une installation nommée d’une version avec un propriétaire, une configuration et un historique propres. Son identité reste stable lors des mises à jour. |
+| Déploiement | L’espace privé conserve une installation d’une version avec sa configuration et son historique. Son identité reste stable lors des mises à jour. |
 | Exécution | Une demande admise crée un travail identifié avec sa version, sa configuration effective, ses entrées, ses fils de discussion, ses résultats et son dossier. |
 
 **Lancer** crée une exécution ponctuelle. **Déployer** installe une version pour
 des usages répétés. En local, le lancement et les programmations restent
 utilisables sans compte Connect et sans déploiement préalable.
 
-Le serveur attribue un identifiant stable au déploiement et conserve les
-révisions de sa configuration. Chaque exécution sur le serveur indique
-le déploiement, sa révision, le déclencheur et la version utilisée.
+La première livraison prévoit un serveur de déploiement par utilisateur.
+Si un serveur est déjà associé, Macro le signale avant l’acceptation d’une
+invitation. Il ne remplace jamais la cible et ne déplace aucune tâche
+automatiquement.
 
-### Associer le serveur une fois
-
-L’administrateur installe le service Linux et configure sur la cible un
-fournisseur, un modèle par défaut et les accès nécessaires aux données.
-Le propriétaire ouvre le lien d’association sur son ordinateur et confirme
-l’identité du serveur. Dans les paramètres de Macro Connect, une fiche indique
-son nom, son état, sa dernière communication et les éventuels blocages.
-
-La première livraison vise une seule architecture Linux et un seul fournisseur
-avec le harnais Argentic. Pour la recette, le serveur doit pouvoir lire les
-données du jour à chaque passage, par exemple via un outil MCP HTTP autorisé.
-La gestion de plusieurs serveurs et le paramétrage des fournisseurs depuis
-Operate sont différés.
+Chaque espace peut accueillir plusieurs systèmes, chacun avec une seule
+installation et une version active. Deux utilisateurs peuvent déployer la
+même version et la programmer à la même heure indépendamment. Chaque exécution
+indique son déploiement, sa révision, son déclencheur et sa version.
 
 ### Déployer depuis Architect
 
 1. Sur une version enregistrée, choisir **Déployer**. Macro reprend le nom du
-   système et le serveur associé. Il demande uniquement les entrées obligatoires
-   manquantes. La version garde ses instructions et ses modèles déclarés.
+   système et l’espace associé au compte. Il demande uniquement les entrées
+   obligatoires manquantes. La version garde ses instructions et ses modèles déclarés.
    Le modèle par défaut s’applique si la version laisse le choix à l’hôte.
 2. Le serveur vérifie la version et les accès. Il bloque le déploiement si
    un modèle est incompatible, si une connexion manque ou reste ambiguë,
    ou si le système dépend du portable. Macro indique comment résoudre le
    problème. Il ne change jamais de modèle ou de compte sans accord.
-3. Vérifier la machine, la version, les entrées, les connexions et les
+3. Vérifier le serveur, le modèle, la version, les entrées, les connexions et les
    permissions, puis confirmer. Le déploiement est disponible **à la demande**.
    Cette confirmation ne lance aucun travail et ne crée aucun horaire.
 
@@ -118,7 +174,7 @@ le succès d’une commande.
 
 Si le système est déjà déployé, Architect propose **Mettre à jour** et présente
 les changements de version, d’entrées et de droits. Une nouvelle sauvegarde
-dans Architect ne change rien au serveur tant que le propriétaire n’a pas confirmé.
+dans Architect ne change rien au serveur tant que l’utilisateur n’a pas confirmé.
 
 La cible vérifie la nouvelle version avant de remplacer la révision active en
 une seule opération. Un échec laisse la précédente en service. Les exécutions
@@ -156,19 +212,32 @@ et précise la date des données effectivement utilisées.
 
 ### Une règle pour les coupures de Connect
 
-En activant le déploiement, le propriétaire autorise le serveur à effectuer
-les départs convenus avec les permissions acceptées. Cette autorisation durable,
-appelée **mandat**, reste valide lorsque les applications sont fermées.
+En activant le déploiement, l’utilisateur autorise le serveur à effectuer
+les départs convenus dans son espace avec les permissions acceptées. Cette
+autorisation durable, appelée **mandat**, reste valide lorsque les applications
+sont fermées.
 Dissocier un appareil bloque ses commandes. Révoquer le mandat suspend les
 nouveaux départs du déploiement.
 
 Pendant une panne du relais, les lancements autorisés continuent tant que
 le mandat est valide. À expiration, les nouveaux départs sont suspendus.
 La même règle s’applique à tous les déploiements, sans mode hors ligne à choisir.
-Le propriétaire peut suspendre ou arrêter le service localement. Toute nouvelle
+L’administrateur peut retirer un accès ou arrêter le service localement. Toute nouvelle
 commande distante requiert une autorisation valide. Une révocation à distance
 reste indiquée comme en attente jusqu’à confirmation de la cible. À la reconnexion,
 le serveur vérifie les révocations avant de renouveler le mandat.
+
+### Retirer un accès
+
+Quand l’administrateur retire un compte sur la machine, le serveur interdit
+immédiatement les nouvelles commandes et les départs de cet espace, même
+programmés. Il invalide les mandats, interrompt les transferts et engage
+l’arrêt des travaux en cours. Les effets externes déjà produits subsistent.
+Les autres espaces continuent de fonctionner.
+
+Les données de l’espace retiré restent inaccessibles jusqu’à leur purge selon
+la durée de conservation annoncée. Une nouvelle invitation ouvre un espace
+vide. Un redémarrage ou une restauration ne rétablit aucun accès retiré.
 
 ### Questions et approbations
 
@@ -177,28 +246,29 @@ Le serveur enregistre chaque demande avec son identifiant, sa révision et son
 Une attente peut bloquer une partie du travail, selon le système. Les délais
 d’approbation continuent de courir pendant une pause ou une déconnexion.
 
-Deux appareils autorisés peuvent ouvrir la même demande. La première réponse
-valide est retenue. L’autre appareil reçoit l’état à jour. Réessayer la même
-réponse après une coupure retrouve son reçu. La demande résolue disparaît des
-listes « À traiter » sur tous les appareils.
+Deux appareils autorisés du même compte peuvent ouvrir la même demande. La
+première réponse valide est retenue. L’autre appareil reçoit l’état à jour.
+Renvoyer la même réponse après une coupure permet de retrouver son reçu.
+La demande résolue disparaît des listes « À traiter » de ce compte.
 
-À l’étape 1, chaque application desktop connectée affiche une notification
-par événement avec un lien vers le fil concerné. Sans client connecté, le
-journal et la synchronisation au retour assurent la continuité. Les notifications hors
-application et les décisions depuis Macro Pilot relèvent de l’étape 2.
+À l’étape 1, seules les applications desktop autorisées de l’utilisateur
+reçoivent les notifications et les liens vers ses fils. Sans client connecté,
+le journal et la synchronisation au retour assurent la continuité. Les
+notifications hors application et les décisions depuis Macro Pilot relèvent
+de l’étape 2.
 
 ## Données, accès et consommation
 
-### Trois espaces de stockage
+### Données d’un espace privé
 
-| Espace | Contenu et règle |
+| Objet | Contenu et règle |
 | --- | --- |
 | Version | Archive, réglages et provenance vérifiés. Les ressources sont en lecture seule. La cible protège la copie tant qu’un usage local la référence. |
 | Déploiement | Configuration, déclenchements, références aux connexions, mandat, limites et historique des changements. À l’étape 2, mémoire et données métier explicitement conservées entre exécutions. |
 | Exécution | Entrées effectives, dossier privé, fils, journal, résultats et mesures de consommation. La politique de conservation s’applique après la fin des travaux. |
 
 À l’étape 2, un système de veille pourra conserver les identifiants des articles
-déjà traités. Le propriétaire pourra consulter, limiter et effacer cette mémoire.
+déjà traités. L’utilisateur pourra consulter, limiter et effacer cette mémoire.
 Les droits de lecture et d’écriture sont explicites. Un autre déploiement,
 même issu de la même version, doit obtenir une autorisation de partage.
 L’historique des fils ne devient pas automatiquement la mémoire des agents.
@@ -216,11 +286,19 @@ exécution terminée libère son dossier.
 
 ### Connexions et permissions
 
-Le serveur dispose d’un coffre utilisable après démarrage sans ouverture de
-session graphique. Séparer l’identité Connect, les accès fournisseurs et les
-secrets MCP. À l’étape 1, l’administrateur fournit les identifiants dédiés sur
-la cible par saisie masquée ou par le gestionnaire de service. Le desktop
-affiche les connexions nécessaires et leur état sans révéler leurs valeurs.
+Chaque espace dispose d’un coffre utilisable au démarrage sans session
+graphique. Séparer l’identité Connect, les accès au modèle et les secrets
+MCP. L’administrateur configure les connexions de chaque espace sur la
+machine, par saisie masquée ou via le gestionnaire de service.
+Un invité n’hérite d’aucun accès aux sources de données de
+l’administrateur ou d’un autre invité. Une connexion absente bloque les
+systèmes qui en dépendent. Le desktop affiche l’état des connexions de
+l’utilisateur sans révéler leurs valeurs.
+
+Le service d’inférence peut servir plusieurs invités. Chaque appel utilise le
+contexte de sa seule exécution. Les journaux communs excluent les requêtes et
+les réponses. Aucun historique, fichier ou outil privé n’est partagé entre
+comptes par l’intermédiaire du modèle.
 
 Les droits d’utilisation des connexions sont propres au déploiement. Ils
 tiennent compte de son origine approuvée, de la destination MCP et du nom du
@@ -232,10 +310,12 @@ de commande, diagnostics et reçus.
 
 ### Limites et coûts
 
-Le serveur vérifie avant le départ et pendant le travail les limites communes
-de durée, d’appels aux modèles, de travaux simultanés, de ressources et de
-stockage. Si un plafond est atteint, il refuse le départ ou arrête le travail
-concerné. Une même durée de conservation s’applique aux exécutions terminées.
+Avant le départ et pendant le travail, le serveur applique les mêmes plafonds
+à chaque espace. Il mesure séparément la durée de travail, les appels aux
+modèles, les travaux simultanés et le stockage. Des limites globales protègent
+la machine. Si un plafond est atteint,
+le serveur refuse le départ ou arrête le travail concerné. Une même durée de
+conservation s’applique aux exécutions terminées.
 Ces valeurs sont documentées et vérifiées pendant la recette. Aucun formulaire
 de quotas ni de budgets par déploiement n’est prévu en première version.
 
@@ -248,8 +328,8 @@ Les budgets en monnaie, les seuils d’alerte et les tableaux de coûts sont dif
 | Composant | Responsabilité |
 | --- | --- |
 | Macro Desktop | Architect garde la bibliothèque, prépare les versions et recueille l’accord de déploiement. Operate pilote les exécutions locales et distantes, affiche les résultats et recueille les réponses aux agents. |
-| Macro Connect | Associer les appareils, établir l’identité et les droits, annoncer les capacités et relayer les commandes, les reçus et les événements. |
-| Macro Server | Posséder les versions reçues, les déploiements, SQLite, le coffre, le planificateur, les dossiers et les journaux de la machine. Appliquer la politique locale. |
+| Macro Connect | Vérifier les comptes, acheminer les invitations et associer chaque instance à son compte. Relayer les commandes, reçus et événements autorisés. |
+| Macro Server | Gérer les accès à la machine. Exécuter chaque espace séparément avec ses versions, déploiements, données, autorisations et programmations. |
 | Argentic | Vérifier les sources AgSDL, exécuter les systèmes, gérer les agents, les appels d’outils, les décisions et les mécanismes de reprise admissibles. |
 
 Le service Rust `macro-server` embarque le moteur Argentic et partage avec le
@@ -260,40 +340,71 @@ interface graphique ni bibliothèque Architect ouverte.
 
 ### Installer et exploiter le service
 
-Fournir un paquet vérifiable, une unité `systemd` et une interface locale en
-ligne de commande. Le processus démarre sous un compte dédié sans privilèges
-avec une racine privée et un verrou par répertoire de données. Borner les
-redémarrages et arrêter proprement les sous-processus. Le diagnostic local
-contrôle SQLite, le coffre, l’association, les modèles et le confinement sous
-ce compte, y compris au redémarrage avant toute connexion graphique.
+Fournir un seul paquet Linux vérifiable, une unité `systemd` instanciable
+et une commande locale d’administration. Cette commande gère les accès et
+l’état du service. Le diagnostic vérifie SQLite, le coffre, l’association,
+le modèle et le confinement au redémarrage avant toute connexion graphique.
+Borner les redémarrages et arrêter proprement les sous-processus.
 
 La machine ouvre une connexion sortante vers le relais Connect. L’administration
 locale utilise au besoin un socket Unix protégé. Les routes HTTP de l’ancien
 [prototype sans interface](../HEADLESS.md) restent hors du service.
-L’auto-hébergement confie l’exécution et les données au propriétaire de la
-machine. Le pilotage distant prévu dépend du compte et du
+Le pilotage distant prévu dépend du compte et du
 [relais Connect](macro-pilot/open-decisions.md#frontière-publique-et-privée).
+
+### Isoler les utilisateurs sur une même machine
+
+Le [transport Connect](macro-pilot/native-transport.md#instance-desktop-et-association-explicite)
+rattache une instance à un seul compte. Le [contrat de contenu](macro-pilot/content-contract-v2.md#scope-and-access)
+permet de parcourir les projets de cette instance. La première livraison garde
+cette frontière. **Un espace privé correspond à une instance Connect.** Un
+serveur personnel en crée une. L’acceptation d’une invitation en crée une
+autre, rattachée au compte de l’invité.
+
+- **Exécution.** Sur la machine partagée, lancer le même binaire dans un
+  processus distinct par espace, sous une identité système sans privilèges
+  qui lui est propre. Chaque espace possède sa racine privée, sa base SQLite,
+  son coffre, ses clés Connect, son planificateur et ses journaux. Un verrou
+  interdit de démarrer deux fois le service sur le même espace. Les agents
+  et outils ne peuvent accéder ni aux autres espaces ni à l’administration
+  de l’hôte, y compris via le réseau local. Refuser tout outil dont le
+  confinement n’est pas garanti.
+- **Visibilité.** Le relais et le serveur contrôlent le compte et l’instance
+  avant toute lecture, commande ou notification. Limiter les listes, recherches,
+  compteurs, événements, reçus et caches à cet espace. Une référence extérieure
+  ne révèle même pas si la tâche existe. Changer de compte vide les vues et
+  les données temporaires du précédent.
+- **Exploitation.** Conserver les sauvegardes par espace. Vérifier l’autorisation
+  en vigueur avant toute remise en service. Les diagnostics communs portent
+  sur la santé du serveur et excluent les titres, entrées et résultats des tâches.
 
 ### Associer et autoriser
 
-Pendant l’association, le service garde le secret de réclamation. Il enregistre
-sa session d’appareil et sa clé d’instance. La confirmation lie l’identité de l’instance à
-sa clé publique. Utiliser TLS vers le relais. Limiter les données conservées par
-le relais aux besoins de routage et de reçu. L’historique de travail reste sur
-la machine d’exécution.
+L’invitation, nominative et à usage unique, expire et peut être annulée.
+Le relais vérifie le compte authentifié à l’acceptation. Le serveur vérifie
+que l’autorisation locale tient toujours. Un nom affiché, un lien transmis
+ou un compte recréé ne donnent aucun accès. Une même acceptation répétée
+après une coupure retrouve la même instance.
+
+Prévoir dans Connect une autorisation de service limitée à l’instance créée.
+Elle permet au serveur de publier ses résultats sans recevoir la session
+personnelle de l’invité ni pouvoir piloter ses autres appareils. La confirmation
+lie l’identité de l’instance à sa clé. Utiliser TLS vers le relais. Limiter les
+données conservées par le relais aux besoins d’association, de routage et de
+reçu. L’historique de travail reste sur la machine d’exécution.
 
 Négocier les capacités dans le [contrat Connect](macro-pilot/content-contract-v2.md).
 Une capacité annoncée permet d’afficher une action. À chaque lecture ou effet,
 la cible vérifie l’acteur, l’instance, la génération des droits et, pour une
 modification, la révision attendue de la ressource.
 
-Un seul propriétaire pilote ses systèmes depuis ses appareils associés.
-Il n’attribue aucun rôle. Le serveur vérifie toujours le droit correspondant
-à chaque opération sur la ressource visée. Une lecture ne permet pas de lancer,
-une réponse ne vaut pas approbation et l’activation exige un accord sur le plan
-effectif. Seul l’administrateur local peut fournir ou modifier les secrets.
+Chaque utilisateur pilote ses systèmes depuis ses appareils associés.
+Le serveur vérifie le droit correspondant à chaque opération sur la ressource
+visée. Une lecture ne permet pas de lancer, une réponse ne vaut pas approbation
+et l’activation exige un accord sur le plan effectif. Seul l’administrateur
+local peut fournir ou modifier les secrets.
 
-Permettre au propriétaire de consulter, renouveler et révoquer les accès. Dès
+Permettre à l’utilisateur de révoquer ses propres appareils. Dès
 qu’une révocation est connue, interrompre les transferts concernés, invalider
 les actions de la session et retirer les données protégées de ses vues.
 Réautoriser également la consultation des reçus.
@@ -316,13 +427,14 @@ Réautoriser également la consultation des reçus.
    et des appels directs, y compris dans les compositions. Appliquer la même
    validation aux demandes manuelles et aux échéances pour les
    [entrées déclarées](agentic-systems.md#311-champs-précis-au-lancement).
-4. **Recueillir l’accord.** Lier la décision à la machine, au déploiement, à
-   l’origine, à la préparation et à l’empreinte du plan présenté. Redemander
+4. **Recueillir l’accord.** Lier la décision au compte, à l’instance, au
+   déploiement, à l’origine, à la préparation et à l’empreinte du plan. Redemander
    l’accord si les permissions s’étendent, si un script ou une destination MCP
    change de manière significative ou si la politique de la cible l’invalide.
-5. **Admettre le travail.** Revérifier les droits ou le mandat, les prérequis, les
-   limites et l’accord au moment du départ. Créer le dossier, retenir la copie
-   privée avec `retain` et la lier au contexte de confiance avec `bind_scope`.
+5. **Admettre le travail.** Au départ, revérifier l’accès à l’espace, les droits
+   ou le mandat, les prérequis, les limites et l’accord. Créer le dossier,
+   retenir la copie privée avec `retain` et la lier au contexte de confiance
+   avec `bind_scope`.
    Enregistrer ensemble dans SQLite l’identité d’exécution, la version, la
    révision de configuration sans secrets, l’éventuelle échéance et le reçu.
    Le moteur prend en charge cette exécution identifiée.
@@ -363,9 +475,10 @@ suppression dans Architect ne retirent un déploiement distant.
 
 ## Préparer l’hébergement par Macro
 
-Dès l’étape 1, garder le même binaire, le même protocole, les mêmes objets de
-déploiement et les mêmes parcours Architect et Operate pour les deux offres.
-Isoler l’administration de l’infrastructure du travail des agents. Les archives
+Dès l’étape 1, le serveur sur invitation permet d’héberger des utilisateurs
+sélectionnés par un administrateur. L’ouverture au public, la création de
+serveurs en libre-service et la facturation sont différées. Conserver le même
+binaire, le même protocole et les mêmes parcours Architect et Operate. Les archives
 et les configurations réutilisables doivent pouvoir changer de machine sans
 embarquer les chemins locaux ou les identifiants de la machine d’origine.
 
@@ -389,6 +502,28 @@ une possibilité de retour sans double lancement.
 | 2. Déploiement et lancement manuel | Depuis une version sans entrée obligatoire, déployer en vérifiant le plan sans remplir de formulaire. Retrouver la version dans Operate, la lancer, répondre à une demande et arrêter le travail. Vérifier qu’un transfert interrompu ou un reçu perdu ne crée ni doublon ni blocage de la bibliothèque. |
 | 3. Rapport quotidien | Saisir uniquement 8 h sur un poste réglé sur Europe/Paris, puis l’éteindre. Modifier les données à la source. Vérifier que le serveur en UTC produit un seul rapport à l’heure prévue avec les nouvelles données. Simuler ensuite une panne de la source et vérifier le motif affiché. Tester le changement d’heure, l’échéance manquée, le travail déjà actif et la reconnexion au relais. |
 | 4. Exploitation | Mettre à jour un système sans en créer un second, préserver les travaux en cours et la suspension. Vérifier le retrait, la révocation, l’isolement, les plafonds, la purge, le paquet signé et la restauration sans double départ. |
+| 5. Serveur sur invitation | Sur cette même installation, inviter deux comptes, vérifier leur autonomie et leur isolation, puis retirer un seul accès. Rejouer le parcours quotidien dans les espaces invités. |
+
+### Recette du serveur sur invitation
+
+1. Inviter deux comptes et laisser un troisième sans invitation. Vérifier
+   que le troisième ne peut accepter l’invitation d’un autre. Une invitation
+   expirée ou retirée reste sans effet même pour son destinataire. Une
+   invitation valide ne demande aucune clé de modèle.
+2. Déployer la même version dans les deux espaces avec des données distinctes.
+   Programmer les deux passages à 8 h et fermer les applications. Chaque
+   personne retrouve uniquement son rapport, ses questions et ses notifications.
+3. Avec le premier compte, vérifier que ni l’utilisateur ni son agent ne peuvent
+   lire un résultat, approuver une demande ou arrêter une tâche du second
+   compte, même avec la référence correspondante. Contrôler les recherches,
+   compteurs, fichiers, outils, journaux d’inférence, reconnexions et
+   changements de compte sur un même poste. Atteindre le plafond d’un compte
+   et vérifier que l’autre conserve sa capacité de lancement.
+4. Vérifier que l’administration affiche les accès sans exposer de contenu.
+   Retirer le premier compte pendant un travail. Vérifier l’arrêt, le refus
+   des départs suivants et la continuité du second compte, y compris après
+   restauration. Simuler une panne du modèle local et vérifier qu’aucune
+   requête ne part chez un autre fournisseur.
 
 ### Évolutions hors de la première livraison
 
@@ -422,11 +557,13 @@ une possibilité de retour sans double lancement.
 Ces choix relèvent de la qualification du serveur. L’utilisateur n’a pas à
 les refaire à chaque déploiement.
 
-- Qualifier une architecture Linux, un fournisseur et un coffre sous le compte
-  de service, y compris au redémarrage.
+- Qualifier une architecture Linux, un modèle compatible avec le
+  [harnais Argentic](agsdl-030.md#harnais-argentic) et un coffre par espace.
+  Vérifier la lecture des données du jour depuis le serveur, par exemple via
+  un outil MCP HTTP autorisé.
 - Fixer les garanties de confidentialité des archives, des résultats et des
   fils sur Connect, puis vérifier les droits de chaque opération.
-- Fixer une durée commune de validité hors connexion. Vérifier que le propriétaire
+- Fixer une durée commune de validité hors connexion. Vérifier que l’utilisateur
   voit quand une révocation est encore en attente.
 - Tester l’expiration des copies temporaires après la disparition d’une machine
   et la récupération d’un reçu après reconnexion.
