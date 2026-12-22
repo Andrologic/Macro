@@ -3,8 +3,8 @@
 Les décisions produit du 22 novembre 2026 ont été révisées le 23 novembre
 après la publication d’AgSDL 0.4.0 et 0.5.0 et la prise en charge des projets
 et archives par Argentic. La révision de référence était alors `7523ec54` sur
-`main`. La mise à jour du 22 décembre 2026 précise la cible de
-[Macro Server](macro-server.md) et introduit les déploiements.
+`main`. Les mises à jour des 22 et 23 décembre 2026 précisent les
+déploiements, les accès et les capacités de [Macro Server](macro-server.md).
 
 Ce document fixe la cible de Macro après son recentrage sur les systèmes
 agentiques AgSDL. Il prévaut sur la [spécification fonctionnelle](functional-spec.md)
@@ -124,14 +124,15 @@ lorsqu’elle est déclarée dans le projet.
 | Dans l'archive | Manifeste et fichiers du projet ; contenus désignés par un chemin relatif ; skills complètes, avec tous leurs fichiers ; fichiers déclarés des serveurs MCP locaux ; noms des secrets attendus par chaque serveur. |
 | À côté de l'archive, dans Macro | Réglages Macro de la version ; fiche d'identité (nom, numéro, note, date). |
 | Déclaré, non inclus | Harnais et versions, modèles, programmes requis par les serveurs MCP, contenus désignés par une adresse absolue. |
-| Jamais transmis | Valeurs des secrets, comptes des fournisseurs, dossier de travail et données de l'utilisateur, historique des exécutions, préférences d'affichage locales. |
+| Exclus du transfert de version | Valeurs des secrets, comptes des fournisseurs, dossier de travail et données de l’utilisateur, historique des exécutions, préférences d’affichage locales. |
 
 Lors de l’ajout d’un serveur MCP dans Architect, l’auteur peut déclarer les noms
 des secrets requis. Macro les enregistre dans le fichier de déclarations lié au
 manifeste AgSDL. Pour un lancement local, la fenêtre d’Operate recueille les
 valeurs manquantes. Pour un serveur HTTP, elle affiche l’adresse et l’en-tête choisi.
 Les valeurs sont enregistrées dans le coffre de la machine pour ce système et
-cette destination.
+cette destination. Pour un déploiement, l’utilisateur [connecte ses services](macro-server.md#connecter-un-service-depuis-macro-desktop)
+à son espace par une opération distincte du transfert de version.
 
 - Argentic lit l'archive, vérifie son inventaire et ses empreintes, et garde une
   copie privée pour chaque exécution. Un agent relit donc les mêmes contenus
@@ -162,17 +163,19 @@ cette destination.
 - **Secrets.** Leurs noms viennent des déclarations du projet. Macro ne demande
   que ceux des serveurs MCP réellement utilisables par le flow, compte tenu des
   permissions des agents et des appels directs. Un serveur déclaré mais
-  inutilisé ne demande rien. En local, les valeurs sont demandées au premier lancement et
-  rangées dans le coffre local pour ce blueprint. Elles sont modifiables depuis
-  Operate. Sur le serveur, chaque déploiement reçoit des droits explicites sur
-  les connexions configurées sur la cible.
-- **Serveurs MCP locaux.** Macro vérifie les programmes qu'ils requièrent. Il
-  lance leurs scripts depuis la copie qu'Argentic garde de la version, en
-  lecture seule, avec le dossier de l'exécution comme dossier de travail. Un
-  agent ne peut donc pas modifier ces scripts.
-- **Permissions.** Au premier lancement d'une version, Macro affiche un résumé
-  lisible de ce que le système pourra faire. L'accord est redemandé seulement si
-  une nouvelle version élargit les permissions.
+  inutilisé ne demande rien. En local, les valeurs sont demandées au premier
+  lancement et rangées dans le coffre local pour ce blueprint. Elles sont
+  modifiables depuis Operate. Sur le serveur, chaque déploiement reçoit des
+  droits explicites sur les connexions de l’espace de l’utilisateur.
+- **Serveurs MCP locaux.** Macro vérifie les programmes qu’ils requièrent.
+  En local, les scripts sont lancés depuis la copie en lecture seule
+  d’Argentic, avec le dossier de l’exécution comme dossier de travail.
+  Sur Macro Server, les [capacités des agents](macro-server.md#capacités-des-agents)
+  déterminent si les scripts sont autorisés.
+- **Permissions.** Au premier lancement local d’une version, Macro affiche
+  un résumé de ce que le système pourra faire. L’accord est redemandé si
+  une nouvelle version élargit les permissions. Sur le serveur, un changement
+  de fournisseur destinataire exige aussi un nouvel accord.
 
 Ces réglages forment la configuration de lancement du blueprint. Elle est
 réutilisée par défaut. Chaque exécution conserve une copie de ce qu'elle a
@@ -322,19 +325,25 @@ Chaque geste a un nom distinct :
 
 ### 3.10 Serveur Macro
 
-La [première version proposée](macro-server.md#première-version-proposée)
-prévoit deux usages sur la même installation Linux.
+La [première version de Macro Server](macro-server.md#première-version)
+s’installe sur Linux en une commande et fournit un lien d’association
+à Macro Connect. Le service démarre automatiquement avec la machine.
+L’administration courante se fait dans Macro Desktop.
 
-- **Serveur personnel.** Une personne installe Macro Server sur une de ses
-  machines et l’associe à son compte Macro Connect. Elle configure ses
-  fournisseurs d’IA et son modèle par défaut sur cette machine. Ses accès
-  restent réservés à son espace.
-- **Serveur sur invitation.** L’administrateur choisit les comptes autorisés
-  et peut retirer chacun de ces accès. Chaque invité utilise **Macro AI**
-  dans son espace privé, sans configurer de fournisseur ni fournir de clé API.
-  Ses systèmes, tâches, fichiers, résultats et notifications restent invisibles
-  aux autres utilisateurs. Administrer les accès ne donne aucun droit de
-  consulter le contenu des tâches.
+- **Serveur personnel.** L’installation reste privée. Le propriétaire
+  configure ses fournisseurs d’IA et son modèle par défaut. Il peut autoriser
+  des scripts personnalisés et des accès précis au réseau local.
+- **Serveur sur invitation.** Seuls les serveurs explicitement autorisés par
+  l’exploitant de Macro peuvent accueillir des invités. L’administrateur
+  invite ou retire des comptes depuis Macro Desktop. Chaque invité utilise
+  **Macro AI** dans son espace privé, sans clé de fournisseur d’IA à fournir.
+  Il n’a accès ni aux tâches des autres utilisateurs ni au réseau local du
+  serveur. Les scripts personnalisés sont différés sur ces serveurs.
+
+Dans les deux cas, chacun connecte et révoque ses services MCP distants
+depuis Macro Desktop, sans confier ses identifiants à l’administrateur.
+Les agents disposent d’un dossier de travail isolé par exécution.
+L’automatisation d’un navigateur est différée.
 
 Dans **Architect**, « Déployer » reprend l’espace du compte, le nom du
 système et la version sélectionnée. L’utilisateur complète les entrées
@@ -348,8 +357,10 @@ l’utilisateur retrouve ses rapports, incidents et demandes dans la liste
 habituelle.
 
 Chaque système dispose d’une installation par espace et d’un seul horaire
-facultatif. Les calendriers avancés, les installations multiples dans un même
-espace et les réglages de consommation individuels sont différés.
+facultatif. Les [limites de la bêta sur invitation](macro-server.md#limites-et-coûts)
+s’appliquent par invité, sans réglage supplémentaire. Les calendriers avancés,
+les installations multiples dans un même espace et les réglages de consommation
+individuels sont différés.
 
 ### 3.11 Champs précis au lancement
 
