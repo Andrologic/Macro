@@ -7,12 +7,10 @@ type TerminalCommandInput = Pick<ProjectCommandRequest, 'taskId' | 'projectId' |
   & TerminalDisplayMetadata;
 
 export interface TaskCommandTerminalAdapter {
-  startTaskCommandTab(input: TerminalCommandInput & { reveal: boolean }): Promise<ProjectCommandSession>;
+  startTaskCommandTab(input: TerminalCommandInput): Promise<ProjectCommandSession>;
   startWorktreeSetupCommandTab(input: TerminalCommandInput): Promise<ProjectCommandSession>;
   closeTab(id: string): Promise<void>;
   tabs: Readonly<Record<string, ProjectCommandSession>>;
-  activateTab(id: string): void;
-  setPanelOpen(open: boolean): void;
 }
 
 /** Accessors read the current owners at each call; no store is imported at runtime. */
@@ -40,17 +38,11 @@ export function createProjectCommandComposition(dependencies: {
           projectLabel: dependencies.projectLabel(request.projectId) || request.projectName,
           taskLabel: request.taskTitle,
         }),
-        reveal: request.reveal,
       });
     },
     read: (id) => dependencies.terminal().tabs[id] ?? null,
     subscribe: dependencies.subscribeTerminal,
     close: (id) => dependencies.terminal().closeTab(id),
-  }, {
-    reveal: (id) => {
-      dependencies.terminal().activateTab(id);
-      dependencies.terminal().setPanelOpen(true);
-    },
   });
   return {
     runner,

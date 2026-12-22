@@ -10,7 +10,7 @@ let nextTabNumber = 1;
 let nextTaskNumber = 1;
 let activeTaskId = '';
 
-type TestTerminalState = TerminalState & { tabOrder: string[]; activeTabId: string | null; panelOpen: boolean };
+type TestTerminalState = TerminalState;
 const listeners = new Set<() => void>();
 let terminalState: TestTerminalState;
 const terminalBackend = {
@@ -28,8 +28,6 @@ const { runner, runWorktreeSetupCommand } = createProjectCommandComposition({
 const startWorktreeSetupCommandTab = mock<
   (_params: StartParams) => Promise<TerminalTab>
 >();
-const activateTab = mock<(_tabId: string) => void>();
-const setPanelOpen = mock<(_open: boolean) => void>();
 const closeTab = mock<(_tabId: string) => Promise<void>>();
 
 function buildTab(id: string, patch: Partial<TerminalTab> = {}): TerminalTab {
@@ -76,8 +74,6 @@ describe('runWorktreeSetupCommand', () => {
     activeTaskId = `worktree-setup-test-${nextTaskNumber++}`;
 
     startWorktreeSetupCommandTab.mockReset();
-    activateTab.mockReset();
-    setPanelOpen.mockReset();
     closeTab.mockReset();
 
     startWorktreeSetupCommandTab.mockImplementation(async () => {
@@ -97,13 +93,8 @@ describe('runWorktreeSetupCommand', () => {
     });
     terminalBackend.setState({
       tabs: {},
-      tabOrder: [],
-      activeTabId: null,
-      panelOpen: false,
       startTaskCommandTab: mock(async () => buildTab('task-tab')),
       startWorktreeSetupCommandTab,
-      activateTab,
-      setPanelOpen,
       closeTab,
     });
   });
@@ -113,15 +104,15 @@ describe('runWorktreeSetupCommand', () => {
     listeners.clear();
   });
 
-  it('adapts a task PTY command with its display metadata and reveal preference', async () => {
+  it('adapts a task PTY command with its display metadata', async () => {
     await runner.start({
       purpose: 'task', taskId: activeTaskId, taskTitle: 'Refactor compiler',
       projectId: 'project-1', projectName: 'Macro', cwd: '/worktrees/task',
-      command: 'bun dev', reveal: false,
+      command: 'bun dev',
     });
     expect(terminalState.startTaskCommandTab).toHaveBeenCalledWith({
       taskId: activeTaskId, projectId: 'project-1', cwd: '/worktrees/task',
-      command: 'bun dev', reveal: false, title: 'Macro - Refactor compiler',
+      command: 'bun dev', title: 'Macro - Refactor compiler',
       promptContext: { projectLabel: 'Macro', taskLabel: 'Refactor compiler', branchLabel: null },
     });
     expect(startWorktreeSetupCommandTab).not.toHaveBeenCalled();
@@ -167,8 +158,6 @@ describe('runWorktreeSetupCommand', () => {
       tabId: 'setup-tab-1',
     });
     expect(closeTab).toHaveBeenCalledWith('setup-tab-1');
-    expect(activateTab).not.toHaveBeenCalled();
-    expect(setPanelOpen).not.toHaveBeenCalled();
   });
 
   it('accepts a disconnected non-running tab as an immediate successful result', async () => {
@@ -191,7 +180,7 @@ describe('runWorktreeSetupCommand', () => {
     expect(closeTab).toHaveBeenCalledWith('setup-tab-1');
   });
 
-  it('reveals a tab whose terminal status reports failure', async () => {
+  it('keeps a tab whose terminal status reports failure', async () => {
     const started = waitForNextStart();
     const resultPromise = runWorktreeSetupCommand(commandParams('bun install'));
     await started;
@@ -207,8 +196,6 @@ describe('runWorktreeSetupCommand', () => {
       failed: true,
       tabId: 'setup-tab-1',
     });
-    expect(activateTab).toHaveBeenCalledWith('setup-tab-1');
-    expect(setPanelOpen).toHaveBeenCalledWith(true);
     expect(closeTab).not.toHaveBeenCalled();
   });
 
@@ -228,8 +215,6 @@ describe('runWorktreeSetupCommand', () => {
       failed: true,
       tabId: 'setup-tab-1',
     });
-    expect(activateTab).toHaveBeenCalledWith('setup-tab-1');
-    expect(setPanelOpen).toHaveBeenCalledWith(true);
     expect(closeTab).not.toHaveBeenCalled();
   });
 
@@ -249,8 +234,6 @@ describe('runWorktreeSetupCommand', () => {
       failed: true,
       tabId: 'setup-tab-1',
     });
-    expect(activateTab).not.toHaveBeenCalled();
-    expect(setPanelOpen).not.toHaveBeenCalled();
     expect(closeTab).not.toHaveBeenCalled();
   });
 

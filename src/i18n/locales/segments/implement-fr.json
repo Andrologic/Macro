@@ -184,7 +184,7 @@
   "previewTab": "Aperçu",
   "loadingRepositoryChanges": "Chargement des changements du projet...",
   "worktreeSetupFailed": "Le setup du worktree a échoué pour {{project}}.",
-  "worktreeSetupFailedDescription": "Macro continue. Le terminal de setup a été ouvert pour diagnostic.",
+  "worktreeSetupFailedDescription": "Macro continue. Vérifiez la commande de préparation de ce projet.",
   "taskActions": "Actions de la tâche",
   "reopenTask": "Rouvrir",
   "restoreTask": "Restaurer",

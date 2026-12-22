@@ -1,4 +1,4 @@
-/** Project commands use visible PTY sessions, never the non-interactive agent terminal. */
+/** Project commands use task PTY sessions, never the non-interactive agent terminal. */
 export interface ProjectCommandRequest {
   purpose: 'task' | 'worktree_setup';
   taskId: string;
@@ -7,7 +7,6 @@ export interface ProjectCommandRequest {
   projectName: string;
   cwd: string;
   command: string;
-  reveal: boolean;
   beforeEffect?: () => Promise<void>;
   expectedBranch?: string | null;
 }
@@ -26,10 +25,6 @@ export interface ProjectCommandExecutionPort {
   close(id: string): Promise<void>;
 }
 
-export interface ProjectCommandPresentationPort {
-  reveal(id: string): void;
-}
-
 export const isFinalProjectCommand = (session: ProjectCommandSession): boolean =>
   ['completed', 'failed', 'error', 'cancelled', 'restored-disconnected'].includes(session.status)
   || (!session.hasLiveSession && session.status !== 'running');
@@ -39,10 +34,7 @@ export const isFailedProjectCommand = (session: ProjectCommandSession): boolean 
   || (typeof session.lastExitCode === 'number' && session.lastExitCode !== 0);
 
 export class ProjectCommandRunner {
-  constructor(
-    private readonly execution: ProjectCommandExecutionPort,
-    private readonly presentation: ProjectCommandPresentationPort,
-  ) {}
+  constructor(private readonly execution: ProjectCommandExecutionPort) {}
 
   start(request: ProjectCommandRequest): Promise<ProjectCommandSession> {
     return this.execution.start(request);
@@ -50,10 +42,6 @@ export class ProjectCommandRunner {
 
   close(id: string): Promise<void> {
     return this.execution.close(id);
-  }
-
-  reveal(id: string): void {
-    this.presentation.reveal(id);
   }
 
   /** Subscribe then re-read so completion/removal during subscription cannot be lost. */

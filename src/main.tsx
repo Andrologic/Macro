@@ -2,7 +2,6 @@ import { isTauri } from '@tauri-apps/api/core';
 import { showMainWindow } from './services/tauriWindow';
 import { getPageLifecycleSignal } from './utils/pageLifecycle';
 import { createApplicationStartup, type ApplicationStartup } from './services/applicationStartup';
-import { createTerminalComposition } from './composition/terminalComposition';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import { startNotificationComposition } from './composition/notificationComposition';
 import { startPlansComposition } from './composition/plansComposition';
@@ -20,6 +19,7 @@ import { installFrontendDiagnostics } from "./services/frontendDiagnostics";
 import { registerAppStateGetter } from "./services/appStateRuntime";
 import { installConfigRuntimeEffects } from "./services/configRuntimeEffects";
 import { useAppStore } from "./stores/useAppStore";
+import { useTerminalStore } from "./stores/useTerminalStore";
 import { initializeConfigRuntime, stopConfigRuntime } from "./stores/useConfigStore";
 import { isDevelopmentBuild } from "./utils/devLogger";
 import "./index.css";
@@ -116,8 +116,8 @@ const application = createApplicationStartup({
       ports.own(registerAppStateGetter(() => useAppStore.getState()));
       ports.own(startPlansComposition());
       owner.own(startNotificationComposition());
-      const terminal = createTerminalComposition();
-      owner.own(() => { void owner.track(terminal.stop()); });
+      // Releases frontend records while leaving native sessions running.
+      owner.own(() => { void owner.track(useTerminalStore.getState().stopRuntime()); });
       owner.own(() => { void owner.track(stopConfigRuntime()); });
       owner.own(() => macroWindow.__MACRO_REACT_ROOT__?.render(null));
       const stopOnPageHide = () => {

@@ -2129,7 +2129,7 @@ const ensureTaskExecutionTargetsReady = async (
     setupFailed: (target, error) => notify.warning(
       tTask('implement.worktreeSetupFailed', 'Worktree setup failed for {{project}}.', { project: target.projectName }),
       { description: error ? toServiceError(error).message : tTask(
-        'implement.worktreeSetupFailedDescription', 'Macro will continue. The setup terminal was opened for review.',
+        'implement.worktreeSetupFailedDescription', "Macro will continue. Check this project's setup command.",
       ) },
     ),
     rollbackFailed: (task, target, error) => devLogger.warn('[tasks] Could not roll back a worktree after task preparation failed.', {
@@ -4962,7 +4962,6 @@ return ({
             projectName: target.projectName,
             worktreePath: target.worktreePath,
             command: entry?.command ?? '',
-            openTerminalOnRun: entry?.openTerminalOnRun ?? true,
             ...(options?.pilotActionToken ? {
               beforeEffect: authorizeConfiguredEffect,
               expectedBranch: isDirectEditTarget(target) ? null : target.branchName,

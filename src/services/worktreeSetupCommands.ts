@@ -72,7 +72,6 @@ export const runWorktreeSetupCommand = async (
       projectName: params.projectName,
       cwd: params.worktreePath,
       command: trimmedCommand,
-      reveal: false,
       beforeEffect: params.beforeEffect,
       expectedBranch: params.beforeEffect ? params.expectedBranch : undefined,
     });
@@ -87,9 +86,8 @@ export const runWorktreeSetupCommand = async (
     }
     const failed = isFailedProjectCommand(finalTab);
 
-    if (failed) {
-      runner.reveal(finalTab.id);
-    } else {
+    // A failed session stays recorded; its caller reports the error.
+    if (!failed) {
       await params.beforeEffect?.();
       const closing = runner.close(finalTab.id);
       if (params.beforeEffect) await closing;

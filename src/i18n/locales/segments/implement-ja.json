@@ -184,7 +184,7 @@
   "previewTab": "プレビュー",
   "loadingRepositoryChanges": "リポジトリの変更をロードしています...",
   "worktreeSetupFailed": "{{project}} の worktree セットアップに失敗しました。",
-  "worktreeSetupFailedDescription": "Macro は続行します。確認用にセットアップターミナルを開きました。",
+  "worktreeSetupFailedDescription": "Macro は続行します。このプロジェクトのセットアップコマンドを確認してください。",
   "taskActions": "タスク操作",
   "reopenTask": "再開",
   "restoreTask": "復元",

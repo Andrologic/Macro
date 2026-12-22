@@ -2,7 +2,7 @@
   "hello": {
     "version": "macro-connect-codec-1",
     "profile": "persistent",
-    "source_set_sha256": "9839188cba95898b82b3c611aa1a3a3e07a8af4385dfff617f9c4aa8f1c4b9ac",
+    "source_set_sha256": "e0706e595bd6ba246158123753d8816f6207c1dd86c74aa3d8c2567204f21703",
     "content_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
     "decision_resource_set_sha256": "6133c2d9ee204a175ae6c176b9c266d4378879c1637936ebd81e85daf4d0b97a",
     "transit_resource_set_sha256": "af166fc797c2ea4decf4dc7137eff70363783ff9b3069277b00480e71e1e219e",
@@ -11,7 +11,7 @@
   "resources": [
     {
       "path": "bun.lock",
-      "sha256": "77be95e833e2047dcaaf8d948a077185a9d4aebc9154ba199265efc3436ba60e"
+      "sha256": "d8e49bfc67e5ce56071dbbfb2e11e3d7a0b2c11f8a14317396757945fe878a2a"
     },
     {
       "path": "contracts/macro-pilot/v2/strict-json.mjs",
@@ -79,7 +79,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "fc2574d263ad9732299380dee7745060d8304e58793898477112afa3da67e490"
+      "sha256": "2c4b9db062278f6dd20b4b54a27fdcb0a84582ec6538282e17706deab35402bd"
     }
   ]
 }

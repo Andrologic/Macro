@@ -3234,28 +3234,7 @@
     "revertChunk": "このブロックを元に戻す"
   },
   "terminal": {
-    "title": "ターミナル",
-    "chooseProject": "プロジェクトを選択",
-    "currentProject": "現在のプロジェクト",
-    "manualDraftUnavailable": "手動の下書きは利用できません",
-    "manualDraftBlockedTitle": "手動の下書きは利用できません",
-    "manualDraftBlockedDescription": "最初のメッセージを送信して機能名を設定し、ブランチ、ワークツリー、ターミナルを準備してください。",
-    "manualDraftBanner": "最初のメッセージを送信して機能名を設定し、ブランチ、ワークツリー、ターミナルを準備してください。",
-    "newTerminal": "新しいターミナル",
-    "addProjectToOpen": "ターミナルを開くにはプロジェクトを追加してください。",
-    "selectProjectToOpen": "ターミナルを開くにはプロジェクトを選択してください。",
-    "chooseProjectBeforeOpen": "ターミナルを開く前にプロジェクトを選択してください。",
-    "noTerminalForSubProject": "このプロジェクトで利用できるターミナルはまだありません。",
-    "openWithPlus": "+ ボタンで開いてください。",
-    "disconnected": "切断済み",
-    "disconnectedDescription": "このターミナルセッションは実行中のプロセスに接続されていません。",
-    "clear": "ターミナルをクリア",
-    "interrupt": "ターミナルを中断",
-    "reconnect": "再接続",
-    "search": "ターミナルを検索",
-    "searchPlaceholder": "ターミナルを検索",
-    "searchPrevious": "前の一致",
-    "searchNext": "次の一致"
+    "manualDraftBanner": "最初のメッセージを送信して機能名を設定し、ブランチ、ワークツリー、ターミナルを準備してください。"
   },
   "codeViewer": {
     "title": "コードファイル",

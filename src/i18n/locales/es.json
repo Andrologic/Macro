@@ -3234,28 +3234,7 @@
     "revertChunk": "Revertir este bloque"
   },
   "terminal": {
-    "title": "Terminal",
-    "chooseProject": "Elegir proyecto",
-    "currentProject": "Proyecto actual",
-    "manualDraftUnavailable": "Borrador manual no disponible",
-    "manualDraftBlockedTitle": "Borrador manual no disponible",
-    "manualDraftBlockedDescription": "Envía un primer mensaje para nombrar esta función y preparar su rama, worktree y terminal.",
-    "manualDraftBanner": "Envía un primer mensaje para nombrar esta función y preparar su rama, worktree y terminal.",
-    "newTerminal": "Nuevo terminal",
-    "addProjectToOpen": "Agrega un proyecto para abrir una terminal.",
-    "selectProjectToOpen": "Selecciona un proyecto para abrir una terminal.",
-    "chooseProjectBeforeOpen": "Elige un proyecto antes de abrir un terminal.",
-    "noTerminalForSubProject": "Todavía no hay ninguna terminal disponible para este proyecto.",
-    "openWithPlus": "Abre uno con el botón +.",
-    "disconnected": "Desconectado",
-    "disconnectedDescription": "Esta sesión de terminal ya no está conectada a un proceso activo.",
-    "clear": "Limpiar terminal",
-    "interrupt": "Interrumpir terminal",
-    "reconnect": "Reconectar",
-    "search": "Buscar en terminal",
-    "searchPlaceholder": "Buscar en terminal",
-    "searchPrevious": "Coincidencia anterior",
-    "searchNext": "Coincidencia siguiente"
+    "manualDraftBanner": "Envía un primer mensaje para nombrar esta función y preparar su rama, worktree y terminal."
   },
   "codeViewer": {
     "title": "Archivo de código",
