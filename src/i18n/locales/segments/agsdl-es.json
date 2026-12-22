@@ -1713,6 +1713,7 @@
   "messages030": {
     "agents": "Agentes",
     "selectAgent": "Selecciona un agente",
+    "launchFirst": "Inicia un sistema para seguir su trabajo aquí.",
     "selectTask": "Selecciona una tarea",
     "noAgent": "Todavía no hay agentes visibles.",
     "readOnly": "Solo lectura · Este agente no acepta mensajes ahora.",

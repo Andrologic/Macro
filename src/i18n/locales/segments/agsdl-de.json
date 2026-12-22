@@ -1713,6 +1713,7 @@
   "messages030": {
     "agents": "Agenten",
     "selectAgent": "Agent auswählen",
+    "launchFirst": "Starten Sie ein System, um seine Arbeit hier zu verfolgen.",
     "selectTask": "Aufgabe auswählen",
     "noAgent": "Noch keine Agenten sichtbar.",
     "readOnly": "Schreibgeschützt · Dieser Agent nimmt derzeit keine Nachrichten an.",

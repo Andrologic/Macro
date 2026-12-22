@@ -5,7 +5,8 @@ import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { runTerminalTaskId } from '../../services/runTerminal';
-import { subscribeOperateInbox } from '../../stores/useOperateInboxStore';
+import { useTaskStore } from '../../stores/useTaskStore';
+import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { demoWorkflowJourney, useOperateSelection } from '../../services/operateWorkspace';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { Button } from '../ui/Button';
@@ -19,6 +20,10 @@ export const ImplementCenter: React.FC = () => {
   const { t } = useAgsdlTranslation();
   const taskId = useAppStore(state => state.selectedTaskId);
 
+  // Same sources as the queue: only suggest a selection when it lists something to open.
+  const hasRuns = useOperateInboxStore(state => state.runs.length > 0);
+  const hasTasks = useTaskStore(state => state.tasks.some(task => task.task_source !== 'agsdl' && !task.archived_at));
+  const selectable = hasRuns || hasTasks;
   const owner = selection.kind === 'tasks' ? taskId
     : selection.target ? runTerminalTaskId(selection.target.scope.systemStartId) : null;
 
@@ -56,7 +61,8 @@ export const ImplementCenter: React.FC = () => {
         ? <React.Suspense fallback={null}><OperateRunPanel target={selection.target} /></React.Suspense>
         : selection.kind === 'tasks' && taskId ? <ChatZone />
         : <div className="grid min-h-0 flex-1 place-items-center">
-          <PanelEmptyState icon="message-circle" description={t('agsdl.messages030.selectTask')}
+          <PanelEmptyState icon={selectable ? 'message-circle' : 'workflow'}
+            description={t(selectable ? 'agsdl.messages030.selectTask' : 'agsdl.messages030.launchFirst')}
             action={<Button size="sm" variant="secondary" leftIcon={<Icon name="play" size={13} />}
               onClick={() => useArchitectLaunchStore.getState().open()}>{t('agsdl.launch.title')}</Button>} />
         </div>}

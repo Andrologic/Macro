@@ -364,3 +364,28 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     removeTauriRuntimeMock();
   }
 });
+
+it('invites to launch a system instead of selecting a task when the queue is empty', async () => {
+  const tasks = useTaskStore.getState();
+  const inbox = useOperateInboxStore.getState();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const message = () => host.querySelector('[data-empty-state] p')?.textContent;
+  try {
+    openWorkflowRun030(null);
+    useOperateInboxStore.setState({ runs: [] });
+    useTaskStore.setState({ tasks: [] });
+    await act(async () => root.render(<ImplementCenter />));
+    const empty = message();
+    expect(empty).toBeTruthy();
+    const catalog = await createDemoRuntime().invoke('workspace_list_tasks') as ImplementTaskCatalog;
+    await act(async () => useTaskStore.setState({ tasks: catalog.tasks }));
+    expect(message()).not.toBe(empty);
+    await act(async () => useTaskStore.setState({ tasks: catalog.tasks.map(task => ({ ...task, archived_at: '2026-01-01T00:00:00.000Z' })) }));
+    expect(message()).toBe(empty);
+  } finally {
+    await act(async () => root.unmount());
+    useTaskStore.setState(tasks);
+    useOperateInboxStore.setState(inbox);
+  }
+});
