@@ -2,7 +2,7 @@
 
 Dans **Operate**, sélectionnez une tâche classique, ouvrez le panneau droit, puis
 **Navigateur**. Si vous avez sélectionné une instance d’agent, le panneau droit
-affiche le graphe de son exécution. Revenez à la tâche pour retrouver ses onglets.
+affiche son exécution et un terminal ouvert dans son dossier de travail. Revenez à la tâche pour retrouver ses onglets.
 Le bouton **+** ouvre un autre onglet. Vous pouvez saisir une adresse HTTPS ou
 une adresse de développement comme `localhost:5173`. Un clic sur ce type de
 lien dans le terminal d’Operate conserve le terminal et ouvre la page dans la

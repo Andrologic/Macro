@@ -7,6 +7,7 @@ import { cn } from '../../utils/cn';
 import { isVisibleTerminalTab, useTerminalStore } from '../../stores/useTerminalStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { getTerminalScopeKey, resolveSelectedTaskTerminalScope } from '../../services/manualTerminalTargets';
+import { RUN_FOLDER_UNAVAILABLE, runTerminalScope, type RunTerminalTarget } from '../../services/runTerminal';
 import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { TerminalViewport } from './TerminalViewport';
@@ -14,11 +15,13 @@ import TerminalTargetSplitButton from './TerminalTargetSplitButton';
 import terminalRuntime from '../../services/terminalRuntime';
 
 interface TerminalPanelProps {
+  /** Opens shells in this run's working folder instead of the selected task's project. */
+  run?: RunTerminalTarget;
   className?: string;
   onPreview?: (url: string) => void;
 }
 
-export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPreview }) => {
+export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPreview, run }) => {
   const { t } = useTranslation();
   const tabs = useTerminalStore((state) => state.tabs);
   const tabOrder = useTerminalStore((state) => state.tabOrder);
@@ -26,6 +29,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPrevi
   const activeTabIdByScope = useTerminalStore((state) => state.activeTabIdByScope);
   const activateTab = useTerminalStore((state) => state.activateTab);
   const createManualTab = useTerminalStore((state) => state.createManualTab);
+  const openRunTab = useTerminalStore((state) => state.openRunTab);
   const openManualTabForProject = useTerminalStore((state) => state.openManualTabForProject);
   const rememberManualProjectForTask = useTerminalStore((state) => state.rememberManualProjectForTask);
   const lastManualProjectIdByTaskId = useTerminalStore((state) => state.lastManualProjectIdByTaskId);
@@ -57,9 +61,10 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPrevi
     () => isManualDraftPendingInitialization(selectedTask),
     [selectedTask]
   );
+  const runId = run?.systemStartId;
   const terminalScope = useMemo(
     () =>
-      resolveSelectedTaskTerminalScope({
+      runId ? runTerminalScope(runId) : resolveSelectedTaskTerminalScope({
         standaloneProjects,
         projectGroups,
         selectedGroupId,
@@ -67,7 +72,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPrevi
         selectedTask,
         lastManualProjectIdByTaskId,
       }),
-    [lastManualProjectIdByTaskId, projectGroups, selectedGroupId, selectedProjectId, selectedTask, standaloneProjects]
+    [runId, lastManualProjectIdByTaskId, projectGroups, selectedGroupId, selectedProjectId, selectedTask, standaloneProjects]
   );
   const orderedTabs = useMemo(
     () =>
@@ -244,11 +249,17 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ className, onPrevi
     void action().catch((error) => {
       const message =
         error instanceof Error ? error.message : t('common.error', 'An error occurred');
-      notify.error(message);
+      notify.error(message.includes(RUN_FOLDER_UNAVAILABLE)
+        ? t('terminal.runFolderUnavailable', 'The working folder for this execution is no longer available.')
+        : message);
     });
   };
 
   const handleQuickOpen = () => {
+    if (run) {
+      runAction(() => openRunTab(run));
+      return;
+    }
     if (!terminalScope) {
       return;
     }

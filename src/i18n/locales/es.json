@@ -3234,6 +3234,7 @@
     "revertChunk": "Revertir este bloque"
   },
   "terminal": {
+    "runFolderUnavailable": "La carpeta de trabajo de esta ejecución ya no está disponible.",
     "title": "Terminal",
     "chooseProject": "Elegir proyecto",
     "currentProject": "Proyecto actual",

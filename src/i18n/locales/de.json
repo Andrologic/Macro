@@ -3234,6 +3234,7 @@
     "revertChunk": "Diesen Abschnitt zurücksetzen"
   },
   "terminal": {
+    "runFolderUnavailable": "Der Arbeitsordner dieser Ausführung ist nicht mehr verfügbar.",
     "title": "Terminal",
     "chooseProject": "Projekt wählen",
     "currentProject": "Aktuelles Projekt",

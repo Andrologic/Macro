@@ -3234,6 +3234,7 @@
     }
   },
   "terminal": {
+    "runFolderUnavailable": "The working folder for this execution is no longer available.",
     "title": "Terminal",
     "chooseProject": "Choose project",
     "currentProject": "Current project",

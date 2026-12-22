@@ -1,5 +1,8 @@
 {
   "operatePanel": {
+    "runViews": "Vues de l’exécution",
+    "run": "Exécution",
+    "runTerminalUnavailable": "Le terminal est disponible pour les exécutions lancées sur cet ordinateur.",
     "addTab": "Ouvrir un onglet",
     "closeTab": "Fermer {{name}}",
     "browser": "Navigateur",

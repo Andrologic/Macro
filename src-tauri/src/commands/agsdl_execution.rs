@@ -925,13 +925,21 @@ pub async fn execution_delete030(
     tokio::spawn(async move {
         let state = app.state::<DbPool>();
         let manager = app.state::<crate::config::ConfigManager>();
-        launch::delete_run(
+        let system_start_id = scope.system_start_id.clone();
+        let result = launch::delete_run(
             &pool(&state).await?,
             &launch_data(&app)?,
             manager.root(),
             scope,
         )
-        .await
+        .await;
+        if result
+            .as_ref()
+            .map_or_else(|error| error.code == "DELETE_CLEANUP_PENDING", |()| true)
+        {
+            super::terminal::close_deleted_run_terminals(&app, &system_start_id).await;
+        }
+        result
     })
     .await
     .map_err(|_| repository::failure("UNCERTAIN", "run", "Native deletion did not acknowledge"))?

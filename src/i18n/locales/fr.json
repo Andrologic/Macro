@@ -3234,6 +3234,7 @@
     "revertChunk": "Annuler les modifications de ce bloc"
   },
   "terminal": {
+    "runFolderUnavailable": "Le dossier de travail de cette exécution n’est plus disponible.",
     "title": "Terminal",
     "chooseProject": "Choisir un projet",
     "currentProject": "Projet actuel",

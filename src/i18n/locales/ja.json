@@ -3234,6 +3234,7 @@
     "revertChunk": "このブロックを元に戻す"
   },
   "terminal": {
+    "runFolderUnavailable": "この実行の作業フォルダーは利用できなくなりました。",
     "title": "ターミナル",
     "chooseProject": "プロジェクトを選択",
     "currentProject": "現在のプロジェクト",

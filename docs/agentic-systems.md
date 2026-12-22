@@ -90,8 +90,10 @@ On retire tout ce qui relève du développement logiciel :
 - l'éditeur de code et les diagnostics LSP ;
 - les plans de développement non AgSDL d'Architect ;
 - le registre de projets en tant que dépôts de code ;
-- le terminal intégré, retiré de l'interface ;
 - le panneau d’exécution d’Architect, puisque le suivi reste dans Operate.
+
+Le terminal intégré reste dans Operate. Il s’ouvre aussi dans le dossier de
+travail d’une exécution lancée sur l’ordinateur, à côté du suivi.
 
 On garde le Chat, le moteur AgSDL et Argentic, les fournisseurs, les réglages,
 MCP, les skills, les notifications, Macro Connect, la dictée, les mises à jour
@@ -365,7 +367,7 @@ les ouvrir. Le paquet maison prévu à l'origine disparaît.
 
 | Étape | Contenu | Sections | État |
 | --- | --- | --- | --- |
-| 0. Retrait | Tout ce qui relève du code, sauf le stockage : tâches de code, fichiers modifiés, Git dans l'interface, éditeur, LSP, worktrees, terminal. Le mode Implement disparaît au profit d'Operate. | 3.2 | Réalisée |
+| 0. Retrait | Tout ce qui relève du code, sauf le stockage : tâches de code, fichiers modifiés, Git dans l'interface, éditeur, LSP, worktrees. Le mode Implement disparaît au profit d'Operate. | 3.2 | Réalisée |
 | 1. Blueprints et versions | Stockage local, projets d'Architect, « Enregistrer une version », import unique des blueprints de `@macro`. Les versions sont encore des documents JSON. | 3.1, 3.2 | Réalisée |
 | A. Intégration | Pull requests des étapes 0 et 1, après correction des tests qui échouent en parallèle et du budget de taille de `ChatZone`. | | |
 | B. AgSDL 0.4.0 | Argentic à la révision `826170f`. L'éditeur et l'agent d'Architect produisent et valident des documents 0.4.0. Un brouillon 0.3.0 passe en 0.4.0 à l’enregistrement d’une version. Les versions déjà figées conservent leur édition. Vérification sous macOS de l'ouverture d'un dossier et d'une archive, puis d'une exécution Codex réelle. | 3.1 | |

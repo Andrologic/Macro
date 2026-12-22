@@ -230,6 +230,12 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
   document.body.appendChild(host);
   const root = createRoot(host);
   const sent: unknown[] = [];
+  const terminal = useTerminalStore.getState();
+  const operateTabs = useOperateTabsStore.getState();
+  mock.module('../../services/terminalRuntime', () => ({ default: {
+    attachTab: () => undefined, detachTab: () => undefined, updateTab: () => undefined, syncTab: () => undefined,
+    focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined,
+  } }));
   installTauriRuntimeMock((command, args) => {
     if (command === 'execution_deliver030') sent.push(args);
     return invoke(command, args);
@@ -264,6 +270,8 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     useTaskStore.setState({ tasks: catalog.tasks });
     useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [], selectedTaskId: 'demo-audio' });
     openWorkflowRun030(null);
+    // The mocked runtime has no event bus, so the store starts already initialized.
+    useTerminalStore.setState({ initialized: true, tabs: {}, tabOrder: [] });
     configureProductionWorkflowRunAccess030();
     for (const name of ['First desk', 'Second desk']) await invoke('architect_launch_start', { request: {
       version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, name,
@@ -284,11 +292,35 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     expect(first.instanceId).toBe('thread-orders');
     expect(host.querySelector('[data-operate-launcher]')).toBeNull();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
+    // Each run opens its own shells beside its conversation.
+    const runView = (view: string) => host.querySelector<HTMLButtonElement>(`[data-operate-run-view="${view}"]`)!;
+    const openRunTerminal = async () => {
+      await act(async () => { runView('terminal').click(); await import('../terminal/TerminalPanel'); });
+      return host.querySelector<HTMLElement>('[data-tour-id="terminal-panel"]')!;
+    };
+    expect(runView('run').getAttribute('aria-selected')).toBe('true');
+    const terminalPanel = await openRunTerminal();
+    expect(useTerminalStore.getState().panelOpen).toBe(true);
+    await act(async () => {
+      terminalPanel.querySelector('button')!.click();
+      for (let wait = 0; wait < 50 && !Object.keys(useTerminalStore.getState().tabs).length; wait += 1) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    });
+    expect(Object.values(useTerminalStore.getState().tabs)).toMatchObject([
+      { taskId: `agsdl-run:${first.scope.systemStartId}`, title: 'First desk' },
+    ]);
+    expect(host.querySelector('[data-tour-id="terminal-panel"] .macro-terminal-shell')).not.toBeNull();
+    await act(async () => runView('run').click());
+    expect(host.querySelector('[data-tour-id="terminal-panel"]')).toBeNull();
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
     await type('Commande en attente');
     await openRun('Second desk');
     await openAgent('Commandes');
     expect(workflowRunTargetSnapshot030()?.scope.systemStartId).not.toBe(first.scope.systemStartId);
     expect(input().value).toBe('');
+    expect((await openRunTerminal()).querySelector('.macro-terminal-shell')).toBeNull();
+    await act(async () => runView('run').click());
     await openRun('First desk');
     await openAgent('Retours');
     expect(input().value).toBe('');
@@ -314,6 +346,9 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     configureWorkflowRunAccess030(undefined);
     openWorkflowRun030(null);
     useOperateInboxStore.setState(inbox);
+    useTerminalStore.setState(terminal);
+    useOperateTabsStore.setState(operateTabs);
+    mock.restore();
     useTaskStore.setState(tasks);
     useAppStore.setState(app);
     removeTauriRuntimeMock();

@@ -2649,6 +2649,97 @@ pub async fn terminal_create_tab(
     spawn_live_tab(app_handle, pool.inner().clone(), &terminal_store, record).await
 }
 
+const RUN_TERMINAL_PROJECT: &str = "agsdl-run";
+
+fn run_terminal_task_id(system_start_id: &str) -> String {
+    format!("{RUN_TERMINAL_PROJECT}:{system_start_id}")
+}
+
+/// The folder always comes from the retained run, never from the caller.
+async fn build_run_terminal_record(
+    pool: &DbPool,
+    system_start_id: &str,
+    label: &str,
+    title: &str,
+    prompt_context: Option<TerminalPromptContext>,
+) -> CommandResult<TerminalTabRecord> {
+    let unavailable = || command_error("RUN_FOLDER_UNAVAILABLE");
+    let folder =
+        crate::architect_launch::read_folder(&pool.wait_until_ready().await?, system_start_id)
+            .await
+            .map_err(|_| unavailable())?;
+    let folder = canonicalize_existing_dir(Path::new(&folder)).map_err(|_| unavailable())?;
+    Ok(build_terminal_record(
+        "manual",
+        RUN_TERMINAL_PROJECT.to_string(),
+        Some(run_terminal_task_id(system_start_id)),
+        title.trim().to_string(),
+        prompt_context,
+        ProjectTerminalTarget {
+            project_name: label.trim().to_string(),
+            mount_name: label.trim().to_string(),
+            workspace_path: folder.clone(),
+        },
+        folder,
+    ))
+}
+
+#[tauri::command]
+pub async fn terminal_create_run_tab(
+    app_handle: AppHandle,
+    pool: State<'_, DbPool>,
+    terminal_store: State<'_, TerminalSessionStore>,
+    system_start_id: String,
+    label: String,
+    title: String,
+    prompt_context: Option<TerminalPromptContext>,
+) -> CommandResult<TerminalTabDto> {
+    let record =
+        build_run_terminal_record(&pool, &system_start_id, &label, &title, prompt_context).await?;
+    let lifecycle = terminal_store.tab_lifecycle(&record.id);
+    let _operation = lifecycle.operation.lock().await;
+    spawn_live_tab(app_handle, pool.inner().clone(), &terminal_store, record).await
+}
+
+/// A deleted run takes its shells with it. Returns the closed tab ids.
+async fn close_run_terminal_tabs(
+    pool: &DbPool,
+    terminal_store: &TerminalSessionStore,
+    system_start_id: &str,
+) -> CommandResult<Vec<String>> {
+    let task_id = run_terminal_task_id(system_start_id);
+    let tabs = repository::list_terminal_tabs(&pool.wait_until_ready().await?)
+        .await
+        .map_err(|error| command_error(error.to_string()))?;
+    let mut closed = Vec::new();
+    for tab in tabs
+        .into_iter()
+        .filter(|tab| tab.task_id.as_deref() == Some(&task_id))
+    {
+        match close_terminal_tab(pool, terminal_store, &tab.id).await {
+            Ok(()) => closed.push(tab.id),
+            Err(error) => {
+                tracing::warn!(tab_id = %tab.id, error = %error.message, "Run terminal could not be closed");
+            }
+        }
+    }
+    Ok(closed)
+}
+
+pub(crate) async fn close_deleted_run_terminals(app: &AppHandle, system_start_id: &str) {
+    use tauri::Manager;
+    let pool = app.state::<DbPool>();
+    let store = app.state::<TerminalSessionStore>();
+    match close_run_terminal_tabs(&pool, &store, system_start_id).await {
+        Ok(closed) => {
+            for tab_id in closed {
+                let _ = app.emit("terminal:closed", TerminalClosedEvent { tab_id });
+            }
+        }
+        Err(error) => tracing::warn!(error = %error.message, "Run terminals could not be listed"),
+    }
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn terminal_start_command_tab(
@@ -4332,6 +4423,67 @@ mod tests {
             .await
             .unwrap();
         (temp, pool, record)
+    }
+
+    #[tokio::test]
+    async fn run_terminals_use_the_retained_folder_and_close_with_their_run() {
+        let (temp, pool, other) = terminal_lifecycle_fixture().await;
+        let sql = pool.wait_until_ready().await.unwrap();
+        let missing = build_run_terminal_record(&pool, "run-1", "Desk", "Desk", None).await;
+        assert_eq!(missing.unwrap_err().message, "RUN_FOLDER_UNAVAILABLE");
+
+        let folder = temp.path().join("run");
+        fs::create_dir(&folder).unwrap();
+        let mut connection = sql.acquire().await.unwrap();
+        // Only the folder lookup matters here, not the launch it belongs to.
+        sqlx::query("PRAGMA foreign_keys=OFF")
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+        crate::architect_launch::migrate(&mut connection)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO architect_launch_runs
+             VALUES ('run-1','desk',1,hex(zeroblob(32)),NULL,?,0,'{}')",
+        )
+        .bind(folder.to_str().unwrap())
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+        sqlx::query("PRAGMA foreign_keys=ON")
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+        drop(connection);
+        let record = build_run_terminal_record(&pool, "run-1", " Desk ", "Desk", None)
+            .await
+            .unwrap();
+        assert_eq!(Path::new(&record.cwd), folder.canonicalize().unwrap());
+        assert_eq!(record.workspace_path, record.cwd);
+        assert_eq!(record.task_id.as_deref(), Some("agsdl-run:run-1"));
+        assert_eq!(record.mount_name, "Desk");
+        persist_terminal_tab_record(pool.clone(), record.clone())
+            .await
+            .unwrap();
+
+        let store = TerminalSessionStore::default();
+        assert_eq!(
+            close_run_terminal_tabs(&pool, &store, "run-1")
+                .await
+                .unwrap(),
+            [record.id]
+        );
+        let kept = repository::list_terminal_tabs(&sql).await.unwrap();
+        assert!(kept.iter().any(|tab| tab.id == other.id));
+        assert!(!kept.iter().any(|tab| tab.task_id == record.task_id));
+
+        fs::remove_dir(&folder).unwrap();
+        assert!(
+            build_run_terminal_record(&pool, "run-1", "Desk", "Desk", None)
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

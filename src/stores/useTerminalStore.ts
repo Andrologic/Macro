@@ -10,6 +10,7 @@ import {
   type LastManualProjectIdByTaskId,
   type TerminalTaskScope,
 } from '../services/manualTerminalTargets';
+import { runTerminalTaskId, selectedRunTerminalScope, type RunTerminalTarget } from '../services/runTerminal';
 import { loadPreference, PREF_KEYS, savePreference } from '../services/preferences';
 import { resolveProjectExecutionContext } from '../services/projectExecutionContext';
 import { getPlanExecutionModesByProjectId } from '../services/planExecutionModes';
@@ -74,6 +75,7 @@ interface TerminalStore extends TerminalVisibilityState {
   rememberManualProjectForTask: (taskId: string, projectId: string) => void;
   openManualTabForProject: (params: { projectId: string; groupId?: string | null }) => Promise<TerminalTab>;
   createManualTab: (params: { projectId: string; groupId?: string | null }) => Promise<TerminalTab>;
+  openRunTab: (target: RunTerminalTarget) => Promise<TerminalTab>;
   reconnectTab: (tabId: string) => Promise<TerminalTab>;
   writeInput: (tabId: string, input: string) => Promise<void>;
   resizeTab: (tabId: string, cols: number, rows: number) => Promise<void>;
@@ -451,6 +453,8 @@ const getManualInstanceIndexForTab = (params: {
 const resolveCurrentTerminalScope = (
   lastManualProjectIdByTaskId: LastManualProjectIdByTaskId
 ): TerminalTaskScope | null => {
+  const runScope = selectedRunTerminalScope();
+  if (runScope) return runScope;
   const appState = useAppStore.getState();
 
   return resolveSelectedTaskTerminalScope({
@@ -1416,6 +1420,31 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
     },
 
     createManualTab: params => get().openManualTabForProject(params),
+
+    openRunTab: async ({ systemStartId, label }) => {
+      const current = captureRuntime();
+      await get().initialize();
+      assertCurrent(current);
+      const taskId = runTerminalTaskId(systemStartId);
+      const key = JSON.stringify(['run', systemStartId]);
+      let pending = openingTabs.get(key);
+      if (!pending) {
+        pending = (async () => {
+          const { title, promptContext } = buildTerminalDisplayMetadata({
+            projectLabel: label,
+            instanceIndex: get().getTabsForTask(taskId).length + 1,
+          });
+          const dto = await acquisitionScope.track(tauriIpc.terminalCreateRunTab({ systemStartId, label, title, promptContext }));
+          const tab = mapTabDto(dto, get().tabs[dto.id]);
+          if (current()) upsertTab(tab, { activate: selectedRunTerminalScope()?.taskId === taskId });
+          return tab;
+        })().finally(() => {
+          if (openingTabs.get(key) === pending) openingTabs.delete(key);
+        });
+        openingTabs.set(key, pending);
+      }
+      return pending;
+    },
 
     ensureTaskTab: async ({ taskId, projectId, cwd, title, reveal, promptContext }) => {
       const current = captureRuntime();

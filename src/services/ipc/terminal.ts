@@ -75,6 +75,20 @@ export async function terminalCreateTab(params: {
   });
 }
 
+export async function terminalCreateRunTab(params: {
+  systemStartId: string;
+  label: string;
+  title: string;
+  promptContext?: TerminalPromptContextInput | null;
+}): Promise<TerminalTabDto> {
+  return invoke<TerminalTabDto>("terminal_create_run_tab", {
+    systemStartId: params.systemStartId,
+    label: params.label,
+    title: params.title,
+    promptContext: params.promptContext ?? null,
+  });
+}
+
 export async function terminalStartCommandTab(params: {
   kind: "manual" | "task" | "worktree_setup";
   projectId: string;

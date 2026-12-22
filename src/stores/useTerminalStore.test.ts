@@ -259,6 +259,12 @@ const terminalStartCommandTabMock = mock(
     }),
   })
 );
+const terminalCreateRunTabMock = mock(
+  async (params: { systemStartId: string; label: string; title: string }): Promise<TerminalTabDto> => buildManualTabDto({
+    id: `run-tab-${params.title}`, task_id: `agsdl-run:${params.systemStartId}`, project_id: 'agsdl-run',
+    project_name: params.label, mount_name: params.label, workspace_path: '/runs/desk', cwd: '/runs/desk', title: params.title,
+  })
+);
 const terminalReadTabMock = mock(async (tabId: string): Promise<TerminalTabDto> => ({
   ...buildTaskTabDto({ id: tabId }),
 }));
@@ -365,6 +371,7 @@ const registerUseTerminalStoreMocks = async (counter: number) => {
     terminalCreateSession: terminalCreateSessionMock,
     terminalListTabs: terminalListTabsMock,
     terminalCreateTab: terminalCreateTabMock,
+    terminalCreateRunTab: terminalCreateRunTabMock,
     terminalStartCommandTab: terminalStartCommandTabMock,
     terminalReadTab: terminalReadTabMock,
     terminalUpdateTabMetadata: terminalUpdateTabMetadataMock,
@@ -723,6 +730,30 @@ describe('useTerminalStore', () => {
     await expect(useTerminalStore.getState().createManualTab({ projectId: 'project-1', groupId: 'group-1' }))
       .rejects.toThrow();
     expect(terminalCreateTabMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens numbered run terminals and keeps them apart from the selected task', async () => {
+    const { useTerminalStore } = await loadTerminalStore();
+    const { openWorkflowRun030, openClassicTasks } = await import('../services/operateWorkspace');
+    openWorkflowRun030({ scope: { systemStartId: 'run-1' } } as Parameters<typeof openWorkflowRun030>[0]);
+    try {
+      const target = { systemStartId: 'run-1', label: 'Desk' };
+      const store = useTerminalStore.getState();
+      const [first, same] = await Promise.all([store.openRunTab(target), store.openRunTab(target)]);
+      expect(same.id).toBe(first.id);
+      const second = await store.openRunTab(target);
+      expect([first.title, second.title]).toEqual(['Desk', 'Desk #2']);
+      expect(terminalCreateTabMock).not.toHaveBeenCalled();
+      expect(store.getVisibleTabsForScope().map((tab: { id: string }) => tab.id)).toEqual([first.id, second.id]);
+      expect(store.getVisibleActiveTabId()).toBe(second.id);
+
+      openClassicTasks();
+      expect(store.getVisibleTabsForScope()).toEqual([]);
+      const background = await store.openRunTab(target);
+      expect(useTerminalStore.getState().activeTabId).not.toBe(background.id);
+    } finally {
+      openClassicTasks();
+    }
   });
 
   it('deduplicates concurrent task tab creation and reuses the live tab', async () => {

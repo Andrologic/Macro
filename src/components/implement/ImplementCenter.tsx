@@ -6,6 +6,7 @@ import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { useTaskStore } from '../../stores/useTaskStore';
 import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
+import { selectedRunTerminalScope } from '../../services/runTerminal';
 import { isTauriAvailable } from '../../services/tauriIpc';
 import { subscribeOperateInbox } from '../../stores/useOperateInboxStore';
 import { demoWorkflowJourney, useOperateSelection, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
@@ -29,7 +30,11 @@ export const ImplementCenter: React.FC = () => {
   React.useEffect(() => demoWorkflowJourney ? undefined : subscribeOperateInbox(), []);
   React.useEffect(() => {
     if (selection.kind !== 'tasks') {
-      useTerminalStore.getState().setPanelOpen(false);
+      // The run panel owns this flag while its own terminal is showing.
+      const run = selectedRunTerminalScope();
+      if (!run || useOperateTabsStore.getState().byTask.get(run.taskId)?.activeId !== 'terminal') {
+        useTerminalStore.getState().setPanelOpen(false);
+      }
       return;
     }
     const openTerminalPanel = () => {

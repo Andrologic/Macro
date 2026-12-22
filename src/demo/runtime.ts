@@ -377,10 +377,13 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'show_main_window':
       case 'workspace_architect_invalidate': return;
       case 'terminal_list_tabs': return terminalTabs;
+      case 'terminal_create_run_tab':
       case 'terminal_create_tab':
       case 'terminal_start_command_tab': {
         const p = projects.find(p => p.id === args.projectId) ?? projects[0];
         const tab: TerminalTabDto = { id: crypto.randomUUID(), kind: string(args.kind) || 'manual', task_id: string(args.taskId) || null, project_id: p.id, project_name: p.name, mount_name: p.mountName ?? p.id, workspace_path: p.path, cwd: string(args.cwd) || p.path, title: string(args.title) || 'Terminal démo', status: 'idle', snapshot: 'Mode démo : aucune commande système ne sera exécutée.\r\n$ ', last_command: null, last_exit_code: null, has_live_session: true, is_restored: false, output_sequence: 0, generation: 1, created_at: DEMO_DATE, updated_at: DEMO_DATE };
+        if (command === 'terminal_create_run_tab') Object.assign(tab, { task_id: `agsdl-run:${string(args.systemStartId)}`,
+          project_id: 'agsdl-run', project_name: string(args.label), mount_name: string(args.label) });
         terminalTabs.push(tab);
         return tab;
       }

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useOperateSelection } from '../../services/operateWorkspace';
+import { useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
+import { resolveRunTerminalTarget, runTerminalTaskId } from '../../services/runTerminal';
+import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030 } from '../../services/workflowAgentTasks';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -20,6 +22,7 @@ import { cn } from '../../utils/cn';
 import { CodeViewer } from '../ui/CodeViewer';
 import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards';
 
@@ -256,8 +259,52 @@ function BrowserTabName({ tab }: { tab: Extract<OperateSurface, { kind: 'browser
 export default function OperateDetailsPanel() {
   const selection = useOperateSelection();
   if (selection.kind === 'agents') return selection.target
-    ? <Suspense fallback={null}><OperateRunPanel target={selection.target} details /></Suspense> : null;
+    ? <RunDetails target={selection.target} /> : null;
   return <ClassicTaskDetails />;
+}
+
+function RunDetails({ target }: { target: WorkflowRunTarget030 }) {
+  const { t } = useTranslation();
+  const registrations = useSyncExternalStore(subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, workflowRunAccessSnapshot030);
+  const run = resolveRunTerminalTarget(target, registrations);
+  const runKey = runTerminalTaskId(target.scope.systemStartId);
+  const selected = useOperateTabsStore(state => state.byTask.get(runKey)?.activeId === 'terminal');
+  const terminalOpen = selected && !!run;
+  const setTerminalOpen = useTerminalStore(state => state.setPanelOpen);
+  useEffect(() => {
+    if (!terminalOpen) return;
+    setTerminalOpen(true);
+    return () => setTerminalOpen(false);
+  }, [runKey, setTerminalOpen, terminalOpen]);
+  const select = (value: string) => {
+    const store = useOperateTabsStore.getState();
+    if (value === 'terminal') store.open(runKey, { id: 'terminal', kind: 'terminal' });
+    else store.close(runKey, 'terminal');
+  };
+  const tabClass = (active: boolean) => cn('inline-flex h-full items-center gap-2 rounded-none border-b-2 px-2.5 py-0 text-xs shadow-none disabled:cursor-not-allowed disabled:opacity-50',
+    active ? 'border-primary bg-transparent text-foreground' : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground');
+
+  return <Tabs defaultValue="run" value={terminalOpen ? 'terminal' : 'run'} onValueChange={select}
+    className="flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-card">
+    <TabsList aria-label={t('implement.operatePanel.runViews')}
+      className="flex h-12 shrink-0 items-stretch gap-1 rounded-none border-0 border-b border-border bg-muted/25 px-2 py-0">
+      <TabsTrigger value="run" data-operate-run-view="run" className={tabClass(!terminalOpen)}>
+        <Icon name="workflow" size={14} className={cn('shrink-0', !terminalOpen && 'text-primary')} />{t('implement.operatePanel.run')}
+      </TabsTrigger>
+      <TabsTrigger value="terminal" data-operate-run-view="terminal" disabled={!run} className={tabClass(terminalOpen)}
+        title={run ? undefined : t('implement.operatePanel.runTerminalUnavailable')}>
+        <Icon name="terminal" size={14} className={cn('shrink-0', terminalOpen && 'text-primary')} />{t('terminal.title')}
+      </TabsTrigger>
+    </TabsList>
+    <TabsContent value="run" className="mt-0 min-h-0 flex-1 animate-none">
+      <Suspense fallback={null}><OperateRunPanel target={target} details /></Suspense>
+    </TabsContent>
+    {run && <TabsContent value="terminal" className="mt-0 min-h-0 flex-1 animate-none">
+      <Suspense fallback={<PanelMessage>{t('common.loading')}</PanelMessage>}>
+        <TerminalPanel key={runKey} run={run} className="border-t-0" />
+      </Suspense>
+    </TabsContent>}
+  </Tabs>;
 }
 
 function ClassicTaskDetails() {

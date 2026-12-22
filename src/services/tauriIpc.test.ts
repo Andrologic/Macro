@@ -1172,6 +1172,12 @@ describe("tauriIpc executeWorkspaceTool", () => {
     await tauriIpc.terminalClearTab("tab-1");
     await tauriIpc.terminalCloseTab("tab-1");
 
+    await tauriIpc.terminalCreateRunTab({ systemStartId: "run-1", label: "Desk", title: "Desk #2" });
+
+    expect(invokeCalls.pop()).toEqual({
+      command: "terminal_create_run_tab",
+      payload: { systemStartId: "run-1", label: "Desk", title: "Desk #2", promptContext: null },
+    });
     expect(invokeCalls).toEqual([
       {
         command: "terminal_create_tab",

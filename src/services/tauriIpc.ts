@@ -202,7 +202,7 @@ skillsRunScript
 
 export {
 terminalClearTab,
-terminalCloseTab,terminalCreateSession,terminalCreateTab,terminalExecuteCommand,
+terminalCloseTab,terminalCreateRunTab,terminalCreateSession,terminalCreateTab,terminalExecuteCommand,
 terminalInterrupt,terminalKill,
 terminalListTabs,terminalRead,terminalReadTab,terminalReconnectTab,terminalResize,terminalRun,terminalStartCommandTab,terminalUpdateTabMetadata,
 terminalWriteInput
