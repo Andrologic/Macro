@@ -12,8 +12,8 @@ Les fonctions serveur décrites ici restent à réaliser. Le
 l’application locale. Les invitations et les opérations AgSDL à distance
 devront être ajoutées au contrat de Macro Connect.
 
-[Accéder au serveur](#accéder-au-serveur) · [Déployer](#le-déploiement) ·
-[Exécuter en autonomie](#travailler-sans-application-ouverte) ·
+[Accéder au serveur](#accéder-au-serveur) · [Fournisseurs d’IA](#fournisseurs-dia) ·
+[Déployer](#le-déploiement) · [Exécuter en autonomie](#travailler-sans-application-ouverte) ·
 [Gérer les données et les coûts](#données-accès-et-consommation) ·
 [Architecture](#architecture-commune) · [Hébergement](#préparer-lhébergement-par-macro) ·
 [Recette](#ordre-de-réalisation-et-critères-de-recette)
@@ -28,10 +28,11 @@ devront être ajoutées au contrat de Macro Connect.
 Ce parcours doit fonctionner dans deux situations dès la première livraison.
 
 - **Serveur personnel.** J’installe Macro Server sur une machine qui reste
-  allumée. J’y accède depuis mes appareils avec mon compte Macro Connect.
-- **Serveur sur invitation.** J’accepte l’invitation de la personne qui héberge
-  le serveur. Je déploie mes systèmes dans mon espace privé. Les autres
-  utilisateurs ne voient ni mes tâches ni mes résultats.
+  allumée. J’y configure mes fournisseurs d’IA et j’y accède depuis mes
+  appareils avec mon compte Macro Connect.
+- **Serveur sur invitation.** J’accepte l’invitation dans Macro Connect.
+  Mes systèmes utilisent **Macro AI** sans que j’aie à fournir de clé API.
+  Les autres utilisateurs ne voient ni mes tâches ni mes résultats.
 
 Dans les deux cas, je complète les éventuelles entrées obligatoires et confirme
 le déploiement. Je peux lancer le système à la demande. Pour un passage
@@ -48,19 +49,22 @@ inchangées.
 
 ### Installer pour soi
 
-L’administrateur installe le service Linux et configure une fois le modèle et
-les accès nécessaires à ses systèmes. Il ouvre le lien d’association sur son
-ordinateur et confirme l’identité du serveur dans Macro Connect. Il peut alors
-déployer ses systèmes. Par défaut, seul son compte a accès au serveur.
+Le propriétaire installe le service Linux, configure ses fournisseurs et
+choisit son modèle par défaut. Il ouvre le lien d’association sur son ordinateur
+et confirme l’identité du serveur dans Macro Connect. Il peut alors déployer
+ses systèmes. Par défaut, seul son compte a accès au serveur.
 
 ### Inviter une personne
+
+L’administrateur peut accueillir des invités avec Macro AI sans configurer
+de fournisseur pour son usage personnel.
 
 1. L’administrateur choisit **Autoriser un compte** sur le serveur et indique
    l’identifiant Macro Connect que la personne lui a communiqué. Il peut
    consulter la liste des invitations et des accès, puis les retirer.
 2. Seul le compte désigné reçoit l’invitation dans Macro Connect. Avant
-   d’accepter, la personne voit qui administre la machine, où ses données
-   seront traitées et quel modèle est proposé.
+   d’accepter, la personne voit qui administre la machine, quelles données
+   sont transmises à Macro AI et ce que le service conserve.
 3. À l’acceptation, le serveur crée un espace privé pour ce compte. Macro
    Connect affiche le serveur, son état et ses éventuels blocages. La personne
    peut déployer sa première version sans installer le service chez elle.
@@ -76,30 +80,23 @@ leurs outils. Une personne disposant des droits d’administration du système
 d’exploitation peut toutefois accéder aux données sur la machine. Macro en
 informe les invités avant leur accord.
 
-### Fournir le modèle
+### Fournisseurs d’IA
 
-**Proposition à valider pour le pilote**
+**Dans son espace personnel**, le propriétaire configure sur le serveur un
+ou plusieurs fournisseurs compatibles avec le [harnais Argentic](agsdl-030.md#harnais-argentic).
+Il peut utiliser des modèles locaux ou des API distantes. Ses choix et ses
+accès restent propres à son espace, même s’il invite d’autres personnes sur
+la machine. Macro AI n’est pas requis pour cet usage.
 
-- **Usage personnel.** Le propriétaire configure un modèle local ou son propre
-  accès API si le fournisseur autorise cet usage. Ses accès personnels restent
-  réservés à son espace.
-- **Invités.** L’administrateur héberge un seul modèle pour les tâches des
-  invités et assume les coûts de calcul. Le compte Macro Connect suffit.
-  Les invités n’ont aucune clé API à fournir. Le serveur n’utilise aucun
-  abonnement personnel pour leurs tâches.
+**Dans les espaces invités**, Macro AI est le seul fournisseur d’IA, y compris
+pour les revues automatisées. Le serveur gère l’accès et le modèle par défaut.
+L’invité n’a aucun fournisseur à configurer. Les clés et abonnements personnels
+du propriétaire restent réservés à ses propres tâches.
 
-Le premier candidat à tester est [gpt-oss-20b](https://help.openai.com/en/articles/11870455-openai-open-weight-models-gpt-oss),
-décrit dans un [exemple d’Argentic](https://github.com/Andrologic/argentic/blob/ed2ee6f035bcfcad2731a770f6e59637e3efa13b/crates/argentic-harness/README.md#run-a-read-only-work).
-Vérifier la licence et les conditions du modèle retenu, les appels d’outils,
-la qualité des rapports et la capacité à servir plusieurs espaces à la fois.
-
-Si le modèle local ne convient pas, l’exploitant pourra envisager une API
-professionnelle dont le contrat autorise l’intégration à une application
-proposée à des tiers. Seul le service détient la clé et appelle l’API pour
-les tâches autorisées. Aucun accès direct à cette API n’est proposé aux
-invités. Tout changement de destinataire des données doit être signalé et
-accepté avant l’envoi. Le serveur ne bascule jamais automatiquement vers un
-service externe.
+Si la version laisse le choix du modèle à l’hôte, le serveur utilise le modèle
+par défaut de l’espace. Si elle impose un modèle incompatible, Architect indique
+quel agent adapter avant de déployer. En cas de panne, Operate signale le
+blocage. Le serveur ne change jamais automatiquement de fournisseur.
 
 ## Le déploiement
 
@@ -129,13 +126,13 @@ indique son déploiement, sa révision, son déclencheur et sa version.
 1. Sur une version enregistrée, choisir **Déployer**. Macro reprend le nom du
    système et l’espace associé au compte. Il demande uniquement les entrées
    obligatoires manquantes. La version garde ses instructions et ses modèles déclarés.
-   Le modèle par défaut s’applique si la version laisse le choix à l’hôte.
 2. Le serveur vérifie la version et les accès. Il bloque le déploiement si
    un modèle est incompatible, si une connexion manque ou reste ambiguë,
    ou si le système dépend du portable. Macro indique comment résoudre le
    problème. Il ne change jamais de modèle ou de compte sans accord.
-3. Vérifier le serveur, le modèle, la version, les entrées, les connexions et les
-   permissions, puis confirmer. Le déploiement est disponible **à la demande**.
+3. Vérifier le serveur, la version, le fournisseur et le modèle retenus,
+   les entrées, les connexions et les permissions, puis confirmer.
+   Le déploiement est disponible **à la demande**.
    Cette confirmation ne lance aucun travail et ne crée aucun horaire.
 
 Le premier lancement manuel peut servir d’essai. Il exécute réellement le
@@ -295,10 +292,16 @@ l’administrateur ou d’un autre invité. Une connexion absente bloque les
 systèmes qui en dépendent. Le desktop affiche l’état des connexions de
 l’utilisateur sans révéler leurs valeurs.
 
-Le service d’inférence peut servir plusieurs invités. Chaque appel utilise le
-contexte de sa seule exécution. Les journaux communs excluent les requêtes et
-les réponses. Aucun historique, fichier ou outil privé n’est partagé entre
-comptes par l’intermédiaire du modèle.
+Pour les invités, le serveur dispose de son propre accès à Macro AI, distinct
+des sessions Macro Connect et des accès des applications desktop. Seul
+l’adaptateur autorisé l’utilise. Chaque appel transmet le contexte de la
+seule exécution concernée. Les agents et outils des invités ne reçoivent
+aucun jeton de fournisseur.
+
+Les journaux communs de Macro Server excluent le contenu des requêtes et
+des réponses. La notice d’invitation précise séparément les règles de
+journalisation et de conservation de Macro AI. Aucun historique, fichier
+ou outil privé ne doit être accessible à un autre compte via ce service.
 
 Les droits d’utilisation des connexions sont propres au déploiement. Ils
 tiennent compte de son origine approuvée, de la destination MCP et du nom du
@@ -313,9 +316,9 @@ de commande, diagnostics et reçus.
 Avant le départ et pendant le travail, le serveur applique les mêmes plafonds
 à chaque espace. Il mesure séparément la durée de travail, les appels aux
 modèles, les travaux simultanés et le stockage. Des limites globales protègent
-la machine. Si un plafond est atteint,
-le serveur refuse le départ ou arrête le travail concerné. Une même durée de
-conservation s’applique aux exécutions terminées.
+la machine. Si un plafond est atteint, le serveur refuse le départ ou arrête
+le travail concerné. Une même durée de conservation s’applique aux exécutions
+terminées.
 Ces valeurs sont documentées et vérifiées pendant la recette. Aucun formulaire
 de quotas ni de budgets par déploiement n’est prévu en première version.
 
@@ -330,6 +333,7 @@ Les budgets en monnaie, les seuils d’alerte et les tableaux de coûts sont dif
 | Macro Desktop | Architect garde la bibliothèque, prépare les versions et recueille l’accord de déploiement. Operate pilote les exécutions locales et distantes, affiche les résultats et recueille les réponses aux agents. |
 | Macro Connect | Vérifier les comptes, acheminer les invitations et associer chaque instance à son compte. Relayer les commandes, reçus et événements autorisés. |
 | Macro Server | Gérer les accès à la machine. Exécuter chaque espace séparément avec ses versions, déploiements, données, autorisations et programmations. |
+| Macro AI | Traiter les appels aux modèles des espaces invités. Les accès et la consommation restent isolés par espace. |
 | Argentic | Vérifier les sources AgSDL, exécuter les systèmes, gérer les agents, les appels d’outils, les décisions et les mécanismes de reprise admissibles. |
 
 Le service Rust `macro-server` embarque le moteur Argentic et partage avec le
@@ -422,15 +426,17 @@ Réautoriser également la consultation des reçus.
    réglages. L’empreinte des octets et le `source_sha256()` de compilation restent
    distincts. Seule la paire complète et vérifiée peut être publiée. Nettoyer
    les réceptions abandonnées après expiration et contrôle des références.
-3. **Calculer le plan.** Résoudre les modèles, programmes, outils, destinations,
-   permissions et références au coffre sur la cible à partir des agents accessibles
-   et des appels directs, y compris dans les compositions. Appliquer la même
-   validation aux demandes manuelles et aux échéances pour les
+3. **Calculer le plan.** Résoudre les fournisseurs et modèles autorisés dans
+   l’espace, les programmes, outils, destinations, permissions et références
+   au coffre. Inclure les agents accessibles, les revues et les appels directs,
+   y compris dans les compositions. Appliquer la même validation aux demandes
+   manuelles et aux échéances pour les
    [entrées déclarées](agentic-systems.md#311-champs-précis-au-lancement).
 4. **Recueillir l’accord.** Lier la décision au compte, à l’instance, au
    déploiement, à l’origine, à la préparation et à l’empreinte du plan. Redemander
-   l’accord si les permissions s’étendent, si un script ou une destination MCP
-   change de manière significative ou si la politique de la cible l’invalide.
+   l’accord si le fournisseur destinataire change, si les permissions s’étendent,
+   si un script ou une destination MCP change de manière significative ou si la
+   politique de la cible l’invalide.
 5. **Admettre le travail.** Au départ, revérifier l’accès à l’espace, les droits
    ou le mandat, les prérequis, les limites et l’accord. Créer le dossier,
    retenir la copie privée avec `retain` et la lier au contexte de confiance
@@ -498,18 +504,19 @@ une possibilité de retour sans double lancement.
 
 | Lot de la première livraison | Preuve attendue |
 | --- | --- |
-| 1. Serveur personnel | Associer le service Linux. Redémarrer sans session graphique, retrouver les accès et produire un rapport avec Argentic depuis une version installée pour la recette. |
+| 1. Serveur personnel | Associer le service Linux à Macro Connect. Configurer deux fournisseurs compatibles et redémarrer sans session graphique. Sans activer Macro AI, produire deux rapports avec Argentic. Le premier utilise le modèle par défaut, le second utilise un modèle du deuxième fournisseur imposé par la version. |
 | 2. Déploiement et lancement manuel | Depuis une version sans entrée obligatoire, déployer en vérifiant le plan sans remplir de formulaire. Retrouver la version dans Operate, la lancer, répondre à une demande et arrêter le travail. Vérifier qu’un transfert interrompu ou un reçu perdu ne crée ni doublon ni blocage de la bibliothèque. |
 | 3. Rapport quotidien | Saisir uniquement 8 h sur un poste réglé sur Europe/Paris, puis l’éteindre. Modifier les données à la source. Vérifier que le serveur en UTC produit un seul rapport à l’heure prévue avec les nouvelles données. Simuler ensuite une panne de la source et vérifier le motif affiché. Tester le changement d’heure, l’échéance manquée, le travail déjà actif et la reconnexion au relais. |
 | 4. Exploitation | Mettre à jour un système sans en créer un second, préserver les travaux en cours et la suspension. Vérifier le retrait, la révocation, l’isolement, les plafonds, la purge, le paquet signé et la restauration sans double départ. |
-| 5. Serveur sur invitation | Sur cette même installation, inviter deux comptes, vérifier leur autonomie et leur isolation, puis retirer un seul accès. Rejouer le parcours quotidien dans les espaces invités. |
+| 5. Serveur sur invitation | Vérifier le parcours quotidien de deux invités avec Macro AI avant et après la configuration des fournisseurs personnels du propriétaire. Vérifier l’isolation des espaces et le retrait d’un seul accès. |
 
 ### Recette du serveur sur invitation
 
 1. Inviter deux comptes et laisser un troisième sans invitation. Vérifier
    que le troisième ne peut accepter l’invitation d’un autre. Une invitation
    expirée ou retirée reste sans effet même pour son destinataire. Une
-   invitation valide ne demande aucune clé de modèle.
+   invitation valide présente Macro AI et ses conditions de traitement des
+   données sans demander de clé API.
 2. Déployer la même version dans les deux espaces avec des données distinctes.
    Programmer les deux passages à 8 h et fermer les applications. Chaque
    personne retrouve uniquement son rapport, ses questions et ses notifications.
@@ -522,8 +529,12 @@ une possibilité de retour sans double lancement.
 4. Vérifier que l’administration affiche les accès sans exposer de contenu.
    Retirer le premier compte pendant un travail. Vérifier l’arrêt, le refus
    des départs suivants et la continuité du second compte, y compris après
-   restauration. Simuler une panne du modèle local et vérifier qu’aucune
-   requête ne part chez un autre fournisseur.
+   restauration.
+5. Vérifier que les appels des invités, y compris les revues, utilisent
+   exclusivement Macro AI. Une version exigeant un fournisseur personnel
+   doit être refusée avant le déploiement. Simuler une panne de Macro AI et
+   vérifier qu’Operate indique le blocage et qu’aucun fournisseur personnel
+   ne reçoit de requête.
 
 ### Évolutions hors de la première livraison
 
@@ -547,6 +558,7 @@ une possibilité de retour sans double lancement.
 | Existant | Évolution nécessaire |
 | --- | --- |
 | [Moteur embarqué](../src-tauri/src/agsdl_host.rs), [lancement](../src-tauri/src/architect_launch/start.rs) et [adaptateur Tauri](../src-tauri/src/commands/agsdl_execution.rs) | Extraire les services communs et fournir sur la cible un catalogue de versions vérifiées, indépendant de la bibliothèque de l’auteur. |
+| [Activation desktop de Macro AI](../src-tauri/src/ai/macro_ai.rs) et [validation des modèles Argentic](../src-tauri/src/architect_launch.rs) | Prévoir un accès de service pour Macro AI et valider les modèles dans le catalogue propre à chaque espace. |
 | [Planificateur local](../src-tauri/src/architect_launch/schedule.rs) et [reprise](../src-tauri/src/architect_launch/recovery.rs) | Détacher le démarrage de Tauri, mémoriser le fuseau du poste à la programmation et rapprocher les reçus. La reprise des agents actifs reste limitée. |
 | [Catalogue Pilot](../src/services/macroPilot/desktopTaskCatalog.ts), [client Connect](../src/services/macroPilot/consumerTransport.ts) et [Operate](../src/services/operateInboxModel.ts) | Les tâches AgSDL sont exclues du catalogue actuel. Définir les lectures et commandes distantes, les négocier avec le relais et fournir un producteur Rust indépendant de l’interface. |
 | [Transfert de conversations](../contracts/macro-pilot/v2/transfer-transit/contract.md) et [réception native](../src-tauri/src/db/connect_transfer/staging.rs) | Réutiliser les mécanismes de segmentation et de reprise adaptés aux archives avec un contrat de publication propre. |
@@ -557,10 +569,13 @@ une possibilité de retour sans double lancement.
 Ces choix relèvent de la qualification du serveur. L’utilisateur n’a pas à
 les refaire à chaque déploiement.
 
-- Qualifier une architecture Linux, un modèle compatible avec le
-  [harnais Argentic](agsdl-030.md#harnais-argentic) et un coffre par espace.
-  Vérifier la lecture des données du jour depuis le serveur, par exemple via
+- Qualifier une architecture Linux et un coffre par espace. Vérifier les
+  fournisseurs personnels et l’accès de service à Macro AI avec Argentic,
+  y compris après redémarrage. Tester la lecture des données du jour via
   un outil MCP HTTP autorisé.
+- Vérifier quelles données Macro AI journalise, qui peut les consulter et
+  combien de temps elles sont conservées. Comparer ces règles avec la notice
+  présentée aux invités.
 - Fixer les garanties de confidentialité des archives, des résultats et des
   fils sur Connect, puis vérifier les droits de chaque opération.
 - Fixer une durée commune de validité hors connexion. Vérifier que l’utilisateur

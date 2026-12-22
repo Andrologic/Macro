@@ -156,8 +156,9 @@ cette destination.
   Macro.
 - **Harnais et modèles.** Macro vérifie que les harnais sont installés et
   connectés. En local, si un modèle manque, l’utilisateur choisit un remplaçant
-  pour cet agent. Ce choix vaut pour l’exécution. Si le serveur ne dispose
-  pas du modèle imposé par la version, il bloque le déploiement.
+  pour cet agent. Ce choix vaut pour l’exécution. Sur le serveur, si le modèle
+  imposé par la version est indisponible dans l’espace de l’utilisateur, le
+  déploiement est bloqué.
 - **Secrets.** Leurs noms viennent des déclarations du projet. Macro ne demande
   que ceux des serveurs MCP réellement utilisables par le flow, compte tenu des
   permissions des agents et des appels directs. Un serveur déclaré mais
@@ -325,13 +326,15 @@ La [première version proposée](macro-server.md#première-version-proposée)
 prévoit deux usages sur la même installation Linux.
 
 - **Serveur personnel.** Une personne installe Macro Server sur une de ses
-  machines et l’associe à son compte Macro Connect. L’accès lui est réservé
-  par défaut.
+  machines et l’associe à son compte Macro Connect. Elle configure ses
+  fournisseurs d’IA et son modèle par défaut sur cette machine. Ses accès
+  restent réservés à son espace.
 - **Serveur sur invitation.** L’administrateur choisit les comptes autorisés
-  et peut retirer chacun de ces accès. Chaque invité dispose de son propre
-  espace. Ses systèmes, tâches, fichiers, résultats et notifications restent
-  invisibles aux autres utilisateurs. Administrer les accès ne donne aucun
-  droit de consulter le contenu des tâches.
+  et peut retirer chacun de ces accès. Chaque invité utilise **Macro AI**
+  dans son espace privé, sans configurer de fournisseur ni fournir de clé API.
+  Ses systèmes, tâches, fichiers, résultats et notifications restent invisibles
+  aux autres utilisateurs. Administrer les accès ne donne aucun droit de
+  consulter le contenu des tâches.
 
 Dans **Architect**, « Déployer » reprend l’espace du compte, le nom du
 système et la version sélectionnée. L’utilisateur complète les entrées

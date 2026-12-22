@@ -25,10 +25,11 @@ Le [cahier des charges](agentic-systems.md) reste la référence pour les décis
 Le [cahier des charges de Macro Server](macro-server.md) prévoit trois étapes,
 sans date de livraison annoncée.
 
-1. Installer un serveur Linux pour soi ou l’ouvrir à des comptes choisis
-   sur invitation. Chaque utilisateur déploie ses systèmes depuis Architect,
-   les lance à la demande ou une fois par jour et ne voit que ses propres
-   tâches dans Operate.
+1. Installer un serveur Linux pour soi ou l’ouvrir à des comptes choisis.
+   Le propriétaire configure ses fournisseurs d’IA pour son usage personnel.
+   Les invités utilisent Macro AI dans leur espace privé. Chacun déploie ses
+   systèmes depuis Architect, les lance à la demande ou une fois par jour
+   et ne voit que ses propres tâches dans Operate.
 2. Ajouter les déclenchements par événement, la mémoire entre exécutions,
    les conversations durables et les décisions depuis un appareil mobile.
 3. Proposer l’hébergement géré par Macro en libre-service et permettre
