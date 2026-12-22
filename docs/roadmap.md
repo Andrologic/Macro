@@ -22,7 +22,18 @@ La [spécification fonctionnelle](functional-spec.md) décrit les parcours et l�
 
 Le [cahier des charges](agentic-systems.md) reste la référence pour les décisions produit. Son découpage initial précède les fusions ci-dessus. Pour qualifier une livraison, vérifier notamment le passage du brouillon à une version, le lancement avec entrées déclarées, la reprise des programmations et l’isolation du contexte entre conversations. Le [protocole de vérification](agents/getting-started.md) précise les preuves à recueillir.
 
-Le serveur auto-hébergé, puis l’hébergement fourni par Macro, le transfert de fichiers vers une exécution distante et la place de marché de systèmes restent des objectifs ultérieurs sans date annoncée ici.
+Le [cahier des charges de Macro Server](macro-server.md) prévoit trois étapes,
+sans date de livraison annoncée.
+
+1. Déployer depuis Architect une version sur son propre serveur Linux, la lancer
+   à la demande ou sur programmation et la superviser dans Operate.
+2. Ajouter les déclenchements par événement, la mémoire entre exécutions,
+   les conversations durables et les décisions depuis un appareil mobile.
+3. Proposer le même service hébergé par Macro et permettre de migrer un
+   déploiement dans les deux sens.
+
+Le transfert de fichiers vers une exécution distante et la place de marché de
+systèmes restent des objectifs ultérieurs.
 
 ---
 

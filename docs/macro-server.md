@@ -1,137 +1,474 @@
-# Le serveur Macro
+# Macro Server — cahier des charges
 
-Proposition pour la section 3.10 de `docs/agentic-systems.md`. Les étapes C à H désignent le plan de ce document. Les opérations proposées ci-dessous devront être ajoutées au contrat Macro Connect.
+**Décision produit du 22 décembre 2026.** Macro doit permettre à une personne de
+déployer ses systèmes agentiques sur une machine qu’elle administre, puis de les
+superviser depuis ses appareils. Le même service pourra ensuite être hébergé par
+Macro. Cette cible remplace la proposition du 23 novembre et précise la
+[section 3.10 du cahier des charges général](agentic-systems.md#310-serveur-macro).
 
-## Une machine dans Macro Connect
+Les fonctions serveur décrites ici restent à réaliser. Le
+[parcours disponible dans le code intégré](functional-spec.md) repose sur
+l’application locale. Les opérations AgSDL à distance devront être ajoutées au
+contrat de Macro Connect.
 
-Le serveur Macro est un processus Rust qui démarre avec la machine et continue de tourner une fois les applications desktop fermées. Il possède ses propres données et annonce ses capacités dans le catalogue Connect. Dans « Où », Operate propose cet ordinateur, les autres ordinateurs et les serveurs associés. Une machine hors ligne reste identifiable avec son dernier état connu.
+[Déployer](#le-déploiement) · [Exécuter en autonomie](#travailler-sans-application-ouverte) ·
+[Gérer les données et les coûts](#données-accès-et-consommation) ·
+[Architecture](#architecture-commune) · [Hébergement](#préparer-lhébergement-par-macro) ·
+[Recette](#ordre-de-réalisation-et-critères-de-recette)
 
-| Sur le serveur | Dans l'application desktop |
-| --- | --- |
-| Hôte Argentic, adaptateurs de harnais, programmes MCP, base SQLite, archives et dossiers d'exécution | Architect, bibliothèque d'origine, édition des brouillons, import et export |
-| Planificateur, précontrôle de lancement, contrôle des permissions et résolution des secrets dans le coffre | Fenêtre de lancement, choix de la machine, saisie des secrets et présentation du consentement |
-| Producteur Connect, journal d'événements, lectures et commandes propres aux exécutions locales | Operate, graphe, threads, réponses, approbations, téléchargements et notifications |
-| CLI d'administration locale pour l'association, le coffre, le diagnostic et la maintenance | Gestion des accès Connect et suivi des machines |
+## Ce que l’utilisateur doit pouvoir faire
 
-Le desktop reste producteur pour ses propres exécutions et devient client des autres machines depuis Operate. Les deux modes appellent les mêmes services Rust pour admettre une exécution, répondre à un agent et programmer une échéance. Les adaptateurs Tauri et Connect apportent chacun leur contexte d'autorisation et traduisent les événements du service.
+> Je conçois un système dans Architect, je teste une version sur mon serveur,
+> je l’active et j’éteins mon ordinateur. Le système travaille aux heures convenues.
+> Quand je reviens dans Operate, je retrouve ses résultats, ses questions et ses incidents.
+> Je peux modifier le brouillon sans perturber le service.
 
-## Installation et exploitation
+Par exemple, une même version d’un système de contrôle vérifie les catalogues
+de deux boutiques. Le déploiement « Boutique Nord » lit chaque matin
+à 8 h les données du jour via une connexion autorisée. « Boutique Sud » utilise
+une autre connexion le lundi à 9 h. Leurs rapports, limites et décisions restent
+séparés sur le serveur commun. L’utilisateur peut passer « Boutique Nord »
+en version 4 et laisser « Boutique Sud » en version 3.
 
-Distribuer un binaire de service `macro-server` et une CLI locale, dans le même binaire si possible. Extraire les services nécessaires du backend de Macro dans une cible Rust compilable sans Tauri, WebView ni ressources frontend. Aujourd'hui, `src-tauri/Cargo.toml` lie la bibliothèque à Tauri et `src-tauri/src/lib.rs` initialise `HostState`, la base, la récupération des exécutions et les intégrations desktop. Le démarrage du service doit initialiser ses dépendances explicitement et injecter un émetteur d'événements indépendant de l'interface.
+### Trois étapes de livraison
 
-Pour la première version, fournir des artefacts vérifiables par système et architecture qualifiés, une unité système `systemd` sous Linux et un `LaunchDaemon` sous macOS. Installer le processus sous un compte dédié sans privilèges, avec un répertoire de données persistant privé. Valider le démarrage après redémarrage avant ouverture d'une session graphique. Borner les redémarrages automatiques et prévoir l'arrêt propre des sous-processus. Un verrou par répertoire empêche deux démons d'ouvrir le même état. Le diagnostic local indique état SQLite, coffre, association Connect et profils de harnais utilisables.
-
-L'administrateur installe les harnais et programmes requis sous ce compte ou dans un emplacement administré. La CLI valide la configuration avant d'activer les lancements. Le démon ouvre une connexion sortante vers le relais Connect. L'administration locale passe par la CLI et, si le service doit être joint, par un socket Unix protégé. Les routes HTTP de workspace du prototype `macro-headless` restent hors du service.
-
-L'hébergement fourni par Macro déploiera le même binaire et le même protocole. Une instance isolée par client, un stockage persistant et un coffre propre à cette instance suffisent comme modèle de départ. Le service d'hébergement ajoutera provisionnement, sauvegardes, quotas et supervision. Il devra formaliser qui peut administrer la machine et accéder à ses données.
-
-## Association, droits et coffre
-
-Réutiliser l'association au compte Connect. La CLI lance une tentative et affiche une URL à ouvrir sur un appareil de confiance. Le démon conserve le secret de réclamation et enregistre sa propre session d'appareil et sa propre clé d'instance. Ajouter une confirmation de l'identité de la machine, qui lie aussi sa clé publique de chiffrement à l'association.
-
-Donner un moyen de voir, révoquer et renouveler ces droits depuis le compte. Le nom de machine sert à l'affichage. La session authentifiée identifie le demandeur et la clé d'instance authentifie le producteur. Le serveur vérifie les droits sur la cible et sur la ressource au moment de l'effet. L'annonce d'une capacité sert à l'interface.
-
-| Opération | Autorité à vérifier |
-| --- | --- |
-| Lister, lire le journal ou les threads | Droit de lecture sur l'instance et accès à l'exécution |
-| Répondre, envoyer un message, reprendre un agent | Droit de réponse, interaction ou état attendu |
-| Approuver une action d'agent | Droit spécifique d'approbation, décision liée à la demande et à son échéance |
-| Envoyer une version, lancer, créer ou modifier une programmation | Droits d'envoi et de lancement sur la cible, accord sur le plan calculé par celle-ci |
-| Modifier les secrets MCP | Droit d'écriture distinct sur le coffre du blueprint, réponse limitée à la présence de la référence |
-| Interrompre, arrêter, supprimer, télécharger | Droit explicite pour le geste et contrôle de l'état de l'exécution |
-
-Les noms précis et la correspondance avec `supervise`, `respond` et `approve_tools` relèvent du contrat canonique. Le serveur rattache l'acteur à la preuve fournie par Connect. Il vérifie l'identité de la cible, la génération de l'accès et la révision de la ressource. Une révocation invalide les lectures et commandes de la session, y compris les transferts en cours. Les relectures de reçus exigent aussi un accès valide.
-
-Utiliser TLS vers le relais. Pour les secrets transmis depuis le desktop, prévoir un canal chiffré de bout en bout vers la clé de la machine associée. Les enveloppes authentifiées lient le secret à la cible, à son destinataire logique et à la préparation de lancement. L'intégrité SHA-256 de l'archive sert à vérifier les octets. L'identité et l'autorisation viennent de Connect. Le relais transporte les données demandées avec des limites de taille et de durée et conserve les seules métadonnées nécessaires au routage et aux reçus.
-
-Séparer les espaces du coffre pour Connect, les identifiants fournisseurs et les secrets MCP. Pour MCP, indexer par identité de blueprint reconnue par la cible, serveur MCP et nom déclaré. Les références restent valides d'une version à l'autre et permettent la rotation. L'identité du blueprint inclut son origine approuvée, pour qu'un identifiant issu d'une archive importée ne donne aucun accès au coffre. Seul le processus MCP autorisé reçoit la valeur requise. SQLite enregistre les références et les générations, jamais les valeurs. Écarter les valeurs des journaux, archives, reçus, arguments de commande et événements. Qualifier un coffre accessible au compte de service après démarrage sans intervention. Le trousseau desktop implique aujourd'hui parfois un déverrouillage. Un magasin chiffré nécessiterait une clé fournie séparément par l'OS ou l'administrateur du service.
-
-## Lancer sur le serveur
-
-La fenêtre de lancement suit l'étape D. Le serveur fournit les modèles disponibles, les prérequis et les modes de dossier qu'il accepte. Il refuse un blueprint qui exige un dossier choisi. Operate explique ce blocage avant le lancement.
-
-1. Le desktop envoie une référence d'origine et l'identité de la version, les octets de l'archive `.agsdl` et le fichier `macro-settings.json` de C. Il envoie aussi la demande de lancement versionnée avec le message de départ, le nom éventuel, les remplacements de modèles et les options. Les champs de H alimentent le message de départ JSON. L'archive conserve son format standard. La fiche de version reprend le nom, le numéro, la note et la date utiles à Operate. Le message et les paramètres propres à un lancement restent dans sa demande.
-2. Le serveur reçoit les octets dans une zone temporaire privée et bornée. Il vérifie taille et SHA-256 de l'archive et des réglages, puis ouvre l'archive avec `open_archive_bytes`. Argentic vérifie l'inventaire et chaque membre. Le serveur valide la version du schéma Macro. Il garde séparément l'empreinte des octets de l'archive et le `source_sha256()` d'Argentic, utilisé pour l'identité de compilation. La paire archive et réglages est immuable après publication. Une réception interrompue reste provisoire.
-3. Le serveur fait le précontrôle D à partir de ses capacités et du flow compilé. Il retourne un plan avec les modèles résolus, les programmes manquants, les permissions effectives et les secrets MCP nécessaires. La liste tient compte des agents accessibles, de leurs permissions et des appels directs, y compris dans les compositions. Les secrets déjà présents ne sont pas redemandés. Le desktop envoie les valeurs manquantes si l'utilisateur le décide. Chaque dépôt de secret a son propre reçu, lié à la préparation, et vérifie la génération attendue du secret pour éviter d'écraser une rotation concurrente. Le journal conserve les références et les identifiants d'opération. En cas de panne, la reprise distingue une valeur déjà enregistrée d'un envoi encore à faire.
-4. Le desktop affiche le plan de la cible et lui transmet le consentement par une commande authentifiée. L'accord couvre l'identité du blueprint, la machine et les permissions effectives. La confirmation de lancement référence la préparation et l'empreinte du plan présenté. Un accord précédent peut être réutilisé pour une version aux permissions comprises dans l'accord existant, après contrôle par la cible. Un élargissement, un changement matériel de script ou de destination MCP, ou un changement de politique qui invalide l'accord impose une nouvelle décision.
-5. Au lancement, la cible vérifie que la préparation, les droits, le consentement et les prérequis sont toujours valides. Elle crée le dossier de travail, appelle `retain` dans les données privées de l'hôte puis `bind_scope` sur le contexte de confiance. Elle conserve le contexte lié et la référence de copie retenue pour l'exécution. L'admission enregistre dans SQLite la version, la configuration utilisée sans valeurs secrètes, l'identité d'exécution et le reçu. Le moteur démarre sur cette base et applique la reprise prévue par Argentic.
-
-Un identifiant de demande stable et une empreinte de la demande sans secrets lient les tentatives à l'acteur opérateur et à la machine. Une tentative identique retrouve son reçu ou son état en cours. Une réutilisation de l'identifiant avec des paramètres différents échoue. La clé de reprise survit à une reconnexion du même appareil. L'autorisation, elle, est vérifiée dans la session courante. L'enregistrement de l'admission, du reçu et de l'identité d'exécution doit être atomique côté cible. Si le serveur tombe après une admission, sa reprise réconcilie l'identité existante avec l'état du moteur avant toute relance. Un effet dont l'issue reste inconnue remonte dans Operate avec un état explicite. La cible nettoie les réceptions et copies abandonnées une fois leur bail expiré et leurs références vérifiées.
-
-Les exécutions et programmations épinglent la copie vérifiée sur la cible. La première livraison doit aussi protéger la suppression côté bibliothèque d'origine. Réserver la version source avant l'envoi. Conserver cette référence tant qu'un reçu de la cible indique un usage ou que l'issue du lancement reste inconnue. Libérer la référence après confirmation de la cible que les usages ont disparu. Une machine injoignable maintient la référence. Le traitement d'une machine perdue définitivement reste à décider.
-
-## Operate et demandes humaines
-
-La machine d'exécution conserve l'état, les graphes, les threads, le journal et les fichiers. Operate combine les résumés locaux et distants avec leur emplacement. La clé de sélection inclut l'origine du relais, le compte, l'instance propriétaire et l'identifiant d'exécution. Les détails arrivent à l'ouverture du graphe ou du thread, par lectures bornées. Un flux par instance signale les changements. Une rupture de curseur recharge les éléments concernés. Une vue en cache indique sa fraîcheur et perd ses actions quand les droits expirent. Une révocation retire les données protégées.
-
-Les questions, approbations et interruptions d'E apparaissent dans « À traiter ». Une demande est persistée avec son identifiant, sa révision et son échéance éventuelle. Tout desktop Connect qui possède le droit requis peut agir. Si deux appareils répondent, le serveur accepte la première réponse valide et indique l'état courant au second. Les nouvelles tentatives du premier renvoient le même reçu. Après fermeture du dernier desktop, les demandes restent sur le serveur jusqu'à résolution ou expiration selon le moteur. Reprendre un agent dépend du geste d'E. La pause d'une exécution et les délais d'approbation pendant cette pause suivent G.
-
-Le serveur publie les événements d'attention et les clients appellent `notify.actionRequired` ou l'aide partagée adaptée. Le lien ouvre l'exécution et le thread sur la bonne machine. Dédupliquer l'affichage par événement sur chaque appareil, puis retirer la demande résolue sur tous les clients. Les motifs d'erreur, de fin et de programmation manquée restent consultables à la reconnexion. Au premier lot, un desktop connecté reçoit les notifications natives. Hors connexion, le journal sur la machine et la reprise dans « À traiter » assurent la continuité. Un canal push hors application demanderait un lot et une politique de contenu propres.
-
-## Dossiers et isolement
-
-Le serveur crée un seul dossier de travail par exécution, sous une racine gérée. Il choisit le chemin à partir de l'identité interne de l'exécution. Le dossier et la copie Argentic sont distincts. Les agents et les MCP locaux obtiennent le dossier de travail en écriture et les ressources retenues en lecture seule. Appliquer le profil de confinement aux sous-processus. Il doit limiter l'accès aux autres exécutions, au coffre, à la base, aux clés Connect et au reste de l'hôte. Lancer uniquement sur les combinaisons système et harnais où ce profil est vérifié. Les permissions de l'archive peuvent encore réduire le profil autorisé par la machine. Prévoir des plafonds configurables de concurrence, de stockage et de ressources.
-
-Operate liste et télécharge les fichiers ordinaires sous la racine de l'exécution. Le serveur ouvre le fichier par des opérations ancrées dans cette racine, refuse les liens et sorties de racine et vérifie le type sur le descripteur ouvert. Le téléchargement s'appuie sur une capture cohérente bornée en taille, avec longueur et SHA-256. Une modification pendant la capture peut demander un nouveau téléchargement. Appliquer les droits et quotas à la liste et au flux. « Supprimer » suit E pour effacer l'exécution terminée et son dossier, avec nettoyage de la copie retenue après disparition de toutes les références. L'envoi de fichiers vers une exécution distante reste différé.
-
-## Programmations
-
-F fournit le planificateur commun. Sur le serveur, il tourne dans le processus de service et stocke la programmation dans SQLite. Il conserve la règle, le fuseau IANA saisi par l'utilisateur, le message de départ, la configuration, les références au coffre et la version épinglée. Stocker également les échéances calculées en UTC. Chaque occurrence réserve un identifiant unique composé de la programmation et de son échéance UTC. L'admission de cette occurrence emprunte le chemin de lancement habituel avec une identité stable. Le redémarrage reprend une occurrence réservée en suivant son reçu.
-
-Proposition pour les changements d'heure. Les règles quotidiennes, hebdomadaires et mensuelles suivent le calendrier du fuseau choisi. Une heure locale absente passe à la première heure valide suivante, une heure répétée utilise sa première occurrence, et un jour mensuel absent est sauté. Une règle « toutes les N heures » compte le temps écoulé depuis son ancre UTC.
-
-Au démarrage, regrouper les échéances manquées en une seule, la plus récente, ou les marquer ignorées selon l'option choisie. Ignorer une occurrence si la précédente est encore active, sauf chevauchement autorisé. Un prérequis perdu, un secret absent ou un accord devenu invalide produit un événement dans « À traiter ». Suspendre la programmation empêche les nouveaux départs et conserve son état. Les échéances passées pendant une suspension volontaire restent ignorées.
-
-La programmation possède une autorisation durable, liée à son propriétaire et au mandat enregistré sur la machine. Elle continue sans desktop connecté. Le retrait d'un desktop bloque ses commandes. La révocation du mandat suspend les futurs départs et l'administration locale doit pouvoir suspendre ou arrêter le service même pendant une panne de relais. Le comportement précis pendant une perte prolongée du relais dépend de la durée de validité de ce mandat. Les lancements autonomes restent soumis à la politique locale et au précontrôle.
-
-« Toujours la dernière version » désigne la dernière version publiée par la bibliothèque de référence et reçue par le serveur. Afficher dans Operate la version reçue et sa date. Chaque nouvelle version repasse le précontrôle. Si ses permissions dépassent l'accord, suspendre les départs en attente d'une décision. Une bibliothèque desktop hors ligne peut retarder la publication d'une nouvelle version. Prévoir « Mettre à jour » pour diffuser une version épinglée en conservant la traçabilité du changement.
-
-## Fournisseurs, journaux et mises à jour
-
-Privilégier les clés API dédiées au serveur. L'administrateur les saisit localement dans le coffre, via une saisie masquée ou une entrée fournie par le gestionnaire de service. Chaque adaptateur reçoit son seul identifiant via le mécanisme qu'il prend en charge. Prévoir la rotation et exposer un statut d'authentification sans valeur secrète. Les comptes personnels demandent un parcours spécifique au fournisseur et une qualification sous le compte de service.
-
-Le diagnostic et le précontrôle testent le binaire, la version qualifiée, les modèles, l'authentification et le profil de confinement sous le compte de service. Le chemin Codex délègue déjà le statut et le catalogue à Argentic. Il reste à qualifier le mode clé API du profil retenu sur les cibles serveur. L'adaptateur Claude lit déjà une clé dans `secrets` et vérifie son profil. Le profil contrôlé vérifié dans ce checkout est limité à Linux arm64. Un harnais indisponible apparaît avec sa cause et le serveur refuse le lancement tant qu'aucun profil qualifié ne le permet.
-
-Journaliser l'identité de l'acteur, la cible, l'opération, la décision, l'horodatage et les identifiants de demande et d'exécution. Borner et faire tourner les journaux système. Les historiques de threads restent dans le stockage d'exécution soumis aux droits Operate. Les diagnostics évitent les corps de requêtes, les environnements de processus et les sorties brutes susceptibles de contenir des secrets.
-
-Installer les mises à jour serveur avec des artefacts signés et une vérification préalable. Une mise à jour passe par un arrêt maîtrisé, une sauvegarde cohérente de SQLite et des artefacts référencés, puis des migrations contrôlées. Le coffre suit sa propre procédure de restauration. Tester la reprise des programmations et l'état des exécutions interrompues après redémarrage. Appliquer les règles de reprise du harnais, dont `INTERRUPTED` si le travail ne peut reprendre. Le retour à la version précédente dépend de la compatibilité du schéma ou d'une restauration documentée.
-
-## Fondations dans le dépôt
-
-| Dans le checkout | Réutilisation et travail restant |
-| --- | --- |
-| `src/services/macroPilot/nativeClient.ts`, `protocol.ts` dans le même dossier, et `src-tauri/src/commands/pilot_secrets/{native,manager,transport}.rs` | Association au compte, session d'appareil, clé d'instance, droits et révocation. Porter les fonctions nécessaires dans le service et ajouter l'association de la clé publique du serveur, l'amorçage CLI et le coffre utilisable au démarrage. Les droits et types de commandes des exécutions restent à définir. |
-| `src/services/macroPilot/{runtime,contentHost,desktopConversationInteractions}.ts` et `src/composition/macroPilotDesktop.ts` | Producteur desktop, contenu par instance et contrôles de réponse. Reprendre les contrats de négociation, de révision et de reçu. Fournir des sources natives Rust pour que la production serveur tourne sans stores desktop. |
-| `src/composition/macroConnectConsumer.ts`, `src/services/macroPilot/{consumerConnections,consumerTransport}.ts` et `src/components/connect/ConnectConsumerDialog.tsx` | Consommateur desktop et connexions bornées par cible. Étendre les lectures, événements et mutations pour Operate. Négocier ces opérations dans le contrat canonique et le relais. |
-| `src-tauri/src/connect/{http,runtime,transfer_worker}.rs` et `src-tauri/src/db/connect_transfer/{staging,journal,publication}.rs` | Transport natif, quotas et modèles de réception par segments, reçus et publication. Le transfert actuel cible les conversations. Réutiliser les mécanismes génériques qui conviennent avec un contrat propre aux archives AgSDL et un cycle d'admission sans cession. |
-| `src-tauri/examples/macro-headless.rs`, `src/services/{remoteKernelApi,providers/remote}.ts` et `docs/technical-architecture.md` §16 | Exemple de démarrage Rust, API HTTP de workspace et adaptateur frontend interne. Reprendre les services utiles après extraction. Le bearer expérimental ne représente ni une session d'appareil ni un droit d'accès par instance. |
-| `src-tauri/src/agsdl_host_start_adapter030.rs`, `src-tauri/src/commands/agsdl_execution.rs` et `src-tauri/src/db/agsdl_execution/start030.rs` | Chemin de démarrage, reçus et opérations du moteur. D doit y intégrer la version archive et le contexte retenu. Extraire les effets Tauri du service utilisable par le démon. |
-| `src/components/operate/OperateCenter.tsx`, `src/services/agsdl/runAccess030.ts` et `src/components/agsdl/WorkflowRunView030.tsx` | Lecture et graphe locaux. Brancher la projection distante sur les contrats d'E, avec adresses par instance. Ajouter les notifications via `src/components/ui/toastService.tsx`. |
-| `src-tauri/src/agsdl_host_codex/mod.rs`, `src-tauri/src/agsdl_host_claude/{mod,profile}.rs`, `src-tauri/src/secrets/` et `src-tauri/src/local_backup.rs` | Catalogue, vérifications de profils, gestion native des identifiants et point de départ pour les sauvegardes. Qualifier les profils sans session graphique, le compartiment MCP et la restauration du stockage serveur. |
-
-Les frontières de Connect sont décrites dans `docs/technical-architecture.md` §15.5 à §15.7, `docs/macro-connect-peer-architecture.md` et `docs/macro-pilot/content-contract-v2.md`. C définit la paire archive et réglages. Le document `step-c-design.md` détaille le passage à D pour `open_archive_bytes`, `retain` et `bind_scope`, puis la durée de vie des copies côté E.
-
-## Livraison par pull request
-
-| Lot | Dépendances | Critère de fin |
+| Étape | Résultat attendu | Périmètre |
 | --- | --- | --- |
-| 1. Noyau et paquet interne | Après stabilisation des frontières de D. L'extraction du démarrage peut précéder D. | Démarrage Linux et macOS sans session graphique, racine privée, stockage, diagnostic et arrêt contrôlé. Le desktop garde le même service de lancement. |
-| 2. Machine Connect et coffre de service | Lot 1. Contrat et relais Connect coordonnés. | Association par la CLI, catalogue, négociation, révocation pendant une requête et reconnexion. Le coffre est opérationnel après redémarrage. |
-| 3. Réception d'une version | C et lot 2. | Transfert avec quotas, empreintes, réception interrompue et publication immuable. Rejet de contenu altéré et d'une association archive/réglages incohérente. |
-| 4. Lancement distant | D et lot 3. | Précontrôle, harnais et confinement qualifiés, coffre MCP, consentement et démarrage Argentic. Rejouer une demande après perte du reçu retrouve la même exécution. La fenêtre de lancement affiche la machine et les blocages. |
-| 5. Lecture et gestes dans Operate | E et lot 4. | Deux desktops voient la même exécution sur le serveur. Une question, une approbation et un agent interrompu sont traitables à distance. Couvrir réponse concurrente, expiration et reconnexion. |
-| 6. Fichiers d'exécution | E et lots 4 et 5. | Liste et téléchargement bornés, y compris pendant une écriture ou une suppression. Vérifier confinement des chemins et nettoyage après suppression. |
-| 7. Programmations sur le serveur | F et lots 4 et 5. | Programmer, suspendre et suivre les échecs à distance. Tester démarrage sans desktop, changement d'heure, panne et rattrapage sans doublon. |
-| 8. Pause et entrées structurées | G pour la pause, H pour le formulaire. Lot 5 pour la pause et lot 4 pour le formulaire. Deux PR indépendantes. | Les gestes et le formulaire emploient les mêmes validations sur la cible distante et dans le chemin local. |
-| 9. Distribution auto-hébergée | Après les lots 1 à 7. Les capacités G et H peuvent suivre. | Artefacts signés, installation, mise à jour et restauration testées sur les plateformes annoncées. Recette complète avec deux desktops, une panne de relais et un redémarrage du serveur. |
+| 1. Déployer sur son serveur | Un système fournit un résultat utilisable, ordinateur personnel éteint. | Linux, Argentic, un propriétaire et ses appareils, association Connect, déploiement depuis Architect, essais, lancements à la demande et programmés, suivi dans Operate, mises à jour manuelles, limites et restauration. |
+| 2. Automatiser dans la durée | Un système traite de nouvelles demandes ou données en retrouvant le contexte autorisé. | Événements, connecteurs métier, mémoire entre exécutions, échanges entre systèmes, conversations durables, notifications et décisions mobiles. |
+| 3. Choisir son hébergement | L’utilisateur peut créer une machine administrée par Macro ou revenir à son propre serveur. | Création d’instances isolées, maintenance, capacité, sauvegardes, facturation et migration dans les deux sens. |
 
-Après la distribution auto-hébergée, un lot séparé déploie le binaire existant sur un hôte géré et vérifie son association par la même CLI. Les lots suivants ajoutent la sauvegarde et la restauration d'une instance, les quotas par client et le retrait d'accès opérateur.
+Pour la première livraison, qualifier le harnais Argentic sur une architecture
+Linux avec un fournisseur accessible sous le compte de service. La recette
+inclut une source de données accessible depuis le serveur, par exemple un
+outil MCP HTTP autorisé.
+Les autres systèmes d’exploitation, harnais, comptes personnels, outils locaux
+et transferts de fichiers avancés seront proposés selon les capacités vérifiées.
 
-## Questions à trancher
+## Le déploiement
 
-- Quelles combinaisons OS, architecture, harnais et mode d'authentification passent la recette initiale, notamment Codex par clé API sous un compte de service ?
-- Quel coffre permet un démarrage non interactif sous `systemd` et `launchd` ? Quelle procédure permet de restaurer les secrets et l'identité Connect sur un nouvel hôte ?
-- Quels droits Connect ajouter et quels droits existants reprendre pour la lecture, l'approbation et la gestion des fichiers ? Le contenu des threads et les archives doivent-ils aussi être chiffrés de bout en bout dès la première livraison ?
-- Combien de temps le serveur peut-il appliquer un mandat de programmation pendant une panne du relais ? La politique de révocation du propriétaire doit fixer cette durée.
-- Peut-on lever définitivement un épinglage de version d'une machine perdue ? Comment présenter l'état de « Toujours la dernière version » quand la bibliothèque d'origine est hors ligne ?
-- Quels plafonds de réception, de rétention et de téléchargement fixer avant la recette ? Quels événements méritent un canal push quand toutes les applications desktop sont fermées ?
+| Objet | Identité et durée de vie |
+| --- | --- |
+| Système | Architect conserve le brouillon, les versions et leur provenance dans la bibliothèque d’origine. |
+| Version | Une archive AgSDL et ses réglages Macro forment une copie immuable et numérotée. |
+| Déploiement | Une machine conserve une installation nommée d’une version avec un propriétaire, une configuration et un historique propres. Son identité reste stable lors des mises à jour. |
+| Exécution | Une demande admise crée un travail identifié avec sa version, sa configuration effective, ses entrées, ses fils de discussion, ses résultats et son dossier. |
+
+**Lancer** crée une exécution ponctuelle. **Déployer** installe une version pour
+des usages répétés. Le lancement et les programmations locales restent utilisables
+sans compte Connect et sans déploiement préalable.
+
+Un système peut avoir plusieurs déploiements sur une même machine ou sur des
+machines différentes. Le serveur attribue un identifiant à chaque déploiement
+et conserve les révisions de sa configuration. Le nom sert à l’affichage.
+Chaque exécution issue d’un déploiement indique son identifiant, la révision
+de sa configuration, son déclencheur et l’identité de la version utilisée.
+
+### Ajouter une machine
+
+Dans **Paramètres → Machines**, Macro Connect présente cet ordinateur, les autres
+ordinateurs associés et les serveurs. Chaque ligne affiche le nom, le type,
+l’état de connexion, la dernière communication, les capacités et le nombre de
+déploiements. Les informations anciennes sont datées. « Ajouter une machine »
+permet de connecter un ordinateur ou d’installer un serveur personnel.
+« Créer un serveur hébergé par Macro » arrivera à l’étape 3.
+
+1. L’administrateur installe le service sur la machine cible. La procédure vise
+   une seule commande d’installation et un démarrage automatique.
+2. Le service fournit un lien d’association. Depuis un appareil de confiance,
+   le propriétaire confirme l’identité de la machine et choisit son nom.
+3. L’administrateur configure les accès fournisseurs et les connexions nécessaires
+   sur le serveur. Macro indique les modèles, outils, ressources et accès utilisables
+   sous le compte de service. Macro explique comment résoudre chaque blocage.
+4. Le propriétaire gère les déploiements et les accès courants depuis Macro Desktop.
+   La commande d’administration locale reste disponible en cas de panne de Connect.
+
+### Préparer, tester et activer dans Architect
+
+**Enregistrer une version**, **Lancer** et **Déployer** sont trois actions
+distinctes. Depuis un brouillon modifié, Architect propose d’enregistrer une
+version avant de la déployer. Une version déjà enregistrée peut être choisie
+directement. Le choix « Où » présente les machines et précise les fonctions
+que chacune prend en charge.
+
+1. **Configurer le déploiement** en choisissant le nom, la machine, la version,
+   les entrées, les modèles, les connexions, le déclenchement, les limites et
+   la durée de conservation. Les rapports arrivent dans Operate par défaut.
+2. **Vérifier les prérequis sur la cible** avant de confirmer le plan qu’elle
+   renvoie. La machine signale les programmes, modèles ou accès manquants.
+   Un système qui exige un dossier choisi sur le portable, un onglet ouvert
+   sur celui-ci ou une saisie privée à chaque départ ne peut pas démarrer seul.
+   L’interface explique comment rendre la source accessible au serveur.
+3. **Tester sur le serveur** si l’utilisateur souhaite essayer la version avant
+   de l’activer. L’interface indique les coûts et effets externes possibles
+   avant de demander son accord. L’essai apparaît dans Operate avec ses propres
+   entrées et son propre dossier. Il laisse les déclenchements et la version
+   en service inchangés.
+4. **Activer le déploiement** après avoir vérifié la version, la machine, les
+   permissions, les limites et la prochaine échéance éventuelle. La confirmation
+   enregistre sur le serveur la configuration et l’autorisation des futurs
+   départs. L’activation seule ne lance aucun travail.
+
+### Administrer dans Operate
+
+Macro conserve ses trois modes Architect, Operate et Chat. Operate réunit deux vues.
+
+- **Activité** regroupe les exécutions locales et distantes dans « À traiter »,
+  « En cours », « Reportées » et « Terminées ». Les filtres incluent la machine,
+  le système, le déploiement et l’exécution. Une demande ouvre le bon fil.
+  Le graphe reste accessible à la demande.
+- **Déploiements** liste la machine, la version active, l’état, la dernière
+  exécution et le prochain déclenchement. La fiche réunit historique, résultats,
+  fichiers disponibles, consommation, connexions, permissions et réglages. Elle
+  donne accès aux actions de gestion. Les programmations locales restent
+  accessibles dans « Programmés » pendant l’évolution de cette vue.
+
+| Geste | Conséquence |
+| --- | --- |
+| Lancer maintenant | Créer une exécution du déploiement actif sans déplacer la prochaine échéance. |
+| Suspendre le déploiement | Bloquer les nouveaux départs, y compris les départs manuels. Les travaux déjà admis restent visibles et suivent leur cours. |
+| Réactiver | Revérifier les prérequis et le mandat. Reprendre aux prochaines échéances sans rejouer la suspension volontaire. |
+| Mettre à jour | Préparer une autre version, l’essayer si besoin, puis confirmer le changement pour les futurs départs. |
+| Retirer le déploiement | Désactiver les déclenchements et révoquer le mandat. Indiquer les travaux encore actifs et le sort des données avant confirmation. La suppression de l’historique est une décision distincte. |
+
+Suspendre une seule programmation laisse les autres déclenchements disponibles.
+Les [gestes d’Operate](agentic-systems.md#37-gestes-sur-les-threads-et-les-exécutions)
+gardent leur portée sur l’agent ou l’exécution.
+
+La fiche distingue l’état du déploiement, la disponibilité de la machine et
+l’état des exécutions. Un déploiement actif peut attendre sa prochaine échéance
+sans aucun agent en cours de travail. Si la machine est injoignable, Operate
+date le dernier état connu et attend sa confirmation avant d’annoncer le succès
+d’une commande.
+
+### Mettre à jour sans interrompre le travail
+
+Enregistrer une nouvelle version dans Architect laisse tous les déploiements
+inchangés. Operate propose la mise à jour par déploiement et affiche les écarts
+de permissions, d’entrées, de modèles, de connexions et de compatibilité des données.
+La cible vérifie la nouvelle version avant de remplacer la révision active en
+une seule opération. Un échec laisse la précédente en service. Une mise à jour
+conserve les données compatibles et respecte une éventuelle suspension. Les
+exécutions déjà admises conservent leur version et leur configuration.
+
+Le retour à une version conservée suit les mêmes vérifications. Si les données
+persistantes sont incompatibles, expliquer le blocage et la migration ou la
+restauration nécessaire. Revenir à une version antérieure n’annule aucun effet
+déjà produit chez un tiers.
+
+Le choix de version est manuel à l’étape 1. Une politique automatique ultérieure
+ne pourra viser que la dernière version reçue et vérifiée de l’origine approuvée.
+Operate devra indiquer la date de réception et demander un nouvel accord si
+les permissions s’étendent ou si l’accord précédent devient invalide.
+
+## Travailler sans application ouverte
+
+### Déclenchements
+
+| Mode | Comportement | Étape |
+| --- | --- | --- |
+| À la demande | Un appareil autorisé soumet une mission. Le serveur poursuit le travail après déconnexion. | 1 |
+| Sur programmation | La machine déclenche une exécution par échéance admise, avec les entrées enregistrées. | 1 |
+| Sur événement | Un connecteur, un webhook ou la fin d’un autre système apporte une nouvelle entrée. La cible vérifie l’origine, le droit, le format et l’identité de l’événement. Les livraisons répétées sont dédupliquées et les enchaînements bornés. | 2 |
+| Conversation durable | Un message retrouve une conversation et le contexte explicitement conservé. Le serveur sollicite les agents quand un travail arrive, sans appel de modèle pendant l’inactivité. | 2 |
+
+Une archive contient les ressources figées de la version. Une analyse quotidienne
+doit récupérer les données du jour sur une source accessible à la cible.
+Le précontrôle distingue les entrées enregistrées, les données à récupérer
+et les éventuelles décisions humaines. Si la source attendue est indisponible,
+le rapport signale l’échec ou la date des données effectivement utilisées.
+
+### Horaires et incidents
+
+Le planificateur du service enregistre dans SQLite la règle, le fuseau IANA
+choisi par l’utilisateur, les entrées et le rattachement au déploiement.
+Il calcule les échéances en UTC. Une réservation unique associe chaque
+programmation à son échéance UTC. La version et la configuration effectives
+sont fixées à l’admission de l’exécution.
+
+- Les règles quotidiennes, hebdomadaires et mensuelles suivent l’heure locale du
+  fuseau choisi. Une heure absente passe à la première heure valide suivante,
+  une heure répétée utilise sa première occurrence et un jour mensuel absent est
+  sauté. « Toutes les N heures » compte le temps écoulé depuis son ancre UTC.
+- Après une indisponibilité, rattraper une seule fois la dernière échéance manquée
+  ou ignorer les échéances passées selon le réglage. Distinguer une échéance
+  manquée d’une demande déjà admise dont la réponse s’est perdue.
+- Par défaut, si l’exécution précédente travaille encore ou attend une décision,
+  ignorer le départ et en indiquer la raison. Le chevauchement explicite reste
+  soumis aux limites du déploiement et de la machine.
+- Chaque échéance laisse une trace consultable avec l’exécution correspondante
+  ou la raison du départ ignoré, bloqué ou interrompu. Les incidents nécessitant
+  une action apparaissent dans « À traiter ».
+
+### Droits en l’absence du propriétaire
+
+L’activation crée sur la machine une autorisation durable, appelée **mandat**,
+qui lie le propriétaire, le déploiement, les déclenchements et les permissions
+acceptées. Le mandat reste valide lorsque l’utilisateur ferme toutes les
+applications. Dissocier un appareil bloque ses commandes. Révoquer le mandat
+suspend les nouveaux départs du déploiement.
+
+Lors d’une panne du relais, la machine poursuit les départs déjà autorisés dans
+la limite de validité du mandat et de sa politique locale. Elle suspend les
+départs à expiration et vérifie les révocations à la reconnexion. L’interface
+signale une révocation distante encore en attente de confirmation. Une nouvelle
+commande distante exige une autorisation valide. Le propriétaire conserve la
+possibilité de suspendre ou d’arrêter le service localement.
+
+### Questions et approbations
+
+Le serveur enregistre chaque demande avec son identifiant, sa révision et son
+échéance éventuelle. Il conserve les réponses et le motif d’une expiration.
+Une attente peut bloquer une partie du travail, selon le système. Les délais
+d’approbation continuent de courir pendant une pause ou une déconnexion.
+
+Deux appareils autorisés peuvent ouvrir la même demande. La première réponse
+valide est retenue. L’autre appareil reçoit l’état à jour. Réessayer la même
+réponse après une coupure retrouve son reçu. La demande résolue disparaît des
+listes « À traiter » sur tous les appareils.
+
+À l’étape 1, chaque application desktop connectée affiche une notification
+par événement avec un lien vers le fil concerné. Sans client connecté, le
+journal et la synchronisation au retour assurent la continuité. Les notifications hors
+application et les décisions depuis Macro Pilot relèvent de l’étape 2.
+
+## Données, accès et consommation
+
+### Trois espaces de stockage
+
+| Espace | Contenu et règle |
+| --- | --- |
+| Version | Archive, réglages et provenance vérifiés. Les ressources sont en lecture seule. La cible protège la copie tant qu’un usage local la référence. |
+| Déploiement | Configuration, déclenchements, références aux connexions, mandat, limites et historique des changements. À l’étape 2, mémoire et données métier explicitement conservées entre exécutions. |
+| Exécution | Entrées effectives, dossier privé, fils, journal, résultats et mesures de consommation. La politique de conservation s’applique après la fin des travaux. |
+
+À l’étape 2, un système de veille pourra conserver les identifiants des articles
+déjà traités. Le propriétaire pourra consulter, limiter et effacer cette mémoire.
+Les droits de lecture et d’écriture sont explicites. Un autre déploiement,
+même issu de la même version, doit obtenir une autorisation de partage.
+L’historique des fils ne devient pas automatiquement la mémoire des agents.
+
+La machine crée un dossier privé par exécution, distinct de la copie de la
+version. Aucun dossier personnel du poste d’origine n’est monté. Les permissions
+du système peuvent réduire les accès accordés par la machine. Le confinement
+des sous-processus protège la base, le coffre, les clés Connect, les autres
+exécutions et le reste de l’hôte. Seuls les profils vérifiés peuvent démarrer.
+
+Les rapports sont consultables dans Operate dès l’étape 1. Pour les fichiers
+téléchargeables, limiter les lectures aux fichiers ordinaires sous la racine
+de l’exécution. Vérifier les chemins et le type à l’ouverture, refuser les liens,
+borner les transferts et vérifier la taille et l’empreinte de la copie.
+L’envoi de fichiers à une exécution distante reste différé.
+
+« Supprimer » et la purge automatique respectent les travaux encore actifs,
+les références aux versions et les reçus nécessaires à la reprise. La suppression
+d’une exécution terminée libère son dossier sans effacer la mémoire du déploiement.
+
+### Connexions et permissions
+
+Le serveur dispose d’un coffre utilisable après démarrage sans ouverture de
+session graphique. Séparer l’identité Connect, les accès fournisseurs et les
+secrets MCP. À l’étape 1, l’administrateur fournit les identifiants dédiés sur
+la cible par saisie masquée ou par le gestionnaire de service. Le desktop
+sélectionne des connexions autorisées et affiche leur état.
+
+Les droits d’utilisation des connexions sont propres au déploiement. Ils
+tiennent compte de son origine approuvée, de la destination MCP et du nom du
+secret. Un identifiant de système importé ne suffit jamais à obtenir un accès.
+La rotation conserve les références valides. Seul l’adaptateur ou le processus
+autorisé reçoit la valeur nécessaire. SQLite conserve les références et leurs
+générations. Exclure les valeurs des archives, journaux, événements, arguments
+de commande, diagnostics et reçus.
+
+Un futur dépôt de secret depuis le desktop exigera un droit distinct, un canal
+chiffré de bout en bout vers la clé de la machine confirmée, une préparation
+identifiée et un reçu par opération. Vérifier la génération attendue pour éviter
+d’écraser une rotation concurrente.
+
+### Limites et coûts
+
+La machine fixe des plafonds pour les travaux simultanés, la durée, les ressources
+de calcul, le stockage et les transferts. Chaque déploiement peut les resserrer,
+fixer une durée de conservation et limiter la consommation par exécution.
+Le serveur vérifie les limites avant chaque départ et pendant le travail. En cas
+de limite atteinte, il refuse le départ ou arrête le travail concerné de façon
+contrôlée et en explique la cause dans Operate.
+
+La fiche indique les consommations mesurées et distingue coût estimé et coût
+confirmé. Proposer un plafond de dépense uniquement si le fournisseur et le
+suivi permettent de le faire respecter. Dans les autres cas, afficher les
+limites réellement applicables, par exemple le nombre de requêtes ou la durée.
+
+## Architecture commune
+
+| Composant | Responsabilité |
+| --- | --- |
+| Macro Desktop | Architect garde la bibliothèque et prépare les versions. Operate présente les plans, recueille les accords et pilote les exécutions locales et distantes. |
+| Macro Connect | Associer les appareils, établir l’identité et les droits, annoncer les capacités et relayer les commandes, les reçus et les événements. |
+| Macro Server | Posséder les versions reçues, les déploiements, SQLite, le coffre, le planificateur, les dossiers et les journaux de la machine. Appliquer la politique locale. |
+| Argentic | Vérifier les sources AgSDL, exécuter les systèmes, gérer les agents, les appels d’outils, les décisions et les mécanismes de reprise admissibles. |
+
+Le service Rust `macro-server` embarque le moteur Argentic et partage avec le
+desktop les services Rust de lancement, de programmation et de réponse aux
+agents. Les adaptateurs Tauri et Connect fournissent le contexte d’autorisation
+et distribuent les événements. Le service fonctionne sans Tauri, WebView,
+interface graphique ni bibliothèque Architect ouverte.
+
+### Installer et exploiter le service
+
+Fournir un paquet vérifiable, une unité `systemd` et une interface locale en
+ligne de commande. Le processus démarre sous un compte dédié sans privilèges
+avec une racine privée et un verrou par répertoire de données. Borner les
+redémarrages et arrêter proprement les sous-processus. Le diagnostic local
+contrôle SQLite, le coffre, l’association, les modèles et le confinement sous
+ce compte, y compris au redémarrage avant toute connexion graphique.
+
+La machine ouvre une connexion sortante vers le relais Connect. L’administration
+locale utilise au besoin un socket Unix protégé. Les routes HTTP de l’ancien
+[prototype sans interface](../HEADLESS.md) restent hors du service.
+L’auto-hébergement confie l’exécution et les données au propriétaire de la
+machine. Le pilotage distant prévu dépend du compte et du
+[relais Connect](macro-pilot/open-decisions.md#frontière-publique-et-privée).
+
+### Associer et autoriser
+
+Pendant l’association, le service garde le secret de réclamation. Il enregistre
+sa session d’appareil et sa clé d’instance. La confirmation lie l’identité de l’instance à
+sa clé publique. Utiliser TLS vers le relais. Limiter les données conservées par
+le relais aux besoins de routage et de reçu. L’historique de travail reste sur
+la machine d’exécution.
+
+Négocier les capacités dans le [contrat Connect](macro-pilot/content-contract-v2.md).
+Une capacité annoncée permet d’afficher une action. À chaque lecture ou effet,
+la cible vérifie l’acteur, l’instance, la génération des droits et, pour une
+modification, la révision attendue de la ressource.
+
+| Action | Autorisation requise |
+| --- | --- |
+| Lister, consulter le journal, ouvrir un fil | Lecture sur l’instance et sur la ressource concernée |
+| Répondre, envoyer un message, reprendre | Droit de réponse et état de l’interaction encore valide |
+| Approuver une action | Droit d’approbation lié à la demande et à son échéance |
+| Publier, tester, activer, mettre à jour, gérer les déclenchements | Droits sur la version et le déploiement, droit de lancement pour exécuter, accord sur le plan de la cible |
+| Modifier une connexion, suspendre, retirer, arrêter, supprimer ou télécharger | Droit explicite pour le geste et contrôle de la ressource visée |
+
+Permettre au propriétaire de consulter, renouveler et révoquer les accès. Dès
+qu’une révocation est connue, interrompre les transferts concernés, invalider
+les actions de la session et retirer les données protégées de ses vues.
+Réautoriser également la consultation des reçus.
+
+### Publier une version et admettre un départ
+
+1. **Transférer la version.** Le desktop transmet l’origine approuvée, la fiche
+   de version, l’archive `.agsdl` standard et le fichier `macro-settings.json`.
+   La configuration du déploiement et les entrées d’une demande voyagent séparément.
+   Le contrat de transfert des versions doit permettre de publier une copie
+   sans céder la bibliothèque source.
+2. **Vérifier et conserver.** La cible reçoit les octets dans un espace temporaire
+   privé et borné. Elle contrôle tailles et empreintes SHA-256, ouvre l’archive
+   avec `open_archive_bytes`, vérifie l’inventaire avec Argentic et valide les
+   réglages. L’empreinte des octets et le `source_sha256()` de compilation restent
+   distincts. Seule la paire complète et vérifiée peut être publiée. Nettoyer
+   les réceptions abandonnées après expiration et contrôle des références.
+3. **Calculer le plan.** Résoudre les modèles, programmes, outils, destinations,
+   permissions et références au coffre sur la cible à partir des agents accessibles
+   et des appels directs, y compris dans les compositions. Appliquer la même
+   validation aux essais, aux demandes manuelles et aux échéances pour les
+   [entrées déclarées](agentic-systems.md#311-champs-précis-au-lancement).
+4. **Recueillir l’accord.** Lier la décision à la machine, au déploiement, à
+   l’origine, à la préparation et à l’empreinte du plan présenté. Redemander
+   l’accord si les permissions s’étendent, si un script ou une destination MCP
+   change de manière significative ou si la politique de la cible l’invalide.
+5. **Admettre le travail.** Revérifier les droits ou le mandat, les prérequis, les
+   limites et l’accord au moment du départ. Créer le dossier, retenir la copie
+   privée avec `retain` et la lier au contexte de confiance avec `bind_scope`.
+   Enregistrer ensemble dans SQLite l’identité d’exécution, la version, la
+   révision de configuration sans secrets, l’éventuelle échéance et le reçu.
+   Le moteur prend en charge cette exécution identifiée.
+
+La cible protège sa copie dès la publication. La bibliothèque d’origine réserve
+la version pendant le transfert. Après confirmation de la publication, elle
+peut libérer cette réservation tout en gardant la provenance et le lien vers
+les déploiements. Les usages locaux continuent de protéger la version locale.
+Une suppression dans Architect ne retire jamais un déploiement distant.
+
+### Reconnexion, panne et restauration
+
+- **Commande répétée.** Affecter à chaque opération un identifiant stable lié à
+  l’acteur et à la cible, avec une empreinte des paramètres hors secrets. Après
+  reconnexion, une tentative identique retrouve son reçu ou son état en cours.
+  Le même identifiant avec d’autres paramètres est refusé.
+- **Vue distante.** Identifier chaque ressource par l’origine du relais, le compte,
+  l’instance et son identifiant sur cette instance. Lire les résumés puis les
+  détails à la demande avec des tailles bornées. Reprendre le flux d’événements
+  par curseur. Une rupture déclenche une resynchronisation des éléments concernés.
+- **Redémarrage.** Rapprocher réservations, reçus et état du moteur avant tout
+  nouveau départ. Reprendre les programmations. Pour les travaux en cours,
+  appliquer les seules reprises prises en charge par Argentic et l’hôte.
+  Signaler les interruptions dans Operate. Un effet externe incertain reste
+  à vérifier avant toute répétition.
+- **Maintenance.** Journaliser acteur, cible, opération, décision, heure et
+  identifiants. Borner et renouveler les journaux. Vérifier la signature du
+  paquet, suspendre les nouveaux départs, laisser finir ou arrêter explicitement
+  les travaux, sauvegarder SQLite et les artefacts associés, puis appliquer les
+  migrations. Prévoir un retour à une sauvegarde compatible.
+- **Restauration.** Restaurer les versions, configurations, dossiers et historiques
+  de manière cohérente. Traiter le coffre et l’identité Connect séparément.
+  Sur une machine de remplacement, réassocier l’instance, réautoriser les accès
+  et vérifier que l’ancien serveur ne déclenchera plus le même travail avant
+  de réactiver les programmations.
+
+## Préparer l’hébergement par Macro
+
+Dès l’étape 1, garder le même binaire, le même protocole, les mêmes objets de
+déploiement et les mêmes parcours Architect et Operate pour les deux offres.
+Isoler l’administration de l’infrastructure du travail des agents. Les archives
+et les configurations réutilisables doivent pouvoir changer de machine sans
+embarquer les chemins locaux ou les identifiants de la machine d’origine.
+
+À l’étape 3, Macro prend en charge la création d’une instance isolée par client,
+son stockage persistant, son coffre, sa maintenance, ses sauvegardes, ses quotas
+et sa facturation. Définir et tracer les accès des opérateurs et leur révocation.
+L’utilisateur garde la maîtrise des déploiements, des permissions et des données.
+
+Une migration dans les deux sens doit suspendre les départs à la source, régler
+le sort des travaux actifs, transférer les versions et les données choisies,
+puis vérifier la compatibilité et réautoriser les connexions à destination.
+L’utilisateur confirme le changement de machine. Une seule cible peut ensuite
+traiter les déclenchements. En cas d’échec, indiquer où reprendre et conserver
+une possibilité de retour sans double lancement.
+
+## Ordre de réalisation et critères de recette
+
+Les trois étapes décrivent la cible produit. Les lots suivants organisent la
+première livraison autour de la preuve d’autonomie.
+
+| Lot | Preuve attendue |
+| --- | --- |
+| 1. Operate entre deux appareils | Depuis un second desktop, consulter une exécution AgSDL, répondre, approuver et arrêter. Deux réponses concurrentes ne produisent qu’une décision. Vérifier la révocation et la reconnexion. |
+| 2. Service Linux et association | Associer la machine, installer localement une version pour l’essai, redémarrer sans session graphique, retrouver le coffre et produire un rapport avec Argentic. Administrer le service localement pendant une panne du relais. |
+| 3. Déclenchements autonomes | À 8 h Europe/Paris sur un serveur en UTC, tous les desktops éteints, lire les données du jour et conserver le rapport ou le motif d’échec. Vérifier changement d’heure, chevauchement, mandat expiré, redémarrage et perte du reçu. |
+| 4. Déploiement depuis Architect | Refuser un transfert incomplet et une dépendance au portable. Tester puis activer deux déploiements de la même version. Vérifier la séparation des accès, mettre à jour un seul déploiement, garder les travaux en cours sur leur version et vérifier le retour arrière. |
+| 5. Distribution auto-hébergée | Installer un paquet signé, vérifier les limites, la rotation des accès et la purge, effectuer une mise à jour et restaurer sur une autre machine sans double départ. Retirer un déploiement sans toucher à l’autre. |
+
+À l’étape 2, vérifier qu’un événement livré deux fois crée un seul travail,
+qu’une conversation inactive ne sollicite aucun modèle et que deux déploiements
+ne peuvent pas lire leurs mémoires respectives sans partage autorisé. À l’étape 3,
+rejouer la recette sur une instance gérée et éprouver la migration aller-retour.
+
+### Points d’appui dans le dépôt
+
+| Existant | Évolution nécessaire |
+| --- | --- |
+| [Moteur embarqué](../src-tauri/src/agsdl_host.rs), [lancement](../src-tauri/src/architect_launch/start.rs) et [adaptateur Tauri](../src-tauri/src/commands/agsdl_execution.rs) | Extraire les services communs et fournir sur la cible un catalogue de versions vérifiées, indépendant de la bibliothèque de l’auteur. |
+| [Planificateur local](../src-tauri/src/architect_launch/schedule.rs) et [reprise](../src-tauri/src/architect_launch/recovery.rs) | Détacher le démarrage de Tauri, enregistrer le fuseau choisi et rapprocher les reçus. La reprise des agents actifs reste limitée. |
+| [Catalogue Pilot](../src/services/macroPilot/desktopTaskCatalog.ts), [client Connect](../src/services/macroPilot/consumerTransport.ts) et [Operate](../src/services/operateInboxModel.ts) | Les tâches AgSDL sont exclues du catalogue actuel. Définir les lectures et commandes distantes, les négocier avec le relais et fournir un producteur Rust indépendant de l’interface. |
+| [Transfert de conversations](../contracts/macro-pilot/v2/transfer-transit/contract.md) et [réception native](../src-tauri/src/db/connect_transfer/staging.rs) | Réutiliser les mécanismes de segmentation et de reprise adaptés aux archives avec un contrat de publication propre. |
+| [Sauvegarde du profil](local-profile-backup.md) | La restauration desktop détache les accès et l’association. Qualifier la restauration autonome du serveur et des mandats. |
+
+### Questions à trancher avant qualification
+
+- Quelle architecture Linux, quel fournisseur et quel coffre permettent un démarrage sans intervention sous le compte de service ?
+- Quels droits Connect et quelles garanties de confidentialité de bout en bout retenir pour les archives, les résultats et les fils ?
+- Combien de temps un mandat reste-t-il valable sans relais et comment signaler au propriétaire le délai de prise en compte d’une révocation ?
+- Comment libérer une réservation de transfert si la machine disparaît avant de confirmer la publication ?
+- Quels plafonds et durées de conservation proposer par défaut, et quelles mesures de consommation chaque fournisseur garantit-il ?
