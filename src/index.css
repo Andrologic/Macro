@@ -777,15 +777,6 @@
     scrollbar-gutter: stable;
   }
 
-  .macro-terminal-tabs-scroll {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  .macro-terminal-tabs-scroll::-webkit-scrollbar {
-    display: none;
-  }
-
   /* Code block */
   .code-block {
     @apply font-mono text-sm bg-background rounded-lg p-4 border border-border;

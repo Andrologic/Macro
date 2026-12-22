@@ -11,7 +11,7 @@ import { BrowserExcerptReview } from './BrowserExcerptReview';
 import OperatePreviewDiagnostics from './OperatePreviewDiagnostics';
 import OperatePreviewRecording from './OperatePreviewRecording';
 
-function CaptureReview({ task, capture, close }: { task: string; capture: BrowserCapture; close: () => void }) {
+function CaptureReview({ task, capture, close }: { task?: string; capture: BrowserCapture; close: () => void }) {
   const { t } = useTranslation();
   const { snapshot, origin, png } = capture;
   const { width, height, elements } = snapshot;
@@ -72,7 +72,7 @@ function CaptureReview({ task, capture, close }: { task: string; capture: Browse
 }
 
 export default function LocalPreviewTools({ task, session, location }: {
-  task: string; session: OperateBrowserSession; location: string;
+  task?: string; session: OperateBrowserSession; location: string;
 }) {
   const { t } = useTranslation();
   const [capture, setCapture] = useState<BrowserCapture>();
@@ -91,7 +91,9 @@ export default function LocalPreviewTools({ task, session, location }: {
   const [sharing, setSharing] = useState(false);
   const [access, setAccess] = useState<AccessState | null>(null);
   useLayoutEffect(() => () => stopPreviewAccess(session.label), [session, location, task]);
+  // Only a task conversation can receive page access.
   const share = (mode: 'read' | 'interact') => {
+    if (!task) return;
     setFailed(undefined);
     setSharing(false);
     void startPreviewAccess(session.label, task, location, mode, setAccess).catch(() => setFailed('accessFailed'));
@@ -130,7 +132,7 @@ export default function LocalPreviewTools({ task, session, location }: {
         </span>
         <button type="button" className="h-6 rounded bg-primary px-2 font-medium text-primary-foreground"
           onClick={() => stopPreviewAccess(session.label)}>{t('implement.operatePanel.reclaim')}</button>
-      </> : <button type="button" className={tool} aria-expanded={sharing} disabled={busy}
+      </> : task && <button type="button" className={tool} aria-expanded={sharing} disabled={busy}
         onClick={() => { setSharing(!sharing); setFailed(undefined); }}>
         <Icon name="lock" size={14} />{t('implement.operatePanel.sharePreview')}
       </button>}

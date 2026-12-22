@@ -7,7 +7,7 @@ import { demoProjects } from '../../demo/fixtures';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useTaskStore } from '../../stores/useTaskStore';
-import { useTerminalStore } from '../../stores/useTerminalStore';
+import { useTerminalStore, type TerminalTab } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
@@ -124,11 +124,15 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(details.querySelector('iframe')).toBe(frame);
 
     mock.module('../../services/terminalRuntime', () => ({
-      default: { focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined },
+      default: { attachTab: () => undefined, detachTab: () => undefined, syncTab: () => undefined,
+        focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined },
     }));
     await act(async () => {
       useAppStore.getState().setRightPanelOpen(false);
-      useTerminalStore.getState().setPanelOpen(true);
+      // A command that asks to be seen opens its own tab.
+      const reveal = { id: 'build', kind: 'manual', purpose: 'manual', taskId: 'demo-audio', projectId: 'demo-luma', projectName: 'Luma',
+        title: 'Luma', status: 'idle', snapshot: '', hasLiveSession: true, lastExitCode: null } as unknown as TerminalTab;
+      useTerminalStore.setState({ tabs: { build: reveal }, tabOrder: ['build'], activeTabId: 'build', panelOpen: true });
       await import('../terminal/TerminalPanel');
     });
     expect(useAppStore.getState().isRightPanelOpen).toBe(true);
@@ -293,25 +297,32 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     expect(host.querySelector('[data-operate-launcher]')).toBeNull();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     // Each run opens its own shells beside its conversation.
-    const runView = (view: string) => host.querySelector<HTMLButtonElement>(`[data-operate-run-view="${view}"]`)!;
-    const openRunTerminal = async () => {
-      await act(async () => { runView('terminal').click(); await import('../terminal/TerminalPanel'); });
-      return host.querySelector<HTMLElement>('[data-tour-id="terminal-panel"]')!;
+    const runTabs = () => [...host.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')];
+    const addRunTab = async (kind: string, count: number) => {
+      await act(async () => host.querySelector<HTMLButtonElement>('[role="tablist"] + button[aria-haspopup="menu"]')!.click());
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>(`[role="menuitem"][data-operate-surface="${kind}"]`)!.click();
+        for (let wait = 0; wait < 50 && runTabs().length < count; wait += 1) await new Promise(resolve => setTimeout(resolve, 10));
+      });
     };
-    expect(runView('run').getAttribute('aria-selected')).toBe('true');
-    const terminalPanel = await openRunTerminal();
-    expect(useTerminalStore.getState().panelOpen).toBe(true);
-    await act(async () => {
-      terminalPanel.querySelector('button')!.click();
-      for (let wait = 0; wait < 50 && !Object.keys(useTerminalStore.getState().tabs).length; wait += 1) {
-        await new Promise(resolve => setTimeout(resolve, 10));
-      }
-    });
+    expect(runTabs().map(tab => tab.dataset.operateSurface)).toEqual(['home']);
+    await addRunTab('terminal', 2);
+    await addRunTab('terminal', 3);
+    await addRunTab('browser', 4);
+    expect(runTabs().map(tab => tab.textContent)).toEqual(
+      ['implement.operatePanel.run', 'terminal.title', 'terminal.title 2', 'implement.operatePanel.browser']);
     expect(Object.values(useTerminalStore.getState().tabs)).toMatchObject([
-      { taskId: `agsdl-run:${first.scope.systemStartId}`, title: 'First desk' },
+      { taskId: `agsdl-run:${first.scope.systemStartId}`, title: 'First desk' }, { title: 'First desk #2' },
     ]);
-    expect(host.querySelector('[data-tour-id="terminal-panel"] .macro-terminal-shell')).not.toBeNull();
-    await act(async () => runView('run').click());
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
+    await act(async () => { runTabs()[1].click(); await import('../terminal/TerminalPanel'); });
+    expect(host.querySelectorAll('[data-tour-id="terminal-panel"]')).toHaveLength(1);
+    expect(useTerminalStore.getState().panelOpen).toBe(true);
+    // Closing a terminal tab ends that terminal and shows its neighbor.
+    await act(async () => runTabs()[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true })));
+    expect(runTabs().map(tab => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(Object.values(useTerminalStore.getState().tabs)).toMatchObject([{ title: 'First desk #2' }]);
+    await act(async () => runTabs()[0].click());
     expect(host.querySelector('[data-tour-id="terminal-panel"]')).toBeNull();
     expect(useTerminalStore.getState().panelOpen).toBe(false);
     await type('Commande en attente');
@@ -319,8 +330,7 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await openAgent('Commandes');
     expect(workflowRunTargetSnapshot030()?.scope.systemStartId).not.toBe(first.scope.systemStartId);
     expect(input().value).toBe('');
-    expect((await openRunTerminal()).querySelector('.macro-terminal-shell')).toBeNull();
-    await act(async () => runView('run').click());
+    expect(runTabs()).toHaveLength(1);
     await openRun('First desk');
     await openAgent('Retours');
     expect(input().value).toBe('');

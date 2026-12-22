@@ -50,47 +50,11 @@ const buildTab = (overrides: Partial<MockTerminalTab> = {}): MockTerminalTab => 
 
 const terminalState = {
   tabs: {} as Record<string, MockTerminalTab>,
-  tabOrder: ['terminal-tab-1'],
-  activeTabId: 'terminal-tab-1' as string | null,
-  activeTabIdByScope: { 'task-1:project-1': 'terminal-tab-1' } as Record<string, string>,
-  activateTab: mock(() => undefined),
-  createManualTab: mock(async () => undefined),
-  openManualTabForProject: mock(async () => undefined),
-  rememberManualProjectForTask: mock(() => undefined),
-  lastManualProjectIdByTaskId: {} as Record<string, string>,
   reconnectTab: mock(async () => undefined),
   writeInput: mock(async () => undefined),
   resizeTab: mock(async () => undefined),
   interruptTab: mock(async () => buildTab()),
   clearTab: mock(async () => buildTab()),
-  closeTab: mock(async () => undefined),
-};
-
-const appState = {
-  selectedGroupId: 'group-1',
-  selectedProjectId: 'project-1',
-  selectedTaskId: 'task-1',
-  setSelectedProject: mock(() => undefined),
-  projectGroups: [
-    {
-      id: 'group-1',
-      name: 'Macro',
-      projects: [{ id: 'project-1', name: 'Web', mountName: 'web', path: '/repo/web' }],
-    },
-  ],
-};
-
-const taskState = {
-  tasks: [
-    {
-      id: 'task-1',
-      title: 'Terminal task',
-      status: 'Pending',
-      draft: false,
-      task_source: 'architect',
-      standalone_kind: 'legacy',
-    },
-  ],
 };
 
 const flushRender = async () => {
@@ -135,9 +99,6 @@ const loadTerminalPanel = async () => {
       </button>
     ),
   }));
-  mock.module('./TerminalTargetSplitButton', () => ({
-    default: ({ title }: { title?: string }) => <button type="button">{title}</button>,
-  }));
   mock.module('../../services/terminalRuntime', () => ({
     default: {
       disposeTab: mock(() => undefined),
@@ -145,53 +106,28 @@ const loadTerminalPanel = async () => {
       clearSearch: terminalRuntimeClearSearchMock,
     },
   }));
-  mock.module('../../services/manualTerminalTargets', () => ({
-    getTerminalScopeKey: (taskId: string | null, projectId: string | null) =>
-      `${taskId ?? 'none'}:${projectId ?? 'none'}`,
-    resolveSelectedTaskTerminalScope: () => ({
-      taskId: 'task-1',
-      projectId: 'project-1',
-      groupId: 'group-1',
-      projects: appState.projectGroups[0].projects,
-      preferredProjectId: 'project-1',
-    }),
-  }));
-  mock.module('../../services/manualDraftInitialization', () => ({
-    isManualDraftPendingInitialization: () => false,
-  }));
   mock.module('../../stores/useTerminalStore', () => ({
-    isVisibleTerminalTab: (tab: Pick<MockTerminalTab, 'status' | 'lastExitCode'> & { purpose?: string }) =>
-      tab.purpose !== 'worktree_setup' || tab.status === 'failed' || tab.lastExitCode !== null,
     useTerminalStore: <TSelected,>(selector: (state: typeof terminalState) => TSelected) =>
       selector(terminalState),
   }));
-  mock.module('../../stores/useAppStore', () => ({
-    useAppStore: <TSelected,>(selector: (state: typeof appState) => TSelected) =>
-      selector(appState),
-  }));
-  mock.module('../../stores/useTaskStore', () => ({
-    useTaskStore: <TSelected,>(selector: (state: typeof taskState) => TSelected) =>
-      selector(taskState),
-  }));
-
   ({ TerminalPanel } = await import(`./TerminalPanel.tsx?terminal-panel-test=${importCounter}`));
 };
 
 describe('TerminalPanel', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
+  let toolbar: HTMLDivElement;
 
   beforeEach(async () => {
     mock.restore();
     terminalState.tabs = { 'terminal-tab-1': buildTab() };
-    terminalState.tabOrder = ['terminal-tab-1'];
-    terminalState.activeTabId = 'terminal-tab-1';
-    terminalState.activeTabIdByScope = { 'task-1:project-1': 'terminal-tab-1' };
     terminalState.clearTab.mockClear();
     terminalState.interruptTab.mockClear();
     await loadTerminalPanel();
     container = document.createElement('div');
     document.body.appendChild(container);
+    toolbar = document.createElement('div');
+    document.body.appendChild(toolbar);
     root = createRoot(container);
   });
 
@@ -201,6 +137,7 @@ describe('TerminalPanel', () => {
       await flushRender();
     });
     container?.remove();
+    toolbar.remove();
     mock.restore();
     root = null;
     container = null;
@@ -208,17 +145,17 @@ describe('TerminalPanel', () => {
 
   it('wires clear action and hides interrupt action for live terminal tabs', async () => {
     await act(async () => {
-      root?.render(<TerminalPanel />);
+      root?.render(<TerminalPanel tabId="terminal-tab-1" toolbar={toolbar} />);
       await flushRender();
     });
 
-    const clearButton = container?.querySelector<HTMLButtonElement>(
+    const clearButton = toolbar.querySelector<HTMLButtonElement>(
       'button[aria-label="Clear terminal"]'
     );
 
     expect(clearButton?.disabled).toBe(false);
     expect(
-      container?.querySelector<HTMLButtonElement>('button[aria-label="Interrupt terminal"]')
+      toolbar.querySelector<HTMLButtonElement>('button[aria-label="Interrupt terminal"]')
     ).toBeNull();
 
     await act(async () => {
@@ -236,21 +173,21 @@ describe('TerminalPanel', () => {
     };
 
     await act(async () => {
-      root?.render(<TerminalPanel />);
+      root?.render(<TerminalPanel tabId="terminal-tab-1" toolbar={toolbar} />);
       await flushRender();
     });
 
     expect(
-      container?.querySelector<HTMLButtonElement>('button[aria-label="Clear terminal"]')?.disabled
+      toolbar.querySelector<HTMLButtonElement>('button[aria-label="Clear terminal"]')?.disabled
     ).toBe(true);
     expect(
-      container?.querySelector<HTMLButtonElement>('button[aria-label="Interrupt terminal"]')
+      toolbar.querySelector<HTMLButtonElement>('button[aria-label="Interrupt terminal"]')
     ).toBeNull();
   });
 
   it('passes Ctrl-L clear requests from the viewport to the store', async () => {
     await act(async () => {
-      root?.render(<TerminalPanel />);
+      root?.render(<TerminalPanel tabId="terminal-tab-1" toolbar={toolbar} />);
       await flushRender();
     });
 
@@ -264,12 +201,12 @@ describe('TerminalPanel', () => {
 
   it('opens terminal search from the toolbar and navigates matches', async () => {
     await act(async () => {
-      root?.render(<TerminalPanel />);
+      root?.render(<TerminalPanel tabId="terminal-tab-1" toolbar={toolbar} />);
       await flushRender();
     });
 
     await act(async () => {
-      container?.querySelector<HTMLButtonElement>('button[aria-label="Search terminal"]')?.click();
+      toolbar.querySelector<HTMLButtonElement>('button[aria-label="Search terminal"]')?.click();
       await flushRender();
     });
 
@@ -306,7 +243,7 @@ describe('TerminalPanel', () => {
 
   it('opens terminal search with Ctrl-F while the terminal panel has focus', async () => {
     await act(async () => {
-      root?.render(<TerminalPanel />);
+      root?.render(<TerminalPanel tabId="terminal-tab-1" toolbar={toolbar} />);
       await flushRender();
     });
 

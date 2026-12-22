@@ -702,11 +702,9 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
       if (existing && (nextTab.generation ?? 0) < (existing.generation ?? 0)) {
         nextTab = existing;
       }
-      const currentScope = resolveCurrentTerminalScope(state.lastManualProjectIdByTaskId);
-      const activeVisibleTabId = getVisibleActiveTabIdFromState(state, currentScope);
       const panelOpen = options?.openPanel ?? state.panelOpen;
       const hasUnreadOutput =
-        options?.activate || (panelOpen && activeVisibleTabId === nextTab.id)
+        options?.activate || (panelOpen && state.activeTabId === nextTab.id)
           ? false
           : existing?.hasUnreadOutput ?? nextTab.hasUnreadOutput;
       const tabs = {
@@ -895,8 +893,6 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
       }
 
       set((state) => {
-        const currentScope = resolveCurrentTerminalScope(state.lastManualProjectIdByTaskId);
-        const activeVisibleTabId = getVisibleActiveTabIdFromState(state, currentScope);
         let tabs = state.tabs;
         let changed = false;
 
@@ -927,7 +923,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
               ? payload.sequence ?? 0
               : Math.max(payload.sequence ?? 0, existing.outputSequence),
             updatedAt: payload.updated_at,
-            hasUnreadOutput: state.panelOpen && activeVisibleTabId === existing.id ? false : true,
+            hasUnreadOutput: !(state.panelOpen && state.activeTabId === existing.id),
           };
         });
 

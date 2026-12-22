@@ -4,12 +4,9 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
-import { useTaskStore } from '../../stores/useTaskStore';
-import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
-import { selectedRunTerminalScope } from '../../services/runTerminal';
-import { isTauriAvailable } from '../../services/tauriIpc';
+import { runTerminalTaskId } from '../../services/runTerminal';
 import { subscribeOperateInbox } from '../../stores/useOperateInboxStore';
-import { demoWorkflowJourney, useOperateSelection, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
+import { demoWorkflowJourney, useOperateSelection } from '../../services/operateWorkspace';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
@@ -22,45 +19,35 @@ export const ImplementCenter: React.FC = () => {
   const { t } = useAgsdlTranslation();
   const taskId = useAppStore(state => state.selectedTaskId);
 
+  const owner = selection.kind === 'tasks' ? taskId
+    : selection.target ? runTerminalTaskId(selection.target.scope.systemStartId) : null;
+
   React.useLayoutEffect(() => {
-    if (selection.kind !== 'tasks' || !taskId) return;
-    return () => useOperateTabsStore.getState().attachWindows(taskId);
-  }, [selection.kind, taskId]);
+    if (!owner) return;
+    return () => useOperateTabsStore.getState().attachWindows(owner);
+  }, [owner]);
 
   React.useEffect(() => demoWorkflowJourney ? undefined : subscribeOperateInbox(), []);
   React.useEffect(() => {
-    if (selection.kind !== 'tasks') {
-      // The run panel owns this flag while its own terminal is showing.
-      const run = selectedRunTerminalScope();
-      if (!run || useOperateTabsStore.getState().byTask.get(run.taskId)?.activeId !== 'terminal') {
-        useTerminalStore.getState().setPanelOpen(false);
-      }
-      return;
-    }
-    const openTerminalPanel = () => {
-      const app = useAppStore.getState();
-      const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = app;
-      const selectedTask = useTaskStore.getState().tasks.find(task => task.id === selectedTaskId);
-      if (workflowRunTargetSnapshot030() || !selectedTaskId || !isTauriAvailable() || !getWritableTaskTerminalProjects({ ...app, selectedTask }).length) {
-        useTerminalStore.getState().setPanelOpen(false);
+    if (selection.kind !== 'tasks') return;
+    // A command that asks to be seen opens its own tab in the selected task.
+    const revealTerminal = () => {
+      const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = useAppStore.getState();
+      const { tabs, activeTabId, setPanelOpen } = useTerminalStore.getState();
+      const tab = activeTabId ? tabs[activeTabId] : undefined;
+      if (!tab || !selectedTaskId || tab.taskId !== selectedTaskId) {
+        setPanelOpen(false);
         return;
       }
-      useOperateTabsStore.getState().open(selectedTaskId, { id: 'terminal', kind: 'terminal' });
+      if (useOperateTabsStore.getState().byTask.get(selectedTaskId)?.activeId !== tab.id) {
+        useOperateTabsStore.getState().open(selectedTaskId, { id: tab.id, kind: 'terminal' });
+      }
       if (!isRightPanelOpen) setRightPanelOpen(true);
     };
-    if (useTerminalStore.getState().panelOpen) openTerminalPanel();
-
-    const unsubscribeTerminal = useTerminalStore.subscribe((next, previous) => {
-      if (next.panelOpen && !previous.panelOpen) openTerminalPanel();
+    if (useTerminalStore.getState().panelOpen) revealTerminal();
+    return useTerminalStore.subscribe((next, previous) => {
+      if (next.panelOpen && (!previous.panelOpen || next.activeTabId !== previous.activeTabId)) revealTerminal();
     });
-    const unsubscribePanel = useAppStore.subscribe((next, previous) => {
-      if (next.isRightPanelOpen === previous.isRightPanelOpen && next.selectedTaskId === previous.selectedTaskId) return;
-      const terminal = useTerminalStore.getState();
-      const visible = next.mode === 'Implement' && next.isRightPanelOpen && next.selectedTaskId !== null
-        && useOperateTabsStore.getState().byTask.get(next.selectedTaskId)?.activeId === 'terminal';
-      if (terminal.panelOpen !== visible) terminal.setPanelOpen(visible);
-    });
-    return () => { unsubscribeTerminal(); unsubscribePanel(); };
   }, [selection.kind]);
 
   return (

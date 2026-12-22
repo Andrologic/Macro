@@ -4,7 +4,7 @@ import { addBrowserDraft, formatBrowserExcerpt, type BrowserExcerpt } from '../.
 import { imageDataUrlByteLength, MAX_CONVERSATION_ATTACHMENT_FILE_BYTES } from '../../services/conversationFileAttachments';
 
 export function BrowserExcerptReview({ task, excerpt, dismiss, png }: {
-  task: string;
+  task?: string;
   excerpt: BrowserExcerpt;
   dismiss: () => void;
   png?: string;
@@ -27,20 +27,20 @@ export function BrowserExcerptReview({ task, excerpt, dismiss, png }: {
     <textarea className="min-h-14 w-full resize-y rounded-md border border-border bg-background p-2 text-xs"
       aria-label={t('implement.operatePanel.note')} placeholder={t('implement.operatePanel.note')}
       value={note} maxLength={2000} onChange={event => setNote(event.target.value)} />
-    {png && <label className="flex items-start gap-2">
+    {task && png && <label className="flex items-start gap-2">
       <input type="checkbox" className="mt-0.5" disabled={oversized} checked={includeImage}
         onChange={event => setIncludeImage(event.target.checked)} />
       {t(oversized ? 'implement.operatePanel.tooLarge' : 'implement.operatePanel.includeImage')}
     </label>}
     {issue && <p role="alert" className="text-destructive">{issue}</p>}
     <div className="flex flex-wrap items-center gap-2">
-      <button disabled={busy} className="rounded-md bg-primary px-2 py-1.5 text-primary-foreground" onClick={async () => {
+      {task && <button disabled={busy} className="rounded-md bg-primary px-2 py-1.5 text-primary-foreground" onClick={async () => {
         setBusy(true);
         const added = await addBrowserDraft(task, text, includeImage ? png : undefined).catch(() => false);
         setBusy(false);
         if (added) dismiss();
         else setIssue(t('implement.operatePanel.draftUnavailable'));
-      }}>{t('implement.operatePanel.toDraft')}</button>
+      }}>{t('implement.operatePanel.toDraft')}</button>}
       <button className="hover:underline" onClick={() => {
         void navigator.clipboard.writeText(text).then(dismiss, () => setIssue(t('implement.operatePanel.draftUnavailable')));
       }}>{t('implement.operatePanel.copyExcerpt')}</button>

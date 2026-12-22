@@ -25,8 +25,10 @@ export function isBrowserProfileSelected(id: string) {
 
 interface OperateTabsStore {
   byTask: Map<string, TabGroup>;
-  open: (taskId: string, surface: OperateSurface) => void;
-  activate: (taskId: string, id: string) => void;
+  /** `current` is the displayed strip, which also lists terminals restored by the terminal store. */
+  open: (taskId: string, surface: OperateSurface, current?: OperateSurface[]) => void;
+  /** Null shows the panel's home view and keeps the tabs. */
+  activate: (taskId: string, id: string | null) => void;
   close: (taskId: string, id: string) => void;
   attachWindows: (taskId: string) => void;
   clearTask: (taskId: string) => void;
@@ -37,18 +39,17 @@ export const useOperateTabsStore = create<OperateTabsStore>((set, get) => {
     set(state => {
       const byTask = new Map(state.byTask);
       const group = change(byTask.get(taskId) ?? EMPTY_OPERATE_TABS);
-      if (group.tabs.length) byTask.set(taskId, group);
+      if (group.tabs.length || group.activeId) byTask.set(taskId, group);
       else byTask.delete(taskId);
       return { byTask };
     });
   return {
     byTask: new Map(),
-    open: (taskId, surface) => update(taskId, group => ({
-      tabs: group.tabs.some(tab => tab.id === surface.id) ? group.tabs : [...group.tabs, surface],
-      activeId: surface.id,
-    })),
-    activate: (taskId, id) => update(taskId, group =>
-      group.tabs.some(tab => tab.id === id) ? { ...group, activeId: id } : group),
+    open: (taskId, surface, current) => update(taskId, group => {
+      const tabs = current ?? group.tabs;
+      return { tabs: tabs.some(tab => tab.id === surface.id) ? tabs : [...tabs, surface], activeId: surface.id };
+    }),
+    activate: (taskId, activeId) => update(taskId, group => ({ ...group, activeId })),
     close: (taskId, id) => update(taskId, group => {
       const index = group.tabs.findIndex(tab => tab.id === id);
       if (index < 0) return group;
