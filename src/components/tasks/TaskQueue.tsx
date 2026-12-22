@@ -1508,7 +1508,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
     taskErrorMatchesSelection,
   ]);
 
-  const launchLabel = t('agsdl.launch.title', 'Launch a system', { ns: 'agsdl' });
+  const launchLabel = t('agsdl.launch.title', 'Launch a blueprint', { ns: 'agsdl' });
   const openLaunch = () => {
     if (demoWorkflowJourney) setShowDemoLaunchDialog(true);
     else useArchitectLaunchStore.getState().open();

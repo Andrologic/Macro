@@ -177,7 +177,7 @@ Dans Architect, « Lancer » ouvre la préparation sur la version choisie.
 L’éditeur reste visible pendant la préparation. Annuler laisse le système
 ouvert. Le projet d’exécution est facultatif et se choisit indépendamment
 du projet de la bibliothèque.
-Dans Operate, « Lancer un système » propose la dernière version du système
+Dans Operate, « Lancer un blueprint » propose la dernière version du système
 sélectionné. La préparation regroupe sur un écran le projet d’exécution éventuel,
 le message ou les champs requis et les problèmes à régler. Le récapitulatif
 dépliable donne accès à la version, au nom de l’exécution, au dossier et aux
@@ -203,7 +203,7 @@ aucun fournisseur, ne demande aucun jeton et ne crée aucun fichier sur disque.
 
 #### Créer un plan du jour depuis le chat de démo
 
-Dans **Projet vierge**, choisissez **Nouveau système** et nommez-le « Plan du jour ».
+Dans **Projet vierge**, choisissez **Nouveau blueprint** et nommez-le « Plan du jour ».
 Dans le chat d’Architect, essayez cette consigne sur le brouillon vide.
 
 > Crée deux agents. Je donne mes tâches au lancement. Le premier repère les urgences marquées ! et le second prépare le plan du jour. Je veux le valider dans Operate.
@@ -218,7 +218,7 @@ commencent par `!` passent en tête. La décision reste dans le fil d’Operate.
 Les tâches de tous les systèmes et de toutes les machines partagent une
 liste. Chaque instance d’agent apparaît une seule fois. La carte porte le
 titre de la tâche ou, à défaut, le nom de l’agent. Une tâche ouvre son fil
-au centre. Sans sélection, le centre propose « Lancer un système ».
+au centre. Sans sélection, le centre propose « Lancer un blueprint ».
 
 - Les décisions urgentes passent avant les erreurs et les résultats à lire.
   Une question perd sa priorité dès qu’on y répond.

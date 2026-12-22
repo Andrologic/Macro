@@ -92,10 +92,10 @@ export async function listDesignSources(deps = dependencies()): Promise<DesignSo
   };
 }
 export async function saveBlueprint(target: AgsdlTarget, name: string, deps = dependencies(), expectedVersion?: string): Promise<ArchitectPlanRecord> {
-  if (!name.trim()) throw new AgsdlUserError('agsdl.userError.nameRequired', 'Give the blueprint a name.');
+  if (!name.trim()) throw new AgsdlUserError('agsdl.userError.nameRequired', 'Give the template a name.');
   const session = await deps.store().load(target);
   if (expectedVersion !== undefined && session.version !== expectedVersion) throw new AgsdlUserError('agsdl.viewer.editConflict', 'The document changed. Read it again before editing.');
-  if (!session.source.trim()) throw new AgsdlUserError('agsdl.userError.systemRequired', 'Create a system before saving a blueprint.');
+  if (!session.source.trim()) throw new AgsdlUserError('agsdl.userError.systemRequired', 'Create a blueprint before saving it as a template.');
   if (session.saving) throw new AgsdlUserError('agsdl.userError.saving', 'Wait for the current save to finish.');
   // Snapshot before any await: subsequent edits never leak into this saved blueprint.
   const copy = withDocumentDesign(session.source, { ...readDesign(session.source, session.design), kind: 'blueprint' }, { design: session.design, display: session.display, migration: session.migration });

@@ -196,7 +196,7 @@ version pour continuer. Pour partir d’une version précise, la choisir dans
 Operate. Elle regroupe le projet éventuel, les champs requis et les vérifications.
 Déplier **Modifier** pour changer le nom ou les autres réglages.
 
-On peut aussi partir d’Operate. Sans sélection, **Lancer un système** apparaît
+On peut aussi partir d’Operate. Sans sélection, **Lancer un blueprint** apparaît
 au centre. Après le choix du système, la dernière version est proposée.
 
 Dans **Tâches**, choisir une carte pour ouvrir son chat au centre. Les autres

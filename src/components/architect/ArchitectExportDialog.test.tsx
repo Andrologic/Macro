@@ -145,7 +145,7 @@ it("builds file names from the blueprint name, never from an identifier", () => 
   expect(exportFileName('A/B:C*"D"', undefined)).toBe("A-B-C--D-");
   expect(exportFileName("  trailing dots...  ")).toBe("trailing dots");
   expect(exportFileName("\u0001\u0002", 1)).toBe("---v1");
-  expect(exportFileName("   ", 2)).toBe("System-v2");
+  expect(exportFileName("   ", 2)).toBe("Blueprint-v2");
 });
 
 it("lists only the Macro settings that differ from their defaults", () => {

@@ -206,7 +206,7 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   await newNamed("New project", "Logical project");
   const source = [...port.projects.values()].find(project => project.name === "Logical project")!;
   expect(useArchitectLibraryStore.getState().projectId).toBe(source.id);
-  await newNamed("New system", "Original");
+  await newNamed("New blueprint", "Original");
   const blueprint = [...port.drafts.values()][0];
   expect(blueprint.projectId).toBe(source.id);
   expect(JSON.parse(blueprint.document.source).contract).toBe("agsdl-0.5.0");
@@ -233,7 +233,7 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(port.writes).toEqual([]);
   expect(document.querySelector('nav button[title="Renamed system"]')).not.toBeNull();
   expect(panel().textContent).toContain("Renamed system");
-  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
+  expect(panel().querySelector('button[aria-label="Rename blueprint"]')).toBeNull();
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 
   await act(async () => {
@@ -249,7 +249,7 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(panel().textContent).toContain("Initial baseline");
   expect(panel().textContent).not.toContain("Edited draft document");
   expect(panel().textContent).not.toContain("Save version");
-  expect(panel().querySelector('button[aria-label="Rename system"]')).toBeNull();
+  expect(panel().querySelector('button[aria-label="Rename blueprint"]')).toBeNull();
 
   await systemAction("Adapt…", "Renamed system");
   await pick('[role="dialog"] select', destination.id);
@@ -653,7 +653,7 @@ it("shows conversion diagnostics and keeps local edits when version saving is re
   await openSave();
   await submit();
   const alert = document.querySelector('[role="dialog"] [role="alert"]');
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This system is in an older format");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("This blueprint is in an older format");
   expect(alert?.textContent).toContain("This version cannot be saved");
   expect(alert?.textContent).toContain("Step “collect”");
   expect(alert?.textContent).toContain(diagnostic);

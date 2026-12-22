@@ -289,7 +289,7 @@ export const registerArchitectScenarios = (context: ArchitectScenarioContext) =>
     const button = requireContainer().querySelector(
       '[data-tour-id="architect-empty-plan-action"]'
     ) as HTMLButtonElement | null;
-    expect(requireContainer().textContent).toContain('Unable to load plans.');
+    expect(requireContainer().textContent).toContain('Unable to load blueprints.');
     expect(button?.disabled).toBe(true);
     expect(button?.textContent).toContain('Unavailable');
   });

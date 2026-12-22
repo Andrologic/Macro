@@ -110,7 +110,7 @@ it("invites to create the first project when the library is empty", async () => 
   await mount();
   expect(nav().textContent).not.toContain("No project yet.");
   expect(nav().querySelector('button[aria-label="Import…"]')).toBeNull();
-  expect(nav().querySelector('button[aria-label="Search projects and systems…"]')).toBeNull();
+  expect(nav().querySelector('button[aria-label="Search projects and blueprints…"]')).toBeNull();
   await click(byText("button", "New project", nav()));
   expect(dialogText()).toContain("New project");
 });
@@ -120,9 +120,9 @@ it("opens a project to show its blueprints, and offers creation directly in an e
   await open("Mes systèmes");
   expect(rows()).toEqual(["Revue de code", "Veille"]);
   await open("Essais");
-  expect(nav().textContent).not.toContain("No systems in this project.");
-  await click(byText("button", "New system", nav().querySelector('section[aria-label="Essais"]')!));
-  expect(dialogText()).toContain("New system");
+  expect(nav().textContent).not.toContain("No blueprints in this project.");
+  await click(byText("button", "New blueprint", nav().querySelector('section[aria-label="Essais"]')!));
+  expect(dialogText()).toContain("New blueprint");
   await click(byText("button", "Cancel", document.querySelector('[role="dialog"]')!));
   await click(projectButton("Mes systèmes"));
   expect(rows()).toEqual([]);
@@ -163,14 +163,14 @@ it("opens the same menu with a right click on a row, and has none for an archive
 
 it("filters by project and blueprint names, opens the matching projects and says when nothing matches", async () => {
   await mount();
-  await click(nav().querySelector('button[aria-label="Search projects and systems…"]'));
-  const input = nav().querySelector('input[placeholder="Search projects and systems…"]')!;
+  await click(nav().querySelector('button[aria-label="Search projects and blueprints…"]'));
+  const input = nav().querySelector('input[placeholder="Search projects and blueprints…"]')!;
   await fillField(input, "veille");
   expect(nav().querySelector('section[aria-label="Mes systèmes"]')).not.toBeNull();
   expect(nav().querySelector('section[aria-label="Essais"]')).toBeNull();
   expect(rows()).toEqual(["Veille"]);
   await fillField(input, "zzz");
-  expect(nav().textContent).toContain("No system matches this search.");
+  expect(nav().textContent).toContain("No blueprint matches this search.");
   await fillField(input, "");
   expect(nav().querySelector('section[aria-label="Essais"]')).not.toBeNull();
 });

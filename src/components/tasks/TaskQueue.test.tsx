@@ -1881,7 +1881,7 @@ describe('TaskQueue', () => {
 
     try {
       const button = document.querySelector<HTMLButtonElement>('[data-tour-id="implement-launch-system"]')!;
-      expect(button.title).toBe('Launch a system');
+      expect(button.title).toBe('Launch a blueprint');
       expect(button.disabled).toBe(false);
       expect(document.querySelector('[data-tour-id="implement-create-task"]')).toBeNull();
       await act(async () => { button.click(); await flushRender(); });
@@ -1905,7 +1905,7 @@ describe('TaskQueue', () => {
         await flushRender();
       });
       const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-      expect(items.map(item => item.textContent?.trim())).toEqual(['Launch a system', 'Manage projects']);
+      expect(items.map(item => item.textContent?.trim())).toEqual(['Launch a blueprint', 'Manage projects']);
       await act(async () => { items[0].click(); await flushRender(); });
       expect(useArchitectLaunchStore.getState().window).toEqual({ version: undefined });
     } finally {

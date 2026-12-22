@@ -76,7 +76,7 @@ it("opens the item's card on click and says plainly when there is none", async (
   expect(selected).toEqual(["/writer"]);
   view.unmount();
   const empty = await mount("tools", []);
-  expect(empty.textContent).toContain("This system uses no tool server.");
+  expect(empty.textContent).toContain("This blueprint uses no tool server.");
 });
 
 const adding = (patch: Partial<ComponentAdding> = {}): ComponentAdding => ({ target: { blueprintId: "bp" }, projectFiles: true, ...patch });

@@ -392,7 +392,7 @@ const translationMock = createTranslationMock({
   'architect.createPlanAction': 'Create a plan',
   'architect.selectPlanAction': 'Select a plan',
   'architect.projectNavigator.manageProjects': 'Manage projects',
-  'architect.projectNavigator.loadError': 'Unable to load plans.',
+  'architect.projectNavigator.loadError': 'Unable to load blueprints.',
   'architect.planSelector.unavailableShort': 'Unavailable',
   'chat.toolTurnLimitNoticeTitle': 'Tool turn limit reached',
   'chat.toolTurnLimitNoticeDescription': 'Macro stopped the agent loop. Change it in Settings > General > Max agent turns.',

@@ -155,7 +155,7 @@ describe("AgSDL viewer", () => {
     await act(async () => button.click());
     expect(attach).toHaveBeenCalledWith(target, { path: "/graphs/0/steps/0/resources/0", title: "Specification", diagnostic: "resource-rule: Check this resource" });
     expect(closeExpanded).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Open this plan");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Open this blueprint");
     attach.mockResolvedValueOnce(undefined);
     await act(async () => button.click());
     expect(closeExpanded).toHaveBeenCalledTimes(1);
@@ -171,7 +171,7 @@ describe("AgSDL viewer", () => {
     await inspectNode(nodes[0]);
     const agentDetails = globalThis.document.body.querySelector(".agsdl-inspector")!;
     expect(agentDetails.querySelector(".agsdl-prompt")?.textContent).toBe("Clarify the request and produce acceptance criteria.");
-    expect(agentDetails.querySelector(".agsdl-agent-io")?.textContent).toContain("System input");
+    expect(agentDetails.querySelector(".agsdl-agent-io")?.textContent).toContain("Blueprint input");
     expect(agentDetails.querySelector(".agsdl-agent-io")?.textContent).toContain("Implementation");
     expect(agentDetails.querySelector(".agsdl-properties")).toBeNull();
   });
@@ -206,13 +206,13 @@ describe("AgSDL viewer", () => {
       ] }] }],
     } } })));
     expect(container!.querySelector('[role="status"]')).not.toBeNull();
-    expect(container!.querySelector('[aria-label="System details"]')).toBeNull();
+    expect(container!.querySelector('[aria-label="Blueprint details"]')).toBeNull();
   });
 
   it("keeps an unreadable document recoverable through chat with technical details collapsed", async () => {
     await mount("{broken");
     const alert = container!.querySelector("[role=alert]")!;
-    expect(alert.querySelector("p")!.textContent).toContain("This system cannot be displayed.");
+    expect(alert.querySelector("p")!.textContent).toContain("This blueprint cannot be displayed.");
     expect(alert.querySelector("details")!.open).toBe(false);
     expect(alert.querySelector("details")!.textContent).toContain("Invalid JSON");
     expect(alert.querySelector("button")).toBeNull();
@@ -308,7 +308,7 @@ describe("AgSDL viewer", () => {
     const headerButtons = [...container.querySelectorAll<HTMLButtonElement>(".agsdl-viewer-header button")];
     expect(headerButtons.find(button => button.getAttribute("aria-label") === "Save and export")).toBeUndefined();
     expect(headerButtons).toContain(expand);
-    expect(container.querySelector('[aria-label="Executions"], [aria-label="System details"], [aria-label="Save as blueprint"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Executions"], [aria-label="Blueprint details"], [aria-label="Save as template"]')).toBeNull();
     const firstCard = container.querySelector<HTMLButtonElement>(
       ".agsdl-graph-node:not(.is-boundary)",
     )!;

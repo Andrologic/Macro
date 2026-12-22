@@ -132,7 +132,7 @@ it.each([
   ["PROJECT_PATH", "a path that leaves its folder"],
   ["ARCHIVE_LIMIT", "too large to import"],
   ["UNSUPPORTED_SOURCE", "agsdl.json"],
-  ["PROJECT", "could not open this system"],
+  ["PROJECT", "could not open this blueprint"],
 ])("explains %s in terms of the file", async (code, expected) => {
   native(() => Promise.reject({ code: "ARCHITECT_PROJECT_ERROR", message: "x", details: { code, pointer: "", message: "m" } }));
   await mount();

@@ -29,7 +29,7 @@ it("marks sensitive abilities with an icon and a spoken word, not by colour alon
 
 it("says so when nothing is asked for", async () => {
   const host = await mount(<PermissionSummary source={previewFixture({ agents: {}, mcpServers: {} })} />);
-  expect(host.textContent).toContain("This system asks for no particular permission.");
+  expect(host.textContent).toContain("This blueprint asks for no particular permission.");
   expect(host.textContent).toContain("Nothing to prepare before launching.");
   expect(host.textContent).not.toContain("Engines and models");
 });

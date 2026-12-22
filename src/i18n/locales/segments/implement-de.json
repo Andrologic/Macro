@@ -136,7 +136,7 @@
   "executionGraph": "Workflow-Ausführung",
   "workflowGraph": "Workflow-Graph",
   "executionGraphError": "Der Workflow konnte nicht geladen werden.",
-  "executionGraphEmpty": "Mit dieser Aufgabe ist keine Systemausführung verknüpft.",
+  "executionGraphEmpty": "Mit dieser Aufgabe ist keine Ausführung verknüpft.",
   "openGraphTask": "Aufgabe öffnen",
   "taskFilters": "Aufgaben filtern",
   "tasksWithoutInteraction": "Keine Aktion erforderlich",

@@ -123,7 +123,7 @@ it("shows what the AgSDL viewer contains before any system is opened", async () 
   await view.render(<ArchitectStrategyPanel />);
 
   expect(panel().querySelector("header h2")?.textContent).toBe("Flow");
-  expect(panel().querySelector('[data-empty-state="panel"]')?.textContent).toContain("Select a system to see its flow.");
+  expect(panel().querySelector('[data-empty-state="panel"]')?.textContent).toContain("Select a blueprint to see its flow.");
   expect(panel().querySelector('[role="tab"]')).toBeNull();
 });
 
@@ -181,10 +181,10 @@ it("shows the name an author gave an agent, while the identifier stays what the 
 it("says plainly when a kind of item is absent", async () => {
   await mount();
   await openDetails("Skills");
-  expect(dialog().textContent).toContain("This system uses no skill.");
+  expect(dialog().textContent).toContain("This blueprint uses no skill.");
   await closeDetails();
   await openDetails("Tools");
-  expect(dialog().textContent).toContain("This system uses no tool server.");
+  expect(dialog().textContent).toContain("This blueprint uses no tool server.");
 });
 
 it("shows agent information and Operate visibility without editing controls", async () => {
@@ -217,7 +217,7 @@ it("keeps the flow mounted and excludes source files from the resources view", a
   picker.onclick = () => { opened = true; };
   await click(byText("button", "Add text resources…", dialog())!);
   expect(opened).toBe(true);
-  expect(dialog().textContent).not.toContain("No resources in this system.");
+  expect(dialog().textContent).not.toContain("No resources in this blueprint.");
   expect(dialog().textContent).not.toContain("agsdl.json");
   expect(dialog().querySelector("textarea")).toBeNull();
   expect(panel().querySelector(".agsdl-canvas")).toBe(canvas);
@@ -230,7 +230,7 @@ it("shows a saved version and its note without management actions in the panel",
   versions = [{ blueprintId: "bp", number: 2, revision: 1, note: "First line\nSecond line, a longer explanation of what changed.", storageState: "archive", createdAt: "2026-11-22T10:00:00Z" }];
   await mount();
   await click(panel().querySelector('button[aria-label="Versions"]'));
-  expect(document.querySelector('[aria-label="Back to system actions"]')).toBeNull();
+  expect(document.querySelector('[aria-label="Back to blueprint actions"]')).toBeNull();
   expect(byText('[role="menuitemradio"]', "Draft")?.getAttribute("aria-checked")).toBe("true");
   expect(document.querySelector('[role="menuitemradio"][aria-checked="false"]')?.textContent).toContain("Nov 22");
   await click(document.querySelector('[role="menuitemradio"][aria-checked="false"]'));
@@ -318,7 +318,7 @@ const withoutAgents = () => ({ ...projectView(), projection: { source: emptySour
 it("opens each empty component list in its own dialog", async () => {
   draftState = { document: { source: emptySource, annexes: {} }, project: withoutAgents() };
   await mount();
-  for (const [label, text] of [["Agents", "This system contains no agent."], ["Skills", "This system uses no skill."], ["Tools", "This system uses no tool server."]]) {
+  for (const [label, text] of [["Agents", "This blueprint contains no agent."], ["Skills", "This blueprint uses no skill."], ["Tools", "This blueprint uses no tool server."]]) {
     await openDetails(label);
     expect(dialog().querySelector("header strong")?.textContent).toBe(label);
     expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
@@ -332,11 +332,11 @@ it("shows the same panels when the draft has no project files, as in the legacy 
   await mount();
   await openDetails("Agents");
   expect(dialog().querySelector(".agsdl-graph-node")).toBeNull();
-  expect(dialog().textContent).toContain("This system contains no agent.");
+  expect(dialog().textContent).toContain("This blueprint contains no agent.");
   expect(byText("button", "Add an agent", dialog())).toBeUndefined();
   await closeDetails();
   await openDetails("Skills");
-  expect(dialog().textContent).toContain("This system uses no skill.");
+  expect(dialog().textContent).toContain("This blueprint uses no skill.");
   expect(byText("button", "Add a skill", dialog())).toBeUndefined();
 });
 
@@ -510,7 +510,7 @@ it("opens the seeded Architect demo and switches snapshots inside the current sy
   await closeDetails();
 
   for (const [label, content] of [
-    ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "This system uses no tool server."],
+    ["Agents", "Contrôle qualité"], ["Skills", "controle"], ["Tools", "This blueprint uses no tool server."],
     ["Resources", "catalogue.csv"], ["Launch preview", "Nom du catalogue"],
   ]) {
     await openDetails(label);

@@ -69,7 +69,7 @@ export const ProjectWorkspaceEmptyState: React.FC<ProjectWorkspaceEmptyStateProp
               {isNoProjectAvailable
                 ? t(
                     'project.emptyWorkspaceBody',
-                    'Votre projet regroupe les systèmes que vous concevez dans Architect.'
+                    'Votre projet regroupe les blueprints que vous concevez dans Architect.'
                   )
                 : t(
                     'project.noProjectSelectedBody',

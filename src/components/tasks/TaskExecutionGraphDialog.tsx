@@ -127,7 +127,7 @@ export default function TaskExecutionGraphDialog({ task, onClose }: { task: Cata
     <div className="agsdl-viewer relative flex min-h-0 flex-1 flex-col">
       {error || (view && !document) ? <div role="alert" className="m-auto flex items-center gap-2 text-sm text-muted-foreground"><Icon name="alert-circle" size={16} />{t('implement.executionGraphError', 'The workflow could not be loaded.')}<button className="text-primary" onClick={() => setAttempt(value => value + 1)}>{t('common.retry', 'Retry')}</button></div>
         : view === undefined ? <div role="status" className="m-auto"><SpinnerIcon size={20} /></div>
-        : !view ? <p className="m-auto px-6 text-center text-sm text-muted-foreground">{t('implement.executionGraphEmpty', 'No system execution is linked to this task.')}</p>
+        : !view ? <p className="m-auto px-6 text-center text-sm text-muted-foreground">{t('implement.executionGraphEmpty', 'No execution is linked to this task.')}</p>
         : <WorkflowGraph onInspect={setInspected} onOpenTask={task.task_source === 'agsdl' ? undefined : openTask} selectionMode="select" showTaskStates cards={system.cards} edges={system.edges} entry={system.entry} compositions={document?.graphs} declarations={document?.declarations} selected={selected} select={setSelected} title={card => tracked[card.path]?.title || card.title} trackedTasks={tracked} nativeActivations={native} />}
     </div>
     {inspectedCard && <Dialog title={tracked[inspected]?.title || inspectedCard.title} onClose={() => setInspected('')} closeOnBackdropClick panelClassName="agsdl-detail-modal">

@@ -274,7 +274,7 @@ it("asks for a working folder, shows the chosen one in the summary and checks it
       blockers: chosen ? [] : [{ code: "workingFolderRequired", subject: "" }] });
   }, command => { if (command === "plugin:dialog|open") return "/home/me/project"; throw new Error(command); });
   await show();
-  expect(dialog().textContent).toContain("Choose the folder this system will work in.");
+  expect(dialog().textContent).toContain("Choose the folder this blueprint will work in.");
   expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("No folder chosen");
   expect(primary().disabled).toBe(true);
   await click(byText("button", "Choose a folder", dialog()));
@@ -301,7 +301,7 @@ it("explains tool problems in plain words, with the code on demand and no way to
   await show();
   const text = dialog().textContent ?? "";
   expect(text).toContain("Macro cannot run the tool “github” in a protected space on this computer");
-  expect(text).toContain("Only the author of this system can change this, in Architect.");
+  expect(text).toContain("Only the author of this blueprint can change this, in Architect.");
   expect(text).not.toContain("MCP");
   expect(dialog().querySelector("details")?.textContent).toContain("mcpIsolationUnavailable · github");
   expect(primary().disabled).toBe(true);
@@ -368,7 +368,7 @@ it("shows the endpoint, credential delivery and tool decisions before consent", 
   expect(primary().textContent).toBe("Continue");
   await click(primary());
   expect(started()).toEqual([]);
-  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("What this blueprint can do");
   expect(dialog().textContent).toContain("Code review · Version 2 · This machine");
   expect(dialog().textContent).toContain("You have not approved what this version can do yet");
   expect(dialog().textContent).toContain(remoteEndpoint);
@@ -666,7 +666,7 @@ it("keeps Architect visible until launch and does not inherit an unrelated Opera
     await show();
     expect(dialog().querySelector<HTMLSelectElement>("select")?.value).toBe("");
     expect(dialog().textContent).toContain("Project in Operate");
-    expect(dialog().textContent).toContain("The system stays in “Project”.");
+    expect(dialog().textContent).toContain("The blueprint stays in “Project”.");
     expect(primary().textContent).toBe("Launch in Operate");
     const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     expect(summary.textContent).not.toContain("Macro");
@@ -814,7 +814,7 @@ it("shows a loading state while systems are listed, then an empty state with a w
   expect(primary().disabled).toBe(true);
   await act(async () => release([{ id: "p", name: "Project" }]));
   await flush();
-  expect(dialog().textContent).toContain("No system is ready to launch. Save a version in Architect first.");
+  expect(dialog().textContent).toContain("No blueprint is ready to launch. Save a version in Architect first.");
   const mode = spyOn(useAppStore.getState(), "setMode").mockReturnValue(undefined);
   await click(byText("button", "Open Architect", dialog()));
   expect(mode).toHaveBeenCalledWith("Architect");
@@ -828,7 +828,7 @@ it("offers a retry when the systems cannot be listed", async () => {
     throw new Error(command);
   });
   await show(null);
-  expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Macro could not list your systems.");
+  expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Macro could not list your blueprints.");
   fail = false;
   await click(byText("button", "Retry", dialog()));
   await flush();
@@ -854,15 +854,15 @@ it("keeps required inputs and optional settings through renewed consent", async 
   let consentToken = "review";
   install(() => preview({ startMessageRequired: true, consentToken }));
   await show(null);
-  const field = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+  const field = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
   expect(field.value).toBe("");
-  expect(field.placeholder).toBe("Choose a system");
+  expect(field.placeholder).toBe("Choose a blueprint");
   expect(calls.some(call => call.command === "architect_launch_prepare")).toBe(false);
   expect(primary().disabled).toBe(true);
-  expect(dialog().querySelector("footer")?.textContent).toContain("Choose a system to start.");
+  expect(dialog().querySelector("footer")?.textContent).toContain("Choose a blueprint to start.");
   await act(async () => { field.focus(); });
   await fillField(field, "zzz");
-  expect(document.body.textContent).toContain("No system matches your search.");
+  expect(document.body.textContent).toContain("No blueprint matches your search.");
   await fillField(field, "review");
   expect(document.body.querySelector("[data-macro-dialog-portal]")?.textContent).not.toContain("No Group");
   await click(byText("button", "Code review", document.body.querySelector("[data-macro-dialog-portal]")!)!);
@@ -875,7 +875,7 @@ it("keeps required inputs and optional settings through renewed consent", async 
   await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
   await fillField(dialog().querySelector<HTMLElement>('section[aria-label="Launch summary"]')!.querySelector("input")!, "Friday review");
   await click(primary());
-  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("What this blueprint can do");
   expect(started()).toHaveLength(0);
   startHandler = () => { consentToken = "updated-review"; throw { code: "CONSENT_REQUIRED" }; };
   await click(primary());
@@ -906,7 +906,7 @@ it("clears messages and structured fields when changing systems", async () => {
   });
   await show(null);
   const choose = async (label: string) => {
-    const input = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+    const input = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
     await act(async () => { input.blur(); input.focus(); });
     await fillField(input, label);
     await click(byText("button", label, document.querySelector("[data-macro-dialog-portal]")!)!);
@@ -932,7 +932,7 @@ it("rechecks a restored version after it disappears at launch, without discardin
   startHandler = () => { throw { code: "ARCHIVE_UNAVAILABLE" }; };
 
   await show(null);
-  const chooser = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+  const chooser = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
   await act(async () => { chooser.focus(); });
   await click(byText("button", "Code review", document.querySelector("[data-macro-dialog-portal]")!)!);
   await flush();
@@ -964,7 +964,7 @@ it("rechecks a restored version after it disappears at launch, without discardin
 it("keeps the version it was opened for: no picker, the check starts at once", async () => {
   install(() => preview());
   await show();
-  expect(!!dialog().querySelector('input[aria-label="System"]')).toBe(false);
+  expect(!!dialog().querySelector('input[aria-label="Blueprint"]')).toBe(false);
   expect(calls.filter(call => call.command === "architect_launch_prepare")).toHaveLength(1);
   expect(primary().disabled).toBe(false);
 });

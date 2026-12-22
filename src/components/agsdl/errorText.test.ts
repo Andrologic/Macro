@@ -12,7 +12,7 @@ it("shows translated reasons the user can act on and a short retry hint for anyt
   // The thrown message stays the English text agents read.
   expect(conflict.message).toBe("The document changed. Read it again before editing.");
   expect(agsdlErrorText(conflict)).toBe(i18n.t("agsdl.viewer.editConflict", { ns: "agsdl" }));
-  expect(agsdlErrorText(new AgsdlUserError("agsdl.userError.nameRequired", "Give the blueprint a name."))).toBe("Donnez un nom au blueprint.");
+  expect(agsdlErrorText(new AgsdlUserError("agsdl.userError.nameRequired", "Give the template a name."))).toBe("Donnez un nom au modèle.");
   expect(agsdlErrorText(new Error("agsdl.execution.promptRequired"))).toBe(i18n.t("agsdl.execution.promptRequired", { ns: "agsdl" }));
   expect(agsdlErrorText({ code: "ARCHITECT_PROJECT_ERROR", details: { code: "LEGACY_LIBRARY" } }))
     .toContain("Consultez l’avertissement de démarrage");

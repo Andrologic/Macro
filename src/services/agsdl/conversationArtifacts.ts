@@ -30,6 +30,6 @@ export async function verifySystemArtifact(blueprintId: string, conversationId: 
 /** A portable file name, independent of any path supplied by the assistant. */
 export function exportFileName(name: string, number?: number) {
   const printable = [...name].map(char => char.charCodeAt(0) < 32 ? "-" : char).join("");
-  const safe = printable.replace(/[<>:"/\\|?*]/g, "-").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 120) || "System";
+  const safe = printable.replace(/[<>:"/\\|?*]/g, "-").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 120) || "Blueprint";
   return number === undefined ? safe : `${safe}-v${number}`;
 }

@@ -283,7 +283,7 @@ it("explains the approval scope and flags interpreter environment secrets", asyn
   await show(archive);
   await act(async () => submit().click());
   const text = dialog().textContent;
-  expect(text).toContain("Your approval covers the code of the tools shipped with this system and the files they declare.");
+  expect(text).toContain("Your approval covers the code of the tools shipped with this blueprint and the files they declare.");
   expect(text).toContain("It does not cover files in your working folder that a tool might read or run");
   expect(text).toContain("The tool “worker” receives the secret HOME.");
   expect(text).toContain("The tool “worker” receives the secret NODE_OPTIONS.");

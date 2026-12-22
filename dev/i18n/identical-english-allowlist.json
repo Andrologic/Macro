@@ -188,7 +188,12 @@
     "agsdl.architect.views.fileGroup.agents": "Agents",
     "agsdl.architect.views.fileGroup.flow": "Flow",
     "agsdl.architect.views.fileGroup.skills": "Skills",
-    "agsdl.architect.views.transport.local": "local"
+    "agsdl.architect.views.transport.local": "local",
+    "agsdl.launch.system": "Blueprint",
+    "agsdl.library.title": "Blueprints",
+    "agsdl.system": "Blueprint",
+    "agsdl.chatSystem": "Blueprint",
+    "agsdl.architect.tree.title": "Blueprints"
   },
   "de": {
     "agsdl.launch.fields.types.text": "Text",
@@ -299,7 +304,7 @@
     "implement.taskTodoProgressCompact": "{{done}}/{{total}}",
     "implement.worktreeDiagnostic.repository": "Repository",
     "agsdl.graphHints.skills": "Skills",
-    "agsdl.system": "System",
+    "agsdl.system": "Blueprint",
     "agsdl.kind.Agent": "Agent",
     "agsdl.kind.System": "System",
     "agsdl.kind.Fragment": "Fragment",
@@ -310,7 +315,7 @@
     "agsdl.viewer.property.operation": "Operation",
     "agsdl.viewer.detail.prompt": "Prompt",
     "agsdl.design.name": "Name",
-    "agsdl.chatSystem": "System",
+    "agsdl.chatSystem": "Blueprint",
     "agsdl.execution.agent": "Agent",
     "agsdl.persistence.export": "Export",
     "agsdl.persistence.format": "Format",
@@ -328,7 +333,10 @@
     "agsdl.architect.operate.title": "In Operate",
     "agsdl.architect.views.skills": "Skills",
     "agsdl.architect.views.fileGroup.skills": "Skills",
-    "agsdl.architect.views.transport.remote": "remote"
+    "agsdl.architect.views.transport.remote": "remote",
+    "agsdl.launch.system": "Blueprint",
+    "agsdl.library.title": "Blueprints",
+    "agsdl.architect.tree.title": "Blueprints"
   },
   "es": {
     "settings.zoom_override": "Manual",
@@ -412,7 +420,13 @@
     "agsdl.architect.tree.versionShort": "v{{number}}",
     "agsdl.architect.views.skills": "Skills",
     "agsdl.architect.views.fileGroup.skills": "Skills",
-    "agsdl.architect.views.transport.local": "local"
+    "agsdl.architect.views.transport.local": "local",
+    "agsdl.launch.system": "Blueprint",
+    "agsdl.library.title": "Blueprints",
+    "agsdl.system": "Blueprint",
+    "agsdl.chatSystem": "Blueprint",
+    "agsdl.inbox.chipSystem": "Blueprint: {{name}}",
+    "agsdl.architect.tree.title": "Blueprints"
   },
   "ja": {
     "header.architect": "Architect",

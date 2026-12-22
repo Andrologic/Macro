@@ -579,23 +579,23 @@ export const BUILT_IN_TOOLS: Tool[] = [
     },
   },
   {
-    id: 'agsdl_get', name: 'Read system', category: 'productivity', status: 'enabled',
-    description: 'Read the system and its diagnostics', icon: 'git-merge',
+    id: 'agsdl_get', name: 'Read blueprint', category: 'productivity', status: 'enabled',
+    description: 'Read the blueprint and its diagnostics', icon: 'git-merge',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
   {
-    id: 'agsdl_save_version', name: 'Save system version', category: 'productivity', status: 'enabled',
-    description: 'Freeze the current system as a numbered version', icon: 'save',
+    id: 'agsdl_save_version', name: 'Save blueprint version', category: 'productivity', status: 'enabled',
+    description: 'Freeze the current blueprint as a numbered version', icon: 'save',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
   {
-    id: 'agsdl_download', name: 'Prepare system download', category: 'productivity', status: 'enabled',
-    description: 'Offer a system artifact in the conversation', icon: 'download',
+    id: 'agsdl_download', name: 'Prepare blueprint download', category: 'productivity', status: 'enabled',
+    description: 'Offer a blueprint artifact in the conversation', icon: 'download',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
   {
-    id: 'agsdl_update', name: 'Edit system', category: 'productivity', status: 'enabled',
-    description: 'Edit and save the system', icon: 'edit',
+    id: 'agsdl_update', name: 'Edit blueprint', category: 'productivity', status: 'enabled',
+    description: 'Edit and save the blueprint', icon: 'edit',
     config: { enabled: true, visible: true, chatMode: true, internal: true },
   },
 ];
