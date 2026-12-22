@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, type ComponentProps } from 'react';
 import {
   isFinishedOperateRun, operateAttentionTier, selectOperateInbox, type OperateThreadRow, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
@@ -7,21 +7,16 @@ import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 import TaskQueue, { type WorkflowQueueRow } from '../tasks/TaskQueue';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
-import type { VersionKey } from '../../services/ipc/architectLibrary';
-import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 import { Skeleton } from '../shared/Skeleton';
 import { Icon } from '../ui/Icon';
-import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { Select } from '../ui/Select';
 import { operateRunLabels } from './operateColumnModel';
 import { OperateRunRowView } from './OperateRunRows';
 import { OperateRunAttentionRowView, OperateThreadRowView } from './OperateAttentionRows';
 const Queue = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect'
   ? lazy(() => import('../../demo/DemoTaskQueue')) : TaskQueue;
-const ArchitectLaunchDialog = lazy(() => import('./ArchitectLaunchDialog'));
 
 function TaskScopeSelect({ icon, ...props }: ComponentProps<typeof Select> & { icon: 'workflow' | 'play' }) {
   return <div className="relative">
@@ -39,14 +34,10 @@ export interface OperateColumnProps {
   loading: boolean;
   readFailed: boolean;
   setFilter: (filter: OperateInboxFilter) => void;
-  schedules?: readonly ScheduledLaunch[];
-  onSchedule?: () => void;
-  onEditSchedule?: (schedule: ScheduledLaunch, number: number) => void;
-  onRefreshSchedules?: () => void;
 }
 
 /** The column itself: classification comes from `selectOperateInbox`, never from here. */
-export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
+export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs }: OperateColumnProps) {
   const { t, i18n } = useAgsdlTranslation();
   const projectId = useViewFilterStore(state => state.implement.projectId);
   const status = useViewFilterStore(state => state.implement.status);
@@ -54,8 +45,8 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const formatStart = useCallback((time: number) => new Date(time).toLocaleString(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
   const sections = useMemo(() => selectOperateInbox(
     allProjects ? runs : runs.filter(run => (run.projectId ?? run.scope.source.owner.projectId) === projectId),
-    filter, nowMs, hiddenAgents, formatStart, allProjects ? schedules : [],
-  ), [allProjects, projectId, runs, filter, nowMs, hiddenAgents, formatStart, schedules]);
+    filter, nowMs, hiddenAgents, formatStart,
+  ), [allProjects, projectId, runs, filter, nowMs, hiddenAgents, formatStart]);
   const projectCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const run of runs) {
@@ -145,14 +136,6 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
         activityAt: (run.finishedAtMs ?? run.startedAtMs) ?? undefined, content: <OperateRunRowView run={run} nowMs={nowMs} /> });
     }
   }
-  if (onEditSchedule && onRefreshSchedules) {
-    for (const schedule of sections.scheduled) {
-      rows.push({ id: 'schedule:' + schedule.id, priority: schedule.issueCode ? 1 : 6,
-        status: 'in_progress', activityAt: schedule.issueAtMs ?? undefined,
-        content: <OperateScheduleRow schedule={schedule} attention={!!schedule.issueCode} nowMs={nowMs}
-          open={onEditSchedule} refresh={onRefreshSchedules} /> });
-    }
-  }
 
   const executionNames = new Map<string, number>();
   for (const run of sections.executions) executionNames.set(run.label, (executionNames.get(run.label) ?? 0) + 1);
@@ -201,7 +184,6 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       rows, scoped, activeFilters, filters, summary, empty, projectCounts,
       onSelectable,
       clearFilters: () => setFilter({ query: filter.query }),
-      tools: onSchedule && <PanelHeaderIconButton icon="clock" label={t('agsdl.schedule.create')} onClick={onSchedule} />,
       query: filter.query ?? '', onQuery: value => setFilter({ ...filter, query: value || undefined }),
       onProjectChange: () => setFilter({ ...filter, systemId: undefined, runKey: undefined }),
     }} /></Suspense>
@@ -210,42 +192,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
 export default function OperateNavigator() {
   const state = useOperateInboxStore();
-  const [schedules, setSchedules] = useState<ScheduledLaunch[]>([]);
-  const [scheduleReadFailed, setScheduleReadFailed] = useState(false);
-  const [scheduleWindow, setScheduleWindow] = useState<{ existing?: ScheduledLaunch; version?: VersionKey }>();
-  const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(subscribeOperateInbox, []);
-  useEffect(() => {
-    let active = true;
-    let loading = false;
-    const read = async () => {
-      if (loading) return;
-      loading = true;
-      try {
-        const schedules = await architectSchedule.list();
-        if (active) { setSchedules(schedules); setScheduleReadFailed(false); }
-      } catch {
-        if (active) setScheduleReadFailed(true);
-      } finally {
-        loading = false;
-      }
-    };
-    void read();
-    const timer = setInterval(() => void read(), 5_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [revision]);
-  return <>
-    <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
-      loading={state.loading} readFailed={state.readFailed || scheduleReadFailed} setFilter={state.setFilter}
-      schedules={schedules} onSchedule={() => setScheduleWindow({})}
-      onRefreshSchedules={refresh} onEditSchedule={(existing, number) =>
-        setScheduleWindow({ existing, version: { blueprintId: existing.version.blueprintId, number } })} />
-    {scheduleWindow
-      ? <Suspense fallback={null}><ArchitectLaunchDialog
-        key={JSON.stringify([scheduleWindow.existing?.id, scheduleWindow.version])}
-        initialVersion={scheduleWindow.version} schedule={{ existing: scheduleWindow.existing, onSaved: refresh }}
-        onClose={() => setScheduleWindow(undefined)} /></Suspense>
-      : null}
-  </>;
+  return <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
+    loading={state.loading} readFailed={state.readFailed} setFilter={state.setFilter} />;
 }

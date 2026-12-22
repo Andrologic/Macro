@@ -16,8 +16,7 @@ Lors de la migration des anciens profils, Macro convertit d’abord l’index de
 
 1. Le [store du lanceur](../src/stores/useArchitectLaunchStore.ts) ouvre la fenêtre avec une clé de version facultative. Ce choix d’interface est distinct de la création d’une exécution.
 2. Le module [architect_launch](../src-tauri/src/architect_launch/) traite les entrées, les ressources, les accès privés et les connexions MCP. Le [démarrage](../src-tauri/src/architect_launch/start.rs) utilise la version enregistrée.
-3. Le [planificateur local](../src-tauri/src/architect_launch/schedule.rs) réserve chaque occurrence avant le démarrage pour éviter une double soumission après redémarrage. La transaction de démarrage associe l’exécution à l’occurrence. Cette protection ne garantit pas la réussite du travail.
-4. Operate distingue les [onglets](../src/stores/useOperateTabsStore.ts) des [demandes à traiter](../src/stores/useOperateInboxStore.ts). Le [module de navigation](../src-tauri/src/operate_browser.rs) porte l’intégration navigateur côté hôte.
+3. Operate distingue les [onglets](../src/stores/useOperateTabsStore.ts) des [demandes à traiter](../src/stores/useOperateInboxStore.ts). Le [module de navigation](../src-tauri/src/operate_browser.rs) porte l’intégration navigateur côté hôte.
 
 ## Contrats et conversations
 

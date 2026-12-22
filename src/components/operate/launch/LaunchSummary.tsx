@@ -39,15 +39,13 @@ export function LaunchFolderField({ selectedFolder, automaticFolder, disabled, o
 }
 
 /**
- * "Version · place · moment" on one line, with the details one click away.
+ * "Version · place · folder" on one line, with the details one click away.
  */
-export function LaunchSummary({ versions, versionNumber, note, showFolder, folderControls, checking, disabled, onVersion, children, scheduled = false, compact = false }: {
+export function LaunchSummary({ versions, versionNumber, note, folderControls, checking, disabled, onVersion, children, compact = false }: {
   compact?: boolean;
-  scheduled?: boolean;
   versions: readonly BlueprintVersionSummary[];
   versionNumber: number;
   note: string | null;
-  showFolder: boolean;
   folderControls: FolderControls;
   checking: boolean;
   disabled?: boolean;
@@ -59,13 +57,13 @@ export function LaunchSummary({ versions, versionNumber, note, showFolder, folde
   const [open, setOpen] = useState(false);
   const panel = useId();
   const latest = Math.max(...versions.map(version => version.number));
-  const label = t(scheduled ? "agsdl.schedule.systemVersion" : "agsdl.library.version", { number: versionNumber });
+  const label = t("agsdl.library.version", { number: versionNumber });
   const segments: Array<{ text: string; warn?: boolean }> = [
     { text: versionNumber === latest ? label : t("agsdl.launch.olderVersion", { version: label }), warn: versionNumber !== latest },
-    ...(!scheduled ? [{ text: t("agsdl.inbox.local") }, { text: t("agsdl.launch.now") }] : []),
+    { text: t("agsdl.inbox.local") },
   ];
-  if (showFolder && folderControls.selectedFolder) segments.push({ text: baseName(folderControls.selectedFolder) });
-  else if (showFolder && !folderControls.automaticFolder) segments.push({ text: t("agsdl.launch.folderNone"), warn: true });
+  if (folderControls.selectedFolder) segments.push({ text: baseName(folderControls.selectedFolder) });
+  else if (!folderControls.automaticFolder) segments.push({ text: t("agsdl.launch.folderNone"), warn: true });
   return <section aria-label={t("agsdl.launch.summary")} className="rounded-md border border-border">
     <button type="button" className="flex min-h-8 w-full items-center gap-2 px-3 py-1.5 text-left text-xs" aria-expanded={open} aria-controls={panel}
       onClick={() => setOpen(value => !value)}>
@@ -92,9 +90,8 @@ export function LaunchSummary({ versions, versionNumber, note, showFolder, folde
       </div>
       <dl className="!m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="text-muted-foreground">{t("agsdl.launch.where")}</dt><dd className="!m-0">{t("agsdl.inbox.local")}</dd>
-        <dt className="text-muted-foreground">{t("agsdl.launch.when")}</dt><dd className="!m-0">{t(scheduled ? "agsdl.inbox.scheduled" : "agsdl.launch.now")}</dd>
       </dl>
-      {showFolder && <LaunchFolderField {...folderControls} />}
+      <LaunchFolderField {...folderControls} />
       {children}
     </div>}
   </section>;

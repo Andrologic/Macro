@@ -119,7 +119,6 @@ interface TaskQueueProps {
     query: string;
     onQuery: (query: string) => void;
     filters: React.ReactNode;
-    tools: React.ReactNode;
     summary: React.ReactNode;
     empty: React.ReactNode;
     onProjectChange: () => void;
@@ -1273,7 +1272,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
       (a.deadline ?? Infinity) - (b.deadline ?? Infinity) ||
       (b.activityAt ?? 0) - (a.activityAt ?? 0));
   }, [draftTasks, multiRepoPresentationByTaskId, tasksByStatusGroup, statusFilter, workflowRows, taskChatActivity, attentionByTaskId]);
-  const selectable = taskListRows.some(row => !row.id.startsWith('schedule:'));
+  const selectable = taskListRows.length > 0;
   const onSelectable = inbox?.onSelectable;
   useEffect(() => { onSelectable?.(selectable); }, [onSelectable, selectable]);
   const laneCount = (lane: WorkflowQueueRow['status'], taskCount: number) =>
@@ -1659,7 +1658,6 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
           />
           {!isSearchOpen && (
             <>
-          {inbox?.tools}
           {launchButton}
           <PanelHeaderIconButton
             ref={filterTriggerRef}

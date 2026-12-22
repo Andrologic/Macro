@@ -1,4 +1,3 @@
-import type { ScheduledLaunch } from "./ipc/architectSchedule";
 import type { RunHumanContent030, RunHumanRequest030, RunScope030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type { OperateRunFacts, OperateThreadFacts } from '../types/generated/ipc';
 import { sameHumanScope030 } from './agsdl/humanRequests030';
@@ -93,11 +92,6 @@ export interface OperateThreadRow extends OperateRunTarget {
   facts?: OperateThreadFacts;
 }
 export type OperateAttentionRow = OperateThreadRow | {
-  kind: 'scheduleAttention';
-  key: string;
-  schedule: ScheduledLaunch;
-  reason: 'scheduleIssue';
-} | {
   kind: 'runAttention';
   key: string;
   run: OperateRunRow;
@@ -119,7 +113,6 @@ export interface OperateInboxSections {
   active: readonly OperateRunRow[];
   snoozed: readonly OperateThreadRow[];
   finished: readonly OperateRunRow[];
-  scheduled: readonly ScheduledLaunch[];
   executions: readonly { key: string; label: string; system: string; machine?: string; startedAtMs: number | null }[];
   systems: readonly { id: string; label: string }[];
 }
@@ -194,7 +187,6 @@ const soonestFirst = (a: number | null, b: number | null) => a === b ? 0 : a ===
  */
 export type OperateAttentionTier = 0 | 1 | 2;
 export function operateAttentionTier(row: OperateAttentionRow): OperateAttentionTier {
-  if (row.kind === 'scheduleAttention') return 1;
   if (row.kind === 'runAttention') {
     return row.reason !== 'finished' ? 0 : row.run.status === 'failed' || row.run.status === 'interrupted' ? 1 : 2;
   }
@@ -232,7 +224,6 @@ export function selectOperateInbox(
   runs: readonly OperateRunInput[], filter: OperateInboxFilter, now: number,
   hiddenAgents: HiddenOperateAgents = noHiddenAgents,
   formatStart: (time: number) => string = time => new Date(time).toLocaleString(),
-  schedules: readonly ScheduledLaunch[] = [],
 ): OperateInboxSections {
   const attention: { row: OperateAttentionRow; at: number | null; deadline: number | null }[] = [];
   const active: OperateRunRow[] = [], snoozed: OperateThreadRow[] = [], finished: OperateRunRow[] = [];
@@ -306,15 +297,6 @@ export function selectOperateInbox(
       at: startedAtMs, deadline });
     }
   }
-  const scheduled = schedules.filter(schedule => {
-    const systemId = schedule.version.blueprintId;
-    systems.set(systemId, schedule.systemLabel);
-    return !filter.runKey && (!filter.systemId || systemId === filter.systemId) && (!query || searchKey(schedule.systemLabel).includes(query));
-  });
-  for (const schedule of scheduled) {
-    if (schedule.issueCode) attention.push({ row: { kind: 'scheduleAttention', key: schedule.id, schedule,
-      reason: 'scheduleIssue' }, at: schedule.issueAtMs, deadline: null });
-  }
   // Stable: items of one tier keep their time order; requests with a known deadline go first.
   const byGesture = (a: (typeof attention)[number], b: (typeof attention)[number]) => {
     const tier = operateAttentionTier(a.row) - operateAttentionTier(b.row);
@@ -325,5 +307,5 @@ export function selectOperateInbox(
     snoozed: snoozed.sort((a, b) => newestFirst(a.activityAtMs, b.activityAtMs)),
     finished: finished.sort((a, b) => newestFirst(a.finishedAtMs, b.finishedAtMs)),
     executions: executions.sort((a, b) => newestFirst(a.startedAtMs, b.startedAtMs)),
-    scheduled, systems: [...systems].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)) };
+    systems: [...systems].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)) };
 }

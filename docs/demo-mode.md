@@ -79,8 +79,7 @@ attend ta décision. Choisis « Approuver » ou « Refuser », ajoute un comment
 si nécessaire puis confirme. Les deux réponses terminent la revue. Le fil
 conserve le choix et le commentaire. **Compte rendu vocal**, version 1,
 attend la confirmation des prénoms avant de rédiger. Les étapes avancent au
-rythme de l’actualisation d’Operate et respectent les pauses. Les planifications
-s’enregistrent et se modifient dans la démo. Leur échéance reste illustrative.
+rythme de l’actualisation d’Operate et respectent les pauses.
 Les réponses ne sollicitent aucun fournisseur et aucune commande ni intégration
 externe n’est exécutée.
 

@@ -172,9 +172,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'architect_launch_get_automatic_folder':
         case 'architect_launch_set_automatic_folder':
         case 'architect_launch_start':
-        case 'architect_schedule_save':
-        case 'architect_schedule_action':
-        case 'architect_schedule_list':
         case 'architect_launch_run_systems':
         case 'architect_execution_hidden_agents':
         case 'architect_list_uses':

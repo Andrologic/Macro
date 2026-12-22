@@ -20,7 +20,7 @@ La liste des fichiers et l’aperçu en lecture seule ont chacun leur zone de d�
 
 Le lanceur s’ouvre depuis Architect avec la version choisie ou depuis Operate pour choisir une version. Les projets de démonstration sont accessibles dans les deux modes. Vérifier les entrées déclarées, les ressources et le dossier de travail avant le démarrage. Deux lancements d’une même version ont chacun leur historique.
 
-Operate permet de suivre les exécutions, de répondre aux demandes des agents et de retrouver les exécutions archivées. Une programmation locale déclenche des exécutions à partir de la configuration enregistrée. Elle ne garantit aucune exécution sur un serveur lorsque le poste est éteint.
+Operate permet de suivre les exécutions, de répondre aux demandes des agents et de retrouver les exécutions archivées. Chaque exécution part d’un lancement manuel.
 
 Pour partager du contexte depuis Chrome, l’utilisateur associe explicitement un onglet à la tâche et vérifie les extraits avant leur envoi.
 

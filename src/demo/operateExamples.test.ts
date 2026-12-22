@@ -4,7 +4,6 @@ import { projectViewer } from '../services/agsdl/viewer';
 import { operateRunStatus, snoozeState, workflowHumanInstances030 } from '../services/operateInboxModel';
 import type { ArchiveRunRecord } from '../services/ipc/architectLaunch';
 import type { BlueprintVersion } from '../services/ipc/architectLibrary';
-import type { ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { EngineSourceRevision, HumanPage030, PublicSnapshot, RunPage030, RuntimeProjectionPage030 } from '../types/generated/ipc';
 import { inspectCatalogue } from './scenarioResults';
 import { createDemoRuntime } from './runtime';
@@ -52,10 +51,6 @@ test('Operate loads each demo run through the production read adapter and its sa
   expect(statuses).toEqual(new Set(['active', 'paused', 'succeeded', 'failed']));
   expect(humanRequests).toEqual(new Set(['flowChoice', 'question']));
   expect(snoozedThreads).toBe(1);
-
-  const schedules = await invoke('architect_schedule_list') as ScheduledLaunch[];
-  expect(schedules).toHaveLength(1);
-  expect(await invoke('architect_get_version', { key: schedules[0].version })).toMatchObject(schedules[0].version);
 });
 
 test('keeps free messages scoped to one available agent and deduplicates retries', async () => {
@@ -226,18 +221,6 @@ test('keeps a seeded answer resolved while another request is open, then consume
   expect(decision.content.message).toContain('Oui.');
 });
 
-test('opens the seeded schedule for editing and retains schedule actions in memory', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
-  const [schedule] = await invoke('architect_schedule_list') as ScheduledLaunch[];
-  expect(await invoke('architect_launch_prepare', { version: schedule.version, configuration: schedule.configuration })).toMatchObject({ version: schedule.version, blockers: [] });
-  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } });
-  expect(await invoke('architect_schedule_list')).toMatchObject([{ id: schedule.id, suspended: true }]);
-  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'resume' } });
-  expect(await invoke('architect_schedule_list')).toMatchObject([{ id: schedule.id, suspended: false }]);
-  await invoke('architect_schedule_action', { id: schedule.id, action: { kind: 'delete' } });
-  expect(await invoke('architect_schedule_list')).toEqual([]);
-});
-
 test('lists an adapted execution under its own name while preserving the original and the run name', async () => {
   const { invoke } = createDemoRuntime(undefined, { architect: true });
   const key = { blueprintId: 'portal-review', number: 1 };
@@ -396,8 +379,6 @@ test('Architect and Operate share the demo projects and each run stays in its sy
   const records = await invoke('architect_launch_run_systems', {}) as ArchiveRunRecord[];
   expect(records.length).toBeGreaterThan(0);
   for (const record of records) expect(record.projectId).toBe(systemProject.get(record.version.blueprintId));
-  const [schedule] = await invoke('architect_schedule_list', {}) as ScheduledLaunch[];
-  expect(schedule.configuration.projectId).toBe(systemProject.get(schedule.version.blueprintId));
   expect(conversations.filter(conversation => conversation.scope_mode === 'Chat').every(conversation => conversation.project_id === null)).toBe(true);
   const created = await invoke('architect_create_project', { name: 'Atelier' }) as { id: string };
   const after = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;

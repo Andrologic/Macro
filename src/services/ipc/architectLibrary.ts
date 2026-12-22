@@ -56,7 +56,7 @@ export interface BlueprintImport {
   document: BlueprintDocument;
 }
 export interface BlueprintImportResult { projectId: string; blueprintId: string; imported: boolean }
-export interface BlueprintUse { kind: "execution" | "schedule"; ownerId: string }
+export interface BlueprintUse { kind: "execution"; ownerId: string }
 
 export interface LegacyImportReport {
   status: "complete" | "discoveryIncomplete";

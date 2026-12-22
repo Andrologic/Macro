@@ -83,7 +83,6 @@ test('validates changes without saving, then freezes settings and resources in a
   const saved = await invoke('architect_save_draft', input) as ProjectView;
   const version = await invoke('architect_save_version', { blueprintId, expectedRevision: saved.revision }) as BlueprintVersion;
   expect(version).toMatchObject({ number: 3, document: { annexes: { [path]: 'Nouveaux critères.' } }, project: { settings: input.batch.settings } });
-  expect(await invoke('architect_schedule_list')).toMatchObject([{ latestNumber: 3 }]);
   await invoke('architect_save_draft', { ...input, expectedRevision: saved.revision, batch: { files: [{ kind: 'remove', path }] } });
   expect(await invoke('architect_get_version', { key: { blueprintId, number: 3 } })).toMatchObject({ document: version.document });
 });

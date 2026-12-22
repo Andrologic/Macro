@@ -1075,10 +1075,9 @@ async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_overrid
     for selected in [None, Some(custom.clone()), None] {
         let mut launch = request(version.clone(), prepared.consent_token.clone());
         launch.configuration.working_folder = selected;
-        let result = start::launch_occurrence(
+        let result = start::launch_in(
             runtime(&host, &manager, &pool, &data),
             launch,
-            None,
             Some(automatic),
         )
         .await
@@ -2450,4 +2449,55 @@ async fn recovery_reauthorizes_archive_source_and_current_policy() {
     assert!(recovery::authorize(&pool, &manager, data.path(), &row)
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn restart_releases_the_folder_only_after_physical_work_ends() {
+    let data = tempfile::tempdir().unwrap();
+    let (pool, key) = archive_fixture(data.path(), manifest()).await;
+    let scope = start::scope_for(data.path(), &owner(&key.blueprint_id)).unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    // A run paused before shutdown, with no terminal verdict.
+    sqlx::raw_sql(
+        r#"INSERT INTO engine_flow030_runs VALUES ('run','flow','snapshot','epoch','{}',
+            '{"versions":{"contract":"agsdl-0.5.0"}}',
+            '{"paused":true,"stopping":false,"activations":[{"physical":false}]}');
+           INSERT INTO engine_flow030_owners VALUES ('run','flow','snapshot','epoch','owner','generation','live',hex(zeroblob(32)));
+           INSERT INTO engine_start030_requests VALUES ('request','{}','run','flow','snapshot','epoch','{}','{}');"#,
+    )
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO architect_launch_runs VALUES ('run',?,1,hex(zeroblob(32)),NULL,?,0,'{}')",
+    )
+    .bind(&key.blueprint_id)
+    .bind(data.path().to_str().unwrap())
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    assert!(folder_in_use(&mut db, &scope).await.unwrap());
+    let physical = "UPDATE engine_flow030_runs SET state_json=json_set(state_json,'$.activations[0].physical',?) WHERE system_id='run'";
+    sqlx::query(physical)
+        .bind(true)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    drop(db);
+    argentic_runtime::api::interrupt_previous_runs(&pool)
+        .await
+        .unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    assert!(folder_in_use(&mut db, &scope).await.unwrap());
+    sqlx::query(physical)
+        .bind(false)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(!folder_in_use(&mut db, &scope).await.unwrap());
+    sqlx::query("INSERT INTO engine_stop_quarantine VALUES ('run','flow')")
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(folder_in_use(&mut db, &scope).await.unwrap());
 }

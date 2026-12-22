@@ -189,7 +189,7 @@ pub(crate) async fn architect_launch_start(
     tokio::spawn(async move {
         let state = app.state::<DbPool>();
         let pool = pool(&state).await?;
-        start_archive(&app, &pool, request, None).await
+        start_archive(&app, &pool, request).await
     })
     .await
     .map_err(|_| {
@@ -205,7 +205,6 @@ pub(crate) async fn start_archive(
     app: &tauri::AppHandle,
     pool: &sqlx::SqlitePool,
     request: archive_start::LaunchRequest,
-    occurrence: Option<launch::schedule::Occurrence>,
 ) -> repository::Result<ArchiveLaunchReceipt> {
     let host = app.state::<crate::agsdl_host::HostState>();
     let manager = app.state::<crate::config::ConfigManager>();
@@ -219,61 +218,12 @@ pub(crate) async fn start_archive(
         tasks: ai.stream_tasks.clone(),
         private_access: Some(launch::private_access::ArchivePrivateAccess::for_app(app)),
     };
-    let result = match occurrence {
-        Some(occurrence) => {
-            archive_start::launch_occurrence(runtime, request, Some(occurrence), None).await?
-        }
-        None => {
-            let folder = automatic_folder_setting(app, pool).await?;
-            archive_start::launch_occurrence(runtime, request, None, Some(folder.launch_root()))
-                .await?
-        }
-    };
+    let folder = automatic_folder_setting(app, pool).await?;
+    let result = archive_start::launch_in(runtime, request, Some(folder.launch_root())).await?;
     Ok(ArchiveLaunchReceipt {
         identity: result.receipt.identity,
         source: result.capture.source,
     })
-}
-
-#[tauri::command]
-pub(crate) async fn architect_schedule_list(
-    state: State<'_, DbPool>,
-) -> repository::Result<Vec<launch::schedule::Schedule>> {
-    launch::schedule::list(&pool(&state).await?).await
-}
-
-#[tauri::command]
-pub(crate) async fn architect_schedule_save(
-    app: tauri::AppHandle,
-    state: State<'_, DbPool>,
-    manager: State<'_, crate::config::ConfigManager>,
-    request: launch::schedule::SaveSchedule,
-) -> repository::Result<String> {
-    let guard = state
-        .source_ready(None)
-        .await
-        .map_err(|_| repository::failure("STORAGE", "", "Execution database unavailable"))?;
-    launch::schedule::save(
-        &manager,
-        &guard.ready.pool,
-        &launch_data(&app)?,
-        request,
-        launch::schedule::now,
-    )
-    .await
-}
-
-#[tauri::command]
-pub(crate) async fn architect_schedule_action(
-    state: State<'_, DbPool>,
-    id: String,
-    action: launch::schedule::ScheduleAction,
-) -> repository::Result<()> {
-    let guard = state
-        .source_ready(None)
-        .await
-        .map_err(|_| repository::failure("STORAGE", "", "Execution database unavailable"))?;
-    launch::schedule::act(&guard.ready.pool, &id, action, launch::schedule::now()).await
 }
 
 #[tauri::command]

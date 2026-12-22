@@ -8,7 +8,6 @@ import type { BlueprintUse, BlueprintVersion, VersionKey } from '../services/ipc
 import { readLaunchFields, parseLaunchValues } from '../services/agsdl/launchFields';
 import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
 import type { submitExecutionHuman030, controlExecution030 } from '../services/ipc/agsdlExecution030';
-import type { architectSchedule, ScheduleAction, ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { RunHumanRequest030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type {
   DeliveryReceipt030, DeliveryRequest030, EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
@@ -454,10 +453,9 @@ function completeStage(run: DemoRun, playback: Playback, now: number, answer?: P
 }
 
 export function createDemoOperateExamples(
-  { version, listVersions, blueprintName }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'listVersions' | 'blueprintName'>,
+  { version, blueprintName }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'blueprintName'>,
   clock = Date.now,
 ) {
-  const latestVersion = (id: string) => listVersions(id)[0]?.number;
   const now = clock();
   const playbacks = new Map<string, Playback>();
   const deliveries = new Map<string, { request: DeliveryRequest030; receipt: DeliveryReceipt030 }>();
@@ -475,12 +473,6 @@ export function createDemoOperateExamples(
     }
     return run;
   }));
-  const schedules: ScheduledLaunch[] = [
-    { id: 'demo-schedule-catalogue', version: catalogue, latestNumber: 2, systemLabel: 'Contrôle du catalogue',
-      nextAtMs: now + 86_400_000, suspended: false, starting: false, issueCode: null, issueAtMs: null,
-      configuration: { projectId: 'demo-operations', workingFolder: '/demo/operations' }, startMessage: null, launchValues: { catalogue: 'Catalogue maison' },
-      modelOverrides: {}, policy: { catchUp: false, allowOverlap: false, alwaysLatest: true } },
-  ];
   const defaultFolder = '/demo/Documents/Macro';
   let customFolder: string | null = null;
   const folderSetting = () => ({ path: customFolder ?? defaultFolder, custom: customFolder !== null });
@@ -524,41 +516,6 @@ export function createDemoOperateExamples(
         (await runs()).unshift(run);
         return { identity: { systemStartId, snapshotId }, source: run.capture.source };
       }
-      case 'architect_schedule_list':
-        return schedules.map(schedule => ({ ...schedule, systemLabel: blueprintName(schedule.version.blueprintId), latestNumber: latestVersion(schedule.version.blueprintId) ?? schedule.version.number }));
-      case 'architect_schedule_save': {
-        const { id, launch, timing, policy } = args.request as Parameters<typeof architectSchedule.save>[0];
-        checkedLaunch(launch);
-        const index = schedules.findIndex(schedule => schedule.id === id);
-        if (id !== null && index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
-        const previous = schedules[index];
-        const scheduledId = id ?? crypto.randomUUID();
-        const schedule: ScheduledLaunch = {
-          id: scheduledId, version: launch.version, systemLabel: blueprintName(launch.version.blueprintId),
-          latestNumber: latestVersion(launch.version.blueprintId) ?? launch.version.number,
-          nextAtMs: timing?.firstAtMs ?? previous?.nextAtMs ?? null,
-          suspended: previous?.suspended ?? false, starting: false, issueCode: null, issueAtMs: null,
-          configuration: launch.configuration, startMessage: launch.startMessage, launchValues: launch.launchValues,
-          modelOverrides: launch.modelOverrides, policy,
-        };
-        schedules.splice(index < 0 ? schedules.length : index, index < 0 ? 0 : 1, schedule);
-        return scheduledId;
-      }
-      case 'architect_schedule_action': {
-        const index = schedules.findIndex(schedule => schedule.id === args.id);
-        if (index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
-        const schedule = schedules[index];
-        const action = args.action as ScheduleAction;
-        switch (action.kind) {
-          case 'delete': schedules.splice(index, 1); break;
-          case 'resume': schedule.suspended = false; break;
-          case 'suspend': schedule.suspended = true; break;
-          case 'dismiss':
-            if (action.atMs !== schedule.issueAtMs) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
-            schedule.issueAtMs = null; schedule.issueCode = null;
-        }
-        return;
-      }
       case 'architect_launch_run_systems': {
         const records = await runs();
         for (const run of records) {
@@ -579,7 +536,6 @@ export function createDemoOperateExamples(
         const key = args.key as VersionKey;
         return [
           ...(await runs()).filter(run => sameVersion(run.record.version, key)).map<BlueprintUse>(run => ({ kind: 'execution', ownerId: run.record.systemStartId })),
-          ...schedules.filter(schedule => sameVersion(schedule.version, key)).map<BlueprintUse>(schedule => ({ kind: 'schedule', ownerId: schedule.id })),
         ];
       }
       case 'execution_list_runs030': {

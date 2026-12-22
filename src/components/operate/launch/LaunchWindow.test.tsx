@@ -82,14 +82,13 @@ afterEach(() => {
   openWorkflowRun030(null);
 });
 
-it("names the system in the title and summarizes version, place and moment on one line", async () => {
+it("names the system in the title and summarizes version and place on one line", async () => {
   install(() => preview());
   await show();
   expect(dialog().querySelector("header strong")?.textContent).toBe("Launch “Code review”");
   const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
   expect(summary.textContent).toContain("Version 2");
   expect(summary.textContent).toContain("This machine");
-  expect(summary.textContent).toContain("Now");
   expect(summary.getAttribute("aria-expanded")).toBe("false");
   expect(dialog().textContent).not.toContain("Added the reviewer");
   expect(dialog().textContent).not.toContain("Working folder");
@@ -101,7 +100,6 @@ it("prefills an editable run name and keeps version and machine details availabl
   await click(dialog().querySelector("button[aria-expanded]"));
   expect(dialog().textContent).toContain("Added the reviewer");
   expect(dialog().textContent).toContain("Where");
-  expect(dialog().textContent).toContain("When");
   const options = [...dialog().querySelectorAll("select option")].map(option => option.textContent);
   expect(options[0]).toContain("Version 2 · latest");
   const name = dialog().querySelector<HTMLInputElement>("input")!;
@@ -967,226 +965,6 @@ it("keeps the version it was opened for: no picker, the check starts at once", a
   expect(!!dialog().querySelector('input[aria-label="Blueprint"]')).toBe(false);
   expect(calls.filter(call => call.command === "architect_launch_prepare")).toHaveLength(1);
   expect(primary().disabled).toBe(false);
-});
-
-it("requires a stored MCP secret for a schedule even when a manual run can ask later", async () => {
-  let stored = false;
-  install(() => preview({
-    secrets: [{ server: "reports", name: "TOKEN", stored, requestAtRun: !stored }],
-    remoteMcp: { reports: { url: "https://example.invalid/mcp", delivery: { TOKEN: "bearer" }, addressScope: "public" } },
-  }), command => {
-    if (command === "architect_launch_set_secret") { stored = true; return; }
-    if (command === "architect_schedule_save") return "schedule-1";
-    throw new Error(command);
-  });
-  await show();
-  expect(primary().disabled).toBe(false);
-  expect(dialog().querySelector('input[type="password"]')).toBeNull();
-  view.unmount();
-
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {} }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector('input[type="password"]')!, "fixture");
-  await click(byText("button", "Save secret", dialog()));
-  await flush();
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  const saved = calls.filter(call => call.command === "architect_schedule_save");
-  expect(saved).toHaveLength(1);
-  expect(JSON.stringify(saved[0].args)).not.toContain("fixture");
-});
-
-it("rechecks the model when the provider catalogue changes during schedule consent", async () => {
-  let available = true;
-  install(() => preview({
-    consentToken: "review", argenticModels: ["local/other"],
-    blockers: available ? [] : [{ code: "modelUnavailable", subject: "worker" }],
-  }), command => {
-    if (command !== "architect_schedule_save") throw new Error(command);
-    available = false;
-    throw { code: "modelUnavailable", pointer: "worker" };
-  });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {} }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await click(primary());
-  await click(primary());
-  await flush();
-  expect(available).toBe(false);
-  expect(primary().disabled).toBe(true);
-  expect(dialog().querySelector('input[type="file"]')).not.toBeNull();
-  expect(dialog().querySelector('[data-testid="schedule-first-at"]')).not.toBeNull();
-});
-
-it("uses the launch checks and consent to save a schedule without starting a run", async () => {
-  const onSaved = spyOn({ saved: () => {} }, "saved");
-  install(() => preview({ startMessageRequired: true, consentToken: "reviewed-permissions" }),
-    command => { if (command === "architect_schedule_save") return "schedule-1"; throw new Error(command); });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved }} />);
-  await flush();
-
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "02/01/2098 09:30");
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector("textarea")!, "Summarize scheduled work");
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  expect(calls.some(call => call.command === "architect_schedule_save")).toBe(false);
-  await click(primary());
-  await flush();
-  const saved = calls.find(call => call.command === "architect_schedule_save")?.args.request;
-  expect(saved).toEqual({
-    id: null,
-    launch: { version: archive, configuration: { workingFolder: null }, startMessage: "Summarize scheduled work",
-      name: null, consentToken: "reviewed-permissions", folderReuseToken: null, modelOverrides: {} },
-    timing: { firstAtMs: new Date("2098-01-02T09:30").getTime(), repeat: { kind: "once" } },
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: false },
-  });
-  expect(started()).toEqual([]);
-  expect(onSaved).toHaveBeenCalledTimes(1);
-});
-
-it("recovers typed inputs when editing a saved schedule", async () => {
-  const onSaved = spyOn({ saved: () => {} }, "saved");
-  const launchFields = {
-    version: "macro-launch-fields/1" as const,
-    fields: [
-      { key: "ticket", label: "Ticket", type: "number" as const, required: true },
-      { key: "send", label: "Send", type: "boolean" as const, required: true },
-    ],
-  };
-  const policy = { catchUp: true, allowOverlap: false, alwaysLatest: false };
-  install(() => preview({ launchFields }),
-    command => { if (command === "architect_schedule_save") return "schedule-1"; throw new Error(command); });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved, existing: {
-    id: "schedule-1", version: archive, systemLabel: "QA", latestNumber: archive.number,
-    nextAtMs: new Date("2098-01-02T09:30").getTime(), suspended: false, starting: false,
-    issueCode: null, issueAtMs: null, configuration: { workingFolder: null }, startMessage: null,
-    modelOverrides: {}, policy, launchValues: { ticket: 12.25, send: false },
-  } }} />);
-  await flush();
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  await flush();
-  expect(calls.find(call => call.command === "architect_schedule_save")?.args.request).toMatchObject({
-    id: "schedule-1",
-    launch: { version: archive, launchValues: { ticket: 12.25, send: false } },
-    timing: null,
-  });
-  expect(onSaved).toHaveBeenCalledTimes(1);
-});
-
-it("switches to the latest version's fields before saving a following schedule", async () => {
-  const onSaved = () => {};
-  const older = { ...archive, number: 1 };
-  install(args => {
-    const version = args.version as typeof archive;
-    const isLatest = version.number === archive.number;
-    return preview({ version, launchFields: {
-      version: "macro-launch-fields/1",
-      fields: [{ key: "ticket", label: isLatest ? "Ticket name" : "Ticket number",
-        type: isLatest ? "text" : "number", required: true }],
-    } });
-  }, command => { if (command === "architect_schedule_save") return "schedule-1"; throw new Error(command); });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={older} schedule={{ onSaved }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await fillField(dialog().querySelector('input[id$="-ticket"]')!, "42");
-  expect(primary().disabled).toBe(false);
-  const follow = byText("label", "Always use the latest version", dialog())!;
-  await click(follow.querySelector("input"));
-  await flush();
-  expect(dialog().textContent).toContain("Ticket name");
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector("textarea")!, "Intake");
-  await click(primary());
-  expect(calls.find(call => call.command === "architect_schedule_save")?.args.request).toMatchObject({
-    launch: { version: archive, launchValues: { ticket: "Intake" } },
-    policy: { alwaysLatest: true },
-  });
-});
-
-it("refreshes the latest version when the prepared archive disappears before saving", async () => {
-  let remaining = versions;
-  const onSaved = spyOn({ saved: () => {} }, "saved");
-  install(args => preview({ version: args.version as typeof archive }), (command, args) => {
-    if (command !== "architect_schedule_save") throw new Error(command);
-    const version = (args.request as { launch: LaunchRequest }).launch.version;
-    if (version.number === 2) {
-      remaining = versions.filter(option => option.number !== 2);
-      throw { code: "ARCHIVE_UNAVAILABLE" };
-    }
-    return "schedule-1";
-  }, () => remaining);
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await click(byText("label", "Always use the latest version", dialog())!.querySelector("input"));
-  await flush();
-  await click(primary());
-  await flush();
-  expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("Version 1");
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  expect(onSaved).toHaveBeenCalledTimes(1);
-});
-
-it("clears the unavailable version's inputs when preparation falls back to an older archive", async () => {
-  let remaining = versions;
-  install(args => {
-    const version = args.version as typeof archive;
-    if (version.number === 2) {
-      remaining = versions.filter(option => option.number !== 2);
-      throw { code: "ARCHIVE_UNAVAILABLE" };
-    }
-    return preview({ version, launchFields: {
-      version: "macro-launch-fields/1",
-      fields: [{ key: "ticket", label: "Ticket", type: "text", required: true }],
-    } });
-  }, undefined, () => remaining);
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {}, existing: {
-    id: "schedule-1", version: archive, systemLabel: "QA", latestNumber: archive.number,
-    nextAtMs: new Date("2098-01-02T09:30").getTime(), suspended: false, starting: false,
-    issueCode: null, issueAtMs: null, configuration: { workingFolder: "/previous" }, startMessage: null,
-    modelOverrides: { worker: { name: "previous" } }, launchValues: { ticket: "previous" },
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: true },
-  } }} />);
-  await flush();
-  expect(dialog().querySelector("textarea")?.value).toBe("");
-  expect(primary().disabled).toBe(true);
-  const prepared = calls.filter(call => call.command === "architect_launch_prepare");
-  expect(prepared.at(-1)?.args).toMatchObject({ version: { ...archive, number: 1 }, modelOverrides: {} });
-  expect(prepared.at(-1)?.args.configuration).toBeFalsy();
-});
-
-it("retries preparation when the listed latest archive becomes readable again", async () => {
-  let readable = false;
-  install(args => {
-    const version = args.version as typeof archive;
-    if (version.number === 2 && !readable) throw { code: "ARCHIVE_UNAVAILABLE" };
-    return preview({ version });
-  });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={{ ...archive, number: 1 }} schedule={{ onSaved: () => {} }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await click(byText("label", "Always use the latest version", dialog())!.querySelector("input"));
-  await flush();
-  expect(primary().disabled).toBe(true);
-  readable = true;
-  await click(byText("button", "Retry", dialog()));
-  await flush();
-  expect(primary().disabled).toBe(false);
-  expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("Version 2");
 });
 
 const previewPath = process.env.AGSDL_TRIAL_PREVIEW;

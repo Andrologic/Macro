@@ -620,54 +620,6 @@ for (const action of [{ kind: 'pauseRun' }, { kind: 'interruptWork', activationI
   });
 }
 
-it('shows schedule failures without runs and offers version updates and suspension', async () => {
-  const invoke = spyOn({ call: async (_command: string, _args: unknown) => undefined }, 'call');
-  installTauriRuntimeMock(invoke);
-  const open = spyOn({ schedule: (_item: unknown, _number: number) => {} }, 'schedule');
-  const refresh = spyOn({ schedules: () => {} }, 'schedules');
-  const schedule = { id: 'scheduled-1', version: { blueprintId: 'archive', number: 1 }, systemLabel: 'Synthèse',
-    latestNumber: 2, nextAtMs: now + HOUR, suspended: false, starting: false, issueCode: 'CONSENT_REQUIRED', issueAtMs: now,
-    configuration: { workingFolder: null }, startMessage: 'Summarize', modelOverrides: {},
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: false } };
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
-    setFilter={() => {}} schedules={[schedule]} onEditSchedule={open} onRefreshSchedules={refresh} />));
-  expect(rowTitles(host)).toEqual(['Synthèse']);
-  // The incident reads as a card of its own kind: what happened, how long ago, and the gesture.
-  const incident = host.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(incident.textContent).toContain(i18n.t('agsdl.schedule.failed', { ns: 'agsdl' }));
-  expect(incident.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label')).toBe(`${text('action.review')} · Synthèse`);
-  expect(rowTitles(host)).toEqual(['Synthèse']);
-  const planned = host.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(planned.textContent).toContain(i18n.t('agsdl.schedule.newVersion', { ns: 'agsdl', number: 2 }));
-  const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
-  const update = [...host.querySelectorAll('button')].find(button => button.title === label('update'));
-  await click(update);
-  expect(open).toHaveBeenCalledWith(schedule, 2);
-  await rightClick(host.querySelector('[data-operate-row]')!);
-  await click(menuItem(label('suspend')));
-  expect(invoke).toHaveBeenCalledWith('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } }, undefined);
-  expect(refresh).toHaveBeenCalledTimes(1);
-});
-
-it('keeps an unreadable schedule visible and removable without offering to start it', async () => {
-  const schedule = { id: 'invalid-schedule', version: { blueprintId: 'archive', number: 1 }, systemLabel: 'Synthèse',
-    latestNumber: 2, nextAtMs: null, suspended: true, starting: false, issueCode: 'INVALID_SCHEDULE_DATA', issueAtMs: null,
-    configuration: { workingFolder: null }, startMessage: null, modelOverrides: {},
-    policy: { catchUp: false, allowOverlap: false, alwaysLatest: false } };
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
-    setFilter={() => {}} schedules={[schedule]} onEditSchedule={() => {}} onRefreshSchedules={() => {}} />));
-  const row = host.querySelector('[data-operate-row]')!;
-  const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
-  expect(row.textContent).toContain(label('invalidData'));
-  expect(row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.disabled).toBe(true);
-  await rightClick(row);
-  expect(menuItem(label('remove'))).toBeTruthy();
-  expect(menuItem(label('resume'))).toBeUndefined();
-  expect(menuItem(label('update'))).toBeUndefined();
-});
-
 it('keeps two runs of the same system distinct, and long names whole in their tooltip while the line truncates', async () => {
   const long = 'A very long run name that cannot fit in a narrow column and keeps going ' + 'on '.repeat(20);
   await mount({ runs: [

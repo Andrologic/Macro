@@ -184,7 +184,7 @@ it("keeps archived blueprints in their own collapsed group", async () => {
   expect(nav().querySelector('[aria-label="Archives"]')?.textContent).toContain("Mes systèmes");
 });
 
-it("deletes a free version after a confirmation, and refuses a version a run or a schedule uses", async () => {
+it("deletes a free version after a confirmation, and refuses a version a run uses", async () => {
   await mount();
   await open("Mes systèmes", "Revue de code");
   act(() => useArchitectDialogStore.getState().open({ kind: "deleteVersion", key: { blueprintId: "bp1", number: 1 } }));
@@ -199,7 +199,7 @@ it("deletes a free version after a confirmation, and refuses a version a run or 
   uses = [{ kind: "execution", ownerId: "run-1" }];
   act(() => useArchitectDialogStore.getState().open({ kind: "deleteVersion", key: { blueprintId: "bp1", number: 2 } }));
   await flush();
-  expect(dialogText()).toContain("used by an execution or a schedule");
+  expect(dialogText()).toContain("used by an execution, so");
   expect(byText('[role="dialog"] button', "Delete")).toBeUndefined();
   expect(calls.filter(call => call.command === "architect_delete_version")).toHaveLength(1);
 });

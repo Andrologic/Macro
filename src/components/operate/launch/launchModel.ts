@@ -94,7 +94,7 @@ export function failureCode(failure: unknown): string {
 export function isRecheckFailure(code: string): boolean {
   return ["WORKING_FOLDER_IN_USE", "WORKING_FOLDER_CHANGED", "WORKING_FOLDER_UNAVAILABLE", "workingFolderRequired",
     "CONSENT_REQUIRED", "MODEL_UNAVAILABLE", "MCP_SECRETS_UNAVAILABLE", "ARGENTIC_PROVIDER_CONFIG",
-    // Schedule admission returns the preview blocker code when a provider changed.
+    // Launch admission returns the preview blocker code when a provider changed.
     "modelUnavailable", "codexUnavailable",
     "mcpSecretDeliveryRequired", "mcpSecretHeader", "mcpSecretHeaderConflict",
     "mcpPrivateNetworkRequired", "mcpAddressScopeMismatch", "mcpAddressUnsupported"].includes(code) ||
