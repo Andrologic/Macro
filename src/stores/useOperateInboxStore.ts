@@ -1,5 +1,6 @@
 import { matchesOperateRun, operateMachine, setOperateGraphOpen } from '../services/operateWorkspace';
 import { create } from 'zustand';
+import { readDocument } from '../services/agsdl/document';
 import { architectLibrary } from '../services/ipc/architectLibrary';
 import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
@@ -16,7 +17,7 @@ import {
 } from '../services/operateInboxModel';
 import { controlExecution030, deleteExecution030, stopExecution030, updateOperateInbox } from '../services/tauriIpc';
 import {
-  openWorkflowRun030, refreshArchiveRunAccess, subscribeWorkflowRunAccess030, workflowAgentTaskId,
+  openWorkflowRun030, refreshArchiveRunAccess, refreshProjectRunAccess030, subscribeWorkflowRunAccess030, workflowAgentTaskId,
   workflowRunAccessSnapshot030, workflowRunTargetSnapshot030, type WorkflowRunRegistration030,
 } from '../services/workflowAgentTasks';
 import { instanceOperatorState030, runOperatorAction030, threadOperatorAction030, type ObservedOperatorAction030 } from '../services/agsdl/operator030';
@@ -81,6 +82,13 @@ function executionLabels(inspection: RunInspection030, requests: readonly RunHum
   }
 }
 
+function authoredTitle(inspection: RunInspection030 | null | undefined): string | undefined {
+  try {
+    const { title } = readDocument(inspection!.capture.authoredSource);
+    return typeof title === 'string' && title.trim() ? title.trim() : undefined;
+  } catch { return undefined; }
+}
+
 function readRunInputs(
   registration: WorkflowRunRegistration030,
   tasksById: ReadonlyMap<string, { title: string; plan_title: string | null }>,
@@ -114,7 +122,7 @@ function readRunInputs(
       }
     }
     const systemLabel = registration.systemLabel ?? (state?.instances[0]
-      ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? scope.source.owner.planId;
+      ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? authoredTitle(inspection) ?? scope.source.owner.planId;
     const archiveRun = registration.archiveRuns?.get(id);
     const projectId = archiveRun?.projectId ?? scope.source.owner.projectId;
     const projectLabel = projects.get(projectId);
@@ -221,9 +229,13 @@ function observeOperateInbox(): () => void {
     if (next.standaloneProjects !== previous.standaloneProjects || next.projectGroups !== previous.projectGroups) publish();
   });
   follow();
-  const refreshArchives = () => { void refreshArchiveRunAccess({ poll: true }).catch(() => {}); };
-  refreshArchives();
-  const archivePoll = setInterval(refreshArchives, 5_000);
+  let projectRefresh: Promise<void> | undefined;
+  const refreshRuns = () => {
+    void refreshArchiveRunAccess({ poll: true }).catch(() => {});
+    projectRefresh ??= refreshProjectRunAccess030().catch(() => {}).finally(() => { projectRefresh = undefined; });
+  };
+  refreshRuns();
+  const archivePoll = setInterval(refreshRuns, 5_000);
   return () => {
     clearInterval(archivePoll);
     active = false;

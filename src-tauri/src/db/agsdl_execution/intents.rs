@@ -596,6 +596,34 @@ pub(crate) async fn read_open(
 
 /// Historical attestation, including acknowledged tombstones. This deferred
 /// transaction only reads retained facts and never reconciles or admits work.
+/// Scopes of the runs launched from a project plan, before the blueprint library.
+/// The caller still authenticates each one against its project metadata.
+pub(crate) async fn project_run_scopes030(
+    pool: &SqlitePool,
+) -> IntentResult<Vec<ExecutionIntentScope>> {
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT DISTINCT project_id,plan_id,branch,conversation_id FROM engine_ui_intents
+         WHERE admission_system030_id IS NOT NULL AND project_id<>?
+         ORDER BY project_id,plan_id,branch,conversation_id",
+    )
+    .bind(crate::architect_launch::PROJECT_ID)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(project_id, plan_id, branch, conversation_id)| ExecutionIntentScope {
+                owner: EngineSourceOwner {
+                    project_id,
+                    plan_id,
+                    branch,
+                },
+                conversation_id,
+            },
+        )
+        .collect())
+}
+
 pub(crate) async fn read_run_correlation030(
     pool: &SqlitePool,
     scope: &ExecutionIntentScope,

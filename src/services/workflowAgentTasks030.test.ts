@@ -9,7 +9,7 @@ import {
 configureProductionWorkflowRunAccess030,
 configureWorkflowRunAccess030,
 getWorkflowRunAccess030,
-loadWorkflowAgentTasks,projectWorkflowAgentTasks030,readWorkflowRun030,refreshArchiveRunAccess,
+loadWorkflowAgentTasks,projectWorkflowAgentTasks030,readWorkflowRun030,refreshArchiveRunAccess,refreshProjectRunAccess030,
 workflowRunAccessSnapshot030
 } from './workflowAgentTasks';
 import { workflowTaskFixture } from './workflowAgentTasks.fixtures';
@@ -47,6 +47,28 @@ it('coalesces slow archive polls and publishes a fresh inventory after an explic
   await forced;
   expect(transport).toHaveBeenCalledTimes(2);
   expect([...workflowRunAccessSnapshot030()[0].archiveRuns!.keys()]).toEqual(['first', 'newer']);
+});
+
+it('finds runs of earlier projects from their own records, without reading any plan', async () => {
+  const f = await nativeAgentRunFixture030();
+  const { transport } = nativeTransportFor030(f);
+  const scope = { owner: f.summary.source.owner, conversationId: 'design-conversation' };
+  const refresh = mock(async () => {});
+  let available = false;
+  const invoke = mock(async (command: string) => {
+    expect(command).toBe('execution_list_project_scopes030');
+    if (!available) throw new Error('starting');
+    return [scope];
+  });
+  installTauriRuntimeMock(invoke);
+  configureWorkflowRunAccess030(value => ({ access: { ...createRunInspectionAccess030({ ...value, conversationId: value.conversationId! }, transport), refreshCatalog: refresh } }));
+  await expect(refreshProjectRunAccess030()).rejects.toThrow('starting');
+  available = true;
+  await refreshProjectRunAccess030();
+  await refreshProjectRunAccess030();
+  expect(workflowRunAccessSnapshot030().map(item => item.scope)).toEqual([scope]);
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 it('discovers actual 030 requests separately from legacy engine_systems and initializes production idempotently', async () => {

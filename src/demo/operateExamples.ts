@@ -529,6 +529,7 @@ export function createDemoOperateExamples(
         // The native archive joins the current blueprint name, even for adapted or renamed systems.
         return records.map<ArchiveRunRecord>(({ record }) => ({ ...record, systemLabel: blueprintName(record.version.blueprintId) }));
       }
+      case 'execution_list_project_scopes030': return [];
       case 'architect_execution_hidden_agents': {
         const run = (await runs()).find(item => item.record.systemStartId === args.executionId);
         return run ? version(run.record.version).project?.settings.hiddenAgentIds ?? [] : [];

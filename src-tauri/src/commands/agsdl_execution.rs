@@ -664,6 +664,40 @@ pub async fn execution_read_run_correlation030(
     .await
 }
 
+/// Runs launched from a project before the blueprint library. Read only: a scope
+/// whose project or plan can no longer be authenticated is left out.
+#[tauri::command]
+pub async fn execution_list_project_scopes030(
+    app: tauri::AppHandle,
+) -> IntentResult<Vec<ExecutionIntentScope>> {
+    let workspace = app
+        .state::<crate::WorkspaceMetadataRoot>()
+        .0
+        .read()
+        .await
+        .clone();
+    list_project_scopes030_scoped(&intent_pool(&app).await?, &workspace).await
+}
+
+pub(crate) async fn list_project_scopes030_scoped(
+    pool: &sqlx::SqlitePool,
+    workspace: &std::path::Path,
+) -> IntentResult<Vec<ExecutionIntentScope>> {
+    let mut scopes = Vec::new();
+    for scope in intents::project_run_scopes030(pool).await? {
+        match crate::workspace::architect::lock_execution_correlation_scope(workspace, &scope).await
+        {
+            Ok(_) => scopes.push(scope),
+            Err(error) => tracing::warn!(
+                code = %error.code,
+                project_id = %scope.owner.project_id,
+                "Runs of an earlier project cannot be read"
+            ),
+        }
+    }
+    Ok(scopes)
+}
+
 pub(crate) async fn read_run_correlation030_scoped(
     pool: &sqlx::SqlitePool,
     workspace: &std::path::Path,

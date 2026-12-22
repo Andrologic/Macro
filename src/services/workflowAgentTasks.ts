@@ -53,6 +53,7 @@ export const workflowRunAccessSnapshot030 = () => runAccesses030;
 export function configureWorkflowRunAccess030(factory: typeof runFactory030): void {
   if (runFactory030 === factory) return;
   registryGeneration += 1;
+  projectScopes030 = undefined;
   runFactory030 = factory;
   if (!factory) runAccesses030 = [];
   runAccessListeners030.forEach(listener => listener());
@@ -96,6 +97,20 @@ export function refreshArchiveRunAccess(options?: { poll?: boolean }): Promise<v
     return refreshArchiveRunAccess();
   });
   return archiveRefreshFollowup;
+}
+
+let projectScopes030: Promise<void> | undefined;
+/** Runs launched from a project, before the blueprint library. Nothing starts
+ * there any more, so their scopes are discovered once and then only refreshed. */
+export async function refreshProjectRunAccess030(): Promise<void> {
+  const generation = registryGeneration;
+  projectScopes030 ??= ipc.listExecutionProjectScopes030().then(scopes => {
+    if (generation === registryGeneration) scopes.forEach(getWorkflowRunAccess030);
+  }).catch(error => { projectScopes030 = undefined; throw error; });
+  await projectScopes030;
+  await Promise.allSettled(runAccesses030
+    .filter(({ scope, location }) => scope.owner.projectId !== ARCHIVE_RUN_PROJECT && location?.kind !== 'remote')
+    .map(({ access }) => access.refreshCatalog?.() ?? access.refreshHistory()));
 }
 
 async function readArchiveRunAccess(generation: number): Promise<void> {

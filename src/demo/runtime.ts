@@ -176,6 +176,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         case 'architect_launch_list_files':
         case 'architect_launch_read_file':
         case 'architect_execution_hidden_agents':
+        case 'execution_list_project_scopes030':
         case 'architect_list_uses':
         case 'execution_list_runs030':
         case 'execution_read_snapshot':

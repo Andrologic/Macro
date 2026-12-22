@@ -68,6 +68,10 @@ export function readExecutionRunCorrelation030(
   return invoke('execution_read_run_correlation030', { scope, systemStartId });
 }
 
+export function listExecutionProjectScopes030(): Promise<ExecutionIntentScope[]> {
+  return invoke('execution_list_project_scopes030');
+}
+
 /** Native receipt identifies durable arbitration, independently of UI lifetime. */
 export function submitExecutionHuman030(input: {
   scope: import('../../types/generated/ipc').HumanScope030;
