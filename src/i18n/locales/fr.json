@@ -2960,7 +2960,6 @@
       "reviewBody": "{{task}} : bilan prêt à relire."
     },
     "emptyTitle": "Aucune notification",
-    "emptySubtitle": "Les notifications d’informations, d’avertissements et d’erreurs apparaissent ici.",
     "allRead": "Tous rattrapés",
     "unreadCount": "{{count}} non lu",
     "group": {

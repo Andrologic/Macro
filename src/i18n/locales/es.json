@@ -2960,7 +2960,6 @@
       "reviewBody": "{{task}} está lista para tu revisión."
     },
     "emptyTitle": "Sin notificaciones",
-    "emptySubtitle": "Aquí aparecen notificaciones de información, advertencias y errores.",
     "allRead": "todos atrapados",
     "unreadCount": "{{count}} no leído",
     "group": {

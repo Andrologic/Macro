@@ -2960,7 +2960,6 @@
       "reviewBody": "{{task}} is ready for your review."
     },
     "emptyTitle": "No notifications",
-    "emptySubtitle": "Info, warning, and error notifications appear here.",
     "allRead": "All caught up",
     "unreadCount": "{{count}} unread",
     "group": {

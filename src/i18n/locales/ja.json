@@ -2960,7 +2960,6 @@
       "reviewBody": "{{task}} のレビュー準備ができました。"
     },
     "emptyTitle": "通知はありません",
-    "emptySubtitle": "情報、警告、エラー通知がここに表示されます。",
     "allRead": "全部追いついた",
     "unreadCount": "{{count}}未読",
     "group": {

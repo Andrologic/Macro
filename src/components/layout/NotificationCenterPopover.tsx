@@ -169,14 +169,9 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
             <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card">
               <Icon name="bell" size={16} className="text-muted-foreground" />
             </div>
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-foreground">
-                {t('notifications.emptyTitle', 'No notifications')}
-              </p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t('notifications.emptySubtitle', 'Info, warning, and error notifications appear here.')}
-              </p>
-            </div>
+            <p className="text-sm font-medium text-foreground">
+              {t('notifications.emptyTitle', 'No notifications')}
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
