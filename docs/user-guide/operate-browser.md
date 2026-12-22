@@ -4,7 +4,9 @@ Dans **Operate**, sélectionnez une tâche classique, ouvrez le panneau droit, p
 **Navigateur**. Si vous avez sélectionné une instance d’agent, le panneau droit
 affiche le graphe de son exécution. Revenez à la tâche pour retrouver ses onglets.
 Le bouton **+** ouvre un autre onglet. Vous pouvez saisir une adresse HTTPS ou
-une adresse de développement comme `localhost:5173`.
+une adresse de développement comme `localhost:5173`. Un clic sur ce type de
+lien dans le terminal d’Operate conserve le terminal et ouvre la page dans la
+même tâche.
 
 ## Tester une page
 
@@ -26,7 +28,7 @@ une adresse de développement comme `localhost:5173`.
 
 Sur le bureau, attendez la fin du chargement, puis ouvrez **Options du
 navigateur** et cliquez sur **Détacher l’onglet**. Vous pouvez déplacer la
-fenêtre sur un autre écran ou replier le panneau.
+fenêtre sur un autre écran et utiliser le terminal ou replier le panneau.
 L’adresse et les commandes de navigation restent dans Operate. La barre de
 titre de la fenêtre indique l’origine du site.
 

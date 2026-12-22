@@ -13,7 +13,7 @@ const session = (id: string, status = 'running'): ProjectCommandSession => ({
 });
 const target = (projectId: string): TaskProjectCommand => ({
   projectId, projectName: projectId, worktreePath: `/worktrees/${projectId}`,
-  command: 'bun dev',
+  command: 'bun dev', openTerminalOnRun: true,
 });
 function fixture() {
   const runs: Record<string, TaskCommandRunState> = {};
@@ -24,7 +24,7 @@ function fixture() {
   const release = mock(() => {});
   const service = createTaskProjectCommands(new ProjectCommandRunner({
     start, close, read: () => null, subscribe: () => () => {},
-  }), {
+  }, { reveal: () => {} }), {
     readRuns: () => runs,
     writeRun: (id, value) => { if (value) runs[id] = value; else delete runs[id]; },
     acquireOperation: acquire, releaseOperation: release, reportError: (error) => { errors.push(error); },

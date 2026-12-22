@@ -3234,7 +3234,28 @@
     "revertChunk": "Annuler les modifications de ce bloc"
   },
   "terminal": {
-    "manualDraftBanner": "Envoyez un premier message pour nommer cette fonctionnalité et préparer sa branche, son worktree et son terminal."
+    "title": "Terminal",
+    "chooseProject": "Choisir un projet",
+    "currentProject": "Projet actuel",
+    "manualDraftUnavailable": "Brouillon manuel indisponible",
+    "manualDraftBlockedTitle": "Brouillon manuel indisponible",
+    "manualDraftBlockedDescription": "Envoyez un premier message pour nommer cette fonctionnalité et préparer sa branche, son worktree et son terminal.",
+    "manualDraftBanner": "Envoyez un premier message pour nommer cette fonctionnalité et préparer sa branche, son worktree et son terminal.",
+    "newTerminal": "Nouveau terminal",
+    "addProjectToOpen": "Ajoutez un projet pour ouvrir un terminal.",
+    "selectProjectToOpen": "Sélectionnez un projet pour ouvrir un terminal.",
+    "chooseProjectBeforeOpen": "Choisissez un projet avant d’ouvrir un terminal.",
+    "noTerminalForSubProject": "Aucun terminal n’est encore disponible pour ce projet.",
+    "openWithPlus": "Ouvrez-en un avec le bouton +.",
+    "disconnected": "Déconnecté",
+    "disconnectedDescription": "Cette session de terminal n'est plus attachée à un processus actif.",
+    "clear": "Effacer le terminal",
+    "interrupt": "Interrompre le terminal",
+    "reconnect": "Reconnecter",
+    "search": "Rechercher dans le terminal",
+    "searchPlaceholder": "Rechercher dans le terminal",
+    "searchPrevious": "Correspondance précédente",
+    "searchNext": "Correspondance suivante"
   },
   "codeViewer": {
     "title": "Fichier de code",

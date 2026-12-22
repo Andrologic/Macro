@@ -25,6 +25,7 @@ export interface TaskProjectCommand {
   projectName: string;
   worktreePath: string;
   command: string;
+  openTerminalOnRun: boolean;
   beforeEffect?: () => Promise<void>;
   expectedBranch?: string | null;
 }
@@ -149,7 +150,7 @@ export function createTaskProjectCommands(runner: ProjectCommandRunner, ports: T
         const session = await runner.start({
           purpose: 'task', taskId, taskTitle: input.taskTitle,
           projectId: target.projectId, projectName: target.projectName,
-          cwd: target.worktreePath, command: target.command,
+          cwd: target.worktreePath, command: target.command, reveal: target.openTerminalOnRun,
           beforeEffect: target.beforeEffect, expectedBranch: target.expectedBranch,
         });
         if (cancelled()) {

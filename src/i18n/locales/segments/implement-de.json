@@ -184,7 +184,7 @@
   "previewTab": "Vorschau",
   "loadingRepositoryChanges": "Repository-Änderungen werden geladen...",
   "worktreeSetupFailed": "Worktree-Setup für {{project}} fehlgeschlagen.",
-  "worktreeSetupFailedDescription": "Macro fährt fort. Prüfen Sie den Setup-Befehl dieses Projekts.",
+  "worktreeSetupFailedDescription": "Macro fährt fort. Das Setup-Terminal wurde zur Prüfung geöffnet.",
   "taskActions": "Aufgabenaktionen",
   "reopenTask": "Erneut öffnen",
   "restoreTask": "Wiederherstellen",

@@ -7,6 +7,7 @@ import { demoProjects } from '../../demo/fixtures';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useTaskStore } from '../../stores/useTaskStore';
+import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
@@ -28,6 +29,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
   const tasks = useTaskStore.getState();
+  const terminal = useTerminalStore.getState();
   const operateTabs = useOperateTabsStore.getState();
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -51,6 +53,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(conversation).not.toBeNull();
     expect(conversation.textContent).toContain('Revue produit Luma');
     expect(conversation.querySelector('[data-tour-id="chat-footer"]')?.textContent).toContain('Anna');
+    expect(conversation.querySelector('[data-tour-id="implement-terminal-toggle"]')).toBeNull();
     expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
 
     await act(async () => {
@@ -73,7 +76,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     };
     expect(getTabs()).toHaveLength(0);
     expect([...details.querySelectorAll<HTMLButtonElement>('[data-operate-launcher]')]
-      .map(button => button.dataset.operateLauncher)).toEqual(['browser', 'changes', 'files']);
+      .map(button => button.dataset.operateLauncher)).toEqual(['browser', 'terminal', 'changes', 'files']);
     expect(details.querySelector('button[aria-haspopup="menu"]')).toBeNull();
     await act(async () => { details.querySelector<HTMLButtonElement>('[data-operate-launcher="changes"]')!.click(); });
     expect(details.querySelector('[data-operate-launcher]')).toBeNull();
@@ -120,7 +123,20 @@ it('loads the normal workspace and reopens the existing chat when switching task
     expect(getTabs().at(-1)?.textContent).toBe('localhost:4173');
     expect(details.querySelector('iframe')).toBe(frame);
 
+    mock.module('../../services/terminalRuntime', () => ({
+      default: { focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined },
+    }));
+    await act(async () => {
+      useAppStore.getState().setRightPanelOpen(false);
+      useTerminalStore.getState().setPanelOpen(true);
+      await import('../terminal/TerminalPanel');
+    });
+    expect(useAppStore.getState().isRightPanelOpen).toBe(true);
+    expect(getTabs().find(tab => tab.dataset.operateSurface === 'terminal')?.getAttribute('aria-selected')).toBe('true');
+    expect(details.querySelector('[data-tour-id="terminal-panel"]')).not.toBeNull();
+    expect(conversation.querySelector('[data-tour-id="terminal-panel"]')).toBeNull();
     await act(async () => { getTabs().find(tab => tab.dataset.operateSurface === 'files')!.click(); });
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
     expect(details.querySelector('iframe')).toBe(frame);
     expect(details.textContent).toContain('player.ts');
 
@@ -140,7 +156,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
       await useChatStore.getState().ensureConversationForCurrentMode();
     });
     details = host.querySelector('aside')!;
-    expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser']);
+    expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser', 'terminal']);
     expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
     expect(getTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.operateSurface).toBe('files');
 
@@ -163,25 +179,30 @@ it('loads the normal workspace and reopens the existing chat when switching task
     }
     expect(getTabs()).toHaveLength(0);
     expect(useAppStore.getState().isRightPanelOpen).toBe(false);
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
     const disabledKinds = (selector: string, key: 'operateLauncher' | 'operateSurface') =>
       [...document.querySelectorAll<HTMLButtonElement>(selector)].map(button => button.dataset[key]);
     await act(async () => useAppStore.setState({
       standaloneProjects: demoProjects.map(project => ({ ...project, isReadOnly: true })),
     }));
-    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual([]);
+    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['terminal']);
     workspaceMissing = true;
     await act(async () => useAppStore.setState({ standaloneProjects: demoProjects }));
-    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['changes', 'files']);
+    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['terminal', 'changes', 'files']);
     await act(async () => useAppStore.setState({
       standaloneProjects: demoProjects.map(project => ({ ...project, isReadOnly: true })),
     }));
+    await act(async () => useTerminalStore.getState().setPanelOpen(true));
     expect(useAppStore.getState().isRightPanelOpen).toBe(false);
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
     expect(getTabs()).toHaveLength(0);
     await act(async () => details.querySelector<HTMLButtonElement>('[data-operate-launcher="browser"]')!.click());
     await act(async () => details.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
-    expect(disabledKinds('[role="menuitem"][data-operate-surface]:disabled', 'operateSurface')).toEqual(['changes', 'files']);
+    expect(disabledKinds('[role="menuitem"][data-operate-surface]:disabled', 'operateSurface')).toEqual(['terminal', 'changes', 'files']);
     await act(async () => useAppStore.setState({ selectedTaskId: null }));
     expect(host.querySelector('aside')).toBeNull();
+    await act(async () => useTerminalStore.getState().setPanelOpen(true));
+    expect(useTerminalStore.getState().panelOpen).toBe(false);
     expect(useAppStore.getState().isRightPanelOpen).toBe(false);
     expect(useOperateTabsStore.getState().byTask.has('')).toBe(false);
   } finally {
@@ -193,6 +214,7 @@ it('loads the normal workspace and reopens the existing chat when switching task
     useChatStore.setState(chat);
     useAppStore.setState(app);
     useTaskStore.setState(tasks);
+    useTerminalStore.setState(terminal);
     useOperateTabsStore.setState(operateTabs);
     mock.restore();
     removeTauriRuntimeMock();

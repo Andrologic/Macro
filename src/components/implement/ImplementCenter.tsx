@@ -2,9 +2,13 @@ import React from 'react';
 import ChatZone from '../chat/ChatZone';
 import { useAppStore } from '../../stores/useAppStore';
 import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
+import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
+import { useTaskStore } from '../../stores/useTaskStore';
+import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
+import { isTauriAvailable } from '../../services/tauriIpc';
 import { subscribeOperateInbox } from '../../stores/useOperateInboxStore';
-import { demoWorkflowJourney, useOperateSelection } from '../../services/operateWorkspace';
+import { demoWorkflowJourney, useOperateSelection, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
@@ -23,6 +27,36 @@ export const ImplementCenter: React.FC = () => {
   }, [selection.kind, taskId]);
 
   React.useEffect(() => demoWorkflowJourney ? undefined : subscribeOperateInbox(), []);
+  React.useEffect(() => {
+    if (selection.kind !== 'tasks') {
+      useTerminalStore.getState().setPanelOpen(false);
+      return;
+    }
+    const openTerminalPanel = () => {
+      const app = useAppStore.getState();
+      const { selectedTaskId, isRightPanelOpen, setRightPanelOpen } = app;
+      const selectedTask = useTaskStore.getState().tasks.find(task => task.id === selectedTaskId);
+      if (workflowRunTargetSnapshot030() || !selectedTaskId || !isTauriAvailable() || !getWritableTaskTerminalProjects({ ...app, selectedTask }).length) {
+        useTerminalStore.getState().setPanelOpen(false);
+        return;
+      }
+      useOperateTabsStore.getState().open(selectedTaskId, { id: 'terminal', kind: 'terminal' });
+      if (!isRightPanelOpen) setRightPanelOpen(true);
+    };
+    if (useTerminalStore.getState().panelOpen) openTerminalPanel();
+
+    const unsubscribeTerminal = useTerminalStore.subscribe((next, previous) => {
+      if (next.panelOpen && !previous.panelOpen) openTerminalPanel();
+    });
+    const unsubscribePanel = useAppStore.subscribe((next, previous) => {
+      if (next.isRightPanelOpen === previous.isRightPanelOpen && next.selectedTaskId === previous.selectedTaskId) return;
+      const terminal = useTerminalStore.getState();
+      const visible = next.mode === 'Implement' && next.isRightPanelOpen && next.selectedTaskId !== null
+        && useOperateTabsStore.getState().byTask.get(next.selectedTaskId)?.activeId === 'terminal';
+      if (terminal.panelOpen !== visible) terminal.setPanelOpen(visible);
+    });
+    return () => { unsubscribeTerminal(); unsubscribePanel(); };
+  }, [selection.kind]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

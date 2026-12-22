@@ -4,7 +4,7 @@ import { ProjectCommandRunner, type ProjectCommandSession } from './ProjectComma
 it.each(['completed', 'failed', 'cancelled', 'restored-disconnected'])('reads immediate %s completion without subscribing', async (status) => {
   const session = { id: 'pty', status, hasLiveSession: false, lastExitCode: 0 };
   const subscribe = mock(() => () => {});
-  const runner = new ProjectCommandRunner({ start: async () => session, read: () => session, subscribe, close: async () => {} });
+  const runner = new ProjectCommandRunner({ start: async () => session, read: () => session, subscribe, close: async () => {} }, { reveal: () => {} });
   expect(await runner.waitForCompletion('pty')).toBe(session);
   expect(subscribe).not.toHaveBeenCalled();
 });
@@ -21,7 +21,7 @@ it.each([true, false])('cleans up when completion/removal occurs during subscrib
       return unsubscribe;
     },
     close: async () => {},
-  });
+  }, { reveal: () => {} });
   expect(await runner.waitForCompletion('pty')).toBe(session);
   expect(unsubscribe).toHaveBeenCalledTimes(1);
 });

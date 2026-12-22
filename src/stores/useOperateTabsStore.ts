@@ -2,9 +2,9 @@ import { create } from 'zustand';
 import { OperateBrowserSession } from '../services/operateBrowserSession';
 import type { BrowserProfile } from '../services/tauriIpc';
 
-export type OperateSurfaceKind = 'changes' | 'files' | 'browser';
+export type OperateSurfaceKind = 'changes' | 'files' | 'terminal' | 'browser';
 export type OperateSurface =
-  | { id: string; kind: 'changes' | 'files' }
+  | { id: string; kind: 'changes' | 'files' | 'terminal' }
   | { id: string; kind: 'browser'; session: OperateBrowserSession }
   | { id: string; kind: 'file'; root: string; path: string; name: string };
 

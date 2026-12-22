@@ -990,6 +990,7 @@ describe('useTerminalStore', () => {
       cwd: 'C:/repos/api/.macro/worktrees/task-1',
       title: 'Task 1 API',
       command: 'flutter install; flutter run -d macos',
+      reveal: true,
       promptContext: {
         projectLabel: 'api',
         taskLabel: 'Refactor compiler',
@@ -1164,7 +1165,7 @@ describe('useTerminalStore', () => {
     const { useTerminalStore } = await loadTerminalStore();
     let authorizationCount = 0;
     await useTerminalStore.getState().startTaskCommandTab({ taskId: 'task-1', projectId: 'project-2',
-      cwd: 'C:/repos/api', title: 'Run fixture', command: 'echo fixture',
+      cwd: 'C:/repos/api', title: 'Run fixture', command: 'echo fixture', reveal: false,
       beforeEffect: async () => { authorizationCount++; },
     });
     expect(authorizationCount).toBe(2);
@@ -1266,6 +1267,7 @@ describe('useTerminalStore', () => {
       cwd: 'C:/repos/web/.macro/worktrees/task-1',
       title: 'Task 1 Web',
       command: 'bun test',
+      reveal: true,
       promptContext: null,
     });
 
@@ -1287,6 +1289,7 @@ describe('useTerminalStore', () => {
       cwd: 'C:/repos/web/.macro/worktrees/task-1',
       title: 'Task 1 Web',
       command: 'bun test',
+      reveal: true,
       promptContext: null,
     });
 

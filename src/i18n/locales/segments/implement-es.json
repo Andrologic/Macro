@@ -184,7 +184,7 @@
   "previewTab": "Vista previa",
   "loadingRepositoryChanges": "Cargando cambios en el repositorio...",
   "worktreeSetupFailed": "El setup del worktree falló para {{project}}.",
-  "worktreeSetupFailedDescription": "Macro continuará. Revisa el comando de preparación de este proyecto.",
+  "worktreeSetupFailedDescription": "Macro continuará. El terminal de setup se abrió para revisión.",
   "taskActions": "Acciones de la tarea",
   "reopenTask": "Reabrir",
   "restoreTask": "Restaurar",

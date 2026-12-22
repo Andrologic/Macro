@@ -14,6 +14,7 @@ import { loadPreference, PREF_KEYS, savePreference } from '../services/preferenc
 import { resolveProjectExecutionContext } from '../services/projectExecutionContext';
 import { getPlanExecutionModesByProjectId } from '../services/planExecutionModes';
 import { buildTerminalDisplayMetadata } from '../services/terminalDisplayMetadata';
+import type { TerminalLifecyclePort } from '../services/terminalLifecycle';
 import { isManualDraftPendingInitialization } from '../services/manualDraftInitialization';
 import { useAppStore } from './useAppStore';
 import { useChatStore } from './useChatStore';
@@ -69,6 +70,7 @@ interface TerminalVisibilityState {
 interface TerminalStore extends TerminalVisibilityState {
   panelHeight: number;
   setPanelHeight: (height: number) => void;
+  setLifecyclePort: (port: TerminalLifecyclePort) => void;
   rememberManualProjectForTask: (taskId: string, projectId: string) => void;
   openManualTabForProject: (params: { projectId: string; groupId?: string | null }) => Promise<TerminalTab>;
   createManualTab: (params: { projectId: string; groupId?: string | null }) => Promise<TerminalTab>;
@@ -125,6 +127,7 @@ interface TerminalStore extends TerminalVisibilityState {
     cwd: string;
     title: string;
     command: string;
+    reveal: boolean;
     promptContext?: tauriIpc.TerminalPromptContextInput | null;
     beforeEffect?: () => Promise<void>;
     expectedBranch?: string | null;
@@ -648,6 +651,7 @@ const computeHiddenCountForScope = (
 };
 
 export const createTerminalStore = () => create<TerminalStore>((set, get) => {
+  let lifecyclePort: TerminalLifecyclePort | undefined;
   let manualSelectionRevision = 0;
   let runtimeEpoch = 0;
   let runtimeActive = true;
@@ -797,6 +801,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
   };
 
   const finalizeClosedTab = (tabId: string) => {
+    lifecyclePort?.disposeTab(tabId);
     if (closedTabs.has(tabId)) return;
     closedTabs.add(tabId);
     blockedTabs.add(tabId);
@@ -1016,6 +1021,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
 
   return {
     panelHeight: DEFAULT_PANEL_HEIGHT,
+    setLifecyclePort: port => { lifecyclePort = port; },
     initialized: false,
     initializing: false,
     sessions: {},
@@ -1109,6 +1115,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
     stopRuntime: () => {
       if (!runtimeActive) return stopPromise;
       runtimeActive = false;
+      lifecyclePort?.disposeAll();
       manualSelectionRevision += 1;
       const stoppingScope = acquisitionScope;
       try { stoppingScope.stop(); }
@@ -1453,7 +1460,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
       return tab;
     },
 
-    startTaskCommandTab: async ({ taskId, projectId, cwd, title, command, promptContext, beforeEffect, expectedBranch }) => {
+    startTaskCommandTab: async ({ taskId, projectId, cwd, title, command, reveal, promptContext, beforeEffect, expectedBranch }) => {
       await beforeEffect?.();
       const current = captureRuntime();
       await get().initialize(undefined, beforeEffect ? { syncDisplayMetadata: false } : undefined);
@@ -1473,7 +1480,7 @@ export const createTerminalStore = () => create<TerminalStore>((set, get) => {
       }));
       const tab = mapTabDto(dto, get().tabs[dto.id]);
       if (!current() || blockedTabs.has(dto.id)) return tab;
-      upsertTab(tab);
+      upsertTab(tab, { activate: reveal, openPanel: reveal ? true : undefined });
       return tab;
     },
 
