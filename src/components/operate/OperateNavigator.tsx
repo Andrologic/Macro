@@ -71,6 +71,9 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const filtering = scoped || !!filter.showHidden;
   const selectedRun = filter.runKey && [...sections.active, ...sections.finished].find(run => run.key === filter.runKey);
   const selectRun = (runKey?: string) => setFilter({ ...filter, runKey });
+  const runShown = !!selectedRun;
+  const onSelectable = useCallback((selectable: boolean) =>
+    useOperateInboxStore.setState({ selectable: selectable || runShown }), [runShown]);
   const systemName = sections.systems.find(system => system.id === filter.systemId)?.label ?? filter.systemId;
   const runName = sections.executions.find(run => run.key === filter.runKey)?.label ?? t('agsdl.inbox.filterRun');
   const activeFilters = [];
@@ -196,6 +199,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   return <nav className="h-full min-h-0" aria-label={t('implement.tasks', { ns: 'translation' })}>
     <Suspense fallback={null}><Queue inbox={{
       rows, scoped, activeFilters, filters, summary, empty, projectCounts,
+      onSelectable,
       clearFilters: () => setFilter({ query: filter.query }),
       tools: onSchedule && <PanelHeaderIconButton icon="clock" label={t('agsdl.schedule.create')} onClick={onSchedule} />,
       query: filter.query ?? '', onQuery: value => setFilter({ ...filter, query: value || undefined }),

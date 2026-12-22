@@ -5,7 +5,6 @@ import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { runTerminalTaskId } from '../../services/runTerminal';
-import { useTaskStore } from '../../stores/useTaskStore';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { demoWorkflowJourney, useOperateSelection } from '../../services/operateWorkspace';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
@@ -20,10 +19,7 @@ export const ImplementCenter: React.FC = () => {
   const { t } = useAgsdlTranslation();
   const taskId = useAppStore(state => state.selectedTaskId);
 
-  // Same sources as the queue: only suggest a selection when it lists something to open.
-  const hasRuns = useOperateInboxStore(state => state.runs.length > 0);
-  const hasTasks = useTaskStore(state => state.tasks.some(task => task.task_source !== 'agsdl' && !task.archived_at));
-  const selectable = hasRuns || hasTasks;
+  const selectable = useOperateInboxStore(state => state.selectable);
   const owner = selection.kind === 'tasks' ? taskId
     : selection.target ? runTerminalTaskId(selection.target.scope.systemStartId) : null;
 

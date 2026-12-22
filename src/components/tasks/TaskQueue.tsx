@@ -124,6 +124,8 @@ interface TaskQueueProps {
     empty: React.ReactNode;
     onProjectChange: () => void;
     projectCounts: ReadonlyMap<string, number>;
+    /** Reports whether the rows shown, after every filter, include one that opens. */
+    onSelectable: (selectable: boolean) => void;
   };
   className?: string;
   excludedProjectIds?: readonly string[];
@@ -1271,6 +1273,9 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
       (a.deadline ?? Infinity) - (b.deadline ?? Infinity) ||
       (b.activityAt ?? 0) - (a.activityAt ?? 0));
   }, [draftTasks, multiRepoPresentationByTaskId, tasksByStatusGroup, statusFilter, workflowRows, taskChatActivity, attentionByTaskId]);
+  const selectable = taskListRows.some(row => !row.id.startsWith('schedule:'));
+  const onSelectable = inbox?.onSelectable;
+  useEffect(() => { onSelectable?.(selectable); }, [onSelectable, selectable]);
   const laneCount = (lane: WorkflowQueueRow['status'], taskCount: number) =>
     (scoped ? 0 : taskCount) + (workflowRows?.filter(row => row.status === lane).length ?? 0);
   const getTaskListRowKey = useCallback((row: TaskListRow) => row.id, []);

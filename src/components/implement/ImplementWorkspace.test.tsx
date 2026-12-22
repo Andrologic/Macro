@@ -365,27 +365,39 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
   }
 });
 
-it('invites to launch a system instead of selecting a task when the queue is empty', async () => {
+it('invites to launch a system unless the queue shows a task to select', async () => {
+  const app = useAppStore.getState();
   const tasks = useTaskStore.getState();
   const inbox = useOperateInboxStore.getState();
+  const { invoke } = createDemoRuntime();
   const host = document.createElement('div');
+  document.body.appendChild(host);
   const root = createRoot(host);
-  const message = () => host.querySelector('[data-empty-state] p')?.textContent;
+  const message = () => host.querySelector('[data-center] [data-empty-state] p')?.textContent;
+  const cards = () => host.querySelectorAll('[data-tour-id="implement-task-card"]').length;
+  installTauriRuntimeMock(invoke);
   try {
+    const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
+    const task = { ...catalog.tasks.find(item => item.id === 'demo-audio')!, draft: false, needs_revalidation: false };
     openWorkflowRun030(null);
-    useOperateInboxStore.setState({ runs: [] });
+    useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [], selectedTaskId: null });
     useTaskStore.setState({ tasks: [] });
-    await act(async () => root.render(<ImplementCenter />));
+    await act(async () => root.render(<><OperateNavigator /><div data-center><ImplementCenter /></div></>));
     const empty = message();
     expect(empty).toBeTruthy();
-    const catalog = await createDemoRuntime().invoke('workspace_list_tasks') as ImplementTaskCatalog;
-    await act(async () => useTaskStore.setState({ tasks: catalog.tasks }));
-    expect(message()).not.toBe(empty);
-    await act(async () => useTaskStore.setState({ tasks: catalog.tasks.map(task => ({ ...task, archived_at: '2026-01-01T00:00:00.000Z' })) }));
+    // The queue hides finished tasks by default, so there is still nothing to select.
+    await act(async () => useTaskStore.setState({ tasks: [{ ...task, status: 'Completed', merge_workflow_summary: undefined }] }));
+    expect(cards()).toBe(0);
     expect(message()).toBe(empty);
+    await act(async () => useTaskStore.setState({ tasks: [{ ...task, status: 'Pending' }] }));
+    expect(cards()).toBe(1);
+    expect(message()).not.toBe(empty);
   } finally {
     await act(async () => root.unmount());
+    host.remove();
+    useAppStore.setState(app);
     useTaskStore.setState(tasks);
     useOperateInboxStore.setState(inbox);
+    removeTauriRuntimeMock();
   }
 });

@@ -33,11 +33,13 @@ interface OperateInboxState {
   nowMs: number;
   loading: boolean;
   readFailed: boolean;
+  /** The queue currently shows at least one task to open. */
+  selectable: boolean;
   setFilter: (filter: OperateInboxFilter) => void;
   setHiddenAgents: (provider?: HiddenOperateAgents) => void;
 }
 export const useOperateInboxStore = create<OperateInboxState>(set => ({
-  runs: [], filter: {}, nowMs: Date.now(), loading: false, readFailed: false,
+  runs: [], filter: {}, nowMs: Date.now(), loading: false, readFailed: false, selectable: false,
   setFilter: filter => set({ filter }),
   setHiddenAgents: hiddenAgents => set({ hiddenAgents }),
 }));
