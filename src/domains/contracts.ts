@@ -1,5 +1,5 @@
 import type { LifecycleContext } from '../types/lifecycle';
-import type { AIModel, AIProvider, ChatMessage, Conversation, Project, ProjectGroup } from '../types';
+import type { AIModel, AIProvider, ChatMessage, Conversation } from '../types';
 
 /** Public capabilities, independent from Zustand, transport DTOs and React. */
 export interface ChatQueries {
@@ -9,13 +9,6 @@ export interface ChatQueries {
 export interface ChatCommands {
   selectConversation(conversationId: string): Promise<boolean>;
   stopStreaming(): void;
-}
-export interface ProjectsCommands {
-  switchContext(projectId: string | null): Promise<void>;
-}
-export interface ProjectsQueries {
-  standalone(): readonly Project[];
-  groups(): readonly ProjectGroup[];
 }
 export interface ToolsQueries {
   enabledChatToolIds(conversationId: string): readonly string[];

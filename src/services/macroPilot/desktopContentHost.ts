@@ -37,7 +37,7 @@ export function createDesktopContentHost(options: DesktopContentOptions): Conten
     models: policy => desktopTransferModels(options.ports, policy),
     files: desktopAttachmentFiles({ instanceId, ports: options.ports, conversations: managementCaptures, signal, validateSendTarget: (ref, revision) => conversationManagement.validateSendTarget(ref, revision, policy) }),
     reflections: desktopConversationReflections({ instanceId,ports: options.ports,signal }),
-    machines: desktopMachineResources(instanceId, workspaceId, options.ports),
+    machines: desktopMachineResources(),
     interactions: { source: desktopConversationInteractions(instanceId, managementCaptures, options.ports, signal), storage: {
       load: async () => (await dbGetAppSetting(`${key}:interactions:1`))?.value_json ?? null,
       compareAndSwap: async (previous, next) => (await dbCompareAndSwapAppSetting({ key: `${key}:interactions:1`, expectedValueJson: previous, valueJson: next })).applied,

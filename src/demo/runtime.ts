@@ -118,13 +118,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         return structuredClone(await operate(command, args));
     }
     if (command === 'architect_create_project') {
-      // The demo installs its transport before stores load. Publish only at creation,
-      // without replacing the user's current selection or reloading the workspace.
-      const { useAppStore } = await import('../stores/useAppStore');
       const created = library.createProject(string(args.name));
-      const project = demoProject({ ...created, mount: created.id, description: '' });
-      projects.push(project);
-      useAppStore.setState(state => ({ standaloneProjects: [...state.standaloneProjects, structuredClone(project)] }));
       return structuredClone(created);
     }
     if (command.startsWith('architect_')) return structuredClone(library.invoke(command, args));

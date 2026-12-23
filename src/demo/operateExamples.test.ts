@@ -366,11 +366,9 @@ test('a clear transcript goes straight to the report without asking for names', 
   }) }));
 });
 
-test('Architect and Operate share the demo projects and each run stays in its system project', async () => {
+test('each demo run is in the project of its blueprint', async () => {
   const { invoke, conversations } = createDemoRuntime();
   const architectProjects = await invoke('architect_list_projects', {}) as Array<{ id: string; name: string }>;
-  const workspaceProjects = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;
-  expect(workspaceProjects.map(({ id, name }) => ({ id, name }))).toEqual(architectProjects);
   const systemProject = new Map<string, string>();
   for (const project of architectProjects) {
     for (const blueprint of await invoke('architect_list_blueprints', { projectId: project.id }) as Array<{ id: string }>) systemProject.set(blueprint.id, project.id);
@@ -379,9 +377,6 @@ test('Architect and Operate share the demo projects and each run stays in its sy
   expect(records.length).toBeGreaterThan(0);
   for (const record of records) expect(record.projectId).toBe(systemProject.get(record.version.blueprintId)!);
   expect(conversations.filter(conversation => conversation.scope_mode === 'Chat').every(conversation => conversation.project_id === null)).toBe(true);
-  const created = await invoke('architect_create_project', { name: 'Atelier' }) as { id: string };
-  const after = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;
-  expect(after.some(project => project.id === created.id && project.name === 'Atelier')).toBe(true);
 });
 
 test.each([

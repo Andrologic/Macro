@@ -9,11 +9,9 @@ export async function revalidateQueuedExecutionContext(entry: QueuedSubmission, 
   conversations: () => Conversation[];
 }): Promise<ProjectExecutionContext> {
   const captured = entry.intent.executionContext;
-  const app = ports.app();
   const current = resolveProjectExecutionContext({
     mode: entry.intent.mode,
-    projects: [...(app.standaloneProjects ?? []), ...app.projectGroups.flatMap(group => group.projects)],
-    projectGroups: app.projectGroups,
+    projects: [],
     conversations: ports.conversations(),
     conversationId: entry.input.conversationId,
     selectedGroupId: captured.groupId,

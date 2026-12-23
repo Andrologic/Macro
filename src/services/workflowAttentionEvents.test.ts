@@ -18,9 +18,6 @@ const backgroundContext: ConversationAttentionContext = {
   appForeground: true,
   mode: 'Chat',
   selectedConversationId: 'conversation-visible',
-  selectedGroupId: null,
-  selectedProjectId: null,
-  scopedProjectIds: [],
 };
 
 const makeConversation = (
@@ -92,9 +89,6 @@ describe('workflow attention events', () => {
       appForeground: false,
       mode: 'Chat',
       selectedConversationId: conversation.id,
-      selectedGroupId: null,
-      selectedProjectId: null,
-      scopedProjectIds: [],
     };
     const events = detectNewConversationAttentionEvents(previous, next, context);
     expect(events.map((event) => event.kind)).toEqual(['questionnaire', 'approval']);
@@ -221,9 +215,6 @@ describe('workflow attention events', () => {
       appForeground: true,
       mode: 'Chat',
       selectedConversationId: conversation.id,
-      selectedGroupId: 'group-1',
-      selectedProjectId: 'project-1',
-      scopedProjectIds: ['project-1'],
     };
 
     expect(detectNewChatAttentionEvents(previous, next, visibleContext)).toEqual([]);
@@ -241,9 +232,6 @@ describe('workflow attention events', () => {
       appForeground: true,
       mode: 'Chat',
       selectedConversationId: conversation.id,
-      selectedGroupId: 'group-1',
-      selectedProjectId: 'project-1',
-      scopedProjectIds: ['project-1'],
     };
 
     expect(detectNewChatAttentionEvents(previous, next, visibleContext)).toEqual([]);
@@ -286,9 +274,6 @@ describe('workflow attention events', () => {
       appForeground: true,
       mode: 'Architect',
       selectedConversationId: conversation.id,
-      selectedGroupId: 'group-new',
-      selectedProjectId: 'project-new',
-      scopedProjectIds: ['project-new'],
     };
 
     expect(detectNewChatAttentionEvents(previous, next, staleContext)).toEqual([
@@ -313,9 +298,6 @@ describe('workflow attention events', () => {
       appForeground: true,
       mode: 'Architect',
       selectedConversationId: conversation.id,
-      selectedGroupId: 'group-new',
-      selectedProjectId: 'project-new',
-      scopedProjectIds: ['project-new'],
     };
 
     expect(

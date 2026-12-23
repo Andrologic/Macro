@@ -17,7 +17,6 @@ export const registerConversationSelectionScenarios = (
     deleteConversationToolboxStateMock,
     flushAsyncWork,
     getConversationToolboxStateMock,
-    getLocalProjectContextStateMock,
     loadAiSelectionsPreference,
     loadChatStore,
     providerState,
@@ -137,7 +136,6 @@ export const registerConversationSelectionScenarios = (
       expect(useChatStore.getState().selectedConversationId).toBeNull();
       expect(useChatStore.getState().selectedConversationIdsByMode.Architect).toBeNull();
       expect(useChatStore.getState().restoreStatus).toBe('ready');
-      expect(getLocalProjectContextStateMock).not.toHaveBeenCalled();
       expect(createConversationMock).not.toHaveBeenCalled();
     });
 
@@ -159,14 +157,11 @@ export const registerConversationSelectionScenarios = (
       expect(ensuredId).toBeNull();
       expect(useChatStore.getState().selectedConversationId).toBeNull();
       expect(useChatStore.getState().selectedConversationIdsByMode.Architect).toBeNull();
-      expect(getLocalProjectContextStateMock).not.toHaveBeenCalled();
       expect(createConversationMock).not.toHaveBeenCalled();
     });
 
     it('does not revive the only archived Chat conversation after clearing its selection', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       const preferences = await import('../../services/preferences');
       await preferences.savePreference(
         preferences.PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS,

@@ -1401,7 +1401,7 @@ natif : une requête hors de la racine est refusée.
 | `fs_delete` | outils de l'assistant, persistance des plans, métadonnées de fonctionnalités, checkpoints | idem |
 | `fs_list_dir` | outils `list`/`glob` de l'assistant, lecture des plans, résolution de portée de projet, sonde d'accès du dossier choisi dans le dialogue natif de création de projet (profondeur 0) | idem ; pour la sonde, le dossier choisi lui-même |
 | `fs_stat`, `fs_exists` | outils de l'assistant, artefacts et réplicas de plans, checkpoints | idem |
-| `fs_search_files` | recherche de fichiers pour les mentions (`workspaceFileSearch`) | chaque projet ouvert transmis comme racine |
+| `fs_search_files` | recherche de fichiers dans un dossier de travail | chaque projet ouvert transmis comme racine |
 
 Les mêmes opérations servent en interne l'exécution des outils de workspace
 (`core::workspace_execution`), les écritures Architect et la lecture de

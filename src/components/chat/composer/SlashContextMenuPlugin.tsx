@@ -18,16 +18,13 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useChatStore } from '../../../stores/useChatStore';
 import { useSkillsStore } from '../../../stores/useSkillsStore';
-import { resolveProjectExecutionContext } from '../../../services/projectExecutionContext';
-import { searchWorkspaceFiles } from '../../../services/workspaceFileSearch';
-import type { ContextRefKind, Project, SkillManifest, WorkspaceFileReference } from '../../../types';
+import type { ContextRefKind, SkillManifest } from '../../../types';
 import { cn } from '../../../utils/cn';
 import { Icon, type IconName } from '../../ui/Icon';
 import { $createMentionNode } from './MentionNode';
 import { $createGoalCommandNode } from './GoalCommandNode';
 import { isComposerCompositionEvent } from './composerSubmitKey';
 import {
-  hasFileQueryIntent,
   rankSlashContextCandidates,
   type SlashContextRankCandidate,
 } from './slashContextRanking';
@@ -41,11 +38,9 @@ interface SlashTriggerState {
   allowsCommand: boolean;
 }
 
-type SlashContextKind = 'skill' | 'file';
-
 interface SlashReferenceMenuItem extends SlashContextRankCandidate {
   key: string;
-  kind: SlashContextKind;
+  kind: 'skill';
   refKind: ContextRefKind;
   id: string;
   title: string;
@@ -57,7 +52,7 @@ interface SlashReferenceMenuItem extends SlashContextRankCandidate {
   label?: string;
   searchText: string;
   disabled?: boolean;
-  data: SkillManifest | WorkspaceFileReference;
+  data: SkillManifest;
   score?: number;
 }
 
@@ -84,8 +79,6 @@ const SLASH_CONTEXT_USAGE_KEY = 'macro.slashContextUsage.v1';
 const MAX_SLASH_ITEMS = 8;
 const SLASH_MENU_WIDTH = 448;
 const SLASH_MENU_ID = 'macro-composer-slash-menu';
-const EMPTY_STANDALONE_PROJECTS: Project[] = [];
-
 const loadSlashContextUsage = (): Record<string, SlashContextUsageRecord> => {
   if (typeof window === 'undefined') return {};
   try {
@@ -160,17 +153,6 @@ const formatSourceLabel = (
   t: (key: string, fallback: string) => string,
 ): string => `${formatNamespaceLabel(skill, t)} · ${formatScopeLabel(skill, t)}`;
 
-const getPathBasename = (path: string): string => {
-  const normalized = path.replace(/\\/g, '/');
-  const parts = normalized.split('/').filter(Boolean);
-  return parts[parts.length - 1] || path;
-};
-
-const formatFileLocation = (file: WorkspaceFileReference): string => {
-  const relativePath = file.relativePath || file.path;
-  return file.projectName ? `${file.projectName}/${relativePath}` : file.path;
-};
-
 interface SlashContextMenuPluginProps {
   compositionActiveRef: React.RefObject<boolean>;
 }
@@ -182,55 +164,19 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
   const [editor] = useLexicalComposerContext();
   const menuRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
-  const fileSearchRequestRef = useRef(0);
   const [trigger, setTrigger] = useState<SlashTriggerState | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [fileResults, setFileResults] = useState<WorkspaceFileReference[]>([]);
-  const [isSearchingFiles, setIsSearchingFiles] = useState(false);
-  const [fileSearchFailed, setFileSearchFailed] = useState(false);
   const [slashUsage, setSlashUsage] = useState<Record<string, SlashContextUsageRecord>>(
     () => loadSlashContextUsage(),
   );
 
   const mode = useAppStore((state) => state.mode);
-  const standaloneProjects =
-    useAppStore((state) => state.standaloneProjects) ?? EMPTY_STANDALONE_PROJECTS;
-  const projectGroups = useAppStore((state) => state.projectGroups);
-  const selectedGroupId = useAppStore((state) => state.selectedGroupId);
-  const selectedProjectId = useAppStore((state) => state.selectedProjectId);
-  const selectedConversationId = useChatStore((state) => state.selectedConversationId);
-  const conversations = useChatStore((state) => state.conversations);
   const allSkills = useSkillsStore((state) => state.skills);
   const settingsBySkillId = useSkillsStore((state) => state.settingsBySkillId);
   const isLoadingSkills = useSkillsStore((state) => state.isLoading);
   const loadSettings = useSkillsStore((state) => state.loadSettings);
   const refreshSkills = useSkillsStore((state) => state.refreshSkills);
   const composerContextRefs = useChatStore((state) => state.composerContextRefs);
-
-  const executionContext = useMemo(
-    () => mode === "Architect" ? resolveProjectExecutionContext({ mode, projects: [] }) :
-      resolveProjectExecutionContext({
-        mode,
-        projects: [
-          ...standaloneProjects,
-          ...projectGroups.flatMap((group) => group.projects),
-        ],
-        projectGroups,
-        conversations,
-        conversationId: selectedConversationId,
-        selectedGroupId,
-        selectedProjectId,
-      }),
-    [
-      conversations,
-      mode,
-      projectGroups,
-      selectedConversationId,
-      selectedGroupId,
-      selectedProjectId,
-      standaloneProjects,
-    ],
-  );
 
   useEffect(() => {
     void loadSettings();
@@ -302,57 +248,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
     [composerContextRefs],
   );
 
-  useEffect(() => {
-    const query = trigger?.query.trim() ?? '';
-    const shouldSearchFiles =
-      Boolean(trigger) &&
-      Boolean(executionContext.workspacePath || executionContext.projectMounts.length > 0) &&
-      (query.length >= 2 || hasFileQueryIntent(query));
-
-    const requestId = ++fileSearchRequestRef.current;
-    setFileResults((previous) => (previous.length === 0 ? previous : []));
-    setFileSearchFailed(false);
-
-    if (!shouldSearchFiles) {
-      setIsSearchingFiles(false);
-      return undefined;
-    }
-
-    setIsSearchingFiles(true);
-
-    const timeoutId = window.setTimeout(() => {
-      void searchWorkspaceFiles({
-        executionContext,
-        query,
-        limit: 30,
-        includeHidden: false,
-      })
-        .then((results) => {
-          if (fileSearchRequestRef.current === requestId) {
-            setFileResults(results);
-          }
-        })
-        .catch((error) => {
-          console.warn('Failed to search workspace files for slash menu:', error);
-          if (fileSearchRequestRef.current === requestId) {
-            setFileSearchFailed(true);
-          }
-        })
-        .finally(() => {
-          if (fileSearchRequestRef.current === requestId) {
-            setIsSearchingFiles(false);
-          }
-        });
-    }, 120);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      if (fileSearchRequestRef.current === requestId) {
-        fileSearchRequestRef.current += 1;
-      }
-    };
-  }, [executionContext, trigger]);
-
   const menuItems = useMemo<SlashContextMenuItem[]>(() => {
     const query = trigger?.query.trim() ?? '';
     const skillItems: SlashReferenceMenuItem[] = allSkills
@@ -393,33 +288,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
         };
       });
 
-    const fileItems: SlashReferenceMenuItem[] = fileResults.map((file) => {
-      const key = `file:${file.id}`;
-      const location = formatFileLocation(file);
-      return {
-        key,
-        kind: 'file',
-        refKind: 'file',
-        id: file.id,
-        title: getPathBasename(file.path),
-        subtitle: location,
-        referenceTitle: file.path,
-        tooltip: location,
-        icon: 'file-text',
-        iconClassName: 'text-blue-400',
-        searchText: [
-          file.path,
-          file.relativePath,
-          file.projectName ?? '',
-          file.language ?? '',
-        ].join(' '),
-        isFocusedFile: file.isFocused,
-        useCount: slashUsage[key]?.useCount,
-        lastUsedAt: slashUsage[key]?.lastUsedAt,
-        data: file,
-      };
-    });
-
     const goalCommandItem: SlashCommandMenuItem = {
       key: 'command:goal',
       kind: 'command',
@@ -436,7 +304,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
       [
         ...(trigger?.allowsCommand ? [goalCommandItem] : []),
         ...skillItems,
-        ...fileItems,
       ],
       {
         query,
@@ -445,7 +312,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
     ).slice(0, MAX_SLASH_ITEMS);
   }, [
     allSkills,
-    fileResults,
     mode,
     settingsBySkillId,
     slashUsage,
@@ -646,25 +512,18 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
       onMouseDown={(event) => event.preventDefault()}
     >
       <div className="max-h-72 overflow-y-auto">
-        {fileSearchFailed && (
-          <div role="status" className="rounded-lg px-2.5 py-2 text-sm text-muted-foreground">
-            {t('composer.fileSearchFailed', 'File search could not be completed.')}
-          </div>
-        )}
-        {(isLoadingSkills || isSearchingFiles) && menuItems.length === 0 ? (
+        {isLoadingSkills && menuItems.length === 0 ? (
           <div className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-muted-foreground">
             <Icon name="loader" size={13} className="animate-spin" />
-            {isSearchingFiles
-              ? t('composer.searchingFiles', 'Searching files...')
-              : t('skills.loading', 'Loading skills...')}
+            {t('skills.loading', 'Loading skills...')}
           </div>
         ) : menuItems.length === 0 ? (
           <div className="space-y-2 rounded-lg px-2.5 py-2 text-muted-foreground">
-            {!fileSearchFailed && <div className="text-sm">
+            <div className="text-sm">
               {trigger.query
                 ? t('composer.noMatchingSlashContext', 'No matching context.')
                 : t('composer.noSlashContext', 'No context available.')}
-            </div>}
+            </div>
             <button
               type="button"
               onClick={openSkillsSettings}

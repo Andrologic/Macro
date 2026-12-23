@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useConfigStore } from '../../../stores/useConfigStore';
 import { patchConfigTopLevel } from '../../../services/configDocuments';
 import type { ConfigScope } from '../../../types/generated/config';
-import type { Project } from '../../../types';
 import { Icon } from '../../ui/Icon';
 import { Input } from '../../ui/Input';
 import { notify } from '../../ui/toastService';
@@ -30,33 +29,28 @@ type SkillsConfig = {
 
 const CONVENTIONAL_ROOTS = ['agents', 'codex', 'opencode', 'claude'] as const;
 
+const USER_SCOPE: ConfigScope = { type: 'user' };
+
 const asRecord = <T,>(value: unknown): Record<string, T> =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, T>
     : {};
 
 export const SkillSourcesPanel: React.FC<{
-  projects: Project[];
   onChanged: () => Promise<void>;
-}> = ({ projects, onChanged }) => {
+}> = ({ onChanged }) => {
   const { t } = useTranslation();
   const snapshot = useConfigStore((state) => state.snapshot);
-  const [projectId, setProjectId] = useState('');
   const [newRootId, setNewRootId] = useState('');
   const [newRootPath, setNewRootPath] = useState('');
   const [newDestinationId, setNewDestinationId] = useState('');
   const [newDestinationPath, setNewDestinationPath] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const scope: ConfigScope = projectId
-    ? { type: 'project', projectId }
-    : { type: 'user' };
   const config = useMemo<SkillsConfig>(() => {
-    const value = projectId
-      ? snapshot?.projectEffective[projectId]?.skills
-      : snapshot?.effective.skills;
+    const value = snapshot?.effective.skills;
     return (value && typeof value === 'object' ? value : {}) as SkillsConfig;
-  }, [projectId, snapshot]);
+  }, [snapshot]);
 
   const updateTopLevel = async (
     key: keyof SkillsConfig,
@@ -64,7 +58,7 @@ export const SkillSourcesPanel: React.FC<{
   ) => {
     setBusy(true);
     try {
-      await patchConfigTopLevel('skills', scope, key, update);
+      await patchConfigTopLevel('skills', USER_SCOPE, key, update);
       await onChanged();
     } catch (error) {
       notify.error(t('skills.sources.saveFailed', 'Could not update skill sources'), {
@@ -80,20 +74,6 @@ export const SkillSourcesPanel: React.FC<{
 
   return (
     <div className="mb-3 space-y-4 rounded-lg border border-border bg-card p-4">
-      <label className="block text-xs font-medium text-muted-foreground">
-        {t('skills.sources.scope', 'Configuration scope')}
-        <select
-          value={projectId}
-          onChange={(event) => setProjectId(event.target.value)}
-          className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-        >
-          <option value="">{t('skills.sources.userScope', 'User')}</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>{project.name}</option>
-          ))}
-        </select>
-      </label>
-
       <section>
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t('skills.sources.conventional', 'Conventional roots')}
@@ -174,7 +154,7 @@ export const SkillSourcesPanel: React.FC<{
           ))}
           <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
             <Input value={newRootId} onChange={(event) => setNewRootId(event.target.value)} placeholder="team-skills" />
-            <Input value={newRootPath} onChange={(event) => setNewRootPath(event.target.value)} placeholder={projectId ? '${projectRoot}/.team/skills' : '${home}/.team/skills'} />
+            <Input value={newRootPath} onChange={(event) => setNewRootPath(event.target.value)} placeholder="${home}/.team/skills" />
             <button type="button" disabled={busy || !newRootId.trim() || !newRootPath.trim()} onClick={() => {
               void updateTopLevel('roots', (currentValue: unknown) => ({
                 ...roots,
@@ -206,7 +186,6 @@ export const SkillSourcesPanel: React.FC<{
             <div key={id} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-[110px_minmax(0,1fr)_auto]">
               <select
                 value={destination.scope}
-                disabled={projectId.length > 0}
                 onChange={(event) => void updateTopLevel('installDestinations', (currentValue: unknown) => {
                   const current = {
                     ...destinations,
@@ -222,7 +201,7 @@ export const SkillSourcesPanel: React.FC<{
                 })}
                 className="h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
-                {!projectId && <option value="user">{t('skills.sources.userScope', 'User')}</option>}
+                <option value="user">{t('skills.sources.userScope', 'User')}</option>
                 <option value="project">{t('skills.projectSource', 'Project')}</option>
               </select>
               <Input
@@ -260,13 +239,13 @@ export const SkillSourcesPanel: React.FC<{
           ))}
           <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
             <Input value={newDestinationId} onChange={(event) => setNewDestinationId(event.target.value)} placeholder="team-default" />
-            <Input value={newDestinationPath} onChange={(event) => setNewDestinationPath(event.target.value)} placeholder={projectId ? '.agents/skills' : '${home}/.agents/skills'} />
+            <Input value={newDestinationPath} onChange={(event) => setNewDestinationPath(event.target.value)} placeholder="${home}/.agents/skills" />
             <button type="button" disabled={busy || !newDestinationId.trim() || !newDestinationPath.trim()} onClick={() => {
               void updateTopLevel('installDestinations', (currentValue: unknown) => ({
                 ...destinations,
                 ...asRecord<SkillDestination>(currentValue),
                 [newDestinationId.trim()]: {
-                  scope: projectId ? 'project' : 'user',
+                  scope: 'user',
                   path: newDestinationPath.trim(),
                 },
               })).then(() => {
@@ -280,7 +259,7 @@ export const SkillSourcesPanel: React.FC<{
         </div>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {!projectId && (config.defaultGlobalDestination || Object.values(destinations).some(item => item.scope === 'user')) && (
+          {(config.defaultGlobalDestination || Object.values(destinations).some(item => item.scope === 'user')) && (
             <label className="text-xs text-muted-foreground">
               {t('skills.sources.defaultGlobal', 'Default global destination')}
               <select value={config.defaultGlobalDestination ?? ''} onChange={(event) => void updateTopLevel('defaultGlobalDestination', event.target.value || null)} className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground">

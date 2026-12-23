@@ -1,5 +1,4 @@
-import type { ChatCommands, ChatQueries, ProjectsQueries, ProjectsCommands, ToolsCommands, ToolsQueries, ProvidersCommands, ProvidersQueries } from '../domains/contracts';
-import { useAppStore } from '../stores/useAppStore';
+import type { ChatCommands, ChatQueries, ToolsCommands, ToolsQueries, ProvidersCommands, ProvidersQueries } from '../domains/contracts';
 import { useChatStore } from '../stores/useChatStore';
 import { useToolsStore } from '../stores/useToolsStore';
 import { useProviderStore } from '../stores/useProviderStore';
@@ -10,11 +9,6 @@ export const chat: ChatQueries & ChatCommands = {
   messages: (id) => useChatStore.getState().messagesByConversationId[id] ?? [],
   selectConversation: (id) => useChatStore.getState().selectConversation(id),
   stopStreaming: () => useChatStore.getState().stopStreaming(),
-};
-export const projects: ProjectsQueries & ProjectsCommands = {
-  switchContext: (id) => useAppStore.getState().switchProjectContext(id),
-  standalone: () => useAppStore.getState().standaloneProjects,
-  groups: () => useAppStore.getState().projectGroups,
 };
 export const tools: ToolsQueries & ToolsCommands = {
   enabledChatToolIds: conversationId => useToolsStore.getState().getEnabledChatToolIds(conversationId),

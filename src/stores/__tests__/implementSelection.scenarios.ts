@@ -12,8 +12,6 @@ export const registerImplementSelectionScenarios = (
   describe('useChatStore Implement selection and manual features', () => {
     it('keeps new chat conversations detached from task and project context', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = 'group-1';
-      appState.selectedProjectId = 'project-1';
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({

@@ -5,7 +5,7 @@ import { createModePanelLoader } from '../components/layout/panelLoader';
 import { modePanelLoaders, preloadModePanels, resolveWorkspaceView, workspaceViews } from './workspaceViews';
 
 const session = createWorkspaceSession(workspaceDefinitions.Chat, {
-  conversationId: 'chat-a', planId: null, runId: null, projectId: null, groupId: null,
+  conversationId: 'chat-a', planId: null, runId: null,
 });
 afterEach(() => { workspaceViews.removeOwner('test'); workspaceViews.setActive('view.chat', true); });
 

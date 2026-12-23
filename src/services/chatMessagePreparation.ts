@@ -27,7 +27,7 @@ export interface ChatMessagePreparationInput {
 }
 
 type AppSnapshot = Pick<ReturnType<typeof useAppStore.getState>,
-  "mode" | "getProjectById">;
+  "mode">;
 type SkillsSnapshot = Pick<ReturnType<typeof useSkillsStore.getState>,
   "prepareSkillsForTurn" | "getSkillById" | "getEnabledLoadableSkills">;
 
@@ -37,7 +37,7 @@ export interface ChatMessagePreparationPorts {
   skills(): SkillsSnapshot;
   executionContext(conversationId: string): ProjectExecutionContext;
   loadRiskLevel(): Promise<ToolRiskLevel>;
-  repositoryInstructions(context: ProjectExecutionContext, getProject: AppSnapshot["getProjectById"]): Promise<RepositoryInstructionContext>;
+  repositoryInstructions(context: ProjectExecutionContext): Promise<RepositoryInstructionContext>;
   contextCitations(conversationId: string): Citation[];
   orderedMessages(conversationId: string): ChatMessage[];
   composerContextRefs(): ContextReference[];
@@ -167,7 +167,7 @@ export const prepareChatMessages = async (
     executionContextOverride ?? ports.executionContext(conversationId);
   const riskLevel = riskLevelOverride ?? await ports.loadRiskLevel();
   const repositoryInstructionContext = await ports.repositoryInstructions(
-    executionContext, projectId => appState.getProjectById(projectId),
+    executionContext,
   );
   const contextCitations = ports.contextCitations(conversationId);
   const citations = contextCitations;
@@ -567,7 +567,7 @@ export const prepareChatMessages = async (
       executionContext.projectIds
         .map(
           (projectId) =>
-            appState.getProjectById(projectId)?.name || projectId,
+            executionContext.projectMounts.find(mount => mount.projectId === projectId)?.displayName || projectId,
         )
         .join(", ") || "none";
     const mountSummary =

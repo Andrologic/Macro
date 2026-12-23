@@ -112,13 +112,8 @@ const projectGroups: ProjectGroup[] = [
 
 const appState = {
   mode: 'Chat' as AppMode,
-  selectedGroupId: 'group-1' as string | null,
-  selectedProjectId: 'project-1' as string | null,
   activeThemeId: 'macro-dark',
   codeOverflowMode: 'wrap' as const,
-  projectGroups,
-  getProjectById: (projectId: string) =>
-    projectGroups.flatMap((group) => group.projects).find((project) => project.id === projectId),
   setTheme: (_themeId: string) => undefined,
   switchProjectContext: mock(async (_projectId: string, _options?: unknown) => undefined),
 };
@@ -622,19 +617,6 @@ const getToolModePolicyMock = mock(async (mode: AppMode) => {
   };
 });
 
-const getLocalProjectContextStateMock = mock(
-  async (
-    _groupId: string
-  ): Promise<{
-    architectConversationId: string | null;
-    implementConversationId: string | null;
-    lastTaskId: string | null;
-  }> => ({
-    architectConversationId: 'project-architect-conversation',
-    implementConversationId: null,
-    lastTaskId: null,
-  })
-);
 const syncMacroMetadataAfterStreamMock = mock(async (_params: unknown) => undefined);
 const getChatSnapshotMock = mock(async () => ({
   conversations: chatSnapshotConversations,
@@ -1485,18 +1467,6 @@ const registerUseChatStoreMocks = async () => {
     updateConversationScope: updateConversationScopeMock,
   }));
 
-  const localProjectContextModule = () => ({
-    getLocalProjectContextState: getLocalProjectContextStateMock,
-    getLocalSessionContextState: async () => null,
-    getProjectSwitchPolicy: async () => 'resume_per_project',
-    reconcileLocalProjectRegistryState: async () => undefined,
-    setProjectSwitchPolicy: async () => undefined,
-    upsertLocalProjectContextState: async () => null,
-    upsertLocalSessionContextState: async () => null,
-  });
-  mock.module('../services/localProjectContext', localProjectContextModule);
-  mock.module('../services/localProjectContext.ts', localProjectContextModule);
-
   mock.module('../services/projectExecutionContext', () => ({
     resolveProjectExecutionContext: mock((input: Parameters<typeof actualResolveProjectExecutionContext>[0]) => useRealProjectExecutionContextForTest ? actualResolveProjectExecutionContext(input) : ({
       groupName: 'Macro',
@@ -1961,7 +1931,6 @@ const useChatStoreScenarioContext = {
   getLatestArchitectToolHandler,
   getLatestStreamOptions,
   getConversationToolboxStateMock,
-  getLocalProjectContextStateMock,
   getToolModePolicyMock,
   installSkillActivationMock,
   listMessagesMock,
@@ -2065,8 +2034,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
 
     activateComposerDraftWriter();
     appState.mode = 'Chat';
-    appState.selectedGroupId = 'group-1';
-    appState.selectedProjectId = 'project-1';
     appState.activeThemeId = 'macro-dark';
     appState.codeOverflowMode = 'wrap';
     const defaultProject = projectGroups[0]?.projects[0];
@@ -2173,7 +2140,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     fsDeleteMock.mockClear();
     fsDeleteMock.mockImplementation(async () => undefined);
     getToolModePolicyMock.mockClear();
-    getLocalProjectContextStateMock.mockClear();
     syncMacroMetadataAfterStreamMock.mockClear();
     getChatSnapshotMock.mockClear();
     getChatBootstrapSnapshotMock.mockClear();
@@ -2284,12 +2250,8 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     const { useArchitectLibraryStore: library } = await import('./useArchitectLibraryStore');
     const { useAgsdlStore: editor, agsdlSessionKey } = await import('./useAgsdlStore');
     const { createExampleDocument } = await import('../services/agsdl/examples');
-    const previousGroups = appState.projectGroups;
     const previousLibrary = library.getState();
     try {
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
-      appState.projectGroups = [];
       await useChatStoreScenarioContext.enableRealProjectExecutionContext();
       const a = { id: 'first', projectId: 'library', name: 'Same', archived: false, history: null, revision: 1,
         origin: null, document: createExampleDocument('feature'), conversationId: 'first-chat' };
@@ -2369,7 +2331,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       await tool('agsdl_update', { blueprint_id: a.id, expected_revision: read.revision, source: a.document.source }, 'late-update');
       expect(save).toHaveBeenCalledTimes(1);
     } finally {
-      appState.projectGroups = previousGroups;
       useRealProjectExecutionContextForTest = false;
       library.setState(previousLibrary);
     }
@@ -2534,7 +2495,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   it('keeps an identical durable partial copy after unknown completion without blocking an independent send at hydration', async () => {
     tauriAvailable = true;
     appState.mode = 'Chat';
-    appState.selectedProjectId = null; appState.selectedGroupId = null;
     chatSnapshotConversations = [{ ...createChatSnapshotConversation('chat-conv', { message_count: 1, scope_mode: 'Chat' }), project_id: null, group_id: null }];
     chatSnapshotMessages = [{ id: 'assistant-1', conversation_id: 'chat-conv', role: 'assistant',
       content: 'Partial preserved', turn_id: 'turn-1', created_at: '2026-08-30T08:01:00.000Z' }];
@@ -2570,7 +2530,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   it(`retains a differing recovery writer payload: ${Object.keys(delta)[0]}`, async () => {
     tauriAvailable = true;
     appState.mode = 'Chat';
-    appState.selectedProjectId = null; appState.selectedGroupId = null;
     chatSnapshotConversations = [{ ...createChatSnapshotConversation('chat-conv', { message_count: 1, scope_mode: 'Chat' }), project_id: null, group_id: null }];
     chatSnapshotMessages = [{ id: 'assistant-1', conversation_id: 'chat-conv', role: 'assistant',
       content: 'Partial preserved', turn_id: 'turn-1', created_at: '2026-08-30T08:01:00.000Z' }];
@@ -2867,8 +2826,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
 
   it('associates a newly selected conversation with its resolved context', async () => {
     appState.mode = 'Chat';
-    appState.selectedGroupId = null;
-    appState.selectedProjectId = null;
     const { useChatStore } = await loadChatStore();
     useChatStore.setState({
       ...createIdleChatStoreState(),
@@ -3357,8 +3314,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     }));
     providerState.selectedSupportsNativeToolCalling = () => true;
     appState.mode = 'Chat';
-    appState.selectedGroupId = null;
-    appState.selectedProjectId = null;
     toolsStoreState.getEnabledMCPToolIds = () => ['mcp__github__list_issues'];
     toolsStoreState.getEnabledMCPTools = () => [
       {

@@ -3,13 +3,12 @@ import { open } from '../../../services/tauriDialog';
 import { useTranslation } from 'react-i18next';
 import { useSkillsStore } from '../../../stores/useSkillsStore';
 import { useProviderStore } from '../../../stores/useProviderStore';
-import { useAppStore } from '../../../stores/useAppStore';
 import { useConfigStore } from '../../../stores/useConfigStore';
 import { getServiceRuntimeCapabilities } from '../../../services';
 import { loadPreference, PREF_KEYS } from '../../../services/preferences';
 import { DEFAULT_TOOL_RISK_LEVEL } from '../../../services/toolSecurityPolicy';
 import { isSkillTrustCurrent } from '../../../services/skills/settings';
-import type { Project, SkillManifest, SkillSettings, ToolRiskLevel } from '../../../types';
+import type { SkillManifest, SkillSettings, ToolRiskLevel } from '../../../types';
 import { SkillCard } from './SkillCard';
 import { SkillSourcesPanel } from './SkillSourcesPanel';
 import { Icon } from '../../ui/Icon';
@@ -57,8 +56,6 @@ export const SkillsView: React.FC = () => {
     setSkillEnabled,
     setSkillScriptsEnabled,
   } = useSkillsStore();
-  const projectGroups = useAppStore((state) => state.projectGroups);
-  const standaloneProjects = useAppStore((state) => state.standaloneProjects);
   const configSnapshot = useConfigStore((state) => state.snapshot);
   const nativeToolsSupported = useProviderStore((state) =>
     state.selectedSupportsNativeToolCalling()
@@ -75,15 +72,6 @@ export const SkillsView: React.FC = () => {
   const [createDescription, setCreateDescription] = useState('');
   const [createLocationId, setCreateLocationId] = useState('global');
 
-  const projectsWithPaths = useMemo<Project[]>(
-    () => [
-      ...(standaloneProjects ?? []),
-      ...projectGroups.flatMap((group) => group.projects),
-    ]
-      .filter((project) => project.path.trim().length > 0),
-    [projectGroups, standaloneProjects],
-  );
-
   const createLocations = useMemo<SkillCreateLocation[]>(() => {
     const globalConfig = (configSnapshot?.effective.skills ?? {}) as SkillsConfig;
     const globalDestinations = Object.entries(globalConfig.installDestinations ?? {})
@@ -98,23 +86,8 @@ export const SkillsView: React.FC = () => {
         : `${t('skills.createGlobalLocation', 'Global skills')} · ${id}`,
       description: destination.path,
     }));
-    for (const project of projectsWithPaths) {
-      const projectConfig = (configSnapshot?.projectEffective[project.id]?.skills ?? globalConfig) as SkillsConfig;
-      const projectDefault = projectConfig.defaultProjectDestination;
-      for (const [id, destination] of Object.entries(projectConfig.installDestinations ?? {})) {
-        if (destination.scope !== 'project') continue;
-        locations.push({
-          id: id === projectDefault ? `project:${project.id}` : `project:${project.id}:${id}`,
-          destinationKind: 'project',
-          destinationId: id,
-          projectId: project.id,
-          label: id === projectDefault ? project.name : `${project.name} · ${id}`,
-          description: destination.path,
-        });
-      }
-    }
     return locations;
-  }, [configSnapshot, projectsWithPaths, t]);
+  }, [configSnapshot, t]);
   const selectedLocation = createLocations.find(location => location.id === createLocationId);
   const skillCreationSupported = runtimeCapabilities.skills && runtimeCapabilities.skillCreation !== false;
 
@@ -391,7 +364,7 @@ export const SkillsView: React.FC = () => {
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div hidden={!sourcesOpen}>
-          <SkillSourcesPanel projects={projectsWithPaths} onChanged={refreshSkills} />
+          <SkillSourcesPanel onChanged={refreshSkills} />
         </div>
         {filteredSkills.map((skill) => {
           const settings = getSkillSettings(skill.id);

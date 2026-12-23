@@ -1,7 +1,6 @@
 import { afterAll, expect, it, mock } from 'bun:test';
 import type { HostTelemetryDto } from '../../types/generated/ipc';
 import type { ContentDelivery, ContentDeliveryResult, ContentHostTelemetry, ContentRequest } from './contentProtocol';
-import type { DesktopStorePorts } from './desktopStorePorts';
 import { ContentHost } from './contentHost';
 import { ConversationCaptures } from './conversationCaptures';
 
@@ -34,14 +33,13 @@ async function harness() {
   const captures = new ConversationCaptures({ instanceId: 'instance', workspaceId: 'workspace', now: () => utc,
     storage: memory(), policy, source: { projects: async () => [], tasks: async () => [], listConversations: async () => [],
       getConversation: async () => null, activity: () => ({ activity: 'idle', generatingMessageId: null }), listMessages: async () => [] } });
-  const ports = { app: () => ({ standaloneProjects: [], projectGroups: [] }) } as unknown as DesktopStorePorts;
   const dto = (reuseForMs: number | null | undefined = 5000): NativeSample => ({ sampleId: `sample:${reads}`,
     observedAt: new Date(utc).toISOString(), expiresAt: new Date(utc + 5000).toISOString(), availability: 'available', reason: null,
     cpuPercent: 25, memoryUsedBytes: 512, memoryTotalBytes: 1024, reuseForMs });
   let read = async () => dto();
   nativeRead = async () => { reads++; return read(); };
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: controller.signal,
-    now: () => utc, monotonicNow: () => monotonic, conversations: captures, machines: desktopMachineResources('instance', 'workspace', ports),
+    now: () => utc, monotonicNow: () => monotonic, conversations: captures, machines: desktopMachineResources(),
     storage: memory(), policy: async () => policy() });
   await host.initialize(); host.enableMachines(true);
   const delivery = (id: string, session = 'session'): ContentDelivery => {

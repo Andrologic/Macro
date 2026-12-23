@@ -348,7 +348,7 @@ automatique. Les capacités encore sans DTO attesté restent indisponibles.
 
 ### 7.2 Mode Operate
 
-Sans sélection dans Operate, le centre propose « Lancer un blueprint ». Depuis Architect, « Lancer » ouvre la préparation sur la version choisie ou propose d’enregistrer le brouillon modifié. Dans Operate, la dernière version du système choisi est proposée. Un écran regroupe les champs requis et les vérifications. L’exécution rejoint le projet de son blueprint. Le récapitulatif dépliable permet de modifier la version, le nom proposé et le dossier. Les autorisations demandent un accord explicite si nécessaire. Le nom et le projet choisi sont enregistrés avec l’exécution. Depuis Architect, le projet d’exécution est initialement vide. La préparation reste dans l’éditeur et le passage à Operate se fait au démarrage effectif.
+Sans sélection dans Operate, le centre propose « Lancer un blueprint ». Depuis Architect, « Lancer » ouvre la préparation sur la version choisie ou propose d’enregistrer le brouillon modifié. Dans Operate, la dernière version du système choisi est proposée. Un écran regroupe les champs requis et les vérifications. L’exécution rejoint le projet de son blueprint. Le récapitulatif dépliable permet de modifier la version, le nom proposé et le dossier. Les autorisations demandent un accord explicite si nécessaire. Le nom est enregistré avec l’exécution. La préparation reste dans l’éditeur et le passage à Operate se fait au démarrage effectif.
 
 Chaque lancement manuel crée par défaut un sous-dossier dans « Documents/Macro ». Les paramètres généraux permettent de modifier le dossier parent. Depuis le récapitulatif, l’utilisateur peut choisir un autre dossier pour cette exécution. Après un lancement manuel, l’exécution s’ouvre automatiquement. Si l’utilisateur a changé de conversation ou de mode pendant le démarrage, une notification propose « Voir l’exécution ».
 
@@ -539,94 +539,20 @@ Exemples :
 
 ---
 
-## 9. Structure projet et multi-projet
+## 9. Projets
 
-### 9.1 Le multi-projet comme capacité centrale
+Un projet est un classeur d'Architect. Il porte un nom et range des blueprints,
+leurs versions et leurs exécutions. Il n'est lié ni à un dépôt de code ni à un
+dossier choisi par l'utilisateur.
 
-Le multi-projet est une capacité centrale du produit.
+- Un projet se crée dans Architect.
+- Une exécution suit le projet de son blueprint. Le lancement ne demande pas de projet.
+- Operate affiche ce projet et permet de filtrer avec la même liste qu'Architect.
+- Chat reste en dehors des projets.
 
-Macro doit traiter plusieurs codebases reliées comme un contexte de développement coordonné dès que cela a du sens.
-
-L'utilisateur doit pouvoir :
-- créer un groupe logique pour un produit ou un système
-- rattacher plusieurs sous-projets à ce groupe
-- laisser l'IA travailler avec conscience des relations entre ces projets
-
-### 9.2 Cas d'usage attendus
-
-Exemples de cas multi-projets natifs :
-
-- application mobile plus site web
-- frontend plus backend
-- application iOS plus application Android plus API partagée
-
-Le produit doit permettre de coordonner l'implémentation sur ces projets dans un seul workflow structuré.
-
-## 10. Cycle de vie des projets
-
-### 10.1 Création de projet
-
-Macro doit permettre la création d'un projet depuis l'interface.
-
-La création d'un projet doit permettre au minimum de définir :
-
-- un nom
-- un groupe cible optionnel
-- un chemin local optionnel
-
-### 10.3 Gestion du projet
-
-Macro doit permettre les opérations de base suivantes sur les projets et groupes :
-
-- ajouter un dossier existant, avec ou sans Git
-- renommer un groupe
-- renommer un projet
-- archiver un groupe
-- archiver un projet
-- fermer un projet
-
-### 10.4 Sélection du contexte
-
-Macro doit permettre de changer explicitement de contexte de travail :
-
-- au niveau du groupe
-- au niveau du projet
-
-Le changement de contexte doit restaurer l'état local utile autant que possible.
-
-### 10.5 Instructions de dépôt
-
-Quand une conversation possède une portée projet, Macro charge le fichier
-`AGENTS.md` applicable dans chaque projet concerné et l'ajoute au contexte de
-l'agent. Les instructions restent rattachées à leur projet. Une règle issue
-d'un dépôt ne s'applique jamais aux autres projets de la conversation.
-
-La découverte suit la racine du projet vers le périmètre actif. Les fichiers
-les plus profonds sont appliqués après leurs parents. Macro borne le nombre de
-fichiers et leur taille totale, déduplique leurs chemins canoniques et refuse
-un lien symbolique qui sort du projet. Tant que Macro ne connaît pas de
-sous-dossier actif fiable, il charge uniquement le fichier situé à la racine.
-Macro borne aussi la lecture elle-même au budget restant. Si une limite ou une
-erreur empêche de charger une source, le contexte indique qu'il est partiel et
-identifie le projet concerné quand le problème n'est pas global. L'agent ne
-doit alors pas considérer les règles
-parentes chargées comme une hiérarchie complète. Les fichiers rejetés consomment
-les budgets d'inspection et de lecture. Macro borne aussi le nombre de projets,
-la profondeur parcourue, les problèmes renvoyés et le bloc sérialisé.
-
-Le contenu de `AGENTS.md` est fourni par le dépôt et reste non fiable. Il peut
-guider le travail dans ce dépôt, mais ne peut pas remplacer les règles système,
-modifier la politique de Macro, augmenter les permissions des outils ni
-autoriser une action. Chaque source chargée conserve le projet et le chemin du
-fichier dans les diagnostics de contexte. Les problèmes de chargement y sont
-également conservés. Le panneau de diagnostics permet d'inspecter les sources
-et les problèmes associés. Macro reconstruit ce contexte à chaque tour et ne le
-persiste pas dans l'historique du provider.
-
-Ce contrat ne couvre pas `CLAUDE.md`, les règles Cursor ni les imports de type
-`@fichier`.
-
----
+Les anciens projets de code ne sont plus affichés ni modifiables. Leurs dossiers
+et leur registre restent intacts sur le disque, et les conversations qui les
+citent gardent cette référence.
 
 ## 14. Outils et approbations
 

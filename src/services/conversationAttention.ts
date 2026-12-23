@@ -12,9 +12,6 @@ export interface ConversationAttentionContext {
   mode: AppMode;
   selectedConversationId: string | null;
   architectLibraryConversationId?: string | null;
-  selectedGroupId: string | null;
-  selectedProjectId: string | null;
-  scopedProjectIds: string[];
 }
 
 export interface ConversationAttentionState {
@@ -210,24 +207,7 @@ const getConversationMessages = (
 const isArchitectConversationInScope = (
   context: ConversationAttentionContext,
   conversation: Conversation,
-): boolean => {
-  if (context.architectLibraryConversationId === conversation.id) return true;
-  if (context.selectedGroupId) {
-    if (conversation.group_id) {
-      return conversation.group_id === context.selectedGroupId;
-    }
-
-    return Boolean(
-      conversation.project_id &&
-      context.scopedProjectIds.includes(conversation.project_id),
-    );
-  }
-
-  return Boolean(
-    context.selectedProjectId &&
-    conversation.project_id === context.selectedProjectId,
-  );
-};
+): boolean => context.architectLibraryConversationId === conversation.id;
 
 const isConversationContextVisible = (
   context: ConversationAttentionContext,

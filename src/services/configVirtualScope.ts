@@ -8,7 +8,6 @@ import {
   configurationApplyPatch,
   configurationGetDocument,
 } from './configurationClient';
-import { loadValidProjectRegistrySnapshot } from './validProjectRegistry';
 import type { ParsedPatchOperation } from './workspaceToolExecutor';
 
 const USER_DOCUMENTS = new Set<ConfigDocumentKind>([
@@ -20,7 +19,6 @@ const USER_DOCUMENTS = new Set<ConfigDocumentKind>([
   'skills',
   'git',
 ]);
-const PROJECT_DOCUMENTS = new Set<ConfigDocumentKind>(['agents', 'tools', 'skills', 'git']);
 
 type ConfigVirtualTarget = {
   kind: ConfigDocumentKind;
@@ -35,13 +33,6 @@ const normalizeVirtualPath = (value: unknown): string =>
     .replace(/^\.\//, '')
     .replace(/\/+$/, '');
 
-const isSafeProjectId = (value: string): boolean => {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value)) return false;
-  const upper = value.toUpperCase();
-  return !['CON', 'PRN', 'AUX', 'NUL'].includes(upper)
-    && !/^(COM|LPT)[1-9]$/.test(upper);
-};
-
 export const parseConfigVirtualPath = (value: unknown): ConfigVirtualTarget | null => {
   const path = normalizeVirtualPath(value);
   const userMatch = /^@config\/user\/([a-z]+)\.json$/.exec(path);
@@ -49,15 +40,6 @@ export const parseConfigVirtualPath = (value: unknown): ConfigVirtualTarget | nu
     const kind = userMatch[1] as ConfigDocumentKind;
     if (!USER_DOCUMENTS.has(kind)) throw new Error(`Unknown user configuration document: ${path}.`);
     return { kind, scope: { type: 'user' }, path };
-  }
-
-  const projectMatch = /^@config\/projects\/([^/]+)\/([a-z]+)\.json$/.exec(path);
-  if (projectMatch) {
-    const projectId = projectMatch[1];
-    const kind = projectMatch[2] as ConfigDocumentKind;
-    if (!isSafeProjectId(projectId)) throw new Error(`Invalid project id in configuration path: ${path}.`);
-    if (!PROJECT_DOCUMENTS.has(kind)) throw new Error(`Document ${kind}.json cannot use project scope.`);
-    return { kind, scope: { type: 'project', projectId }, path };
   }
 
   return null;
@@ -109,28 +91,11 @@ const minimalDocument = (kind: ConfigDocumentKind): Record<string, unknown> => (
   schemaVersion: 1,
 });
 
-export const listConfigPath = async (
-  value: unknown,
-  projectRegistryLoader: typeof loadValidProjectRegistrySnapshot = loadValidProjectRegistrySnapshot,
-): Promise<string> => {
+export const listConfigPath = (value: unknown): string => {
   const path = normalizeVirtualPath(value) || '@config';
-  if (path === '@config') return '@config/user/\n@config/projects/';
+  if (path === '@config') return '@config/user/';
   if (path === '@config/user') {
     return [...USER_DOCUMENTS].map((kind) => `@config/user/${kind}.json`).join('\n');
-  }
-  if (path === '@config/projects') {
-    const registry = await projectRegistryLoader();
-    return registry.validProjectIds
-      .filter(isSafeProjectId)
-      .sort()
-      .map((projectId) => `@config/projects/${projectId}/`)
-      .join('\n');
-  }
-  const projectMatch = /^@config\/projects\/([^/]+)$/.exec(path);
-  if (projectMatch && isSafeProjectId(projectMatch[1])) {
-    return [...PROJECT_DOCUMENTS]
-      .map((kind) => `@config/projects/${projectMatch[1]}/${kind}.json`)
-      .join('\n');
   }
   throw new Error(`Configuration directory does not exist: ${path}.`);
 };

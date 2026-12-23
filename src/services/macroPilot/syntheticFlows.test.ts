@@ -78,7 +78,6 @@ const { MacroPilotNativeClient } = await import('./nativeClient');
 const { PilotRuntime } = await import('./runtime');
 const { desktopStorePorts } = await import('../../composition/macroPilotDesktop');
 const { validateContentMessage } = await import('./contentProtocol');
-const { useAppStore } = await import('../../stores/useAppStore');
 const { useChatStore } = await import('../../stores/useChatStore');
 afterAll(() => mock.restore());
 
@@ -128,7 +127,6 @@ function assertIsolated(h: ReturnType<typeof syntheticFixture>) {
 }
 beforeEach(() => {
   calls.length = 0; forbiddenCalls.length = 0; settings.clear(); network.mockClear();
-  useAppStore.setState({ standaloneProjects: [{ id: 'project:synthetic', name: 'Synthetic project', path: '/synthetic/project', mountName: 'synthetic', created_at: '2026-01-01T00:00:00Z', status: 'active', gitSetupState: 'not_git', metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] } }], projectGroups: [] });
   useChatStore.setState({ conversations: [{ id: conversation.id, title: conversation.title, scope_mode: 'Chat', task_id: null, project_id: null, last_message: '', message_count: 1, updated_at: conversation.updated_at, is_unread: false }], messages: [], messagesByConversationId: {},
     questionnaireDraftsByConversationId: {}, pendingToolApprovalByConversationId: {}, conversationRuntimeById: {} });
 });

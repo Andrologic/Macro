@@ -6,10 +6,6 @@ let bootstrapCalls = 0;
 let unavailable = false;
 let boundedUnavailable = false;
 let stored: string | null = null;
-const projectStore = {
-  standaloneProjects: [{ id: 'standalone', name: 'Standalone' }],
-  projectGroups: [{ id: 'closed', projects: [{ id: 'archived', name: 'Archived' }] }],
-};
 const conversation: DbConversation = { id: 'global-chat', title: 'Global', description: null, scope_mode: 'Chat', task_id: null,
   project_id: null, group_id: null, provider_id: null, model_id: null, reasoning_effort: null, created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z', last_message: null, message_count: 1, is_pinned: false };
@@ -38,7 +34,7 @@ mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: st
   }
   throw new Error(`Unexpected command: ${command}`);
 } }));
-mock.module('../../stores/useAppStore', () => ({ useAppStore: { getState: () => projectStore } }));
+mock.module('../../stores/useAppStore', () => ({ useAppStore: { getState: () => ({}) } }));
 afterAll(() => mock.restore());
 const { useChatStore } = await import('../../stores/useChatStore');
 const { desktopConversationCaptureSource, desktopConversationManagementSource, conversationCaptureStorage } = await import('./conversationCaptureSource');
@@ -53,7 +49,7 @@ it('uses actual IPC wrappers and chat store with an unloaded cache, preserving U
     storage: conversationCaptureStorage('config', 'instance'), policy: () => ({ revision: 'visible-1', secrets: [] }) });
   const scope = { accountId: 'account', sessionId: 'session', instanceId: 'instance' };
   const projects = await captures.projectsList(scope);
-  expect(projects.items.map(p => p.project_id)).toEqual(['archived', 'standalone']);
+  expect(projects.items).toEqual([]);
   expect(bootstrapCalls).toBe(0);
   const read = await captures.conversationRead(scope, { instance_id: 'instance', kind: 'conversation', conversation_id: conversation.id });
   expect(read.items[0]).toHaveProperty('text', 'Persisted text');

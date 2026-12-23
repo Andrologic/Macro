@@ -1,19 +1,4 @@
-import type { GlobalProject, Project, ProjectGroup, ProjectRegistry } from '../types';
-import type { LocalProjectContextState } from './localProjectContext';
-
-export const isProjectReadOnly = (project: Pick<Project, 'isReadOnly'> | null | undefined): boolean =>
-  Boolean(project?.isReadOnly);
-
-export const isProjectActionable = (project: Pick<Project, 'isReadOnly'> | null | undefined): boolean =>
-  Boolean(project) && !project?.isReadOnly;
-
-/** Active navigation is a projection; keep archived registry entries for restoration. */
-export const getActiveProjectRegistry = (registry: Pick<ProjectRegistry, 'projectGroups' | 'standaloneProjects'>) => ({
-  standaloneProjects: registry.standaloneProjects.filter(project => project.status !== 'archived'),
-  projectGroups: registry.projectGroups
-    .map(group => ({ ...group, projects: group.projects.filter(project => project.status !== 'archived') }))
-    .filter(group => group.projects.length > 0),
-});
+import type { GlobalProject, Project, ProjectGroup } from '../types';
 
 export const toGlobalProject = (group: ProjectGroup): GlobalProject => ({
   groupId: group.id,
@@ -40,49 +25,23 @@ export const getProjectGroupByProjectId = (
   return groups.find((group) => group.projects.some((project) => project.id === projectId)) ?? null;
 };
 
-export const getAllProjects = (
-  projectGroups: ProjectGroup[] | ProjectRegistry,
-  standaloneProjects: Project[] = []
-): Project[] => {
-  if (Array.isArray(projectGroups)) {
-    return [...standaloneProjects, ...projectGroups.flatMap((group) => group.projects)];
-  }
-  return [
-    ...(projectGroups.standaloneProjects ?? []),
-    ...(projectGroups.projectGroups ?? []).flatMap((group) => group.projects),
-  ];
-};
-
 export const getSubProjectsForGroup = (groups: ProjectGroup[], groupId: string | null | undefined): Project[] => {
   return getGlobalProjectById(groups, groupId)?.subProjects ?? [];
-};
-
-export const getPrimarySubProjectForGroup = (
-  groups: ProjectGroup[],
-  groupId: string | null | undefined
-): Project | null => {
-  return getSubProjectsForGroup(groups, groupId)[0] ?? null;
 };
 
 export const resolveExplicitProjectIdForGroup = (
   groups: ProjectGroup[],
   groupId: string | null | undefined,
-  selectedProjectId?: string | null,
-  localContext?: Pick<LocalProjectContextState, 'focusProjectId'> | null
+  selectedProjectId?: string | null
 ): string | null => {
   const subProjects = getSubProjectsForGroup(groups, groupId);
   if (subProjects.length === 0) {
-    return selectedProjectId ?? localContext?.focusProjectId ?? null;
+    return selectedProjectId ?? null;
   }
 
   const subProjectIds = new Set(subProjects.map((project) => project.id));
   if (selectedProjectId && subProjectIds.has(selectedProjectId)) {
     return selectedProjectId;
-  }
-
-  const focusedProjectId = localContext?.focusProjectId ?? null;
-  if (focusedProjectId && subProjectIds.has(focusedProjectId)) {
-    return focusedProjectId;
   }
 
   return null;
@@ -91,14 +50,12 @@ export const resolveExplicitProjectIdForGroup = (
 export const getFocusedProjectIdForGroup = (
   groups: ProjectGroup[],
   groupId: string | null | undefined,
-  selectedProjectId?: string | null,
-  localContext?: Pick<LocalProjectContextState, 'focusProjectId'> | null
+  selectedProjectId?: string | null
 ): string | null => {
   const explicitProjectId = resolveExplicitProjectIdForGroup(
     groups,
     groupId,
-    selectedProjectId,
-    localContext
+    selectedProjectId
   );
   if (explicitProjectId) {
     return explicitProjectId;
@@ -110,14 +67,12 @@ export const getFocusedProjectIdForGroup = (
 export const getFocusedProjectForGroup = (
   groups: ProjectGroup[],
   groupId: string | null | undefined,
-  selectedProjectId?: string | null,
-  localContext?: Pick<LocalProjectContextState, 'focusProjectId'> | null
+  selectedProjectId?: string | null
 ): Project | null => {
   const focusedProjectId = getFocusedProjectIdForGroup(
     groups,
     groupId,
-    selectedProjectId,
-    localContext
+    selectedProjectId
   );
   if (!focusedProjectId) return null;
 
@@ -125,22 +80,4 @@ export const getFocusedProjectForGroup = (
     getSubProjectsForGroup(groups, groupId).find((project) => project.id === focusedProjectId) ??
     null
   );
-};
-
-export const getScopedProjectIds = (
-  groups: ProjectGroup[] | ProjectRegistry,
-  groupId: string | null | undefined,
-  projectId: string | null | undefined
-): string[] => {
-  const projectGroups = Array.isArray(groups) ? groups : groups.projectGroups;
-  const groupProjectIds = getSubProjectsForGroup(projectGroups, groupId).map((project) => project.id);
-  if (groupProjectIds.length > 0) {
-    return groupProjectIds;
-  }
-
-  if (projectId) {
-    return [projectId];
-  }
-
-  return [];
 };

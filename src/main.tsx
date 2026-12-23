@@ -16,9 +16,7 @@ import { ThemeProvider } from "./components/theme/ThemeProvider";
 import { usePerformanceMonitor } from "./hooks/usePerformanceMonitor";
 import { initializeI18n } from "./i18n";
 import { installFrontendDiagnostics } from "./services/frontendDiagnostics";
-import { registerAppStateGetter } from "./services/appStateRuntime";
 import { installConfigRuntimeEffects } from "./services/configRuntimeEffects";
-import { useAppStore } from "./stores/useAppStore";
 import { initializeConfigRuntime, stopConfigRuntime } from "./stores/useConfigStore";
 import { isDevelopmentBuild } from "./utils/devLogger";
 import "./index.css";
@@ -112,7 +110,6 @@ const application = createApplicationStartup({
     owner.own(installFrontendDiagnostics());
     const ports = createLifecycleScope();
     try {
-      ports.own(registerAppStateGetter(() => useAppStore.getState()));
       owner.own(startNotificationComposition());
       const terminal = createTerminalComposition();
       owner.own(() => { void owner.track(terminal.stop()); });

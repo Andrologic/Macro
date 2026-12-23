@@ -16,12 +16,8 @@ import { chatPrivateCallCard } from '../chatPrivateCall';
  * only supply current activity; no selection, lazy loading, or source writes. */
 export function desktopConversationCaptureSource(ports: DesktopStorePorts): ConversationCaptureSource {
   return {
-    projects: async () => {
-      const { standaloneProjects, projectGroups } = ports.app();
-      const projects = new Map(standaloneProjects.map(project => [project.id, project]));
-      for (const group of projectGroups) for (const project of group.projects) projects.set(project.id, project);
-      return [...projects.values()].map(project => ({ id: project.id, name: project.name }));
-    },
+    // Library projects are not part of the phone contract, and code projects are gone.
+    projects: async () => [],
     // Operate has no code tasks any more. The contract keeps the field, always empty.
     tasks: async () => [],
     listConversations,

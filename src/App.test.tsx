@@ -19,9 +19,6 @@ type AppStoreState = {
   setLeftPanelWidth: (width: number) => void;
   setArchitectLeftPanelWidth: (width: number) => void;
   setRightPanelWidth: (width: number) => void;
-  metadataRecoveryReport: null;
-  projectNavigatorOpen: boolean;
-  closeProjectNavigator: () => void;
 };
 
 type AppBootstrapSnapshot = {
@@ -145,14 +142,7 @@ const registerAppMocks = () => {
     default: () => null,
   }));
 
-  mock.module('./components/modals/ProjectModal', () => ({
-    default: () => null,
-  }));
 
-  mock.module('./components/modals/ProjectNavigator', () => ({
-    ProjectNavigator: ({ isOpen }: { isOpen: boolean }) =>
-      isOpen ? <div data-testid="mock-project-navigator" /> : null,
-  }));
 
   mock.module('./components/modals/CodeFileViewerModal', () => ({
     default: () => null,
@@ -199,9 +189,6 @@ describe('App layout containment', () => {
       setLeftPanelWidth: () => undefined,
       setArchitectLeftPanelWidth: () => undefined,
       setRightPanelWidth: () => undefined,
-      metadataRecoveryReport: null,
-      projectNavigatorOpen: false,
-      closeProjectNavigator: () => undefined,
     };
 
     appBootstrapSnapshot = {
@@ -373,22 +360,6 @@ describe('App layout containment', () => {
     } finally {
       await act(async () => { useArchitectLibraryStore.setState({ versionNumber: null }); });
     }
-  });
-
-  it('hosts the project navigator outside the header when it is open', async () => {
-    appState.projectNavigatorOpen = true;
-    const { default: App } = await loadApp();
-
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-
-    await act(async () => {
-      root?.render(<App />);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(container.querySelector('[data-testid="mock-project-navigator"]')).not.toBeNull();
   });
 
   it('keeps Architect import diagnostics in an on-demand dialog and retries without replacing the shell', async () => {

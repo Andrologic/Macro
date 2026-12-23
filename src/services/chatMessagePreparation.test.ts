@@ -12,7 +12,7 @@ const fixture = () => {
     getSkillById: (_id: string): SkillManifest | null => null,
     getEnabledLoadableSkills: (): SkillManifest[] => [],
   };
-  const app: ReturnType<ChatMessagePreparationPorts["app"]> = { mode: "Chat", getProjectById: () => undefined };
+  const app: ReturnType<ChatMessagePreparationPorts["app"]> = { mode: "Chat" };
   const ports: ChatMessagePreparationPorts = {
     app: () => app, skills: () => skills, executionContext: () => context,
     loadRiskLevel: async () => "balanced",

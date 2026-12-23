@@ -44,12 +44,6 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 
 const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
-const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
-const ProjectNavigator = lazy(() =>
-  import("./components/modals/ProjectNavigator").then((module) => ({
-    default: module.ProjectNavigator,
-  })),
-);
 const CodeFileViewerModal = lazy(
   () => import("./components/modals/CodeFileViewerModal"),
 );
@@ -209,9 +203,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     setLeftPanelWidth,
     setArchitectLeftPanelWidth,
     setRightPanelWidth,
-    metadataRecoveryReport,
-    projectNavigatorOpen,
-    closeProjectNavigator,
   ] = useAppStore(
     useShallow((state) => [
       state.isLeftPanelOpen,
@@ -224,9 +215,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       state.setLeftPanelWidth,
       state.setArchitectLeftPanelWidth,
       state.setRightPanelWidth,
-      state.metadataRecoveryReport,
-      state.projectNavigatorOpen,
-      state.closeProjectNavigator,
     ]),
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
@@ -526,83 +514,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
   }, [initStatus.critical, architectImportWarning, architectImportTitle, t]);
 
-  const lastRecoveryToastKeyRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      !initStatus.critical ||
-      !metadataRecoveryReport ||
-      metadataRecoveryReport.status === "none"
-    ) {
-      return;
-    }
-
-    const toastKey = [
-      metadataRecoveryReport.status,
-      metadataRecoveryReport.restoredCommit || "",
-      metadataRecoveryReport.message || "",
-    ].join(":");
-    if (lastRecoveryToastKeyRef.current === toastKey) {
-      return;
-    }
-    lastRecoveryToastKeyRef.current = toastKey;
-
-    if (metadataRecoveryReport.status === "restored_from_history") {
-      notify.success(
-        metadataRecoveryReport.restoredCommit
-          ? t(
-              "startup.metadataRecovery.restoredWithCommit",
-              "Metadata @macro restored from history ({{commit}})",
-              { commit: metadataRecoveryReport.restoredCommit },
-            )
-          : t(
-              "startup.metadataRecovery.restored",
-              "Metadata @macro restored from history",
-            ),
-        {
-          description: t(
-            "startup.metadataRecovery.restoredDescription",
-            "Macro restored the latest valid metadata snapshot before loading the workspace.",
-          ),
-        },
-      );
-      return;
-    }
-
-    if (metadataRecoveryReport.status === "reconstructed_from_hints") {
-      notify.info(t(
-        "startup.metadataRecovery.reconstructed",
-        "Metadata @macro reconfigured from local projects",
-      ), {
-        description: t(
-          "startup.metadataRecovery.reconstructedDescription",
-          "Macro rebuilt a minimal metadata state from locally known projects.",
-        ),
-      });
-      return;
-    }
-
-    if (
-      metadataRecoveryReport.status === "blocked_dirty" ||
-      metadataRecoveryReport.status === "blocked_conflict"
-    ) {
-      notify.warning(t(
-        "startup.metadataRecovery.skipped",
-        "Automatic @macro recovery skipped",
-      ), {
-        description:
-          metadataRecoveryReport.status === "blocked_conflict"
-            ? t(
-                "startup.metadataRecovery.blockedConflictDescription",
-                "Macro found unresolved conflicts in the metadata worktree and did not apply recovery automatically.",
-              )
-            : t(
-                "startup.metadataRecovery.blockedDirtyDescription",
-                "Macro found local changes in the metadata worktree and did not apply recovery automatically.",
-              ),
-      });
-    }
-  }, [initStatus.critical, metadataRecoveryReport, t]);
-
   // ==========================================================================
   // RENDER
   // ==========================================================================
@@ -709,10 +620,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>
         <SettingsModal />
-        <ProjectModal />
-        {projectNavigatorOpen ? (
-          <ProjectNavigator isOpen onClose={closeProjectNavigator} />
-        ) : null}
         <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />

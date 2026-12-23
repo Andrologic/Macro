@@ -268,7 +268,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
   });
 
     it('keeps a remote Chat send on its stored scope and model while Operate is open', async () => {
-      appState.mode = 'Implement'; appState.selectedProjectId = 'project-2';
+      appState.mode = 'Implement';
       providerState.selectedProviderId = 'unrelated-provider'; providerState.selectedModelId = 'unrelated-model';
       context.tauriAvailable = true;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
@@ -1269,8 +1269,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
     it('deletes multiple chat conversations in a single batch and recalculates selection once', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
@@ -1613,8 +1611,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
     it('restores the previous snapshot when bulk chat deletion fails', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       deleteConversationsMock.mockImplementationOnce(async () => {
         throw new Error('db unavailable');
       });
@@ -1703,8 +1699,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
     it('rejects bulk deletion for non-chat conversations', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
@@ -1922,7 +1916,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
       });
       await Promise.resolve();
       appState.mode = 'Chat';
-      appState.selectedProjectId = 'project-2';
       providerState.selectedProviderId = 'provider-2';
       providerState.selectedModelId = 'model-2';
       deferredA.resolve([createChatMessageRecord({

@@ -134,9 +134,9 @@ export const resolveWorkspaceView = (session: WorkspaceSession, selectedViewId?:
 // Live getters ensure activation and withdrawal are also reflected in old entry points.
 const defaultSession = (mode: AppMode): WorkspaceSession => ({
   id: 'default', workspaceId: workspaceDefinitions[mode].id,
-  scope: { kind: 'selection', groupId: null, projectId: null },
+  scope: { kind: 'selection' },
   agentProfile: { mode },
-  executionTarget: { kind: 'local', scope: { kind: 'selection', groupId: null, projectId: null } },
+  executionTarget: { kind: 'local', scope: { kind: 'selection' } },
 });
 const getModePanels = (mode: AppMode): ModePanelConfiguration => resolveWorkspaceView(defaultSession(mode))?.panels ?? {};
 export const modePanelLoaders = Object.fromEntries(Object.keys(workspaceDefinitions).map((mode) => [mode, {}])) as Record<AppMode, ModePanelConfiguration>;

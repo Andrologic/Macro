@@ -12,7 +12,6 @@ const repoPath = '/private/test-repository';
 let policyWait: Promise<unknown> | undefined;
 let messageWait: Promise<void> | undefined;
 let messagesUnavailable = false;
-let extraProjects: Array<{ id: string; name: string; path: string }> = [];
 const conversation: DbConversation = { id: 'chat:one', title: 'Global chat', description: null, scope_mode: 'Chat', task_id: null, project_id: null, group_id: null, provider_id: null, model_id: null, reasoning_effort: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', last_message: null, message_count: 1, is_pinned: false };
 let conversations: DbConversation[] = [];
 let messages: DbMessage[] = [];
@@ -113,7 +112,6 @@ const { desktopStorePorts } = await import('../../composition/macroPilotDesktop'
 const { MacroPilotNativeClient } = await import('./nativeClient');
 const { validateContentMessage } = await import('./contentProtocol');
 const { useChatStore } = await import('../../stores/useChatStore');
-const { useAppStore } = await import('../../stores/useAppStore');
 const { CONTENT_BUDGET } = await import('./contentHost');
 const { secretForms } = await import('./desktopContentHost');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -126,13 +124,6 @@ function request(operation: ContentRequest['operation'], body: unknown, requestI
   return { contract_version: '2.0', type: 'request', account_id: accountId, request_id: requestId, operation, body } as ContentRequest;
 }
 function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: ConstructorParameters<typeof PilotRuntime>[4]) {
-  const project = (value: { id: string; name: string; path: string }) => ({ ...value, mountName: value.id,
-    created_at: '2026-01-01T00:00:00Z', status: 'active' as const, gitSetupState: 'ready' as const,
-    metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] } });
-  useAppStore.setState({
-    standaloneProjects: [{ id: 'project:one', name: 'Project', path: repoPath }, ...extraProjects].map(project),
-    projectGroups: [{ id: 'group:closed', name: 'Closed', isOpen: false, projects: [project({ id: 'project:closed', name: 'Closed', path: '/private/closed' })] }],
-  });
   const account = { contract_version: '1.0', type: 'account', account_id: accountId, identity: { provider: 'github', subject: '1', login: 'test' }, revision: 1 };
   const session = { contract_version: '1.0', type: 'device_session', ref: { type: 'session', account_id: accountId, session_id: 'session:desktop' }, device_id: 'device:desktop', state: 'active', issued_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString(), revision: 1 };
   const values: Record<string, unknown> = { macro_pilot_native_v1: { configurationId: 'config:test', relayOrigin: 'https://pilot.example.test', account, deviceSession: session,
@@ -248,7 +239,7 @@ function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: Constr
 }
 beforeEach(() => {
   settings.clear(); nativeCalls.length = 0; supported = true; policyWait = undefined;
-  messageWait = undefined; messagesUnavailable = false; extraProjects = [];
+  messageWait = undefined; messagesUnavailable = false;
   secretValues = ['configured-password'];
   conversations = [structuredClone(conversation)];
   messages = [{ id: 'message:user', conversation_id: conversation.id, role: 'user', content: 'Hello from persistence', created_at: conversation.created_at, token_count: null, tool_traces_json: null, hidden_context: '/private/hidden', provider_input_items_json: null, provider_turn_state_json: null }];
@@ -258,7 +249,7 @@ it('runs all content operations through the real runtime/client/IPC, retries ver
   try {
     await h.runtime.start();
     const projects = await h.deliver(request('projects.list', { instance_id: instanceId }));
-    expect(projects).toMatchObject({ type: 'response', result: { items: [{ project_id: 'project:closed' }, { project_id: 'project:one' }] } });
+    expect(projects).toMatchObject({ type: 'response', result: { items: [] } });
     const list = await h.deliver(request('conversations.list', { instance_id: instanceId, kind: 'conversation' }));
     expect(list).toMatchObject({ type: 'response', result: { items: [{ ref: { kind: 'conversation', conversation_id: conversation.id } }] } });
     const read = await h.deliver(request('conversation.read', { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id } }));
@@ -515,7 +506,7 @@ it('legacy continuation rechecks mode during final authorization', async () => {
   } finally { await h.runtime.stop(); }
 });
 
-it('routes negotiated telemetry and bounded project logos through native IPC with supervise before each emission', async () => {
+it('routes negotiated telemetry through native IPC with supervise before each emission', async () => {
   const h = harness();
   try {
     await h.runtime.start();
@@ -524,10 +515,9 @@ it('routes negotiated telemetry and bounded project logos through native IPC wit
     expect(nativeCalls.filter(command => command === 'host_telemetry_read')).toHaveLength(1);
     const logo = request('project.icon', { ref: { instance_id: instanceId, workspace_id: 'workspace:config:test', project_id: 'project:one' } });
     const response = await h.deliver(logo);
-    expect(response).toMatchObject({ type: 'response', result: { availability: 'available', icon: { mime_type: 'image/png' } } });
-    expect(JSON.stringify(response)).not.toContain('sourcePath');
-    expect(JSON.stringify(response)).not.toContain('public/favicon.png');
-    for (const input of [cpu, logo]) {
+    // Code projects are gone, so there is no icon to serve.
+    expect(response).toMatchObject({ type: 'error', code: 'not_found' });
+    for (const input of [cpu]) {
       const authorizations = h.requests.filter(item => item.path.endsWith(`/${input.request_id}/authorize`));
       expect(authorizations).toHaveLength(1);
       expect(authorizations.every(item => JSON.stringify(item.body.required_permissions) === JSON.stringify(['supervise']))).toBe(true);
@@ -650,7 +640,6 @@ it('uses one-shot V2 authorization across guarded conversation, machine, file an
       request('conversation.read', { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id } }),
       request('conversations.list', { instance_id: instanceId, kind: 'conversation' }),
       request('conversation.files.list', { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id } }),
-      request('project.icon', { ref: { instance_id: instanceId, workspace_id: 'workspace:config:test', project_id: 'project:one' } }),
       request('instance.telemetry', { instance_id: instanceId }),
       request('conversation.reflections.read', { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id }, message_id: messages[0].id }),
     ];

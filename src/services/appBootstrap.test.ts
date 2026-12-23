@@ -591,7 +591,6 @@ describe('production app initialization lifetime',()=>{
     const { useArchitectLibraryStore } = await import('../stores/useArchitectLibraryStore');
     const { configureWorkflowRunAccess030 } = await import('./workflowRunAccess');
     const bridge = await import('./tauriRuntimeBridge');
-    const localContext = await import('./localProjectContext');
     const serviceRuntime = await import('./serviceRuntime');
     const desktop = spyOn(serviceRuntime, 'getServiceRuntime').mockReturnValue({
       requestedTransport: 'desktop', effectiveTransport: 'desktop', effectiveProvider: 'ipc',
@@ -599,14 +598,11 @@ describe('production app initialization lifetime',()=>{
     const original = useAppStore.getState();
     const scope = createLifecycleScope();
     const invoke = spyOn(bridge, 'invoke').mockImplementation(async (command) => {
-      if (command !== 'workspace_get_bootstrap') throw new Error(`Unexpected IPC: ${command}`);
-      return { standaloneProjects: [], projectGroups: [] } as never;
+      throw new Error(`Unexpected IPC: ${command}`);
     });
-    const restoredSession = {
-      globalProjectId: null, selectedGroupId: null, selectedProjectId: null, mode: 'Architect', updatedAt: '',
-    } as const;
-    const session = spyOn(localContext, 'getLocalSessionContextState').mockResolvedValue(restoredSession);
-    const persistSession = spyOn(localContext, 'upsertLocalSessionContextState').mockResolvedValue(restoredSession);
+    const preferences = await import('./preferences');
+    const load = spyOn(preferences, 'loadPreference').mockImplementation(async key =>
+      (key === preferences.PREF_KEYS.LAST_ACTIVE_MODE ? 'Architect' : preferences.PREF_DEFAULTS[key as keyof typeof preferences.PREF_DEFAULTS]) as never);
     const restore = spyOn(useArchitectLibraryStore.getState(), 'restoreSelection').mockResolvedValue(undefined);
     try {
       const dependencies = getAppBootstrapDependencies();
@@ -614,14 +610,11 @@ describe('production app initialization lifetime',()=>{
       await dependencies.resumeAppAfterInitialize(scope);
       expect(useAppStore.getState().mode).toBe('Architect');
       expect(useAppStore.getState().lastError).toBeNull();
-      expect(invoke).toHaveBeenCalledTimes(1);
-      expect(invoke).toHaveBeenCalledWith('workspace_get_bootstrap');
       expect(restore).toHaveBeenCalledTimes(1);
     } finally {
       scope.stop();
       restore.mockRestore();
-      persistSession.mockRestore();
-      session.mockRestore();
+      load.mockRestore();
       invoke.mockRestore();
       desktop.mockRestore();
       useAppStore.setState(original, true);

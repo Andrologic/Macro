@@ -382,11 +382,10 @@ export class PilotRuntime {
   }
   private project(previous:unknown,now:string,instanceId:string,configurationId:string) {
     const persisted=previous ? previous as RuntimeProjectionState : emptyProjection();
-    const app=this.ports.app(); const chat=this.ports.chat();
-    const projects=[...new Map([...app.standaloneProjects,...app.projectGroups.flatMap(group=>group.projects)].map(project=>[project.id,project])).values()];
+    const chat=this.ports.chat();
     const approvals={...persisted.approvalEvidence,...this.approvalEvidence};
     const result=projectDesktopSnapshots({instance:{instanceId,label:this.client.getState().instance?.label??'Macro',connectionState:'reachable'},
-      workspace:{workspaceId:`workspace:${configurationId}`,label:'Macro'},projects,
+      workspace:{workspaceId:`workspace:${configurationId}`,label:'Macro'},projects:[],
       pendingToolApprovalByConversationId:chat.pendingToolApprovalByConversationId,toolApprovalResolutionsBySourceKey:approvals},persisted.desktop,now);
     const { instance, workspace, projects: projectSnapshots, toolApprovals } = result.snapshots;
     return {snapshots:[instance,workspace,...projectSnapshots,...toolApprovals],

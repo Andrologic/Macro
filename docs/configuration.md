@@ -284,7 +284,6 @@ Les outils de fichiers peuvent aussi parcourir le scope virtuel :
 
 ```text
 @config/user/<document>.json
-@config/projects/<project-id>/<document>.json
 ```
 
 `read`, `list`, `write`, `edit`, `delete` et `apply_patch` sont interceptés et

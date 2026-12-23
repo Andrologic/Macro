@@ -40,8 +40,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('loads scoped AGENTS.md content below the system role', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       repositoryInstructionsLoadMock.mockResolvedValueOnce({
         sources: [
           {
@@ -199,8 +197,6 @@ export const registerChatToolsAndSourcesScenarios = (
       context.tauriAvailable = true;
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       getToolModePolicyMock.mockResolvedValueOnce({
         allowed_tool_ids: ['question', 'read_file', 'web_fetch'],
         enforce_macro_only_writes: false,
@@ -510,8 +506,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('passes enabled discovered MCP tools through Chat mode streaming options', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       toolsStoreState.getEnabledMCPToolIds = () => ['mcp__github__list_issues'];
       toolsStoreState.getEnabledMCPTools = () => [
         {
@@ -557,8 +551,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('adds a guided retry when the user explicitly asks to use the question tool', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
@@ -611,8 +603,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('does not force the question tool retry when question is disabled in chat tools', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       const enabledForChat = mock(() => ['read_file', 'web_fetch']);
       toolsStoreState.getEnabledChatToolIds = enabledForChat;
 
@@ -699,8 +689,6 @@ export const registerChatToolsAndSourcesScenarios = (
 
     it('injects only current conversation attachments and stops adding them after removal', async () => {
       appState.mode = 'Chat';
-      appState.selectedProjectId = null;
-      appState.selectedGroupId = null;
       for (const type of ['file', 'web', 'document'] as const) {
         context.citationRecords.push({
           id: `context-${type}`, type, scope: 'context',
@@ -749,8 +737,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('reads the full attached file content through the chat read_file tool', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       context.citationRecords.push({
         id: 'context-file',
         type: 'file',
@@ -828,8 +814,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('persists slash-tagged file refs and reads their workspace content lazily', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = 'group-1';
-      appState.selectedProjectId = 'project-1';
       const fileRef: WorkspaceFileReference = {
         id: 'file:project-1:src/App.tsx',
         path: 'src/App.tsx',
@@ -940,8 +924,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('persists source composer refs and injects the full passage', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       const sourceCitation: Citation = {
         id: 'source-ref-1',
         type: 'source_passage',
@@ -1008,8 +990,6 @@ export const registerChatToolsAndSourcesScenarios = (
       context.tauriAvailable = true;
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
 
       const { useChatStore } = await loadChatStore();
       const { useSkillsStore } = await import('../useSkillsStore');
@@ -1093,8 +1073,6 @@ export const registerChatToolsAndSourcesScenarios = (
       context.tauriAvailable = true;
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       toolsStoreState.getEnabledChatToolIds = () => ['read_file', 'web_fetch'];
 
       const { useChatStore } = await loadChatStore();
@@ -1189,8 +1167,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('preloads only explicit skills without native tool calling', async () => {
       providerState.selectedSupportsNativeToolCalling = () => false;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       const skill = createSkillManifest();
 
       const { useChatStore } = await loadChatStore();
@@ -1259,8 +1235,6 @@ export const registerChatToolsAndSourcesScenarios = (
       context.tauriAvailable = true;
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       await savePreferenceForTest('toolRiskLevel', 'strict');
       const skill = createSkillManifest();
 
@@ -1333,8 +1307,6 @@ export const registerChatToolsAndSourcesScenarios = (
       context.tauriAvailable = true;
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
 
       const { useChatStore } = await loadChatStore();
@@ -1435,7 +1407,6 @@ export const registerChatToolsAndSourcesScenarios = (
         { skill_id: 'project:project-1:docs', path: 'references/style.md' },
         'call-resource',
       )).resolves.toBe('resource content');
-      appState.selectedProjectId = 'project-2';
       const scriptResult = await streamOptions.onToolCall(
         'skill_run_script',
         {
@@ -1477,8 +1448,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('aborts a pending web_fetch operation when the conversation stops', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
 
       const { useChatStore } = await loadChatStore();
@@ -1541,8 +1510,6 @@ export const registerChatToolsAndSourcesScenarios = (
     it('executes the chat web fetch tool through the app handler', async () => {
       providerState.selectedSupportsNativeToolCalling = () => true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
 
       const { useChatStore } = await loadChatStore();

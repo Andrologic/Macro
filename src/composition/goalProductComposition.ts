@@ -3,10 +3,8 @@ import i18n from '../i18n';
 import { useChatStore } from '../stores/useChatStore';
 import { useConversationGoalStore } from '../stores/useConversationGoalStore';
 import { isProviderTransportUnavailable, useProviderStore } from '../stores/useProviderStore';
-import { useAppStore } from '../stores/useAppStore';
 import { notify } from '../components/ui/toastService';
 import { isLinkedProviderType, providerHasUsableCredentials } from '../services/providerCredentials';
-import { getAllProjects } from '../services/globalProjects';
 import { createNativeGoalAuditVerdictPort, listRecoverableConversationGoalAudits } from '../services/ipc/conversationGoals';
 import { createDurableGoalAuditCoordinator } from '../services/conversationGoalAudit/durableCoordinator';
 import { resolveNativeGoalAuditChildConversation } from '../services/conversationGoalAudit/nativeChildConversation';
@@ -40,12 +38,10 @@ const nativePorts = (): GoalProductFlowPorts => ({
     const auditId = crypto.randomUUID();
     const provider = useProviderStore.getState();
     const conversation = useChatStore.getState().conversations.find((item) => item.id === goal.conversationId);
-    const app = useAppStore.getState();
-    const project = getAllProjects(app.projectGroups, app.standaloneProjects).find((item) => item.id === conversation?.project_id);
     const providerId = goal.providerId ?? conversation?.provider_id ?? provider.selectedProviderId;
     const modelId = goal.modelId ?? conversation?.model_id ?? provider.selectedModelId;
     if (!providerId || !modelId) throw new Error('No model is configured for the goal auditor.');
-    const selection = { providerId, modelId, effort: (goal.reasoningEffort ?? undefined) as ReasoningEffort | undefined, workspacePath: project?.path };
+    const selection = { providerId, modelId, effort: (goal.reasoningEffort ?? undefined) as ReasoningEffort | undefined };
     const resolver = createGoalAuditProviderResolver(selection, {
       readSnapshot: (id, model) => {
         const state = useProviderStore.getState();

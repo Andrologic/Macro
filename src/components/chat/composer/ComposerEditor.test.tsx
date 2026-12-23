@@ -9,7 +9,7 @@ import {
 import type { ComposerEditorHandle } from './ComposerEditor';
 import { consumeComposerImagePaste } from './composerPaste';
 import { referenceText } from '../../../services/chat/composerReferenceText';
-import type { ProjectGroup, SkillManifest, SkillSettings, WorkspaceFileReference } from '../../../types';
+import type { SkillManifest, SkillSettings, WorkspaceFileReference } from '../../../types';
 
 const translationMock = createTranslationMock({});
 
@@ -25,17 +25,8 @@ let composerContextRefs: Array<{
   subtitle?: string;
   data?: unknown;
 }>;
-let activeArchitectPlanId: string | null;
 let skills: SkillManifest[];
 let settingsBySkillId: Record<string, SkillSettings>;
-let fileSearchResults: WorkspaceFileReference[];
-let searchWorkspaceFilesMock: ReturnType<typeof mock>;
-let pendingFileSearches: Array<{
-  resolve: (results: WorkspaceFileReference[]) => void;
-}>;
-let activeProjectGroups: ProjectGroup[];
-let selectedGroupId: string | null;
-let selectedProjectId: string | null;
 
 const buildSkill = (
   id: string,
@@ -85,37 +76,6 @@ const buildFile = (
   isFocused: true,
   ...overrides,
 });
-
-const projectGroups: ProjectGroup[] = [{
-  id: 'group-1',
-  name: 'Workspace',
-  isOpen: true,
-  projects: [{
-    id: 'project-1',
-    name: 'Web',
-    mountName: 'web',
-    path: '/repo/web',
-    created_at: '2026-05-01T00:00:00.000Z',
-    status: 'active',
-    metadata: {
-      description: '',
-      tags: [],
-      team_members: [],
-      api_contracts: [],
-      dependencies: [],
-    },
-    gitFlowSettings: {
-      baseBranch: 'develop',
-      mainBranch: 'main',
-      planBranchTemplate: 'plan/{slug}',
-      featureBranchTemplate: 'feature/{slug}',
-      standaloneFeatureBranchTemplate: 'feature/{slug}',
-      releaseBranchTemplate: 'release/{version}',
-      hotfixBranchTemplate: 'hotfix/{slug}',
-      bugfixBranchTemplate: 'bugfix/{slug}',
-    },
-  }],
-}];
 
 const installStoreMock = () => {
   removeComposerContextRef = mock((id: string, kind: string) => { composerContextRefs = composerContextRefs.filter(ref => ref.id !== id || ref.kind !== kind); });
@@ -189,19 +149,6 @@ const installStoreMock = () => {
   openSettingsMock = mock((_tab?: string) => undefined);
   const appState = {
     mode: 'Implement',
-    get projectGroups() {
-      return activeProjectGroups;
-    },
-    get selectedGroupId() {
-      return selectedGroupId;
-    },
-    get selectedProjectId() {
-      return selectedProjectId;
-    },
-    selectedTaskId: null,
-    get activeArchitectPlanId() {
-      return activeArchitectPlanId;
-    },
     openSettings: openSettingsMock,
   };
   const useAppStore = ((selector?: (state: typeof appState) => unknown) =>
@@ -210,11 +157,6 @@ const installStoreMock = () => {
     appState as unknown as ReturnType<typeof useAppStore.getState>;
   mock.module('../../../stores/useAppStore', () => ({
     useAppStore,
-  }));
-
-  searchWorkspaceFilesMock = mock(async () => fileSearchResults);
-  mock.module('../../../services/workspaceFileSearch', () => ({
-    searchWorkspaceFiles: searchWorkspaceFilesMock,
   }));
 };
 
@@ -240,14 +182,8 @@ describe('ComposerEditor context references', () => {
     window.localStorage.clear();
     installReactI18nextMock(translationMock);
     composerContextRefs = [];
-    activeArchitectPlanId = 'plan-1';
     skills = [];
     settingsBySkillId = {};
-    fileSearchResults = [];
-    pendingFileSearches = [];
-    activeProjectGroups = projectGroups;
-    selectedGroupId = 'group-1';
-    selectedProjectId = 'project-1';
     installStoreMock();
 
     ({
@@ -1092,179 +1028,6 @@ describe('ComposerEditor context references', () => {
 
     expect(await openSlashMenu(editorRef, '/')).not.toBeNull();
     expect(document.body.textContent).toContain('test-skill');
-  });
-
-  it('reports an interrupted file search apart from an empty successful result', async () => {
-    searchWorkspaceFilesMock.mockRejectedValueOnce(new Error('Workspace search limit reached'));
-    const editorRef = React.createRef<ComposerEditorHandle>();
-    await act(async () => {
-      root.render(<ComposerEditor ref={editorRef} editable placeholder="Message"
-        onTextChange={() => undefined} onSend={() => undefined} />);
-    });
-    expect(await openSlashMenu(editorRef, '/missing-file')).not.toBeNull();
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
-    const menu = document.body.querySelector('[data-slash-context-menu]');
-    expect(menu?.textContent).toContain('File search could not be completed.');
-    expect(menu?.textContent).not.toContain('No matching context.');
-  });
-
-  it('searches workspace files and inserts a file as a lazy context chip', async () => {
-    const file = buildFile('src/App.tsx');
-    fileSearchResults = [file];
-    const editorRef = React.createRef<ComposerEditorHandle>();
-
-    await act(async () => {
-      root.render(
-        <ComposerEditor
-          ref={editorRef}
-          editable
-          placeholder="Message"
-          onTextChange={() => undefined}
-          onSend={() => undefined}
-        />
-      );
-    });
-
-    expect(await openSlashMenu(editorRef, '/src')).not.toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-
-    expect(searchWorkspaceFilesMock).toHaveBeenCalled();
-    expect(document.body.textContent).toContain('App.tsx');
-    expect(document.body.textContent).toContain('src/App.tsx');
-    expect(document.body.textContent).toContain('Web/src/App.tsx');
-
-    const option = document.body.querySelector('[data-slash-context-option="file:src/App.tsx"]');
-    expect(option).toBeTruthy();
-    expect(option?.getAttribute('title')).toBe('Web/src/App.tsx');
-
-    await act(async () => {
-      option?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    const fileChips = container.querySelectorAll('[data-context-reference-kind="file"]');
-    expect(fileChips).toHaveLength(1);
-    expect(editorRef.current?.getTextContent().trim()).toBe('[file: src/App.tsx]');
-    expect(addComposerContextRef).toHaveBeenCalledWith({
-      id: file.id,
-      kind: 'file',
-      title: 'src/App.tsx',
-      subtitle: 'Web/src/App.tsx',
-      data: file,
-    });
-  });
-
-  it('clears old workspace files and ignores their response after the project scope changes', async () => {
-    const firstProject = projectGroups[0]?.projects[0];
-    if (!firstProject) throw new Error('Expected a fixture project.');
-    const secondProject = {
-      ...firstProject,
-      id: 'project-2',
-      name: 'Docs',
-      path: '/repo/docs',
-    };
-    activeProjectGroups = [{
-      ...projectGroups[0],
-      projects: [firstProject, secondProject],
-    }];
-    const firstFile = buildFile('src/App.tsx');
-    const secondFile = buildFile('src/Guide.tsx', {
-      id: 'file:project-2:src/Guide.tsx',
-      projectId: 'project-2',
-      projectName: 'Docs',
-    });
-    searchWorkspaceFilesMock.mockImplementation(() => new Promise<WorkspaceFileReference[]>((resolve) => {
-      pendingFileSearches.push({ resolve });
-    }));
-    const editorRef = React.createRef<ComposerEditorHandle>();
-
-    await act(async () => {
-      root.render(
-        <ComposerEditor
-          ref={editorRef}
-          editable
-          placeholder="Message"
-          onTextChange={() => undefined}
-          onSend={() => undefined}
-        />
-      );
-    });
-
-    await act(async () => {
-      editorRef.current?.setText('/src');
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-    expect(pendingFileSearches).toHaveLength(1);
-
-    await act(async () => {
-      pendingFileSearches[0]?.resolve([firstFile]);
-      await Promise.resolve();
-    });
-    expect(document.body.textContent).toContain('App.tsx');
-
-    await act(async () => {
-      editorRef.current?.setText('hello /src');
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-    expect(pendingFileSearches).toHaveLength(2);
-
-    selectedGroupId = null;
-    selectedProjectId = 'project-2';
-    await act(async () => {
-      editorRef.current?.setText('/src');
-      await Promise.resolve();
-    });
-
-    expect(document.body.textContent).not.toContain('App.tsx');
-
-    await act(async () => {
-      pendingFileSearches[1]?.resolve([firstFile]);
-      await Promise.resolve();
-    });
-    expect(document.body.textContent).not.toContain('App.tsx');
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-    expect(pendingFileSearches).toHaveLength(3);
-    await act(async () => {
-      pendingFileSearches[2]?.resolve([secondFile]);
-      await Promise.resolve();
-    });
-    expect(document.body.textContent).toContain('Guide.tsx');
-  });
-
-  it('does not list workspace files for an empty slash query', async () => {
-    fileSearchResults = [buildFile('src/App.tsx')];
-    const editorRef = React.createRef<ComposerEditorHandle>();
-
-    await act(async () => {
-      root.render(
-        <ComposerEditor
-          ref={editorRef}
-          editable
-          placeholder="Message"
-          onTextChange={() => undefined}
-          onSend={() => undefined}
-        />
-      );
-    });
-
-    expect(await openSlashMenu(editorRef, '/')).not.toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-
-    expect(searchWorkspaceFilesMock).not.toHaveBeenCalled();
-    expect(document.body.textContent).not.toContain('src/App.tsx');
   });
 
   it('filters slash context and inserts an enabled skill as a single chip', async () => {

@@ -14,12 +14,6 @@ import {
   type RemoteCheckpointSnapshotFile,
   validateRemoteToolExecution,
 } from "./remoteKernelApi";
-import { useAppStore } from "../stores/useAppStore";
-import {
-  getFocusedProjectForGroup,
-  getAllProjects,
-  getSubProjectsForGroup,
-} from "./globalProjects";
 import {
   compareToolPaths,
   createToolCursor,
@@ -30,7 +24,7 @@ import {
   truncateGrepLine,
 } from "../shared/toolOutputLimits";
 import { createCombinedAbortSignal } from "../utils/abortSignals";
-import { resolveProjectExecutionMode, type ProjectExecutionMode } from './projectExecutionMode';
+import { type ProjectExecutionMode } from './projectExecutionMode';
 
 type ToolArgs = Record<string, unknown>;
 const isGitTool = (toolName: string): boolean => toolName.startsWith("git_");
@@ -1046,42 +1040,6 @@ const formatWithLineNumbers = (lines: string[], startLine: number): string => {
     .join("\n");
 };
 
-const getSelectedProjectRoot = (): string => {
-  const appState = useAppStore.getState();
-  const normalize = (value?: string): string =>
-    (value || "").replace(/\\/g, "/").replace(/\/$/, "");
-
-  const focusedProject = getFocusedProjectForGroup(
-    appState.projectGroups,
-    appState.selectedGroupId,
-    appState.selectedProjectId,
-  );
-  if (focusedProject?.path) {
-    return normalize(focusedProject.path) || ".";
-  }
-
-  if (appState.selectedProjectId) {
-    const selectedProject = getAllProjects({
-      standaloneProjects: appState.standaloneProjects ?? [],
-      projectGroups: appState.projectGroups,
-    }).find((project) => project.id === appState.selectedProjectId);
-    if (selectedProject?.path) {
-      return normalize(selectedProject.path) || ".";
-    }
-  }
-
-  for (const project of getAllProjects({
-    standaloneProjects: appState.standaloneProjects ?? [],
-    projectGroups: appState.projectGroups,
-  })) {
-    if (project.path) {
-      return normalize(project.path) || ".";
-    }
-  }
-
-  return ".";
-};
-
 const normalizeWorkspacePath = (value?: string | null): string | null => {
   const trimmed = (value || "").trim().replace(/\\/g, "/").replace(/\/$/, "");
   if (!trimmed || trimmed === "." || trimmed === "./") {
@@ -1124,18 +1082,8 @@ const getProjectWorkspaceCandidates = (
   options: ExecuteWorkspaceToolOptions,
 ): ProjectWorkspaceCandidate[] => {
   if (options.projectMounts?.length) {
-    const appState = useAppStore.getState();
-    const registeredProjects = getAllProjects({
-      standaloneProjects: appState.standaloneProjects ?? [],
-      projectGroups: appState.projectGroups,
-    });
     return options.projectMounts.map((mount) => {
-      const fallbackResolution = mount.executionMode
-        ? null
-        : resolveProjectExecutionMode({
-            project: registeredProjects.find((project) => project.id === mount.projectId),
-          });
-      const executionMode = mount.executionMode ?? fallbackResolution?.mode ?? 'invalid';
+      const executionMode = mount.executionMode ?? 'invalid';
       return {
         id: mount.projectId,
         name: mount.displayName,
@@ -1148,34 +1096,12 @@ const getProjectWorkspaceCandidates = (
           (executionMode !== 'git' && executionMode !== 'direct'),
         executionMode,
         executionModeReason:
-          mount.executionModeReason ?? fallbackResolution?.reason ?? 'project_missing',
+          mount.executionModeReason ?? 'project_missing',
       };
     });
   }
 
-  const appState = useAppStore.getState();
-  const projects = options.groupId
-    ? getSubProjectsForGroup(appState.projectGroups, options.groupId)
-    : getAllProjects({
-        standaloneProjects: appState.standaloneProjects ?? [],
-        projectGroups: appState.projectGroups,
-      });
-
-  return projects.map((project) => {
-    const resolution = resolveProjectExecutionMode({ project });
-    return {
-      id: project.id,
-      name: project.name,
-      mountName: project.mountName,
-      workspacePath:
-        normalizeWorkspacePath(options.workspacePathsByProjectId?.[project.id]) ||
-        normalizeWorkspacePath(project.path),
-      isReadOnly: Boolean(project.isReadOnly) ||
-        (resolution.mode !== 'git' && resolution.mode !== 'direct'),
-      executionMode: resolution.mode,
-      executionModeReason: resolution.reason,
-    };
-  });
+  return [];
 };
 
 const getProjectAliases = (candidate: ProjectWorkspaceCandidate): string[] => {
@@ -1644,8 +1570,7 @@ export const resolveToolWorkspaceRouting = (
     normalizeWorkspacePath(options.defaultWorkspacePath) ||
     normalizeWorkspacePath(options.workspacePath) ||
     getProjectWorkspacePath(options.focusedProjectId, candidates) ||
-    getProjectWorkspacePath(options.projectId, candidates) ||
-    normalizeWorkspacePath(getSelectedProjectRoot());
+    getProjectWorkspacePath(options.projectId, candidates);
 
   let projectId = getExplicitToolProjectId(args, candidates);
   let adjustedPath = rawPath;
@@ -2090,8 +2015,7 @@ export const executeWorkspaceTool = async (
   let effectiveWorkspacePath =
     normalizeWorkspacePath(routing.workspacePath) ||
     normalizeWorkspacePath(options.defaultWorkspacePath) ||
-    normalizeWorkspacePath(options.workspacePath) ||
-    normalizeWorkspacePath(getSelectedProjectRoot());
+    normalizeWorkspacePath(options.workspacePath);
   if (isGitTool(toolName)) {
     const routedGitCandidate =
       getProjectWorkspaceCandidate(effectiveProjectId, candidates) ||

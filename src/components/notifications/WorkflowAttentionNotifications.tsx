@@ -11,7 +11,6 @@ import {
   hasChatAttentionStateChanged,
 } from '../../services/workflowAttentionEvents';
 import type { ConversationAttentionEvent } from '../../services/conversationAttention';
-import { getScopedProjectIds } from '../../services/globalProjects';
 import { initializeDesktopNotifications, isAppForeground } from '../../services/desktopNotifications';
 import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
 import type { WorkflowNotificationNavigation } from '../../services/workflowNotificationNavigation';
@@ -29,16 +28,6 @@ const getAttentionContext = () => {
     mode: appState.mode,
     selectedConversationId: useChatStore.getState().selectedConversationId,
     architectLibraryConversationId: libraryDraft?.conversationId ?? null,
-    selectedGroupId: appState.selectedGroupId,
-    selectedProjectId: appState.selectedProjectId,
-    scopedProjectIds: getScopedProjectIds(
-      {
-        standaloneProjects: appState.standaloneProjects,
-        projectGroups: appState.projectGroups,
-      },
-      appState.selectedGroupId,
-      appState.selectedProjectId,
-    ),
   };
 };
 

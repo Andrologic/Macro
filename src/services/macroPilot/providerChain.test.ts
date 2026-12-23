@@ -185,8 +185,7 @@ beforeEach(() => {
   settings.clear(); recordedToolCalls.clear();
   commands.length = 0; requests.length = 0; messages.length = 0; listeners.clear();
   messages.push({ id: 'prior-user', conversation_id: conversation.id, role: 'user', content: 'Prior context', created_at: '2026-01-01T00:00:00Z' });
-  useAppStore.setState({ ...initialApp, mode: 'Chat', selectedGroupId: 'group-target', selectedProjectId: 'project-other',
-    projectGroups: [{ id: 'group-target', name: 'Synthetic', isOpen: true, projects: [project, { ...project, id: 'project-other', name: 'Other', path: '/synthetic/other' }] }], standaloneProjects: [] }, true);
+  useAppStore.setState({ ...initialApp, mode: 'Chat' }, true);
   useChatStore.setState({ ...initialChat, conversations: [{ ...conversation }, { ...conversation, id: 'conversation-other', provider_id: 'provider-other', model_id: 'model-other' }], selectedConversationId: 'conversation-other' }, true);
   useProviderStore.setState({ ...initialProvider, isLoading: false, providerConfigs: [{ ...provider }],
     selectedProviderId: 'provider-other', selectedModelId: 'model-other',
@@ -257,7 +256,6 @@ describe('Pilot provider chain', () => {
       .toMatchObject({ provider_id: provider.id, model_id: 'synthetic-model', reasoning_effort: null });
     await complete(entry.native);
     expect(useChatStore.getState().selectedConversationId).toBe('conversation-other');
-    expect(useAppStore.getState().selectedProjectId).toBe('project-other');
   });
   it.each(cases)('cancels the targeted $name transport', async (entry) => {
     configureProvider(entry);

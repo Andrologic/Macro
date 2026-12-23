@@ -170,9 +170,6 @@ import {
 } from "../services/chatPersistenceService";
 import { classifyToolTraceRecovery } from "../services/toolTraceState";
 import {
-  getGlobalProjectById,
-} from "../services/globalProjects";
-import {
   resolveProjectExecutionContext,
   type ProjectExecutionContext,
 } from "../services/projectExecutionContext";
@@ -764,10 +761,6 @@ interface ChatStore {
   addComposerContextRef: (ref: ContextReference) => void;
   removeComposerContextRef: (id: string, kind: ContextRefKind) => void;
   clearComposerContextRefs: () => void;
-  reconcileProjectRegistry: (
-    validGroupIds: string[],
-    validProjectIds: string[],
-  ) => void;
   startSubscriptions: (lifecycle?: LifecycleContext) => () => void;
   stopSubscriptions: () => void;
   drainSubscriptions: () => Promise<void>;
@@ -791,12 +784,7 @@ interface ResolvedConversationForContext {
 export type ComposerDraft = import("../services/chat/composerSubmission").ComposerSnapshot;
 
 const buildChatContextKey = (
-  appState: Pick<
-    ReturnType<typeof useAppStore.getState>,
-    | "mode"
-    | "selectedGroupId"
-    | "selectedProjectId"
-  >,
+  appState: Pick<ReturnType<typeof useAppStore.getState>, "mode">,
 ): ChatContextKey => {
   if (appState.mode === "Architect") {
     const { draft } = useArchitectLibraryStore.getState();
@@ -806,9 +794,10 @@ const buildChatContextKey = (
 
   return [
     appState.mode,
-    appState.selectedGroupId || "none",
-    appState.selectedProjectId || "none",
-    // Drafts are stored under this key. The last part named a former task.
+    // Drafts are stored under this key. The other parts named a former code
+    // project and task.
+    "none",
+    "none",
     "none",
   ].join("::");
 };
@@ -1197,11 +1186,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return resolveProjectExecutionContext({ mode: "Architect", projects: [] });
     return resolveProjectExecutionContext({
       mode: "Chat",
-      projects: [
-        ...(appState.standaloneProjects ?? []),
-        ...appState.projectGroups.flatMap((group) => group.projects),
-      ],
-      projectGroups: appState.projectGroups,
+      projects: [],
       conversations: get().conversations,
       conversationId,
     });
@@ -3773,7 +3758,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
 
     if (canUseRemoteKernel()) {
-      const projectId = projectIdOverride ?? useAppStore.getState().selectedProjectId;
+      const projectId = projectIdOverride;
       if (!projectId) {
         return { allowedToolIds: [], enforceMacroOnlyWrites: true };
       }
@@ -4438,6 +4423,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
         },
       ),
     ) as Record<string, ComposerDraft>;
+    // An unsent first message was stored under the code project selected at the
+    // time. The newest one follows the user now that Chat has no project.
+    const newChatKey = "context:Chat::none::none::none";
+    const former = Object.keys(restored).filter(key => /^context:Chat::.+::.+::none$/.test(key) && key !== newChatKey).at(-1);
+    if (former && !Object.hasOwn(restored, newChatKey)) {
+      restored[newChatKey] = restored[former];
+      delete restored[former];
+    }
     persistComposerDrafts(restored);
     return restored;
   };
@@ -4634,8 +4627,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
     skills: () => useSkillsStore.getState(),
     executionContext: resolveConversationExecutionContext,
     loadRiskLevel: loadToolRiskLevelPreference,
-    repositoryInstructions: (executionContext, getProject) => loadRepositoryInstructionContext(
-      resolveRepositoryInstructionProjects({ executionContext, getProject }),
+    repositoryInstructions: executionContext => loadRepositoryInstructionContext(
+      resolveRepositoryInstructionProjects({ executionContext }),
     ),
     contextCitations: id => useCitationsStore.getState().getConversationContextCitations(id).filter(item => !item.source.startsWith("macro-system-artifact:")),
     orderedMessages: getOrderedConversationMessages,
@@ -8070,26 +8063,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       );
     },
 
-    reconcileProjectRegistry: (validGroupIds, validProjectIds) => {
-      const validGroupIdSet = new Set(validGroupIds);
-      const validProjectIdSet = new Set(validProjectIds);
-      set((state) => ({
-        conversations: state.conversations.map((conversation) => ({
-          ...conversation,
-          group_id:
-            conversation.group_id && validGroupIdSet.has(conversation.group_id)
-              ? conversation.group_id
-              : null,
-          project_id:
-            conversation.project_id &&
-            validProjectIdSet.has(conversation.project_id)
-              ? conversation.project_id
-              : null,
-        })),
-      }));
-      void get().ensureConversationForCurrentMode();
-    },
-
     resolveComposerDraftConversationId: (conversationId) =>
       get().composerDraftConversationAliases[conversationId] ?? conversationId,
 
@@ -8450,31 +8423,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
           );
         }
       } else if (conversationScopeMode === "Architect") {
-        const appState = useAppStore.getState();
-        const projectName =
-          (conversation.group_id
-            ? getGlobalProjectById(
-                appState.projectGroups,
-                conversation.group_id,
-              )?.name?.trim()
-            : null) ||
-          (conversation.project_id
-            ? appState.getProjectById(conversation.project_id)?.name?.trim()
-            : null) ||
-          null;
-
         if (confirmation?.mode !== "architect") {
           throw new Error(
             "Suppression bloquée: une conversation Architect nécessite de confirmer le nom du projet.",
           );
         }
 
-        if (
-          projectName &&
-          confirmation.typedProjectName?.trim() !== projectName
-        ) {
-          throw new Error("Le nom du projet ne correspond pas.");
-        }
       } else if (confirmation && confirmation.mode !== "chat") {
         throw new Error(
           "Type de confirmation invalide pour une conversation Chat.",
@@ -9443,13 +9397,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
         if (!conversation || conversation.scope_mode !== 'Chat' || !conversation.provider_id || !conversation.model_id) {
           throw buildSendError(i18n.t('chat.goalExecutorContextUnavailable', 'The Goal executor context is unavailable. Send a message in this conversation before resuming.'));
         }
-        const app = useAppStore.getState();
         captured = captureQueuedSubmission(createConversationTurnId(), { conversationId, content, contextRefs: [] }, {
           mode: 'Chat',
           executionContext: resolveProjectExecutionContext({
-            mode: 'Chat', projects: [...(app.standaloneProjects ?? []), ...app.projectGroups.flatMap(group => group.projects)],
-            projectGroups: app.projectGroups, conversations: get().conversations, conversationId,
-            selectedGroupId: conversation.group_id ?? null, selectedProjectId: conversation.project_id,
+            mode: 'Chat', projects: [], conversations: get().conversations, conversationId,
           }),
           composerContextRefs: [], composerRevision: -1,
           provider: { selectedProviderId: conversation.provider_id, selectedModelId: conversation.model_id,

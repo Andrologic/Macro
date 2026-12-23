@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
   getFocusedProjectIdForGroup,
-  getScopedProjectIds,
   resolveExplicitProjectIdForGroup,
 } from './globalProjects';
 
@@ -41,18 +40,5 @@ describe('globalProjects', () => {
 
   it('still falls back to the first project when a view needs a concrete focus', () => {
     expect(getFocusedProjectIdForGroup(projectGroups, 'group-main', null)).toBe('project-web');
-  });
-
-  it('scopes a standalone project without a group to only that project', () => {
-    expect(
-      getScopedProjectIds(
-        {
-          standaloneProjects: [makeProject('project-solo', 'C:/dev/app/solo', 'Solo')],
-          projectGroups,
-        },
-        null,
-        'project-solo'
-      )
-    ).toEqual(['project-solo']);
   });
 });

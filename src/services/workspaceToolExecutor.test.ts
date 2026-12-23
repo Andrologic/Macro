@@ -6,8 +6,6 @@ import { createToolCursor } from "../shared/toolOutputLimits";
 const actualTauriIpc = await import("./tauriIpc");
 
 type MockAppState = {
-  selectedProjectId: string | null;
-  selectedGroupId: string | null;
   standaloneProjects: Array<{
     id: string;
     name: string;
@@ -30,8 +28,6 @@ type MockAppState = {
 };
 
 const defaultAppState: MockAppState = {
-  selectedProjectId: null,
-  selectedGroupId: null,
   standaloneProjects: [],
   projectGroups: [
     {
@@ -230,9 +226,41 @@ let workspaceToolExecutorImportCounter = 0;
 const loadWorkspaceToolExecutor = async (appState?: Partial<MockAppState>) => {
   registerWorkspaceToolExecutorMocks(appState);
   workspaceToolExecutorImportCounter += 1;
-  return import(
+  const module = await import(
     `./workspaceToolExecutor.ts?test=${workspaceToolExecutorImportCounter}`
   );
+  const projects = { ...defaultAppState, ...appState };
+  const registered = new Set([...projects.standaloneProjects, ...projects.projectGroups.flatMap(group => group.projects)]
+    .map(project => project.id));
+  // The tools only see the workspaces their caller mounts. Mount every fixture project.
+  const mount = (options: any = {}) => {
+    const mounted = [
+      ...(options.groupId ? [] : projects.standaloneProjects),
+      ...projects.projectGroups
+        .filter((group) => !options.groupId || group.id === options.groupId)
+        .flatMap((group) => group.projects),
+    ];
+    return {
+      ...(mounted.length > 0 && {
+        projectMounts: mounted.map((project) => ({
+          projectId: project.id, groupId: options.groupId ?? null, mountName: project.mountName,
+          displayName: project.name, workspacePath: project.path, isReadOnly: false,
+          executionMode: "git", executionModeReason: "ready",
+        })),
+      }),
+      ...options,
+      ...(options.projectMounts && {
+        projectMounts: options.projectMounts.map((mount: { projectId: string }) => ({
+          ...(registered.has(mount.projectId) && { executionMode: "git" }), ...mount,
+        })),
+      }),
+    };
+  };
+  const executeWorkspaceTool = (name: string, args: any, mode?: any, options?: any) =>
+    module.executeWorkspaceTool(name, args, mode, mount(options));
+  const resolveToolWorkspaceRouting = (name: string, args: any, options?: any) =>
+    module.resolveToolWorkspaceRouting(name, args, mount(options));
+  return { ...module, executeWorkspaceTool, resolveToolWorkspaceRouting };
 };
 
 describe("workspaceToolExecutor helpers", () => {
@@ -797,51 +825,6 @@ describe("workspaceToolExecutor helpers", () => {
         { focusedProjectId: "api-project", projectMounts },
       ),
     ).toBe("project:api-project");
-  });
-
-  it("falls back to the focused project inside the selected group", async () => {
-    const { resolveToolWorkspaceRouting } = await loadWorkspaceToolExecutor({
-      selectedGroupId: "macro-suite",
-      selectedProjectId: "web",
-    });
-
-    const routing = resolveToolWorkspaceRouting(
-      "read",
-      { path: "src/App.tsx" },
-      {
-        groupId: "macro-suite",
-      },
-    );
-
-    expect(routing.projectId).toBeNull();
-    expect(routing.workspacePath).toBe("C:/dev/macro-web");
-    expect(routing.args).toEqual({ path: "src/App.tsx" });
-  });
-
-  it("falls back to the selected standalone project when no group is active", async () => {
-    const { resolveToolWorkspaceRouting } = await loadWorkspaceToolExecutor({
-      selectedGroupId: null,
-      selectedProjectId: "solo",
-      standaloneProjects: [
-        {
-          id: "solo",
-          name: "Solo App",
-          mountName: "solo",
-          path: "/repos/solo-app",
-        },
-      ],
-      projectGroups: [],
-    });
-
-    const routing = resolveToolWorkspaceRouting(
-      "read",
-      { path: "src/App.tsx" },
-      {},
-    );
-
-    expect(routing.projectId).toBeNull();
-    expect(routing.workspacePath).toBe("/repos/solo-app");
-    expect(routing.args).toEqual({ path: "src/App.tsx" });
   });
 
   it("lists a virtual root containing only project mounts", async () => {

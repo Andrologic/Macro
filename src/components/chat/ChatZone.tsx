@@ -78,10 +78,6 @@ import {
   type SpeechComposerInsertion,
 } from './speechComposerText';
 import { ContextReferenceChip } from './ContextReferenceChip';
-import {
-  getFocusedProjectForGroup,
-  getGlobalProjectById,
-} from '../../services/globalProjects';
 import { resolveActiveConversationQuestionnaire } from '../../services/chatQuestionnaires';
 import { useVirtualMessages } from '../../hooks/useVirtualList';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
@@ -1043,18 +1039,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const { t } = useTranslation();
   const {
     mode,
-    selectedGroupId,
-    selectedProjectId,
-    projectGroups,
-    getProjectById,
   } = useAppStore(useShallow((state) => ({
     mode: state.mode,
-    selectedGroupId: state.selectedGroupId,
-    selectedProjectId: state.selectedProjectId,
-    standaloneProjects: state.standaloneProjects ?? [],
-    projectGroups: state.projectGroups,
-    getProjectById: state.getProjectById,
-    openProjectModal: state.openProjectModal,
     setLeftPanelOpen: state.setLeftPanelOpen,
   })));
   const {
@@ -1968,31 +1954,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     hasUnsavedAssistantResponse ||
     Boolean(activeQuestionnaire) ||
     Boolean(activePendingToolApproval);
-  const selectedGlobalProject = useMemo(
-    () => getGlobalProjectById(projectGroups, selectedGroupId),
-    [projectGroups, selectedGroupId]
-  );
-  const focusedProject = useMemo(
-    () =>
-      selectedGroupId
-        ? getFocusedProjectForGroup(projectGroups, selectedGroupId, selectedProjectId)
-        : selectedProjectId
-          ? getProjectById(selectedProjectId) ?? null
-          : null,
-    [getProjectById, projectGroups, selectedGroupId, selectedProjectId]
-  );
-  const selectedGlobalProjectName = selectedGlobalProject?.name ?? null;
-  const focusedProjectName = focusedProject?.name ?? null;
-  const projectScopeLabel = useMemo(() => {
-    if (selectedGlobalProjectName && focusedProjectName && selectedGlobalProjectName !== focusedProjectName) {
-      return `${selectedGlobalProjectName} / ${focusedProjectName}`;
-    }
-    return selectedGlobalProjectName || focusedProjectName || null;
-  }, [focusedProjectName, selectedGlobalProjectName]);
   const speechEnhancementContext = useMemo(() => ({
     mode,
     language: speechLanguage,
-    projectName: projectScopeLabel,
     draftText: inputValue,
     recentMessages: currentMessages
       .filter((message) => message.role === 'user' || message.role === 'assistant')
@@ -2005,7 +1969,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     currentMessages,
     inputValue,
     mode,
-    projectScopeLabel,
     speechLanguage,
   ]);
 

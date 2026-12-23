@@ -64,7 +64,7 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await act(async () => button.click());
   };
   try {
-    useAppStore.setState({ mode: 'Implement', standaloneProjects: [], projectGroups: [] });
+    useAppStore.setState({ mode: 'Implement' });
     openWorkflowRun030(null);
     // The mocked runtime has no event bus, so the store starts already initialized.
     useTerminalStore.setState({ initialized: true, tabs: {}, tabOrder: [] });
@@ -167,7 +167,7 @@ it('invites to launch a blueprint while nothing runs', async () => {
   });
   try {
     openWorkflowRun030(null);
-    useAppStore.setState({ mode: 'Implement', standaloneProjects: [], projectGroups: [] });
+    useAppStore.setState({ mode: 'Implement' });
     await act(async () => root.render(<><OperateNavigator /><div data-center><ImplementCenter /></div></>));
     expect(host.querySelector('[data-center] [data-empty-state] p')?.textContent).toBeTruthy();
     expect(host.querySelector('nav [data-operate-open-thread]')).toBeNull();

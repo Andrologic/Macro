@@ -23,7 +23,7 @@ export type WorkspaceExecutionTarget =
 
 export type WorkspaceSessionScope =
   | { readonly kind: SessionKind; readonly id: string }
-  | { readonly kind: 'selection'; readonly groupId: string | null; readonly projectId: string | null };
+  | { readonly kind: 'selection' };
 
 export interface WorkspaceSession {
   readonly id: string;
@@ -37,8 +37,6 @@ export interface WorkspaceSessionInput {
   readonly planId: string | null;
   readonly runId: string | null;
   readonly conversationId: string | null;
-  readonly groupId: string | null;
-  readonly projectId: string | null;
 }
 
 export const createWorkspaceSession = (
@@ -49,11 +47,9 @@ export const createWorkspaceSession = (
     plan: input.planId, run: input.runId, conversation: input.conversationId,
   };
   const entityId = identities[definition.sessionKind];
-  // A free Chat session never acquires the selected project implicitly.
   const scope: WorkspaceSessionScope = entityId
     ? { kind: definition.sessionKind, id: entityId }
-    : { kind: 'selection', groupId: definition.sessionKind === 'conversation' ? null : input.groupId,
-      projectId: definition.sessionKind === 'conversation' ? null : input.projectId };
+    : { kind: 'selection' };
   return {
     id: JSON.stringify([definition.id, scope]),
     workspaceId: definition.id,

@@ -159,6 +159,22 @@ export const registerComposerDraftQueueScenarios = (
       expect(persisted['conversation:conv-b']?.text).toBe('Draft B');
     });
 
+    it('keeps the unsent first message written while a code project was selected', async () => {
+      const draft = (text: string) => ({ text, images: [], contextRefs: [] });
+      const generic = 'context:Chat::none::none::none';
+      const older = 'context:Chat::none::project-1::none';
+      window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify({
+        [older]: draft('Older'), 'context:Chat::none::project-2::none': draft('Newest'),
+      }));
+      ({ useChatStore } = await context.loadChatStore());
+      await useChatStore.getState().initializeCritical();
+      expect(useChatStore.getState().getComposerDraftForContext(generic)?.text).toBe('Newest');
+      await drainComposerDraftWrites();
+      const persisted = JSON.parse(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY)!);
+      expect(persisted[generic].text).toBe('Newest');
+      expect(persisted[older].text).toBe('Older');
+    });
+
     it('ignores invalid persisted drafts while initializing', async () => {
       window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify({
         'context:broken': {

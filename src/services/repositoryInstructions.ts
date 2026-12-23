@@ -49,9 +49,8 @@ const maximumJsonUtf8Bytes = (value: unknown): number => {
 export const resolveRepositoryInstructionProjects = (params: {
   executionContext: Pick<
     ProjectExecutionContext,
-    'projectIds' | 'workspacePathsByProjectId'
+    'projectIds' | 'projectMounts' | 'workspacePathsByProjectId'
   >;
-  getProject: (projectId: string) => { id: string; name: string; path: string } | null | undefined;
   scopePathsByProjectId?: Record<string, string | null | undefined>;
 }): RepositoryInstructionProject[] => {
   const seenProjectIds = new Set<string>();
@@ -59,17 +58,17 @@ export const resolveRepositoryInstructionProjects = (params: {
   for (const projectId of params.executionContext.projectIds) {
     const normalizedProjectId = projectId.trim();
     if (!normalizedProjectId || seenProjectIds.has(normalizedProjectId)) continue;
-    const project = params.getProject(normalizedProjectId);
+    const mount = params.executionContext.projectMounts.find(item => item.projectId === normalizedProjectId);
     const rootPath = (
       params.executionContext.workspacePathsByProjectId[normalizedProjectId] ||
-      project?.path ||
+      mount?.workspacePath ||
       ''
     ).trim();
-    if (!project || !rootPath) continue;
+    if (!mount || !rootPath) continue;
     seenProjectIds.add(normalizedProjectId);
     projects.push({
       id: normalizedProjectId,
-      name: project.name,
+      name: mount.displayName,
       rootPath,
       scopePath: params.scopePathsByProjectId?.[normalizedProjectId] ?? null,
     });
