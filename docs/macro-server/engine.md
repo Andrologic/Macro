@@ -168,6 +168,21 @@ encore. Il reste à renouveler les droits avant
 leur expiration à 24 heures et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
 
+### Reprise d’un arrêt
+
+Si le moteur a enregistré une demande d’arrêt avant la coupure, le serveur
+rapproche le reçu de cette demande avec le journal du moteur. Il ne soumet
+aucun nouvel arrêt. Pour confirmer la fin, il exige un verdict, la fin de
+tous les travaux physiques et l’absence d’effet incertain pour cette exécution.
+Une mise en quarantaine ou une attestation manuelle ne vaut pas confirmation
+du moteur.
+
+Les [tests de reprise](../../src-tauri/crates/macro-server/tests/deployment/control.rs)
+partent d’un arrêt réel avec un fournisseur simulé. Ils empêchent l’écriture
+du reçu final, puis simulent les états dégradés dans SQLite. Après réouverture,
+un reçu sans preuve suffisante reste `unknown`. Si le moteur apporte ensuite
+la preuve manquante, une nouvelle lecture peut confirmer la même opération.
+
 ### Création d’un horaire
 
 `Launches::schedule` crée un horaire pour la révision en vigueur d’un déploiement

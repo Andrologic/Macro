@@ -684,3 +684,161 @@ async fn a_restart_reads_the_engine_and_never_answers_again() {
         .await;
     assert_eq!(fixture.repeat(&received).await["state"], "applied");
 }
+
+#[tokio::test]
+async fn restart_with_confirmed_stop() {
+    if is_child("control::restart_with_confirmed_stop") {
+        check_stop_recovery(None).await;
+    }
+}
+
+#[tokio::test]
+async fn restart_with_physical_work_remaining() {
+    if is_child("control::restart_with_physical_work_remaining") {
+        check_stop_recovery(Some(
+            "UPDATE engine_flow030_runs SET state_json =
+            json_set(state_json, '$.activations[0].physical', json('true'))",
+        ))
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn restart_with_quarantined_stop() {
+    if is_child("control::restart_with_quarantined_stop") {
+        check_stop_recovery(Some(
+            "INSERT INTO engine_stop_quarantine
+            SELECT system_id, invocation_id FROM engine_flow030_system_stop_requests",
+        ))
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn restart_with_uncertain_stop_effect() {
+    if is_child("control::restart_with_uncertain_stop_effect") {
+        check_stop_recovery(Some(
+            "UPDATE engine_flow030_outbox SET status = 'uncertain', settlement_json = NULL
+            WHERE effect_json ->> '$.kind.kind' = 'stopWork'",
+        ))
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn restart_with_attested_stop() {
+    if is_child("control::restart_with_attested_stop") {
+        check_stop_recovery(Some(
+            "INSERT INTO engine_flow030_stop_resolutions
+            SELECT system_id, invocation_id, request_id, json_object(
+                'systemStartId', system_id, 'stopRequestId', request_id,
+                'operator', 'test', 'attestation', 'Checked externally')
+            FROM engine_flow030_system_stop_requests",
+        ))
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn restart_without_a_stop_verdict() {
+    if is_child("control::restart_without_a_stop_verdict") {
+        check_stop_recovery(Some(
+            "UPDATE engine_flow030_runs SET state_json = json_remove(state_json, '$.verdict')",
+        ))
+        .await;
+    }
+}
+
+async fn check_stop_recovery(change: Option<&'static str>) {
+    let provider = Provider::start(|_| None);
+    let (mut fixture, run) = Fixture::controlled(&provider, &[RunsStop]).await;
+    let request = fixture.stop("operation-stop", &run);
+    // Keep the real engine journal but lose the server's final write.
+    fixture
+        .server
+        .execute(
+            "CREATE TRIGGER lose_receipt BEFORE UPDATE ON server_operations
+             WHEN OLD.kind = 'run.stop' BEGIN SELECT RAISE(IGNORE); END",
+        )
+        .await;
+    fixture.send_control(&request).await.unwrap();
+    for _ in 0..1000 {
+        if fixture.state().await["verdict"] == "cancelled" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(fixture.state().await["verdict"], "cancelled");
+    fixture.launches = None;
+    fixture.server.restart().await;
+    fixture.server.execute("DROP TRIGGER lose_receipt").await;
+    assert_eq!(
+        fixture
+            .server
+            .count("server_operations WHERE kind = 'run.stop' AND state = 'accepted'")
+            .await,
+        1
+    );
+    let events = fixture.server.count("engine_flow030_events").await;
+    let settlement: String = sqlx::query_scalar(
+        "SELECT settlement_json FROM engine_flow030_outbox WHERE effect_json ->> '$.kind.kind' = 'stopWork'",
+    )
+    .fetch_one(fixture.server.store.pool())
+    .await
+    .unwrap();
+    // Change one piece of evidence before startup reads the journal.
+    if let Some(sql) = change {
+        let changed = sqlx::query(sql)
+            .execute(fixture.server.store.pool())
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 1, "{sql}");
+    }
+    let uncertain = fixture
+        .server
+        .count("engine_flow030_outbox WHERE status = 'uncertain'")
+        .await;
+    let report = fixture.open(&provider).await;
+    let receipt = fixture.receipt("run.stop", "operation-stop").await.unwrap();
+    if change.is_none() {
+        assert!(report.uncertain_operations.is_empty());
+        assert_eq!(receipt["state"], "applied");
+        assert_eq!(receipt["result"], json!({ "run_id": run }));
+    } else {
+        assert_eq!(report.uncertain_operations, ["operation-stop"], "{receipt}");
+        assert_eq!(receipt["state"], "unknown");
+        assert_eq!(receipt["completed_at"], Value::Null);
+        assert_eq!(receipt["result"], Value::Null);
+        assert_eq!(receipt["failure"], Value::Null);
+    }
+    assert_eq!(fixture.repeat(&request).await, receipt);
+    assert_eq!(
+        fixture
+            .server
+            .count("engine_flow030_outbox WHERE status = 'uncertain'")
+            .await,
+        uncertain
+    );
+    if uncertain != 0 {
+        // A later proof can still settle the original operation.
+        sqlx::query(
+            "UPDATE engine_flow030_outbox SET status = 'settled', settlement_json = ?
+             WHERE status = 'uncertain' AND effect_json ->> '$.kind.kind' = 'stopWork'",
+        )
+        .bind(settlement)
+        .execute(fixture.server.store.pool())
+        .await
+        .unwrap();
+        assert_eq!(fixture.repeat(&request).await["state"], "applied");
+    }
+    assert_eq!(fixture.server.count("engine_flow030_events").await, events);
+    assert_eq!(fixture.controls().await, 1);
+    assert_eq!(
+        fixture
+            .server
+            .count("engine_flow030_system_stop_requests")
+            .await,
+        1
+    );
+    assert_eq!(provider.requests().len(), 1);
+}

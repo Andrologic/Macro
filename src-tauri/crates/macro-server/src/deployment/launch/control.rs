@@ -161,8 +161,8 @@ enum Outcome {
 }
 
 /// A stop is applied only once the engine recorded a verdict and the end of every
-/// physical work, like the `Confirmed` state of Argentic. Argentic itself only
-/// gives that state to a later process, so the same rows are read here.
+/// physical work, with no uncertain effect left for this invocation. Read the
+/// journal directly because Argentic exposes retained stops only after restart.
 async fn stop_outcome(
     db: &mut SqliteConnection,
     id: &str,
@@ -174,7 +174,10 @@ async fn stop_outcome(
                 t.receipt_json ->> '$.verdict' IS NOT NULL AS too_late,
                 e.state_json ->> '$.verdict' IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM json_each(e.state_json, '$.activations') a
-                                    WHERE a.value ->> '$.physical') AS ended,
+                                    WHERE a.value ->> '$.physical')
+                    AND NOT EXISTS (SELECT 1 FROM engine_flow030_outbox x
+                                    WHERE x.system_id = e.system_id AND x.invocation_id = e.invocation_id
+                                      AND x.status = 'uncertain') AS ended,
                 EXISTS (SELECT 1 FROM engine_flow030_owners o
                     WHERE o.system_id = e.system_id AND o.status = 'live')
                     AND NOT EXISTS (SELECT 1 FROM engine_flow030_interruptions i
