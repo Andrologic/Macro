@@ -68,9 +68,24 @@ pub(super) fn system_key(source: &Value) -> Check<String> {
     canonical_json(&json!([source["library_id"], source["system_id"]]))
 }
 
+// Rights and publications share one operation namespace per instance. Check
+// again inside the write transaction, since staging can outlive a rights change.
+async fn check_connect_id(db: &mut SqliteConnection, id: &str) -> Check {
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM server_connect_receipts
+         WHERE instance_id = (SELECT instance_id FROM server_space WHERE singleton = 1)
+           AND operation_id = ?)",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    check(!taken, "operation_conflict")
+}
+
 /// Receipt of a publication operation. An identifier used for something else is
 /// a conflict.
 pub(super) async fn receipt(db: &mut SqliteConnection, id: &str) -> Check<Option<Receipt>> {
+    check_connect_id(db, id).await?;
     let row =
         sqlx::query("SELECT kind, receipt_json FROM server_operations WHERE operation_id = ?")
             .bind(id)
@@ -94,6 +109,7 @@ pub(super) async fn record(
     target: &str,
     now: i64,
 ) -> Check {
+    check_connect_id(db, &receipt.operation_id).await?;
     let text = |value: &Value| value.as_str().map(str::to_owned).ok_or_else(unavailable);
     sqlx::query(
         "INSERT INTO server_operations

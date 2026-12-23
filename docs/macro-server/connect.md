@@ -149,9 +149,13 @@ avec Desktop, ajoute quatre tables que Desktop laisse vides.
 - **Renouvellement.** Il exige le mandat exact lu par l’appelant et une séquence
   inchangée.
 
-Les reçus F3 restent séparés de `server_operations`, qui suit les opérations
-internes avec d’autres états. Après un échec de validation, l’appelant ne connaît
-pas le résultat : il doit relire le reçu.
+Les droits et l’association conservent leurs reçus dans `server_connect_receipts`.
+Les publications les enregistrent dans `server_operations`. Pour une même
+instance, les droits et les publications partagent les identifiants d’opération.
+Chaque écriture vérifie aussi l’autre table dans sa transaction. Une tentative
+de réutilisation pour une autre opération renvoie `operation_conflict`.
+La lecture Connect retrouve aussi les reçus de publication de l’instance
+courante. Les opérations internes de l’espace restent exclues de cette lecture.
 
 La confirmation de publication inscrit le mandat dans `server_mandates` avec
 la révision et le reçu local. Le planificateur y relit la dernière validation.

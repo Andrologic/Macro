@@ -1473,3 +1473,21 @@ async fn upgrading_a_published_v56_space_keeps_the_original_mandate_deadline() {
         )
     );
 }
+
+#[tokio::test]
+async fn an_operation_already_recorded_by_connect_cannot_begin_a_publication() {
+    let server = Server::new().await;
+    let body = server.begin_body("operation-shared", json!({"kind": "new"}), 3, ARCHIVE);
+    sqlx::query(
+        "INSERT INTO server_connect_receipts VALUES ('instance-alice', 'operation-shared',
+         json_object('instance_id', 'instance-alice', 'operation_id', 'operation-shared',
+                     'state', 'applied', 'operation', 'rights.set'))",
+    )
+    .execute(server.store.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        server.call("publication.begin", body).await,
+        Err("operation_conflict")
+    );
+}

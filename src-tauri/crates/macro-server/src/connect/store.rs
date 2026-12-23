@@ -144,7 +144,11 @@ impl SpaceInstanceStore {
     ) -> Result<Option<Receipt>, StoreError> {
         let receipt: Option<String> = sqlx::query_scalar(
             "SELECT receipt_json FROM server_connect_receipts
-             WHERE instance_id = ? AND operation_id = ?",
+             WHERE instance_id = ?1 AND operation_id = ?2
+             UNION ALL
+             SELECT receipt_json FROM server_operations
+             WHERE operation_id = ?2 AND kind GLOB 'publication.*'
+               AND json_extract(receipt_json, '$.instance_id') = ?1",
         )
         .bind(&self.instance_id)
         .bind(operation_id)

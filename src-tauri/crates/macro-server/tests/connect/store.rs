@@ -632,3 +632,28 @@ async fn the_producer_applies_every_page_before_a_renewal() {
     let revoked = "SELECT revoked_at FROM server_mandates";
     assert_eq!(text(&it.space, revoked).await, "2026-01-10T07:00:10Z");
 }
+
+#[tokio::test]
+async fn a_publication_id_cannot_be_reused_to_change_rights() {
+    let (it, _) = Associated::new().await;
+    let change = it.change("operation-shared", 0, &[Permission::ServerRead]);
+    let mut publication = change.receipt.clone();
+    publication.operation = Operation::PublicationBegin;
+    publication.result = json!({"publication_id": "publication-1"});
+    sqlx::query(
+        "INSERT INTO server_operations
+         VALUES (?, 'actor', 'publication.begin', 'publication-1', ?, 'succeeded', ?, 1)",
+    )
+    .bind(&publication.operation_id)
+    .bind(&publication.parameters_sha256)
+    .bind(json!(publication).to_string())
+    .execute(it.space.pool())
+    .await
+    .unwrap();
+    let it = it.restart().await;
+    assert_eq!(
+        it.store.commit_rights(change).await.unwrap(),
+        Committed::Existing(Box::new(publication))
+    );
+    assert_eq!(it.generation(&it.other()).await, 0);
+}
