@@ -56,6 +56,9 @@
       "$ref": "#/$defs/request_schedule.create"
     },
     {
+      "$ref": "#/$defs/request_run.launch"
+    },
+    {
       "$ref": "#/$defs/request_operation.read"
     },
     {
@@ -108,6 +111,9 @@
     },
     {
       "$ref": "#/$defs/response_schedule.create"
+    },
+    {
+      "$ref": "#/$defs/response_run.launch"
     },
     {
       "$ref": "#/$defs/response_operation.read"
@@ -195,7 +201,8 @@
         "macro-server-publication-1",
         "macro-server-mandates-1",
         "macro-server-receipts-1",
-        "macro-server-schedules-1"
+        "macro-server-schedules-1",
+        "macro-server-launch-1"
       ]
     },
     "agentCapability": {
@@ -428,7 +435,7 @@
         "capabilities": {
           "type": "array",
           "minItems": 0,
-          "maxItems": 5,
+          "maxItems": 6,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/capability"
@@ -1307,6 +1314,27 @@
         }
       }
     },
+    "launchedRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "deployment_id",
+        "deployment_revision"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/id",
+          "description": "Exécution enregistrée par la cible. Son état et sa fin ne figurent pas ici."
+        },
+        "deployment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "deployment_revision": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
     "errorCode": {
       "enum": [
         "unsupported_version",
@@ -1352,6 +1380,7 @@
         "mandate.sync",
         "mandate.validate",
         "schedule.create",
+        "run.launch",
         "operation.read"
       ]
     },
@@ -4153,6 +4182,232 @@
         }
       }
     },
+    "receipt_run.launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.launch"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/launchedRun"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "request_run.launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.launch"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "deployment_id",
+            "expected_revision"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "deployment_id": {
+              "$ref": "#/$defs/id"
+            },
+            "expected_revision": {
+              "$ref": "#/$defs/revision"
+            }
+          }
+        }
+      }
+    },
+    "response_run.launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.launch"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_run.launch"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
     "request_operation.read": {
       "type": "object",
       "additionalProperties": false,
@@ -4206,7 +4461,8 @@
                 "publication.confirm",
                 "publication.abort",
                 "mandate.revoke",
-                "schedule.create"
+                "schedule.create",
+                "run.launch"
               ]
             }
           }
@@ -4270,6 +4526,9 @@
                 },
                 {
                   "$ref": "#/$defs/receipt_schedule.create"
+                },
+                {
+                  "$ref": "#/$defs/receipt_run.launch"
                 }
               ]
             }
@@ -4309,13 +4568,24 @@
           "$ref": "#/$defs/operation"
         },
         "code": {
-          "$ref": "#/$defs/errorCode"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/errorCode"
+            },
+            {
+              "const": "deployment_busy"
+            }
+          ]
         },
         "retryable": {
           "type": "boolean"
         },
         "capability": {
           "$ref": "#/$defs/capability"
+        },
+        "active_run_id": {
+          "$ref": "#/$defs/id",
+          "description": "Exécution qui occupe le déploiement, si elle est connue. Réservé à deployment_busy."
         }
       }
     },

@@ -1,0 +1,72 @@
+{
+  "exchanges": [
+    [
+      "request-run-launch",
+      "response-run-launch"
+    ],
+    [
+      "request-run-launch-replayed",
+      "response-run-launch-replayed"
+    ],
+    [
+      "request-run-launch-rejected",
+      "response-run-launch-rejected"
+    ],
+    [
+      "request-operation-read-launch",
+      "response-operation-read-launch"
+    ],
+    [
+      "request-operation-read-launch-pending",
+      "response-operation-read-launch-pending"
+    ],
+    [
+      "request-operation-read-launch-unknown",
+      "response-operation-read-launch-unknown"
+    ],
+    [
+      "request-capabilities-launch",
+      "response-capabilities-launch"
+    ],
+    [
+      "request-run-launch",
+      "error-launch-capability-absent"
+    ],
+    [
+      "request-run-launch",
+      "error-launch-stale-revision"
+    ],
+    [
+      "request-run-launch",
+      "error-launch-deployment-busy"
+    ],
+    [
+      "request-run-launch",
+      "error-launch-deployment-reserved"
+    ],
+    [
+      "request-run-launch",
+      "error-launch-outcome-unavailable"
+    ],
+    [
+      "request-operation-read-launch",
+      "error-operation-read-launch-absent"
+    ]
+  ],
+  "invalid": {
+    "launch-actor-self-declared": "invalid_shape",
+    "launch-without-operation-id": "invalid_shape",
+    "launch-without-revision": "invalid_shape",
+    "launch-null-revision": "invalid_shape",
+    "launch-with-inputs": "invalid_shape",
+    "launch-with-timing": "invalid_shape",
+    "launch-applied-without-run": "invalid_shape",
+    "launch-applied-with-verdict": "invalid_shape",
+    "launch-pending-with-run": "invalid_shape",
+    "launch-busy-in-receipt": "invalid_shape",
+    "launch-busy-on-schedule": "error_busy",
+    "launch-busy-retryable": "error_retry",
+    "launch-active-run-without-busy": "error_busy",
+    "launch-capability-invited": "capability_forbidden"
+  }
+}

@@ -27,6 +27,8 @@ export interface MacroServerContract {
   inspectChunk(transfer: Wire, request: unknown, now: number): Checked<{ action: 'append' | 'replay' }>;
   inspectConfirmation(request: unknown, state: { plan: Wire; currentRevision: number | null; now: number }): Checked;
   inspectSchedule(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; now: number; lastObservedAt: number }): Checked;
+  inspectLaunch(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; occupied: boolean; now: number; lastObservedAt: number }): Checked;
+  inspectRelaunch(attempts: readonly { request: Wire; response: Wire | null }[]): Checked;
   evaluateDeparture(mandate: Wire, context: { scope: Wire; now: number; lastObservedAt: number }): Checked;
   inspectMandateValidation(request: unknown, state: { authorized: boolean; revoked: boolean; revocationSequence: number }): Checked;
   admitMandateValidation(mandate: Wire, request: unknown, response: unknown, state: { requestStartedAt: number; now: number; appliedThroughSequence: number }): Checked<{ mandate: Wire }>;

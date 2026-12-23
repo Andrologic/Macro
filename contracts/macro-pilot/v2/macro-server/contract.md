@@ -4,7 +4,7 @@ Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
 instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
 l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
-d’un horaire et les reçus.
+d’un horaire, le lancement manuel et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
 
 | Fichier | Usage |
@@ -16,6 +16,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/manifest.json` | Paires requête/réponse, code attendu de chaque refus et secret d’association factice. |
 | `fixtures/scenarios.json` | Décisions qui dépendent d’un état. `check` nomme la fonction, `args` ses arguments et `expected` son résultat. |
 | `fixtures/schedule` | Même organisation, pour les [horaires](#horaires). Un hôte rejoue ce lot quand il intègre `schedule.create`. |
+| `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
 
 ```sh
 bun contracts/macro-pilot/v2/macro-server/test.mjs
@@ -53,7 +54,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -103,6 +104,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `mandate.read` | `deployments.read` |
 | `mandate.revoke` | `mandates.revoke` |
 | `schedule.create` | `schedules.manage` |
+| `run.launch` | `runs.launch` |
 | `rights.set` | `devices.manage` |
 | `operation.read` | Celui de l’opération d’origine |
 | `rights.read` | Une session associée |
@@ -116,7 +118,7 @@ pour les contrôles faits par le relais. Connect refuse toute génération
 antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 `not_found`, sans confirmer son existence.
 
-Les droits `runs.*`, `decisions.respond`, `tools.approve`, `connections.manage`,
+Les droits `runs.read`, `runs.stop`, `decisions.respond`, `tools.approve`, `connections.manage`,
 `providers.manage` et `invitations.manage` sont nommés pour séparer
 les pouvoirs dès l’association. Leurs opérations restent à définir.
 
@@ -184,6 +186,86 @@ Un refus arrive dans un message `error`, sans reçu ni horaire. Le même
 `deployment_suspended`, `mandate_expired` ou `schedule_date`, deviennent
 `validation_failed` sur le réseau. Après une réponse perdue, renvoyer la même
 demande ou lire le reçu avec `operation.read`.
+
+## Lancement manuel
+
+`run.launch` lance une fois la révision en vigueur d’un déploiement personnel
+confirmé. Elle ne déplace aucun horaire et ne prolonge aucun mandat. Suivre,
+arrêter ou relire une exécution reste à définir.
+
+L’opération exige `runs.launch` et la capacité `macro-server-launch-1`. Les règles
+des [horaires](#horaires) sur les espaces invités et les clients antérieurs
+s’appliquent aussi à cette capacité. Desktop ne propose le lancement que si
+`macro-server-receipts-1` est également annoncée, pour pouvoir lire le reçu.
+
+`body` contient `operation_id`, `deployment_id` et `expected_revision`, jamais
+`null`. Les entrées et réglages confirmés viennent du déploiement. Le résultat
+contient `run_id`, `deployment_id` et `deployment_revision`.
+
+La cible traite la demande dans cet ordre :
+
+1. `authorizeRequest`, avec les droits et la capacité actuels.
+2. `inspectRetry`. Une répétition rend le reçu, même si le déploiement a depuis
+   été suspendu ou mis à jour.
+3. La préparation de la version, sans rien enregistrer.
+4. Dans la transaction de départ, `inspectLaunch` : déploiement actif, révision,
+   mandat valide, puis aucune exécution active ni échéance réservée pour ce
+   déploiement. La cible y contrôle aussi ses droits, les connexions et les modèles.
+5. L’écriture de l’opération et de l’exécution dans cette même transaction.
+6. Le démarrage du travail, puis le reçu définitif.
+
+### Réponses
+
+L’exécution est enregistrée avant le reçu définitif, contrairement à un horaire.
+
+| Réponse | Signification |
+| --- | --- |
+| Reçu `applied` | L’exécution `run_id` est enregistrée. Il ne dit rien de son résultat. Elle peut avoir été interrompue depuis et ne reprend jamais. |
+| Reçu `pending` | L’opération est enregistrée et le démarrage n’est pas conclu. |
+| Reçu `rejected` | Le démarrage a échoué après l’enregistrement. L’exécution est close et l’opération ne la relance pas, même si la cause disparaît. |
+| Reçu `unknown` | Le départ ne peut pas être confirmé, par exemple après une restauration. Répéter l’opération rend cet état sans rien lancer. |
+| `error` définitive | Cet envoi n’a créé ni exécution ni reçu. |
+| `error` avec `retryable: true` | L’effet est inconnu. Garder le même `operation_id`. |
+
+`deployment_busy` n’existe que pour cette opération et uniquement dans `error`.
+`active_run_id` désigne l’exécution à ouvrir dans Operate. Il manque si la cible
+ne la connaît pas encore, comme pour une échéance réservée. Les autres motifs
+internes deviennent `validation_failed`.
+
+### Réponse perdue
+
+Une réponse perdue n’autorise jamais un second lancement. Desktop enregistre la
+demande avant l’envoi, puis relit le reçu avec `operation.read` ou renvoie le même
+`body`. Un autre appareil, ou le même après reconnexion, lit seulement le reçu.
+
+Avant de créer un autre `operation_id` pour ce déploiement, Desktop appelle
+`inspectRelaunch` avec tous les envois et toutes les lectures de l’opération
+précédente. La fonction accepte dans deux cas :
+
+- un reçu `applied` ou `rejected` correspond à la demande ;
+- chaque envoi a reçu une erreur définitive autre que `operation_conflict`.
+
+Sinon, elle répond `outcome_unknown`. En particulier, `not_found` ne prouve rien,
+car l’envoi perdu peut encore arriver. Le refus d’une répétition ne prouve rien non
+plus sur l’envoi précédent. Si le doute persiste, Operate l’affiche et demande de
+vérifier les exécutions. Aucun nouveau lancement ne part automatiquement.
+
+### Raccordement à `Launches`
+
+[`Launches::launch`](../../../../src-tauri/crates/macro-server/src/deployment/launch.rs)
+évite déjà les doublons pour un même `operation_id`. Il reste à traiter ces écarts :
+
+| Donnée | À faire |
+| --- | --- |
+| `actor_id` | Fournir le JSON canonique de l’acteur authentifié, comme pour une publication. Une autre session donne alors `operation_conflict`. |
+| `params_sha256` | Conserver l’empreinte `parametersDigest`. L’empreinte locale porte sur d’autres champs. |
+| Reçu local `{system_id, code}` | Construire le reçu du contrat. `run_id` vaut `server_runs.system_id`, `recorded_at` vaut `created_at_ms`. Pour `applied`, `completed_at` vaut `started_at_ms`. Pour `rejected`, la date de fin reste à enregistrer. |
+| `succeeded`, `failed`, `unknown` | Rendre `applied`, `rejected`, `unknown`. |
+| `accepted` | Rendre `pending` pendant le démarrage. Ensuite, si l’exécution existe dans `server_runs`, rendre `applied`. |
+| Lecture pendant la préparation | Rien n’est encore écrit. Répondre `unavailable`, pas `not_found`. |
+| Échec après le commit | Rendre le reçu `rejected`, pas `error`. `Launches` renvoie aujourd’hui la même erreur avant et après le commit. |
+| Commit incertain | Répondre `unavailable`, jamais une erreur définitive. |
+| `deployment_busy` | Transmettre l’exécution active, que `Launches` connaît mais ne renvoie pas. |
 
 ## Mandats
 

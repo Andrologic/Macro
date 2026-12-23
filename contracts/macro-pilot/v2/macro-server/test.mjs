@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Les horaires ont leur propre dossier : un hôte rejoue ce lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/'];
+// Horaires et lancements ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -84,6 +84,21 @@ const digests = [daily, timed({ first_at_ms: daily.body.timing.first_at_ms + 1 }
   { ...daily, body: { ...daily.body, expected_revision: 2 } }, { ...daily, body: { ...daily.body, deployment_id: 'deployment-02' } }].map(contract.parametersDigest);
 assert.equal(new Set(digests).size, digests.length);
 assert.equal(contract.parametersDigest({ ...daily, request_id: 'request-retry-01', rights_generation: 2 }), digests[0]);
+
+// Lancement : une répétition garde l'empreinte, et chaque paramètre y compte.
+const launch = valid['request-run-launch'];
+assert.equal(contract.parametersDigest({ ...launch, request_id: 'request-retry-01', rights_generation: 2 }), contract.parametersDigest(launch));
+const variants = [{}, { deployment_id: 'deployment-02' }, { expected_revision: 2 }].map(change => contract.parametersDigest({ ...launch, body: { ...launch.body, ...change } }));
+assert.equal(new Set(variants).size, variants.length);
+// Seul un résultat sûr libère le lancement suivant, quel que soit l'ordre des réponses.
+const lost = { request: launch, response: null };
+const found = { request: valid['request-operation-read-launch'], response: valid['response-operation-read-launch'] };
+const refused = { request: launch, response: valid['error-launch-deployment-busy'] };
+for (const attempts of [[lost, found], [found, lost], [refused, refused]]) assert.equal(contract.inspectRelaunch(attempts).valid, true);
+for (const attempts of [[lost, refused], [refused, lost], [lost, lost]]) assert.equal(contract.inspectRelaunch(attempts).code, 'outcome_unknown');
+assert.equal(contract.inspectRelaunch([]).code, 'validation_failed');
+// Le lancement voyage dans une enveloppe scellée.
+assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: 'run.launch' }).valid, true);
 
 // Bornes et domaine canonique.
 assert.equal(canonicalJson({ b: [1, null], a: 'é' }), '{"a":"é","b":[1,null]}');

@@ -11,6 +11,7 @@ const policy = (plane, permission, capability, principal = 'session') => Object.
 const PUBLICATION = 'macro-server-publication-1';
 const MANDATES = 'macro-server-mandates-1';
 const SCHEDULES = 'macro-server-schedules-1';
+const LAUNCH = 'macro-server-launch-1';
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -30,6 +31,7 @@ export const OPERATIONS = Object.freeze({
   'mandate.sync': policy('connect', null, MANDATES, 'instance'),
   'mandate.validate': policy('connect', null, MANDATES, 'instance'),
   'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
+  'run.launch': policy('instance', 'runs.launch', LAUNCH),
   'operation.read': policy('instance', null, 'macro-server-receipts-1'),
 });
 
@@ -93,7 +95,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
   function checkCapabilities(value) {
     const lifetime = ms(value.expires_at) - ms(value.observed_at);
     if (!(lifetime > 0 && lifetime <= LIMITS.capabilitiesMs)) return 'capabilities_lifetime';
-    if (value.usage === 'invited' && value.capabilities.includes(SCHEDULES)) return 'capability_forbidden';
+    if (value.usage === 'invited' && [SCHEDULES, LAUNCH].some(item => value.capabilities.includes(item))) return 'capability_forbidden';
     if (!distinct(value.agent_capabilities.map(item => item.capability))) return 'duplicate_capability';
     for (const { capability, state, reason } of value.agent_capabilities) {
       if ((state === 'unavailable') !== (reason !== null)) return 'capability_reason';
@@ -280,6 +282,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         if (message.retryable !== ['instance_offline', 'unavailable'].includes(message.code)) code = 'error_retry';
         else if ((message.code === 'capability_unavailable') !== ('capability' in message)) code = 'error_capability';
         else if (message.operation.startsWith('association.') === ('instance_id' in message)) code = 'error_scope';
+        else if (message.code === 'deployment_busy' ? message.operation !== 'run.launch' : 'active_run_id' in message) code = 'error_busy';
       }
       if (message.type === 'sealed') {
         if (OPERATIONS[message.operation].plane !== 'instance') code = 'sealed_operation';
@@ -338,6 +341,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       // Une heure répétée au changement d'heure ramène le départ à sa première occurrence, jamais plus tard.
       case 'schedule.create': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision
         && result.first_at_ms <= body.timing.first_at_ms;
+      case 'run.launch': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision;
       case 'mandate.revoke': return same(result, body, ['mandate_id', 'mandate_revision', 'deployment_id']);
       default: return false;
     }
@@ -402,7 +406,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         if (binding.usage === 'invited' && wanted.some(item => ['providers.manage', 'invitations.manage'].includes(item))) return fail('forbidden');
       }
     }
-    if (request.operation === 'schedule.create' && binding.usage !== 'personal') return fail('capability_unavailable');
+    if (['schedule.create', 'run.launch'].includes(request.operation) && binding.usage !== 'personal') return fail('capability_unavailable');
     return !required.capability || capabilities.includes(required.capability) ? ok() : fail('capability_unavailable');
   }
 
@@ -449,18 +453,52 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return now < ms(mandate.expires_at) ? ok() : fail('mandate_expired');
   }
 
-  /** Avant d'écrire, après `inspectRetry`. `deployment` est relu sur la cible, ou null s'il n'existe pas.
-   * La cible vérifie encore le fuseau, le jour de semaine et l'heure ramenée à sa première occurrence. */
-  function inspectSchedule(request, { deployment, mandate, now, lastObservedAt }) {
-    if (!validateMessage(request).valid || request.operation !== 'schedule.create') return fail('validation_failed');
+  /** `deployment` est relu sur la cible, ou null s'il n'existe pas. */
+  function inspectDeployment(request, operation, { deployment, mandate, now, lastObservedAt }) {
+    if (!validateMessage(request).valid || request.operation !== operation) return fail('validation_failed');
     const body = request.body;
     if (!deployment || !same(deployment, request, ['account_id', 'instance_id']) || deployment.deployment_id !== body.deployment_id) return fail('not_found');
     if (deployment.state !== 'active') return fail('deployment_suspended');
     if (deployment.deployment_revision !== body.expected_revision) return fail('stale_revision');
     if (!mandate) return fail('mandate_missing');
-    const departure = evaluateDeparture(mandate, { scope: deployment, now, lastObservedAt });
+    return evaluateDeparture(mandate, { scope: deployment, now, lastObservedAt });
+  }
+
+  /** Avant d'écrire, après `inspectRetry`.
+   * La cible vérifie encore le fuseau, le jour de semaine et l'heure ramenée à sa première occurrence. */
+  function inspectSchedule(request, state) {
+    const departure = inspectDeployment(request, 'schedule.create', state);
     if (!departure.valid) return departure;
-    return body.timing.first_at_ms > now ? ok() : fail('schedule_date');
+    return request.body.timing.first_at_ms > state.now ? ok() : fail('schedule_date');
+  }
+
+  /** Dans la transaction de départ, après `inspectRetry`. `occupied` couvre une exécution active et une échéance réservée.
+   * La cible vérifie encore ses droits, la version, les connexions et les modèles approuvés. */
+  function inspectLaunch(request, { occupied, ...state }) {
+    const departure = inspectDeployment(request, 'run.launch', state);
+    if (!departure.valid) return departure;
+    return occupied === false ? ok() : fail('deployment_busy');
+  }
+
+  /** Côté client, avant de créer un autre `operation_id` pour ce déploiement. `attempts` contient chaque envoi de
+   * l'opération précédente et chaque lecture de son reçu, avec `response: null` si aucune réponse n'est arrivée. */
+  function inspectRelaunch(attempts) {
+    const launches = attempts.filter(({ request }) => request.operation === 'run.launch').map(({ request }) => request);
+    if (!launches.length || !attempts.every(({ request }) => validateMessage(request).valid)) return fail('validation_failed');
+    const parameters = parametersDigest(launches[0]);
+    const { account_id, instance_id, body } = launches[0];
+    const related = ({ request }) => same(request, { account_id, instance_id }, ['account_id', 'instance_id'])
+      && request.body.operation_id === body.operation_id
+      && (request.operation === 'run.launch' ? parametersDigest(request) === parameters
+        : request.operation === 'operation.read' && request.body.operation === 'run.launch');
+    if (!attempts.every(related)) return fail('operation_conflict');
+    const answered = attempts.filter(({ request, response }) => response && validateExchange(request, response).valid);
+    const settled = answered.some(({ response }) => ['applied', 'rejected'].includes(response.result?.receipt.state)
+      && response.result.receipt.parameters_sha256 === parameters);
+    // Un conflit peut désigner cette même opération, envoyée depuis une autre session.
+    const refused = ({ request, response }) => request.operation === 'run.launch' && response.type === 'error'
+      && !response.retryable && response.code !== 'operation_conflict';
+    return settled || answered.filter(refused).length === launches.length ? ok() : fail('outcome_unknown');
   }
 
   /** Côté Connect. Refuse la validation tant qu'une révocation connue n'est pas appliquée. */
@@ -502,7 +540,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
 
   return {
     validateMessage, validateExchange, validateAssociation, validateBindings, authorizeRequest, inspectRetry, inspectChunk,
-    inspectConfirmation, inspectSchedule, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
+    inspectConfirmation, inspectSchedule, inspectLaunch, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
     offerDigest, planDigest, configurationDigest, parametersDigest,
   };
 }

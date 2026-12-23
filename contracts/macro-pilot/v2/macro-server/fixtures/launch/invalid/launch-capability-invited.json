@@ -1,0 +1,54 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-launch-07",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "capabilities.read",
+  "result": {
+    "instance_id": "instance-alice-01",
+    "usage": "invited",
+    "producer_generation": "producer-0001",
+    "observed_at": "2026-01-10T07:00:00Z",
+    "expires_at": "2026-01-10T07:05:00Z",
+    "capabilities": [
+      "macro-server-rights-1",
+      "macro-server-publication-1",
+      "macro-server-mandates-1",
+      "macro-server-receipts-1",
+      "macro-server-launch-1"
+    ],
+    "agent_capabilities": [
+      {
+        "capability": "models",
+        "state": "available",
+        "reason": null
+      },
+      {
+        "capability": "remote_mcp",
+        "state": "available",
+        "reason": null
+      },
+      {
+        "capability": "private_files",
+        "state": "available",
+        "reason": null
+      },
+      {
+        "capability": "custom_scripts",
+        "state": "approval_required",
+        "reason": null
+      },
+      {
+        "capability": "local_network",
+        "state": "approval_required",
+        "reason": null
+      },
+      {
+        "capability": "browser_automation",
+        "state": "unavailable",
+        "reason": "deferred"
+      }
+    ]
+  }
+}
