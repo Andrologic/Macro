@@ -1,9 +1,6 @@
-//! Macro Server entry point. `space` checks its identity and private root, then
-//! stops: the storage lock (C3) and the shared launch (C1) are not connected.
+//! The ordinary service validates and locks the space before opening engine directories.
 #[cfg(target_os = "linux")]
 mod cli;
-#[cfg(target_os = "linux")]
-mod identity;
 
 #[cfg(all(target_os = "linux", feature = "reference"))]
 mod reference;

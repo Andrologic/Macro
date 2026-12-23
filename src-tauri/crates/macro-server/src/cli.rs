@@ -1,13 +1,16 @@
 //! Command line of the server. Nothing is read from the environment.
-use crate::{
+use crate::UNAVAILABLE;
+use macro_server::{
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
-    UNAVAILABLE,
+    lock::LockedSpace,
 };
-use macro_engine::Space;
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
 /// `EX_USAGE` from sysexits.h.
 const USAGE: u8 = 64;
+/// Another process owns the root. Like `INVALID_SPACE`, listed in the unit's
+/// `RestartPreventExitStatus`.
+const LOCKED_SPACE: u8 = 73;
 /// `EX_CONFIG` from sysexits.h, listed in the unit's `RestartPreventExitStatus`.
 const INVALID_SPACE: u8 = 78;
 
@@ -43,15 +46,15 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
     })
 }
 
-fn open_space(args: SpaceArgs) -> Result<Space, ContextError> {
+fn open_space(args: SpaceArgs) -> Result<LockedSpace, ContextError> {
     let space_id = args
         .space_id
         .to_str()
         .ok_or(ContextError::InvalidId)
         .and_then(ServerSpaceId::parse)?;
-    let context = SpaceContext::open(space_id, args.root, effective_uid())?;
-    // C3 takes the exclusive lock here, before anything below the root is opened.
-    context.engine_space()
+    let space = SpaceContext::open(space_id, args.root, effective_uid())?.lock()?;
+    space.engine_space()?;
+    Ok(space)
 }
 
 /// Run the command. No outcome is a success until a space can really be served.
@@ -64,13 +67,16 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
         Ok(space) => {
             eprintln!(
                 "macro-server: the context of space {} is valid, but the engine launch is not implemented.",
-                space.id()
+                space.context().space_id().as_str()
             );
             ExitCode::from(UNAVAILABLE)
         }
         Err(error) => {
             eprintln!("macro-server: {}: {error}", error.code());
-            ExitCode::from(INVALID_SPACE)
+            ExitCode::from(match error {
+                ContextError::Locked => LOCKED_SPACE,
+                _ => INVALID_SPACE,
+            })
         }
     }
 }

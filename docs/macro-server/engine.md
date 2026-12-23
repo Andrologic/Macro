@@ -11,7 +11,7 @@ superviseur. Le service ordinaire ne lance encore aucun système. Voir le [cahie
 | --- | --- |
 | `macro` (`src-tauri/`) | Application Desktop, commandes IPC et adaptateur Tauri. |
 | [`macro-engine`](../../src-tauri/crates/macro-engine/src/lib.rs) | Interface de l’hôte et lancement commun des archives. Ne dépend ni de Tauri ni de `macro`. |
-| [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Hôte Linux en cours de réalisation (C2). `space --space-id <id> --root <chemin>` vérifie l’identité et les dossiers de l’espace, puis quitte avec le code 69 tant que C1 et C3 ne sont pas raccordés. |
+| [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Hôte Linux en cours de réalisation (C2). `space --space-id <id> --root <chemin>` vérifie l’identité, verrouille la racine et contrôle les dossiers de l’espace. Une racine déjà verrouillée donne le code 73. Le service quitte avec le code 69 tant que le stockage et le lancement ne sont pas raccordés. |
 
 Les trois paquets partagent `Cargo.lock` et la révision Argentic déclarée dans
 `[workspace.dependencies]`. Sans option `-p`, Cargo continue de cibler Desktop.

@@ -1,6 +1,6 @@
 //! Linux identity of a space and checks of its private root, as specified in
 //! `docs/macro-server/spaces.md`. Nothing here creates, changes or locks a file.
-use macro_engine::{PrivateRoot, Space, SpaceId};
+use macro_engine::SpaceId;
 use std::{
     fmt,
     os::unix::fs::MetadataExt,
@@ -19,6 +19,10 @@ pub enum ContextError {
     /// The root or an engine directory has a wrong path, type, owner or mode.
     /// These cases look the same, so a refusal reveals nothing about the path.
     InvalidRoot,
+    /// Another process owns the root.
+    Locked,
+    /// The lock file is not a private regular file, or was replaced.
+    InvalidLock,
 }
 
 impl ContextError {
@@ -26,7 +30,8 @@ impl ContextError {
     pub fn code(self) -> &'static str {
         match self {
             Self::InvalidId | Self::RootUser | Self::WrongSpace => "SPACE_IDENTITY_MISMATCH",
-            Self::InvalidRoot => "SPACE_ROOT_INVALID",
+            Self::InvalidRoot | Self::InvalidLock => "SPACE_ROOT_INVALID",
+            Self::Locked => "SPACE_LOCKED",
         }
     }
 }
@@ -40,6 +45,11 @@ impl fmt::Display for ContextError {
             Self::InvalidRoot => {
                 "the private root and its engine directories must be existing directories with \
                  a canonical path, owned by the current user, with mode 0700"
+            }
+            Self::Locked => "another process owns this space",
+            Self::InvalidLock => {
+                "the lock of the private root must be a regular file with a single name, owned \
+                 by the current user, with mode 0600"
             }
         })
     }
@@ -92,8 +102,8 @@ pub fn effective_uid() -> u32 {
 
 /// Identity and private root that passed the first startup step.
 ///
-/// The checks describe one moment. The lock owner must check the root again
-/// once it holds the lock.
+/// The checks describe one moment. [`SpaceContext::lock`] repeats them once it
+/// holds the lock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceContext {
     space_id: ServerSpaceId,
@@ -119,20 +129,23 @@ impl SpaceContext {
         })
     }
 
-    /// Open the existing `data` and `config` directories as the shared engine
-    /// type. Call it only once the space is locked.
-    pub fn engine_space(&self) -> Result<Space, ContextError> {
-        let open = |name| {
-            let path = self.root.join(name);
-            check_private_directory(&path, self.uid)?;
-            PrivateRoot::open(path).map_err(|_| ContextError::InvalidRoot)
-        };
-        Ok(Space::new((&self.space_id).into(), open("data")?).with_engine_root(open("config")?))
+    /// Identity given to the process.
+    pub fn space_id(&self) -> &ServerSpaceId {
+        &self.space_id
+    }
+
+    /// Private root. Open nothing below it before [`Self::lock`].
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn uid(&self) -> u32 {
+        self.uid
     }
 }
 
 /// Require an absolute canonical directory owned by `uid` with mode 0700.
-fn check_private_directory(path: &Path, uid: u32) -> Result<(), ContextError> {
+pub(crate) fn check_private_directory(path: &Path, uid: u32) -> Result<(), ContextError> {
     let check = || {
         // `Path` equality ignores `.` and repeated or trailing slashes, so the
         // raw strings are compared. This also refuses links in any component.
@@ -148,12 +161,9 @@ fn check_private_directory(path: &Path, uid: u32) -> Result<(), ContextError> {
 }
 
 #[cfg(test)]
-#[path = "../tests/support/mod.rs"]
-mod support;
-
-#[cfg(test)]
 mod tests {
-    use super::{support::*, *};
+    use super::*;
+    use crate::support::*;
     use std::{fs, os::unix::fs::symlink};
 
     fn open(id: &str, root: impl Into<PathBuf>) -> Result<SpaceContext, ContextError> {
@@ -186,27 +196,6 @@ mod tests {
                 Err(ContextError::InvalidId),
                 "{id:?}"
             );
-        }
-    }
-
-    #[test]
-    fn the_context_gives_the_engine_only_its_own_directories() {
-        let spaces = Spaces::new();
-        let (a, b) = (spaces.create(A), spaces.create(B));
-        fs::write(a.join("data/own.txt"), "a").unwrap();
-        fs::write(b.join("data/private.txt"), "b").unwrap();
-        symlink(b.join("data/private.txt"), a.join("data/link")).unwrap();
-
-        let space = open(A, &a).unwrap().engine_space().unwrap();
-        assert_eq!(space.id().as_str(), A);
-        assert_eq!(space.root().as_path(), a.join("data"));
-        assert_eq!(space.engine_root().as_path(), a.join("config"));
-
-        assert!(space.root().resolve_existing("own.txt").is_ok());
-        let missing = space.root().resolve_existing("missing").unwrap_err();
-        let outside = format!("../../{B}/data/private.txt");
-        for foreign in ["link", outside.as_str()] {
-            assert_eq!(space.root().resolve_existing(foreign), Err(missing));
         }
     }
 
@@ -272,24 +261,5 @@ mod tests {
         fs::write(&b, "").unwrap();
         set_mode(&b, 0o700);
         assert_eq!(open(B, &b), Err(ContextError::InvalidRoot));
-    }
-
-    #[test]
-    fn engine_directories_are_checked_and_never_created() {
-        for name in ["data", "config"] {
-            let spaces = Spaces::new();
-            let a = spaces.create(A);
-            let directory = a.join(name);
-            let context = open(A, &a).unwrap();
-            assert!(context.engine_space().is_ok());
-
-            set_mode(&directory, 0o755);
-            assert_eq!(context.engine_space(), Err(ContextError::InvalidRoot));
-            fs::remove_dir(&directory).unwrap();
-            assert_eq!(context.engine_space(), Err(ContextError::InvalidRoot));
-            assert!(!directory.exists());
-            symlink(spaces.create(B).join(name), &directory).unwrap();
-            assert_eq!(context.engine_space(), Err(ContextError::InvalidRoot));
-        }
     }
 }

@@ -33,3 +33,6 @@ optional = true
 [dependencies.walkdir]
 version = "2"
 optional = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

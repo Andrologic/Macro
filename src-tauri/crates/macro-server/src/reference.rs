@@ -1,6 +1,7 @@
 //! Offline proof only. No path, identity or project is accepted from the caller.
-use crate::identity::{effective_uid, ServerSpaceId, SpaceContext};
 use macro_engine::{reference::ReferenceHost, Space, SpaceError};
+use macro_server::identity::{effective_uid, ServerSpaceId, SpaceContext};
+use macro_server::lock::LockedSpace;
 use std::{
     fs,
     os::unix::fs::{symlink, DirBuilderExt, PermissionsExt},
@@ -11,17 +12,19 @@ use std::{
 const A: &str = "k3v7q2mzt5xw4hbn6rjc2ydfap";
 const B: &str = "b7c2d3e4f5g6h7j2k3m4n5p6q7";
 
-fn fresh(parent: &Path, id: &str) -> Result<Space, Box<dyn std::error::Error>> {
+fn fresh(parent: &Path, id: &str) -> Result<LockedSpace, Box<dyn std::error::Error>> {
     let root = parent.join(id);
     for path in [&root, &root.join("data"), &root.join("config")] {
         fs::DirBuilder::new().mode(0o700).create(path)?;
     }
-    Ok(SpaceContext::open(ServerSpaceId::parse(id)?, root, effective_uid())?.engine_space()?)
+    Ok(SpaceContext::open(ServerSpaceId::parse(id)?, root, effective_uid())?.lock()?)
 }
 
-async fn check(parent: &Path) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-    let a = fresh(parent, A)?;
-    let b = fresh(parent, B)?;
+async fn check(
+    parent: &Path,
+    a: Space,
+    b: Space,
+) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     if SpaceContext::open(ServerSpaceId::parse(A)?, parent.join(B), effective_uid()).is_ok() {
         return Err("wrong space accepted".into());
     }
@@ -48,10 +51,18 @@ async fn check(parent: &Path) -> Result<serde_json::Value, Box<dyn std::error::E
 fn execute() -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let parent = temp.path().canonicalize()?;
+    // Retain both locks until the runtime and all its tasks have stopped.
+    let first = fresh(&parent, A)?;
+    let second = fresh(&parent, B)?;
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(check(&parent));
+        .block_on(check(
+            &parent,
+            first.engine_space()?,
+            second.engine_space()?,
+        ));
+    drop((first, second));
     // Sealed snapshot directories need write permission for cleanup. Never follow links.
     for entry in walkdir::WalkDir::new(&parent) {
         let entry = entry?;
