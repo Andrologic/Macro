@@ -1431,3 +1431,53 @@ fn the_dry_run_names_agents_no_step_of_the_flow_reaches() {
     assert!(reach(json!({ "agents": { "writer": agent }, "flow": flow("writer") })).is_empty());
     assert!(reach(json!({ "agents": {} })).is_empty());
 }
+
+#[tokio::test]
+async fn publication_reads_only_the_exact_archived_pair_and_releases_the_lease() {
+    let temp = tempfile::tempdir().unwrap();
+    let pool = create_pool(&temp.path().join("macro.db")).await.unwrap();
+    let storage = Storage::new(temp.path());
+    seed(&pool, &envelope(&editor("Newer draft"))).await;
+    historical(&pool, 1, 1, &envelope(&editor("Published revision"))).await;
+    let mut invalid = editor("Invalid source");
+    invalid.source = "{ incomplete".into();
+    historical(&pool, 2, 2, &envelope(&invalid)).await;
+    migration::migrate(&pool, &storage).await.unwrap();
+    assert!(storage.publication_source(&pool, key(2)).await.is_err());
+    assert!(storage.publication_source(&pool, key(3)).await.is_err());
+
+    let artifact = version_artifact(&pool, 1).await;
+    let path = storage.artifact_path(&artifact);
+    let settings = path.join(super::storage::SETTINGS);
+    let archive = path.join(VERSION_FILENAME);
+    let original = fs::read_to_string(&settings).unwrap();
+    let spaced = format!(" {original}\r\n");
+    fs::write(&settings, &spaced).unwrap();
+    let source = storage.publication_source(&pool, key(1)).await.unwrap();
+    assert_eq!(source.settings, spaced);
+    assert_eq!(source.artifact_id, artifact.id);
+    let version = key(1);
+    let read =
+        || storage.publication_archive(&pool, &version, artifact.id, &source.settings_sha256);
+    assert_eq!(read().await.unwrap(), fs::read(&archive).unwrap());
+    assert!(storage
+        .publication_archive(
+            &pool,
+            &version,
+            uuid::Uuid::new_v4(),
+            &source.settings_sha256
+        )
+        .await
+        .is_err());
+
+    fs::write(&settings, original).unwrap();
+    assert!(read().await.is_err());
+    fs::write(&settings, "[]").unwrap();
+    assert!(storage.publication_source(&pool, key(1)).await.is_err());
+    fs::write(&settings, spaced).unwrap();
+    fs::write(&archive, b"tampered").unwrap();
+    assert!(read().await.is_err());
+    storage.delete_version(&pool, key(1)).await.unwrap();
+    assert!(read().await.is_err());
+    assert!(storage.get_draft(&pool, BLUEPRINT.into()).await.is_ok());
+}

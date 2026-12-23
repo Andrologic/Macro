@@ -4,7 +4,7 @@ use crate::architect_library::{
     project_editor::{EditBatch, FileRead, ProjectTarget, ProjectView},
     storage::{
         editor::{DraftProject, ImportedProject, VersionProject},
-        Storage,
+        PublicationSource, Storage,
     },
     Error,
 };
@@ -244,6 +244,33 @@ pub(crate) async fn architect_get_version(
     Ok(VersionResponse::Legacy(
         architect_library::get_version(&pool, key).await?,
     ))
+}
+
+#[tauri::command]
+pub(crate) async fn architect_publication_source(
+    app: tauri::AppHandle,
+    pool: State<'_, DbPool>,
+    key: VersionKey,
+) -> CommandResult<PublicationSource> {
+    let pool = get_pool(&pool).await?;
+    let storage = project_storage(&app, &pool).await?;
+    Ok(storage.publication_source(&pool, key).await?)
+}
+
+#[tauri::command]
+pub(crate) async fn architect_publication_archive(
+    app: tauri::AppHandle,
+    pool: State<'_, DbPool>,
+    key: VersionKey,
+    artifact_id: uuid::Uuid,
+    settings_sha256: String,
+) -> CommandResult<tauri::ipc::Response> {
+    let pool = get_pool(&pool).await?;
+    let storage = project_storage(&app, &pool).await?;
+    let bytes = storage
+        .publication_archive(&pool, &key, artifact_id, &settings_sha256)
+        .await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]

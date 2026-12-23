@@ -1090,6 +1090,8 @@ pub fn run() {
             commands::architect_library::architect_save_version,
             commands::architect_library::architect_list_versions,
             commands::architect_library::architect_get_version,
+            commands::architect_library::architect_publication_source,
+            commands::architect_library::architect_publication_archive,
             commands::architect_library::architect_delete_version,
             commands::architect_library::architect_adapt_version,
             commands::architect_library::architect_adapt_recovery_draft,

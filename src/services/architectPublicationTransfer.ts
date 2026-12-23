@@ -2,13 +2,17 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { CONTRACT, LIMITS, canonicalJson, type Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import type { PublicationTransport } from "./architectPublication";
-import type { VersionKey } from "./ipc/architectLibrary";
+import { architectLibrary, type VersionKey } from "./ipc/architectLibrary";
 
-type Port = Omit<PublicationTransport, "stage">;
-type Files = { archive: Uint8Array; settings: Uint8Array };
+export type PublicationPort = Omit<PublicationTransport, "stage">;
+type Files = {
+  archive: Uint8Array;
+  settings: Uint8Array;
+  expected?: { archiveSha256: string; settingsSha256: string };
+};
 const parts = ["archive", "settings"] as const;
 
-export function hasCapability(t: Port, capability: string) {
+export function hasCapability(t: PublicationPort, capability: string) {
   const c = t.capabilities;
   return t.contract.validateMessage(c).valid && c.type === "response" && c.operation === "capabilities.read"
     && c.account_id === t.account_id && c.instance_id === t.instance_id
@@ -16,7 +20,7 @@ export function hasCapability(t: Port, capability: string) {
     && c.result.capabilities.includes(capability);
 }
 
-export function publicationRequest(t: Port, operation: string, body: Wire) {
+export function publicationRequest(t: PublicationPort, operation: string, body: Wire) {
   return { contract: CONTRACT, type: "request", account_id: t.account_id, instance_id: t.instance_id,
     request_id: t.id(), rights_generation: t.rights_generation, operation, body };
 }
@@ -35,8 +39,29 @@ function sameCursors(a: Wire, b: Wire) {
   return parts.every(part => canonicalJson(a[part]) === canonicalJson(b[part]));
 }
 
+export async function readArchivedPublication({ blueprintId, number }: VersionKey): Promise<Files> {
+  if (!blueprintId.trim() || !Number.isSafeInteger(number) || number < 1) throw new Error("validation_failed");
+  const key = { blueprintId, number };
+  try {
+    const source = await architectLibrary.publicationSource(key);
+    if (source.key.blueprintId !== blueprintId || source.key.number !== number || typeof source.settings !== "string") {
+      throw new Error("invalid_source");
+    }
+    const { artifactId, archiveSha256, settingsSha256 } = source;
+    const bytes = await architectLibrary.publicationArchive(key, artifactId, settingsSha256);
+    return {
+      archive: new Uint8Array(bytes),
+      settings: new TextEncoder().encode(source.settings),
+      expected: { archiveSha256, settingsSha256 },
+    };
+  } catch {
+    // Native errors may include private filesystem paths.
+    throw new Error("publication_unavailable");
+  }
+}
+
 // Bind to a single authenticated space. The reader supplies the exact, immutable version files.
-export function withPublicationTransfer<T extends Port>(port: T, read: (key: VersionKey) => Promise<Files>): T & PublicationTransport {
+export function withPublicationTransfer<T extends PublicationPort>(port: T, read: (key: VersionKey) => Promise<Files>): T & PublicationTransport {
   return Object.assign(port, {
     stage(this: PublicationTransport, key: VersionKey) {
       return stage(this, key, read);
@@ -44,7 +69,7 @@ export function withPublicationTransfer<T extends Port>(port: T, read: (key: Ver
   });
 }
 
-async function stage(t: Port, key: VersionKey, read: (key: VersionKey) => Promise<Files>) {
+async function stage(t: PublicationPort, key: VersionKey, read: (key: VersionKey) => Promise<Files>) {
   const scope = () => [t.relayOrigin, t.account_id, t.instance_id, t.space_id, t.library_id,
     t.device_id, t.session_id, t.rights_generation];
   const initial = scope();
@@ -76,6 +101,8 @@ async function stage(t: Port, key: VersionKey, read: (key: VersionKey) => Promis
   if (files.archive.length > 512 * 1024 ** 2 || files.settings.length > 1024 ** 2) throw new Error("resource_limit");
   const archive = descriptor(files.archive);
   const settings = descriptor(files.settings);
+  if (!archive.bytes || !settings.bytes || (files.expected && (archive.sha256 !== files.expected.archiveSha256
+    || settings.sha256 !== files.expected.settingsSha256))) throw new Error("integrity_failed");
   const begin = publicationRequest(t, "publication.begin", {
     operation_id: t.id(), source, archive, settings,
     target: destination,

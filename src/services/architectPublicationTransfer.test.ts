@@ -1,9 +1,12 @@
-import { expect, it } from "bun:test";
+import { expect, it, spyOn } from "bun:test";
 import { LIMITS, type Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import { macroServerContract as contract } from "../../contracts/macro-pilot/v2/macro-server/validate.mjs";
 import capabilities from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
 import begin from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-begin.json";
 import { withPublicationTransfer } from "./architectPublicationTransfer";
+import blocked from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-blocked.json";
+import { useArchitectLaunchStore } from "../stores/useArchitectLaunchStore";
+import { architectLibrary } from "./ipc/architectLibrary";
 
 const key = { blueprintId: "system-test", number: 2 };
 const digest = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -37,6 +40,7 @@ function setup(loss?: "begin" | "before" | "after" | "final", alter?: (transfer:
         if (loss === "begin") throw new Error("offline");
         return reply({ receipt, replayed: false });
       }
+      if (operation === "publication.prepare") return reply(blocked.result);
       if (operation === "operation.read") return reply({ receipt });
       if (operation === "publication.status") {
         alter?.(transfer);
@@ -120,4 +124,51 @@ it("does not resend an uncommitted segment at the exact transfer deadline", asyn
   const { transport, calls } = setup("before", state => { state.expires_at = begin.result.receipt.completed_at; });
   await expect(transport.stage(key)).rejects.toThrow("transfer_expired");
   expect(calls.map(c => c.operation)).toEqual(["publication.begin", "publication.chunk", "publication.status"]);
+});
+
+it("binds the Desktop reader only on demand and keeps local launch available across read failures", async () => {
+  const { transport, files, calls } = setup();
+  const { stage: injectedStage, ...port } = transport;
+  port.permissions.push("deployments.activate");
+  const source = {
+    key, artifactId: crypto.randomUUID(), settings: new TextDecoder().decode(files.settings),
+    archiveSha256: digest(files.archive), settingsSha256: digest(files.settings),
+  };
+  const metadata = spyOn(architectLibrary, "publicationSource").mockResolvedValue(source);
+  const archive = spyOn(architectLibrary, "publicationArchive").mockResolvedValue(files.archive.buffer);
+  const store = useArchitectLaunchStore.getState();
+  try {
+    expect(store.publication).toBeNull();
+    store.open(key);
+    store.bindPublication(port);
+    const service = useArchitectLaunchStore.getState().publication!;
+    expect(service.transport.stage).not.toBe(injectedStage);
+    expect(metadata).not.toHaveBeenCalled();
+    metadata.mockRejectedValueOnce(new Error("/private/path"))
+      .mockResolvedValueOnce({ ...source, key: { ...key, number: 1 } });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(service.prepare(key, new Map())).rejects.toThrow("publication_unavailable");
+    }
+    expect(archive).not.toHaveBeenCalled();
+    metadata.mockResolvedValueOnce({ ...source, settings: source.settings + " " });
+    await expect(service.prepare(key, new Map())).rejects.toThrow("integrity_failed");
+    archive.mockResolvedValueOnce(new ArrayBuffer(4));
+    await expect(service.prepare(key, new Map())).rejects.toThrow("integrity_failed");
+    expect(calls).toHaveLength(0);
+    expect(await service.prepare(key, new Map())).toEqual({ kind: "blocked", blockers: blocked.result.blockers });
+    expect(archive).toHaveBeenCalledWith(key, source.artifactId, source.settingsSha256);
+    expect(calls.map(c => c.operation)).toEqual(["publication.begin", ...Array(4).fill("publication.chunk"), "publication.prepare"]);
+    calls.length = 0;
+    const pending = service.prepare(key, new Map());
+    store.bindPublication(null);
+    store.bindPublication(port);
+    await expect(pending).rejects.toThrow("capability_unavailable");
+    expect(calls).toHaveLength(0);
+    expect(useArchitectLaunchStore.getState().window).toEqual({ version: key });
+  } finally {
+    metadata.mockRestore();
+    archive.mockRestore();
+    store.bindPublication(null);
+    store.close();
+  }
 });

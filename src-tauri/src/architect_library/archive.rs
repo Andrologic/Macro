@@ -315,6 +315,12 @@ impl VersionArchive {
         project::members(&self.source).expect("a verified archive has members")
     }
 
+    pub(super) fn into_bytes(self) -> Result<Vec<u8>> {
+        let Self { source, archive } = self;
+        drop(source);
+        Ok(std::fs::read(archive.path())?)
+    }
+
     pub fn export_archive(&self, destination: &Path) -> Result<()> {
         let parent = destination_parent(destination)?;
         let staged = private_directory(parent, ".agsdl-export-")?;
