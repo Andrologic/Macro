@@ -386,6 +386,7 @@ async fn register_offer_against_bun_relay() {
             enabled: [
                 Capability::Rights,
                 Capability::Publication,
+                Capability::Mandates,
                 Capability::Receipts,
             ]
             .into_iter()
@@ -403,6 +404,7 @@ async fn register_offer_against_bun_relay() {
         "publication.prepare",
         "publication.confirm",
         "operation.read",
+        "mandate.read",
     ];
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let (answered, mut replies) = tokio::sync::mpsc::unbounded_channel();

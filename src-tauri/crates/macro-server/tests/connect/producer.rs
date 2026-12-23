@@ -96,6 +96,7 @@ struct StoreState {
     sequence: i64,
     revoked: Vec<String>,
     renewed: Vec<Mandate>,
+    mandate: Option<(Mandate, i64)>,
     commits: usize,
     /// Commit, then lose the confirmation.
     lose_commit: bool,
@@ -153,6 +154,15 @@ impl InstanceStore for MemoryStore {
         let mut state = self.0.lock().unwrap();
         state.unpublished.retain(|pending| pending != rights);
         Ok(())
+    }
+    async fn mandate(&self, deployment: &str) -> Result<Option<(Mandate, i64)>, StoreError> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .mandate
+            .clone()
+            .filter(|(m, _)| m.deployment_id == deployment))
     }
     async fn revocation_sequence(&self) -> Result<i64, StoreError> {
         Ok(self.0.lock().unwrap().sequence)
@@ -481,7 +491,12 @@ fn nothing_is_announced_or_served_by_default() {
 #[test]
 fn a_function_without_an_implementation_is_never_announced() {
     let mut bench = bench(&ALL);
-    let expected: BTreeSet<_> = [Capability::Rights, Capability::Receipts].into();
+    let expected: BTreeSet<_> = [
+        Capability::Rights,
+        Capability::Receipts,
+        Capability::Mandates,
+    ]
+    .into();
     assert_eq!(bench.producer.capabilities(), &expected);
     let refused = bench.ask(valid("request-publication-begin").value());
     assert_eq!(refused["code"], "capability_unavailable");
@@ -933,4 +948,40 @@ async fn resident_syncs_again_if_publishing_rights_opens_a_new_session() {
     let relay = bench.relay.0.lock().unwrap();
     assert_eq!(relay.calls.iter().filter(|path| *path == "poll").count(), 1);
     assert_eq!(bench.store.0.lock().unwrap().sequence, 2);
+}
+
+#[test]
+fn reading_the_current_mandate_does_not_extend_it_or_hide_a_revocation() {
+    let mut bench = bench(&ALL);
+    let request = valid("request-mandate-read-active");
+    assert_eq!(bench.ask(request.value())["code"], "not_found");
+    let mut mandate: Mandate =
+        from(&valid("response-mandate-read-active").value()["result"]["mandate"]);
+    mandate.expires_at = timestamp(now() + 1).unwrap();
+    let set = |bench: &Bench, m: &Mandate, floor| {
+        bench.store.0.lock().unwrap().mandate = Some((m.clone(), floor));
+    };
+    set(&bench, &mandate, now() + 1);
+    assert_eq!(bench.ask(request.value())["code"], "unavailable");
+    set(&bench, &mandate, now());
+    assert_eq!(
+        bench.ask(request.value())["result"]["departures"],
+        "allowed"
+    );
+    bench.clock.0.fetch_add(1, Ordering::Relaxed);
+    assert_eq!(
+        bench.ask(request.value())["result"]["departures"],
+        "expired"
+    );
+    mandate.state = macro_server::connect::mandate::MandateState::Revoked;
+    mandate.revoked_at = Some(timestamp(now()).unwrap());
+    set(&bench, &mandate, now());
+    assert_eq!(
+        bench.ask(request.value())["result"]["departures"],
+        "revoked"
+    );
+    mandate.space_id = "another-space".into();
+    set(&bench, &mandate, now());
+    assert_eq!(bench.ask(request.value())["code"], "not_found");
+    assert!(bench.store.0.lock().unwrap().renewed.is_empty());
 }

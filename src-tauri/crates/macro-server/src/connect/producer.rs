@@ -35,8 +35,12 @@ use std::{
 };
 
 /// Functions whose effects exist in this module. Publication needs an injected
-/// service, and mandates need C5.
-const IMPLEMENTED: [Capability; 2] = [Capability::Rights, Capability::Receipts];
+/// service.
+const IMPLEMENTED: [Capability; 3] = [
+    Capability::Rights,
+    Capability::Receipts,
+    Capability::Mandates,
+];
 /// Pages of revocations read in one call.
 const SYNC_PAGES: usize = 64;
 
@@ -240,6 +244,12 @@ pub trait InstanceStore {
         &self,
         rights: &Rights,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Current agreement of the active deployment revision and the space clock floor.
+    fn mandate(
+        &self,
+        deployment: &str,
+    ) -> impl Future<Output = Result<Option<(Mandate, i64)>, StoreError>> + Send;
 
     /// Last revocation applied, 0 at first.
     fn revocation_sequence(&self) -> impl Future<Output = Result<i64, StoreError>> + Send;
@@ -533,6 +543,38 @@ where
         match request.operation() {
             Operation::CapabilitiesRead => Message::response(request, self.announce()?),
             Operation::RightsRead => Message::response(request, untyped(rights)?),
+            Operation::MandateRead => {
+                let (mandate, floor) = self
+                    .store
+                    .mandate(text(&request.body()["deployment_id"]))
+                    .await?
+                    .ok_or(Code("not_found"))?;
+                let binding = &self.instance.binding;
+                ensure(
+                    mandate.account_id == binding.account_id
+                        && mandate.instance_id == binding.instance_id
+                        && mandate.space_id == binding.space_id,
+                    "not_found",
+                )?;
+                let now = self.clock.now();
+                let departures = if mandate.is_revoked() {
+                    "revoked"
+                } else {
+                    ensure(
+                        now >= floor && now >= mandate.validated_ms()?,
+                        "unavailable",
+                    )?;
+                    if now < mandate.expires_ms()? {
+                        "allowed"
+                    } else {
+                        "expired"
+                    }
+                };
+                Message::response(
+                    request,
+                    json!({"mandate":mandate, "departures":departures, "observed_at":timestamp(now)?}),
+                )
+            }
             Operation::OperationRead => {
                 let body = request.body();
                 let receipt = self

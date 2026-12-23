@@ -12,7 +12,7 @@ use super::{
     session::RelayOrigin,
 };
 use crate::{error::SpaceError, store::SpaceStore};
-use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+use sqlx::{Row, Sqlite, SqliteConnection, SqlitePool, Transaction};
 
 /// The rows and the scope are read from the same snapshot.
 const READ: &str = "BEGIN";
@@ -400,6 +400,54 @@ impl InstanceStore for SpaceInstanceStore {
         .await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    async fn mandate(&self, deployment: &str) -> Result<Option<(Mandate, i64)>, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        let row = sqlx::query(
+            "SELECT d.mandate, m.mandate_id, m.revision, m.deployment_revision, m.plan_sha256,
+                    m.validated_at, m.expires_at, m.revoked_at, m.applied_through_sequence,
+                    (SELECT clock_floor_ms FROM server_space WHERE singleton = 1) AS floor
+             FROM server_deployments d
+             JOIN server_deployment_revisions r
+               ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
+             JOIN server_mandates m
+               ON m.mandate_id = json_extract(r.configuration_json, '$.mandate.mandate_id')
+              AND m.instance_id = json_extract(r.configuration_json, '$.mandate.instance_id')
+              AND m.deployment_id = d.deployment_id AND m.deployment_revision = r.revision
+              AND m.plan_sha256 = r.plan_sha256
+             WHERE d.deployment_id = ? AND m.instance_id = ? AND d.mandate <> 'none'",
+        )
+        .bind(deployment)
+        .bind(&self.instance_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        let revoked_at: Option<String> = row.try_get("revoked_at")?;
+        // Never invent a date for a local suspension, or report it as active.
+        if row.try_get::<&str, _>("mandate")? != "active" && revoked_at.is_none() {
+            return Err(StoreError);
+        }
+        let mandate = Mandate {
+            mandate_id: row.try_get("mandate_id")?,
+            revision: row.try_get("revision")?,
+            account_id: self.account_id.clone(),
+            instance_id: self.instance_id.clone(),
+            space_id: self.space_id.clone(),
+            deployment_id: deployment.to_owned(),
+            deployment_revision: row.try_get("deployment_revision")?,
+            plan_sha256: row.try_get("plan_sha256")?,
+            state: if revoked_at.is_some() {
+                super::mandate::MandateState::Revoked
+            } else {
+                super::mandate::MandateState::Active
+            },
+            validated_at: row.try_get("validated_at")?,
+            expires_at: row.try_get("expires_at")?,
+            revoked_at,
+            applied_through_sequence: row.try_get("applied_through_sequence")?,
+        };
+        Ok(Some((mandate, row.try_get("floor")?)))
     }
 
     async fn revocation_sequence(&self) -> Result<i64, StoreError> {

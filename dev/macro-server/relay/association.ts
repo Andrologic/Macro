@@ -92,6 +92,15 @@ try {
   if (uncertain.kind !== 'unknown') throw new Error('lost confirmation was treated as certain');
   const activated = await new ArchitectPublication(port, journal).receipt(version);
   if (activated.kind !== 'applied') throw new Error('activation failed: ' + (activated.kind === 'rejected' ? activated.code : activated.kind));
+  const request = {
+    contract: 'macro-server-1', type: 'request', operation: 'mandate.read', request_id: crypto.randomUUID(),
+    account_id: device.account_id, instance_id: state.instance, rights_generation: rights.generation,
+    body: { deployment_id: prepared.review.plan.deployment.deployment_id },
+  };
+  const mandate = await sealed(request);
+  if (!macroServerContract.validateExchange(request, mandate).valid || mandate.result?.departures !== 'allowed'
+    || mandate.result.mandate.plan_sha256 !== prepared.review.plan_sha256
+    || mandate.result.mandate.space_id !== state.offer.space.space_id) throw new Error('mandate mismatch');
   console.log(state.instance);
   await receive();
 } finally {

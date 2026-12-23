@@ -14,6 +14,7 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | --- | --- |
 | Forme des messages, empreintes, droits, reçus, mandats | Implémentés et comparés à tous les exemples F3. Seule `inspectMandateValidation`, exécutée par Connect, n’est pas reprise. |
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
+| `mandate.read` | Lecture sous enveloppe du mandat courant depuis SQLite. Une lecture ne renouvelle aucune autorisation. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu passent par des tubes locaux dans ce test. |
@@ -340,6 +341,9 @@ Le même test transmet ensuite une vraie archive AgSDL et ses réglages à
 Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
 instance du service Desktop relit le reçu par `operation.read`. SQLite doit
 contenir exactement un déploiement actif, aucune exécution et aucun horaire.
+Le client envoie ensuite `mandate.read` et compare l’espace et l’empreinte du
+plan au déploiement confirmé. Les essais en mémoire couvrent aussi l’expiration
+à la milliseconde prévue, le recul de l’horloge et la révocation.
 Les octets viennent du projet synthétique du test de lancement. Ce trajet
 ne couvre ni la lecture IPC réelle sur le poste, ni un appel au modèle.
 
