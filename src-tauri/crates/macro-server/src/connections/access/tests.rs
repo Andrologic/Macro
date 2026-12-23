@@ -81,3 +81,69 @@ fn argentic_only_knows_the_approved_models_at_their_destinations() {
         );
     }
 }
+
+#[tokio::test]
+async fn adapter_credentials_follow_rotation_but_never_a_changed_route() {
+    use crate::{
+        connections::{Operation, WriteReason},
+        identity::{effective_uid, ServerSpaceId, SpaceContext},
+        support::{create_key, Spaces, A},
+        vault::SpaceKey,
+    };
+    let spaces = Spaces::new();
+    let root = spaces.create(A);
+    create_key(spaces.path());
+    let context =
+        SpaceContext::open(ServerSpaceId::parse(A).unwrap(), root, effective_uid()).unwrap();
+    let store = Arc::new(
+        SpaceStore::open(
+            context.lock().unwrap(),
+            SpaceKey::from_credentials(spaces.path()).unwrap(),
+        )
+        .await
+        .unwrap(),
+    );
+    let mut first = provider("first", Protocol::ChatCompletions, &["one", "two"]);
+    let access = PersonalModels::new(store.clone(), Kind::Owner, vec![first.clone()]).unwrap();
+    let source = ApprovedCredentials {
+        access: access.clone(),
+        approved: vec![approved(&first, 0)],
+        providers: access.current(),
+    };
+    let route = reqwest::Url::parse("https://first.example.test/v1/chat/completions").unwrap();
+    assert!(source.credential("first/one", &route).await.is_none());
+    for (generation, key) in [(0, "fixture-original"), (1, "fixture-rotated")] {
+        let operation = Operation {
+            id: format!("write-key-{generation}"),
+            actor: "actor_demo".into(),
+            params_sha256: "a".repeat(64),
+        };
+        let receipt = store
+            .write_secret(
+                &operation,
+                &first.declaration.connection(generation),
+                WriteReason::Reconnection,
+                key.as_bytes(),
+            )
+            .await
+            .unwrap();
+        assert!(receipt.succeeded);
+        assert!(source
+            .credential("first/one", &route)
+            .await
+            .is_some_and(|v| v.as_str() == key));
+        assert!(source.credential("first/two", &route).await.is_none());
+        for other in [
+            "https://first.example.test/v1/responses",
+            "https://second.example.test/v1/chat/completions",
+        ] {
+            assert!(source
+                .credential("first/one", &other.parse().unwrap())
+                .await
+                .is_none());
+        }
+    }
+    first.protocol = Protocol::OpenAiResponses;
+    access.declare(vec![first]).unwrap();
+    assert!(source.credential("first/one", &route).await.is_none());
+}

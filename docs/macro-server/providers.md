@@ -1,9 +1,10 @@
 # Fournisseurs personnels
 
-**État.** Les déclarations, le coffre et la configuration d’Argentic sont
-raccordés. Aucun modèle ne peut encore être appelé : la révision d’Argentic
-utilisée (`ed2ee6f`) ne peut pas recevoir une clé depuis le coffre. Tout départ
-qui passe les autres contrôles est refusé avant la création de l’exécution.
+La branche d’intégration locale utilise une révision non publiée d’Argentic.
+Le serveur personnel peut y fournir une clé depuis le coffre, sans la placer
+dans l’environnement. La révision publique précédente (`ed2ee6f`) ne fournit
+pas cette interface. Une installation depuis les seuls dépôts publics devra
+attendre que la révision épinglée soit disponible.
 
 Le [catalogue](engine.md#catalogue-des-fournisseurs-personnels) décide des
 modèles proposés à une version. Cette page décrit l’accès au modèle lui-même,
@@ -20,7 +21,7 @@ dans [`connections::access`](../../src-tauri/crates/macro-server/src/connections
 | `declare(providers)` | Remplace les déclarations. Un refus conserve les précédentes. |
 | `key(approved)` | Lit dans le coffre la clé d’un modèle approuvé, pour sa seule destination. |
 | `declarations()` | Déclarations actuelles, relues par `Launches` à l’admission. |
-| `adapter(approved)` | Vérifie les modèles approuvés et la configuration, puis refuse avec `capability_unavailable`, pointeur `modelCredential`. |
+| `adapter(approved)` | Vérifie les modèles approuvés et crée un adaptateur limité à ces modèles, sans lire les clés. |
 
 ### Déclaration
 
@@ -53,51 +54,24 @@ la lecture suivante.
 
 La valeur rendue est effacée de la mémoire à sa libération. Le module ne l’écrit
 ni dans une variable d’environnement, ni dans un journal, ni dans un fichier.
-En production, rien n’appelle encore `key` : c’est la source prévue pour
-l’interface décrite ci-dessous.
 
-## Prérequis Argentic
+## Accès depuis Argentic
 
-`ModelAccess::adapter` rend un `ArgenticAdapter030`. Son seul constructeur,
-`ArgenticAdapter030::new(ArgenticConfig030)`, n’accepte une clé que par
-`apiKeyEnv`, le nom d’une variable. `ArgenticConfig030::provider` lit cette variable avec
-`std::env::var` au début et à la reprise d’une session, et pour un modèle relecteur.
-Le serveur n’utilise pas ce champ, car une variable est commune à tout le
-processus et peut être transmise à ses enfants.
+`ArgenticAdapter030::with_credentials` reçoit une implémentation de
+`ProviderCredentials030`. Au lancement, à la restauration d’une session et
+pour la revue, Argentic lui transmet le nom complet du modèle, variante
+comprise, et l’URL finale de la requête. Argentic valide le transport et
+refuse toute configuration qui combine cette source avec `apiKeyEnv`.
 
-Argentic doit fournir une source de clés donnée à la construction. Les noms sont
-indicatifs :
+La source compare l’URL au chemin du protocole approuvé. Elle relit la
+déclaration avant et après l’accès au coffre. Un changement de protocole ou
+de connexion oblige à reconstruire l’adaptateur. Une clé manquante, vide ou
+illisible empêche la requête. Aucun fournisseur de remplacement n’est choisi.
 
-```rust,ignore
-pub trait ProviderCredentials: Send + Sync {
-    /// `provider` est le préfixe du modèle, `endpoint` l’adresse réellement appelée.
-    fn credential<'a>(&'a self, provider: &'a str, model: &'a str, endpoint: &'a Url)
-        -> BoxFuture<'a, Result<Zeroizing<String>>>;
-}
-
-impl ArgenticAdapter030 {
-    pub fn with_credentials(config: ArgenticConfig030, source: Arc<dyn ProviderCredentials>)
-        -> Result<Self>;
-}
-```
-
-Comportement nécessaire :
-
-1. Appeler la source partout où `apiKeyEnv` est lu aujourd’hui, donc après
-   l’admission. L’appel est asynchrone, car le coffre et SQLite le sont.
-2. Arrêter la session sans requête si la source refuse. Ne jamais continuer sans clé.
-3. Appliquer `validate_credential_endpoint` à chaque fournisseur qui utilise la
-   source, comme avec `apiKeyEnv`.
-4. Conserver le filtrage de la clé dans les réponses et les outils, et la liaison
-   des sessions à la clé (`ProviderCredential`).
-5. Ne placer la clé ni dans l’empreinte de la configuration, ni dans une erreur,
-   ni dans une sortie `Debug`.
-
-Ensuite, `adapter` construira l’adaptateur avec une source qui appelle `key` pour
-les seuls modèles approuvés. `Launches` et `ModelAccess` ne changent pas.
-
-Un relais HTTP local qui ajouterait la clé n’a pas été retenu. Il ouvrirait un
-port aux autres comptes de la machine et demanderait un client TLS au serveur.
+L’empreinte de configuration distingue le mode d’authentification sans
+inclure la clé. Le contrôle distinct de la clé associée au point de reprise
+reste actif. Les chaînes temporaires transmises par la source sont effacées
+à leur libération. Le filtrage des sorties reste celui d’Argentic.
 
 ## Limites
 
@@ -108,7 +82,7 @@ port aux autres comptes de la machine et demanderait un client TLS au serveur.
   devra démarrer sans ces variables et limiter ses connexions sortantes.
 - Une version sans aucun modèle est également refusée : Argentic exige au moins un
   fournisseur dans sa configuration.
-- Les [tests](../../src-tauri/crates/macro-server/tests/providers.rs) utilisent de
-  vrais coffres, des clés fictives et aucun réseau. `Launches` y est ouvert avec
-  `PersonalModels`, jusqu’à la recherche du déploiement. Le refus de l’adaptateur
-  est vérifié directement, pas depuis une version publiée.
+- Les [tests du coffre](../../src-tauri/crates/macro-server/tests/providers.rs)
+  et [de la source](../../src-tauri/crates/macro-server/src/connections/access/tests.rs)
+  utilisent des clés fictives. Ils vérifient la rotation, les destinations,
+  la persistance et la qualification des modèles sans appeler de service tiers.

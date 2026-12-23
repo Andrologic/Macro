@@ -1,10 +1,7 @@
 //! [`ModelAccess`] of a personal space: the providers declared by the host, their
 //! keys in the vault of the space and the configuration given to Argentic.
-//!
-//! **No model can be called yet.** The pinned Argentic only reads a key from a
-//! variable of the process, which this server never sets. [`PersonalModels`]
-//! therefore checks everything, then refuses the adapter. The missing interface
-//! is described in `docs/macro-server/providers.md`.
+//! Each adapter receives only the approved models. Credentials are resolved
+//! again against live declarations when Argentic opens or restores a session.
 use super::{
     find,
     providers::{validate, PlannedModel, ProviderDeclaration, ProviderError},
@@ -17,7 +14,7 @@ use crate::{
     vault::SecretValue,
 };
 use argentic_runtime::{
-    harness::{ArgenticAdapter030, HarnessAdapter030},
+    harness::{ArgenticAdapter030, HarnessAdapter030, ProviderCredentials030},
     persistence::{dto::EngineFailure, failure, Result as EngineResult},
 };
 use serde_json::{json, Map, Value};
@@ -57,9 +54,10 @@ pub struct PersonalProvider {
 }
 
 /// Providers of the owner in one space. Holds no key.
+#[derive(Clone)]
 pub struct PersonalModels {
     store: Arc<SpaceStore>,
-    providers: RwLock<Vec<PersonalProvider>>,
+    providers: Arc<RwLock<Vec<PersonalProvider>>>,
 }
 
 impl PersonalModels {
@@ -75,7 +73,7 @@ impl PersonalModels {
         check(&providers)?;
         Ok(Self {
             store,
-            providers: RwLock::new(providers),
+            providers: Arc::new(RwLock::new(providers)),
         })
     }
 
@@ -96,7 +94,16 @@ impl PersonalModels {
     /// ones, and the connection must be active and bound to that destination. A
     /// renewed key is accepted. Read it for each session and do not keep it.
     pub async fn key(&self, approved: &ApprovedModel) -> Result<SecretValue, ProviderError> {
-        let provider = provider_of(&self.current(), approved)?.declaration.clone();
+        let provider = provider_of(&self.current(), approved)?.clone();
+        self.bound_key(approved, &provider).await
+    }
+
+    async fn bound_key(
+        &self,
+        approved: &ApprovedModel,
+        expected: &PersonalProvider,
+    ) -> Result<SecretValue, ProviderError> {
+        let provider = &expected.declaration;
         let generation = find(
             &mut *self.store.pool().acquire().await?,
             &provider.connection_id,
@@ -105,10 +112,14 @@ impl PersonalModels {
         .ok_or(SpaceError::ReauthRequired)?
         .generation;
         // Checks the state, the class, the binding and the generation.
-        Ok(self
+        let key = self
             .store
             .read_secret(&provider.connection(generation))
-            .await?)
+            .await?;
+        if provider_of(&self.current(), approved)? != expected {
+            return Err(ProviderError::PlanChanged);
+        }
+        Ok(key)
     }
 
     fn current(&self) -> Vec<PersonalProvider> {
@@ -125,20 +136,62 @@ impl ModelAccess for PersonalModels {
         Ok(current.map(|provider| provider.declaration).collect())
     }
 
-    /// Always refused for now, with `capability_unavailable` once every other
-    /// check passed. Without its key, an adapter would send the content of the
-    /// run in requests that the provider can only reject.
     fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
-        let configuration = approved_configuration(&self.current(), approved).map_err(refused)?;
-        let adapter = argentic(configuration)?;
+        let current = self.current();
+        let configuration = approved_configuration(&current, approved).map_err(refused)?;
+        let source = ApprovedCredentials {
+            access: self.clone(),
+            approved: approved.to_vec(),
+            providers: current,
+        };
+        let adapter = ArgenticAdapter030::with_credentials(
+            serde_json::from_value(configuration)?,
+            Arc::new(source),
+        )?;
         for model in approved {
             qualify(&adapter, &model.name, model.effort.as_deref())?;
         }
-        Err(failure(
-            "capability_unavailable",
-            "modelCredential",
-            "Argentic cannot receive the key of a provider from the space vault",
-        ))
+        Ok(Arc::new(adapter))
+    }
+}
+
+struct ApprovedCredentials {
+    access: PersonalModels,
+    approved: Vec<ApprovedModel>,
+    providers: Vec<PersonalProvider>,
+}
+
+impl ProviderCredentials030 for ApprovedCredentials {
+    fn credential<'a>(
+        &'a self,
+        model: &'a str,
+        endpoint: &'a reqwest::Url,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<zeroize::Zeroizing<String>>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let approved = self.approved.iter().find(|entry| entry.name == model)?;
+            let provider = provider_of(&self.providers, approved).ok()?;
+            let mut expected = reqwest::Url::parse(&provider.declaration.destination).ok()?;
+            {
+                let mut path = expected.path_segments_mut().ok()?;
+                path.pop_if_empty();
+                match provider.protocol {
+                    Protocol::ChatCompletions => path.extend(["chat", "completions"]),
+                    Protocol::AnthropicMessages => path.extend(["v1", "messages"]),
+                    Protocol::OpenAiResponses => path.push("responses"),
+                };
+            }
+            if &expected != endpoint
+                || provider_of(&self.access.current(), approved).ok()? != provider
+            {
+                return None;
+            }
+            let key = self.access.bound_key(approved, provider).await.ok()?;
+            Some(zeroize::Zeroizing::new(
+                std::str::from_utf8(key.expose()).ok()?.to_owned(),
+            ))
+        })
     }
 }
 

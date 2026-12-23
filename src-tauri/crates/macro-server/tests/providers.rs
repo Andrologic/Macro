@@ -1,5 +1,5 @@
 //! Personal providers on a real database and a real vault, with fictitious keys.
-//! Nothing is contacted: Argentic cannot receive a key from the vault yet.
+//! Qualification and key resolution do not contact any provider.
 #![cfg(target_os = "linux")]
 #[allow(dead_code, reason = "shared by every test target")]
 #[path = "support/installation.rs"]
@@ -166,9 +166,7 @@ async fn each_approved_model_gets_only_the_key_of_its_provider() {
     mixed.approved = plan[1].approved.clone();
     assert_eq!(key(&access, &mixed).await, Err("plan_changed"));
 
-    // The adapter needs a key that Argentic would read from the environment.
-    let expected = ("capability_unavailable".into(), "modelCredential".into());
-    assert_eq!(adapter_refusal(&access, &plan), expected);
+    access.adapter(&plan).unwrap();
     for (_, value) in std::env::vars_os() {
         assert!(!contains(value.as_bytes(), b"synthetic-key"));
     }
