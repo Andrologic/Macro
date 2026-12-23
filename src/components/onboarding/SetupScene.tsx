@@ -49,21 +49,16 @@ const EdgeEnds: React.FC<{ edge: EdgeDef; on: boolean }> = ({ edge: { tip: [x, y
   </g>
 );
 
-export interface SceneAi { connected: boolean; name?: string }
 interface SetupSceneProps {
-  /** Set on the AI step: each agent block then names the AI it would work with. */
-  ai?: SceneAi;
   language: SupportedLanguage;
   themeId: string;
-  leaving?: boolean;
 }
 
-/** Decorative sample blueprint. It never plays a run: colour flows down once when the theme changes or an AI connects. */
-export const SetupScene: React.FC<SetupSceneProps> = ({ ai, language, themeId, leaving = false }) => {
+/** Decorative sample blueprint. It never plays a run: colour flows down once when the page opens or the theme changes. */
+export const SetupScene: React.FC<SetupSceneProps> = ({ language, themeId }) => {
   const { t } = useTranslation();
   const [wave, setWave] = useState(1);
   const lastTheme = useRef(themeId);
-  const lit = !ai || ai.connected;
 
   useEffect(() => {
     if (lastTheme.current === themeId) return;
@@ -72,13 +67,13 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ ai, language, themeId, l
   }, [themeId]);
 
   return (
-    <div aria-hidden="true" className="sc-root" data-lit={lit} data-leaving={leaving}>
+    <div aria-hidden="true" className="sc-root">
       <div className="sc-board" style={cssVars({ '--ratio': W / H })}>
         <svg className="sc-layer" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="presentation">
           {EDGES.map((edge) => (
             <g key={edge.id} style={at(edge.row)}>
               <path className="sc-edge" d={edge.d} />
-              {lit && <path key={wave} className="sc-fill" d={edge.d} pathLength={100} />}
+              <path key={wave} className="sc-fill" d={edge.d} pathLength={100} />
             </g>
           ))}
         </svg>
@@ -93,17 +88,11 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ ai, language, themeId, l
               data-kind={card.kind}
               style={{ ...at(card.row + 1), left: pct(card.x, W), top: pct(card.y, H), width: pct(card.w, W), height: pct(CARD_H, H) }}
             >
-              {lit && <span key={`w${wave}`} className="sc-wave" />}
-              <span key={`t${lit ? wave : 0}`} className="sc-tile"><Icon strokeWidth={2} /></span>
+              <span key={`w${wave}`} className="sc-wave" />
+              <span key={`t${wave}`} className="sc-tile"><Icon strokeWidth={2} /></span>
               <span key={language} className="sc-text" style={cssVars({ '--d': `${index * 60}ms` })}>
                 <span className="sc-title">{t(`onboarding.scene.${card.id}.title`)}</span>
-                {ai && card.kind === 'agent' ? (
-                  <span className="sc-ai" data-on={ai.connected} data-empty={!ai.name}>
-                    <span key={ai.name ?? ''} className="sc-ai-name" style={cssVars({ '--d': `${card.row * 25}ms` })}>
-                      {ai.name ?? t('onboarding.scene.noAi')}
-                    </span>
-                  </span>
-                ) : <span className="sc-sub">{t(`onboarding.scene.${card.id}.sub`)}</span>}
+                <span className="sc-sub">{t(`onboarding.scene.${card.id}.sub`)}</span>
               </span>
             </div>
           );
@@ -113,7 +102,7 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ ai, language, themeId, l
           {EDGES.map((edge) => (
             <g key={edge.id}>
               <EdgeEnds edge={edge} on={false} />
-              {lit && <EdgeEnds key={wave} edge={edge} on />}
+              <EdgeEnds key={wave} edge={edge} on />
             </g>
           ))}
           <circle className="sc-entry" cx="180" cy="10" r="4.5" />

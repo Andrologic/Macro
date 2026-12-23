@@ -322,7 +322,7 @@
       },
       "ai": {
         "title": "Connectez une IA.",
-        "body": "Macro travaille avec celle de votre choix."
+        "body": "Cliquez sur celle que vous utilisez déjà."
       }
     },
     "welcome": {
@@ -330,17 +330,23 @@
       "theme": "Thème"
     },
     "ai": {
-      "connected": "Connectée",
-      "signIn": "Se connecter",
+      "connect": "Connecter",
+      "connectName": "Connecter {{name}}",
+      "withAccount": "Avec votre compte",
+      "withKey": "Avec une clé API",
       "connecting": "Connexion…",
-      "configure": "Configurer",
-      "addKey": "Ajouter une clé",
+      "inBrowser": "Continuez dans votre navigateur.",
+      "installing": "Installation… {{progress}}",
+      "enterCode": "Entrez ce code sur GitHub :",
+      "openGitHub": "Copier et ouvrir GitHub",
+      "keyPlaceholder": "Collez votre clé",
+      "getKey": "Obtenir une clé",
+      "more": "Autres IA et IA locales",
+      "connected": "Connectée",
       "keyLabel": "Clé API {{name}}",
-      "keyUnverified": "La clé est enregistrée, mais {{name}} n’a pas pu la confirmer. Vérifiez-la dans les paramètres.",
-      "more": "Autres fournisseurs et IA locales"
+      "keyUnverified": "La clé est enregistrée, mais {{name}} n’a pas pu la confirmer. Vérifiez-la dans les paramètres."
     },
     "scene": {
-      "noAi": "Sans IA",
       "request": {
         "title": "Nouvelle demande",
         "sub": "Un message client"

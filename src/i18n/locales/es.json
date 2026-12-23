@@ -322,7 +322,7 @@
       },
       "ai": {
         "title": "Conecte una IA.",
-        "body": "Macro trabaja con la que elija."
+        "body": "Haga clic en la que ya utiliza."
       }
     },
     "welcome": {
@@ -330,17 +330,23 @@
       "theme": "Tema"
     },
     "ai": {
-      "connected": "Conectada",
-      "signIn": "Iniciar sesión",
+      "connect": "Conectar",
+      "connectName": "Conectar {{name}}",
+      "withAccount": "Con su cuenta",
+      "withKey": "Con una clave de API",
       "connecting": "Conectando…",
-      "configure": "Configurar",
-      "addKey": "Añadir una clave",
+      "inBrowser": "Continúe en su navegador.",
+      "installing": "Instalando… {{progress}}",
+      "enterCode": "Introduzca este código en GitHub:",
+      "openGitHub": "Copiar y abrir GitHub",
+      "keyPlaceholder": "Pegue su clave",
+      "getKey": "Obtener una clave",
+      "more": "Otras IA e IA locales",
+      "connected": "Conectada",
       "keyLabel": "Clave de API de {{name}}",
-      "keyUnverified": "La clave está guardada, pero {{name}} no ha podido confirmarla. Compruébela en los ajustes.",
-      "more": "Otros proveedores e IA locales"
+      "keyUnverified": "La clave está guardada, pero {{name}} no ha podido confirmarla. Compruébela en los ajustes."
     },
     "scene": {
-      "noAi": "Sin IA aún",
       "request": {
         "title": "Nueva solicitud",
         "sub": "Un mensaje de cliente"

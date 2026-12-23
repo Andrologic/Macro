@@ -322,7 +322,7 @@
       },
       "ai": {
         "title": "Connect an AI.",
-        "body": "Macro works with the one you choose."
+        "body": "Click the one you already use."
       }
     },
     "welcome": {
@@ -330,17 +330,23 @@
       "theme": "Theme"
     },
     "ai": {
-      "connected": "Connected",
-      "signIn": "Sign in",
+      "connect": "Connect",
+      "connectName": "Connect {{name}}",
+      "withAccount": "With your account",
+      "withKey": "With an API key",
       "connecting": "Connecting…",
-      "configure": "Set up",
-      "addKey": "Add a key",
+      "inBrowser": "Continue in your browser.",
+      "installing": "Installing… {{progress}}",
+      "enterCode": "Enter this code on GitHub:",
+      "openGitHub": "Copy and open GitHub",
+      "keyPlaceholder": "Paste your key",
+      "getKey": "Get a key",
+      "more": "Other AIs and local AI",
+      "connected": "Connected",
       "keyLabel": "{{name}} API key",
-      "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings.",
-      "more": "Other providers and local AI"
+      "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings."
     },
     "scene": {
-      "noAi": "No AI yet",
       "request": {
         "title": "New request",
         "sub": "A customer message"

@@ -322,7 +322,7 @@
       },
       "ai": {
         "title": "AI를 연결하세요.",
-        "body": "Macro는 원하는 AI와 함께 작동합니다."
+        "body": "이미 사용 중인 AI를 클릭하세요."
       }
     },
     "welcome": {
@@ -330,17 +330,23 @@
       "theme": "테마"
     },
     "ai": {
-      "connected": "연결됨",
-      "signIn": "로그인",
+      "connect": "연결",
+      "connectName": "{{name}} 연결",
+      "withAccount": "계정으로 연결",
+      "withKey": "API 키로 연결",
       "connecting": "연결 중…",
-      "configure": "설정",
-      "addKey": "키 추가",
+      "inBrowser": "브라우저에서 계속하세요.",
+      "installing": "설치 중… {{progress}}",
+      "enterCode": "GitHub에 이 코드를 입력하세요:",
+      "openGitHub": "복사하고 GitHub 열기",
+      "keyPlaceholder": "키 붙여넣기",
+      "getKey": "키 받기",
+      "more": "다른 AI 및 로컬 AI",
+      "connected": "연결됨",
       "keyLabel": "{{name}} API 키",
-      "keyUnverified": "키가 저장되었지만 {{name}}에서 확인하지 못했습니다. 설정에서 확인하세요.",
-      "more": "다른 제공업체 및 로컬 AI"
+      "keyUnverified": "키가 저장되었지만 {{name}}에서 확인하지 못했습니다. 설정에서 확인하세요."
     },
     "scene": {
-      "noAi": "AI 연결 전",
       "request": {
         "title": "새 요청",
         "sub": "고객 메시지"

@@ -161,6 +161,10 @@ Les entrées absentes de la source gardent leurs limites historiques du 11 mai
 Les données réutilisées de models.dev sont sous licence MIT, dont la mention
 complète est distribuée depuis `public/licenses/models.dev-LICENSE.txt`.
 
+Les logos d'IA de `public/providers/` (hors `andrologic.svg`) viennent de lobe-icons,
+sous licence MIT : `public/licenses/lobe-icons-LICENSE.txt`. Les marques restent à
+leurs propriétaires.
+
 Pour une maintenance locale, télécharger `https://models.dev/api.json` hors du
 dépôt, puis lancer `bun dev/models-dev/generate.ts --source <api.json> --date
 <date-de-récupération-ISO>`. La commande conserve seulement les champs consommés,

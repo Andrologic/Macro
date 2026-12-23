@@ -6,7 +6,7 @@ import type { DbConversation } from '../services/tauriIpc';
 import type { ConfigDocument,ConfigDocumentKind,ConfigSnapshot,JsonPatchOperation } from '../types/generated/config';
 import type { TerminalTabDto } from '../types/generated/ipc/TerminalTabDto';
 import { createDemoArchitectLibrary,demoArchitectProjects } from './architectLibrary';
-import { DEMO_DATE,demoConversations,demoMessage,demoMessages,demoModel,demoProject,demoProvider,demoSkill } from './fixtures';
+import { DEMO_DATE,demoConversations,demoMessage,demoMessages,demoModel,demoProject,demoProvider,demoSkill,demoUnconnectedProviders } from './fixtures';
 import { createDemoOperateExamples } from './operateExamples';
 
 // Chat demo of `request_secret`: a fictional billing MCP server reached with a private key.
@@ -57,6 +57,17 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const readRevisions = new Map(conversations.map(conversation => [conversation.id,
     messages.filter(message => message.conversation_id === conversation.id && message.role === 'assistant').length,
   ]));
+  const providers = structuredClone([demoProvider, ...demoUnconnectedProviders]);
+  const logins = new Map<string, ReturnType<typeof setTimeout>>();
+  const simulateLogin = (args: Args, authStatus: string, event: string) => {
+    const requestId = string(args.requestId);
+    logins.set(requestId, setTimeout(() => {
+      logins.delete(requestId);
+      const linked = providers.find((item) => item.id === args.providerId);
+      if (linked) Object.assign(linked, { auth_status: authStatus, is_enabled: true });
+      emit(event, { request_id: requestId, provider_id: args.providerId });
+    }, 3500));
+  };
   const citations = new Map<string, Args>();
   const invocations = new Map<string, Args>();
   const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[]; store?: boolean }>();
@@ -435,7 +446,26 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'db_mark_tool_invocation_unknown': return object(args.identity);
       case 'db_pilot_message_images':
       case 'db_list_tool_invocations': return [];
-      case 'db_list_provider_configs': return [demoProvider];
+      case 'db_list_provider_configs': return providers;
+      case 'db_get_provider_config': return providers.find((item) => item.id === args.id) ?? null;
+      case 'db_update_provider_config': {
+        const { id, apiKey } = object(args.params);
+        const target = providers.find((item) => item.id === id);
+        // The key itself is dropped on arrival.
+        if (target && apiKey) Object.assign(target, { has_stored_api_key: true, is_enabled: true });
+        return;
+      }
+      case 'ai_start_chatgpt_auth': simulateLogin(args, 'authenticated', 'ai:auth-success'); return;
+      case 'ai_start_copilot_auth':
+        emit('ai:copilot-auth-progress', { request_id: args.requestId, provider_id: args.providerId, phase: 'waiting', message: '', verification_url: null, user_code: 'DEMO-0000' });
+        simulateLogin(args, 'connected', 'ai:copilot-auth-complete');
+        return;
+      case 'ai_cancel_chatgpt_auth':
+      case 'ai_cancel_copilot_auth': clearTimeout(logins.get(string(args.requestId))); logins.delete(string(args.requestId)); return;
+      case 'ai_get_copilot_status': return {
+        runtime_status: 'ready', auth_status: providers.find((item) => item.id === 'copilot')?.auth_status === 'connected' ? 'connected' : 'login_required',
+        status_message: null, error_message: null, error_code: null, account_label: null, auth_source: null, min_cli_version: '',
+      };
       case 'db_list_provider_models':
       case 'ai_sync_provider_models': return [demoModel];
       case 'db_get_provider_settings': return { provider_id: args.providerId, filter_free_models: false, copilot_send_timeout_ms: null };

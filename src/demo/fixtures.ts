@@ -8,6 +8,12 @@ export const demoProject = (seed: DemoProjectSeed): Project => ({
   metadata: { description: seed.description, tags: seed.tags ?? [], team_members: [], api_contracts: [], dependencies: [] },
 });
 export const demoProvider: DbProviderConfig = { id: 'demo-provider', name: 'Macro AI · Démo', provider_type: 'openai', base_url: 'https://demo.invalid', api_key: null, has_stored_api_key: true, is_enabled: true, is_local: true, auth_status: 'authenticated', auth_source: null, plan_type: null, account_label: null, token_expires_at: null, created_at: DEMO_DATE, updated_at: DEMO_DATE };
+// Not connected at first, so the setup can be tried. Their address leads nowhere: a key typed here reaches no service.
+export const demoUnconnectedProviders: DbProviderConfig[] = [
+  ['chatgpt', 'ChatGPT', 'chatgpt'], ['copilot', 'GitHub Copilot', 'copilot'], ['openai', 'OpenAI', 'openai'],
+  ['zai', 'z.ai', 'openai'], ['anthropic', 'Anthropic', 'anthropic'], ['openrouter', 'OpenRouter', 'openrouter'],
+  ['minimax', 'MiniMax', 'openai'], ['opencode-go', 'OpenCode Go', 'openai'],
+].map(([id, name, provider_type]) => ({ ...demoProvider, id, name, provider_type, has_stored_api_key: false, is_enabled: false, is_local: false, auth_status: 'unauthenticated' }));
 export const demoModel: DbAiModel = { id: 'demo-model', provider_id: demoProvider.id, model_id: 'demo-model', name: 'Assistant simulé', description: 'Réponses locales de démonstration', owned_by: null, pricing_prompt: null, pricing_completion: null, pricing_request: null, reasoning_efforts: null, default_reasoning_effort: null, context_window_tokens: 128000, input_limit_tokens: 120000, output_limit_tokens: 8000, context_window_source: 'manual', context_limits_updated_at: DEMO_DATE, is_enabled: true, is_manual: true, first_seen_at: DEMO_DATE, last_seen_at: DEMO_DATE };
 const conversationSeeds: Array<[string, string]> = [
   ['demo-chat', 'Reprise audio hors ligne'],

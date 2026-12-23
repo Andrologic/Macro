@@ -322,7 +322,7 @@
       },
       "ai": {
         "title": "KI verbinden.",
-        "body": "Macro arbeitet mit der KI Ihrer Wahl."
+        "body": "Klicken Sie auf die, die Sie bereits nutzen."
       }
     },
     "welcome": {
@@ -330,17 +330,23 @@
       "theme": "Design"
     },
     "ai": {
+      "connect": "Verbinden",
+      "connectName": "{{name}} verbinden",
+      "withAccount": "Mit Ihrem Konto",
+      "withKey": "Mit API-Schlüssel",
+      "connecting": "Verbindung…",
+      "inBrowser": "Fahren Sie im Browser fort.",
+      "installing": "Installation… {{progress}}",
+      "enterCode": "Code auf GitHub eingeben:",
+      "openGitHub": "Kopieren, GitHub öffnen",
+      "keyPlaceholder": "Schlüssel einfügen",
+      "getKey": "Schlüssel erhalten",
+      "more": "Weitere und lokale KI",
       "connected": "Verbunden",
-      "signIn": "Anmelden",
-      "connecting": "Verbindung wird hergestellt…",
-      "configure": "Einrichten",
-      "addKey": "Schlüssel hinzufügen",
       "keyLabel": "API-Schlüssel für {{name}}",
-      "keyUnverified": "Der Schlüssel ist gespeichert, aber {{name}} konnte ihn nicht bestätigen. Prüfen Sie ihn in den Einstellungen.",
-      "more": "Weitere Anbieter und lokale KI"
+      "keyUnverified": "Der Schlüssel ist gespeichert, aber {{name}} konnte ihn nicht bestätigen. Prüfen Sie ihn in den Einstellungen."
     },
     "scene": {
-      "noAi": "Noch keine KI",
       "request": {
         "title": "Neue Anfrage",
         "sub": "Eine Kundennachricht"

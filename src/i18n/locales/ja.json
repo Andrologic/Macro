@@ -322,7 +322,7 @@
       },
       "ai": {
         "title": "AI を接続しましょう。",
-        "body": "Macro はお好みの AI で動きます。"
+        "body": "すでにお使いの AI をクリックしてください。"
       }
     },
     "welcome": {
@@ -330,17 +330,23 @@
       "theme": "テーマ"
     },
     "ai": {
-      "connected": "接続済み",
-      "signIn": "ログイン",
+      "connect": "接続",
+      "connectName": "{{name}} を接続",
+      "withAccount": "アカウントで接続",
+      "withKey": "API キーで接続",
       "connecting": "接続中…",
-      "configure": "設定する",
-      "addKey": "キーを追加",
+      "inBrowser": "ブラウザで続けてください。",
+      "installing": "インストール中… {{progress}}",
+      "enterCode": "GitHub で次のコードを入力:",
+      "openGitHub": "コピーして GitHub を開く",
+      "keyPlaceholder": "キーを貼り付け",
+      "getKey": "キーを取得",
+      "more": "その他の AI とローカル AI",
+      "connected": "接続済み",
       "keyLabel": "{{name}} の API キー",
-      "keyUnverified": "キーは保存されましたが、{{name}} で確認できませんでした。設定で確認してください。",
-      "more": "その他のプロバイダーとローカル AI"
+      "keyUnverified": "キーは保存されましたが、{{name}} で確認できませんでした。設定で確認してください。"
     },
     "scene": {
-      "noAi": "AI 未接続",
       "request": {
         "title": "新しい依頼",
         "sub": "お客様からのメッセージ"

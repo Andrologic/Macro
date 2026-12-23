@@ -1197,7 +1197,7 @@
   }
 }
 
-/* First-run setup diagrams: one per step, sharing cards, tiles, ports, edges and arrowheads.
+/* First-run setup: the sample blueprint of the first step.
    Coloured copies sit over a quiet base and only their opacity or dash offset animates. */
 .sc-root {
   --sc-flow: color-mix(in srgb, rgb(var(--primary)) 60%, rgb(var(--background)));
@@ -1209,9 +1209,7 @@
 .sc-board {
   --w: min(100cqw, calc(100cqh * var(--ratio)));
   position: relative; width: var(--w); aspect-ratio: 360 / 600; font-size: calc(var(--w) / 360);
-  transition: transform 400ms cubic-bezier(0.5, 0, 0.9, 0.4) 200ms, opacity 360ms ease-in 240ms;
 }
-.sc-root[data-leaving='true'] .sc-board { transform: translateY(-2.5%) scale(1.08); opacity: 0; }
 .sc-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .sc-edge, .sc-fill { fill: none; stroke: var(--sc-line); stroke-width: 1.6; stroke-linecap: round; }
 .sc-fill { stroke: var(--sc-flow); stroke-width: 1.8; stroke-dasharray: 100 200; }
@@ -1219,8 +1217,7 @@
 .sc-port { fill: rgb(var(--card)); stroke: var(--sc-line); stroke-width: 1.4; }
 .sc-ends[data-on='true'] > .sc-tip { fill: var(--sc-flow); }
 .sc-ends[data-on='true'] > .sc-port { stroke: var(--sc-flow); }
-.sc-entry { fill: rgb(var(--muted-foreground)); }
-.sc-root[data-lit='true'] .sc-entry { fill: rgb(var(--primary)); }
+.sc-entry { fill: rgb(var(--primary)); }
 
 .sc-card {
   position: absolute; display: flex; align-items: center; gap: 10em; box-sizing: border-box; padding: 0 12em 0 10em;
@@ -1233,32 +1230,18 @@
   background: rgb(var(--muted)); color: rgb(var(--muted-foreground));
 }
 .sc-tile svg { width: 17em; height: 17em; }
-.sc-root[data-lit='true'] .sc-card[data-kind='human'] .sc-tile { background: rgb(var(--primary) / 0.14); color: rgb(var(--primary)); }
-.sc-root[data-lit='true'] .sc-card[data-kind='result'] .sc-tile { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); }
+.sc-card[data-kind='human'] .sc-tile { background: rgb(var(--primary) / 0.14); color: rgb(var(--primary)); }
+.sc-card[data-kind='result'] .sc-tile { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); }
 .sc-text { display: block; flex: 1; min-width: 0; }
 .sc-title { display: block; font-size: 14em; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 0.15em; overflow: hidden; overflow-wrap: anywhere; font-size: 11.5em; line-height: 1.25; color: rgb(var(--foreground) / 0.8); }
-/* The AI an agent block works with. */
-.sc-card[data-kind='agent'] { padding-right: 7em; }
-.sc-ai {
-  display: inline-flex; align-items: center; gap: 0.45em; box-sizing: border-box; max-width: 100%; margin-top: 0.3em; padding: 0.12em 0.65em; vertical-align: top;
-  border: 1px solid var(--sc-line); border-radius: 99em; font-size: 11em; line-height: 1.35; color: rgb(var(--foreground) / 0.85);
-}
-.sc-ai::before { content: ''; flex: none; width: 0.5em; height: 0.5em; border-radius: 50%; background: rgb(var(--muted-foreground)); }
-.sc-ai[data-empty='true'] { border-style: dashed; }
-.sc-ai[data-on='true'] { border-color: rgb(var(--primary) / 0.5); background: rgb(var(--primary) / 0.12); }
-.sc-ai[data-on='true']::before { background: rgb(var(--primary)); }
-.sc-ai-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 @media (prefers-reduced-motion: no-preference) {
   .sc-fill { animation: sc-draw var(--step) linear var(--at) both; }
   .sc-ends[data-on='true'] > .sc-port { animation: sc-appear 120ms ease var(--at) both; }
   .sc-ends[data-on='true'] > .sc-tip { animation: sc-appear 120ms ease calc(var(--at) + var(--step) - 60ms) both; }
   .sc-wave { animation: sc-flash 700ms ease-out var(--at) both; }
-  .sc-root[data-lit='true'] .sc-tile { animation: sc-tile-on 260ms ease var(--at) both; }
-  .sc-ai[data-on='true'], .sc-ai[data-on='true']::before { transition: background-color 260ms ease var(--at), border-color 260ms ease var(--at); }
+  .sc-tile { animation: sc-tile-on 260ms ease var(--at) both; }
   .sc-text { animation: sc-swap 480ms cubic-bezier(0.2, 0.8, 0.3, 1) var(--d) backwards; }
-  .sc-ai-name { animation: sc-swap 260ms ease-out var(--d) backwards; }
 }
 
 @keyframes sc-draw { from { stroke-dashoffset: 100; } }
@@ -1266,3 +1249,50 @@
 @keyframes sc-tile-on { from { background-color: rgb(var(--muted)); color: rgb(var(--muted-foreground)); } }
 @keyframes sc-flash { 0%, 100% { opacity: 0; } 25% { opacity: 1; } }
 @keyframes sc-swap { from { opacity: 0; transform: translateY(5px); } }
+
+/* First-run setup: page, and one card per AI on the second step. */
+.su-dots, .su-page[data-step='ai'] {
+  background-image: radial-gradient(rgb(var(--muted-foreground) / 0.28) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.875rem; }
+.ag-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.375rem; box-sizing: border-box;
+  width: 100%; height: 12rem; padding: 1.125rem 0.875rem 0.875rem; text-align: center;
+  border: 1px solid rgb(var(--muted-foreground) / 0.3); border-radius: 1rem; background: rgb(var(--card));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 20px -14px rgb(0 0 0 / 0.3);
+}
+button.ag-card { cursor: pointer; }
+button.ag-card:hover { border-color: rgb(var(--primary) / 0.6); }
+button.ag-card:focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
+.ag-card[data-state] { border-color: rgb(var(--primary) / 0.7); }
+.ag-card[data-state='connected'] { justify-content: center; background: linear-gradient(rgb(var(--primary) / 0.09), rgb(var(--primary) / 0.09)), rgb(var(--card)); }
+.ag-tile {
+  position: relative; display: grid; place-items: center; flex: none; width: 3.5rem; height: 3.5rem; margin-bottom: 0.375rem;
+  border-radius: 1rem; color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+.ag-logo { width: 1.875rem; height: 1.875rem; background: currentColor; }
+.ag-check {
+  position: absolute; right: -0.375rem; bottom: -0.375rem; display: grid; place-items: center; width: 1.375rem; height: 1.375rem;
+  border: 2px solid rgb(var(--card)); border-radius: 50%; background: rgb(var(--primary)); color: rgb(var(--primary-foreground));
+}
+.ag-action {
+  margin-top: auto; width: 100%; padding: 0.375rem 0.75rem; border-radius: 0.5rem; font-size: 0.8125rem; font-weight: 500;
+  background: rgb(var(--muted)); color: rgb(var(--foreground));
+}
+button.ag-card:hover .ag-action, button.ag-card:focus-visible .ag-action { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); }
+.ag-status { font-size: 0.8125rem; font-weight: 500; color: rgb(var(--foreground) / 0.85); }
+.ag-link { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 0.25rem; font-size: 0.75rem; color: rgb(var(--foreground) / 0.8); text-decoration: underline; text-underline-offset: 2px; }
+.ag-link:hover { color: rgb(var(--foreground)); }
+.ag-link:focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .su-step { animation: sc-swap 320ms ease-out backwards; transition: transform 360ms ease-in 160ms, opacity 320ms ease-in 200ms; }
+  .su-page[data-leaving='true'] .su-step { transform: translateY(-10px); opacity: 0; }
+  .ag-item { animation: ag-in 420ms cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--i) * 45ms + 80ms) backwards; }
+  .ag-card, .ag-action { transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, transform 160ms ease; }
+  button.ag-card:hover { transform: translateY(-3px); }
+  .ag-check { animation: ag-pop 380ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+}
+@keyframes ag-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+@keyframes ag-pop { from { opacity: 0; transform: scale(0.3); } }

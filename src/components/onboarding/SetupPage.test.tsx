@@ -44,6 +44,7 @@ const button = (label: string) => {
   return found;
 };
 const click = async (label: string) => { act(() => button(label).click()); await settle(); };
+const card = (id: string) => page()!.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
 const scene = () => page()!.querySelector<HTMLElement>('.sc-root')!;
 const sendOff = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 700)); });
 const type = (selector: string, value: string) => act(() => {
@@ -113,7 +114,7 @@ describe('SetupPage', () => {
       expect(document.querySelector('[role="dialog"]')).toBeNull();
       if (index === 1) {
         await click(texts.start);
-        expect(scene().dataset.leaving).toBe('true');
+        expect(page()?.dataset.leaving).toBe('true');
         await sendOff();
       } else await click(fr.common.next);
     }
@@ -165,28 +166,31 @@ describe('SetupPage', () => {
     });
     await render();
     await goToStep(1);
-    const rows = () => [...page()!.querySelectorAll('ul > li')].map((row) => row.textContent);
-    expect(rows()).toEqual([`ChatGPT${texts.ai.connected}`, `OpenAI${texts.ai.addKey}`]);
-    await click(texts.ai.addKey);
+    expect(card('chatgpt').textContent).toBe(`ChatGPT${texts.ai.connected}`);
+    expect(page()!.querySelector('[data-id="ollama"]')).toBeNull();
+    act(() => card('openai').click());
     type('input[type="password"]', ' secret ');
-    await click(fr.common.save);
+    await click(texts.ai.connect);
     expect(updates).toEqual([['openai', { apiKey: 'secret' }]]);
-    expect(rows()[1]).toContain(texts.ai.connected);
+    expect(card('openai').dataset.state).toBe('connected');
     expect(page()?.querySelector('[role="alert"]')?.textContent).toContain('OpenAI');
     expect(page()?.querySelector('input[type="password"]')).toBeNull();
   });
 
-  it('lists the usual providers, keeps the connected ones and leaves the rest to the settings', async () => {
+  it('shows eight usual AIs in a fixed order, keeps the connected ones and leaves the rest to the settings', async () => {
     useProviderStore.setState({
       providerConfigs: [
-        ...Array.from({ length: 7 }, (_, index) => provider({ id: `p${index}`, name: `P${index}`, hasStoredApiKey: index === 6 })),
-        provider({ id: 'copilot', name: 'Copilot', providerType: 'copilot' }),
+        provider({ id: 'macro-ai', name: 'Andrologic' }),
+        ...Array.from({ length: 9 }, (_, index) => provider({ id: `p${index}`, name: `P${index}`, hasStoredApiKey: index === 8 })),
+        provider({ id: 'copilot', name: 'GitHub Copilot', providerType: 'copilot' }),
+        provider({ id: 'anthropic', name: 'Anthropic', providerType: 'anthropic' }),
       ],
     });
     await render();
     await goToStep(1);
-    expect([...page()!.querySelectorAll('ul > li span:first-child')].map((row) => row.textContent))
-      .toEqual(['Copilot', 'P0', 'P1', 'P2', 'P3', 'P6']);
+    expect([...page()!.querySelectorAll<HTMLElement>('[data-id]')].map((item) => item.dataset.id))
+      .toEqual(['anthropic', 'copilot', 'p0', 'p1', 'p2', 'p3', 'p4', 'p8']);
+    expect(card('anthropic').textContent).toStartWith('Claude');
     await click(texts.ai.more);
     expect(useAppStore.getState()).toMatchObject({ settingsOpen: true, activeSettingsTab: 'providers' });
     expect(title()).toBe(titleOf(texts.steps.ai));
@@ -202,22 +206,61 @@ describe('SetupPage', () => {
     expect(scene().closest('[aria-hidden="true"]')).toBe(scene());
   });
 
-  it('names on the agent blocks the pointed AI, then the connected one, without playing a run', async () => {
-    const anthropic = provider({ id: 'anthropic', name: 'Anthropic' });
-    const names = () => new Set([...scene().querySelectorAll('.sc-ai')].map((item) => item.textContent));
-    useProviderStore.setState({ providerConfigs: [provider({}), anthropic] });
+  it('installs Copilot, shows its code and connects it from a single click', async () => {
+    const calls: string[] = [];
+    const id = 'copilot';
+    let finishDownload = () => {};
+    let finishLogin = () => {};
+    const status = (runtime_status: string, auth_status: string) =>
+      useProviderStore.setState({ copilotStatusByProvider: { [id]: { runtime_status, auth_status } as never } });
+    useProviderStore.setState({
+      providerConfigs: [provider({ id, name: 'GitHub Copilot', providerType: 'copilot' })],
+      testConnection: async () => { calls.push('check'); status('missing', 'login_required'); return { success: false } as never; },
+      startCopilotRuntimeDownload: async () => {
+        calls.push('download');
+        useProviderStore.setState({ copilotDownloadStateByProvider: { [id]: { requestId: 'r', phase: '', message: '', downloadedBytes: 40, totalBytes: 100 } } });
+        await new Promise<void>((resolve) => { finishDownload = resolve; });
+        useProviderStore.setState({ copilotDownloadStateByProvider: {} });
+        status('ready', 'login_required');
+      },
+      startCopilotAuth: async () => {
+        calls.push('login');
+        useProviderStore.setState({ copilotAuthStateByProvider: { [id]: { requestId: 'r', phase: '', message: '', verificationUrl: null, userCode: 'ABCD-1234' } } });
+        await new Promise<void>((resolve) => { finishLogin = resolve; });
+        useProviderStore.setState(({ providerConfigs }) => ({
+          copilotAuthStateByProvider: {}, providerConfigs: providerConfigs.map((item) => ({ ...item, authStatus: 'connected' as const })),
+        }));
+      },
+    });
     await render();
-    expect(names().size).toBe(0);
     await goToStep(1);
-    expect(scene().dataset.lit).toBe('false');
-    expect(names()).toEqual(new Set([texts.scene.noAi]));
-    const row = [...page()!.querySelectorAll('ul > li')].find((item) => item.textContent?.startsWith('Anthropic'))!;
-    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
-    expect(names()).toEqual(new Set(['Anthropic']));
-    expect(scene().dataset.lit).toBe('false');
-    act(() => { row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
-    act(() => useProviderStore.setState({ providerConfigs: [provider({ hasStoredApiKey: true }), anthropic] }));
-    expect(names()).toEqual(new Set(['OpenAI']));
-    expect(scene().dataset.lit).toBe('true');
+    act(() => card(id).click());
+    await settle();
+    expect(card(id).textContent).toContain('40 %');
+    finishDownload();
+    await settle();
+    expect(card(id).textContent).toContain('ABCD-1234');
+    finishLogin();
+    await settle();
+    expect(calls).toEqual(['check', 'download', 'login']);
+    expect(card(id).dataset.state).toBe('connected');
+  });
+
+  it('stays quiet when a sign-in is cancelled and reports a failed one', async () => {
+    let message = 'ChatGPT login was cancelled.';
+    useProviderStore.setState({
+      providerConfigs: [provider({ id: 'chatgpt', name: 'ChatGPT', providerType: 'chatgpt' })],
+      startChatGptAuth: async () => { throw new Error(message); },
+    });
+    await render();
+    await goToStep(1);
+    act(() => card('chatgpt').click());
+    await settle();
+    expect(page()?.querySelector('[role="alert"]')).toBeNull();
+    message = 'offline';
+    act(() => card('chatgpt').click());
+    await settle();
+    expect(page()?.querySelector('[role="alert"]')?.textContent).toBe('offline');
+    expect(card('chatgpt').tagName).toBe('BUTTON');
   });
 });
