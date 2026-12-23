@@ -209,6 +209,18 @@ where
         qualified: Qualified,
     ) -> Result<(Arc<Self>, StartupReport)> {
         let gate = PolicyGate::new(store.space()).map_err(admission)?;
+        Self::open_under(gate, store, models, clock, qualified).await
+    }
+
+    /// As [`Self::open`], with the gate that the caller already checked. It must
+    /// come from the same open space.
+    pub(crate) async fn open_under(
+        gate: PolicyGate,
+        store: Arc<SpaceStore>,
+        models: M,
+        clock: C,
+        qualified: Qualified,
+    ) -> Result<(Arc<Self>, StartupReport)> {
         let space = store
             .space()
             .engine_space()

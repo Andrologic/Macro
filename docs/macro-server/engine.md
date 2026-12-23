@@ -162,8 +162,9 @@ Connect est inaccessible dès le départ, les mandats locaux restent utilisables
 jusqu’à leur expiration. Un refus ou une synchronisation incomplète bloque le
 démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la boucle.
 
-Le service ordinaire ne construit pas encore l’adaptateur `ModelAccess` et
-n’appelle pas cette boucle. Il reste à renouveler les droits avant
+[`PersonalSpace`](connect.md#reprise-dun-espace-personnel) construit l’adaptateur
+`ModelAccess` et appelle cette boucle, mais le service ordinaire ne l’utilise pas
+encore. Il reste à renouveler les droits avant
 leur expiration à 24 heures et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
 

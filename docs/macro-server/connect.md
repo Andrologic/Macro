@@ -20,6 +20,7 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu empruntent une session HTTPS limitée à l’offre. |
 | Chiffrement HPKE | Implémentation AWS-LC réservée au test Linux. Le service ordinaire ne dispose pas encore de cette capacité. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
+| Reprise d’un espace personnel | [`PersonalSpace`](#reprise-dun-espace-personnel) réunit les services réels. Aucune commande ne l’appelle. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
 
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
@@ -432,6 +433,39 @@ autre offre. Un simple `bind_space` ne remplace jamais l’instance enregistrée
 Tant que le relais ne fournit pas de preuve vérifiable, `NoRelayProof` refuse
 tout changement d’instance.
 
+## Reprise d’un espace personnel
+
+[`PersonalSpace`](../../src-tauri/crates/macro-server/src/connect/personal.rs)
+rouvre un espace déjà associé à partir d’un `SpaceStore` ouvert.
+
+1. `reopen(store, host, transport, clock, import)` vérifie la politique, la retenue
+   et le compte avec les règles d’un départ. Il exige un espace `owner`, puis relit
+   l’association et les clés. Il restaure les modèles, le catalogue avec le modèle
+   par défaut et les services. La réconciliation des exécutions vient en dernier :
+   un refus antérieur n’en interrompt aucune. Il n’envoie rien au relais.
+2. `run(stop, report, scheduled)` consomme l’espace et appelle
+   `Producer::run_with_launches`. L’arrêt laisse finir la livraison et le passage du
+   planificateur en cours.
+
+`HostSettings` contient l’origine configurée, l’instance liée par l’hôte, le nom du
+serveur et les capacités qualifiées. Aucune valeur n’est fournie par défaut.
+L’appelant fournit aussi le transport et l’importateur de `SealedSuite`. Le choix
+d’une bibliothèque HPKE de production reste ouvert.
+
+**Limites.**
+
+- Les droits et les mandats ne sont pas renouvelés. Les départs cessent 24 heures
+  après leur dernière validation.
+- `run` n’interrompt pas les exécutions en cours. Elles gardent l’espace verrouillé
+  jusqu’à leur fin ou celle du processus. Le démarrage suivant les marque interrompues.
+- Un changement de modèle ou de connexion exige une nouvelle reprise, car le
+  catalogue des publications n’est lu qu’une fois.
+- Une politique fermée pendant l’exécution bloque les départs et les nouveaux
+  horaires, mais pas les autres demandes. L’hôte doit arrêter le processus.
+- Les réceptions expirées sont purgées à la reprise et à chaque nouvelle
+  publication, sans passage périodique.
+- Aucun signal de disponibilité n’est émis.
+
 ## Demandes aux autres missions
 
 - **Association (C2).** Raccorder
@@ -461,7 +495,7 @@ tout changement d’instance.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test connect
-cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store policy::tests
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store personal policy::tests
 ```
 
 Pour tester l’association entre Rust et Bun sous Linux, installer les dépendances

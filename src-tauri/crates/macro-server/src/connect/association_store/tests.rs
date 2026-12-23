@@ -88,12 +88,17 @@ pub(crate) async fn restart_owner(
     associated: &Associated,
     now: i64,
 ) -> SpaceStore {
-    let root = store.space().context().root().to_owned();
     record(&store, origin, associated, now, || {
         Ok(waiting(Kind::Owner, None))
     })
     .await
     .unwrap();
+    restart(store).await
+}
+
+/// Release the lock, then open the same installed space again.
+pub(crate) async fn restart(store: SpaceStore) -> SpaceStore {
+    let root = store.space().context().root().to_owned();
     store.close().await;
     let credentials = SpaceKey::from_credentials(root.parent().unwrap()).unwrap();
     SpaceStore::open(lock(A, &root), credentials).await.unwrap()
@@ -106,6 +111,8 @@ struct Case {
     instance: &'static str,
     operation: &'static str,
     device_key: [u8; 32],
+    /// Signing and encryption keys of the space, those of the example if absent.
+    space_keys: Option<[String; 2]>,
     permissions: Value,
 }
 
@@ -118,6 +125,7 @@ impl Default for Case {
             instance: "instance-alice-01",
             operation: "operation-associate-01",
             device_key: [4; 32],
+            space_keys: None,
             permissions: answer["result"]["receipt"]["result"]["rights"]["permissions"].clone(),
         }
     }
@@ -137,6 +145,10 @@ impl Case {
         let mut offer = example!("response-association-read")["result"]["offer"].clone();
         offer["space"]["space_id"] = self.space_id.into();
         offer["space"]["usage"] = self.usage.into();
+        if let Some([signing, encryption]) = &self.space_keys {
+            offer["space"]["signing_public_key"] = signing.as_str().into();
+            offer["space"]["encryption_public_key"] = encryption.as_str().into();
+        }
         let digest = offer_digest(&offer).unwrap();
         let secret = Secret::generate().unwrap();
 
@@ -157,6 +169,9 @@ impl Case {
         let result = &mut receipt["result"];
         result["binding"]["offer_sha256"] = digest.into();
         result["binding"]["space_id"] = self.space_id.into();
+        for key in ["signing_public_key", "encryption_public_key"] {
+            result["binding"][format!("instance_{key}")] = offer["space"][key].clone();
+        }
         result["binding"]["usage"] = self.usage.into();
         result["binding"]["instance_id"] = self.instance.into();
         result["rights"]["instance_id"] = self.instance.into();
@@ -169,6 +184,16 @@ impl Case {
             .complete(&Message::new(answer).unwrap(), now())
             .unwrap()
     }
+}
+
+/// First association of an owner with the keys that its space really holds.
+pub(crate) fn confirm_owner(space_keys: [String; 2], device_key: [u8; 32]) -> Associated {
+    Case {
+        device_key,
+        space_keys: Some(space_keys),
+        ..Case::default()
+    }
+    .confirm()
 }
 
 /// The host tests provide the policy file from their simulated installation.

@@ -22,6 +22,8 @@ pub mod launches;
 pub mod mandate;
 pub mod message;
 pub mod operation;
+#[cfg(target_os = "linux")]
+pub mod personal;
 mod plan;
 pub mod producer;
 pub mod publication;
