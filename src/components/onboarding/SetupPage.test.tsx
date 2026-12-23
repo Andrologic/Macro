@@ -1,15 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n, { changeLanguage } from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { architectLibrary, type BlueprintDraft } from '../../services/ipc/architectLibrary';
+import manifest from '../../../public/themes/manifest.json';
 import { clearPreferences, loadPersistedPreference, PREF_KEYS, savePreference } from '../../services/preferences';
 import { useAppStore } from '../../stores/useAppStore';
-import { useArchitectLibraryStore } from '../../stores/useArchitectLibraryStore';
-import { useChatStore } from '../../stores/useChatStore';
 import { useProviderStore } from '../../stores/useProviderStore';
-import { notify } from '../ui/toastService';
 import type { ProviderConfig } from '../../types';
 import { SetupPage } from './SetupPage';
 import { useFirstRunSetup } from './useFirstRunSetup';
@@ -24,14 +21,12 @@ const provider = (patch: Partial<ProviderConfig>): ProviderConfig => ({
   hasStoredApiKey: false, providerType: 'openai', ...patch,
 } as ProviderConfig);
 
+const originalFetch = globalThis.fetch;
 const appState = useAppStore.getState();
-const libraryState = useArchitectLibraryStore.getState();
-const chatState = useChatStore.getState();
 const providerState = useProviderStore.getState();
 
 let root: Root | null = null;
 let container: HTMLDivElement;
-let spies: Array<{ mockRestore: () => void }> = [];
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
 const page = () => document.querySelector<HTMLElement>('main');
@@ -69,6 +64,8 @@ beforeEach(async () => {
   await changeLanguage('fr');
   await clearPreferences();
   useAppStore.setState({ mode: 'Implement', settingsOpen: false, activeThemeId: 'macro-dark' });
+  globalThis.fetch = (async (url: string) =>
+    new Response(JSON.stringify(url === '/themes/manifest.json' ? manifest : {}))) as unknown as typeof fetch;
   container = document.createElement('div');
   document.body.append(container);
 });
@@ -77,11 +74,8 @@ afterEach(async () => {
   act(() => root?.unmount());
   root = null;
   container.remove();
-  spies.forEach((spy) => spy.mockRestore());
-  spies = [];
+  globalThis.fetch = originalFetch;
   useAppStore.setState(appState, true);
-  useArchitectLibraryStore.setState(libraryState, true);
-  useChatStore.setState(chatState, true);
   useProviderStore.setState(providerState, true);
   await changeLanguage('en');
 });
@@ -110,12 +104,12 @@ describe('SetupPage', () => {
   it('asks one question per page, without a dialog, and opens Architect at the end', async () => {
     await render();
     const steps = Object.values(texts.steps);
-    expect(steps).toHaveLength(3);
+    expect(steps).toHaveLength(2);
     for (const [index, step] of steps.entries()) {
       expect(title()).toBe(titleOf(step));
-      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 3`);
+      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 2`);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
-      await click(index === 2 ? texts.architect.skip : fr.common.next);
+      await click(index === 1 ? texts.start : fr.common.next);
     }
     expect(container.textContent).toBe('workspace');
     expect(useAppStore.getState().mode).toBe('Architect');
@@ -123,12 +117,12 @@ describe('SetupPage', () => {
   });
 
   it('resumes an interrupted setup and goes back', async () => {
-    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'architect' });
+    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'ai' });
     await render();
-    expect(title()).toBe(titleOf(texts.steps.architect));
-    await click(fr.common.previous);
     expect(title()).toBe(titleOf(texts.steps.ai));
-    expect(await saved()).toMatchObject({ completedAt: null, lastStepId: 'ai' });
+    await click(fr.common.previous);
+    expect(title()).toBe(titleOf(texts.steps.welcome));
+    expect(await saved()).toMatchObject({ completedAt: null, lastStepId: 'welcome' });
   });
 
   it('starts from the beginning when the saved step no longer exists', async () => {
@@ -137,10 +131,12 @@ describe('SetupPage', () => {
     expect(title()).toBe(titleOf(texts.steps.welcome));
   });
 
-  it('applies the language and the theme at once', async () => {
+  it('offers every bundled theme and applies the choices at once', async () => {
     await render();
-    await click(texts.welcome.light);
-    expect(useAppStore.getState().activeThemeId).toBe('macro-light');
+    expect([...page()!.querySelectorAll('[role="group"] button')].map((item) => item.textContent))
+      .toEqual(manifest.themes.map((theme) => theme.name));
+    await click('Tokyo Night');
+    expect(useAppStore.getState().activeThemeId).toBe('tokyo-night');
     act(() => {
       const select = page()!.querySelector('select')!;
       select.value = 'es';
@@ -191,75 +187,5 @@ describe('SetupPage', () => {
     await click(texts.ai.more);
     expect(useAppStore.getState()).toMatchObject({ settingsOpen: true, activeSettingsTab: 'providers' });
     expect(title()).toBe(titleOf(texts.steps.ai));
-  });
-
-  const mockLibrary = (ensure: () => Promise<BlueprintDraft>) => {
-    const created: string[] = [];
-    const drafts: Array<[string, string]> = [];
-    const opened: unknown[] = [];
-    let projects: Array<{ id: string; name: string }> = [];
-    spies.push(
-      spyOn(architectLibrary, 'listProjects').mockImplementation(async () => projects as never),
-      spyOn(architectLibrary, 'createProject').mockImplementation(async (name) => {
-        created.push(`project:${name}`);
-        projects = [{ id: 'p1', name }];
-        return projects[0] as never;
-      }),
-      spyOn(architectLibrary, 'createBlueprint').mockImplementation(async (projectId, name) => {
-        created.push(`blueprint:${projectId}:${name}`);
-        return { id: 'b1', projectId, name } as BlueprintDraft;
-      }),
-      spyOn(architectLibrary, 'ensureConversation').mockImplementation(ensure),
-    );
-    useArchitectLibraryStore.setState({
-      projectId: null,
-      refreshProjectBlueprints: async () => undefined,
-      // The conversation opens with the blueprint: the description has to be there first.
-      selectBlueprint: async (projectId, blueprintId) => { opened.push([projectId, blueprintId, drafts.length]); },
-    });
-    useChatStore.setState({ setComposerDraft: (id, text) => { drafts.push([id, text]); } });
-    return { created, drafts, opened };
-  };
-
-  it('creates the first blueprint, leaves its description ready to send and opens it', async () => {
-    const { created, drafts, opened } = mockLibrary(async () => ({ conversationId: 'c1' } as BlueprintDraft));
-    await render();
-    await goToStep(2);
-    expect(button(texts.architect.create).disabled).toBe(true);
-    type('input', 'Veille');
-    type('textarea', 'Résumer trois sites');
-    await click(texts.architect.create);
-    expect(created).toEqual([`project:${texts.architect.defaultProject}`, 'blueprint:p1:Veille']);
-    expect(drafts).toEqual([['c1', 'Résumer trois sites']]);
-    expect(opened).toEqual([['p1', 'b1', 1]]);
-    expect(container.textContent).toBe('workspace');
-    expect(useAppStore.getState().mode).toBe('Architect');
-    expect((await saved())?.completedAt).toBeTruthy();
-  });
-
-  it('still opens the blueprint, and says so, when its description could not be kept', async () => {
-    const { created, opened } = mockLibrary(async () => { throw new Error('busy'); });
-    const warning = spyOn(notify, 'warning').mockImplementation(() => 'id' as never);
-    spies.push(warning);
-    await render();
-    await goToStep(2);
-    type('input', 'Veille');
-    type('textarea', 'Résumer trois sites');
-    await click(texts.architect.create);
-    expect(created).toHaveLength(2);
-    expect(opened).toEqual([['p1', 'b1', 0]]);
-    expect(warning).toHaveBeenCalledWith(texts.architect.goalNotKept);
-    expect(container.textContent).toBe('workspace');
-  });
-
-  it('stays on the page when the blueprint cannot be created', async () => {
-    mockLibrary(async () => ({ conversationId: 'c1' } as BlueprintDraft));
-    spies.push(spyOn(architectLibrary, 'createBlueprint').mockImplementation(async () => { throw new Error('disk full'); }));
-    await render();
-    await goToStep(2);
-    type('input', 'Veille');
-    await click(texts.architect.create);
-    expect(page()?.querySelector('[role="alert"]')).not.toBeNull();
-    expect(button(texts.architect.create).disabled).toBe(false);
   });
 });

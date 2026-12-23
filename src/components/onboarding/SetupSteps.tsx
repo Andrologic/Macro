@@ -1,81 +1,58 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { changeLanguage, resolveSupportedLanguage } from '../../i18n';
 import { SUPPORTED_LANGUAGE_METADATA } from '../../i18n/languages';
-import { createEmptyBlueprintDocument } from '../../services/agsdl/design';
-import { architectLibrary } from '../../services/ipc/architectLibrary';
 import { isLinkedProviderType, providerHasUsableCredentials } from '../../services/providerCredentials';
 import { useAppStore } from '../../stores/useAppStore';
-import { useArchitectLibraryStore } from '../../stores/useArchitectLibraryStore';
-import { useChatStore } from '../../stores/useChatStore';
 import { useProviderStore } from '../../stores/useProviderStore';
 import type { ProviderConfig } from '../../types';
+import type { ThemeColors } from '../../types/theme';
 import { cn } from '../../utils/cn';
-import { agsdlErrorText } from '../agsdl/errorText';
-import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+import { useThemeCatalog } from '../theme/useThemeCatalog';
 import { Button } from '../ui/Button';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
-import { Textarea } from '../ui/Textarea';
-import { notify } from '../ui/toastService';
 
 const errorMessage = (error: unknown): string => {
   if (error && typeof error === 'object' && 'message' in error) return String(error.message);
   return String(error);
 };
 
-const Row: React.FC<{ label: string; htmlFor?: string; children: React.ReactNode }> = ({ label, htmlFor, children }) => (
-  <div className="grid gap-x-8 gap-y-2 border-b border-border/60 py-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
-    {htmlFor
-      ? <label htmlFor={htmlFor} className="text-sm leading-9 text-muted-foreground">{label}</label>
-      : <span className="text-sm leading-9 text-muted-foreground">{label}</span>}
-    <div className="min-w-0">{children}</div>
-  </div>
-);
-
 const ErrorText: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <p role="alert" className="text-xs text-destructive">{children}</p>
 );
 
-// Static miniatures of the two bundled themes: they must not follow the active theme.
-const THEME_PREVIEWS: Record<string, { background: string; sidebar: string; border: string; text: string; primary: string }> = {
-  'macro-dark': { background: '#09090b', sidebar: '#27272a', border: '#27272a', text: '#a1a1aa', primary: '#6366f1' },
-  'macro-light': { background: '#ffffff', sidebar: '#f4f4f5', border: '#e4e4e7', text: '#71717a', primary: '#4f46e5' },
-};
-
-const ThemeMiniature: React.FC<{ themeId: string }> = ({ themeId }) => {
-  const colors = THEME_PREVIEWS[themeId];
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-24 w-full overflow-hidden rounded-md border"
-      style={{ backgroundColor: colors.background, borderColor: colors.border }}
-    >
-      <span className="flex w-1/4 flex-col gap-1.5 border-r p-2" style={{ backgroundColor: colors.sidebar, borderColor: colors.border }}>
-        <span className="h-1.5 w-full rounded-sm" style={{ backgroundColor: colors.primary }} />
-        <span className="h-1.5 w-3/4 rounded-sm opacity-60" style={{ backgroundColor: colors.text }} />
-        <span className="h-1.5 w-2/3 rounded-sm opacity-60" style={{ backgroundColor: colors.text }} />
-      </span>
-      <span className="flex flex-1 flex-col gap-1.5 p-2.5">
-        <span className="h-1.5 w-1/3 rounded-sm opacity-80" style={{ backgroundColor: colors.text }} />
-        <span className="h-1.5 w-2/3 rounded-sm opacity-40" style={{ backgroundColor: colors.text }} />
-        <span className="mt-auto h-3 w-1/4 rounded-sm" style={{ backgroundColor: colors.primary }} />
-      </span>
+const ThemeMiniature: React.FC<{ colors: ThemeColors }> = ({ colors }) => (
+  <span
+    aria-hidden="true"
+    className="flex h-12 w-full overflow-hidden rounded-md border"
+    style={{ backgroundColor: colors.background, borderColor: colors.border }}
+  >
+    <span className="flex w-1/4 flex-col gap-1 p-1.5" style={{ backgroundColor: colors.secondary }}>
+      <span className="h-1 w-full rounded-sm opacity-60" style={{ backgroundColor: colors.foreground }} />
+      <span className="h-1 w-2/3 rounded-sm opacity-30" style={{ backgroundColor: colors.foreground }} />
     </span>
-  );
-};
+    <span className="flex flex-1 flex-col gap-1 p-1.5">
+      <span className="h-1 w-1/2 rounded-sm opacity-60" style={{ backgroundColor: colors.foreground }} />
+      <span className="h-1 w-3/4 rounded-sm opacity-30" style={{ backgroundColor: colors.foreground }} />
+      <span className="mt-auto h-2 w-1/3 rounded-sm" style={{ backgroundColor: colors.primary }} />
+    </span>
+  </span>
+);
 
 export const WelcomeStep: React.FC = () => {
   const { t, i18n } = useTranslation();
   const activeThemeId = useAppStore((state) => state.activeThemeId);
   const setTheme = useAppStore((state) => state.setTheme);
+  const { themes } = useThemeCatalog();
   const languageId = useId();
   const [error, setError] = useState('');
 
   return (
     <>
-      <Row label={t('onboarding.welcome.language')} htmlFor={languageId}>
+      <div className="flex items-center justify-between gap-4 border-b border-border/60 py-3">
+        <label htmlFor={languageId} className="text-sm text-foreground">{t('onboarding.welcome.language')}</label>
         <Select
           id={languageId}
           fullWidth={false}
@@ -90,34 +67,30 @@ export const WelcomeStep: React.FC = () => {
             <option key={language.code} value={language.code}>{language.nativeName}</option>
           ))}
         </Select>
-      </Row>
-      <Row label={t('onboarding.welcome.theme')}>
-        <div className="grid grid-cols-2 gap-3">
-          {([
-            ['macro-dark', 'moon', t('onboarding.welcome.dark')],
-            ['macro-light', 'sun', t('onboarding.welcome.light')],
-          ] as Array<[string, IconName, string]>).map(([id, icon, label]) => (
+      </div>
+      <div role="group" aria-label={t('onboarding.welcome.theme')} className="grid grid-cols-3 gap-x-3 gap-y-3 pt-5 sm:grid-cols-5">
+        {themes.map((theme) => {
+          const active = theme.id === activeThemeId;
+          return (
             <button
-              key={id}
+              key={theme.id}
               type="button"
-              aria-pressed={activeThemeId === id}
-              onClick={() => setTheme(id)}
+              aria-pressed={active}
+              title={theme.name}
+              onClick={() => setTheme(theme.id)}
               className={cn(
-                'flex flex-col gap-2.5 rounded-lg border p-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
-                activeThemeId === id
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
+                'group min-w-0 rounded-md text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              <ThemeMiniature themeId={id} />
-              <span className="flex items-center justify-center gap-2">
-                <Icon name={icon} size={14} />
-                {label}
+              <span className={cn('block rounded-lg p-0.5 ring-1', active ? 'ring-2 ring-primary' : 'ring-transparent group-hover:ring-border')}>
+                {theme.colors ? <ThemeMiniature colors={theme.colors} /> : <span className="block h-12 rounded-md bg-muted" />}
               </span>
+              <span className="mt-1.5 block truncate">{theme.name}</span>
             </button>
-          ))}
-        </div>
-      </Row>
+          );
+        })}
+      </div>
       {error && <ErrorText>{error}</ErrorText>}
     </>
   );
@@ -236,75 +209,5 @@ export const AiStep: React.FC = () => {
         <Icon name="chevron-right" size={12} className="shrink-0" />
       </button>
     </>
-  );
-};
-
-export const BlueprintStep: React.FC<{
-  formId: string;
-  onStateChange: (state: { canSubmit: boolean; busy: boolean }) => void;
-  onCreated: () => void;
-}> = ({ formId, onStateChange, onCreated }) => {
-  const { t } = useTranslation();
-  const { t: tAgsdl } = useAgsdlTranslation();
-  const projects = useArchitectLibraryStore((state) => state.projects);
-  const [name, setName] = useState('');
-  const [goal, setGoal] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const nameId = useId();
-  const goalId = useId();
-  const canSubmit = Boolean(name.trim()) && projects.status === 'ready' && !busy;
-
-  useEffect(() => { void useArchitectLibraryStore.getState().refreshProjects(); }, []);
-  useEffect(() => { onStateChange({ canSubmit, busy }); }, [canSubmit, busy, onStateChange]);
-
-  const create = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!canSubmit || projects.status !== 'ready') return;
-    setBusy(true);
-    setError('');
-    try {
-      const library = useArchitectLibraryStore.getState();
-      const title = name.trim();
-      let projectId = library.projectId ?? projects.value[0]?.id;
-      if (!projectId) {
-        projectId = (await architectLibrary.createProject(t('onboarding.architect.defaultProject'))).id;
-        // A second try must reuse this project.
-        await library.refreshProjects();
-      }
-      const blueprint = await architectLibrary.createBlueprint(projectId, title, createEmptyBlueprintDocument(title));
-      // The blueprint exists by now: a later failure must not offer to create it again.
-      try {
-        if (goal.trim()) {
-          // The description must be in place before the conversation opens. The user sends it.
-          const { conversationId } = await architectLibrary.ensureConversation(blueprint.id);
-          if (!conversationId) throw new Error('The blueprint has no conversation.');
-          useChatStore.getState().setComposerDraft(conversationId, goal.trim());
-        }
-      } catch {
-        notify.warning(t('onboarding.architect.goalNotKept'));
-      }
-      await Promise.allSettled([library.selectBlueprint(projectId, blueprint.id), library.refreshProjectBlueprints(projectId)]);
-      onCreated();
-    } catch (failure) {
-      setError(agsdlErrorText(failure, tAgsdl));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form id={formId} onSubmit={(event) => void create(event)}>
-      <Row label={t('onboarding.architect.name')} htmlFor={nameId}>
-        <Input id={nameId} value={name} placeholder={t('onboarding.architect.namePlaceholder')} onChange={(event) => setName(event.target.value)} />
-      </Row>
-      <Row label={t('onboarding.architect.goal')} htmlFor={goalId}>
-        <Textarea id={goalId} rows={5} className="resize-none" value={goal} placeholder={t('onboarding.architect.goalPlaceholder')} onChange={(event) => setGoal(event.target.value)} />
-        <p className="mt-2 text-xs text-muted-foreground">{t('onboarding.architect.hint')}</p>
-      </Row>
-      <div className="pt-3">
-        {projects.status === 'error' && <ErrorText>{t('onboarding.architect.unavailable')}</ErrorText>}
-        {error && <ErrorText>{error}</ErrorText>}
-      </div>
-    </form>
   );
 };

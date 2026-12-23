@@ -1,15 +1,11 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../../stores/useAppStore';
-import { ThemeManifest, ThemeManifestItem, Theme } from '../../../types/theme'; // Adjust import based on usage
+import { useThemeCatalog } from '../../theme/useThemeCatalog';
 import { Icon } from '../../ui/Icon';
 import { cn } from '../../../utils/cn';
 import { ThemePreview } from './ThemePreview';
 import { SettingsSectionHeader } from '../SettingsSectionHeader';
-
-interface LoadedTheme extends ThemeManifestItem {
-    colors?: Theme['colors'];
-}
 
 export const AppearanceView: React.FC = () => {
   const { t } = useTranslation();
@@ -23,41 +19,9 @@ export const AppearanceView: React.FC = () => {
     codeOverflowMode,
     setCodeOverflowMode,
   } = useAppStore();
-  const [themes, setThemes] = useState<LoadedTheme[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { themes, isLoading } = useThemeCatalog();
   const zoomInputId = useId();
   const zoomPercent = Math.round(uiZoomLevel * 100);
-
-  useEffect(() => {
-    const loadThemes = async () => {
-        try {
-            const manifestRes = await fetch('/themes/manifest.json');
-            const manifest: ThemeManifest = await manifestRes.json();
-
-            // Fetch colors for each theme in parallel
-            const loadedThemes = await Promise.all(
-                manifest.themes.map(async (item) => {
-                    try {
-                        const themeRes = await fetch(item.path);
-                        const themeData: Theme = await themeRes.json();
-                        return { ...item, colors: themeData.colors };
-                    } catch (e) {
-                         console.warn(`Failed to load theme ${item.id}`, e);
-                         return item;
-                    }
-                })
-            );
-
-            setThemes(loadedThemes);
-        } catch (error) {
-            console.error('Failed to load theme manifest', error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    loadThemes();
-  }, []);
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">

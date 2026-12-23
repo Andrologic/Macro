@@ -314,6 +314,7 @@
   "onboarding": {
     "pageLabel": "Macro の初期設定",
     "progress": "ステップ {{current}} / {{total}}",
+    "start": "始める",
     "steps": {
       "welcome": {
         "title": "Macro へようこそ。",
@@ -322,17 +323,11 @@
       "ai": {
         "title": "AI を接続しましょう。",
         "body": "Macro はお好みの AI で動きます。"
-      },
-      "architect": {
-        "title": "最初のブループリントを作りましょう。",
-        "body": "エージェントチームの設計図です。"
       }
     },
     "welcome": {
       "language": "言語",
-      "theme": "テーマ",
-      "dark": "ダーク",
-      "light": "ライト"
+      "theme": "テーマ"
     },
     "ai": {
       "connected": "接続済み",
@@ -343,18 +338,6 @@
       "keyLabel": "{{name}} の API キー",
       "keyUnverified": "キーは保存されましたが、{{name}} で確認できませんでした。設定で確認してください。",
       "more": "その他のプロバイダーとローカル AI"
-    },
-    "architect": {
-      "name": "名前",
-      "namePlaceholder": "週刊まとめ",
-      "goal": "エージェントの仕事",
-      "goalPlaceholder": "毎週月曜日に、この 3 つのサイトを読んで 1 ページの要約を書く。",
-      "hint": "この文章が入力された状態で会話が開きます。あとは送信するだけです。",
-      "defaultProject": "最初のプロジェクト",
-      "create": "ブループリントを作成",
-      "skip": "ブループリントなしで始める",
-      "goalNotKept": "ブループリントは作成されましたが、文章を引き継げませんでした。会話に入力してください。",
-      "unavailable": "プロジェクトを読み込めませんでした。ブループリントなしで始めて、後で Architect から作成できます。"
     }
   },
   "footer": {

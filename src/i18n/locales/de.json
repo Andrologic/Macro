@@ -314,6 +314,7 @@
   "onboarding": {
     "pageLabel": "Macro einrichten",
     "progress": "Schritt {{current}} von {{total}}",
+    "start": "Loslegen",
     "steps": {
       "welcome": {
         "title": "Willkommen bei Macro.",
@@ -322,17 +323,11 @@
       "ai": {
         "title": "KI verbinden.",
         "body": "Macro arbeitet mit der KI Ihrer Wahl."
-      },
-      "architect": {
-        "title": "Ersten Blueprint erstellen.",
-        "body": "Er ist der Plan Ihres Agententeams."
       }
     },
     "welcome": {
       "language": "Sprache",
-      "theme": "Design",
-      "dark": "Dunkel",
-      "light": "Hell"
+      "theme": "Design"
     },
     "ai": {
       "connected": "Verbunden",
@@ -343,18 +338,6 @@
       "keyLabel": "API-Schlüssel für {{name}}",
       "keyUnverified": "Der Schlüssel ist gespeichert, aber {{name}} konnte ihn nicht bestätigen. Prüfen Sie ihn in den Einstellungen.",
       "more": "Weitere Anbieter und lokale KI"
-    },
-    "architect": {
-      "name": "Name des Blueprints",
-      "namePlaceholder": "Wöchentlicher Überblick",
-      "goal": "Arbeit der Agenten",
-      "goalPlaceholder": "Jeden Montag diese drei Websites lesen und mir eine einseitige Zusammenfassung schreiben.",
-      "hint": "Macro öffnet seine Unterhaltung mit diesem Text. Sie müssen ihn nur noch senden.",
-      "defaultProject": "Mein erstes Projekt",
-      "create": "Blueprint erstellen",
-      "skip": "Ohne Blueprint starten",
-      "goalNotKept": "Der Blueprint ist erstellt, aber Ihr Text konnte nicht übernommen werden. Schreiben Sie ihn in seine Unterhaltung.",
-      "unavailable": "Die Projekte konnten nicht geladen werden. Starten Sie ohne Blueprint: Sie können später einen in Architect erstellen."
     }
   },
   "footer": {

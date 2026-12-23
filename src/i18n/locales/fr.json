@@ -314,6 +314,7 @@
   "onboarding": {
     "pageLabel": "Mise en route de Macro",
     "progress": "Étape {{current}} sur {{total}}",
+    "start": "Commencer",
     "steps": {
       "welcome": {
         "title": "Bienvenue dans Macro.",
@@ -322,17 +323,11 @@
       "ai": {
         "title": "Connectez une IA.",
         "body": "Macro travaille avec celle de votre choix."
-      },
-      "architect": {
-        "title": "Créez votre premier blueprint.",
-        "body": "C’est le plan de votre équipe d’agents."
       }
     },
     "welcome": {
       "language": "Langue",
-      "theme": "Thème",
-      "dark": "Sombre",
-      "light": "Clair"
+      "theme": "Thème"
     },
     "ai": {
       "connected": "Connectée",
@@ -343,18 +338,6 @@
       "keyLabel": "Clé API {{name}}",
       "keyUnverified": "La clé est enregistrée, mais {{name}} n’a pas pu la confirmer. Vérifiez-la dans les paramètres.",
       "more": "Autres fournisseurs et IA locales"
-    },
-    "architect": {
-      "name": "Nom",
-      "namePlaceholder": "Veille hebdomadaire",
-      "goal": "Travail des agents",
-      "goalPlaceholder": "Chaque lundi, lire ces trois sites et m’écrire un résumé d’une page.",
-      "hint": "Macro ouvrira sa conversation avec ce texte. Vous n’aurez plus qu’à l’envoyer.",
-      "defaultProject": "Mon premier projet",
-      "create": "Créer le blueprint",
-      "skip": "Commencer sans blueprint",
-      "goalNotKept": "Le blueprint est créé, mais votre texte n’a pas pu être repris. Écrivez-le dans sa conversation.",
-      "unavailable": "Les projets n’ont pas pu être chargés. Commencez sans blueprint, vous pourrez en créer un depuis Architect."
     }
   },
   "footer": {

@@ -314,6 +314,7 @@
   "onboarding": {
     "pageLabel": "Macro setup",
     "progress": "Step {{current}} of {{total}}",
+    "start": "Get started",
     "steps": {
       "welcome": {
         "title": "Welcome to Macro.",
@@ -322,17 +323,11 @@
       "ai": {
         "title": "Connect an AI.",
         "body": "Macro works with the one you choose."
-      },
-      "architect": {
-        "title": "Create your first blueprint.",
-        "body": "It is the plan of your team of agents."
       }
     },
     "welcome": {
       "language": "Language",
-      "theme": "Theme",
-      "dark": "Dark",
-      "light": "Light"
+      "theme": "Theme"
     },
     "ai": {
       "connected": "Connected",
@@ -343,18 +338,6 @@
       "keyLabel": "{{name}} API key",
       "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings.",
       "more": "Other providers and local AI"
-    },
-    "architect": {
-      "name": "Name",
-      "namePlaceholder": "Weekly watch",
-      "goal": "Agents’ work",
-      "goalPlaceholder": "Every Monday, read these three sites and write me a one-page summary.",
-      "hint": "Macro will open its conversation with this text. All that is left is to send it.",
-      "defaultProject": "My first project",
-      "create": "Create the blueprint",
-      "skip": "Start without a blueprint",
-      "goalNotKept": "The blueprint is created, but your text could not be carried over. Write it in its conversation.",
-      "unavailable": "Projects could not be loaded. Start without a blueprint: you can create one from Architect."
     }
   },
   "footer": {

@@ -4,11 +4,10 @@ import { PREF_KEYS, savePreference } from '../../services/preferences';
 import { useAppStore } from '../../stores/useAppStore';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
-import { AiStep, BlueprintStep, WelcomeStep } from './SetupSteps';
+import { AiStep, WelcomeStep } from './SetupSteps';
 import { ONBOARDING_VERSION, type OnboardingPreferenceState } from './onboardingPreference';
 
-const STEP_IDS = ['welcome', 'ai', 'architect'] as const;
-const BLUEPRINT_FORM_ID = 'setup-blueprint-form';
+const STEP_IDS = ['welcome', 'ai'] as const;
 
 const saveProgress = (lastStepId: string, completedAt: string | null = null) =>
   savePreference(PREF_KEYS.ONBOARDING_STATE, {
@@ -23,7 +22,6 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
   const { t } = useTranslation();
   const setMode = useAppStore((state) => state.setMode);
   const [stepIndex, setStepIndex] = useState(() => Math.max(0, STEP_IDS.findIndex((id) => id === initialStepId)));
-  const [form, setForm] = useState({ canSubmit: false, busy: false });
   const titleRef = useRef<HTMLHeadingElement>(null);
   const stepId = STEP_IDS[stepIndex];
   const isLast = stepIndex === STEP_IDS.length - 1;
@@ -49,10 +47,9 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
         </h1>
 
         {/* A constant height keeps the title and the buttons in place from one step to the next. */}
-        <div className="mt-8 min-h-[21rem] border-t border-border/60">
+        <div className="mt-8 min-h-[27rem] border-t border-border/60">
           {stepId === 'welcome' && <WelcomeStep />}
           {stepId === 'ai' && <AiStep />}
-          {stepId === 'architect' && <BlueprintStep formId={BLUEPRINT_FORM_ID} onStateChange={setForm} onCreated={finish} />}
         </div>
 
         <footer className="mt-6 flex items-center justify-between gap-3">
@@ -68,18 +65,11 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {stepIndex > 0 && (
-              <Button size="sm" variant="ghost" disabled={form.busy} onClick={() => goTo(stepIndex - 1)}>{t('common.previous')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => goTo(stepIndex - 1)}>{t('common.previous')}</Button>
             )}
-            {isLast ? (
-              <>
-                <Button size="sm" variant="ghost" disabled={form.busy} onClick={finish}>{t('onboarding.architect.skip')}</Button>
-                <Button size="sm" type="submit" form={BLUEPRINT_FORM_ID} disabled={!form.canSubmit} isLoading={form.busy}>
-                  {t('onboarding.architect.create')}
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" onClick={() => goTo(stepIndex + 1)}>{t('common.next')}</Button>
-            )}
+            <Button size="sm" onClick={() => (isLast ? finish() : goTo(stepIndex + 1))}>
+              {isLast ? t('onboarding.start') : t('common.next')}
+            </Button>
           </div>
         </footer>
       </div>

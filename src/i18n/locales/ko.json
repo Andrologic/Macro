@@ -314,6 +314,7 @@
   "onboarding": {
     "pageLabel": "Macro 초기 설정",
     "progress": "{{total}}단계 중 {{current}}단계",
+    "start": "시작하기",
     "steps": {
       "welcome": {
         "title": "Macro에 오신 것을 환영합니다.",
@@ -322,17 +323,11 @@
       "ai": {
         "title": "AI를 연결하세요.",
         "body": "Macro는 원하는 AI와 함께 작동합니다."
-      },
-      "architect": {
-        "title": "첫 블루프린트를 만드세요.",
-        "body": "에이전트 팀의 설계도입니다."
       }
     },
     "welcome": {
       "language": "언어",
-      "theme": "테마",
-      "dark": "어둡게",
-      "light": "밝게"
+      "theme": "테마"
     },
     "ai": {
       "connected": "연결됨",
@@ -343,18 +338,6 @@
       "keyLabel": "{{name}} API 키",
       "keyUnverified": "키가 저장되었지만 {{name}}에서 확인하지 못했습니다. 설정에서 확인하세요.",
       "more": "다른 제공업체 및 로컬 AI"
-    },
-    "architect": {
-      "name": "이름",
-      "namePlaceholder": "주간 요약",
-      "goal": "에이전트의 작업",
-      "goalPlaceholder": "매주 월요일에 이 세 사이트를 읽고 한 페이지 요약을 작성합니다.",
-      "hint": "이 내용이 입력된 상태로 대화가 열립니다. 보내기만 하면 됩니다.",
-      "defaultProject": "첫 프로젝트",
-      "create": "블루프린트 만들기",
-      "skip": "블루프린트 없이 시작",
-      "goalNotKept": "블루프린트를 만들었지만 입력한 내용을 옮기지 못했습니다. 대화에 직접 입력하세요.",
-      "unavailable": "프로젝트를 불러오지 못했습니다. 블루프린트 없이 시작한 뒤 Architect에서 만들 수 있습니다."
     }
   },
   "footer": {
