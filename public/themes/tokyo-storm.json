@@ -14,10 +14,10 @@
     "secondaryForeground": "#c0caf5",
     "muted": "#2f354b",
     "mutedForeground": "#aab5df",
-    "accent": "#bb9af7",
-    "accentForeground": "#24283b",
+    "accent": "#2f354b",
+    "accentForeground": "#c0caf5",
     "destructive": "#f7768e",
-    "destructiveForeground": "#c0caf5",
+    "destructiveForeground": "#24283b",
     "border": "#2f354b",
     "input": "#2f354b",
     "ring": "#7aa2f7"
