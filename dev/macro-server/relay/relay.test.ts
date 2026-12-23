@@ -401,6 +401,28 @@ test('published rights are applied up to the last authorization', async () => {
   await outcome;
 });
 
+test('inventory delivery requires server.read even when the device can read runs', async () => {
+  const target = await associate();
+  const token = await open(target);
+  const { session_id } = target.device;
+  const inventory = () => relay.submit(session_id, envelope(target, { operation: 'inventory.read' }));
+  expect((await publish(target, token, { generation: 2, permissions: ['server.read'] })).type).toBe('response');
+  // The encrypted response can contain just the server identity and rights.
+  const allowed = inventory();
+  const { message, delivery_id } = (await poll(target, token)).body;
+  expect(message.operation).toBe('inventory.read');
+  const reply = sealedAnswer(message);
+  expect((await send(target.path + '/deliveries/' + delivery_id + '/result',
+    { contract, outcome: 'answered', message: reply }, token)).status).toBe(204);
+  expect(await allowed).toEqual({ outcome: 'answered', message: reply });
+
+  const waiting = inventory();
+  expect((await publish(target, token, { generation: 3, permissions: ['runs.read'] })).type).toBe('response');
+  expect((await poll(target, token)).status).toBe(204);
+  expect(await waiting).toEqual({ outcome: 'refused', code: 'forbidden', source: 'relay' });
+  expect(refusal(() => void inventory())).toBe('forbidden');
+});
+
 test('a closed device session stops its deliveries', async () => {
   const target = await associate();
   const token = await open(target);
