@@ -459,8 +459,11 @@ refuse une autre identité. Le test ouvre alors une session HTTPS signée, synch
 `rights.read` et `capabilities.read` depuis une vraie base SQLite. Après
 lecture des réponses, le service Desktop passe à l’état en ligne.
 
-Le test rejoue le parcours avec deux archives. La première impose un modèle,
-la seconde laisse l’espace choisir. Chaque essai repart d’un espace neuf.
+Le test rejoue le parcours avec deux archives. La première impose le modèle
+du premier fournisseur, la seconde utilise celui du deuxième, défini par défaut.
+Les deux modèles ont le même identifiant chez leurs fournisseurs respectifs.
+Chaque essai repart d’un espace neuf et vérifie le nom complet, le fournisseur
+et la destination retenus avant de substituer le transport du modèle.
 Le serveur relit le [modèle par défaut et les deux déclarations](providers.md#redémarrage).
 Il construit le catalogue de publication à partir des connexions actives
 dont le coffre peut lire les clés. Le moteur reçoit les mêmes déclarations.

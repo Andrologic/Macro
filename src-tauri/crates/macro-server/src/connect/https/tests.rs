@@ -289,9 +289,15 @@ async fn configure_owner_models(store: &crate::store::SpaceStore) {
             protocol: Protocol::ChatCompletions,
         });
     }
-    PersonalSettings::save(store, Kind::Owner, 0, providers, Some("demo/model".into()))
-        .await
-        .unwrap();
+    PersonalSettings::save(
+        store,
+        Kind::Owner,
+        0,
+        providers,
+        Some("second/model".into()),
+    )
+    .await
+    .unwrap();
 }
 
 /// Exercise the two independent implementations over a real local TLS socket.
@@ -460,7 +466,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     let (models, settings) = PersonalModels::restore(store.clone(), Kind::Owner)
         .await
         .unwrap();
-    assert_eq!(settings.default_model(), Some("demo/model"));
+    assert_eq!(settings.default_model(), Some("second/model"));
     let declarations = models.declarations().unwrap();
     assert_eq!(declarations.len(), 2);
     let inspector = ProviderCatalog::open(&store, Kind::Owner, &declarations)
@@ -492,9 +498,22 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
             self.0.adapter(approved)?;
             assert_eq!(approved.len(), 1);
-            assert_eq!(approved[0].name, "demo/model");
+            let (prefix, host) = if self.2 {
+                ("second", "other")
+            } else {
+                ("demo", "models")
+            };
+            assert_eq!(approved[0].name, format!("{prefix}/model"));
+            assert_eq!(
+                approved[0].approved.provider_id,
+                format!("provider-{prefix}")
+            );
+            assert_eq!(
+                approved[0].approved.destination,
+                format!("https://{host}.example.test/v1")
+            );
             assert_eq!(approved[0].host_default, self.2);
-            let mut config = json!({"providers":{"demo":{"protocol":"chat-completions",
+            let mut config = json!({"providers":{(prefix):{"protocol":"chat-completions",
                 "baseUrl":self.1,"models":["model"]}}});
             if approved[0].host_default {
                 config["defaultModel"] = json!(approved[0].name);
