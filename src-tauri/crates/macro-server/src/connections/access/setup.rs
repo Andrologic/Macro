@@ -319,11 +319,12 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
             let Some(key) = key else { continue };
             let written = self
                 .store
-                .write_secret(
+                .write_secret_checked(
                     &plan.key_operation(provider),
                     &provider.connection(key.generation),
                     WriteReason::Reconnection,
                     &key.value.0,
+                    async |tx| self.authorize(tx, author, Access::Change).await,
                 )
                 .await?;
             if !written.succeeded {
@@ -379,11 +380,15 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
             connection.generation,
         ]);
         let operation = operation(author, operation_id, &params)?;
-        let reason = WriteReason::Renewal;
-        let written = self
-            .store
-            .write_secret(&operation, &connection, reason, &key.value.0);
-        Ok(written.await?)
+        self.store
+            .write_secret_checked(
+                &operation,
+                &connection,
+                WriteReason::Renewal,
+                &key.value.0,
+                async |tx| self.authorize(tx, author, Access::Change).await,
+            )
+            .await
     }
 
     async fn revoke_once(
@@ -395,21 +400,22 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         let params = json!(["providers.revoke/1", connection_id]);
         let operation = operation(author, operation_id, &params)?;
         let _changing = self.changing.lock().await;
-        let mut tx = self.store.pool().begin().await?;
-        self.authorize(&mut tx, author, Access::Storage).await?;
-        // The connections of other services have their own rights.
-        find(&mut tx, connection_id)
-            .await?
-            .filter(|current| current.class == Class::Model)
-            .ok_or(SpaceError::NotFound)?;
-        tx.rollback().await?;
-        Ok(self
-            .store
-            .revoke_connection(&operation, connection_id)
-            .await?)
+        self.store
+            .revoke_connection_checked(&operation, connection_id, async |tx| {
+                self.authorize(tx, author, Access::Storage).await?;
+                // The connections of other services have their own rights.
+                find(tx, connection_id)
+                    .await?
+                    .filter(|current| current.class == Class::Model)
+                    .ok_or(SpaceError::NotFound)?;
+                Ok(())
+            })
+            .await
     }
 
-    /// Check who acts, against what the host and the space record now.
+    /// Check who acts, against what the host and the space record now. Every change
+    /// calls it in its own transaction, under the write lock: a right withdrawn
+    /// before is always seen, and one withdrawn later follows the change.
     async fn authorize(
         &self,
         tx: &mut SqliteConnection,

@@ -31,8 +31,10 @@ coffre. `state` montre encore sa connexion et `revoke` l’accepte.
 
 ## Droits
 
-Chaque appel relit l’état actuel. `configure` le relit aussi dans la transaction
-qui enregistre les réglages.
+Chaque changement relit l’état actuel dans la transaction SQLite qui l’enregistre :
+la réservation de chaque clé pour `configure` et `renew`, la révocation pour
+`revoke`, puis les réglages pour `configure`. `configure` et `renew` font aussi un
+premier contrôle avant de prendre le coffre.
 
 | Condition | `state`, `revoke` | `configure`, `renew` | Code du refus |
 | --- | --- | --- | --- |
@@ -51,6 +53,11 @@ l’hôte, jamais le contenu brut d’une demande.
 - `configure` attend la génération des réglages et celle de chaque connexion dont
   il remplace la clé. `renew` attend celle de la connexion. Une valeur dépassée
   donne `GENERATION_CONFLICT`. `configure` compare tout avant d’écrire la première clé.
+- Le coffre est toujours pris avant SQLite. La relecture des droits a lieu sous ces
+  deux verrous et n’emploie que la transaction en cours.
+- Un retrait des droits de l’appareil enregistré avant cette transaction refuse le
+  changement, sans réservation ni reçu. Un retrait enregistré après la réservation
+  d’une clé n’annule pas cette écriture.
 - `revoke` n’attend aucune génération : une révocation l’emporte toujours.
 - Répéter une opération rend son premier reçu. Le même identifiant avec d’autres
   paramètres donne `OPERATION_CONFLICT`.
@@ -74,10 +81,11 @@ enregistrement, même si la suite de `configure` échoue.
 
 ## Limites
 
-- Les droits sont relus juste avant chaque écriture d’un appel, mais pas dans la
-  transaction du coffre. Un droit retiré entre les deux peut laisser une clé
-  enregistrée. Les réglages de `configure` sont alors refusés. `state` montre la
-  connexion.
+- Un droit retiré pendant `configure` arrête les clés suivantes et les réglages,
+  mais laisse les clés déjà réservées. Un appareil autorisé les voit avec `state` et
+  peut les révoquer.
+- La politique de l’hôte est un fichier, hors de SQLite. Elle est relue dans chaque
+  transaction, mais l’hôte peut la remplacer entre cette lecture et la validation.
 - Le [catalogue des publications](providers.md#limites) doit toujours être rouvert
   après un changement.
 - Les [tests du module](../../src-tauri/crates/macro-server/src/connections/access/setup/tests.rs)

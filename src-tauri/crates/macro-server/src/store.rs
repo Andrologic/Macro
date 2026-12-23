@@ -6,7 +6,7 @@ use crate::{
     lock::LockedSpace,
     vault::{Class, SecretValue, SpaceKey, Vault, MAX_VALUE},
 };
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::{fmt, sync::Arc};
 use tokio::sync::Mutex;
 
@@ -114,8 +114,24 @@ impl SpaceStore {
         reason: WriteReason,
         value: &[u8],
     ) -> Result<Receipt, SpaceError> {
-        let vault = self.vault.lock().await;
-        connections::write(&self.pool, &vault, operation, connection, reason, value).await
+        let check = connections::unchecked;
+        self.write_secret_checked(operation, connection, reason, value, check)
+            .await
+    }
+
+    /// [`Self::write_secret`], if `check` accepts it in the transaction that
+    /// reserves the write. `check` runs with the vault held: it only uses the
+    /// given SQLite connection.
+    pub(crate) async fn write_secret_checked<E: From<SpaceError>>(
+        &self,
+        operation: &Operation,
+        connection: &ConnectionRef,
+        reason: WriteReason,
+        value: &[u8],
+        check: impl AsyncFnOnce(&mut SqliteConnection) -> Result<(), E>,
+    ) -> Result<Receipt, E> {
+        let (pool, vault) = (&self.pool, self.vault.lock().await);
+        connections::write(pool, &vault, operation, connection, reason, value, check).await
     }
 
     /// Make the current secret of a connection unusable, and any renewal that
@@ -125,8 +141,20 @@ impl SpaceStore {
         operation: &Operation,
         connection_id: &str,
     ) -> Result<Receipt, SpaceError> {
+        self.revoke_connection_checked(operation, connection_id, connections::unchecked)
+            .await
+    }
+
+    /// [`Self::revoke_connection`], if `check` accepts it in the transaction that
+    /// revokes, under the same rule as [`Self::write_secret_checked`].
+    pub(crate) async fn revoke_connection_checked<E: From<SpaceError>>(
+        &self,
+        operation: &Operation,
+        connection_id: &str,
+        check: impl AsyncFnOnce(&mut SqliteConnection) -> Result<(), E>,
+    ) -> Result<Receipt, E> {
         let vault = self.vault.lock().await;
-        connections::revoke(&self.pool, &vault, operation, connection_id).await
+        connections::revoke(&self.pool, &vault, operation, connection_id, check).await
     }
 
     /// First association only. Never replace keys behind a pending offer.

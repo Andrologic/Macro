@@ -9,7 +9,7 @@ use crate::{
     vault::{Class, SecretValue, Vault, MAX_VALUE},
 };
 use serde_json::{json, Value};
-use sqlx::{Row, SqliteConnection, SqlitePool};
+use sqlx::{Row, Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod access;
@@ -102,25 +102,47 @@ pub(crate) async fn read(
         .ok_or(SpaceError::ReauthRequired)
 }
 
-pub(crate) async fn write(
+/// Check of an operation that needs no other right than its caller has.
+pub(crate) async fn unchecked(_: &mut SqliteConnection) -> Result<(), SpaceError> {
+    Ok(())
+}
+
+/// Start the transaction of a change, once `check` accepts it. `check` runs
+/// under the write lock of SQLite, so what it reads there cannot change before
+/// the commit. It must not use the vault, which the caller already holds.
+async fn begin_checked<E: From<SpaceError>>(
+    pool: &SqlitePool,
+    check: impl AsyncFnOnce(&mut SqliteConnection) -> Result<(), E>,
+) -> Result<Transaction<'static, Sqlite>, E> {
+    let begun = pool.begin_with("BEGIN IMMEDIATE").await;
+    let mut tx = begun.map_err(SpaceError::from)?;
+    check(&mut tx).await?;
+    Ok(tx)
+}
+
+/// `check` decides in the transaction that reserves the write. After a refusal,
+/// nothing is reserved and the vault does not receive the value.
+pub(crate) async fn write<E: From<SpaceError>>(
     pool: &SqlitePool,
     vault: &Vault,
     operation: &Operation,
     connection: &ConnectionRef,
     reason: WriteReason,
     value: &[u8],
-) -> Result<Receipt, SpaceError> {
+    check: impl AsyncFnOnce(&mut SqliteConnection) -> Result<(), E>,
+) -> Result<Receipt, E> {
     check_request(operation, &connection.id)?;
     if !is_sha256(&connection.binding_sha256)
         || connection.generation < 0
         || value.is_empty()
         || value.len() > MAX_VALUE
     {
-        return Err(SpaceError::InvalidRequest);
+        return Err(SpaceError::InvalidRequest.into());
     }
     // Also removes any older entry that has the generation reserved below.
     settle(pool, vault, &connection.id).await?;
-    if let Some(receipt) = reserve(pool, operation, connection, reason).await? {
+    let tx = begin_checked(pool, check).await?;
+    if let Some(receipt) = reserve(tx, operation, connection, reason).await? {
         return Ok(receipt);
     }
     // After a failure, the entry may or may not be visible. `settle` cancels the
@@ -128,25 +150,20 @@ pub(crate) async fn write(
     // neither, the write stays reserved and the caller gets an error.
     let _ = store(vault, connection, value);
     settle(pool, vault, &connection.id).await?;
-    receipt(
-        &mut *pool.acquire().await?,
-        operation,
-        WRITE,
-        &connection.id,
-    )
-    .await?
-    .ok_or(SpaceError::VaultUnavailable)
+    let mut db = pool.acquire().await.map_err(SpaceError::from)?;
+    let receipt = receipt(&mut db, operation, WRITE, &connection.id).await?;
+    Ok(receipt.ok_or(SpaceError::VaultUnavailable)?)
 }
 
-/// First step of a write. Returns the receipt of a repeated operation.
+/// First step of a write, which ends the transaction of its check. Returns the
+/// receipt of a repeated operation.
 async fn reserve(
-    pool: &SqlitePool,
+    mut tx: Transaction<'_, Sqlite>,
     operation: &Operation,
     connection: &ConnectionRef,
     reason: WriteReason,
 ) -> Result<Option<Receipt>, SpaceError> {
     let class: Class = connection.class.into();
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if let Some(receipt) = receipt(&mut tx, operation, WRITE, &connection.id).await? {
         return Ok(Some(receipt));
     }
@@ -202,14 +219,26 @@ fn store(vault: &Vault, connection: &ConnectionRef, value: &[u8]) -> Result<(), 
 }
 
 /// Make every value of a connection unusable, including one being written.
-pub(crate) async fn revoke(
+/// `check` decides in the transaction that revokes.
+pub(crate) async fn revoke<E: From<SpaceError>>(
+    pool: &SqlitePool,
+    vault: &Vault,
+    operation: &Operation,
+    id: &str,
+    check: impl AsyncFnOnce(&mut SqliteConnection) -> Result<(), E>,
+) -> Result<Receipt, E> {
+    check_request(operation, id)?;
+    let tx = begin_checked(pool, check).await?;
+    Ok(revoke_in(tx, pool, vault, operation, id).await?)
+}
+
+async fn revoke_in(
+    mut tx: Transaction<'_, Sqlite>,
     pool: &SqlitePool,
     vault: &Vault,
     operation: &Operation,
     id: &str,
 ) -> Result<Receipt, SpaceError> {
-    check_request(operation, id)?;
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if let Some(receipt) = receipt(&mut tx, operation, REVOKE, id).await? {
         return Ok(receipt);
     }

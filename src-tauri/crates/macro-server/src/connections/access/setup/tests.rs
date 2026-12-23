@@ -156,6 +156,29 @@ impl Bench {
         )
     }
 
+    /// Connections, even for a device that may no longer read the state.
+    async fn connections(&self) -> Vec<(String, i64, String)> {
+        sqlx::query_as(
+            "SELECT connection_id, generation, state FROM server_connections
+             ORDER BY connection_id",
+        )
+        .fetch_all(self.store.pool())
+        .await
+        .unwrap()
+    }
+
+    /// Recorded operations of a request, including those of its keys.
+    async fn operations(&self, id: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM server_operations
+             WHERE operation_id = ?1 OR operation_id LIKE ?1 || '/%'",
+        )
+        .bind(id)
+        .fetch_one(self.store.pool())
+        .await
+        .unwrap()
+    }
+
     async fn key(&self, name: &str) -> Result<String, &'static str> {
         let key = self.setup.models().key(&approved(name)).await;
         key.map(|key| String::from_utf8(key.expose().to_vec()).unwrap())
@@ -380,7 +403,12 @@ async fn a_key_lost_before_the_vault_needs_a_new_operation() {
     let plan = Plan::new(&bench.owner, both("configure-1")).unwrap();
     let first = provider("first").declaration;
     let reserved = reserve(
-        bench.store.pool(),
+        bench
+            .store
+            .pool()
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .unwrap(),
         &plan.key_operation(&first),
         &first.connection(0),
         WriteReason::Reconnection,
@@ -550,6 +578,97 @@ async fn a_change_during_the_configuration_prevents_the_settings() {
     assert_eq!(bench.default_model(), None);
     let settings = PersonalSettings::load(&bench.store, Kind::Owner).await;
     assert_eq!(settings.unwrap().generation(), 0);
+}
+
+#[tokio::test]
+async fn a_right_withdrawn_between_two_keys_stops_the_second_one() {
+    let bench = Bench::new().await;
+    bench
+        .sql(
+            "CREATE TRIGGER synthetic_withdrawal AFTER UPDATE ON server_connections
+             WHEN NEW.state = 'active' AND NEW.connection_id = 'conn_first'
+             BEGIN UPDATE server_devices SET generation = generation + 1,
+                 permissions_json = '[]', encryption_key = NULL; END",
+        )
+        .await;
+    let refused = bench.configure(both("configure-1")).await;
+    assert_eq!(refused, Err("forbidden"));
+    // The first key preceded the withdrawal. The second one left no trace.
+    assert_eq!(
+        bench.connections().await,
+        [connection("first", 1, "active")]
+    );
+    assert_eq!(bench.operations("configure-1").await, 1);
+}
+
+#[tokio::test]
+async fn a_right_withdrawn_before_the_reservation_stops_a_renewal() {
+    let bench = Bench::new().await;
+    bench.configure(both("configure-1")).await.unwrap();
+    // The vault cancels this older write after the first check of the renewal and
+    // before its reservation. The right disappears at that exact point.
+    let tx = bench.store.pool().begin_with("BEGIN IMMEDIATE").await;
+    let first = provider("first").declaration;
+    let older = operation(&bench.owner, "older".into(), &json!([])).unwrap();
+    let reserved = reserve(
+        tx.unwrap(),
+        &older,
+        &first.connection(1),
+        WriteReason::Renewal,
+    )
+    .await;
+    assert_eq!(reserved.unwrap(), None);
+    bench
+        .sql(
+            "CREATE TRIGGER synthetic_withdrawal AFTER UPDATE ON server_connections
+             WHEN OLD.pending_operation_id = 'older' AND NEW.pending_operation_id IS NULL
+             BEGIN UPDATE server_devices SET generation = generation + 1,
+                 permissions_json = '[]', encryption_key = NULL; END",
+        )
+        .await;
+    let refused = bench.renew("renew-1", 1, RENEWED).await;
+    assert_eq!(refused, Err("forbidden"));
+    assert_eq!(bench.operations("renew-1").await, 0);
+    assert_eq!(
+        bench.connections().await[0],
+        connection("first", 1, "active")
+    );
+    assert_eq!(bench.key("first").await.unwrap(), FIRST);
+}
+
+#[tokio::test]
+async fn a_revocation_follows_what_was_committed_before_it() {
+    let bench = Bench::new().await;
+    bench.configure(both("configure-1")).await.unwrap();
+    let account = bench.account().to_owned();
+    let changes = [
+        // A suspension that comes first does not prevent it.
+        ("conn_second", "SELECT 1", None),
+        (
+            "conn_first",
+            "UPDATE server_devices SET generation = generation + 1,
+                 permissions_json = '[]', encryption_key = NULL",
+            Some("forbidden"),
+        ),
+    ];
+    for (id, change, refusal) in changes {
+        // Another writer holds SQLite, so the revocation has to wait for it.
+        let begun = bench.store.pool().begin_with("BEGIN IMMEDIATE").await;
+        let mut writer = begun.unwrap();
+        let mut revoked = Box::pin(bench.revoke(id, id));
+        let waiting = tokio::time::timeout(Duration::from_millis(200), &mut revoked).await;
+        assert!(waiting.is_err());
+        bench.write_policy("owner", &account, Some("suspended"));
+        sqlx::raw_sql(change).execute(&mut *writer).await.unwrap();
+        writer.commit().await.unwrap();
+        assert_eq!(revoked.await.err(), refusal);
+    }
+    let expected = [
+        connection("first", 1, "active"),
+        connection("second", 2, "revoked"),
+    ];
+    assert_eq!(bench.connections().await, expected);
+    assert_eq!(bench.operations("conn_first").await, 0);
 }
 
 #[tokio::test]

@@ -94,7 +94,7 @@ async fn a_stop_after_the_reservation_keeps_the_previous_value() {
     let a = spaces.create(A);
     let store = connected(&a).await;
     reserve(
-        store.pool(),
+        store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap(),
         &operation("next"),
         &at(1),
         WriteReason::Renewal,
@@ -122,7 +122,7 @@ async fn a_stop_after_the_vault_keeps_the_new_value() {
     let store = connected(&a).await;
     let vault = vault(&store, &a);
     reserve(
-        store.pool(),
+        store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap(),
         &operation("next"),
         &at(1),
         WriteReason::Renewal,
@@ -177,7 +177,7 @@ async fn a_revocation_defeats_a_renewal_at_any_step() {
         let vault = vault(&store, &a);
         if steps > 0 {
             reserve(
-                store.pool(),
+                store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap(),
                 &operation("next"),
                 &at(1),
                 WriteReason::Renewal,
@@ -425,4 +425,52 @@ async fn a_vault_that_cannot_be_written_fails_the_write_only() {
     store.close().await;
     let store = open(&a).await;
     assert!(vault(&store, &a).is_empty().unwrap());
+}
+
+/// Leave a change in the transaction of the check, show that no other writer can
+/// start meanwhile, then refuse.
+async fn refuse_under_the_lock(
+    store: &SpaceStore,
+    tx: &mut SqliteConnection,
+) -> Result<(), SpaceError> {
+    sqlx::query("UPDATE server_connections SET state = 'reauth_required'")
+        .execute(tx)
+        .await?;
+    // Detached, so that this delay does not go back to the pool.
+    let mut other = store.pool().acquire().await?.detach();
+    sqlx::raw_sql("PRAGMA busy_timeout = 0")
+        .execute(&mut other)
+        .await?;
+    let begun = sqlx::raw_sql("BEGIN IMMEDIATE").execute(&mut other).await;
+    assert!(begun.is_err(), "the check does not hold the write lock");
+    Err(SpaceError::OperationConflict)
+}
+
+#[tokio::test]
+async fn a_check_decides_in_the_transaction_of_the_change() {
+    let spaces = Spaces::new();
+    let store = connected(&spaces.create(A)).await;
+    let written = store
+        .write_secret_checked(
+            &operation("checked"),
+            &at(1),
+            WriteReason::Renewal,
+            b"two",
+            async |tx| refuse_under_the_lock(&store, tx).await,
+        )
+        .await;
+    assert!(matches!(written, Err(SpaceError::OperationConflict)));
+    let revoked = store
+        .revoke_connection_checked(&operation("checked"), ID, async |tx| {
+            refuse_under_the_lock(&store, tx).await
+        })
+        .await;
+    assert!(matches!(revoked, Err(SpaceError::OperationConflict)));
+    // Neither the change of the check nor the operation remains.
+    assert_eq!(value(&store, 1).await.unwrap(), b"one");
+    let again = store
+        .write_secret(&operation("checked"), &at(1), WriteReason::Renewal, b"two")
+        .await;
+    assert!(again.unwrap().succeeded);
+    assert_eq!(value(&store, 2).await.unwrap(), b"two");
 }
