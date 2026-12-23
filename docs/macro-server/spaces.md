@@ -157,8 +157,8 @@ WantedBy=multi-user.target
 - `Delegate` et `DelegateSubgroup` servent aux limites par travail d’Argentic. C2
   fixe aussi `MemoryMax`, `TasksMax` et `CPUQuota` par espace.
 - Un espace invité interdit en plus la boucle locale, les réseaux privés, partagés
-  et de lien local, en IPv4 et IPv6, avec `IPAddressDeny`. Le résolveur DNS est
-  l’unique exception. L’application contrôle aussi l’adresse résolue à chaque appel.
+  et de lien local, en IPv4 et IPv6, avec `IPAddressDeny`. La résolution DNS
+  passe par le socket Unix de `systemd-resolved`, sans exception IP.
   Un espace propriétaire applique les destinations autorisées dans l’application,
   car ce filtre bloquerait aussi le relais local d’Argentic.
 - Le code `73` indique une racine déjà verrouillée. Le code `78` signale une
@@ -180,22 +180,30 @@ intermédiaire et avec un environnement vidé. Chaque opération se répète apr
   redémarrage, seul `Host::resume` doit les relancer après contrôle du filtrage.
 - **Réseau d’un invité.** Avant le départ, l’hôte écrit
   `/etc/systemd/system/macro-server@<SpaceId>.service.d/50-guest-network.conf`. Il
-  vérifie les limites chargées par systemd. Une unité temporaire prouve ensuite, une
-  fois par processus, que le noyau les applique : sans ce support, systemd démarre
-  l’unité sans filtre. Au moindre échec, l’unité est arrêtée et désactivée. Les
-  adresses non spécifiées et de multidiffusion sont aussi interdites.
+  vérifie les limites chargées par systemd et refuse les exceptions
+  `IPAddressAllow` de l’unité et de ses tranches parentes, racine comprise.
+  Avant chaque lancement par l’hôte, une unité éphémère sans privilège lit
+  les adresses de la machine avec `ip -j address show`. L’hôte, qui possède
+  son propre espace de noms réseau, ajoute les adresses encore absentes du
+  filtre aux interdictions. Une erreur de lecture empêche le démarrage.
+  Une fois par processus hôte, une autre unité teste sous le compte invité
+  le refus des envois locaux et la résolution du nom synthétique
+  `_localdnsstub`. Tout échec entraîne l’arrêt et la désactivation de l’unité invitée.
+- **Prérequis des invités sur Ubuntu 24.04.** Il faut `iproute2`, `systemd-resolved`
+  actif et [libnss-resolve](https://manpages.ubuntu.com/manpages/noble/en/man8/nss-resolve.8.html)
+  avec `resolve` dans la ligne `hosts` de `/etc/nsswitch.conf`. Le paquet Macro
+  ne change pas la résolution de noms de l’hôte. L’usage personnel ne dépend
+  pas de ce réglage.
 - **Arrêt.** L’unité est désactivée et arrêtée. Les processus restants sont tués.
   L’opération réussit seulement si le groupe de contrôle est vide.
 
 **Limites**
 
-- `IPAddressAllow=127.0.0.53` autorise tous les ports de cette adresse. Un invité
-  peut donc joindre un service local qui écoute sur `0.0.0.0`. systemd ne sait pas
-  filtrer par port. À fermer avant d’accueillir des invités, par exemple avec un
-  pare-feu. Les adresses publiques de la machine ne sont pas interdites non plus.
-- Seul le résolveur `127.0.0.53` de `systemd-resolved` est admis. Avec un autre
-  résolveur, un invité n’a pas de DNS.
-- Une exception ajoutée par l’administrateur à une tranche parente n’est pas détectée.
+- Le filtre utilise les adresses présentes au contrôle. Une nouvelle adresse
+  ajoutée pendant le fonctionnement, une redirection externe ou une modification
+  ultérieure des règles par un administrateur ne sont pas couvertes. Un redémarrage
+  automatique de l’unité par systemd conserve le dernier filtre. Avant la bêta,
+  il reste à assurer la protection pendant ces changements.
 - L’unité de `macro-server host` peut écrire dans tout `/etc`, car `useradd` y
   remplace des fichiers et l’hôte y pose les limites des invités.
 

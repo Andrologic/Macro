@@ -398,14 +398,20 @@ instance et le départ unique sont testés [séparément avec le relais local](.
 
 ### Recette de la mise à jour en activité
 
-Le 23 décembre 2026, **192 contrôles ont réussi en 184 secondes** dans une VM
-Ubuntu 24.04.5 ARM64, dont les 11 contrôles du diagnostic avant association.
-Le paquet vient de `78c6ef165`, avec un binaire compilé en mode debug puis
-allégé de ses symboles. La nouvelle version
-contient le même programme sous un numéro supérieur. L’hôte est le vrai programme. Le
+Le 23 décembre 2026, **197 contrôles ont réussi** dans une VM Ubuntu 24.04.5
+ARM64, dont les 11 contrôles du diagnostic avant association et les contrôles
+réseau des invités. Le paquet inclut le filtrage des adresses de l’hôte,
+avec un binaire compilé en mode debug puis allégé de ses symboles. La mise à
+jour utilise le même programme sous un numéro supérieur. L’hôte est le vrai programme. Le
 propriétaire actif et l’invité suspendu sont des témoins, et l’invité est inscrit à la main
 dans `host.db`.
 
+- Dans la VM seulement, la recette installe `libnss-resolve` puis ajoute
+  `192.0.2.7/32` à l’interface locale avant de lancer les espaces. Cette adresse
+  de documentation est hors des plages privées. L’envoi local réussit sous le
+  compte propriétaire et échoue sous le compte invité. Le témoin invité résout
+  `_localdnsstub` sans exception IP. Le redémarrage suivant retire cette adresse.
+  Les [limites du filtrage](spaces.md) restent applicables.
 - `dpkg` seul, une version antérieure, un travail en cours et un espace inconnu de
   l’hôte sont refusés. Les processus, les politiques et `host.db` restent identiques.
 - Un travail ajouté après l’arrêt de l’hôte annule la mise à jour sans arrêter les espaces.

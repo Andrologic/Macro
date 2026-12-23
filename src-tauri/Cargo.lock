@@ -3550,6 +3550,7 @@ dependencies = [
  "argentic-runtime",
  "aws-lc-sys",
  "base64 0.22.1",
+ "ipnet",
  "jsonschema",
  "libc",
  "macro-engine",

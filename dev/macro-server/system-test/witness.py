@@ -46,6 +46,10 @@ report = {
     "listHome": attempt(lambda: os.listdir("/home/ubuntu")),
     "others": sorted({attempt(lambda: os.listdir(f"/var/lib/macro-server/spaces/{name}")) for name in others}),
 }
+if os.path.exists("/opt/q4/check-local-address"):
+    report["resolver"] = subprocess.run(["bash", "/opt/q4/guest-network-check.sh"]).returncode
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        report["localAddress"] = attempt(lambda: probe.sendto(b"x", ("192.0.2.7", 9)))
 with open(f"{root}/logs/witness.json", "w") as file:
     json.dump(report, file)
 

@@ -31,7 +31,10 @@ struct World {
     failing: Vec<(&'static str, i32)>,
     /// `USERGROUPS_ENAB no`.
     keeps_group: bool,
-    /// Range that another drop-in allows.
+    global_address: Option<&'static str>,
+    probe_failure: Option<i32>,
+    /// A parent with an IP exception.
+    allowed_slice: Option<&'static str>,
     also_allowed: &'static str,
     /// `SIGKILL`s needed to empty a control group after a stop.
     survives: u32,
@@ -138,7 +141,17 @@ impl World {
                 key[0] ^= u8::from(self.wrong_key);
                 (0, key)
             }
-            ("systemd-run", _) => (0, vec![]),
+            ("systemd-run", [.., "-j", "address", "show"]) => {
+                let mut addresses = vec![serde_json::json!({"local":"127.0.0.1"})];
+                if let Some(ip) = self.global_address {
+                    addresses.push(serde_json::json!({"local":ip}));
+                }
+                (
+                    0,
+                    serde_json::to_vec(&serde_json::json!([{"addr_info":addresses}])).unwrap(),
+                )
+            }
+            ("systemd-run", [.., "-c", PROBE]) => (self.probe_failure.unwrap_or(0), vec![]),
             ("systemctl", ["daemon-reload"]) => {
                 self.loaded.clear();
                 for entry in fs::read_dir(&self.units).unwrap() {
@@ -150,7 +163,7 @@ impl World {
                 }
                 (0, vec![])
             }
-            ("systemctl", ["show", _, unit]) => (0, self.show(unit).into_bytes()),
+            ("systemctl", ["show", _, "--", unit]) => (0, self.show(unit).into_bytes()),
             ("systemctl", ["start", unit]) => {
                 self.state.active.insert((*unit).to_owned());
                 self.set_populated(unit, true);
@@ -195,7 +208,7 @@ impl World {
         let group = self.group(unit).exists();
         format!(
             "LoadState=loaded\nNeedDaemonReload=no\nActiveState={}\nControlGroup={}\n\
-             IPAddressDeny={}\nIPAddressAllow={}{}\n",
+             IPAddressDeny={}\nIPAddressAllow={}{}\nSlice={}\n",
             if active { "active" } else { "inactive" },
             if group {
                 format!("/macro.slice/{unit}")
@@ -204,7 +217,16 @@ impl World {
             },
             last("IPAddressDeny"),
             last("IPAddressAllow"),
-            self.also_allowed,
+            if self.allowed_slice == Some(unit) {
+                "127.0.0.53/32"
+            } else {
+                self.also_allowed
+            },
+            match unit {
+                "-.slice" => "",
+                "system.slice" => "-.slice",
+                _ => "system.slice",
+            },
         )
     }
 
@@ -291,7 +313,11 @@ impl Machine {
     /// Commands that are not questions.
     fn changes(&self) -> Vec<String> {
         let mut calls = self.calls();
-        calls.retain(|call| !call.starts_with("getent") && !call.starts_with("systemctl show"));
+        calls.retain(|call| {
+            !call.starts_with("getent")
+                && !call.starts_with("systemctl show")
+                && !call.ends_with("ip -j address show")
+        });
         calls
     }
 
@@ -647,11 +673,18 @@ fn a_guest_starts_only_after_its_networks_are_denied() {
 #[test]
 fn a_guest_without_proven_limits_is_stopped() {
     type Fault = fn(&mut World);
-    let faults: [(&str, Fault); 5] = [
-        ("no filter", |world| {
-            world.failing = vec![("systemd-run", 3)]
+    let faults: [(&str, Fault); 8] = [
+        ("system slice exception", |world| {
+            world.allowed_slice = Some("system.slice")
         }),
-        ("no probe", |world| world.failing = vec![("systemd-run", 1)]),
+        ("root slice exception", |world| {
+            world.allowed_slice = Some("-.slice")
+        }),
+        ("no filter", |world| world.probe_failure = Some(3)),
+        ("no resolver", |world| world.probe_failure = Some(2)),
+        ("no address inventory", |world| {
+            world.failing = vec![("systemd-run", 1)]
+        }),
         ("no reload", |world| {
             world.loaded.clear();
             world.failing = vec![("systemctl daemon-reload", 1)];
@@ -703,13 +736,16 @@ fn the_loaded_limits_may_only_be_stricter() {
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
         )
     };
+    let is_isolated =
+        |shown: &BTreeMap<String, String>| super::is_isolated(shown, &BTreeSet::new());
     let all = DENIED.join(" ");
     let more = format!("203.0.113.0/24 {all}");
-    assert!(is_isolated(&shown(&all, RESOLVER, "no")).unwrap());
-    assert!(is_isolated(&shown(&more, RESOLVER, "no")).unwrap());
-    assert!(!is_isolated(&shown(&all, RESOLVER, "yes")).unwrap());
+    assert!(is_isolated(&shown(&all, "", "no")).unwrap());
+    assert!(is_isolated(&shown(&more, "", "no")).unwrap());
+    assert!(!is_isolated(&shown(&all, "", "yes")).unwrap());
+    assert!(!is_isolated(&shown(&all, "127.0.0.53/32", "no")).unwrap());
     assert!(!is_isolated(&shown(&all, "127.0.0.0/8", "no")).unwrap());
-    assert!(!is_isolated(&shown(&DENIED[1..].join(" "), RESOLVER, "no")).unwrap());
+    assert!(!is_isolated(&shown(&DENIED[1..].join(" "), "", "no")).unwrap());
     assert!(is_isolated(&BTreeMap::new()).is_err());
 }
 
@@ -808,7 +844,7 @@ fn tools_get_their_input_and_a_clean_environment() {
         .is_none());
     // Without a filter, the probe must not succeed.
     let output = Processes.run("/usr/bin/bash", &["-c", PROBE], &[]).unwrap();
-    assert_ne!(output.code, Some(0));
+    assert_eq!(output.code, Some(3));
 }
 
 /// The package prepares the owner's space with the same names and limits.
@@ -846,4 +882,57 @@ fn the_package_and_the_host_agree() {
     ] {
         assert!(service.contains(expected), "{expected}");
     }
+}
+
+#[test]
+fn the_guest_filter_covers_the_machines_own_global_addresses() {
+    let local = local_addresses(
+        br#"[{"addr_info":[{"local":"::1"},{"local":"10.1.2.3"}]},
+        {"addr_info":[{"local":"192.0.2.7"},{"local":"2001:db8::4"},{"local":"192.0.2.7"}]}]"#,
+    )
+    .unwrap();
+    assert_eq!(
+        local,
+        BTreeSet::from(["192.0.2.7/32".into(), "2001:db8::4/128".into()])
+    );
+    let mut world = World::default();
+    let name = unit(&space(A));
+    for (addresses, expected) in [(BTreeSet::new(), false), (local.clone(), true)] {
+        world.loaded.insert(name.clone(), guest_network(&addresses));
+        let shown = world
+            .show(&name)
+            .lines()
+            .map(|line| {
+                let (k, v) = line.split_once('=').unwrap();
+                (k.to_string(), v.to_string())
+            })
+            .collect();
+        assert_eq!(is_isolated(&shown, &local).unwrap(), expected);
+    }
+    for bad in [
+        "[]",
+        "[{}]",
+        r#"[{"addr_info":[{"local":"127.0.0.1"},{"local":"invalid"}]}]"#,
+    ] {
+        assert!(local_addresses(bad.as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn the_next_guest_start_replaces_an_outdated_network_filter() {
+    let machine = Machine::new();
+    let mut system = machine.system();
+    machine.world().global_address = Some("192.0.2.7");
+    system.start_unit(&space(A), Kind::Guest).unwrap();
+    let contents = || fs::read_to_string(machine.drop_in(A)).unwrap();
+    assert!(contents().contains("192.0.2.7/32"));
+    machine.calls();
+    machine.world().global_address = Some("2001:db8::4");
+    system.start_unit(&space(A), Kind::Guest).unwrap();
+    assert_eq!(
+        machine.changes()[1],
+        format!("systemctl stop {}", unit(&space(A)))
+    );
+    assert!(contents().contains("2001:db8::4/128"));
+    assert!(!contents().contains("192.0.2.7/32"));
 }

@@ -29,6 +29,7 @@ optional = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # Error type required by the scheduler interface of `macro-engine`.
 argentic-runtime.workspace = true
+ipnet = "2"
 libc = "0.2"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
 tempfile = "3"

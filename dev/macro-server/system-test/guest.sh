@@ -229,6 +229,7 @@ service)
     is "network of the host" "" "$(nsenter --net="/proc/$host/ns/net" ip -oneline link show up | grep -v ' lo:')"
 
     echo "-- tools for guests, inside the limits of the host unit"
+    is "guest DNS over Unix socket" 0 "$(code env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libnss-resolve)"
     sed -e 's/^Type=.*/Type=oneshot/' -e 's/^Restart=.*//' -e '/^Requires=/d' -e '/^After=/d' -e '/^WantedBy=/d' -e '/^\[Install\]/d' \
         -e 's#^ExecStart=.*#ExecStart=/bin/bash /opt/q4/guest.sh tools#' /usr/lib/systemd/system/macro-server-host.service \
         >/run/systemd/system/macro-q4-tools.service
@@ -283,6 +284,9 @@ update)
 
     echo "-- a working owner and a suspended guest, entered by hand in host.db"
     stop_host; use_witness
+    # A local address outside the static private ranges. The VM loses it at reboot.
+    ip address add 192.0.2.7/32 dev lo || exit 1
+    touch check-local-address
     python3 -I sql.py $state/host/host.db "INSERT INTO host_spaces (space_id, kind, uid, relay_origin, account_id, instance_id, created_at_ms)
         VALUES ('$b', 'guest', $(id -u "ms-$b"), 'https://relay.example', 'account-guest', 'instance-guest', 1)" \
         "UPDATE host_spaces SET state = 'associating' WHERE space_id = '$b'" "UPDATE host_spaces SET state = 'active' WHERE space_id = '$b'" \
@@ -290,6 +294,11 @@ update)
     systemctl reset-failed 'macro-server*'; systemctl start macro-server-host.service
     is "spaces" "active active" "$(systemctl is-active "macro-server@$a" "macro-server@$b" | paste -sd' ')"
     is "policies" "owner open None, guest closed suspended" "$(policy "$a"), $(policy "$b")"
+    is "no guest IP exception" "" "$(prop "$b" IPAddressAllow)"
+    is "guest DNS via Unix socket" 0 "$(witness "$b" resolver)"
+    is "local address accessible to owner" allowed "$(witness "$a" localAddress)"
+    is "local address denied to guest" "Operation not permitted" "$(witness "$b" localAddress)"
+    rm check-local-address
     before=$(kept) pids=$(processes)
     unchanged() { is "nothing changed" "$before $pids" "$(kept) $(processes)"; }
 
@@ -360,8 +369,9 @@ tools)
     unlink "$directory/key"; unlink "$directory/root"; rmdir "$directory"
     mkdir /etc/systemd/system/macro-q4.service.d; rmdir /etc/systemd/system/macro-q4.service.d
     systemctl daemon-reload
-    systemd-run --quiet --collect --wait --pipe --property=RuntimeMaxSec=10 --property=IPAddressDeny=127.0.0.0/8 \
-        --property=IPAddressAllow=127.0.0.53/32 /usr/bin/bash -c 'printf x >/dev/udp/127.0.0.53/9 || exit 2; printf x >/dev/udp/127.0.0.1/9 && exit 3; exit 0'
+    systemd-run --quiet --collect --wait --pipe --property=RuntimeMaxSec=10 \
+        --property=User=ms-q4tools --property=IPAddressDeny=localhost --property=IPAddressAllow= \
+        /usr/bin/bash -c "$(cat guest-network-check.sh)"
     userdel ms-q4tools
     [ ! -e /sys/fs/cgroup/cgroup.controllers ] && exit 1
     exit 0

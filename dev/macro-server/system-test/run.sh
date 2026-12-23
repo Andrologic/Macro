@@ -36,7 +36,7 @@ dpkg-deb --root-owner-group -Zgzip --build "$work/newer" "$work/input/newer.deb"
 for name in server newer; do
     gpg --batch --quiet --local-user '=trusted' --output "$work/input/$name.sig" --detach-sign "$work/input/$name.deb"
 done
-cp -- "$sources/../install.sh" "$sources/guest.sh" "$sources/witness.py" "$sources/ask.py" "$work/input/"
+cp -- "$sources/../package/guest-network-check.sh" "$sources/../install.sh" "$sources/guest.sh" "$sources/witness.py" "$sources/ask.py" "$work/input/"
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"
 mkdir "$work/seed"
@@ -79,7 +79,12 @@ boot() {
 options=(-i "$work/ssh" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o "UserKnownHostsFile=$work/known"
     -o LogLevel=ERROR -o ConnectTimeout=2 -F /dev/null)
 guest() { ssh "${options[@]}" -p "$port" ubuntu@127.0.0.1 "$@"; }
-boot_id() { guest cat /proc/sys/kernel/random/boot_id 2>/dev/null; }
+# SSH can connect just before reboot and never receive the command's output.
+# Bound this read as well as the connection, so wait_boot can retry.
+boot_id() {
+    timeout --kill-after=1s 6s ssh "${options[@]}" -p "$port" ubuntu@127.0.0.1 \
+        cat /proc/sys/kernel/random/boot_id 2>/dev/null
+}
 # wait_boot PREVIOUS: wait for SSH on another boot, then for the end of startup.
 wait_boot() {
     for _ in $(seq 90); do
@@ -100,7 +105,7 @@ fresh_boot() {
     boot "$1"
     wait_boot none
     scp -q "${options[@]}" -P "$port" "$work"/input/* ubuntu@127.0.0.1:/tmp/
-    guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py ask.py server.deb server.sig newer.deb newer.sig trusted.gpg other.gpg'
+    guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest-network-check.sh guest.sh witness.py ask.py server.deb server.sig newer.deb newer.sig trusted.gpg other.gpg'
 }
 fresh_boot 1
 phase install

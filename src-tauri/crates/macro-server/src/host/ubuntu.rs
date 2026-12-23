@@ -59,14 +59,7 @@ const DENIED: [&str; 13] = [
     "fe80::/10",
     "ff00::/8",
 ];
-/// `systemd-resolved`, the only exception. systemd cannot restrict its port.
-const RESOLVER: &str = "127.0.0.53/32";
-/// Succeed only if the exception can be reached and the loopback cannot. The
-/// port is `discard`: nothing has to listen, because sending itself is refused.
-const PROBE: &str = "printf x >/dev/udp/127.0.0.53/9 || exit 2
-printf x >/dev/udp/127.0.0.1/9 && exit 3
-printf x >/dev/udp/::1/9 && exit 3
-exit 0";
+const PROBE: &str = include_str!("../../../../../dev/macro-server/package/guest-network-check.sh");
 
 const KILL_ATTEMPTS: u32 = 50;
 const KILL_PAUSE: Duration = Duration::from_millis(100);
@@ -193,7 +186,8 @@ impl UbuntuSystem {
     fn show(&mut self, unit: &str) -> io::Result<BTreeMap<String, String>> {
         let arguments = [
             "show",
-            "--property=LoadState,NeedDaemonReload,ActiveState,ControlGroup,IPAddressDeny,IPAddressAllow",
+            "--property=LoadState,NeedDaemonReload,ActiveState,ControlGroup,IPAddressDeny,IPAddressAllow,Slice",
+            "--",
             unit,
         ];
         let output = self.run(SYSTEMCTL, &arguments, &[])?;
@@ -230,7 +224,28 @@ impl UbuntuSystem {
     fn isolate(&mut self, space: &ServerSpaceId) -> io::Result<()> {
         let unit = unit(space);
         let path = self.drop_in(space);
-        let wanted = guest_network();
+        // The host itself has PrivateNetwork. Ask systemd for an unprivileged,
+        // short-lived reader in the network namespace used by the spaces.
+        let addresses = self.run(
+            SYSTEMD_RUN,
+            &[
+                "--quiet",
+                "--collect",
+                "--wait",
+                "--pipe",
+                "--property=RuntimeMaxSec=10",
+                "--property=DynamicUser=yes",
+                "--property=NoNewPrivileges=yes",
+                "--property=RestrictAddressFamilies=AF_NETLINK AF_UNIX",
+                "/usr/sbin/ip",
+                "-j",
+                "address",
+                "show",
+            ],
+            &[],
+        )?;
+        let local = local_addresses(&addresses)?;
+        let wanted = guest_network(&local);
         let current = match fs::read(&path) {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             other => Some(other?),
@@ -244,20 +259,44 @@ impl UbuntuSystem {
             // stop_unit already removed any enablement in the other branch.
             self.systemctl(&["disable", &unit])?;
         }
-        if !is_isolated(&self.show(&unit)?)? {
+        let mut shown = self.show(&unit)?;
+        if !is_isolated(&shown, &local)? {
             // systemd may not have read the drop-in yet.
             self.systemctl(&["daemon-reload"])?;
-            if !is_isolated(&self.show(&unit)?)? {
+            shown = self.show(&unit)?;
+            if !is_isolated(&shown, &local)? {
                 return Err(io::Error::other(
                     "the unit of a guest does not deny the local networks",
                 ));
+            }
+        }
+        // An allow on an ancestor takes precedence over a denial on the unit.
+        // Follow systemd's actual hierarchy, including the root slice.
+        let mut visited = BTreeSet::new();
+        loop {
+            let parent = property(&shown, "Slice")?;
+            if !parent.ends_with(".slice") || !visited.insert(parent.to_owned()) {
+                return Err(unreadable());
+            }
+            let root = parent == "-.slice";
+            shown = self.show(parent)?;
+            if property(&shown, "LoadState")? != "loaded"
+                || property(&shown, "NeedDaemonReload")? != "no"
+                || !property(&shown, "IPAddressAllow")?.is_empty()
+            {
+                return Err(io::Error::other(
+                    "unverified network limits on a parent slice",
+                ));
+            }
+            if root {
+                break;
             }
         }
         if !self.filters {
             // Without support in the kernel, systemd only logs a warning and
             // starts the unit with no filter at all.
             let deny = format!("--property=IPAddressDeny={}", DENIED.join(" "));
-            let allow = format!("--property=IPAddressAllow={RESOLVER}");
+            let user = format!("--property=User={}", account_name(space));
             let arguments = [
                 "--quiet",
                 "--collect",
@@ -265,7 +304,8 @@ impl UbuntuSystem {
                 "--pipe",
                 "--property=RuntimeMaxSec=10",
                 &deny,
-                &allow,
+                "--property=IPAddressAllow=",
+                &user,
                 "/usr/bin/bash",
                 "-c",
                 PROBE,
@@ -526,15 +566,43 @@ fn unit(space: &ServerSpaceId) -> String {
     format!("macro-server@{}.service", space.as_str())
 }
 
-fn guest_network() -> String {
+/// Only IP literals can enter a drop-in. Ignore addresses already covered
+/// by the static deny list, as systemd may fold redundant prefixes.
+fn local_addresses(bytes: &[u8]) -> io::Result<BTreeSet<String>> {
+    use std::net::IpAddr;
+    #[derive(serde::Deserialize)]
+    struct Interface {
+        addr_info: Vec<Address>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Address {
+        local: IpAddr,
+    }
+    let interfaces: Vec<Interface> = serde_json::from_slice(bytes).map_err(|_| unreadable())?;
+    let mut found = BTreeSet::new();
+    let denied = DENIED.map(|prefix| prefix.parse::<ipnet::IpNet>().expect("static network"));
+    let mut loopback = false;
+    for Address { local } in interfaces.into_iter().flat_map(|i| i.addr_info) {
+        loopback |= local.is_loopback();
+        if !denied.iter().any(|network| network.contains(&local)) {
+            found.insert(ipnet::IpNet::from(local).to_string());
+        }
+    }
+    loopback.then_some(found).ok_or_else(unreadable)
+}
+
+fn guest_network(local: &BTreeSet<String>) -> String {
     format!(
         "# Written by the Macro Server host, which checks it before each start.\n\
          [Service]\n\
          IPAddressDeny=\n\
          IPAddressAllow=\n\
-         IPAddressDeny={}\n\
-         IPAddressAllow={RESOLVER}\n",
-        DENIED.join(" ")
+         IPAddressDeny={}\n",
+        DENIED
+            .into_iter()
+            .chain(local.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
     )
 }
 
@@ -582,14 +650,15 @@ fn remove_drop_in(path: &Path) -> io::Result<bool> {
 
 /// Whether the loaded unit has the limits of a guest. Another drop-in may deny
 /// more, but not allow more.
-fn is_isolated(shown: &BTreeMap<String, String>) -> io::Result<bool> {
+fn is_isolated(shown: &BTreeMap<String, String>, local: &BTreeSet<String>) -> io::Result<bool> {
     let denied: BTreeSet<_> = property(shown, "IPAddressDeny")?
         .split_whitespace()
         .collect();
     Ok(property(shown, "LoadState")? == "loaded"
         && property(shown, "NeedDaemonReload")? == "no"
         && DENIED.iter().all(|range| denied.contains(range))
-        && property(shown, "IPAddressAllow")? == RESOLVER)
+        && local.iter().all(|ip| denied.contains(ip.as_str()))
+        && property(shown, "IPAddressAllow")?.is_empty())
 }
 
 /// Whether a process is left in a control group or below it.
