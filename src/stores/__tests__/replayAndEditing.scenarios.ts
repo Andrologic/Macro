@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import type { AgentCodeCheckpoint, CompactionPass, Conversation } from '../../types';
+import type { CompactionPass, Conversation } from '../../types';
 import type { UseChatStoreScenarioContext } from '../useChatStore.test';
 
 export const registerReplayAndEditingScenarios = (
@@ -18,9 +18,6 @@ export const registerReplayAndEditingScenarios = (
     dbRestoreConversationReplayMock,
     deleteMessagesAfterMock,
     flushAsyncWork,
-    fsExistsMock,
-    fsReadFileWithOptionsMock,
-    fsWriteFileMock,
     loadChatStore,
     streamChatMock,
     updateMessageMock,
@@ -49,159 +46,6 @@ export const registerReplayAndEditingScenarios = (
       expect(dbPrepareConversationReplayMock).not.toHaveBeenCalled();
       expect(deleteMessagesAfterMock).not.toHaveBeenCalled();
       expect(streamChatMock).not.toHaveBeenCalled();
-    });
-
-    it('durably rolls back a confirmed code rewind before a replay launches', async () => {
-      context.tauriAvailable = true;
-      let diskContent = 'original';
-      let diskRevision = 'original-revision';
-      fsExistsMock.mockImplementation(async () => true);
-      fsReadFileWithOptionsMock.mockImplementation(async () => ({
-        content: diskContent,
-        revision: diskRevision,
-        language: 'typescript',
-        is_binary: false,
-        size: diskContent.length,
-        encoding: 'utf-8',
-      }));
-      fsWriteFileMock.mockImplementation(async (params) => {
-        diskContent = params.content;
-        diskRevision = params.content === 'original'
-          ? 'original-revision'
-          : 'rewound-revision';
-        return {
-          path: params.path,
-          bytes_written: params.content.length,
-          created: false,
-          revision: diskRevision,
-        };
-      });
-
-      const { useChatStore } = await loadChatStore();
-      await useChatStore.getState().restoreAgentCodeForReplay({
-        conversationId: 'chat-conv',
-        messageId: 'user-1',
-        targetCheckpointId: null,
-        affectedFiles: [
-          {
-            path: 'src/file.ts',
-            realPath: '/repos/web/src/file.ts',
-            action: 'modify',
-            status: 'modified',
-            workspacePath: '/repos/web',
-            target: {
-              exists: true,
-              content: 'rewound',
-              revision: 'rewound-revision',
-            },
-            current: {
-              exists: true,
-              content: 'original',
-              revision: 'original-revision',
-            },
-          },
-        ],
-      });
-
-      expect(diskContent).toBe('rewound');
-      expect(JSON.parse(
-        context.appSettingValues.get('agentCodeReplayRecovery:chat-conv') ?? '{}',
-      )).toMatchObject({ phase: 'pending', conversationId: 'chat-conv' });
-
-      await useChatStore.getState().rollbackPendingAgentCodeReplay('chat-conv');
-
-      expect(diskContent).toBe('original');
-      expect(
-        context.appSettingValues.has('agentCodeReplayRecovery:chat-conv'),
-      ).toBe(false);
-    });
-
-    it('waits for a launched replay and restores its code before deleting the conversation', async () => {
-      context.tauriAvailable = true;
-      appState.mode = 'Chat';
-      let diskContent = 'original';
-      let diskRevision = 'original-revision';
-      fsExistsMock.mockImplementation(async () => true);
-      fsReadFileWithOptionsMock.mockImplementation(async () => ({
-        content: diskContent,
-        revision: diskRevision,
-        language: 'typescript',
-        is_binary: false,
-        size: diskContent.length,
-        encoding: 'utf-8',
-      }));
-      fsWriteFileMock.mockImplementation(async (params) => {
-        diskContent = params.content;
-        diskRevision = params.content === 'original'
-          ? 'original-revision'
-          : 'rewound-revision';
-        return {
-          path: params.path,
-          bytes_written: params.content.length,
-          created: false,
-          revision: diskRevision,
-        };
-      });
-      streamChatMock.mockImplementationOnce((async (...args: unknown[]) => {
-        const options = (args[0] ?? {}) as { signal?: AbortSignal };
-        await new Promise<void>((resolve) => {
-          if (options.signal?.aborted) {
-            resolve();
-            return;
-          }
-          options.signal?.addEventListener('abort', () => resolve(), { once: true });
-        });
-        return { usage: null };
-      }) as unknown as typeof streamChatMock);
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState(createIdleChatStoreState({
-        conversations: [{ ...createConversation('chat-conv', ''), scope_mode: 'Chat' }],
-        messages: [
-          { id: 'replay-user', task_id: '', conversation_id: 'chat-conv', role: 'user', content: 'Original request', timestamp: '2026-04-14T10:00:00.000Z' },
-          { id: 'replay-assistant', task_id: '', conversation_id: 'chat-conv', role: 'assistant', content: 'Existing answer', timestamp: '2026-04-14T10:01:00.000Z' },
-        ],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-      }));
-      await useChatStore.getState().restoreAgentCodeForReplay({
-        conversationId: 'chat-conv',
-        messageId: 'replay-user',
-        targetCheckpointId: null,
-        affectedFiles: [
-          {
-            path: 'src/file.ts',
-            realPath: '/repos/web/src/file.ts',
-            action: 'modify',
-            status: 'modified',
-            workspacePath: '/repos/web',
-            target: {
-              exists: true,
-              content: 'rewound',
-              revision: 'rewound-revision',
-            },
-            current: {
-              exists: true,
-              content: 'original',
-              revision: 'original-revision',
-            },
-          },
-        ],
-      });
-
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
-      expect(dbMarkConversationReplayLaunchedMock).toHaveBeenCalledTimes(1);
-      expect(diskContent).toBe('rewound');
-
-      await useChatStore.getState().deleteConversation('chat-conv');
-
-      expect(diskContent).toBe('original');
-      expect(
-        context.appSettingValues.has('agentCodeReplayRecovery:chat-conv'),
-      ).toBe(false);
-      expect(useChatStore.getState().conversations).toEqual([]);
     });
 
     it('replaces an edited questionnaire response, trims later messages, and restarts the chat from the updated answer', async () => {
@@ -509,9 +353,7 @@ export const registerReplayAndEditingScenarios = (
         },
       });
 
-      await useChatStore.getState().editMessage('u2', 'Second user request updated', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('u2', 'Second user request updated');
       await flushAsyncWork();
 
       expect(dbPrepareConversationReplayMock).toHaveBeenCalledWith(
@@ -538,28 +380,11 @@ export const registerReplayAndEditingScenarios = (
       ]);
     });
 
-    it('preserves the durable checkpoint compaction frontier in an atomic replay trim', async () => {
+    it('leaves the stored code checkpoints of a former task untouched when a message is replayed', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      const checkpoint: AgentCodeCheckpoint = {
-        id: 'checkpoint-2',
-        conversationId: 'chat-conv',
-        assistantMessageId: 'replay-assistant',
-        toolCallId: 'call-2',
-        toolName: 'write',
-        sequence: 2,
-        createdAt: '2026-04-14T10:01:00.000Z',
-        files: [],
-      };
-      context.appSettingValues.set(
-        'agentCodeCheckpoints:chat-conv',
-        JSON.stringify({
-          version: 2,
-          checkpoints: [checkpoint],
-          oldestCompleteSequence: 2,
-        }),
-      );
-
+      const stored = JSON.stringify({ version: 2, checkpoints: [], oldestCompleteSequence: 2 });
+      context.appSettingValues.set('agentCodeCheckpoints:chat-conv', stored);
       const { useChatStore } = await loadChatStore();
       useChatStore.setState(createIdleChatStoreState({
         conversations: [createConversation('chat-conv', '')],
@@ -569,25 +394,14 @@ export const registerReplayAndEditingScenarios = (
         ],
         selectedConversationId: 'chat-conv',
         selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        agentCodeCheckpointsByConversationId: { 'chat-conv': [checkpoint] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
 
-      const prepareCalls = (dbPrepareConversationReplayMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls;
-      const call = prepareCalls.at(-1)?.[0] as
-        | { codeCheckpointsJson?: string | null }
-        | undefined;
-      const persisted = JSON.parse(call?.codeCheckpointsJson ?? 'null');
-      expect(persisted).toEqual({
-        version: 2,
-        checkpoints: [],
-        oldestCompleteSequence: 2,
-      });
+      expect(dbPrepareConversationReplayMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ conversationId: 'chat-conv', codeCheckpointsJson: null }),
+      );
+      expect(context.appSettingValues.get('agentCodeCheckpoints:chat-conv')).toBe(stored);
     });
 
     it('keeps the transcript tail in state when the atomic replay trim fails', async () => {
@@ -630,9 +444,7 @@ export const registerReplayAndEditingScenarios = (
         composerContextRefs: [],
       });
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
 
       expect(dbPrepareConversationReplayMock).toHaveBeenCalledTimes(1);
       expect(
@@ -675,13 +487,10 @@ export const registerReplayAndEditingScenarios = (
         ],
         selectedConversationId: 'chat-conv',
         selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        agentCodeCheckpointsByConversationId: { 'chat-conv': [] },
         sessionCompactionEventsByConversationId: { 'chat-conv': [] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
 
       expect(dbRestoreConversationReplayMock).toHaveBeenCalledWith(
         expect.objectContaining({ conversationId: 'chat-conv' }),
@@ -721,7 +530,6 @@ export const registerReplayAndEditingScenarios = (
         message_count: 2,
         updated_at: '2026-04-14T10:01:00.000Z',
       };
-      const originalCheckpoints: AgentCodeCheckpoint[] = [];
       const originalCompactionEvents: CompactionPass[] = [];
       useChatStore.setState(createIdleChatStoreState({
         conversations: [originalConversation],
@@ -731,13 +539,10 @@ export const registerReplayAndEditingScenarios = (
         ],
         selectedConversationId: 'chat-conv',
         selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        agentCodeCheckpointsByConversationId: { 'chat-conv': originalCheckpoints },
         sessionCompactionEventsByConversationId: { 'chat-conv': originalCompactionEvents },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
       await flushAsyncWork();
 
       expect(dbMarkConversationReplayLaunchedMock).toHaveBeenCalledTimes(1);
@@ -750,9 +555,6 @@ export const registerReplayAndEditingScenarios = (
         expect.objectContaining({ id: 'replay-assistant', content: 'Existing answer' }),
       ]);
       expect(useChatStore.getState().conversations).toContainEqual(originalConversation);
-      expect(useChatStore.getState().agentCodeCheckpointsByConversationId['chat-conv']).toBe(
-        originalCheckpoints,
-      );
       expect(useChatStore.getState().sessionCompactionEventsByConversationId['chat-conv']).toBe(
         originalCompactionEvents,
       );
@@ -782,13 +584,10 @@ export const registerReplayAndEditingScenarios = (
         ],
         selectedConversationId: 'chat-replay',
         selectedConversationIdsByMode: { Chat: 'chat-replay' },
-        agentCodeCheckpointsByConversationId: { 'chat-replay': [], 'chat-other': [] },
         sessionCompactionEventsByConversationId: { 'chat-replay': [], 'chat-other': [] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
       await flushAsyncWork();
       useChatStore.getState().addMessage({
         id: 'other-assistant',
@@ -855,13 +654,10 @@ export const registerReplayAndEditingScenarios = (
         ],
         selectedConversationId: 'chat-conv',
         selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        agentCodeCheckpointsByConversationId: { 'chat-conv': [] },
         sessionCompactionEventsByConversationId: { 'chat-conv': [] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
       await flushAsyncWork();
       useChatStore.getState().stopConversationStream('chat-conv');
       await flushAsyncWork();
@@ -905,13 +701,10 @@ export const registerReplayAndEditingScenarios = (
         ],
         selectedConversationId: 'chat-conv',
         selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        agentCodeCheckpointsByConversationId: { 'chat-conv': [] },
         sessionCompactionEventsByConversationId: { 'chat-conv': [] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request', {
-        skipAgentCodeReplayCheck: true,
-      });
+      await useChatStore.getState().editMessage('replay-user', 'Updated request');
 
       expect(createMessageMock).not.toHaveBeenCalled();
       expect(streamChatMock).not.toHaveBeenCalled();
@@ -924,77 +717,6 @@ export const registerReplayAndEditingScenarios = (
         expect.objectContaining({ id: 'replay-assistant', content: 'Existing answer' }),
       ]);
       expect(context.citationRecords).toContainEqual(expect.objectContaining({ id: 'citation-tail' }));
-    });
-
-    it('blocks direct edits that would rewind agent code checkpoints without confirmation', async () => {
-      context.tauriAvailable = false;
-      appState.mode = 'Chat';
-
-      const checkpoint: AgentCodeCheckpoint = {
-        id: 'checkpoint-1',
-        conversationId: 'chat-conv',
-        assistantMessageId: 'assistant-after',
-        toolCallId: 'call-write',
-        toolName: 'write',
-        sequence: 1,
-        createdAt: '2026-05-11T10:00:00.000Z',
-        files: [
-          {
-            path: 'src/new-file.ts',
-            realPath: '/repo/src/new-file.ts',
-            status: 'created',
-            before: { exists: false, content: null },
-            after: { exists: true, content: 'export const value = 1;\n' },
-          },
-        ],
-      };
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [createConversation('chat-conv', '')],
-        messages: [
-          {
-            id: 'user-before-code',
-            task_id: '',
-            conversation_id: 'chat-conv',
-            role: 'user',
-            content: 'Change the code',
-            timestamp: '2026-05-11T09:59:00.000Z',
-          },
-          {
-            id: 'assistant-after',
-            task_id: '',
-            conversation_id: 'chat-conv',
-            role: 'assistant',
-            content: 'Done.',
-            timestamp: '2026-05-11T10:00:00.000Z',
-          },
-        ],
-        selectedConversationId: 'chat-conv',
-        selectedConversationIdsByMode: { Chat: 'chat-conv' },
-        agentCodeCheckpointsByConversationId: {
-          'chat-conv': [checkpoint],
-        },
-        isLoading: false,
-        isStreaming: false,
-        sendState: 'idle',
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        questionnaireDraftsByConversationId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore
-        .getState()
-        .editMessage('user-before-code', 'Change the code again');
-
-      expect(updateMessageMock).not.toHaveBeenCalled();
-      expect(deleteMessagesAfterMock).not.toHaveBeenCalled();
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(useChatStore.getState().lastError).toContain(
-        'confirm the code checkpoint restore',
-      );
     });
 
     it('submits legacy quick-reply questionnaires without fabricating a function call output', async () => {

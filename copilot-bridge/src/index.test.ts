@@ -300,7 +300,7 @@ describe('copilot bridge tool registration', () => {
       ]),
     ).toBe('Chat');
     expect(__testables.inferMacroMode(['read_file', 'write'])).toBe('Implement');
-    expect(__testables.inferMacroMode(['read_file', 'plan_get'])).toBe('Architect');
+    expect(__testables.inferMacroMode(['read_file', 'agsdl_get'])).toBe('Architect');
   });
 
   it('relays every terminal tool to the frontend permission handler', async () => {

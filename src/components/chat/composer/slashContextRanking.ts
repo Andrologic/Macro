@@ -17,7 +17,6 @@ export interface SlashContextRankCandidate {
 export interface SlashContextRankOptions {
   query: string;
   mode: AppMode;
-  hasActivePlan: boolean;
   now?: number;
 }
 

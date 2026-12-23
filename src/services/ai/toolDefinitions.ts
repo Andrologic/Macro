@@ -1,5 +1,4 @@
 import { isMacroToolCopilotBuiltInOverride, type JsonSchema, type MacroToolRegistryEntry, requireMacroToolRegistryEntry, toFunctionToolShape } from '../../shared/macroToolRegistry';
-import { demoWorkflowJourney } from '../operateWorkspace';
 import { toMCPFunctionToolShape } from '../mcp';
 import { allowedMcpTools, mcpDiscoveryToolShapes, shouldDiscoverMcpTools } from '../mcp/toolDiscovery';
 import type { MCPTool } from '../../types';
@@ -43,9 +42,9 @@ export const TERMINAL_KILL_TOOL = toFunctionToolShape(requireMacroToolRegistryEn
 const agsdlToolShape = (id: 'agsdl_get' | 'agsdl_update', project = false) => {
   const entry = requireMacroToolRegistryEntry(id);
   const schema = entry.parameters;
-  if (demoWorkflowJourney || !('type' in schema) || schema.type !== 'object') return toFunctionToolShape(entry);
+  if (!('type' in schema) || schema.type !== 'object') return toFunctionToolShape(entry);
 
-  const { plan_id: _plan, target_branch: _branch, blueprint_id: blueprintId, ...properties } = schema.properties ?? {};
+  const { blueprint_id: blueprintId, ...properties } = schema.properties ?? {};
   const read = id === 'agsdl_get';
   const required = read ? [] : ['blueprint_id', 'expected_revision'];
   if (project) {
@@ -69,11 +68,6 @@ const agsdlToolShape = (id: 'agsdl_get' | 'agsdl_update', project = false) => {
 };
 export const AGSDL_GET_TOOL = agsdlToolShape('agsdl_get');
 export const AGSDL_UPDATE_TOOL = agsdlToolShape('agsdl_update');
-export const GET_TASK_TODOS_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_todo_get'));
-export const UPDATE_TASK_TODOS_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_todo_update'));
-export const LIST_TASK_ARTIFACTS_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_artifact_list'));
-export const GET_TASK_ARTIFACT_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_artifact_get'));
-export const PUT_TASK_ARTIFACT_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('task_artifact_put'));
 export const cloneJsonSchema = (schema: JsonSchema): JsonSchema =>
   JSON.parse(JSON.stringify(schema)) as JsonSchema;
 
@@ -167,20 +161,12 @@ export const collectAllowedTools = (params: {
   if (allowedTools.has('terminal_run')) tools.push(TERMINAL_RUN_TOOL);
   if (allowedTools.has('terminal_read')) tools.push(TERMINAL_READ_TOOL);
   if (allowedTools.has('terminal_kill')) tools.push(TERMINAL_KILL_TOOL);
-  for (const id of ['preview_snapshot', 'preview_act']) {
-    if (allowedTools.has(id)) tools.push(toFunctionToolShape(requireMacroToolRegistryEntry(id)));
-  }
   if (allowedTools.has('web_fetch') && enableWebFetch) tools.push(WEB_FETCH_TOOL);
   if (allowedTools.has('agsdl_get')) tools.push(params.architectProject ? agsdlToolShape('agsdl_get', true) : AGSDL_GET_TOOL);
   if (allowedTools.has('agsdl_update')) tools.push(params.architectProject ? agsdlToolShape('agsdl_update', true) : AGSDL_UPDATE_TOOL);
   for (const id of ['agsdl_save_version', 'agsdl_download'] as const) {
     if (allowedTools.has(id)) tools.push(toFunctionToolShape(requireMacroToolRegistryEntry(id)));
   }
-  if (allowedTools.has('task_todo_get')) tools.push(GET_TASK_TODOS_TOOL);
-  if (allowedTools.has('task_todo_update')) tools.push(UPDATE_TASK_TODOS_TOOL);
-  if (allowedTools.has('task_artifact_list')) tools.push(LIST_TASK_ARTIFACTS_TOOL);
-  if (allowedTools.has('task_artifact_get')) tools.push(GET_TASK_ARTIFACT_TOOL);
-  if (allowedTools.has('task_artifact_put')) tools.push(PUT_TASK_ARTIFACT_TOOL);
   if (shouldDiscoverMcpTools(allowedTools, mcpTools ?? [])) {
     tools.push(...mcpDiscoveryToolShapes);
   } else {

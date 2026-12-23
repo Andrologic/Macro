@@ -5,7 +5,7 @@ import i18n from '../../i18n';
 import { operateSelectionSnapshot } from '../../services/operateWorkspace';
 import { inspectionFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import type { OperateInboxFilter, OperateRunInput } from '../../services/operateInboxModel';
-import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowRunAccess';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { OperateRunFacts } from '../../types/generated/ipc';
 import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
@@ -263,32 +263,6 @@ it('uses one card per request with the task title or agent name', async () => {
   expect(contexts.some(content => content.includes('Editor'))).toBe(true);
   expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
   expect(contexts.some(content => content.includes('Veille'))).toBe(true);
-});
-
-it('inspects an exact request without selecting a task', async () => {
-  const { useTaskStore } = await import('../../stores/useTaskStore');
-  const { workflowAgentTaskId } = await import('../../services/workflowAgentTasks');
-  const { useAppStore } = await import('../../stores/useAppStore');
-  const target = run('run-a', { threads: [thread('writer-1', 'Writer', { requests: [question] }), thread('rev-1', 'Reviewer', { reason: 'error' })] });
-  const taskOf = (instanceId: string) => ({ id: workflowAgentTaskId(target.scope.systemStartId, instanceId), task_source: 'agsdl',
-    workflow_execution: { ...target.scope } });
-  const before = useTaskStore.getState().tasks;
-  useTaskStore.setState({ tasks: [taskOf('writer-1'), taskOf('rev-1')] as never });
-  useAppStore.getState().setSelectedTask(taskOf('rev-1').id);
-  try {
-    await mount({ runs: [target] });
-    const [asking, failing] = [...host.querySelectorAll<HTMLElement>('[data-operate-open-thread]')];
-    await click(asking);
-    expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
-    await act(async () => openWorkflowRun030(null));
-    await click(failing);
-    expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'rev-1' });
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
-  } finally {
-    useTaskStore.setState({ tasks: before });
-    useAppStore.getState().setSelectedTask(null);
-  }
 });
 
 it('puts questions, approvals and failures before results and reminders, soonest deadline first', async () => {

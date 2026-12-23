@@ -31,41 +31,6 @@ export type ConversationRequestState = 'pending' | 'resolved' | 'unknown';
 
 // The queue follows transcript evidence. The notification detector also reads
 // the draft to identify the current prompt.
-export const resolveConversationRequestStates = ({
-  messages,
-  messagesByConversationId,
-}: Partial<Pick<ConversationAttentionState, 'messages' | 'messagesByConversationId'>>): Record<string, ConversationRequestState> => {
-  const transcripts = { ...messagesByConversationId };
-  for (const message of messages ?? []) {
-    if (!messagesByConversationId?.[message.conversation_id]) {
-      (transcripts[message.conversation_id] ??= []).push(message);
-    }
-  }
-  return Object.fromEntries(Object.entries(transcripts).map(([id, transcript]) => {
-    if (resolveActiveConversationQuestionnaire(id, transcript)?.mode === 'pending_reply') {
-      return [id, 'pending'];
-    }
-    let sawReply = false;
-    for (let index = transcript.length - 1; index >= 0; index--) {
-      const message = transcript[index]!;
-      if (message.role === 'user') sawReply = true;
-      if (message.role === 'assistant' && message.questionnaire) {
-        return [id, sawReply ? 'resolved' : 'unknown'];
-      }
-    }
-    return [id, 'unknown'];
-  }));
-};
-
-export const resolveConversationAttentionKind = (
-  conversationId: string,
-  requestState: ConversationRequestState | undefined,
-  pendingToolApprovalByConversationId: Record<string, unknown>,
-): 'approval' | 'questionnaire' | undefined => {
-  if (Object.hasOwn(pendingToolApprovalByConversationId, conversationId)) return 'approval';
-  if (requestState === 'pending') return 'questionnaire';
-  return undefined;
-};
 
 export type ConversationAttentionEvent =
   | {
@@ -267,7 +232,6 @@ const isArchitectConversationInScope = (
 const isConversationContextVisible = (
   context: ConversationAttentionContext,
   conversation: Conversation,
-  isOtherConversationInScope?: (conversation: Conversation) => boolean,
 ): boolean =>
   context.appForeground &&
   context.mode === conversation.scope_mode &&
@@ -275,8 +239,7 @@ const isConversationContextVisible = (
   (conversation.scope_mode === 'Chat' ||
     (conversation.scope_mode === 'Architect' &&
       !conversation.task_id &&
-      isArchitectConversationInScope(context, conversation)) ||
-    isOtherConversationInScope?.(conversation) === true);
+      isArchitectConversationInScope(context, conversation)));
 
 const getQuestionnaireKeys = (state: ConversationAttentionState): Set<string> => {
   const keys = new Set<string>();
@@ -305,7 +268,6 @@ export const detectNewConversationAttentionEvents = (
   previousState: ConversationAttentionState,
   nextState: ConversationAttentionState,
   context: ConversationAttentionContext,
-  isOtherConversationInScope?: (conversation: Conversation) => boolean,
 ): ConversationAttentionEvent[] => {
   const events: ConversationAttentionEvent[] = [];
   if (previousState.hydrationStatus === "hydrating" || nextState.hydrationStatus === "hydrating" ||
@@ -313,7 +275,7 @@ export const detectNewConversationAttentionEvents = (
   const previousQuestionnaireKeys = getQuestionnaireKeys(previousState);
 
   for (const conversation of nextState.conversations) {
-    const isVisible = isConversationContextVisible(context, conversation, isOtherConversationInScope);
+    const isVisible = isConversationContextVisible(context, conversation);
     const questionnaire = resolveActiveConversationQuestionnaire(
       conversation.id,
       getConversationMessages(nextState, conversation.id),

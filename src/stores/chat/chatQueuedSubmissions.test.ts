@@ -22,12 +22,10 @@ describe('queued submissions local recovery', () => {
     const f = chatSendFixture('Architect');
     f.snapshot.provider.providerConfigs[0].apiKey = 'synthetic-secret';
     const entry = captureQueuedSubmission('queued-turn', f.input, f.snapshot);
-    f.snapshot.architectPlan!.planId = 'new-plan';
     f.snapshot.executionContext.projectIds.push('different-project');
     f.snapshot.provider.selectedModelId = 'new-model';
     expect(saveQueuedSubmissions([entry])).toBe(true);
     const [restored] = loadQueuedSubmissions();
-    expect(restored.intent.architectPlan?.planId).toBe('plan-1');
     expect(restored.intent.executionContext.projectIds).toEqual(['project-1']);
     expect(restored.intent.executionContext.actionableProjectIds).toEqual([]);
     expect(restored.intent.provider.selectedModelId).toBe('model-1');
@@ -69,7 +67,6 @@ describe('queued submissions local recovery', () => {
   });
 });
 
-
 describe('queued durable direction subtype', () => {
   it('round-trips the exact user, original turn and delivery receipt in the existing storage key', () => {
     const f = chatSendFixture();
@@ -87,7 +84,6 @@ describe('queued durable direction subtype', () => {
     expect(window.localStorage.getItem(QUEUED_SUBMISSIONS_STORAGE_KEY)).toBe(raw);
   });
 });
-
 
 it('invalidates every direction of the targeted turn while preserving other turns, conversations and ordinary submissions', async () => {
   const f = chatSendFixture();

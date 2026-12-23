@@ -11,14 +11,12 @@ const date = '2026-10-12T00:00:00Z';
 const ref: ContentConversationRef = { instance_id: 'instance-fixture', kind: 'conversation', conversation_id: 'conversation-1' };
 const image: SendImage = { id: 'attachment-image', mimeType: 'image/png', createdAt: date, dataUrl: 'data:image/png;base64,AQID' };
 
-function fixture(mode: 'Chat' | 'Implement' = 'Chat') {
-  const f = chatSendFixture(mode);
-  f.task.draft = false;
+function fixture() {
+  const f = chatSendFixture();
   const events: string[] = [];
-  const target: DesktopAttachmentTarget = mode === 'Chat' ? { mode, conversationId: 'conversation-1' }
-    : { mode, conversationId: 'conversation-1', taskId: 'branch-qualified:task-1' };
+  const target: DesktopAttachmentTarget = { conversationId: 'conversation-1' };
   const conversation: Conversation = {
-    id: 'conversation-1', scope_mode: mode, task_id: target.taskId ?? null, title: 'Synthetic conversation',
+    id: 'conversation-1', scope_mode: 'Chat', task_id: null, title: 'Synthetic conversation',
     project_id: null, provider_id: 'provider-1', model_id: 'model-1', reasoning_effort: 'high',
     last_message: '', message_count: 0, updated_at: date, is_unread: false,
   };
@@ -36,7 +34,7 @@ function fixture(mode: 'Chat' | 'Implement' = 'Chat') {
   const refs = [{ id: 'attachment-text', kind: 'file' as const, title: 'fixture.txt', path: 'attachment://fixture/fixture.txt' }];
   const saved: ChatMessage = {
     id: 'native-user', conversation_id: 'conversation-1', turn_id: 'native-turn', role: 'user',
-    content: '', context_refs: refs, timestamp: date, task_id: target.taskId ?? '',
+    content: '', context_refs: refs, timestamp: date, task_id: '',
   };
   type Native = DesktopAttachmentSendNativePorts<{ authority: string }>;
   const native = {
@@ -73,7 +71,6 @@ function fixture(mode: 'Chat' | 'Implement' = 'Chat') {
     sendMessage: mock(async (input: ChatSendInput) => {
       events.push('store-send');
       sendInput = input;
-      f.snapshot.conversationTaskId = target.taskId ?? null;
       f.ports.preparation.authorizePilotEffect = async () => { await input.pilotTarget?.beforeEffect?.(); };
       f.ports.messages.beforeAssistantStart = input.pilotTarget?.beforeAssistantStart;
       f.ports.messages.onAssistantStarted = input.pilotTarget?.onAssistantStarted;
@@ -81,17 +78,14 @@ function fixture(mode: 'Chat' | 'Implement' = 'Chat') {
       return sendMessage(input, f.snapshot, f.ports);
     }),
   };
-  const task = { id: target.taskId, status: 'InProgress', project_id: '', draft: false, archived_at: null, execution_targets: [], is_blocked: false };
   const stores = {
     chat: () => chat, providers: () => providers,
     app: () => ({ standaloneProjects: [], projectGroups: [] }),
-    tasks: () => ({ tasks: mode === 'Implement' ? [task] : [], getTaskById: (id: string) => id === task.id ? task : undefined, branchWorktrees: {} }),
   } as unknown as DesktopStorePorts;
   const options: DesktopAttachmentSendOptions<{ authority: string }> = {
     stores, native, resolveTarget: () => target, now: () => Date.parse(date),
     isConversationArchived: () => archived,
     hydrateContext: mock(async () => { events.push('hydrate-citations'); }),
-    loadConfiguration: mock(async () => null),
   };
   const guard = {
     assertCurrent: () => { if (revoked) throw new Error('forbidden'); },
@@ -99,28 +93,25 @@ function fixture(mode: 'Chat' | 'Implement' = 'Chat') {
   };
   const scope = { authority: 'current-authority' };
   const service = () => createDesktopAttachmentSend(options);
-  return { f, body, saved, model, provider, providers, conversation, task, target, chat, native, options, guard, scope, events,
+  return { f, body, saved, model, provider, providers, conversation, target, chat, native, options, guard, scope, events,
     service, send: () => service().send(scope, body, body.intent_expires_at, guard),
     receipt: () => receipt, setReceipt: (value: ContentAttachmentSendReceipt) => { receipt = value; },
     input: () => sendInput, archive: () => { archived = true; }, revoke: () => { revoked = true; } };
 }
 
 describe('desktop attachment send bridge', () => {
-  for (const mode of ['Chat', 'Implement'] as const) {
-    it(`${mode} reuses native identity, images and persisted file references`, async () => {
-      const f = fixture(mode);
-      const result = await f.send();
-      expect(result.state).toBe('confirmed');
-      expect(f.input()).toMatchObject({ submissionTurnId: 'native-turn', persistedUserMessage: f.saved,
-        images: [image], contextRefs: f.saved.context_refs, content: '' });
-      expect(f.f.createMessage.mock.calls.filter(call => call[1] === 'user')).toHaveLength(0);
-      expect(f.f.ports.stream.prepare).toHaveBeenCalledWith(expect.objectContaining({ replyToMessageId: 'native-user', modeAtSend: mode }));
-      expect(f.events).toEqual(['native-persist', 'hydrate-citations', 'store-send', 'images:native-user:1', 'native-uncertain', 'native-confirmed']);
-      expect(f.f.events.indexOf('prepare')).toBeGreaterThan(-1);
-      expect(f.native.markLaunchUncertain.mock.calls[0]?.[3]).toBeNull();
-      if (mode === 'Implement') expect(f.input()?.pilotTarget).toMatchObject({ taskId: 'branch-qualified:task-1' });
-    });
-  }
+  it('reuses native identity, images and persisted file references', async () => {
+    const f = fixture();
+    const result = await f.send();
+    expect(result.state).toBe('confirmed');
+    expect(f.input()).toMatchObject({ submissionTurnId: 'native-turn', persistedUserMessage: f.saved,
+      images: [image], contextRefs: f.saved.context_refs, content: '' });
+    expect(f.f.createMessage.mock.calls.filter(call => call[1] === 'user')).toHaveLength(0);
+    expect(f.f.ports.stream.prepare).toHaveBeenCalledWith(expect.objectContaining({ replyToMessageId: 'native-user', modeAtSend: 'Chat' }));
+    expect(f.events).toEqual(['native-persist', 'hydrate-citations', 'store-send', 'images:native-user:1', 'native-uncertain', 'native-confirmed']);
+    expect(f.f.events.indexOf('prepare')).toBeGreaterThan(-1);
+    expect(f.native.markLaunchUncertain.mock.calls[0]?.[3]).toBeNull();
+  });
 
   for (const capabilities of [undefined, [], ['text']] as const) {
     it(`rejects missing or text-only image capabilities before native persistence: ${String(capabilities)}`, async () => {
@@ -225,56 +216,20 @@ describe('desktop attachment send bridge', () => {
     expect(f.f.createMessage.mock.calls.filter(call => call[1] === 'user')).toHaveLength(0);
   });
 
-  for (const mutation of ['archive', 'revoke', 'model', 'vision', 'branch'] as const) {
+  for (const mutation of ['archive', 'revoke', 'model', 'vision'] as const) {
     it(`guards ${mutation} after citation hydration before preparation`, async () => {
-      const f = fixture(mutation === 'branch' ? 'Implement' : 'Chat');
+      const f = fixture();
       f.options.hydrateContext = mock(async () => {
         if (mutation === 'archive') f.archive();
         if (mutation === 'revoke') f.revoke();
         if (mutation === 'model') f.conversation.model_id = 'changed-model';
         if (mutation === 'vision') f.model.capabilities = [];
-        if (mutation === 'branch') f.task.execution_targets = [{ projectId: 'changed-project' }] as never;
       });
       await expect(f.send()).rejects.toThrow();
       expect(f.f.ports.stream.prepare).not.toHaveBeenCalled();
       expect(f.f.ports.stream.start).not.toHaveBeenCalled();
     });
   }
-
-
-
-
-  it('uses the configured Implement model as vision evidence before native persistence', async () => {
-    const f = fixture('Implement');
-    f.providers.modelsByProvider['provider-1'].push({ ...f.model, id: 'configured-text-model', capabilities: ['tools'] });
-    f.options.loadConfiguration = mock(async () => ({
-      projectIds: [], focusProjectId: null, riskLevel: 'balanced' as const, maxTurns: null,
-      models: { implementBuild: { providerId: 'provider-1', modelId: 'configured-text-model', reasoningEffort: null } },
-      builtInTools: {}, modeTools: {}, allowedMcpServerIds: [], mcpServers: {},
-    }));
-    await expect(f.send()).rejects.toMatchObject({ code: 'unsupported_model' });
-    expect(f.native.inspectAttachments).toHaveBeenCalledTimes(1);
-    expect(f.native.prepareSend).not.toHaveBeenCalled();
-    expect(f.native.markLaunchUncertain).not.toHaveBeenCalled();
-    expect(f.chat.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it('rejects a scoped Implement model changed during authorization before allocating', async () => {
-    const f = fixture('Implement');
-    let configuredModel = 'model-1';
-    f.providers.modelsByProvider['provider-1'].push({ ...f.model, id: 'changed-vision-model' });
-    f.options.loadConfiguration = mock(async () => ({
-      projectIds: [], focusProjectId: null, riskLevel: 'balanced' as const, maxTurns: null,
-      models: { implementBuild: { providerId: 'provider-1', modelId: configuredModel, reasoningEffort: 'high' as const } },
-      builtInTools: {}, modeTools: {}, allowedMcpServerIds: [], mcpServers: {},
-    }));
-    f.guard.authorizeBeforeEffect = mock(async () => {
-      if (f.native.inspectAttachments.mock.calls.length) configuredModel = 'changed-vision-model';
-    });
-    await expect(f.send()).rejects.toMatchObject({ code: 'stale_revision' });
-    expect(f.native.prepareSend).not.toHaveBeenCalled();
-    expect(f.native.markLaunchUncertain).not.toHaveBeenCalled();
-  });
 
   it('rejects a changed provider endpoint before native allocation', async () => {
     const f = fixture();
@@ -307,16 +262,6 @@ describe('desktop attachment send bridge', () => {
     expect(f.chat.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('does not allocate or claim a launch when Implement changes branches during authorization', async () => {
-    const f = fixture('Implement');
-    f.guard.authorizeBeforeEffect = mock(async () => {
-      if (f.native.inspectAttachments.mock.calls.length) f.task.execution_targets = [{ projectId: 'other-project' }] as never;
-    });
-    await expect(f.send()).rejects.toMatchObject({ code: 'stale_revision' });
-    expect(f.native.prepareSend).not.toHaveBeenCalled();
-    expect(f.native.markLaunchUncertain).not.toHaveBeenCalled();
-  });
-
   it('rejects missing or reordered native images before claiming a launch', async () => {
     const f = fixture();
     const prepare = f.native.prepareSend;
@@ -341,7 +286,6 @@ describe('desktop attachment send bridge', () => {
     expect(f.native.inspectAttachments).not.toHaveBeenCalled();
     expect(f.native.prepareSend).not.toHaveBeenCalled();
   });
-
 
   for (const state of ['message_persisted', 'launch_uncertain', 'confirmed'] as const) {
     for (const changed of ['content', 'attachments', 'revision', 'expiry'] as const) {
@@ -370,7 +314,6 @@ describe('desktop attachment send bridge', () => {
     expect(f.events.filter(event => event === 'native-persist')).toHaveLength(1);
     expect(f.f.ports.stream.start).toHaveBeenCalledTimes(1);
   });
-
 
   it('renews native execution deadlines without extending the fixed send expiry', async () => {
     const f = fixture();

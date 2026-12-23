@@ -1,9 +1,8 @@
 #!/usr/bin/env bun
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { createServer } from 'node:net';
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,45 +18,8 @@ const helperSource = readFileSync(path.join(repository, 'src-tauri/src/process_r
 const helperHash = createHash('sha256').update(helperSource).digest('hex');
 const helper = path.join(temporary, 'native-transport');
 const timeoutMs = 60_000;
-const checkpoints = { file: 'file-effect-before-receipt', merge: 'first-merge-before-checkpoint',
-  metadata: 'metadata-before-journal-close', response: 'failed-response-retained' };
-const scenarios = ['file', 'merge', 'metadata', 'response'];
-let daemon;
-let daemonExit;
-let daemonPort;
-let daemonLog = '';
-
-async function startGitDaemon() {
-  const reservation = createServer();
-  await new Promise((resolve, reject) => { reservation.once('error', reject); reservation.listen(0, '127.0.0.1', resolve); });
-  daemonPort = reservation.address().port;
-  await new Promise((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()));
-  daemon = spawn('git', ['daemon', '--verbose', '--export-all', '--reuseaddr', '--listen=127.0.0.1',
-    `--port=${daemonPort}`, `--base-path=${temporary}`, '--strict-paths',
-    ...['merge', 'metadata'].flatMap(scenario => ['a.git', 'b.git'].map(repo => path.join(temporary, scenario, repo)))], {
-    cwd: temporary, detached: true, stdio: ['ignore', 'ignore', 'pipe'],
-    env: { PATH: process.env.PATH, HOME: temporary, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
-  });
-  daemonExit = new Promise(resolve => daemon.once('exit', resolve));
-  let timer;
-  try {
-    await new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`Git daemon not ready: ${daemonLog}`)), 5000);
-      daemon.once('error', reject);
-      daemon.once('exit', code => reject(new Error(`Git daemon exited (${code}): ${daemonLog}`)));
-      daemon.stderr.on('data', chunk => { daemonLog += chunk; if (daemonLog.includes('Ready to rumble')) resolve(); });
-    });
-  } finally { clearTimeout(timer); }
-}
-
-function git(root, ...args) {
-  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 15_000, env: {
-    PATH: process.env.PATH, HOME: temporary, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_TERMINAL_PROMPT: '0',
-  } });
-  assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
-  return result.stdout.trim();
-}
+const checkpoints = { file: 'file-effect-before-receipt', response: 'failed-response-retained' };
+const scenarios = ['file', 'response'];
 
 async function buildHelper() {
   // The CI profile already built the sidecars and tested this exact Cargo
@@ -91,47 +53,20 @@ function fixture(scenario) {
   const root = path.join(temporary, scenario);
   mkdirSync(root);
   for (const directory of ['home', 'config', 'data']) mkdirSync(path.join(root, directory));
-  if (scenario === 'merge' || scenario === 'metadata') {
-    for (const name of ['a', 'b']) {
-      const repo = path.join(root, name);
-      mkdirSync(repo);
-      git(repo, 'init', '-b', 'develop');
-      git(repo, 'config', 'user.name', 'Recovery fixture');
-      git(repo, 'config', 'user.email', 'recovery@example.test');
-      writeFileSync(path.join(repo, 'base.txt'), 'base\n');
-      git(repo, 'add', '.'); git(repo, 'commit', '-m', 'base');
-      git(repo, 'branch', 'main');
-      git(repo, 'clone', '--bare', '.', path.join(root, `${name}.git`));
-      git(repo, 'remote', 'add', 'origin', `git://127.0.0.1:${daemonPort}/${scenario}/${name}.git`);
-      git(repo, 'fetch', 'origin');
-      git(repo, 'branch', '--set-upstream-to=origin/develop', 'develop');
-      git(repo, 'checkout', '-b', 'plan/recovery');
-      writeFileSync(path.join(repo, 'effect.txt'), `${name}\n`);
-      git(repo, 'add', '.'); git(repo, 'commit', '-m', 'plan effect');
-      git(repo, 'checkout', 'develop');
-    }
-  }
   return root;
 }
 
 function snapshot(root, scenario) {
   const db = new Database(path.join(root, 'macro.db'), { readonly: true });
   try {
-    const settings = db.query("SELECT key, value_json FROM app_settings WHERE key LIKE 'pending%Plan%' OR key LIKE 'completedPlan%' ORDER BY key").all();
     if (scenario === 'file') return {
       file: readFileSync(path.join(root, 'effect.txt'), 'utf8'),
       invocations: db.query('SELECT status, receipt_id FROM tool_invocations').all(),
     };
-    if (scenario === 'response') return {
+    return {
       messages: db.query('SELECT id, content, hidden_context, generation_attempts_json FROM messages WHERE role = \'assistant\' ORDER BY id').all(),
       storage: JSON.parse(readFileSync(path.join(root, 'local-storage.json'), 'utf8')),
     };
-    return { settings, repositories: ['a', 'b'].map(name => ({
-      refs: git(path.join(root, name), 'show-ref', '--heads'),
-      count: git(path.join(root, name), 'rev-list', '--count', 'develop'),
-      status: git(path.join(root, name), 'status', '--porcelain'),
-      worktrees: git(path.join(root, name), 'worktree', 'list', '--porcelain'),
-    })) };
   } finally { db.close(); }
 }
 
@@ -140,34 +75,13 @@ function assertBoundary(root, scenario) {
   if (scenario === 'file') {
     assert.equal(state.file, 'effect\n');
     assert.deepEqual(state.invocations, [{ status: 'pending', receipt_id: null }]);
-  } else if (scenario === 'response') {
+  } else {
     const { messageId } = JSON.parse(readFileSync(path.join(root, 'fixture.json'), 'utf8'));
     assert.equal(state.messages.find(message => message.id === messageId)?.content, '');
     const responses = JSON.parse(state.storage.macro_chat_unsaved_assistant_responses_v1);
     assert.equal(responses[messageId].id, messageId);
     assert.equal(responses[messageId].content, 'Response retained across process death.');
     assert.equal(responses[messageId].persistence_state, 'failed');
-  } else {
-    const pending = JSON.parse(state.settings.find(setting => setting.key === 'pendingPlanLifecycles:v1').value_json);
-    const saga = pending.find(entry => entry.operation === 'finalize');
-    if (scenario === 'merge') {
-      assert.equal(saga.phase, 'prepared');
-      assert.equal(saga.finalizationRepositories[0].phase, 'plan_merge_pending');
-      const first = saga.finalizationRepositories[0];
-      assert.notEqual(git(first.repoPath, 'rev-parse', 'develop'), first.expectedBaseCommit);
-      const second = saga.finalizationRepositories[1];
-      assert.equal(git(second.repoPath, 'rev-parse', 'develop'), second.expectedBaseCommit);
-    } else {
-      assert.equal(saga.phase, 'metadata_written');
-      // Read committed @macro trees, independently of frontend caches and files.
-      for (const name of ['a', 'b']) {
-        const repo = path.join(root, name);
-        const files = git(repo, 'ls-tree', '-r', '--name-only', '@macro').split('\n');
-        const planPath = files.find(file => file.endsWith('/recovery-plan/plan.json'));
-        assert(planPath, 'Committed plan metadata missing');
-        assert.equal(JSON.parse(git(repo, 'show', `@macro:${planPath}`)).status, 'completed');
-      }
-    }
   }
   return state;
 }
@@ -259,7 +173,6 @@ async function runPhase(root, scenario, phase) {
 try {
   assert.equal(process.platform, 'linux', 'This recovery profile requires Linux process ownership inspection');
   await buildHelper();
-  await startGitDaemon();
   for (const scenario of scenarios) {
     const root = fixture(scenario);
     await runPhase(root, scenario, 'crash');
@@ -267,22 +180,10 @@ try {
     await runPhase(root, scenario, 'resume');
     const resumed = snapshot(root, scenario);
     if (scenario === 'file') assert.equal(resumed.file, interrupted.file);
-    if (scenario === 'merge' || scenario === 'metadata') {
-      assert.equal(resumed.repositories[0].count, interrupted.repositories[0].count, 'First merge replayed');
-      assert(resumed.repositories.every(repo => repo.status === ''));
-    }
     await runPhase(root, scenario, 'again');
     assert.deepEqual(snapshot(root, scenario), resumed, `${scenario}: second restart changed durable state`);
   }
-  console.log('Four native process-recovery scenarios passed, including second restart and process cleanup.');
+  console.log('Two native process-recovery scenarios passed, including second restart and process cleanup.');
 } finally {
-  try {
-    if (daemon?.pid) {
-      const stopped = await stopProcesses([daemon.pid], [daemonExit], temporary);
-      daemonLog += `stopped fixture groups ${JSON.stringify(stopped.groups)}\n`;
-    }
-  } finally {
-    writeFileSync(path.join(logRoot, 'git-daemon.log'), daemonLog);
-  }
   rmSync(temporary, { recursive: true, force: true });
 }

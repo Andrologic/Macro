@@ -9,7 +9,7 @@ import { inspectCatalogue } from './scenarioResults';
 import { createDemoRuntime } from './runtime';
 
 test('Operate loads each demo run through the production read adapter and its saved blueprint', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const transport: RunReadTransport030 = {
     listExecutionRuns030: request => invoke('execution_list_runs030', { request }) as ReturnType<RunReadTransport030['listExecutionRuns030']>,
     readExecutionSnapshot030: systemStartId => invoke('execution_read_snapshot', { systemStartId }) as ReturnType<RunReadTransport030['readExecutionSnapshot030']>,
@@ -20,7 +20,6 @@ test('Operate loads each demo run through the production read adapter and its sa
   };
   const records = await invoke('architect_launch_run_systems') as ArchiveRunRecord[];
   expect(records).toHaveLength(9);
-  expect(await invoke('workspace_list_tasks')).toMatchObject({ tasks: [] });
   const statuses = new Set<string>();
   const humanRequests = new Set<string>();
   let snoozedThreads = 0;
@@ -54,7 +53,7 @@ test('Operate loads each demo run through the production read adapter and its sa
 });
 
 test('keeps free messages scoped to one available agent and deduplicates retries', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const { identity, source } = await invoke('architect_launch_start', { request: {
     version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, name: 'Accueil',
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
@@ -88,7 +87,7 @@ test('keeps free messages scoped to one available agent and deduplicates retries
 });
 
 test('prepares, launches, controls and deletes a simulated run', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const version = { blueprintId: 'brief', number: 1 };
   const configuration = { workingFolder: null };
   const launch = { version, configuration, startMessage: 'Livraison 2.4 à annoncer aux clients.', name: 'Essai', modelOverrides: {} };
@@ -115,7 +114,7 @@ test('prepares, launches, controls and deletes a simulated run', async () => {
 });
 
 test('the automatic folder applies to manual launches and a one-off override leaves it intact', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const version = { blueprintId: 'catalogue', number: 2 };
   const prepare = (workingFolder: string | null) => invoke('architect_launch_prepare', {
     version, configuration: { workingFolder }, automaticFolder: true,
@@ -139,7 +138,7 @@ test('the automatic folder applies to manual launches and a one-off override lea
 });
 
 test('snoozes a question, validates the reply and preserves the resolution for inspection', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const systemStartId = 'demo-run-brief-question';
   const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
   const scope = { systemStartId, source: capture.source };
@@ -167,7 +166,7 @@ test('snoozes a question, validates the reply and preserves the resolution for i
 });
 
 test('consumes the seeded portal approval when the run finishes', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const systemStartId = 'demo-run-portal-approval';
   const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
   const scope = { systemStartId, source: capture.source };
@@ -185,7 +184,7 @@ test('consumes the seeded portal approval when the run finishes', async () => {
 
 test('keeps a seeded answer resolved while another request is open, then consumes both', async () => {
   let now = Date.now();
-  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const systemStartId = 'demo-run-portal-running';
   const capture = await invoke('execution_read_snapshot', { systemStartId }) as PublicSnapshot;
   const scope = { systemStartId, source: capture.source };
@@ -222,7 +221,7 @@ test('keeps a seeded answer resolved while another request is open, then consume
 });
 
 test('lists an adapted execution under its own name while preserving the original and the run name', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const key = { blueprintId: 'portal-review', number: 1 };
   const draft = await invoke('architect_adapt_version', { key, name: 'Portail 3.1', projectId: 'demo-studio' }) as { id: string; revision: number };
   const version = { blueprintId: draft.id, number: 1 };
@@ -238,7 +237,7 @@ test('lists an adapted execution under its own name while preserving the origina
 
 test('plays parallel checks through the join and stays at the approval until answered', async () => {
   let now = Date.now();
-  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
     version: { blueprintId: 'portal-review', number: 1 }, configuration: { workingFolder: null }, name: 'Essai de bout en bout',
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
@@ -280,7 +279,7 @@ test('plays parallel checks through the join and stays at the approval until ans
 
 test('continues a launched voice report after the human reply in the same agent thread', async () => {
   let now = Date.now();
-  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
     version: { blueprintId: 'voice-notes', number: 1 }, configuration: { workingFolder: null },
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
@@ -314,7 +313,7 @@ test('checks only the selected CSV rows and flags incomplete coverage', () => {
 
 test.each(['approuver', 'refuser'])('routes the catalogue decision through its saved graph — %s', async choice => {
   let now = Date.now();
-  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const blueprintId = 'catalogue';
   const draft = await invoke('architect_get_draft', { blueprintId }) as { revision: number };
   const version = await invoke('architect_save_version', { blueprintId, expectedRevision: draft.revision }) as BlueprintVersion;
@@ -349,7 +348,7 @@ test.each(['approuver', 'refuser'])('routes the catalogue decision through its s
 
 test('a clear transcript goes straight to the report without asking for names', async () => {
   let now = Date.now();
-  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
     version: { blueprintId: 'voice-notes', number: 1 }, configuration: { workingFolder: null },
     startMessage: 'Décision : ouvrir la bêta.\nLou publiera le formulaire vendredi.',
@@ -368,7 +367,7 @@ test('a clear transcript goes straight to the report without asking for names', 
 });
 
 test('Architect and Operate share the demo projects and each run stays in its system project', async () => {
-  const { invoke, conversations } = createDemoRuntime(undefined, { architect: true });
+  const { invoke, conversations } = createDemoRuntime();
   const architectProjects = await invoke('architect_list_projects', {}) as Array<{ id: string; name: string }>;
   const workspaceProjects = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;
   expect(workspaceProjects.map(({ id, name }) => ({ id, name }))).toEqual(architectProjects);
@@ -390,7 +389,7 @@ test.each([
   ['Où en est ma commande MC-1042 ?', 'orders', 'en préparation'],
 ])('routes a customer message to its referent and waits for validation — %s', async (message, referent, excerpt) => {
   let now = Date.now();
-  const { invoke } = createDemoRuntime(undefined, { architect: true, clock: () => now });
+  const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
     version: { blueprintId: 'support-desk', number: 3 }, configuration: { workingFolder: null }, startMessage: message,
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };

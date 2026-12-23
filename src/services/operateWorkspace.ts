@@ -4,10 +4,8 @@ import type { OperateLocation, OperateRunTarget } from './operateInboxModel';
 import { sameHumanScope030 } from './agsdl/humanRequests030';
 import type { AppMode } from '../types';
 
-export const demoWorkflowJourney = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1';
-
 /** Implement remains the persisted mode and Pilot discriminator. */
-export const isOperateWorkspace = (mode: AppMode) => mode === 'Implement' && !demoWorkflowJourney;
+export const isOperateWorkspace = (mode: AppMode) => mode === 'Implement';
 
 // Keep room for the conversation and the two panel dividers.
 export const operatePanelBreakpoint = (left: number, right: number) => Math.max(1024, left + right + 480);
@@ -32,12 +30,11 @@ export function matchesOperateRun(target: WorkflowRunTarget030, run: OperateRunT
 }
 
 type OperateSelection = {
-  kind: 'tasks' | 'agents';
   target: WorkflowRunTarget030 | null;
   graphOpen?: boolean;
   followedRun?: WorkflowRunTarget030;
 };
-let selection: OperateSelection = demoWorkflowJourney ? { kind: 'tasks', target: null } : { kind: 'agents', target: null };
+let selection: OperateSelection = { target: null };
 const listeners = new Set<() => void>();
 export const subscribeWorkflowRunTarget030 = (listener: () => void) => {
   listeners.add(listener);
@@ -47,21 +44,17 @@ export const operateSelectionSnapshot = () => selection;
 export function useOperateSelection() {
   return useSyncExternalStore(subscribeWorkflowRunTarget030, operateSelectionSnapshot, operateSelectionSnapshot);
 }
-export const workflowRunTargetSnapshot030 = () => selection.kind === 'agents' ? selection.target : null;
+export const workflowRunTargetSnapshot030 = () => selection.target;
 export function openWorkflowRun030(target: WorkflowRunTarget030 | null): void {
   // Opening one of the live steps must not send its card back down the list.
   const overview = target && !target.instanceId && !target.agentName && !target.requestId;
   const followedRun = overview ? target : target ? selection.followedRun : undefined;
-  selection = { kind: 'agents', target, followedRun, graphOpen: !!target && !!selection.graphOpen };
+  selection = { target, followedRun, graphOpen: !!target && !!selection.graphOpen };
   listeners.forEach(listener => listener());
 }
 // The agent graph has its own visibility. Architect and task panels keep their preferences.
 export function setOperateGraphOpen(graphOpen: boolean): void {
-  if (selection.kind !== 'agents' || !selection.target || selection.graphOpen === graphOpen) return;
+  if (!selection.target || selection.graphOpen === graphOpen) return;
   selection = { ...selection, graphOpen };
-  listeners.forEach(listener => listener());
-}
-export function openClassicTasks(): void {
-  selection = { kind: 'tasks', target: null };
   listeners.forEach(listener => listener());
 }

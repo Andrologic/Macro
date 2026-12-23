@@ -395,7 +395,6 @@ export const registerChatToolsAndSourcesScenarios = (
       });
 
       expect(terminalCreateSessionFromChatMock).toHaveBeenCalledWith({
-        projectId: null,
         cwd: 'C:/Users/test/Documents',
         chatAdmission: {
           context: { handle: expect.any(String), runtime: 'store-unit-runtime' },
@@ -1437,7 +1436,6 @@ export const registerChatToolsAndSourcesScenarios = (
         'call-resource',
       )).resolves.toBe('resource content');
       appState.selectedProjectId = 'project-2';
-      appState.selectedTaskId = null;
       const scriptResult = await streamOptions.onToolCall(
         'skill_run_script',
         {

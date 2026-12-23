@@ -54,7 +54,6 @@ of harness overhead is applied.
 | Chat history list | `src/components/chat/transcriptItems.ts::buildChatTranscriptItems` | 100/1,000/10,000 messages, 256 ASCII bytes each, alternating user/assistant, one completed compaction event per 100 messages. Includes item allocation and event grouping; excludes React, layout, markdown and virtualizer. |
 | SQLite read | First literal SQL in `src-tauri/src/db/repository.rs::list_messages`, extracted at run time | Canonical `001_initial.sql` at the recorded baseline, one conversation, 100/1,000/10,000 messages of 256 ASCII bytes, identical timestamps with distinct ordered IDs. Reads all rows via Bun SQLite. |
 | SQLite insert | First literal SQL in `repository.rs::create_message`, extracted at run time | One new message, BEGIN/INSERT/ROLLBACK per sample to keep size fixed. Includes transaction overhead. Excludes conversation metadata refresh, Rust/SQLx conversion, pool contention, disk sync, later migrations and IPC. This is **not** a durable write or the complete `create_message` operation. |
-| Architect instrumentation disabled | `createArchitectSwitchPerfRuntime({ enabled: false }).measureSwitchPhase` | 10,000 callback calls per batch, compared with direct calls. Injected clock/logger/mark throw if used; callback result and empty report list checked. |
 | Performance hook disabled | Real `usePerformanceMonitor` rendered with React SSR | Compared with an empty SSR component. Bun has no Vite DEV flag, so mark/measure take the disabled path. Includes hook allocation, React and assertions; effects do not run. Does not prove browser mount overhead. |
 
 The active runner skips terminal history search after the removal of the terminal panel. The historical measurements below retain those results.
@@ -66,12 +65,9 @@ query/schema drift; this is not a parser for arbitrary Rust. The focused tests
 check fixture execution, percentile semantics and transport instrumentation
 preservation, including errors and unfinished calls.
 
-The existing `dev/architect-switch-perf.ts` remains a separate synthetic service
-harness. Its injected storage and manually signalled visual readiness must not
-be interpreted as measured Tauri navigation. It is not executed by this runner.
-The runtime collector reuses `architectSwitchPerf` reports and
-`usePerformanceMonitor`'s `getPerformanceReports`, instead of defining competing
-product timers.
+The runtime collector reuses `usePerformanceMonitor`'s `getPerformanceReports`
+instead of defining competing product timers. The Architect switch probe left with
+the former plans; the measurements below keep its recorded results.
 
 ## Executed reference
 
@@ -125,7 +121,6 @@ changing chunk boundaries or budgets.
 | --- | --- | --- |
 | Workspace / chat / terminal visual navigation p50/p95 | Unavailable | Native desktop, isolated synthetic profile, readiness predicate per action, 10 warmups + 100 measured switches for each size and cold/warm state. |
 | IPC volume and latency | Unavailable | Native probe below. Report call counts, command p50/p95, failures and JSON argument/result bytes. These bytes exclude IPC framing and events. |
-| Catalog invalidation fanout and reload cost | Unavailable | Measure a single plan rename/save, count `workspace_architect_invalidate`, then measure first and second catalog opens separately. Record scope, plan/task counts, cache hit state and calls. Native invalidation count does not count frontend Map deletions or prove cache correctness. |
 | Durable SQLite read/write | Unavailable | Execute native commands on a disposable database with the same schema/version; include metadata refresh, SQLx and disk commit. Record journaling/synchronous modes and storage. |
 | React list rendering, chat RAF streaming, terminal attach/paint | Unavailable | Browser/native trace and real component tree. Synthetic item/search timings do not measure these. |
 

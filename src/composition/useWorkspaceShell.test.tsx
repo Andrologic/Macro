@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
-import type { AgentType, AppMode } from '../types';
+import type { AppMode } from '../types';
 import { useWorkspaceSessionsStore } from '../stores/useWorkspaceSessionsStore';
 import { createModePanelLoader } from '../components/layout/panelLoader';
 import { workspaceViews } from './workspaceViews';
 
 const app = create(() => ({
-  mode: 'Chat' as AppMode, agentType: 'plan' as AgentType,
-  activeArchitectPlanId: null, selectedTaskId: null, selectedGroupId: null, selectedProjectId: null,
+  mode: 'Chat' as AppMode,
+  selectedGroupId: null, selectedProjectId: null,
   setMode: (mode: AppMode) => { app.setState({ mode }); },
 }));
 const chat = create(() => ({ selectedConversationIdsByMode: { Chat: 'conversation-a' } }));
@@ -60,7 +60,6 @@ describe('live shell composition', () => {
       act(() => { chat.setState({ selectedConversationIdsByMode: { Chat: 'conversation-a' } }); });
       expect(current.view?.id).toBe('view.test-b');
       expect(app.getState().mode).toBe('Chat');
-      expect(app.getState().agentType).toBe('plan');
       act(() => { workspaceViews.setActive('view.test-b', false); });
       expect(current.view?.id).toBe('view.test-a');
       act(() => { workspaceViews.removeOwner('test'); });

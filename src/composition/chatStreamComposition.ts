@@ -22,7 +22,6 @@ export interface ChatStreamCompactionCompositionPorts {
 export function composeChatStreamCompaction(ports: ChatStreamCompactionCompositionPorts): ChatAssistantStreamPorts["compaction"]["create"] {
   return (turn, baseline, accepts, ownsCompletion) => createChatStreamCompaction({
     conversationId: turn.conversationId,
-    resolvedTaskId: turn.resolvedTaskId,
     selectedProviderId: turn.selectedProviderId,
     selectedModelId: turn.selectedModelId,
     assistantMessageId: turn.assistantMessage.id,

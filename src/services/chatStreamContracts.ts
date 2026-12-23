@@ -1,6 +1,6 @@
 import type { ProviderAdmission } from './ipc/chatAdmission';
 import type { Citation } from "../types/citation";
-import type { AppMode, AgentType, ChatMessage, ContextFootprint, ContextCompactionKind, ProviderConfig, ReasoningEffort, MCPTool, MCPServer, ToolRiskLevel } from "../types";
+import type { AppMode, ChatMessage, ContextFootprint, ContextCompactionKind, ProviderConfig, ReasoningEffort, MCPTool, MCPServer, ToolRiskLevel } from "../types";
 import type { StreamMessage } from "./ai/contracts";
 import type { MacroToolRegistryEntry } from "../shared/macroToolRegistry";
 import type * as tauriIpc from "./tauriIpc";
@@ -9,7 +9,6 @@ import type { InternalAgentProfile } from "./internalAgentProfile";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { ScopedTurnConfiguration } from "./configurationClient";
 import type { ChatMaxTurnsPreference } from "./chatTurnLimits";
-import type { ArchitectPlanRecord } from './architectPlanService';
 /** Application copies of an admitted backing. This grants no execution authority. */
 export interface ChatRequestResources {
   retain(): ChatRequestResources;
@@ -56,16 +55,12 @@ export type StreamContextDiagnosticsBaselineSeed = Omit<
  * selected when the provider responds.
  */
 export interface FrozenToolCallContext {
-  previewGrantId?: string;
   providerAdmission: ProviderAdmission;
-  architectPlanAtSend?: { planId: string; targetBranch: string };
   conversationId: string;
   sessionId: string;
   turnId: string;
   assistantMessageId: string;
   mode: AppMode;
-  agentType: AgentType | null;
-  taskId: string;
   executionContext: ProjectExecutionContext;
   scopedTurnConfiguration: ScopedTurnConfiguration | null;
   allowedToolIds: readonly string[];
@@ -75,21 +70,16 @@ export interface FrozenToolCallContext {
 }
 
 export interface AssistantStreamLaunch {
-    previewGrantId?: string;
     resources?: ChatRequestResources;
     completeMetadata?: () => Promise<void>;
     providerAdmission: ProviderAdmission;
     pilotActionToken?: symbol;
-    architectPlanContext?: ArchitectPlanRecord | null;
-    architectPlanAtSend?: { planId: string; targetBranch: string };
     sessionId: string;
     assistantMessage: ChatMessage;
     conversationId: string;
     replyToMessageId: string;
     userContent: string;
     modeAtSend: AppMode;
-    agentTypeAtSend?: AgentType | null;
-    resolvedTaskId: string;
     selectedProviderId: string;
     selectedModelId: string;
     selectedReasoningEffort?: ReasoningEffort | null;
@@ -133,23 +123,18 @@ export interface AssistantStreamLaunch {
 
 /** Authority reused when compacting and restarting the same assistant turn. */
 export type ChatTurnCapabilities = Pick<AssistantStreamLaunch,
-  "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "mcpServers" | "mcpTools" |
   "internalAgentProfile" | "skillToolIds" | "runnableSkillToolIds" | "guidedToolRetry" |
-  "showToolTraces" | "enableWebFetch" | "maxTurns" | "architectPlanContext"
+  "showToolTraces" | "enableWebFetch" | "maxTurns"
 >;
 
 export interface PrepareAssistantStreamParams {
-    previewGrantId?: string;
     providerAdmission: ProviderAdmission;
-  architectPlanAtSend?: { planId: string; targetBranch: string };
     turnCapabilities?: ChatTurnCapabilities;
     conversationId: string;
     replyToMessageId: string;
     userContent: string;
-    resolvedTaskId: string;
     modeAtSend: AppMode;
-    agentTypeAtSend?: AgentType | null;
     providerId: string;
     modelId: string;
     reasoningEffort?: ReasoningEffort | null;

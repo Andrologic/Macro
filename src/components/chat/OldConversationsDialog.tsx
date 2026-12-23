@@ -12,7 +12,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 type Transcript = Awaited<ReturnType<typeof listMessages>>;
 
 /** Conversations of the tasks Operate used to run. */
-export const getOldOperateConversations = (conversations: Conversation[]): Conversation[] =>
+const getOldOperateConversations = (conversations: Conversation[]): Conversation[] =>
   conversations.filter(conversation => conversation.scope_mode === 'Implement')
     .sort((left, right) => new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime());
 

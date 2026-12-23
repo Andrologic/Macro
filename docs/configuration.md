@@ -148,9 +148,9 @@ surcharges projet et session ne peuvent pas lui accorder de droits.
 
 Les entrées de `agents.models` utilisent une sélection `{ "providerId",
 "modelId", "reasoningEffort" }`. Les clés reconnues pour les tours sont
-`chat`, `architect`, `implement`, `implementPlan`, `implementBuild`,
-`planExplorer`, `taskReviewer` et `repoAuditor`. Les alias historiques
-`plan_explorer`, `task_reviewer` et `repo_auditor` restent acceptés. Une clé
+`chat`, `architect` et `planExplorer`, avec son alias `plan_explorer`. Les clés
+des anciennes tâches de code (`implement`, `implementPlan`, `implementBuild`,
+`taskReviewer`, `repoAuditor` et leurs alias) restent acceptées, sans effet. Une clé
 spécialisée est prioritaire sur la clé générique du mode. `metadata` reste la
 sélection dédiée à la génération de métadonnées.
 

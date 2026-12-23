@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, ChevronRight, CircleHelp, Flag, Layers, MessageSquarePl
 import { Dialog } from "../ui/Dialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
-import { agsdlSessionKey, useAgsdlStore, type AgsdlDocumentTarget, type AgsdlSession } from "../../stores/useAgsdlStore";
+import { agsdlSessionKey, useAgsdlStore, type BlueprintDocumentTarget, type AgsdlSession } from "../../stores/useAgsdlStore";
 import { agentPropertyLocks030, componentProperties, projectComponentProperties, propertyChanges, type ComponentProperties } from "../../services/agsdl/componentProperties";
 import { object, pointerPart, scanSource } from "../../services/agsdl/document";
 import { authoringFields030, authoringValues030, patchAuthoringValue030, updateAuthoringField030, type AuthoringField030 } from "../../services/agsdl/authoringFields030";
@@ -19,7 +19,7 @@ function StepIcon({ kind, size }: { kind?: string; size: number }) {
 }
 
 export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, resolveReference, stepPosition }: {
-  title: string; target: AgsdlDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
+  title: string; target: BlueprintDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
   resolveReference?: ResolveBlockReference;
   stepPosition?: { index: number; count: number };
 }) {
@@ -121,7 +121,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
 }
 
 function StepOverview({ card, target, session, resolveReference }: {
-  card: ViewerCard; target: AgsdlDocumentTarget; session?: AgsdlSession; resolveReference?: ResolveBlockReference;
+  card: ViewerCard; target: BlueprintDocumentTarget; session?: AgsdlSession; resolveReference?: ResolveBlockReference;
 }) {
   const { t } = useAgsdlTranslation();
   const [instructionsOpen, setInstructionsOpen] = useState(false);
@@ -207,7 +207,7 @@ function instructionPath(uri: string) {
   }
 }
 
-function StepInstruction({ source, target, session }: { source: ViewerPromptSource; target: AgsdlDocumentTarget; session?: AgsdlSession }) {
+function StepInstruction({ source, target, session }: { source: ViewerPromptSource; target: BlueprintDocumentTarget; session?: AgsdlSession }) {
   const { t } = useAgsdlTranslation();
   const [fileText, setFileText] = useState<string | null>();
   const path = source.uri && instructionPath(source.uri);

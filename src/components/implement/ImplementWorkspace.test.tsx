@@ -1,234 +1,29 @@
-import { expect, it, mock, spyOn } from 'bun:test';
+import { expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { modePanelLoaders } from '../../composition/workspaceViews';
 import { createDemoRuntime } from '../../demo/runtime';
-import { demoProjects } from '../../demo/fixtures';
 import { useAppStore } from '../../stores/useAppStore';
-import { useChatStore } from '../../stores/useChatStore';
-import { useTaskStore } from '../../stores/useTaskStore';
-import { useTerminalStore, type TerminalTab } from '../../stores/useTerminalStore';
+import { useTerminalStore } from '../../stores/useTerminalStore';
 import { useOperateTabsStore } from '../../stores/useOperateTabsStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
-import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
 import OperateNavigator from '../operate/OperateNavigator';
-import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, refreshArchiveRunAccess } from '../../services/workflowAgentTasks';
+import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, refreshArchiveRunAccess } from '../../services/workflowRunAccess';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { openClassicTasks, openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import OperateDetailsPanel from './OperateDetailsPanel';
 
-it('loads the normal workspace and reopens the existing chat when switching tasks', async () => {
+it('loads the workspace panels', async () => {
   const panel = modePanelLoaders.Implement;
   expect(await panel.center?.load()).toBe(ImplementCenter);
   expect(await panel.left?.load()).toBe(OperateNavigator);
   expect(await panel.right?.load()).toBe(OperateDetailsPanel);
-
-  const { invoke } = createDemoRuntime();
-  const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
-  const app = useAppStore.getState();
-  const chat = useChatStore.getState();
-  const tasks = useTaskStore.getState();
-  const terminal = useTerminalStore.getState();
-  const operateTabs = useOperateTabsStore.getState();
-  const host = document.createElement('div');
-  document.body.appendChild(host);
-  const root = createRoot(host);
-  let workspaceMissing = false;
-  installTauriRuntimeMock((command, args) => {
-    if (command === 'fs_stat' && workspaceMissing) return Promise.reject(new Error('Workspace directory missing'));
-    return invoke(command, args);
-  });
-
-  try {
-    useTaskStore.setState({ tasks: catalog.tasks });
-    useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [],
-      selectedGroupId: null, selectedProjectId: 'demo-luma', selectedTaskId: 'demo-transcript' });
-    await act(async () => useChatStore.getState().initialize());
-    expect(useChatStore.getState().hydrationStatus).toBe('ready');
-    openClassicTasks();
-    await act(async () => root.render(<><ImplementCenter /><OperateDetailsPanel /></>));
-
-    const conversation = host.querySelector('[data-chat-conversation-panel]')!;
-    expect(conversation).not.toBeNull();
-    expect(conversation.textContent).toContain('Revue produit Luma');
-    expect(conversation.querySelector('[data-tour-id="chat-footer"]')?.textContent).toContain('Anna');
-    expect(conversation.querySelector('[data-tour-id="implement-terminal-toggle"]')).toBeNull();
-    expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
-
-    await act(async () => {
-      useAppStore.setState({ selectedTaskId: 'demo-audio' });
-      await useChatStore.getState().ensureConversationForCurrentMode();
-    });
-    expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
-    expect(conversation.textContent).toContain('La lecture audio doit reprendre à la dernière position.');
-    expect(useChatStore.getState().selectedConversationId).toBe('demo-task-chat');
-    let details = host.querySelector('aside')!;
-    const clickDetails = async (label: string) => {
-      const button = [...details.querySelectorAll('button')].find(item => item.textContent?.trim() === label);
-      expect(button).toBeDefined();
-      await act(async () => { button!.click(); });
-    };
-    const getTabs = () => [...details.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const openTab = async (kind: string) => {
-      await act(async () => { details.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click(); });
-      await act(async () => { document.querySelector<HTMLButtonElement>(`[role="menuitem"][data-operate-surface="${kind}"]`)!.click(); });
-    };
-    expect(getTabs()).toHaveLength(0);
-    expect([...details.querySelectorAll<HTMLButtonElement>('[data-operate-launcher]')]
-      .map(button => button.dataset.operateLauncher)).toEqual(['browser', 'terminal', 'changes', 'files']);
-    expect(details.querySelector('button[aria-haspopup="menu"]')).toBeNull();
-    await act(async () => { details.querySelector<HTMLButtonElement>('[data-operate-launcher="changes"]')!.click(); });
-    expect(details.querySelector('[data-operate-launcher]')).toBeNull();
-    expect(details.textContent).toContain('src/audio/player.ts');
-    await clickDetails('src/audio/player.ts+1−0');
-    expect(details.textContent).toContain('await player.seek(position)');
-    expect(host.querySelector('[data-chat-conversation-panel]')).toBe(conversation);
-    await openTab('files');
-    await clickDetails('src');
-    await clickDetails('audio');
-    await clickDetails('player.ts');
-    expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file']);
-    expect(getTabs().at(-1)?.getAttribute('aria-selected')).toBe('true');
-
-    await act(async () => { await import('./OperateBrowserPanel'); });
-    await openTab('browser');
-    const address = details.querySelector<HTMLInputElement>('input[inputmode="url"]')!;
-    const submitAddress = async (value: string) => {
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set?.call(address, value);
-        address.dispatchEvent(new window.Event('input', { bubbles: true }));
-      });
-      await act(async () => {
-        address.form?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-      });
-    };
-    await submitAddress('javascript:alert(1)');
-    expect(details.querySelector('iframe')).toBeNull();
-    await submitAddress('[::1]:4173');
-    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://[::1]:4173/');
-    await submitAddress('https://tauri.localhost./');
-    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://[::1]:4173/');
-    await submitAddress('localhost:4173');
-    const frame = details.querySelector('iframe')!;
-    expect(frame.getAttribute('src')).toBe('http://localhost:4173/');
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
-
-    await openTab('browser');
-    expect(getTabs().filter(tab => tab.dataset.operateSurface === 'browser')).toHaveLength(2);
-    const newBrowser = getTabs().at(-1)!;
-    await act(async () => {
-      newBrowser.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
-    });
-    expect(getTabs().at(-1)?.textContent).toBe('localhost:4173');
-    expect(details.querySelector('iframe')).toBe(frame);
-
-    mock.module('../../services/terminalRuntime', () => ({
-      default: { attachTab: () => undefined, detachTab: () => undefined, syncTab: () => undefined,
-        focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined },
-    }));
-    await act(async () => {
-      useAppStore.getState().setRightPanelOpen(false);
-      // A command that asks to be seen opens its own tab.
-      const reveal = { id: 'build', kind: 'manual', purpose: 'manual', taskId: 'demo-audio', projectId: 'demo-luma', projectName: 'Luma',
-        title: 'Luma', status: 'idle', snapshot: '', hasLiveSession: true, lastExitCode: null } as unknown as TerminalTab;
-      useTerminalStore.setState({ tabs: { build: reveal }, tabOrder: ['build'], activeTabId: 'build', panelOpen: true });
-      await import('../terminal/TerminalPanel');
-    });
-    expect(useAppStore.getState().isRightPanelOpen).toBe(true);
-    expect(getTabs().find(tab => tab.dataset.operateSurface === 'terminal')?.getAttribute('aria-selected')).toBe('true');
-    expect(details.querySelector('[data-tour-id="terminal-panel"]')).not.toBeNull();
-    expect(conversation.querySelector('[data-tour-id="terminal-panel"]')).toBeNull();
-    await act(async () => { getTabs().find(tab => tab.dataset.operateSurface === 'files')!.click(); });
-    expect(useTerminalStore.getState().panelOpen).toBe(false);
-    expect(details.querySelector('iframe')).toBe(frame);
-    expect(details.textContent).toContain('player.ts');
-
-    await act(async () => {
-      useAppStore.setState({ selectedTaskId: 'demo-transcript' });
-      await useChatStore.getState().ensureConversationForCurrentMode();
-    });
-    expect(useChatStore.getState().selectedConversationId).toBe('demo-transcript-chat');
-    expect(conversation.textContent).toContain('Revue produit Luma');
-    details = host.querySelector('aside')!;
-    expect(details.textContent).not.toContain('player.ts');
-    expect(getTabs()).toHaveLength(0);
-    expect(details.querySelector('[data-operate-launcher]')).not.toBeNull();
-    expect(details.querySelector('iframe')).toBeNull();
-    await act(async () => {
-      useAppStore.setState({ selectedTaskId: 'demo-audio' });
-      await useChatStore.getState().ensureConversationForCurrentMode();
-    });
-    details = host.querySelector('aside')!;
-    expect(getTabs().map(tab => tab.dataset.operateSurface)).toEqual(['changes', 'files', 'file', 'browser', 'terminal']);
-    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
-    expect(getTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.operateSurface).toBe('files');
-
-    // The agent view keeps the classic task selected, even when its panel is hidden.
-    const browser = useOperateTabsStore.getState().byTask.get('demo-audio')!.tabs.find(tab => tab.kind === 'browser')!;
-    const detach = spyOn(browser.session, 'setDetached');
-    await act(async () => openWorkflowRun030(null));
-    expect(useAppStore.getState().selectedTaskId).toBe('demo-audio');
-    expect(detach).toHaveBeenCalledWith(false);
-    expect(host.querySelector('iframe')).toBeNull();
-    await act(async () => openClassicTasks());
-    details = host.querySelector('aside')!;
-    expect(details.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:4173/');
-    expect(useOperateTabsStore.getState().byTask.get('demo-audio')!.tabs).toContain(browser);
-
-    for (const tab of getTabs()) {
-      await act(async () => {
-        tab.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
-      });
-    }
-    expect(getTabs()).toHaveLength(0);
-    expect(useAppStore.getState().isRightPanelOpen).toBe(false);
-    expect(useTerminalStore.getState().panelOpen).toBe(false);
-    const disabledKinds = (selector: string, key: 'operateLauncher' | 'operateSurface') =>
-      [...document.querySelectorAll<HTMLButtonElement>(selector)].map(button => button.dataset[key]);
-    await act(async () => useAppStore.setState({
-      standaloneProjects: demoProjects.map(project => ({ ...project, isReadOnly: true })),
-    }));
-    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['terminal']);
-    workspaceMissing = true;
-    await act(async () => useAppStore.setState({ standaloneProjects: demoProjects }));
-    expect(disabledKinds('[data-operate-launcher]:disabled', 'operateLauncher')).toEqual(['terminal', 'changes', 'files']);
-    await act(async () => useAppStore.setState({
-      standaloneProjects: demoProjects.map(project => ({ ...project, isReadOnly: true })),
-    }));
-    await act(async () => useTerminalStore.getState().setPanelOpen(true));
-    expect(useAppStore.getState().isRightPanelOpen).toBe(false);
-    expect(useTerminalStore.getState().panelOpen).toBe(false);
-    expect(getTabs()).toHaveLength(0);
-    await act(async () => details.querySelector<HTMLButtonElement>('[data-operate-launcher="browser"]')!.click());
-    await act(async () => details.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
-    expect(disabledKinds('[role="menuitem"][data-operate-surface]:disabled', 'operateSurface')).toEqual(['terminal', 'changes', 'files']);
-    await act(async () => useAppStore.setState({ selectedTaskId: null }));
-    expect(host.querySelector('aside')).toBeNull();
-    await act(async () => useTerminalStore.getState().setPanelOpen(true));
-    expect(useTerminalStore.getState().panelOpen).toBe(false);
-    expect(useAppStore.getState().isRightPanelOpen).toBe(false);
-    expect(useOperateTabsStore.getState().byTask.has('')).toBe(false);
-  } finally {
-    await act(async () => root.unmount());
-    openWorkflowRun030(null);
-    host.remove();
-    useChatStore.getState().stopSubscriptions();
-    await useChatStore.getState().drainSubscriptions();
-    useChatStore.setState(chat);
-    useAppStore.setState(app);
-    useTaskStore.setState(tasks);
-    useTerminalStore.setState(terminal);
-    useOperateTabsStore.setState(operateTabs);
-    mock.restore();
-    removeTauriRuntimeMock();
-  }
 });
 
 it('keeps the mounted chat, delivery, draft and details on the selected instance across two runs', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const app = useAppStore.getState();
-  const tasks = useTaskStore.getState();
   const inbox = useOperateInboxStore.getState();
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -269,10 +64,7 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await act(async () => button.click());
   };
   try {
-    // Exercise a mixed queue explicitly. The Architect demo only seeds AGSDL executions.
-    const catalog = await createDemoRuntime().invoke('workspace_list_tasks') as ImplementTaskCatalog;
-    useTaskStore.setState({ tasks: catalog.tasks });
-    useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [], selectedTaskId: 'demo-audio' });
+    useAppStore.setState({ mode: 'Implement', standaloneProjects: [], projectGroups: [] });
     openWorkflowRun030(null);
     // The mocked runtime has no event bus, so the store starts already initialized.
     useTerminalStore.setState({ initialized: true, tabs: {}, tabOrder: [] });
@@ -284,7 +76,6 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     await import('../operate/OperateRunPanel');
     await act(async () => root.render(<><OperateNavigator /><ImplementCenter /><OperateDetailsPanel /></>));
     const cardsBeforeSelection = [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')];
-    expect(host.querySelector('nav [data-tour-id="implement-task-card"]')).not.toBeNull();
     const agent = cardsBeforeSelection.find(button => button.textContent?.includes('Commandes'))!;
     expect(agent).toBeDefined();
     await act(async () => agent.click());
@@ -359,51 +150,38 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     useTerminalStore.setState(terminal);
     useOperateTabsStore.setState(operateTabs);
     mock.restore();
-    useTaskStore.setState(tasks);
     useAppStore.setState(app);
     removeTauriRuntimeMock();
   }
 });
 
-it('invites to launch a system unless the queue shows a task to select', async () => {
+it('invites to launch a blueprint while nothing runs', async () => {
   const app = useAppStore.getState();
-  const tasks = useTaskStore.getState();
   const inbox = useOperateInboxStore.getState();
-  const { invoke } = createDemoRuntime();
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
-  const message = () => host.querySelector('[data-center] [data-empty-state] p')?.textContent;
-  const cards = () => host.querySelectorAll('[data-tour-id="implement-task-card"]').length;
-  installTauriRuntimeMock(invoke);
+  installTauriRuntimeMock(async command => {
+    if (['execution_list_project_scopes030', 'architect_launch_run_systems'].includes(command)) return [];
+    throw new Error('Unexpected command ' + command);
+  });
   try {
-    const catalog = await invoke('workspace_list_tasks') as ImplementTaskCatalog;
-    const task = { ...catalog.tasks.find(item => item.id === 'demo-audio')!, draft: false, needs_revalidation: false };
     openWorkflowRun030(null);
-    useAppStore.setState({ mode: 'Implement', standaloneProjects: demoProjects, projectGroups: [], selectedTaskId: null });
-    useTaskStore.setState({ tasks: [] });
+    useAppStore.setState({ mode: 'Implement', standaloneProjects: [], projectGroups: [] });
     await act(async () => root.render(<><OperateNavigator /><div data-center><ImplementCenter /></div></>));
-    const empty = message();
-    expect(empty).toBeTruthy();
-    // The queue hides finished tasks by default, so there is still nothing to select.
-    await act(async () => useTaskStore.setState({ tasks: [{ ...task, status: 'Completed', merge_workflow_summary: undefined }] }));
-    expect(cards()).toBe(0);
-    expect(message()).toBe(empty);
-    await act(async () => useTaskStore.setState({ tasks: [{ ...task, status: 'Pending' }] }));
-    expect(cards()).toBe(1);
-    expect(message()).not.toBe(empty);
+    expect(host.querySelector('[data-center] [data-empty-state] p')?.textContent).toBeTruthy();
+    expect(host.querySelector('nav [data-operate-open-thread]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     host.remove();
     useAppStore.setState(app);
-    useTaskStore.setState(tasks);
     useOperateInboxStore.setState(inbox);
     removeTauriRuntimeMock();
   }
 });
 
 it('shows and opens the files a run produced, by run and relative path only', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const operateTabs = useOperateTabsStore.getState();
   const terminal = useTerminalStore.getState();
   const host = document.createElement('div');

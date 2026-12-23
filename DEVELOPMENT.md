@@ -305,15 +305,12 @@ xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml 
 
 The test serves a synthetic page on a temporary loopback port and uses private
 webviews. It checks GTK layout, commands from the main view with a child present,
-an approved interaction and its revocation, binary recording playback, and
+binary recording playback, and
 detaching and reattaching the live page. It also checks that a hidden or
 detached page cannot be captured. It uses no Chrome profile or model provider.
 To repeat the check at 200% scale, replace `xvfb-run -a` with
 `GDK_SCALE=2 xvfb-run -a --server-args='-screen 0 2400x1600x24'`. The DOM
 geometry stays in CSS pixels while the recording uses physical pixels.
-
-Run `bun run test operate-chrome-extension operateChrome` for the Chrome worker,
-picker and pairing checks. These use simulated tabs and local fixtures.
 
 ## Project Map
 

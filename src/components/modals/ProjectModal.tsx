@@ -2,46 +2,29 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { open } from '../../services/tauriDialog';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/useAppStore';
-import { services } from '../../services';
 import { Icon } from '../ui/Icon';
 import { ProjectIcon } from '../project/ProjectIcon';
 import { Button } from '../ui/Button';
 import { GroupCombobox } from '../ui/GroupCombobox';
-import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { Dialog } from '../ui/Dialog';
 import { toServiceError } from '../../services/contracts/errors';
-import { isWslProjectPath } from '../../services/wslPaths';
 import { cn } from '../../utils/cn';
 import {
-  getProjectSetupPromptConfirmLabel,
-  getProjectSetupPromptDescription,
-  getProjectSetupPromptTitle,
-  hasProjectSetupRisks,
-} from './projectGitSetup';
-import {
   validateExistingProjectDirectory,
-  advanceProjectSetupPrompt,
   buildPendingProjectCreation,
-  buildPendingProjectSetupPrompt,
-  buildProjectWithGitSetupPayload,
   findProjectByPath,
   getProjectCreationErrorMessage,
-  getAcceptedActionsAfterConfirmingPrompt,
-  getActiveProjectSetupPrompt,
-  getDetectedProjectBranchSettings,
   hasDuplicateSubProjectName,
   inferProjectNameFromPath,
   isValidProjectFolderName,
   joinProjectPath,
   slugifyProjectFolderName,
   type PendingProjectCreation,
-  type PendingProjectSetupPrompt,
   type ProjectDestinationMode,
   type ProjectModalSourceMode,
 } from './ProjectModal.helpers';
 import type {
   Project,
-  ProjectGitSetupRiskFlag,
 } from '../../types';
 
 export const ProjectModal: React.FC = () => {
@@ -55,7 +38,6 @@ export const ProjectModal: React.FC = () => {
     standaloneProjects,
     projectGroups,
     createProject,
-    createProjectWithGitSetup,
     createNewProjectRepo,
     createProjectGroup,
     projectAddOperation,
@@ -74,8 +56,6 @@ export const ProjectModal: React.FC = () => {
   const [error, setError] = useState('');
   const [errorField, setErrorField] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pendingProjectSetupPrompt, setPendingProjectSetupPrompt] =
-    useState<PendingProjectSetupPrompt | null>(null);
   const activeRequestIdRef = useRef<string | null>(null);
 
   const preselectedGroup = useMemo(
@@ -107,7 +87,6 @@ export const ProjectModal: React.FC = () => {
     setError('');
     setPathError('');
     setIsSubmitting(false);
-    setPendingProjectSetupPrompt(null);
     activeRequestIdRef.current = null;
   }, [preselectedGroup, projectModalOpen]);
 
@@ -115,7 +94,6 @@ export const ProjectModal: React.FC = () => {
 
   const finalNewRepoPath = joinProjectPath(parentPath, folderName);
   const activeProjectPath = isCreatingNewRepo ? finalNewRepoPath : subProjectPath;
-  const isWslPath = isWslProjectPath(activeProjectPath);
   const isCancellingProjectAdd = projectAddOperation?.status === 'cancelling';
   const duplicatePathProject = findProjectByPath(projectGroups, activeProjectPath, standaloneProjects);
   const folderError = duplicatePathProject
@@ -127,20 +105,16 @@ export const ProjectModal: React.FC = () => {
   const submitLabel = isSubmitting
     ? isCancellingProjectAdd
       ? t('project.cancellingAddProject', 'Cancelling...')
-      : isWslPath && !isCreatingNewRepo
-        ? t('project.detectingWslGit', 'Detecting WSL Git...')
         : t('project.saving', 'Saving...')
     : isCreatingNewGroup
-      ? t('project.createProjectGroupWithRepo', 'Create group and add repository')
+      ? t('project.createProjectGroupWithRepo', 'Create group and add project')
     : isAttachingToExistingGroup
       ? isCreatingNewRepo
-        ? t('project.createRepoInExistingGlobalProject', 'Create repository in group')
-        : t('project.addExistingRepoToGlobalProject', 'Add repository to group')
+        ? t('project.createRepoInExistingGlobalProject', 'Create project in group')
+        : t('project.addExistingRepoToGlobalProject', 'Add project to group')
       : isCreatingNewRepo
-        ? t('project.createNewRepo', 'Create repository')
-        : t('project.addExistingRepo', 'Add existing repository');
-  const activeProjectSetupPrompt =
-    getActiveProjectSetupPrompt(pendingProjectSetupPrompt);
+        ? t('project.createNewRepo', 'Create project')
+        : t('project.addExistingRepo', 'Add existing project');
   const setSourceModeAndClearError = (value: string) => {
     setSourceMode(value as ProjectModalSourceMode);
     setError('');
@@ -226,16 +200,6 @@ export const ProjectModal: React.FC = () => {
     return project;
   };
 
-  const getRiskFlagLabel = (riskFlag: ProjectGitSetupRiskFlag): string => {
-    if (riskFlag === 'env_file') {
-      return t('project.gitSetupRiskEnvFile', 'Environment files detected (.env*)');
-    }
-    if (riskFlag === 'dependency_dir') {
-      return t('project.gitSetupRiskDependencyDir', 'Dependency directories detected (node_modules, vendor, .pnpm)');
-    }
-    return t('project.gitSetupRiskBuildOutput', 'Build artifacts detected (dist, build, coverage)');
-  };
-
   const handleBrowsePath = async () => {
     const selectedPath = await open({
       directory: true,
@@ -255,99 +219,6 @@ export const ProjectModal: React.FC = () => {
     }
     setError('');
     setPathError('');
-  };
-
-  const handleConfirmProjectSetupPrompt = async () => {
-    if (!pendingProjectSetupPrompt || !activeProjectSetupPrompt || isSubmitting) {
-      return;
-    }
-
-    setError('');
-    setPathError('');
-    const nextPromptState = advanceProjectSetupPrompt(
-      pendingProjectSetupPrompt,
-      activeProjectSetupPrompt
-    );
-
-    if (nextPromptState) {
-      setPendingProjectSetupPrompt(nextPromptState);
-      return;
-    }
-
-    const nextAcceptedActions = getAcceptedActionsAfterConfirmingPrompt(
-      pendingProjectSetupPrompt,
-      activeProjectSetupPrompt
-    );
-
-    setIsSubmitting(true);
-    try {
-      const finalPayload = pendingProjectSetupPrompt.createPayload;
-      const finalPath = activeProjectSetupPrompt.projectPath;
-      const detection = pendingProjectSetupPrompt.detection;
-      setPendingProjectSetupPrompt(null);
-
-      const requestId = ensureProjectAddRequestId();
-      const result = await createProjectWithGitSetup({
-        ...buildProjectWithGitSetupPayload(
-          finalPayload,
-          finalPath,
-          detection,
-          nextAcceptedActions
-        ),
-        requestId,
-      });
-      await createSelectedGroupForProject(result.project);
-      closeProjectModal();
-      clearProjectAddRequestId(requestId);
-    } catch (submitError: unknown) {
-      setError(getProjectCreationErrorMessage(submitError, t));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDeclineProjectSetupPrompt = async () => {
-    if (!pendingProjectSetupPrompt || !activeProjectSetupPrompt || isSubmitting) {
-      return;
-    }
-
-    setError('');
-    setPathError('');
-    setIsSubmitting(true);
-    try {
-      const payload = pendingProjectSetupPrompt.createPayload;
-      setPendingProjectSetupPrompt(null);
-
-      await persistProject(payload);
-    } catch (submitError: unknown) {
-      setError(getProjectCreationErrorMessage(submitError, t));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleChooseDirectEditing = async () => {
-    if (
-      !pendingProjectSetupPrompt ||
-      !activeProjectSetupPrompt ||
-      activeProjectSetupPrompt.kind !== 'init_git' ||
-      isSubmitting
-    ) {
-      return;
-    }
-
-    setError('');
-    setPathError('');
-    setIsSubmitting(true);
-    try {
-      const payload = pendingProjectSetupPrompt.createPayload;
-      setPendingProjectSetupPrompt(null);
-      await persistProject({ ...payload, directEdit: true });
-    } catch (submitError: unknown) {
-      setError(getProjectCreationErrorMessage(submitError, t));
-    } finally {
-      setIsSubmitting(false);
-    }
   };
 
   const handleSubmit = async () => {
@@ -462,19 +333,7 @@ export const ProjectModal: React.FC = () => {
             : t('project.folderCheckFailed', 'Unable to read this folder. Check the path and access permissions.'));
         return;
       }
-      const detection = await services.previewProjectGitSetup({
-        path: trimmedSubProjectPath,
-        requestId: ensureProjectAddRequestId(),
-      });
-      const gitFlowSettings = getDetectedProjectBranchSettings(detection);
-      const payload = gitFlowSettings ? { ...createPayload, gitFlowSettings } : createPayload;
-      const setupPrompt = buildPendingProjectSetupPrompt(payload, trimmedSubProjectPath, detection);
-      if (setupPrompt) {
-        setPendingProjectSetupPrompt(setupPrompt);
-        return;
-      }
-
-      await persistProject(payload);
+      await persistProject(createPayload);
     } catch (submitError: unknown) {
       setError(getProjectCreationErrorMessage(submitError, t));
     } finally {
@@ -488,7 +347,7 @@ export const ProjectModal: React.FC = () => {
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
           <div className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Icon name="folder-git-2" size={15} />
+              <Icon name="folder" size={15} />
             </div>
             <div className="text-sm font-semibold text-foreground">
               {t('project.addProjectTitle', 'Add Project')}
@@ -748,7 +607,7 @@ export const ProjectModal: React.FC = () => {
                         </div>
                       </div>
                       <div className="mb-2 flex items-center gap-2 rounded-md bg-card px-2 py-1.5 text-sm text-foreground">
-                        <Icon name="folder-git-2" size={14} className="text-primary" />
+                        <Icon name="folder" size={14} className="text-primary" />
                         <span className="truncate">
                           {derivedProjectName || t('project.pendingProject', 'Project being added')}
                         </span>
@@ -845,92 +704,6 @@ export const ProjectModal: React.FC = () => {
           </Button>
         </footer>
       </div>
-
-      {activeProjectSetupPrompt && (
-        <ConfirmPromptModal
-          isOpen
-          title={getProjectSetupPromptTitle(t, activeProjectSetupPrompt)}
-          description={getProjectSetupPromptDescription(t, activeProjectSetupPrompt)}
-          confirmLabel={getProjectSetupPromptConfirmLabel(t, activeProjectSetupPrompt)}
-          cancelLabel={t('project.keepReadOnly', 'Keep read-only')}
-          secondaryLabel={activeProjectSetupPrompt.kind === 'init_git'
-            ? t('project.editDirectly', 'Edit directly')
-            : undefined}
-          isSubmitting={isSubmitting}
-          onCancel={() => {
-            void handleDeclineProjectSetupPrompt();
-          }}
-          onSecondary={activeProjectSetupPrompt.kind === 'init_git'
-            ? () => void handleChooseDirectEditing()
-            : undefined}
-          onConfirm={() => {
-            void handleConfirmProjectSetupPrompt();
-          }}
-        >
-          <div className="space-y-3">
-            {activeProjectSetupPrompt.resolvedRepoRootPath && (
-              <div className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-foreground">
-                  {t('project.gitSetupRepoRootLabel', 'Git repository root')}
-                </div>
-                <div className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                  {activeProjectSetupPrompt.resolvedRepoRootPath}
-                </div>
-              </div>
-            )}
-
-            {activeProjectSetupPrompt.kind === 'initial_commit' && (
-              <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="text-xs font-semibold text-foreground">
-                    {t('project.initialCommitPreviewTitle', 'Initial commit preview')}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    {t('project.initialCommitPreviewCount', '{{count}} file(s)', {
-                      count: activeProjectSetupPrompt.initialCommitPreviewCount,
-                    })}
-                  </div>
-                </div>
-
-                {hasProjectSetupRisks(activeProjectSetupPrompt.initialCommitRiskFlags) && (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200">
-                    <div className="font-medium text-amber-100">
-                      {t(
-                        'project.initialCommitWarningTitle',
-                        'Review the repository before creating the first commit.'
-                      )}
-                    </div>
-                    <ul className="mt-1.5 space-y-1 text-[11px]">
-                      {activeProjectSetupPrompt.initialCommitRiskFlags.map((riskFlag) => (
-                        <li key={riskFlag}>{getRiskFlagLabel(riskFlag)}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {activeProjectSetupPrompt.initialCommitPreviewPaths.length > 0 ? (
-                  <div className="max-h-44 overflow-y-auto rounded-md border border-border/50 bg-background/70 px-2.5 py-2">
-                    <ul className="space-y-1 font-mono text-[11px] text-muted-foreground">
-                      {activeProjectSetupPrompt.initialCommitPreviewPaths.map((path) => (
-                        <li key={path} className="break-all">
-                          {path}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground">
-                    {t(
-                      'project.initialCommitPreviewEmpty',
-                      'No tracked files were previewed. Macro will still create an empty initial commit if needed.'
-                    )}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        </ConfirmPromptModal>
-      )}
     </Dialog>
   );
 };

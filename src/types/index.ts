@@ -8,7 +8,7 @@ import type { Citation } from './citation';
 export type ProjectStatus = 'active' | 'paused' | 'archived';
 export type ProjectPathKind = 'windows' | 'wsl';
 export type PlanStatus = 'Draft' | 'Validated' | 'InProgress' | 'Completed' | 'Cancelled';
-export type TaskStatus =
+type TaskStatus =
   | 'Pending'
   | 'InProgress'
   | 'AwaitingResponse'
@@ -41,15 +41,13 @@ export type FileOperation = 'Create' | 'Modify' | 'Delete' | 'Rename';
 export type GitNodeStatus = 'added' | 'modified' | 'deleted' | 'renamed';
 export type AppMode = 'Architect' | 'Implement' | 'Chat';
 export type ConversationScopeMode = AppMode;
-export type AgentType = 'build' | 'plan';
 
 // Plan Node types for dependency graph
-export type PlanNodeStatus = 'pending' | 'in-progress' | 'completed' | 'blocked';
+type PlanNodeStatus = 'pending' | 'in-progress' | 'completed' | 'blocked';
 export type PlanNodeType = 'spec' | 'feature' | 'task' | 'milestone';
-export type PlanNodeTodoStatus = 'pending' | 'in-progress' | 'done';
-export type PlanTaskArtifactContentType = 'markdown' | 'json' | 'text';
+type PlanNodeTodoStatus = 'pending' | 'in-progress' | 'done';
 export type GitFlowBranchType = 'plan' | 'feature' | 'release' | 'hotfix' | 'bugfix';
-export type StandaloneTaskKind = 'feature' | 'bugfix' | 'hotfix' | 'direct';
+type StandaloneTaskKind = 'feature' | 'bugfix' | 'hotfix' | 'direct';
 export type CompletionMergePolicy = 'merge_commit' | 'fast_forward';
 export type ProjectGitSetupState =
   | 'unknown'
@@ -65,12 +63,6 @@ export type ProjectGitRepoResolution =
   | 'new_local_repo';
 export type ProjectGitSetupAction = 'initialize_repo' | 'create_initial_commit' | 'create_develop';
 export type ProjectGitSetupRiskFlag = 'env_file' | 'dependency_dir' | 'build_output';
-export type ProjectAccessBlockingReason =
-  | 'dirty_worktree'
-  | 'live_terminal'
-  | 'last_actionable_plan'
-  | 'last_actionable_feature'
-  | 'last_actionable_task';
 
 export interface ProjectGitFlowSettings {
   baseBranch: string;
@@ -107,30 +99,6 @@ export interface ProjectGitSetupCommitResult {
   detection: ProjectGitFlowDetection;
 }
 
-export interface ProjectAccessMigrationItem {
-  count: number;
-  labels: string[];
-}
-
-export interface ProjectAccessMigrationSummary {
-  plans: ProjectAccessMigrationItem;
-  manualFeatures: ProjectAccessMigrationItem;
-  tasks: ProjectAccessMigrationItem;
-  worktrees: ProjectAccessMigrationItem;
-  predictedBranches: ProjectAccessMigrationItem;
-  planNodes: ProjectAccessMigrationItem;
-  executionTargets: ProjectAccessMigrationItem;
-}
-
-export interface ProjectAccessChangePreview {
-  projectId: string;
-  targetReadOnly: boolean;
-  canApply: boolean;
-  requiresConfirmation: boolean;
-  blockingReasons: ProjectAccessBlockingReason[];
-  migrationSummary: ProjectAccessMigrationSummary;
-}
-
 export interface PlanNode {
   id: string;
   title: string;
@@ -156,49 +124,19 @@ export interface PlanNode {
   mergedAt?: string | null;
 }
 
-export interface PlanNodeTodo {
+interface PlanNodeTodo {
   id: string;
   title: string;
   description?: string;
   status: PlanNodeTodoStatus;
 }
 
-export interface PlanNodeArtifactContract {
+interface PlanNodeArtifactContract {
   id: string;
   title: string;
   kind: string;
   description?: string;
   required: boolean;
-}
-
-export interface PlanTaskArtifact {
-  id: string;
-  planId: string;
-  taskId: string;
-  kind: string;
-  title: string;
-  summary: string;
-  contentType: PlanTaskArtifactContentType;
-  path: string;
-  contentHash: string;
-  createdAt: string;
-  updatedAt: string;
-  createdBy: string;
-  contractId?: string;
-  supersedes?: string;
-}
-
-export interface PlanTaskArtifactReview {
-  artifactId: string;
-  taskId: string;
-  validatedAt: string;
-  validatedBy: string;
-}
-
-export interface PlanEdge {
-  id: string;
-  source: string;
-  target: string;
 }
 
 // Predicted Git Flow types
@@ -214,7 +152,7 @@ export interface PredictedBranch {
   status: 'pending' | 'active' | 'merged';
 }
 
-export interface TaskExecutionTarget {
+interface TaskExecutionTarget {
   projectId: string;
   branchName: string;
   targetBranchName?: string;
@@ -236,28 +174,7 @@ export interface TaskExecutionTarget {
 
 export type ImplementTaskSource = 'architect' | 'plan_finalization' | 'standalone' | 'agsdl';
 
-export interface PredictedCommit {
-  id: string;
-  branchId: string;
-  message: string;
-  taskId?: string;
-  status: 'pending' | 'done';
-}
-
 // Plan Block for interactive messages
-export interface PlanBlock {
-  id: string;
-  type: 'spec' | 'task-group' | 'dependency';
-  title: string;
-  items: PlanBlockItem[];
-  status: 'draft' | 'accepted' | 'rejected';
-}
-
-export interface PlanBlockItem {
-  id: string;
-  text: string;
-  checked: boolean;
-}
 
 export interface WorkspaceFileReference {
   id: string;
@@ -783,7 +700,7 @@ export interface GitNode {
   children?: GitNode[];
 }
 
-export interface PredictedGitTree {
+interface PredictedGitTree {
   branch: string;
   structure: GitNode[];
   modified_files_count: number;
@@ -873,44 +790,6 @@ export interface AgentCodeCheckpointFile {
   status: AgentCodeCheckpointFileStatus;
   before: AgentCodeCheckpointFileSnapshot;
   after: AgentCodeCheckpointFileSnapshot;
-}
-
-export interface AgentCodeCheckpoint {
-  id: string;
-  conversationId: string;
-  turnId?: string | null;
-  assistantMessageId: string;
-  toolCallId: string;
-  toolName: string;
-  sequence: number;
-  createdAt: string;
-  files: AgentCodeCheckpointFile[];
-}
-
-export type AgentCodeReplayFileAction = 'modify' | 'delete' | 'restore';
-
-export interface AgentCodeReplayPreviewFile {
-  path: string;
-  realPath: string;
-  action: AgentCodeReplayFileAction;
-  status: AgentCodeCheckpointFileStatus;
-  projectId?: string | null;
-  mountName?: string | null;
-  workspacePath?: string | null;
-  workspaceScope?: string | null;
-  allowOutsideWorkspace?: boolean;
-  target: AgentCodeCheckpointFileSnapshot;
-  expectedCurrent?: AgentCodeCheckpointFileSnapshot;
-  current?: AgentCodeCheckpointFileSnapshot;
-  hasExternalChanges?: boolean;
-}
-
-export interface AgentCodeReplayPreview {
-  conversationId: string;
-  messageId: string;
-  targetCheckpointId: string | null;
-  affectedFiles: AgentCodeReplayPreviewFile[];
-  hasExternalChanges?: boolean;
 }
 
 export interface ConversationApprovalGrant {
@@ -1190,25 +1069,6 @@ export interface ConversationRuntimeState {
   lastErrorDisplayTarget?: 'composer' | 'transcript' | null;
 }
 
-export type StandaloneTaskLaunchStep =
-  | 'preparing_task'
-  | 'creating_name'
-  | 'creating_workspace'
-  | 'preparing_project'
-  | 'starting_agent';
-
-export interface StandaloneTaskLaunchProgress {
-  conversationId: string;
-  taskId: string;
-  userMessageId: string;
-  sessionId: string;
-  activeStep: StandaloneTaskLaunchStep;
-  completedSteps: StandaloneTaskLaunchStep[];
-  status: 'running' | 'completed' | 'error';
-  error: string | null;
-  canRetry: boolean;
-}
-
 // Conversation goal tracking and read-only goal audit
 
 export type ConversationGoalStatus =
@@ -1385,13 +1245,6 @@ export interface Conversation {
 export interface AIChoice {
   id: string;
   text: string;
-}
-
-export interface AppState {
-  mode: AppMode;
-  currentPlan: Plan | null;
-  currentTask: Task | null;
-  selectedProject: string | null;
 }
 
 export interface EditorState {

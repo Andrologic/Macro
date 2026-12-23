@@ -56,7 +56,7 @@ const registerWindowRestorationMocks = async () => {
     ...safety,
     selectRestartSafetySnapshot: (input: RestartSafetySelectorInput) => safety.selectRestartSafetySnapshot({
       ...input,
-      taskCommandRuns: activeSyntheticWork ? { synthetic: { taskId: 'synthetic', status: 'running' } } : {},
+      conversationRuntimeById: activeSyntheticWork ? { synthetic: { phase: 'streaming', sessionId: 'synthetic' } } : {},
     }),
   }));
   mock.module('@tauri-apps/plugin-dialog', () => ({ ask: (...args: unknown[]) => confirmCloseMock(...args) }));

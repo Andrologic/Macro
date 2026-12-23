@@ -1,6 +1,5 @@
 /** runtime IPC wrappers and frontend adapters. */
 
-import { resolveRemoteConfig } from "../providers/remoteHttp";
 import { isBrowserRuntimeBridgeEnabled } from "../tauriRuntimeBridge";
 
 /**
@@ -21,10 +20,6 @@ export function isTauriAvailable(): boolean {
     typeof tauriWindow.__TAURI_INTERNALS__?.invoke === 'function' ||
     isBrowserRuntimeBridgeEnabled()
   );
-}
-
-export function isRemoteBackendAvailable(): boolean {
-  return resolveRemoteConfig() !== null;
 }
 
 /**

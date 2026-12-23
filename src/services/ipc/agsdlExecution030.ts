@@ -8,7 +8,7 @@ import type { ExecutionIntentScope, ExecutionRunCorrelation030 } from '../../typ
 
 /** This transport does not qualify Start 030. Native admission remains authoritative. */
 export type StartRequest030 = Omit<StartRequest, 'profile'> & { readonly profile: ExecutionProfile030 };
-export type PublicSnapshot030 = Omit<PublicSnapshot, 'versions'> & { readonly versions: EngineVersions030 };
+type PublicSnapshot030 = Omit<PublicSnapshot, 'versions'> & { readonly versions: EngineVersions030 };
 export type PublicStartReceipt030 = Omit<PublicStartReceipt, 'snapshot'> & { readonly snapshot: PublicSnapshot030 };
 
 function snapshot030(snapshot: PublicSnapshot): PublicSnapshot030 {

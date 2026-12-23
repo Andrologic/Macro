@@ -4,7 +4,6 @@ import type {
   Conversation,
   PendingToolApproval,
 } from '../types';
-import type { CatalogedImplementTask } from './implementTaskCatalog';
 import {
   detectNewConversationAttentionEvents,
   getActiveChatAttentionKeys,
@@ -12,20 +11,16 @@ import {
 } from './conversationAttention';
 import {
   detectNewChatAttentionEvents,
-  detectNewReviewAttentionEvents,
-  type WorkflowAttentionContext,
   type WorkflowChatAttentionState,
 } from './workflowAttentionEvents';
 
-const backgroundContext: WorkflowAttentionContext = {
+const backgroundContext: ConversationAttentionContext = {
   appForeground: true,
   mode: 'Chat',
-  selectedTaskId: null,
   selectedConversationId: 'conversation-visible',
   selectedGroupId: null,
   selectedProjectId: null,
   scopedProjectIds: [],
-  tasks: [],
 };
 
 const makeConversation = (
@@ -85,17 +80,6 @@ const makeApproval = (conversationId: string): PendingToolApproval => ({
   rememberKey: 'modify:src/App.tsx',
 });
 
-const makeTask = (
-  id: string,
-  status: CatalogedImplementTask['status'],
-): CatalogedImplementTask =>
-  ({
-    id,
-    title: `Task ${id}`,
-    status,
-    conversation_id: `conversation-${id}`,
-  }) as CatalogedImplementTask;
-
 describe('workflow attention events', () => {
   it('notifies for selected questionnaires and approvals when the window is inactive', () => {
     const conversation = makeConversation('visible', { scope_mode: 'Chat', task_id: null });
@@ -122,13 +106,10 @@ describe('workflow attention events', () => {
   it('retired Implement selections do not mask real Chat attention', () => {
     const legacy = makeConversation('legacy', { scope_mode: 'Implement', task_id: 'legacy-task' });
     const chat = makeConversation('chat');
-    const task = makeTask('legacy-task', 'InProgress');
-    const context: WorkflowAttentionContext = {
+    const context: ConversationAttentionContext = {
       ...backgroundContext,
       mode: 'Implement',
-      selectedTaskId: task.id,
       selectedConversationId: legacy.id,
-      tasks: [task],
     };
     const previous = makeChatState([legacy, chat]);
     const next = makeChatState([legacy, chat], {
@@ -139,8 +120,6 @@ describe('workflow attention events', () => {
     expect(detectNewChatAttentionEvents(previous, next, context)).toEqual([
       expect.objectContaining({ kind: 'approval', conversationId: chat.id }),
     ]);
-    expect(detectNewReviewAttentionEvents([task], [{ ...task, status: 'InReview' }], context, [legacy]))
-      .toEqual([]);
   });
 
   it('does not emit requests restored during startup or lazy message loading', () => {
@@ -238,15 +217,13 @@ describe('workflow attention events', () => {
       messages: [message],
       messagesByConversationId: { [conversation.id]: [message] },
     });
-    const visibleContext: WorkflowAttentionContext = {
+    const visibleContext: ConversationAttentionContext = {
       appForeground: true,
       mode: 'Chat',
-      selectedTaskId: null,
       selectedConversationId: conversation.id,
       selectedGroupId: 'group-1',
       selectedProjectId: 'project-1',
       scopedProjectIds: ['project-1'],
-      tasks: [makeTask('task-visible', 'InProgress')],
     };
 
     expect(detectNewChatAttentionEvents(previous, next, visibleContext)).toEqual([]);
@@ -260,15 +237,13 @@ describe('workflow attention events', () => {
         [conversation.id]: makeApproval(conversation.id),
       },
     });
-    const visibleContext: WorkflowAttentionContext = {
+    const visibleContext: ConversationAttentionContext = {
       appForeground: true,
       mode: 'Chat',
-      selectedTaskId: null,
       selectedConversationId: conversation.id,
       selectedGroupId: 'group-1',
       selectedProjectId: 'project-1',
       scopedProjectIds: ['project-1'],
-      tasks: [makeTask('task-visible', 'InProgress')],
     };
 
     expect(detectNewChatAttentionEvents(previous, next, visibleContext)).toEqual([]);
@@ -281,7 +256,7 @@ describe('workflow attention events', () => {
       messages: [makeQuestionnaireMessage(conversation.id)],
       pendingToolApprovalByConversationId: { library: makeApproval(conversation.id) },
     });
-    const context: WorkflowAttentionContext = {
+    const context: ConversationAttentionContext = {
       ...backgroundContext,
       mode: 'Architect',
       selectedConversationId: conversation.id,
@@ -307,15 +282,13 @@ describe('workflow attention events', () => {
       messages: [message],
       messagesByConversationId: { [conversation.id]: [message] },
     });
-    const staleContext: WorkflowAttentionContext = {
+    const staleContext: ConversationAttentionContext = {
       appForeground: true,
       mode: 'Architect',
-      selectedTaskId: null,
       selectedConversationId: conversation.id,
       selectedGroupId: 'group-new',
       selectedProjectId: 'project-new',
       scopedProjectIds: ['project-new'],
-      tasks: [],
     };
 
     expect(detectNewChatAttentionEvents(previous, next, staleContext)).toEqual([
@@ -336,15 +309,13 @@ describe('workflow attention events', () => {
       messages: [message],
       messagesByConversationId: { [conversation.id]: [message] },
     });
-    const conflictingContext: WorkflowAttentionContext = {
+    const conflictingContext: ConversationAttentionContext = {
       appForeground: true,
       mode: 'Architect',
-      selectedTaskId: null,
       selectedConversationId: conversation.id,
       selectedGroupId: 'group-new',
       selectedProjectId: 'project-new',
       scopedProjectIds: ['project-new'],
-      tasks: [],
     };
 
     expect(

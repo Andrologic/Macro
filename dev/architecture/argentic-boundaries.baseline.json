@@ -240,9 +240,6 @@
       "src/services/agsdlExecution/workIntegers030.ts": {
         "import:runtime:src/services/agsdlExecution/exact.ts": 1
       },
-      "src/services/workflowAgentTasks.ts": {
-        "import:runtime:src/services/agsdlExecution/invariants.ts": 1
-      },
       "src/vendor/agsdl/browser-reader.mjs": {
         "import:runtime:src/vendor/agsdl/experimental/readers/javascript/json.mjs": 1
       },

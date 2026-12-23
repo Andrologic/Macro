@@ -1,7 +1,7 @@
 import type { ChatMessage, ConversationGoalRecord, ReasoningEffort } from '../../types';
 import type { ConversationGoalAudit } from '../../types/generated/ipc';
 import { ConversationGoalProductRepository, type PersistedConversationGoalRecord } from './productRepository';
-import type { GoalAuditHandle, GoalAuditResult } from './types';
+import type { GoalAuditHandle } from './types';
 
 const newId = (): string => crypto.randomUUID();
 const MAX_FEEDBACK_LENGTH = 2_000;
@@ -15,11 +15,11 @@ export interface GoalProductFlowPorts {
   readQueuedAttemptedTurnIds(conversationId: string): string[];
   sendContinuation(conversationId: string, content: string): Promise<{ status: string; turnId: string; assistantMessageId: string | null }>;
   audit(goal: PersistedConversationGoalRecord, turnId: string, summary: string): GoalAuditHandle;
-  saveArtifact(input: { auditId: string; runId: string; goal: PersistedConversationGoalRecord; turnId: string; messageId: string; result: GoalAuditResult }): Promise<void>;
   listRecoverable(): Promise<ConversationGoalAudit[]>;
   subscribe(listener: () => void): () => void;
   publish(conversationId: string, goal: PersistedConversationGoalRecord | null): void;
-  onArtifactFailure(message: string): void;
+  /** A review reached the local database, possibly after its Goal was stopped. */
+  onReviewRecorded(conversationId: string): void;
   onFlowFailure(conversationId: string, message: string, retry: () => Promise<void>): void;
 }
 
@@ -451,7 +451,6 @@ export class ConversationGoalProductFlow {
 
   private async review(conversationId: string, turn: TrackedTurn, message: ChatMessage): Promise<void> {
     const generation = this.generations.get(conversationId) ?? 0;
-    let auditId: string | null = null;
     let auditHandle: GoalAuditHandle | null = null;
     let ownGeneration = generation;
     try {
@@ -464,23 +463,10 @@ export class ConversationGoalProductFlow {
       turn.auditDispatched = true;
       const audit = this.ports.audit(pending, turn.turnId, message.content.slice(0, 4_000) || 'The executor completed a tool turn.');
       auditHandle = audit;
-      auditId = (audit as GoalAuditHandle & { auditId?: string }).auditId ?? audit.runId;
       this.audits.set(conversationId, audit);
       const result = await audit.result;
       const latest = await this.refresh(conversationId);
-      if (result.runId && auditId) {
-        try {
-          await this.ports.saveArtifact({ auditId, runId: result.runId, goal: pending, turnId: turn.turnId, messageId: message.id, result });
-        } catch (error) {
-          if (result.status === 'applied') {
-            const message = `Goal review artifact was not saved: ${error instanceof Error ? error.message : String(error)}`;
-            this.ports.onArtifactFailure(message);
-            if (ownGeneration === (this.generations.get(conversationId) ?? 0) &&
-                latest?.goalId === turn.goalId && latest.status === 'continuation_pending') await this.status(conversationId, 'error', message, latest);
-          }
-          return;
-        }
-      }
+      this.ports.onReviewRecorded(conversationId);
       if (!latest || latest.goalId !== turn.goalId || ['paused', 'achieved', 'awaiting_user'].includes(latest.status) ||
           ownGeneration !== (this.generations.get(conversationId) ?? 0)) return;
       if (result.status !== 'applied') {

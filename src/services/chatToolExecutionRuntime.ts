@@ -4,10 +4,8 @@ import type { ToolCallResolution } from "./streamingChat";
 import type { PendingToolApproval } from "../types";
 import type { ChatToolExecutionPorts, PendingToolApprovalResolution } from "./chatToolExecutionContracts";
 import { requestChatToolApproval } from "./chatToolApproval";
-import { preparePreviewCall } from "./operatePreviewAccess";
 import { executeChatAgentTerminal } from "./chatAgentTerminal";
 import { isRetiredArchitectToolId, normalizeArchitectToolId } from "./architectToolNames";
-import { isPreviewTool, isToolAllowedForImplementAgent } from "./toolModePolicy";
 import { buildMCPToolId, isMCPToolId } from "./mcpToolNames";
 import { applyScopedToolRestrictions, loadScopedTurnConfiguration } from "./configurationClient";
 import { evaluateToolSecurity } from "./toolSecurityPolicy";
@@ -50,8 +48,6 @@ const toolFailure = (
   errorKind,
   toString: () => result,
 });
-const IMPLEMENT_PLAN_TOOL_DENIAL_MESSAGE =
-  "Plan mode is read-only. This assistant turn cannot edit files, update todos, run terminal commands, stage, commit, checkout, merge, reset, or stash. Inspect the repo and produce a concrete implementation plan instead.";
 
 const shouldChallengeGitStageCommitToolCall = (
   challenges: Set<string>,
@@ -74,7 +70,6 @@ const shouldChallengeGitStageCommitToolCall = (
   return true;
 };
 
-
 export function createChatToolExecution(ports: ChatToolExecutionPorts) {
   return async (
     operation: FrozenToolCallContext,
@@ -87,8 +82,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       conversationId,
       assistantMessageId,
       mode: modeAtSend,
-      agentType: agentTypeAtSend,
-      taskId: taskIdAtSend,
       signal,
     } = operation;
     const chatAdmission = operation.providerAdmission.kind === 'globalChat' ? {
@@ -129,26 +122,10 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
     }
 
     if (
-      modeAtSend === "Implement" &&
-      agentTypeAtSend === "plan" &&
-      !isToolAllowedForImplementAgent("plan", normalizedToolName)
-    ) {
-      if (toolCallId) {
-        ports.runtime.updateTrace(
-          assistantMessageId,
-          toolCallId,
-          "denied",
-        );
-      }
-      return toolFailure(IMPLEMENT_PLAN_TOOL_DENIAL_MESSAGE, "permission");
-    }
-
-    if (
       !isMCPToolId(normalizedToolName) &&
       !(await ports.policy.isSourceToolEnabled(
         normalizedToolName,
         modeAtSend,
-        agentTypeAtSend,
         conversationId,
       ))
     ) {
@@ -201,7 +178,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           return !!current && current.riskLevel === scoped.riskLevel &&
             applyScopedToolRestrictions([normalizedToolName], current).length === 1 &&
             refs.every(ref => storableSecretRefs(current).includes(ref)) &&
-            await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend, conversationId) &&
+            await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, conversationId) &&
             isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
         };
         try {
@@ -238,7 +215,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         return !!current && current.riskLevel === scoped.riskLevel &&
           applyScopedToolRestrictions([normalizedToolName, target], current).length === 2 &&
           Object.hasOwn(current.mcpServers, serverId) && isPrivateCallServer(current.mcpServers[serverId]) &&
-          await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend, conversationId) &&
+          await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, conversationId) &&
           isCurrentOperation() && sameApprovalExecutionScope(ports.policy.executionContext(conversationId), executionContext);
       };
       try {
@@ -267,12 +244,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           ? toolFailure("The MCP call made with the user's secret could not be confirmed. Ask the user before retrying.")
           : TOOL_EXECUTION_ABORTED_RESULT;
       }
-    }
-    const preview = isPreviewTool(normalizedToolName) && modeAtSend === "Implement"
-      ? preparePreviewCall(taskIdAtSend, operation.previewGrantId, normalizedToolName, args)
-      : null;
-    if (isPreviewTool(normalizedToolName) && !preview) {
-      return toolFailure("Preview access or control is no longer available for this turn.", "permission");
     }
 
     let approvalScope: string | null = null;
@@ -365,7 +336,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         riskLevel,
         isDestructive: securityEvaluation.normalizedCall.isDestructive,
         summary: securityEvaluation.normalizedCall.summary,
-        detail: preview?.detail ?? securityEvaluation.normalizedCall.detail,
+        detail: securityEvaluation.normalizedCall.detail,
         args,
         rememberKey: securityEvaluation.normalizedCall.rememberKey,
         canApproveForConversation:
@@ -373,7 +344,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       };
 
       const resolution = await requestChatToolApproval({
-        ports, pendingApproval, approvalEpoch, isCurrentOperation, cancelSignal: preview?.signal,
+        ports, pendingApproval, approvalEpoch, isCurrentOperation,
         revalidate: async (result) => {
           const currentExecutionContext = ports.policy.executionContext(conversationId);
           const currentConfiguration = await loadScopedTurnConfiguration({
@@ -397,7 +368,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
             executionMcpServers = currentMcpRuntime.servers;
             executionMcpProjectIds = currentConfiguration?.projectIds ?? currentExecutionContext.projectIds;
           } else {
-            currentToolEnabled = currentToolEnabled && await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, agentTypeAtSend, conversationId);
+            currentToolEnabled = currentToolEnabled && await ports.policy.isSourceToolEnabled(normalizedToolName, modeAtSend, conversationId);
           }
           if (!isCurrentOperation()) return { kind: "deny" } as PendingToolApprovalResolution;
           if (currentRiskLevel !== riskLevel || !currentToolEnabled ||
@@ -438,7 +409,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         return TOOL_EXECUTION_ABORTED_RESULT;
       }
 
-
       if (
         resolution.kind === "allow_conversation" &&
         pendingApproval.canApproveForConversation !== false
@@ -461,13 +431,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           "running",
         );
       }
-    }
-
-    if (preview) {
-      if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-      const result = await preview.execute();
-      if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-      return result ?? toolFailure("Preview stopped or changed. Check with the user before retrying.", "permission");
     }
 
     if (normalizedToolName === "question") {
@@ -551,26 +514,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       return isCurrentOperation() ? result : TOOL_EXECUTION_ABORTED_RESULT;
     }
 
-    const taskTodoToolResult = await ports.handlers.taskTodo(
-      conversationId,
-      normalizedToolName,
-      args,
-    );
-    if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-    if (taskTodoToolResult !== undefined) {
-      return taskTodoToolResult;
-    }
-
-    const taskArtifactToolResult = await ports.handlers.taskArtifact(
-      conversationId,
-      normalizedToolName,
-      args,
-    );
-    if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-    if (taskArtifactToolResult !== undefined) {
-      return taskArtifactToolResult;
-    }
-
     if (modeAtSend === "Architect" && (normalizedToolName === "agsdl_get" || normalizedToolName === "agsdl_update" || normalizedToolName === "agsdl_save_version" || normalizedToolName === "agsdl_download")) {
       const result = await ports.handlers.architect({
         conversationId,
@@ -580,27 +523,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         ...(normalizedToolName === "agsdl_save_version" || normalizedToolName === "agsdl_download" ? { assistantMessageId, toolCallId } : {}),
       }).catch((error) => {
         if (!isCurrentOperation()) return undefined;
-        if (!ports.policy.isPlanReplicaDivergence(error)) {
-          throw error;
-        }
-
-        return [
-          `Plan metadata replica issue for plan ${error.divergence.planId}: ${error.message}`,
-          '',
-          'Structured context:',
-          JSON.stringify(
-            {
-              error: 'architect_plan_replica_divergence',
-              plan_id: error.divergence.planId,
-              branch_name: error.divergence.branchName,
-              reason: error.divergence.reason,
-              repair_action: 'repair_metadata',
-              replicas: error.divergence.replicas,
-            },
-            null,
-            2
-          ),
-        ].join('\n');
+        throw error;
       });
       return isCurrentOperation() ? result : TOOL_EXECUTION_ABORTED_RESULT;
     }
@@ -625,65 +548,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       const workspaceToolExecutor = await ports.workspace.executor();
       if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
       const mode = modeAtSend;
-      let promotedProjectIdsForTool: string[] = [];
-
-      if (mode === "Implement") {
-        const promotionRequest = ports.workspace.resolvePromotion({
-          conversationId,
-          executionContext,
-          selectedTaskId: taskIdAtSend,
-          toolName: normalizedToolName,
-          args,
-          resolveExplicitMutatingToolProjectTargets:
-            workspaceToolExecutor.resolveExplicitMutatingToolProjectTargets,
-        });
-
-        if (promotionRequest.unavailableResult) {
-          return promotionRequest.unavailableResult;
-        }
-
-        if (promotionRequest.task && promotionRequest.projectIds.length > 0) {
-          const promotion = await ports.workspace.promote(promotionRequest.task.id, promotionRequest.projectIds, {
-            triggerTool: normalizedToolName,
-          });
-          promotedProjectIdsForTool = promotion?.promotedProjectIds || [];
-          // The promotion result is the only permitted scope change during an
-          // operation. Derive it from the frozen snapshot, never from the
-          // current project selection.
-          executionContext = {
-            ...operation.executionContext,
-            actionableProjectIds: Array.from(
-              new Set([
-                ...operation.executionContext.actionableProjectIds,
-                ...promotedProjectIdsForTool,
-              ]),
-            ),
-            contextProjectIds: operation.executionContext.contextProjectIds.filter(
-              (projectId) => !promotedProjectIdsForTool.includes(projectId),
-            ),
-            projectMounts: operation.executionContext.projectMounts.map(
-              (mount) =>
-                promotedProjectIdsForTool.includes(mount.projectId)
-                  ? { ...mount, isReadOnly: false }
-                  : mount,
-            ),
-          };
-          if (!isCurrentOperation()) {
-            return TOOL_EXECUTION_ABORTED_RESULT;
-          }
-        }
-      }
-
-      const withPromotionNotice = (result: string): string => {
-        if (promotedProjectIdsForTool.length === 0) {
-          return result;
-        }
-        return `[macro_scope_promotion] ${JSON.stringify({
-          promoted_project_ids: promotedProjectIdsForTool,
-          retried_tool: normalizedToolName,
-        })}\n${result}`;
-      };
-
       const result = await workspaceToolExecutor.executeWorkspaceTool(
         normalizedToolName,
         args,
@@ -702,22 +566,12 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
           invocationId: toolCallId
             ? `${conversationId}:${assistantTurnId}:${toolCallId}`
             : undefined,
-          onCodeCheckpoint: async (checkpoint) => {
-            await ports.workspace.recordCheckpoint({
-              conversationId,
-              turnId: assistantTurnId,
-              assistantMessageId,
-              toolCallId,
-              toolName: checkpoint.toolName,
-              files: checkpoint.files,
-            });
-          },
         },
       );
       if (!isCurrentOperation()) {
         return TOOL_EXECUTION_ABORTED_RESULT;
       }
-      return result === undefined ? result : withPromotionNotice(result);
+      return result;
     }
   };
 

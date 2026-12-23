@@ -8,7 +8,7 @@ import { demoArchitectSelection } from './architectLibrary';
 import { createDemoRuntime } from './runtime';
 
 test('Architect demo validates every draft and saved version and opens the catalogue inspectors', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const { projectId, blueprintId } = demoArchitectSelection;
   expect(await invoke('architect_list_blueprints', { projectId })).toMatchObject([{ id: blueprintId }]);
   const draft = await invoke('architect_get_draft', { blueprintId }) as BlueprintDraft;
@@ -41,7 +41,7 @@ test('Architect demo validates every draft and saved version and opens the catal
 });
 
 test('adding a demo resource changes only the draft snapshot', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const { blueprintId } = demoArchitectSelection;
   const draft = await invoke('architect_get_draft', { blueprintId }) as BlueprintDraft;
   const path = 'resources/exemple.txt';
@@ -57,7 +57,7 @@ test('adding a demo resource changes only the draft snapshot', async () => {
 });
 
 test('creates a project and opens an adapted system with a new conversation', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const project = await invoke('architect_create_project', { name: 'Atelier' }) as ArchitectProject;
   const key = { blueprintId: 'catalogue', number: 2 };
   const draft = await invoke('architect_adapt_version', { key, projectId: project.id, name: 'Catalogue du studio' }) as BlueprintDraft;
@@ -69,7 +69,7 @@ test('creates a project and opens an adapted system with a new conversation', as
 });
 
 test('validates changes without saving, then freezes settings and resources in a new version', async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime();
   const blueprintId = 'catalogue';
   const draft = await invoke('architect_get_draft', { blueprintId }) as BlueprintDraft;
   const path = 'resources/criteres.md';
@@ -93,7 +93,7 @@ test('the demo chat builds a first daily plan from an empty draft through the ve
   const calls: { tool_name: string; tool_call_id: string; args: Record<string, unknown> }[] = [];
   const { invoke } = createDemoRuntime((event, payload) => {
     if (event === 'ai:tool-request') calls.push(payload as typeof calls[number]);
-  }, { architect: true });
+  });
   const name = 'Plan du jour';
   const empty = await invoke('architect_create_blueprint', {
     name, projectId: 'demo-empty-library', document: createEmptyBlueprintDocument(name),

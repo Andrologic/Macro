@@ -1,24 +1,4 @@
 {
-  "title": "Cellule de crise",
-  "description": "Croiser trois analyses, retenir la première piste étayée, choisir une réponse, faire approuver l’intervention puis comparer les contrôles techniques et métier. Les sous-processus conservent leurs agents et leurs sorties propres.",
-  "projectId": "demo-helio",
-  "planKind": "feature",
-  "icon": "server",
-  "design": {
-    "version": 1,
-    "kind": "blueprint",
-    "purpose": "Croiser trois analyses, retenir la première piste étayée, choisir une réponse, faire approuver l’intervention puis comparer les contrôles techniques et métier. Les sous-processus conservent leurs agents et leurs sorties propres.",
-    "context": "Projet fictif : les services, données et résultats sont simulés.",
-    "rules": [],
-    "requirements": [
-      {
-        "id": "model",
-        "label": "Modèle des agents",
-        "description": "Choix pour cette utilisation simulée",
-        "value": "Macro AI · Démo"
-      }
-    ]
-  },
   "display": {
     "title": "Cellule de crise",
     "cards": {

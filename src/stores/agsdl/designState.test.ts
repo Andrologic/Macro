@@ -1,7 +1,7 @@
 import { beforeEach,describe,expect,it } from 'bun:test';
 import { createEmptySystemDocument,readDesign } from '../../services/agsdl/design';
 import { agsdlSessionKey,useAgsdlStore,type AgsdlSession } from '../useAgsdlStore';
-const target = { branchName: 'feature/design-envelope', planId: 'test' }, key = agsdlSessionKey(target);
+const target = { blueprintId: 'test' }, key = agsdlSessionKey(target);
 const state = () => useAgsdlStore.getState().sessions[key];
 beforeEach(() => {
   const draft = createEmptySystemDocument('Test', 'agsdl-0.3.0');

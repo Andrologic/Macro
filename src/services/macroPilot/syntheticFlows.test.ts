@@ -79,7 +79,6 @@ const { MacroPilotNativeClient } = await import('./nativeClient');
 const { PilotRuntime } = await import('./runtime');
 const { desktopStorePorts } = await import('../../composition/macroPilotDesktop');
 const { validateContentMessage } = await import('./contentProtocol');
-const { useTaskStore } = await import('../../stores/useTaskStore');
 const { useAppStore } = await import('../../stores/useAppStore');
 const { useChatStore } = await import('../../stores/useChatStore');
 afterAll(() => mock.restore());
@@ -133,9 +132,6 @@ beforeEach(() => {
   useAppStore.setState({ standaloneProjects: [{ id: 'project:synthetic', name: 'Synthetic project', path: '/synthetic/project', mountName: 'synthetic', created_at: '2026-01-01T00:00:00Z', status: 'active', gitSetupState: 'not_git', metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] } }], projectGroups: [] });
   useChatStore.setState({ conversations: [{ id: conversation.id, title: conversation.title, scope_mode: 'Chat', task_id: null, project_id: null, last_message: '', message_count: 1, updated_at: conversation.updated_at, is_unread: false }], messages: [], messagesByConversationId: {},
     questionnaireDraftsByConversationId: {}, pendingToolApprovalByConversationId: {}, conversationRuntimeById: {} });
-  useTaskStore.setState({ tasks: [{ id: 'task:synthetic', project_id: 'project:synthetic', title: 'Synthetic task', description: 'A public synthetic card',
-    status: 'Pending', task_source: 'standalone', draft: true, plan_id: 'plan:synthetic', plan_title: null, plan_status: null, plan_target_branch: null, standalone_kind: 'manual_feature', base_branch: null, feature_slug: null, conversation_id: null, archived_at: null, archive_reason: null, merged_at: null, assigned_branch: '', branch_name: '', branch_id: null, branch_task_index: 0, blocked_by_task_ids: [], blocked_by: [], is_blocked: false, is_ready: false, needs_revalidation: false, sequence_index: 0, dependencies: [], estimated_changes: [], execution_targets: [{ projectId: 'project:synthetic', executionMode: 'direct', branchName: 'develop', worktreeKey: 'synthetic' }],
-  } satisfies ReturnType<typeof useTaskStore.getState>['tasks'][number]] });
 });
 
 it('connects, confirms, reads catalogs through the real runtime, restarts, and durably signs out', async () => {
@@ -146,7 +142,7 @@ it('connects, confirms, reads catalogs through the real runtime, restarts, and d
     await connect(client);
     expect(await client.getAccountCatalog()).toMatchObject({ identity: { login: 'synthetic-only' }, sessions: [{ state: 'active' }] });
     await runtime.start();
-    expect(await deliver(h, 'task.cards.list', { instance_id: instanceId })).toMatchObject({ type: 'response', result: { items: [{ title: { text: 'Synthetic task' } }] } });
+    expect(await deliver(h, 'task.cards.list', { instance_id: instanceId })).toMatchObject({ type: 'response', result: { items: [] } });
     expect(await deliver(h, 'conversations.list', { instance_id: instanceId, kind: 'conversation' })).toMatchObject({ type: 'response', result: { items: [{ ref: { conversation_id: conversation.id } }] } });
     const body = { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id } };
     expect(JSON.stringify(await deliver(h, 'conversation.read', body))).toContain('Synthetic hello');
@@ -261,7 +257,6 @@ it('discards a late explicit recovery after logout and cannot restart the produc
     assertIsolated(h);
   } finally { release(); await recovery; await runtime.stop(); }
 });
-
 
 it('restarts the runtime after native silent recovery without interactive access', async () => {
   const h = syntheticFixture();

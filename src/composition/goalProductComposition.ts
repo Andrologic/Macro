@@ -14,7 +14,6 @@ import { executeNativeGoalAuditReadTool } from '../services/conversationGoalAudi
 import { createGoalAuditProviderResolver } from '../services/conversationGoalAudit/providerResolver';
 import { ConversationGoalProductRepository } from '../services/conversationGoalAudit/productRepository';
 import { ConversationGoalProductFlow, type GoalProductFlowPorts } from '../services/conversationGoalAudit/productFlow';
-import { saveGoalAuditArtifact } from './goalArtifactComposition';
 
 const nativePorts = (): GoalProductFlowPorts => ({
   repository: new ConversationGoalProductRepository(),
@@ -27,7 +26,7 @@ const nativePorts = (): GoalProductFlowPorts => ({
   listRecoverable: listRecoverableConversationGoalAudits,
   subscribe: (listener) => useChatStore.subscribe(listener),
   publish: (id, goal) => useConversationGoalStore.getState().hydrateGoal(id, goal),
-  onArtifactFailure: (message) => notify.error(i18n.t('goal.artifactSaveFailed', 'Could not save the Goal review artifact'), { description: message }),
+  onReviewRecorded: (id) => useConversationGoalStore.getState().markReviewRecorded(id),
   onFlowFailure: (conversationId, message, retry) => notify.actionRequired(
     i18n.t('goal.queueTrackingFailed', 'Could not track the queued Goal turn'), {
       description: message,
@@ -83,14 +82,7 @@ const nativePorts = (): GoalProductFlowPorts => ({
       timeoutMs: 120_000,
     });
     void handle.result.finally(() => coordinator.dispose());
-    return Object.assign(handle, { auditId });
-  },
-  saveArtifact: async ({ auditId, runId, goal, turnId, messageId, result }) => {
-    const conversation = useChatStore.getState().conversations.find((item) => item.id === goal.conversationId);
-    if (!conversation?.project_id) throw new Error('A project is required for goal audit artifacts.');
-    await saveGoalAuditArtifact({ projectId: conversation.project_id, conversationId: goal.conversationId,
-      goalId: goal.goalId, goalRevision: goal.revision, executorTurnId: turnId,
-      runId, auditId, messageId, result });
+    return handle;
   },
 });
 

@@ -12,7 +12,6 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-
 describe('sendMessage use case without UI stores', () => {
   it('pins a deferred model while loading current policies and credentials', async () => {
     const f = fixture();
@@ -134,7 +133,7 @@ describe('sendMessage use case without UI stores', () => {
   }
 
   it('returns cancelled before persistence when configuration outlives its send lease', async () => {
-    const f = fixture('Implement');
+    const f = fixture();
     const started = deferred();
     const configuration = deferred<null>();
     const timeline: string[] = [];
@@ -147,7 +146,6 @@ describe('sendMessage use case without UI stores', () => {
     configuration.resolve(null);
     expect((await sending).status).toBe('cancelled');
     expect(timeline).toEqual(['send_requested', 'messages_ready']);
-    expect(f.ports.tasks.assertReady).not.toHaveBeenCalled();
     expect(f.ports.projection.launchError).not.toHaveBeenCalled();
     expect(f.createMessage).not.toHaveBeenCalled();
     expect(f.ports.stream.start).not.toHaveBeenCalled();
@@ -163,7 +161,7 @@ describe('sendMessage use case without UI stores', () => {
 
   for (const invalidation of ['abort', 'owner'] as const) {
     it(`keeps the first draft message but skips launch after ${invalidation} during saveUser`, async () => {
-      const f = fixture('Implement'); const original = f.createMessage.getMockImplementation()!;
+      const f = fixture(); const original = f.createMessage.getMockImplementation()!;
       f.createMessage.mockImplementation(async (...args) => {
         const message = await original(...args);
         if (invalidation === 'abort') f.stop();
@@ -172,11 +170,7 @@ describe('sendMessage use case without UI stores', () => {
       });
       expect(await f.run()).toEqual({ status: 'sent', conversationId: 'conversation-1', turnId: 'turn-1', userMessageId: 'user-1', assistantMessageId: null });
       expect(f.published.map((message) => message.role)).toEqual(['user']);
-      expect(f.ports.tasks.beginLaunch).not.toHaveBeenCalled();
-      expect(f.ports.tasks.finalizeDraft).not.toHaveBeenCalled();
-      expect(f.ports.tasks.rollbackDraft).not.toHaveBeenCalled();
-      expect(f.ports.tasks.assertReady).not.toHaveBeenCalled();
-      expect(f.ports.stream.start).not.toHaveBeenCalled();
+        expect(f.ports.stream.start).not.toHaveBeenCalled();
     });
   }
 
@@ -191,79 +185,6 @@ describe('sendMessage use case without UI stores', () => {
       expect((await f.run()).assistantMessageId).toBeNull();
       expect(f.deleteAfter).toHaveBeenCalledTimes(replacement ? 0 : 1);
       expect(f.ports.stream.start).not.toHaveBeenCalled();
-    });
-  }
-
-  it('publishes the first Implement draft message before finalizing and rolls back launch failure', async () => {
-    const f = fixture('Implement');
-    f.ports.stream.prepare = async () => { throw new Error('Compaction failed'); };
-    await expect(f.run()).rejects.toMatchObject({ message: 'Compaction failed' });
-    expect(f.events).toEqual(['save:user:conversation-1', 'publish:user', 'launch', 'finalize', 'starting_agent', 'rollback', 'fail']);
-    expect(f.ports.tasks.failLaunch).toHaveBeenCalledWith(expect.objectContaining({ canRetry: true }));
-    expect(f.ports.preparation.generateMetadata).not.toHaveBeenCalled();
-  });
-
-  it('completes a draft launch without publishing twice or regenerating its metadata', async () => {
-    const f = fixture('Implement');
-    await f.run();
-    expect(f.ports.projection.publishUser).toHaveBeenCalledTimes(1);
-    expect(f.ports.tasks.completeLaunch).toHaveBeenCalledWith('conversation-1', 'session-1');
-    expect(f.ports.preparation.generateMetadata).not.toHaveBeenCalled();
-  });
-
-  it('materializes Architect, transfers ownership and binds before metadata generation', async () => {
-    const f = fixture('Architect');
-    f.ports.preparation.hasPendingArchitectConversation = () => true;
-    f.ports.preparation.materializeArchitectConversation = async () => 'materialized';
-    expect((await f.run()).conversationId).toBe('materialized');
-    expect(f.runtimes.has('conversation-1')).toBe(false);
-    expect(f.sessions.get('materialized')).toBe('session-1');
-    expect(f.ports.preparation.bindArchitectConversation).toHaveBeenCalledWith({ architectPlan: f.snapshot.architectPlan, conversationId: 'materialized' });
-    expect(f.ports.preparation.syncArchitectMetadata).toHaveBeenCalledWith({ branchName: 'develop', planId: 'plan-1', conversationId: 'materialized', reason: 'metadata_prefix' });
-  });
-
-  it('does not overwrite a newer Architect owner after materialization', async () => {
-    const f = fixture('Architect');
-    f.ports.preparation.hasPendingArchitectConversation = () => true;
-    f.ports.preparation.materializeArchitectConversation = async () => 'materialized';
-    f.sessions.set('materialized', 'newer');
-    f.runtimes.set('materialized', { phase: 'streaming', sessionId: 'newer' });
-    expect((await f.run()).status).toBe('cancelled');
-    expect(f.runtimes.has('conversation-1')).toBe(false);
-    expect(f.runtimes.get('materialized')?.sessionId).toBe('newer');
-    expect(f.createMessage).not.toHaveBeenCalled();
-  });
-
-  it('continues launch but skips metadata when Architect binding fails', async () => {
-    const f = fixture('Architect'); f.ports.preparation.bindArchitectConversation = async () => false;
-    expect((await f.run()).status).toBe('sent');
-    expect(f.ports.preparation.syncArchitectMetadata).not.toHaveBeenCalled();
-    expect(f.ports.preparation.generateMetadata).not.toHaveBeenCalled();
-  });
-
-  for (const phase of ['bind', 'sync'] as const) {
-    it(`keeps the published Architect message and skips later metadata effects when ${phase} is stopped`, async () => {
-      const f = fixture('Architect');
-      const entered = deferred();
-      const release = deferred();
-      if (phase === 'bind') {
-        f.ports.preparation.bindArchitectConversation = async () => {
-          entered.resolve(); await release.promise; return true;
-        };
-      } else {
-        f.ports.preparation.syncArchitectMetadata = async () => {
-          entered.resolve(); await release.promise;
-        };
-      }
-      const sending = f.run();
-      await entered.promise;
-      f.stop();
-      release.resolve();
-      expect(await sending).toEqual({ status: 'sent', conversationId: 'conversation-1', turnId: 'turn-1', userMessageId: 'user-1', assistantMessageId: null });
-      expect(f.published.map((message) => message.role)).toEqual(['user']);
-      expect(f.ports.preparation.generateMetadata).not.toHaveBeenCalled();
-      expect(f.ports.stream.prepare).not.toHaveBeenCalled();
-      if (phase === 'bind') expect(f.ports.preparation.syncArchitectMetadata).not.toHaveBeenCalled();
     });
   }
 
@@ -335,15 +256,6 @@ describe('sendMessage use case without UI stores', () => {
     expect(f.createMessage).not.toHaveBeenCalled();
   });
 
-  it('stops after draft finalization if its turn was cancelled', async () => {
-    const f = fixture('Implement');
-    f.ports.tasks.finalizeDraft = async () => { f.stop(); return { taskId: 'task-1' }; };
-    expect((await f.run()).status).toBe('cancelled');
-    expect(f.ports.tasks.assertReady).not.toHaveBeenCalled();
-    expect(f.published.map((message) => message.role)).toEqual(['user']);
-    expect(f.ports.stream.start).not.toHaveBeenCalled();
-  });
-
   it('keeps the user message when preparation is superseded before an assistant is created', async () => {
     const f = fixture();
     f.ports.stream.prepare = async () => {
@@ -355,25 +267,13 @@ describe('sendMessage use case without UI stores', () => {
     expect(f.ports.stream.start).not.toHaveBeenCalled();
   });
 
-  it('reports provider loading and missing Architect plan before persisting any message', async () => {
+  it('reports provider loading and missing Architect blueprint before persisting any message', async () => {
     const loading = fixture(); loading.snapshot.provider.isLoading = true;
     await expect(loading.run()).rejects.toMatchObject({ message: 'Provider settings are still loading.' });
     expect(loading.createMessage).not.toHaveBeenCalled();
-    const architect = fixture('Architect'); architect.snapshot.architectPlan = undefined;
-    await expect(architect.run()).rejects.toMatchObject({ message: 'Select a plan before sending an Architect message.' });
+    const architect = fixture('Architect'); architect.snapshot.blueprintId = undefined;
+    await expect(architect.run()).rejects.toMatchObject({ message: 'Select a blueprint before sending an Architect message.' });
     expect(architect.createMessage).not.toHaveBeenCalled();
-  });
-
-  it('rolls back a finalized draft if assistant persistence fails', async () => {
-    const f = fixture('Implement'); const original = f.createMessage.getMockImplementation()!;
-    f.createMessage.mockImplementation(async (...args) => {
-      if (args[1] === 'assistant') throw new Error('Assistant write failed');
-      return original(...args);
-    });
-    await expect(f.run()).rejects.toMatchObject({ message: 'Failed to create the assistant message before streaming: Assistant write failed' });
-    expect(f.ports.tasks.rollbackDraft).toHaveBeenCalledWith({ taskId: 'task-1' });
-    expect(f.ports.stream.start).not.toHaveBeenCalled();
-    expect(f.published.map((message) => message.role)).toEqual(['user']);
   });
 
   it('rejects unavailable conversations without claiming ownership', async () => {
@@ -387,7 +287,7 @@ describe('sendMessage use case without UI stores', () => {
 });
 
 it('Stop waits for an outstanding assistant write before admitting a successor', async () => {
-  const f = fixture('Implement');
+  const f = fixture();
   const owner = createChatTurnRuntime({ state: {
     read: id => f.runtimes.get(id) ?? EMPTY_CONVERSATION_RUNTIME,
     project: (id, state) => { if (state) f.runtimes.set(id, state); else f.runtimes.delete(id); },
@@ -408,7 +308,6 @@ it('Stop waits for an outstanding assistant write before admitting a successor',
   };
   const oldSend = f.run();
   await new Promise<void>(resolve => setImmediate(resolve));
-  expect(f.task.draft).toBe(false);
   expect(assistantWrites).toBe(1);
   const stopped = owner.stop('conversation-1');
   expect(() => owner.assertCanSend('conversation-1', { available: true, hasUnsavedResponse: false })).toThrow('already running');
@@ -418,12 +317,10 @@ it('Stop waits for an outstanding assistant write before admitting a successor',
   const successor = await f.run();
   expect(successor.status).toBe('sent');
   expect(owner.read('conversation-1')).toMatchObject({ phase: 'streaming', sessionId: 'session-2' });
-  expect(f.ports.tasks.rollbackDraft).not.toHaveBeenCalled();
-  expect(f.task.draft).toBe(false);
 });
 
 const image = { id: 'image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID', createdAt: '2026-10-02T00:00:00Z' };
-for (const mode of ['Chat', 'Implement'] as const) {
+for (const mode of ['Chat', 'Architect'] as const) {
   it(`${mode} image failure occurs before durable text, acknowledgement and launch`, async () => {
     const f = fixture(mode);
     f.ports.messages.saveImages = () => { throw new Error('quota'); };
@@ -431,7 +328,6 @@ for (const mode of ['Chat', 'Implement'] as const) {
     expect(f.createMessage).not.toHaveBeenCalled();
     expect(f.ports.projection.publishUser).not.toHaveBeenCalled();
     expect(f.ports.stream.start).not.toHaveBeenCalled();
-    expect(f.ports.tasks.finalizeDraft).not.toHaveBeenCalled();
   });
 }
 it('checks image persistence before text and does not write images again after text is durable', async () => {
@@ -481,7 +377,6 @@ it('stop after saving image and text acknowledges that message without a second 
   expect(f.ports.stream.start).not.toHaveBeenCalled();
 });
 
-
 for (const mismatched of [false, true]) it(`reconciles a lost user DB acknowledgement with the exact durable UUID, mismatched=${mismatched}`, async () => {
   const f = fixture();
   f.createMessage.mockImplementationOnce(async () => { throw new Error('acknowledgement lost'); });
@@ -530,10 +425,10 @@ describe('Pilot attachment durable launch guards', () => {
   });
 
   it('rejects a different scoped model before user persistence', async () => {
-    const f = fixture('Implement');
+    const f = fixture();
     f.ports.preparation.authorizePilotEffect = async () => {};
     f.ports.configuration.selectScoped = () => ({ providerId: 'provider-1', modelId: 'changed-model', reasoningEffort: 'high' });
-    await expect(sendMessage({ ...f.input, pilotTarget: { taskId: 'task-1', actionToken: Symbol(),
+    await expect(sendMessage({ ...f.input, pilotTarget: { mode: 'Chat', actionToken: Symbol(),
       expectedModel: { providerId: 'provider-1', modelId: 'model-1', reasoningEffort: 'high' } } }, f.snapshot, f.ports))
       .rejects.toMatchObject({ message: 'The model changed before sending.' });
     expect(f.createMessage).not.toHaveBeenCalled();

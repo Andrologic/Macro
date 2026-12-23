@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
-import { demoWorkflowJourney } from '../../services/operateWorkspace';
 import { loadPreference, PREF_KEYS, savePreference } from '../../services/preferences';
 import { useAppStore } from '../../stores/useAppStore';
 import type { AppMode } from '../../types';
@@ -672,9 +671,7 @@ export const OnboardingGuide: React.FC = () => {
 
           <div className="space-y-3">
             <p className="text-sm leading-relaxed text-muted-foreground">
-              {activeStep.id === 'operate-executions' && demoWorkflowJourney
-                ? t('onboarding.steps.operate-executions.demoBody')
-                : t(getStepTranslationKey(activeStep.id, 'body'))}
+              {t(getStepTranslationKey(activeStep.id, 'body'))}
             </p>
 
             {activeStepPoints.length > 0 && (

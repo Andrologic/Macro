@@ -31,8 +31,8 @@ interface PendingConversationGoalEdit {
 
 interface ConversationGoalState {
   goalsByConversationId: Record<string, ConversationGoalRecord>;
-  artifactRevisionByConversationId: Record<string, number>;
-  markArtifactSaved: (conversationId: string) => void;
+  reviewRevisionByConversationId: Record<string, number>;
+  markReviewRecorded: (conversationId: string) => void;
   hydrateGoal: (conversationId: string, goal: ConversationGoalRecord | null) => void;
   activateGoal: (input: ActivateConversationGoalInput) => ConversationGoalRecord;
   beginGoalEdit: (
@@ -128,11 +128,11 @@ const applyVerdictToGoal = (
 
 export const useConversationGoalStore = create<ConversationGoalState>((set) => ({
   goalsByConversationId: {},
-  artifactRevisionByConversationId: {},
-  markArtifactSaved: (conversationId) => set((state) => ({
-    artifactRevisionByConversationId: {
-      ...state.artifactRevisionByConversationId,
-      [conversationId]: (state.artifactRevisionByConversationId[conversationId] ?? 0) + 1,
+  reviewRevisionByConversationId: {},
+  markReviewRecorded: (conversationId) => set((state) => ({
+    reviewRevisionByConversationId: {
+      ...state.reviewRevisionByConversationId,
+      [conversationId]: (state.reviewRevisionByConversationId[conversationId] ?? 0) + 1,
     },
   })),
 

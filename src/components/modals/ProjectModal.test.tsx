@@ -14,9 +14,7 @@ await frenchTranslator.init({
 let useFrenchCopy = false;
 let importCounter = 0;
 let fsListDirMock = mock(async (_params: Record<string, unknown>) => []);
-let previewProjectGitSetupMock = mock(async (_data: { path: string; requestId?: string }) => buildDetection());
 let createProjectMock = mock(async (_payload: Record<string, unknown>): Promise<unknown> => undefined);
-let createProjectWithGitSetupMock = mock(async (_payload: Record<string, unknown>): Promise<unknown> => undefined);
 let createNewProjectRepoMock = mock(async (_payload: Record<string, unknown>): Promise<unknown> => undefined);
 let createProjectGroupMock = mock(async (_name: string, _projectIds: string[]) => undefined);
 let closeProjectModalMock = mock(() => undefined);
@@ -53,7 +51,6 @@ const loadProjectModal = async () => {
   mock.module('../../services/tauriIpc', () => ({ fsListDir: (params: Record<string, unknown>) => fsListDirMock(params) }));
   mock.module('../../services', () => ({
     services: {
-      previewProjectGitSetup: (data: { path: string; requestId?: string }) => previewProjectGitSetupMock(data),
     },
   }));
 
@@ -158,7 +155,6 @@ describe('ProjectModal', () => {
   beforeEach(() => {
     useFrenchCopy = false;
     fsListDirMock = mock(async (_params: Record<string, unknown>) => []);
-    previewProjectGitSetupMock = mock(async (_data: { path: string; requestId?: string }) => buildDetection());
     createProjectMock = mock(async (payload: Record<string, unknown>) =>
       buildProject({
         id: 'created-project',
@@ -166,14 +162,6 @@ describe('ProjectModal', () => {
         path: typeof payload.path === 'string' ? payload.path : 'C:/work/created-project',
       })
     );
-    createProjectWithGitSetupMock = mock(async (payload: Record<string, unknown>) => ({
-      project: buildProject({
-        id: 'created-project',
-        name: typeof payload.name === 'string' ? payload.name : 'Created project',
-        path: typeof payload.path === 'string' ? payload.path : 'C:/work/created-project',
-      }),
-      detection: buildDetection(),
-    }));
     createNewProjectRepoMock = mock(async (payload: Record<string, unknown>) => ({
       project: buildProject({
         id: 'created-project',
@@ -194,7 +182,6 @@ describe('ProjectModal', () => {
       standaloneProjects: [],
       projectGroups: [],
       createProject: createProjectMock as never,
-      createProjectWithGitSetup: createProjectWithGitSetupMock as never,
       createNewProjectRepo: createNewProjectRepoMock as never,
       createProjectGroup: createProjectGroupMock as never,
       cancelProjectAddOperation: cancelProjectAddOperationMock,
@@ -245,11 +232,9 @@ describe('ProjectModal', () => {
     expect(document.body.textContent).toContain('C:/work/backend-api');
 
     await act(async () => {
-      findButton('Create repository').click();
+      findButton('Create project').click();
       await Promise.resolve();
     });
-
-    expect(previewProjectGitSetupMock).not.toHaveBeenCalled();
     expect(createNewProjectRepoMock).toHaveBeenCalledWith({
       repoName: 'Backend API',
       parentPath: 'C:/work',
@@ -280,7 +265,7 @@ describe('ProjectModal', () => {
     expect(document.body.textContent).not.toContain('Target:');
   });
 
-  it('blocks duplicate folder paths before previewing Git setup', async () => {
+  it('blocks duplicate folder paths before adding anything', async () => {
     useAppStore.setState({
       projectGroups: [
         buildProjectGroup({
@@ -294,14 +279,13 @@ describe('ProjectModal', () => {
     await changeInput('e.g. C:/dev/mobile-suite/backend', 'c:/work/api/');
 
     await act(async () => {
-      findButton('Add existing repository').click();
+      findButton('Add existing project').click();
       await Promise.resolve();
     });
 
     expect(document.body.textContent?.match(/This folder is already attached to API/g)).toHaveLength(1);
     expect(fsListDirMock).not.toHaveBeenCalled();
     expect(document.body.querySelector('input[aria-invalid="true"]')?.getAttribute('aria-describedby')).toBe(document.body.querySelector('[role="alert"]')?.id);
-    expect(previewProjectGitSetupMock).not.toHaveBeenCalled();
     expect(createProjectMock).not.toHaveBeenCalled();
   });
 
@@ -318,7 +302,6 @@ describe('ProjectModal', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0].textContent).toBe('Ce dossier est déjà attaché à qa-api.');
     expect(fsListDirMock).not.toHaveBeenCalled();
-    expect(previewProjectGitSetupMock).not.toHaveBeenCalled();
     expect(createProjectMock).not.toHaveBeenCalled();
     expect(createProjectGroupMock).not.toHaveBeenCalled();
   });
@@ -349,12 +332,10 @@ describe('ProjectModal', () => {
     const alerts = document.body.querySelectorAll('[role="alert"]');
     expect(alerts).toHaveLength(1);
     expect(alerts[0].textContent).toBe('Ce dossier est déjà attaché à un projet de cet espace de travail.');
-    expect(previewProjectGitSetupMock).toHaveBeenCalledTimes(1);
     expect(createProjectMock).toHaveBeenCalledTimes(1);
     expect(createProjectMock.mock.calls[0][0]).toMatchObject({ path: '/synthetic/qa-app-link' });
     expect(createProjectGroupMock).not.toHaveBeenCalled();
     expect(createNewProjectRepoMock).not.toHaveBeenCalled();
-    expect(createProjectWithGitSetupMock).not.toHaveBeenCalled();
     expect(closeProjectModalMock).not.toHaveBeenCalled();
     expect(useAppStore.getState().projectGroups).toEqual(groups);
     expect(useAppStore.getState().standaloneProjects).toEqual([standalone]);
@@ -387,15 +368,14 @@ describe('ProjectModal', () => {
     ['FilesystemIsFile', 'This path is not a folder. Choose an existing folder.'],
     ['Io', 'Unable to read this folder. Check the path and access permissions.'],
   ]) {
-    it(`rejects ${code} before opening Git choices`, async () => {
+    it(`rejects ${code} before adding anything`, async () => {
       fsListDirMock = mock(async () => { throw { code, message: 'Native technical error' }; });
       await renderModal();
       await selectExistingRepoSource();
       await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/work/missing');
-      await act(async () => { findButton('Add existing repository').click(); });
+      await act(async () => { findButton('Add existing project').click(); });
       expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(message);
       expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-      expect(previewProjectGitSetupMock).not.toHaveBeenCalled();
       expect(createProjectMock).not.toHaveBeenCalled();
     });
   }
@@ -405,7 +385,7 @@ describe('ProjectModal', () => {
     await renderModal();
     await changeInput('e.g. Backend API', 'API');
     await changeInput('e.g. C:/dev/mobile-suite', 'C:/work');
-    await act(async () => findButton('Create repository').click());
+    await act(async () => findButton('Create project').click());
     expect(document.body.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('This folder is already attached to API.');
     expect(createNewProjectRepoMock).not.toHaveBeenCalled();
@@ -413,22 +393,19 @@ describe('ProjectModal', () => {
 
   it('links required-field errors to their inputs', async () => {
     await renderModal();
-    await act(async () => findButton('Create repository').click());
+    await act(async () => findButton('Create project').click());
     const invalid = document.body.querySelector('input[aria-invalid="true"]')!;
     expect(document.getElementById(invalid.getAttribute('aria-describedby')!)?.textContent).toContain('Project name is required');
   });
 
-  it('checks a selected directory before preview and preserves the existing setup workflow', async () => {
+  it('checks a selected folder, then adds it without asking anything about Git', async () => {
     await renderModal();
     await selectExistingRepoSource();
     await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/other/valid');
-    previewProjectGitSetupMock = mock(async () => {
-      expect(fsListDirMock).toHaveBeenCalledWith({ path: 'C:/other/valid', workspacePath: 'C:/other/valid', allowOutsideWorkspace: true, recursive: true, maxDepth: 0 });
-      return buildDetection();
-    });
-    await act(async () => findButton('Add existing repository').click());
-    expect(previewProjectGitSetupMock).toHaveBeenCalledTimes(1);
+    await act(async () => findButton('Add existing project').click());
+    expect(fsListDirMock).toHaveBeenCalledWith({ path: 'C:/other/valid', workspacePath: 'C:/other/valid', allowOutsideWorkspace: true, recursive: true, maxDepth: 0 });
     expect(createProjectMock).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain('Git');
   });
 
   it('associates project labels with each ordinary field', async () => {
@@ -442,32 +419,6 @@ describe('ProjectModal', () => {
     expect(document.getElementById(label.htmlFor)?.getAttribute('placeholder')).toBe('e.g. C:/dev/mobile-suite/backend');
   });
 
-  it('keeps the modal open while a Git preview is running', async () => {
-    previewProjectGitSetupMock = mock(
-      (_data: { path: string; requestId?: string }) =>
-        new Promise<ProjectGitFlowDetection>(() => undefined)
-    );
-    await renderModal();
-
-    await selectExistingRepoSource();
-    await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/work/app');
-
-    await act(async () => {
-      findButton('Add existing repository').click();
-      await Promise.resolve();
-    });
-    const cancel = findButton('Cancel');
-    expect(cancel.disabled).toBe(true);
-    await act(async () => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(cancelProjectAddOperationMock).not.toHaveBeenCalled();
-    expect(closeProjectModalMock).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-  });
-
   it('requires an existing group selection before using an existing destination', async () => {
     await renderModal();
 
@@ -479,12 +430,11 @@ describe('ProjectModal', () => {
     await changeInput('e.g. C:/dev/mobile-suite', 'C:/work');
 
     await act(async () => {
-      findButton('Create repository in group').click();
+      findButton('Create project in group').click();
       await Promise.resolve();
     });
 
     expect(document.body.textContent).toContain('Choose an existing group first');
-    expect(previewProjectGitSetupMock).not.toHaveBeenCalled();
     expect(createNewProjectRepoMock).not.toHaveBeenCalled();
   });
 
@@ -506,7 +456,7 @@ describe('ProjectModal', () => {
     await changeInput('e.g. C:/dev/mobile-suite', 'C:/work');
 
     await act(async () => {
-      findButton('Create group and add repository').click();
+      findButton('Create group and add project').click();
       await Promise.resolve();
     });
 
@@ -536,7 +486,7 @@ describe('ProjectModal', () => {
     await changeInput('e.g. C:/dev/mobile-suite', 'C:/work');
 
     await act(async () => {
-      findButton('Create group and add repository').click();
+      findButton('Create group and add project').click();
       await Promise.resolve();
     });
 
@@ -545,48 +495,12 @@ describe('ProjectModal', () => {
 
     await changeInput('e.g. Mobile Suite', 'Suite');
     await act(async () => {
-      findButton('Create group and add repository').click();
+      findButton('Create group and add project').click();
       await Promise.resolve();
     });
 
     expect(document.body.textContent).toContain('Choose at least one project to include in the group');
     expect(createNewProjectRepoMock).not.toHaveBeenCalled();
-  });
-
-  it('attaches an unconventional repository using the detected branch roles', async () => {
-    previewProjectGitSetupMock = mock(async (_data: { path: string }) =>
-      buildDetection({
-        repoDetected: true,
-        branches: ['release/v1'],
-        currentBranch: 'integration',
-        suggestedMainBranch: 'production',
-        suggestedBaseBranch: 'integration',
-        requiresConfirmation: true,
-        setupState: 'needs_branch_confirmation',
-      })
-    );
-    await renderModal();
-
-    await selectExistingRepoSource();
-    await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/work/app');
-
-    await act(async () => {
-      findButton('Add existing repository').click();
-      await Promise.resolve();
-    });
-
-    expect(document.body.textContent).not.toContain('Confirm branch roles');
-    expect(closeProjectModalMock).toHaveBeenCalled();
-
-    expect(createProjectMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'app',
-        gitFlowSettings: expect.objectContaining({
-          mainBranch: 'production',
-          baseBranch: 'integration',
-        }),
-      })
-    );
   });
 
   it('keeps the new group destination for an unconventional repository', async () => {
@@ -595,17 +509,6 @@ describe('ProjectModal', () => {
         buildProject({ id: 'project-api', name: 'API', path: 'C:/work/api' }),
       ],
     });
-    previewProjectGitSetupMock = mock(async (_data: { path: string }) =>
-      buildDetection({
-        repoDetected: true,
-        branches: ['main'],
-        currentBranch: 'main',
-        suggestedMainBranch: 'main',
-        suggestedBaseBranch: 'main',
-        requiresConfirmation: true,
-        setupState: 'needs_branch_confirmation',
-      })
-    );
     await renderModal();
 
     await selectExistingRepoSource();
@@ -618,7 +521,7 @@ describe('ProjectModal', () => {
     await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/work/app');
 
     await act(async () => {
-      findButton('Create group and add repository').click();
+      findButton('Create group and add project').click();
       await Promise.resolve();
     });
     expect(createProjectMock).toHaveBeenCalledWith(
@@ -631,90 +534,5 @@ describe('ProjectModal', () => {
       'created-project',
       'project-api',
     ]);
-  });
-
-  it('runs accepted Git setup prompts through createProjectWithGitSetup', async () => {
-    previewProjectGitSetupMock = mock(async (_data: { path: string }) =>
-      buildDetection({
-        repoDetected: false,
-        setupState: 'not_git',
-        repoResolution: 'new_local_repo',
-        resolvedRepoRootPath: 'C:/work/app',
-        recommendedActionSequence: ['initialize_repo', 'create_initial_commit', 'create_develop'],
-      })
-    );
-    await renderModal();
-
-    await selectExistingRepoSource();
-    await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/work/app');
-
-    await act(async () => {
-      findButton('Add existing repository').click();
-      await Promise.resolve();
-    });
-
-    expect(document.body.textContent).toContain('Initialize Git?');
-
-    await act(async () => {
-      findButton('Initialize Git').click();
-      await Promise.resolve();
-    });
-
-    expect(document.body.textContent).toContain('Create the initial commit?');
-    await act(async () => {
-      findButton('Create initial commit').click();
-      await Promise.resolve();
-    });
-    expect(document.body.textContent).not.toContain('Create develop');
-
-    expect(createProjectWithGitSetupMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'app',
-        path: 'C:/work/app',
-        gitSetupActions: ['initialize_repo', 'create_initial_commit'],
-        expectedRepoRootPath: 'C:/work/app',
-        expectedSetupState: 'not_git',
-        expectedRecommendedActionSequence: ['initialize_repo', 'create_initial_commit', 'create_develop'],
-      })
-    );
-  });
-
-  it.each([
-    ['Keep read-only', {}],
-    ['Edit directly', { directEdit: true }],
-  ] as const)('attaches a plain folder through "%s"', async (action, accessSettings) => {
-    previewProjectGitSetupMock = mock(async (_data: { path: string }) =>
-      buildDetection({
-        repoDetected: false,
-        setupState: 'not_git',
-        repoResolution: 'new_local_repo',
-        recommendedActionSequence: ['initialize_repo'],
-      })
-    );
-    await renderModal();
-
-    await selectExistingRepoSource();
-    await changeInput('e.g. C:/dev/mobile-suite/backend', 'C:/work/app');
-
-    await act(async () => {
-      findButton('Add existing repository').click();
-      await Promise.resolve();
-    });
-
-    await act(async () => {
-      findButton(action).click();
-      await Promise.resolve();
-    });
-
-    expect(createProjectMock).toHaveBeenCalledWith({
-      name: 'app',
-      description: '',
-      groupId: null,
-      groupName: null,
-      path: 'C:/work/app',
-      requestId: expect.any(String),
-      ...accessSettings,
-    });
-    expect(createProjectWithGitSetupMock).not.toHaveBeenCalled();
   });
 });

@@ -1,40 +1,27 @@
 import { activateComposerDraftWriter, drainComposerDraftWrites, readComposerDraftsFromStorage } from './chat/chatLocalSessionState';
 import { reservePilotAction } from '../services/macroPilot/actionReservations';
-import { createGitCommitDto } from '../test-utils/gitCommit';
-import { loadQueuedSubmissions } from './chat/chatQueuedSubmissions';
-import { registerConflictAssistantContext, getConflictAssistantContext, clearConflictAssistantContext, type VerifiedConflictAssistantContext } from '../services/conflictAssistantContext';
+import { } from '../test-utils/gitCommit';
 import { createLifecycleScope } from '../services/lifecycleScope';
 import { registerToolApprovalRecoveryScenarios } from './__tests__/toolApprovalRecovery.scenarios';
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import type {
-  AgentType,
   ChatMessage,
   AppMode,
   Conversation,
   MCPServer,
-  PlanNode,
   ProjectGroup,
   SkillManifest,
 } from '../types';
 import type { ScopedTurnConfiguration } from '../services/configurationClient';
 import type { RepositoryInstructionLoadResultDto } from '../services/tauriIpc';
-import {
-  type ArchitectPlanRecord,
-  type ArchitectPlanStatus,
-} from '../services/architectPlanService';
-import type { AgsdlEditorDocument } from '../types/agsdl';
 import { createDeferred } from '../test-utils/deferred';
 import { allowChatToolInvocationJournal } from '../test-utils/chatToolInvocationJournal';
-import { installArchitectPlanRuntimePorts } from '../services/architectPlanRuntimeService';
-import { installArchitectPlanPorts } from '../services/architectPlanReadContext';
 import { registerComposerDraftQueueScenarios } from './__tests__/composerDraftQueue.scenarios';
 import { registerChatDirectionRecoveryScenarios } from './__tests__/chatDirectionRecovery.scenarios';
 import { registerQueuedSubmissionRecoveryScenarios } from './__tests__/queuedSubmissionRecovery.scenarios';
 import { registerArchitectLifecycleScenarios } from './__tests__/architectLifecycle.scenarios';
-import { registerArchitectStrategyScenarios } from './__tests__/architectStrategy.scenarios';
 import { registerChatToolsAndSourcesScenarios } from './__tests__/chatToolsAndSources.scenarios';
 import { registerCompactionAndDiagnosticsScenarios } from './__tests__/compactionAndDiagnostics.scenarios';
-import { registerImplementPolicyScenarios } from './__tests__/implementPolicy.scenarios';
 import { registerImplementSelectionScenarios } from './__tests__/implementSelection.scenarios';
 import { registerQuestionnaireFlowScenarios } from './__tests__/questionnaireFlow.scenarios';
 import { registerReplayAndEditingScenarios } from './__tests__/replayAndEditing.scenarios';
@@ -43,11 +30,9 @@ import { registerConversationSelectionScenarios } from './__tests__/conversation
 import { registerPortableNormalizationScenarios } from './__tests__/portableNormalization.scenarios';
 import { registerPortableHistoryProofScenarios } from './__tests__/portableHistoryProof.scenarios';
 import { registerQuestionnaireNavigationScenarios } from './__tests__/questionnaireNavigation.scenarios';
-const conflictGitStatusMock = mock(async () => ({ branch: 'feature/api', head_commit: createGitCommitDto(), conflicted_files: ['src/api.ts'], merge_in_progress: true }));
 const actualTauriIpc = await import('../services/tauriIpc');
 const actualConfigurationClient = await import('../services/configurationClient');
 let actualResolveProjectExecutionContext: typeof import('../services/projectExecutionContext').resolveProjectExecutionContext;
-let actualCompletePreparedTaskExecutionContext: typeof import('../services/projectExecutionContext').completePreparedTaskExecutionContext;
 let useRealProjectExecutionContextForTest = false;
 
 interface LocalStorageMock {
@@ -127,127 +112,15 @@ const projectGroups: ProjectGroup[] = [
 ];
 
 const appState = {
-  mode: 'Architect' as AppMode,
-  agentType: 'build' as AgentType,
+  mode: 'Chat' as AppMode,
   selectedGroupId: 'group-1' as string | null,
   selectedProjectId: 'project-1' as string | null,
-  selectedTaskId: null as string | null,
   activeThemeId: 'macro-dark',
   codeOverflowMode: 'wrap' as const,
-  activeArchitectPlanId: null as string | null,
-  planNodes: [] as PlanNode[],
-  activePlanContext: null as {
-    id?: string;
-    targetBranch: string;
-    status?: ArchitectPlanStatus;
-    executionModesByProjectId?: Record<string, 'git' | 'direct'>;
-  } | null,
-  architectPlanSwitch: {
-    requestId: 0,
-    targetPlanId: null as string | null,
-    targetBranch: null as string | null,
-    status: 'idle',
-    startedAt: null as number | null,
-    summaryHint: null,
-    errorMessage: null as string | null,
-  },
-  pendingArchitectPlanActivationPayload: null as Record<string, unknown> | null,
-  strategyMutationPreview: null as Record<string, unknown> | null,
   projectGroups,
   getProjectById: (projectId: string) =>
     projectGroups.flatMap((group) => group.projects).find((project) => project.id === projectId),
-  setActiveArchitectPlanId: (_planId: string | null) => undefined,
-  setPlanNodes: (_nodes: unknown[]) => undefined,
-  setPredictedBranches: (_branches: unknown[]) => undefined,
-  setStrategyMutationPreview: (preview: Record<string, unknown> | null) => {
-    appState.strategyMutationPreview = preview;
-  },
-  consumeArchitectPlanActivationPayload: (params?: {
-    planId?: string | null;
-    targetBranch?: string | null;
-  }) => {
-    const payload = appState.pendingArchitectPlanActivationPayload;
-    if (!payload) {
-      return null;
-    }
-    if (
-      params?.planId &&
-      (payload as { plan?: { id?: string } }).plan?.id !== params.planId
-    ) {
-      return null;
-    }
-    if (
-      params?.targetBranch &&
-      (payload as { targetBranch?: string }).targetBranch !== params.targetBranch
-    ) {
-      return null;
-    }
-    appState.pendingArchitectPlanActivationPayload = null;
-    return payload;
-  },
-  setActivePlanContext: (context: unknown) => {
-    appState.activePlanContext = context as typeof appState.activePlanContext;
-  },
-  setSelectedTask: (taskId: string | null) => {
-    appState.selectedTaskId = taskId;
-  },
   setTheme: (_themeId: string) => undefined,
-  activateArchitectPlan: mock(
-    async (
-      planId: string,
-      options?: {
-        targetBranch?: string | null;
-        persistActiveSelection?: boolean;
-        allowScopeSwitch?: boolean;
-      }
-    ) => {
-      const plan = architectPlans.get(planId);
-      if (!plan || plan.status === 'deleted') {
-        return false;
-      }
-
-      const scopedProjectIds = projectGroups.flatMap((group) => group.projects.map((project) => project.id));
-      const planProjectIds = [
-        ...(plan.projectIds ?? []),
-        ...(plan.projectId ? [plan.projectId] : []),
-      ];
-      const preferredProjectId =
-        planProjectIds.find((projectId) => projectId === appState.selectedProjectId) ??
-        planProjectIds[0] ??
-        null;
-      const isPlanAlreadyInScope = planProjectIds.some((projectId) => scopedProjectIds.includes(projectId));
-
-      if (
-        options?.allowScopeSwitch !== false &&
-        preferredProjectId &&
-        !isPlanAlreadyInScope
-      ) {
-        await appState.switchProjectContext(preferredProjectId, {
-          restoreProjectContext: false,
-          ensureAutoPlan: false,
-        });
-      }
-
-      appState.activeArchitectPlanId = plan.id;
-      appState.planNodes = plan.nodes;
-      appState.activePlanContext = {
-        id: plan.id,
-        targetBranch: options?.targetBranch ?? plan.targetBranch,
-        executionModesByProjectId: plan.executionModesByProjectId,
-      };
-      appState.architectPlanSwitch = {
-        requestId: appState.architectPlanSwitch.requestId + 1,
-        targetPlanId: plan.id,
-        targetBranch: options?.targetBranch ?? plan.targetBranch,
-        status: 'ready',
-        startedAt: Date.now(),
-        summaryHint: null,
-        errorMessage: null,
-      };
-      appState.pendingArchitectPlanActivationPayload = null;
-      return true;
-    }
-  ),
   switchProjectContext: mock(async (_projectId: string, _options?: unknown) => undefined),
 };
 
@@ -511,25 +384,6 @@ const useProviderStoreMock = {
   },
 };
 
-const taskStoreSubscribers = new Set<
-  (
-    nextState: typeof taskStoreState,
-    previousState: typeof taskStoreState,
-  ) => void
->();
-
-const emitTaskStoreUpdate = (previousTasks: Array<Record<string, unknown>>) => {
-  const previousState = {
-    ...taskStoreState,
-    tasks: previousTasks,
-  };
-  const nextState = {
-    ...taskStoreState,
-    tasks: taskStoreState.tasks,
-  };
-  taskStoreSubscribers.forEach((listener) => listener(nextState, previousState));
-};
-
 const appStoreSubscribers = new Set<
   (
     nextState: typeof appState,
@@ -539,188 +393,12 @@ const appStoreSubscribers = new Set<
 
 const cloneAppState = () => ({
   ...appState,
-  activePlanContext: appState.activePlanContext
-    ? { ...appState.activePlanContext }
-    : appState.activePlanContext,
-  architectPlanSwitch: { ...appState.architectPlanSwitch },
-  strategyMutationPreview: appState.strategyMutationPreview
-    ? { ...appState.strategyMutationPreview }
-    : appState.strategyMutationPreview,
 });
 
 const emitAppStoreUpdate = (previousState: typeof appState) => {
   const nextState = cloneAppState();
   appStoreSubscribers.forEach((listener) => listener(nextState, previousState));
 };
-
-const taskStoreState = {
-  tasks: [] as Array<Record<string, unknown>>,
-  lastError: null as string | null,
-  currentTask: null as Record<string, unknown> | null,
-  refreshFromPlan: mock(async () => undefined),
-  clearPlanRuntimeState: mock(() => undefined),
-  getTaskById: (taskId: string) =>
-    (taskStoreState.tasks.find((task) => task.id === taskId) as Record<string, unknown> | undefined),
-  finalizeManualFeatureDraft: mock(async (params: {
-    taskId: string;
-    title: string;
-    description: string;
-    featureSlug: string;
-    taskKind: 'feature' | 'bugfix' | 'hotfix';
-  }) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-      task.id === params.taskId
-        ? {
-            ...task,
-            title: params.title,
-            description: params.description,
-            draft: false,
-            feature_slug: params.featureSlug,
-            task_kind: params.taskKind,
-            assigned_branch: `${params.taskKind}/${params.featureSlug}`,
-            branch_name: `${params.taskKind}/${params.featureSlug}`,
-            status: 'Pending',
-          }
-        : task
-    );
-    emitTaskStoreUpdate(previousTasks);
-  }),
-  revertManualFeatureToDraft: mock(async (params: {
-    taskId: string;
-    title?: string | null;
-    description?: string | null;
-  }) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-      task.id === params.taskId
-        ? {
-            ...task,
-            title: params.title ?? 'New feature',
-            description: params.description ?? '',
-            draft: true,
-            feature_slug: null,
-            assigned_branch: '',
-            branch_name: '',
-            execution_targets: [],
-            status: 'Pending',
-          }
-        : task
-    );
-    emitTaskStoreUpdate(previousTasks);
-  }),
-  startTask: mock(async (
-    taskId: string,
-    options?: { onWorkspacesPrepared?: () => void },
-  ) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-      task.id === taskId
-        ? {
-            ...task,
-            status: 'InProgress',
-          }
-        : task
-    );
-    emitTaskStoreUpdate(previousTasks);
-    options?.onWorkspacesPrepared?.();
-  }),
-  markTaskAwaitingResponse: mock(async (taskId: string) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-      task.id === taskId
-        ? {
-            ...task,
-            status: 'AwaitingResponse',
-          }
-        : task
-    );
-    emitTaskStoreUpdate(previousTasks);
-  }),
-  markTaskFailed: mock(async (taskId: string) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-      task.id === taskId
-        ? {
-            ...task,
-            status: 'Failed',
-          }
-        : task
-    );
-    emitTaskStoreUpdate(previousTasks);
-  }),
-  retryTask: mock(async (taskId: string) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-      task.id === taskId
-        ? {
-            ...task,
-            status: 'InProgress',
-          }
-        : task
-    );
-    emitTaskStoreUpdate(previousTasks);
-  }),
-  promoteTaskContextProjects: mock(async (taskId: string, projectIds: string[]) => {
-    const promotedProjectIds = Array.from(new Set(projectIds));
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.map((task) => {
-      if (task.id !== taskId) {
-        return task;
-      }
-      const existingProjectIds = Array.isArray(task.project_ids) ? task.project_ids : [];
-      const existingContextProjectIds = Array.isArray(task.context_project_ids)
-        ? task.context_project_ids
-        : [];
-      const existingExecutionTargets = Array.isArray(task.execution_targets)
-        ? task.execution_targets
-        : [];
-      const existingTargetProjectIds = new Set(
-        existingExecutionTargets
-          .map((target) =>
-            target && typeof target === 'object' && 'projectId' in target
-              ? (target as { projectId?: unknown }).projectId
-              : null
-          )
-          .filter((projectId): projectId is string => typeof projectId === 'string' && projectId.length > 0)
-      );
-      return {
-        ...task,
-        status: 'InProgress',
-        project_ids: Array.from(new Set([...existingProjectIds, ...promotedProjectIds])),
-        context_project_ids: existingContextProjectIds.filter(
-          (projectId) => !promotedProjectIds.includes(projectId)
-        ),
-        execution_targets: [
-          ...existingExecutionTargets,
-          ...promotedProjectIds
-            .filter((projectId) => !existingTargetProjectIds.has(projectId))
-            .map((projectId) => ({
-              projectId,
-              branchName: 'feature/implement-checkout',
-              worktreeKey: `task-1-${projectId}`,
-            })),
-        ],
-      };
-    });
-    emitTaskStoreUpdate(previousTasks);
-    return {
-      task: taskStoreState.getTaskById(taskId),
-      promotedProjectIds,
-    };
-  }),
-  deleteManualFeatureDraft: mock(async (taskId: string) => {
-    const previousTasks = taskStoreState.tasks;
-    taskStoreState.tasks = taskStoreState.tasks.filter((task) => task.id !== taskId);
-    emitTaskStoreUpdate(previousTasks);
-  }),
-  deleteTask: mock(async (taskId: string) => {
-    await taskStoreState.deleteManualFeatureDraft(taskId);
-  }),
-};
-
-const architectPlans = new Map<string, ArchitectPlanRecord>();
-const architectPlanMessages = new Map<string, Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: string }>>();
 let tauriAvailable = false;
 let scopedTurnConfigurationForTest: ScopedTurnConfiguration | null = null;
 let gitBranchesByRepo: Record<string, { local: Array<{ name: string; is_head: boolean; commit: string }>; remote: Array<{ name: string; is_head: boolean; commit: string }>; current: string | null }> = {};
@@ -750,134 +428,6 @@ let chatSnapshotMessages: Array<{
   completion_reason?: ChatMessage["completion_reason"];
   turn_id?: string | null;
 }> = [];
-type ArchitectPlanConversationSyncRecord = {
-  conversation_id: string;
-  plan_id: string;
-  target_branch: string;
-  transcript_revision: string | null;
-  message_count: number;
-  updated_at: string;
-};
-const architectPlanConversationSyncRecords = new Map<
-  string,
-  ArchitectPlanConversationSyncRecord
->();
-
-const getArchitectPlanChatMessagesMock = mock(
-  async (_branchName: string, planId: string) => architectPlanMessages.get(planId) ?? []
-);
-const getArchitectPlanChatTranscriptMock = mock(
-  async (_branchName: string, planId: string) => {
-    const messages = architectPlanMessages.get(planId) ?? [];
-    return {
-      messages,
-      transcriptRevision: messages.length > 0 ? `test-revision-${planId}` : null,
-      messageCount: messages.length,
-    };
-  }
-);
-const getArchitectPlanMock = mock(async (_branchName: string, planId: string) => architectPlans.get(planId) ?? null);
-const getArchitectPlanActivationPayloadMock = mock(
-  async (branchName: string, planId: string) => {
-    const plan = architectPlans.get(planId);
-    if (!plan || plan.status === 'deleted') {
-      return null;
-    }
-
-    const conversationId = plan.conversationId ?? null;
-    return {
-      plan,
-      chatMessages: architectPlanMessages.get(planId) ?? [],
-      conversationId,
-      sharedConversation: Boolean(
-        conversationId &&
-          Array.from(architectPlans.values()).some(
-            (candidate) =>
-              candidate.id !== planId &&
-              candidate.status !== 'deleted' &&
-              candidate.conversationId === conversationId
-          )
-      ),
-      targetBranch: branchName,
-      resolutionMode:
-        plan.status === 'draft' &&
-        plan.nodes.length === 0 &&
-        plan.predictedBranches.length === 0 &&
-        (architectPlanMessages.get(planId)?.length ?? 0) === 0
-          ? 'blank_fast_path'
-          : 'full',
-    };
-  }
-);
-const listArchitectPlansMock = mock(async (_branchName: string) => ({
-  activePlanId: appState.activeArchitectPlanId,
-  plans: Array.from(architectPlans.values()),
-}));
-const bindArchitectPlanConversationMock = mock(async (params: {
-  branchName: string;
-  planId: string;
-  conversationId: string;
-}) => {
-  const existing = architectPlans.get(params.planId);
-  if (!existing) {
-    throw new Error(`Unknown plan ${params.planId}`);
-  }
-  const updated = {
-    ...existing,
-    conversationId: params.conversationId,
-    updatedAt: '2026-03-19T01:00:00.000Z',
-  };
-  architectPlans.set(params.planId, updated);
-  return updated;
-});
-const updateArchitectPlanMock = mock(async (params: {
-  branchName: string;
-  planId: string;
-  conversationId?: string;
-  title?: string;
-  label?: string;
-  slug?: string;
-  description?: string;
-  status?: string;
-  nodes?: Array<Record<string, unknown>>;
-  predictedBranches?: Array<Record<string, unknown>>;
-  projectId?: string;
-  projectIds?: string[];
-  targetBranchesByProjectId?: Record<string, string>;
-  agsdl?: AgsdlEditorDocument;
-  expectedAgsdlRevision?: number;
-}) => {
-  const existing = architectPlans.get(params.planId);
-  if (!existing) {
-    throw new Error(`Unknown plan ${params.planId}`);
-  }
-  if (params.agsdl && params.expectedAgsdlRevision !== (existing.agsdl?.revision ?? 0)) {
-    throw new Error('Revision conflict');
-  }
-  const updated = {
-    ...existing,
-    conversationId: params.conversationId ?? existing.conversationId,
-    title: params.title ?? existing.title,
-    label: params.label ?? existing.label,
-    slug: params.slug ?? existing.slug,
-    description: params.description ?? existing.description,
-    status: (params.status as ArchitectPlanRecord['status'] | undefined) ?? existing.status,
-    nodes: (params.nodes as ArchitectPlanRecord['nodes'] | undefined) ?? existing.nodes,
-    predictedBranches:
-      (params.predictedBranches as ArchitectPlanRecord['predictedBranches'] | undefined) ??
-      existing.predictedBranches,
-    projectId: params.projectId ?? existing.projectId,
-    projectIds: params.projectIds ?? existing.projectIds,
-    targetBranchesByProjectId:
-      params.targetBranchesByProjectId ?? existing.targetBranchesByProjectId,
-    agsdl: params.agsdl
-      ? { ...params.agsdl, revision: params.expectedAgsdlRevision! + 1 }
-      : existing.agsdl,
-    updatedAt: '2026-03-19T01:00:00.000Z',
-  };
-  architectPlans.set(params.planId, updated);
-  return updated;
-});
 type SendChatNonStreaming = typeof import('../services/streamingChat').sendChatNonStreaming;
 
 const defaultSendChatNonStreamingImpl: SendChatNonStreaming = async () =>
@@ -992,6 +542,10 @@ const getToolModePolicyMock = mock(async (mode: AppMode) => {
         'edit_source_passage',
         'read_file',
         'web_fetch',
+        'terminal_create_session',
+        'terminal_run',
+        'terminal_read',
+        'terminal_kill',
       ],
       enforce_macro_only_writes: false,
     };
@@ -1083,7 +637,6 @@ const getLocalProjectContextStateMock = mock(
   })
 );
 const syncMacroMetadataAfterStreamMock = mock(async (_params: unknown) => undefined);
-const syncArchitectPlanChatFromConversationMock = mock(async () => undefined);
 const getChatSnapshotMock = mock(async () => ({
   conversations: chatSnapshotConversations,
   messages: chatSnapshotMessages,
@@ -1171,46 +724,8 @@ const getConversationSourceSnapshotMock = mock(async (targetId: string, sourceId
     messages: chatSnapshotMessages.filter((message) => message.conversation_id === sourceId),
   };
 });
-const dbGetArchitectPlanConversationSyncMock = mock(
-  async (conversationId: string) =>
-    architectPlanConversationSyncRecords.get(conversationId) ?? null
-);
-const dbGetArchitectPlanConversationSyncForPlanMock = mock(
-  async (params: { planId: string; targetBranch: string }) =>
-    Array.from(architectPlanConversationSyncRecords.values()).find(
-      (record) =>
-        record.plan_id === params.planId &&
-        record.target_branch === params.targetBranch
-    ) ?? null
-);
-const dbUpsertArchitectPlanConversationSyncMock = mock(
-  async (input: {
-    conversation_id: string;
-    plan_id: string;
-    target_branch: string;
-    transcript_revision?: string | null;
-    message_count: number;
-  }) => {
-    const record = {
-      conversation_id: input.conversation_id,
-      plan_id: input.plan_id,
-      target_branch: input.target_branch,
-      transcript_revision: input.transcript_revision ?? null,
-      message_count: input.message_count,
-      updated_at: '2026-03-19T00:00:00.000Z',
-    };
-    architectPlanConversationSyncRecords.set(input.conversation_id, record);
-    return record;
-  }
-);
-const dbDeleteArchitectPlanConversationSyncMock = mock(async (conversationId: string) => {
-  architectPlanConversationSyncRecords.delete(conversationId);
-});
 const updateConversationDetailsMock = mock(async () => undefined);
 const renameConversationMock = mock(async (_id: string, _title: string) => undefined);
-const gitBranchListMock = mock(async (repoPath: string) => (
-  gitBranchesByRepo[repoPath] ?? { local: [], remote: [], current: null }
-));
 const dbGetConversationCompactionStateMock = mock(async () => null);
 const dbUpsertConversationCompactionStateMock = mock(async () => undefined);
 const toolboxStateByConversationId = new Map<
@@ -1538,33 +1053,7 @@ useAppStoreMock.subscribe = (
   return () => appStoreSubscribers.delete(listener);
 };
 
-const useTaskStoreMock = createMockStoreHook(
-  () => taskStoreState,
-  (patch) => {
-    const nextState =
-      typeof patch === 'function' ? patch(taskStoreState) : patch;
-    Object.assign(taskStoreState, nextState);
-  }
-);
-
-useTaskStoreMock.subscribe = (
-  listener?: (
-    nextState: typeof taskStoreState,
-    previousState: typeof taskStoreState,
-  ) => void
-) => {
-  if (!listener) {
-    return () => undefined;
-  }
-
-  taskStoreSubscribers.add(listener);
-  return () => taskStoreSubscribers.delete(listener);
-};
-
 const registerUseChatStoreMocks = async () => {
-  // These fixtures exercise plan-based Architect, retained by the demo.
-  mock.module('../services/operateWorkspace', () => ({ demoWorkflowJourney: true, isOperateWorkspace: (mode: string) => mode === 'Implement' }));
-
   mock.restore();
 
   // The store scenarios exercise tool policy and execution. Dispatch and
@@ -1759,22 +1248,6 @@ const registerUseChatStoreMocks = async () => {
     useAppStore: useAppStoreMock,
   }));
 
-  mock.module('./useTaskStore', () => ({
-    getTaskLifecycleCapabilities: (task: { draft?: boolean; status?: string }, published = false) => ({
-      isPublished: published,
-      canRename: true,
-      canDelete: !published,
-      canArchive: !task.draft,
-      canRestore: false,
-      canReopen: task.status === 'Completed',
-      deleteBlockReason: published
-        ? 'This feature branch has already been pushed. Archive it instead.'
-        : null,
-    }),
-    getPlanActivationCandidateTask: () => null,
-    useTaskStore: useTaskStoreMock,
-  }));
-
   mock.module('./useTerminalStore', () => ({
     useTerminalStore: {
       getState: () => ({
@@ -1858,7 +1331,6 @@ const registerUseChatStoreMocks = async () => {
   }));
   mock.module('../services/tauriIpc', () => ({
     ...actualTauriIpc,
-    gitStatus: conflictGitStatusMock,
     isTauriAvailable: () => tauriAvailable,
     chatAdmissionFinishCompaction: async () => undefined,
     chatAdmissionBeginReconciliation: async (runtime: string, conversationId: string) => {
@@ -1963,7 +1435,6 @@ const registerUseChatStoreMocks = async () => {
     },
     dbCompareAndSwapAppSetting: dbCompareAndSwapAppSettingMock,
     dbDeleteAppSetting: dbDeleteAppSettingMock,
-    gitBranchList: gitBranchListMock,
     getChatBootstrapSnapshot: getChatBootstrapSnapshotMock,
     getChatSnapshot: getChatSnapshotMock,
     importMessages: importMessagesMock,
@@ -1971,11 +1442,6 @@ const registerUseChatStoreMocks = async () => {
     dbPilotMessageImages: dbPilotMessageImagesMock,
     getConversation: getConversationMock,
     getConversationSourceSnapshot: getConversationSourceSnapshotMock,
-    dbGetArchitectPlanConversationSync: dbGetArchitectPlanConversationSyncMock,
-    dbGetArchitectPlanConversationSyncForPlan:
-      dbGetArchitectPlanConversationSyncForPlanMock,
-    dbUpsertArchitectPlanConversationSync: dbUpsertArchitectPlanConversationSyncMock,
-	    dbDeleteArchitectPlanConversationSync: dbDeleteArchitectPlanConversationSyncMock,
 	    getToolModePolicy: getToolModePolicyMock,
 	    skillsGet: async ({ skillId }: { skillId: string }) => {
 	      const { useSkillsStore } = await import('./useSkillsStore');
@@ -2020,49 +1486,6 @@ const registerUseChatStoreMocks = async () => {
     updateConversationScope: updateConversationScopeMock,
   }));
 
-  importCounter += 1;
-  const actualArchitectPlanService = await import(
-    `../services/architectPlanService.ts?use-chat-store-architect-plan-service-test=${importCounter}`
-  );
-
-  const architectPlanServiceModule = () => ({
-    ...actualArchitectPlanService,
-    bindArchitectPlanConversation: bindArchitectPlanConversationMock,
-    createArchitectPlan: mock(async () => {
-      throw new Error('not implemented');
-    }),
-    deleteArchitectPlan: mock(async () => undefined),
-    getArchitectPlanActivationPayload: getArchitectPlanActivationPayloadMock,
-    getArchitectPlan: getArchitectPlanMock,
-    migrateArchitectPlanToAgsdl: async (_branchName: string, planId: string) => architectPlans.get(planId) ?? null,
-    getArchitectPlanChatMessages: getArchitectPlanChatMessagesMock,
-    getArchitectPlanChatTranscript: getArchitectPlanChatTranscriptMock,
-    getArchitectPlanProjectIds: (plan: ArchitectPlanRecord) =>
-      Array.from(new Set([plan.projectId, ...(plan.projectIds ?? [])].filter(Boolean))) as string[],
-    isArchitectPlanVisibleForScope: (plan: ArchitectPlanRecord, scopedProjectIds: string[]) => {
-      if (scopedProjectIds.length === 0) {
-        return true;
-      }
-      const projectIds = Array.from(new Set([plan.projectId, ...(plan.projectIds ?? [])].filter(Boolean))) as string[];
-      if (projectIds.length === 0) {
-        return false;
-      }
-      const scopedProjectIdSet = new Set(scopedProjectIds);
-      return projectIds.some((projectId) => scopedProjectIdSet.has(projectId));
-    },
-    listArchitectPlans: listArchitectPlansMock,
-    resolvePlanProjectContextId: (plan: ArchitectPlanRecord, fallbackProjectId?: string | null) =>
-      plan.projectId ?? plan.projectIds?.[0] ?? fallbackProjectId ?? null,
-    restoreArchitectPlan: mock(async () => undefined),
-    setActiveArchitectPlan: mock(async () => undefined),
-    syncArchitectPlanChatFromConversation: syncArchitectPlanChatFromConversationMock,
-    toPlanIntegrationBranch: (planId: string) => `plan/${planId}`,
-    toPlanScopedFeatureBranch: (planId: string, featureSlug: string) => `feature/${planId}/${featureSlug}`,
-    updateArchitectPlan: updateArchitectPlanMock,
-  });
-  mock.module('../services/architectPlanService', architectPlanServiceModule);
-  mock.module('../services/architectPlanService.ts', architectPlanServiceModule);
-
   const localProjectContextModule = () => ({
     getLocalProjectContextState: getLocalProjectContextStateMock,
     getLocalSessionContextState: async () => null,
@@ -2075,13 +1498,7 @@ const registerUseChatStoreMocks = async () => {
   mock.module('../services/localProjectContext', localProjectContextModule);
   mock.module('../services/localProjectContext.ts', localProjectContextModule);
 
-  mock.module('../services/macroSyncService', () => ({
-    syncMacroMetadataAfterStream: syncMacroMetadataAfterStreamMock,
-  }));
-
   mock.module('../services/projectExecutionContext', () => ({
-    completePreparedTaskExecutionContext: (...args: Parameters<typeof actualCompletePreparedTaskExecutionContext>) =>
-      useRealProjectExecutionContextForTest ? actualCompletePreparedTaskExecutionContext(...args) : args[0],
     resolveProjectExecutionContext: mock((input: Parameters<typeof actualResolveProjectExecutionContext>[0]) => useRealProjectExecutionContextForTest ? actualResolveProjectExecutionContext(input) : ({
       groupName: 'Macro',
       groupId: 'group-1',
@@ -2167,7 +1584,7 @@ const createConversation = (id: string, projectId = 'project-1'): Conversation =
   id,
   title: `Conversation ${id}`,
   description: '',
-  scope_mode: projectId ? 'Architect' : 'Chat',
+  scope_mode: 'Chat',
   task_id: null,
   group_id: 'group-1',
   project_id: projectId,
@@ -2187,7 +1604,7 @@ const createChatSnapshotConversation = (
   id,
   title: overrides.title ?? `Conversation ${id}`,
   description: overrides.description ?? '',
-  scope_mode: overrides.scope_mode ?? 'Architect',
+  scope_mode: overrides.scope_mode ?? 'Chat',
   task_id: overrides.task_id ?? null,
   group_id: overrides.group_id ?? 'group-1',
   project_id: overrides.project_id ?? 'project-1',
@@ -2198,100 +1615,6 @@ const createChatSnapshotConversation = (
   message_count: overrides.message_count ?? 0,
   updated_at: overrides.updated_at ?? '2026-03-19T00:00:00.000Z',
 });
-
-const createPlan = (overrides: Partial<ArchitectPlanRecord> = {}): ArchitectPlanRecord => ({
-  id: 'plan-1',
-  slug: 'plan-1',
-  title: 'Plan 1',
-  label: 'Checkout refresh',
-  description: 'Restore checkout chat',
-  status: 'draft',
-  targetBranch: 'develop',
-  conversationId: 'conv-1',
-  projectId: 'project-1',
-  projectIds: ['project-1'],
-  createdAt: '2026-03-19T00:00:00.000Z',
-  updatedAt: '2026-03-19T00:00:00.000Z',
-  revision: 1,
-  nodes: [],
-  predictedBranches: [],
-  ...overrides,
-});
-
-type ArchitectScenarioPlanKind =
-  | 'blank'
-  | 'started'
-  | 'legacy_unscoped'
-  | 'renamed_blank'
-  | 'scoped_multi_project';
-
-const createScenarioPlan = (
-  kind: ArchitectScenarioPlanKind,
-  overrides: Partial<ArchitectPlanRecord> = {}
-): ArchitectPlanRecord => {
-  switch (kind) {
-    case 'blank':
-      return createPlan({
-        label: 'new plan',
-        description: '',
-        status: 'draft',
-        nodes: [],
-        predictedBranches: [],
-        ...overrides,
-      });
-    case 'started':
-      return createPlan({
-        label: 'Checkout refresh',
-        description: 'Started planning',
-        status: 'draft',
-        ...overrides,
-      });
-    case 'legacy_unscoped':
-      return createPlan({
-        label: 'new plan',
-        description: '',
-        projectId: undefined,
-        projectIds: [],
-        nodes: [],
-        predictedBranches: [],
-        ...overrides,
-      });
-    case 'renamed_blank':
-      return createPlan({
-        label: 'Research scratchpad',
-        description: '',
-        status: 'draft',
-        nodes: [],
-        predictedBranches: [],
-        ...overrides,
-      });
-    case 'scoped_multi_project':
-      return createPlan({
-        label: 'Checkout refresh',
-        projectId: 'project-2',
-        projectIds: ['project-2'],
-        status: 'draft',
-        ...overrides,
-      });
-    default:
-      return createPlan(overrides);
-  }
-};
-
-const activateArchitectPlanForTest = (
-  overrides: Partial<ArchitectPlanRecord> = {}
-): ArchitectPlanRecord => {
-  const plan = createScenarioPlan('started', overrides);
-  architectPlans.set(plan.id, plan);
-  appState.activeArchitectPlanId = plan.id;
-  appState.planNodes = plan.nodes;
-  appState.activePlanContext = {
-    id: plan.id,
-    targetBranch: plan.targetBranch,
-    executionModesByProjectId: plan.executionModesByProjectId,
-  };
-  return plan;
-};
 
 const createTranscriptEntry = (
   overrides: Partial<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: string }> = {}
@@ -2361,14 +1684,14 @@ const createImplementStoreState = (params: {
     conversations: [
       {
         ...createConversation(params.conversationId),
-        scope_mode: 'Implement',
+        scope_mode: 'Chat',
         task_id: params.taskId,
         title: params.title ?? 'Task - Implement checkout',
       },
     ],
     messages: [],
     selectedConversationId: params.conversationId,
-    selectedConversationIdsByMode: { Implement: params.conversationId },
+    selectedConversationIdsByMode: { Chat: params.conversationId },
     sendState: 'idle',
   });
 
@@ -2461,73 +1784,6 @@ const sendArchitectMessageAndGetToolHandler = async (
   return getLatestArchitectToolHandler();
 };
 
-const expectArchitectSelection = (
-  useChatStore: Awaited<ReturnType<typeof loadChatStore>>['useChatStore'],
-  params: {
-    planId: string;
-    conversationId: string;
-  }
-) => {
-  expect(appState.activeArchitectPlanId).toBe(params.planId);
-  expect(useChatStore.getState().selectedConversationId).toBe(params.conversationId);
-  expect(useChatStore.getState().selectedConversationIdsByMode.Architect).toBe(params.conversationId);
-};
-
-const createManualFeatureTask = (overrides: Record<string, unknown> = {}) => ({
-  id: 'manual-task-1',
-  plan_id: '',
-  project_id: 'project-1',
-  project_ids: ['project-1'],
-  title: 'New feature',
-  description: '',
-  status: 'Pending',
-  dependencies: [],
-  estimated_changes: [],
-  task_source: 'standalone',
-  standalone_kind: 'manual_feature',
-  draft: true,
-  base_branch: 'develop',
-  feature_slug: null,
-  conversation_id: 'manual-conv',
-  assigned_branch: '',
-  branch_name: '',
-  branch_id: null,
-  branch_task_index: -1,
-  sequence_index: 0,
-  blocked_by: [],
-  is_blocked: false,
-  is_ready: false,
-  execution_targets: [],
-  ...overrides,
-});
-
-const createImplementTask = (overrides: Record<string, unknown> = {}) => ({
-  id: 'task-1',
-  plan_id: 'plan-1',
-  project_id: 'project-1',
-  project_ids: ['project-1'],
-  title: 'Implement checkout',
-  description: 'Ship the checkout flow.',
-  status: 'Pending',
-  dependencies: [],
-  estimated_changes: [],
-  task_source: 'architect',
-  draft: false,
-  base_branch: 'develop',
-  feature_slug: 'implement-checkout',
-  conversation_id: null,
-  assigned_branch: 'feature/implement-checkout',
-  branch_name: 'feature/implement-checkout',
-  branch_id: null,
-  branch_task_index: 0,
-  sequence_index: 0,
-  blocked_by: [],
-  is_blocked: false,
-  is_ready: true,
-  execution_targets: [],
-  ...overrides,
-});
-
 const createSkillManifest = (
   overrides: Partial<SkillManifest> = {},
 ): SkillManifest => ({
@@ -2588,28 +1844,24 @@ const installSkillActivationMock = (
 
 const startImplementToolConversation = async (
   content = 'Travaille sur cette tâche.',
-  options: { agentType?: AgentType } = {},
 ) => {
   providerState.selectedSupportsNativeToolCalling = () => true;
-  appState.mode = 'Implement';
-  appState.agentType = options.agentType ?? 'build';
-  appState.selectedTaskId = 'task-1';
+  appState.mode = 'Chat';
   await savePreferenceForTest('toolRiskLevel', 'yolo');
-  taskStoreState.tasks = [createImplementTask({ status: 'InProgress' })];
 
   const { useChatStore } = await loadChatStore();
   useChatStore.setState({
     conversations: [
       {
         ...createConversation('implement-conv'),
-        scope_mode: 'Implement',
-        task_id: 'task-1',
+        scope_mode: 'Chat',
+        task_id: null,
         title: 'Task - Implement checkout',
       },
     ],
     messages: [],
     selectedConversationId: 'implement-conv',
-    selectedConversationIdsByMode: { Implement: 'implement-conv' },
+    selectedConversationIdsByMode: { Chat: 'implement-conv' },
     isLoading: false,
     isStreaming: false,
     sendState: 'idle',
@@ -2622,13 +1874,42 @@ const startImplementToolConversation = async (
   await useChatStore.getState().sendMessage({
     conversationId: 'implement-conv',
     content,
-    taskId: 'task-1',
   });
 
   return {
     useChatStore,
     onToolCall: getLatestArchitectToolHandler(),
   };
+};
+
+let restoreConnectedTool: (() => void) | null = null;
+
+/** Starts a Chat whose only external tool answers with whatever `callTool` returns. */
+const startConnectedToolConversation = async (content: string) => {
+  const { services } = await import('../services');
+  const original = {
+    connect: services.mcpRuntimeConnect, catalog: services.mcpRuntimeRefreshCatalog, call: services.mcpRuntimeCallTool,
+  };
+  restoreConnectedTool = () => {
+    services.mcpRuntimeConnect = original.connect;
+    services.mcpRuntimeRefreshCatalog = original.catalog;
+    services.mcpRuntimeCallTool = original.call;
+  };
+  const callTool = mock(async (): Promise<{ content: string; isError: boolean }> => ({ content: '', isError: false }));
+  services.mcpRuntimeConnect = mock(async (selector) => ({
+    key: { serverId: selector.serverId, projectId: null, projectIds: selector.projectIds, configGeneration: 1 },
+    status: 'ready' as const, updatedAt: '2026-09-04T00:00:00Z',
+  }));
+  services.mcpRuntimeRefreshCatalog = mock(async (key) => ({
+    key, tools: [{ id: 'mcp__project_docs__search', serverId: 'project_docs', name: 'search', enabled: true }],
+  }));
+  services.mcpRuntimeCallTool = callTool;
+  useChatStoreScenarioContext.scopedTurnConfigurationForTest = {
+    projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'yolo', maxTurns: null,
+    models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ['project_docs'],
+    mcpServers: { project_docs: { enabled: true, name: 'Project docs', transport: { type: 'stdio', command: 'project-docs' } } },
+  };
+  return { ...await startImplementToolConversation(content), callTool };
 };
 
 const useChatStoreScenarioContext = {
@@ -2639,11 +1920,6 @@ const useChatStoreScenarioContext = {
   appSettingValues,
   dbSetAppSettingMock,
   dbDeleteAppSettingMock,
-  activateArchitectPlanForTest,
-  architectPlanConversationSyncRecords,
-  architectPlanMessages,
-  architectPlans,
-  bindArchitectPlanConversationMock,
   createArchitectStoreState,
   buildManualCompactionLoad,
   createCitationId,
@@ -2655,30 +1931,23 @@ const useChatStoreScenarioContext = {
   createDbConversationCompactionState,
   createDeferred,
   createIdleChatStoreState,
-  createImplementTask,
-  createManualFeatureTask,
   createMessageMock,
-  createPlan,
-  createScenarioPlan,
   createSkillManifest,
   createTerminalSessionFromChatDto,
   createTranscriptEntry,
   dbCompleteConversationReplayMock,
   dbFinalizeConversationReplayMock,
-  dbGetArchitectPlanConversationSyncMock,
   dbGetConversationCompactionStateMock,
   dbMarkConversationReplayLaunchedMock,
   dbPrepareConversationReplayMock,
   dbRestoreConversationReplayMock,
   dbUpsertConversationCompactionStateMock,
-  dbUpsertArchitectPlanConversationSyncMock,
   deleteConversationMock,
   deleteConversationTurnMock,
   deleteConversationsMock,
   deleteMessagesAfterMock,
   deleteConversationToolboxStateMock,
   emitProviderStoreUpdate,
-  emitTaskStoreUpdate,
   ensureCitationContentLoadedMock,
   executeWorkspaceToolMock,
   fetchWebPageMock,
@@ -2688,10 +1957,6 @@ const useChatStoreScenarioContext = {
   fsExistsMock,
   fsWriteFileMock,
   fsDeleteMock,
-  expectArchitectSelection,
-  getArchitectPlanActivationPayloadMock,
-  getArchitectPlanMock,
-  getArchitectPlanChatTranscriptMock,
   getChatBootstrapSnapshotMock,
   getChatSnapshotMock,
   getLatestArchitectToolHandler,
@@ -2699,7 +1964,6 @@ const useChatStoreScenarioContext = {
   getConversationToolboxStateMock,
   getLocalProjectContextStateMock,
   getToolModePolicyMock,
-  gitBranchListMock,
   installSkillActivationMock,
   listMessagesMock,
   loadAiSelectionsPreference,
@@ -2719,15 +1983,11 @@ const useChatStoreScenarioContext = {
   toolboxStateByConversationId,
   streamChatMock,
   startImplementToolConversation,
-  taskStoreState,
-  taskStoreSubscribers,
   terminalCreateSessionFromChatMock,
   terminalRunCommandFromChatMock,
   terminalSessionsFromChat,
   toolsStoreState,
-  syncArchitectPlanChatFromConversationMock,
   syncMacroMetadataAfterStreamMock,
-  updateArchitectPlanMock,
   updateConversationDetailsMock,
   updateConversationScopeMock,
   updateMessageMock,
@@ -2742,7 +2002,6 @@ const useChatStoreScenarioContext = {
     const realModulePath = "../services/projectExecutionContext.ts?queue-tests";
     const real = await import(realModulePath);
     actualResolveProjectExecutionContext = real.resolveProjectExecutionContext;
-    actualCompletePreparedTaskExecutionContext = real.completePreparedTaskExecutionContext;
     useRealProjectExecutionContextForTest = true;
   },
   get useRealProjectExecutionContext() { return useRealProjectExecutionContextForTest; },
@@ -2793,13 +2052,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   let releasePlanRuntimePorts: (() => void) | undefined;
 
   beforeEach(async () => {
-    conflictGitStatusMock.mockImplementation(async () => ({ branch: 'feature/api', head_commit: createGitCommitDto(), conflicted_files: ['src/api.ts'], merge_in_progress: true }));
-    clearConflictAssistantContext('debug-conv');
-    clearConflictAssistantContext('conflict-store');
     await registerUseChatStoreMocks();
-    // Isolated stores bypass main.tsx, which installs Plans ports before bootstrap.
-    releasePlanPorts = installArchitectPlanPorts({ getAppState: () => appState });
-    releasePlanRuntimePorts = installArchitectPlanRuntimePorts({ getProjectById: appState.getProjectById });
     localStorageMock = createLocalStorageMock();
     (globalThis as { window?: unknown }).window = {
       localStorage: localStorageMock,
@@ -2812,27 +2065,11 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     (globalThis as { localStorage?: unknown }).localStorage = localStorageMock;
 
     activateComposerDraftWriter();
-    appState.mode = 'Architect';
-    appState.agentType = 'build';
+    appState.mode = 'Chat';
     appState.selectedGroupId = 'group-1';
     appState.selectedProjectId = 'project-1';
-    appState.selectedTaskId = null;
     appState.activeThemeId = 'macro-dark';
     appState.codeOverflowMode = 'wrap';
-    appState.activeArchitectPlanId = null;
-    appState.planNodes = [];
-    appState.activePlanContext = null;
-    appState.architectPlanSwitch = {
-      requestId: 0,
-      targetPlanId: null,
-      targetBranch: null,
-      status: 'idle',
-      startedAt: null,
-      summaryHint: null,
-      errorMessage: null,
-    };
-    appState.pendingArchitectPlanActivationPayload = null;
-    appState.strategyMutationPreview = null;
     const defaultProject = projectGroups[0]?.projects[0];
     projectGroups[0]?.projects.splice(1);
     if (defaultProject) {
@@ -2876,26 +2113,8 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     providerState.selectProvider.mockClear();
     providerState.selectReasoningEffort.mockClear();
     providerStoreSubscribers.clear();
-
-    architectPlans.clear();
-    architectPlanMessages.clear();
-    architectPlanConversationSyncRecords.clear();
     gitBranchesByRepo = {};
-    taskStoreState.tasks = [];
-    taskStoreState.currentTask = null;
-    taskStoreSubscribers.clear();
     appStoreSubscribers.clear();
-    taskStoreState.lastError = null;
-    taskStoreState.refreshFromPlan.mockClear();
-    taskStoreState.clearPlanRuntimeState.mockClear();
-    taskStoreState.finalizeManualFeatureDraft.mockClear();
-    taskStoreState.revertManualFeatureToDraft.mockClear();
-    taskStoreState.startTask.mockClear();
-    taskStoreState.markTaskAwaitingResponse.mockClear();
-    taskStoreState.markTaskFailed.mockClear();
-    taskStoreState.retryTask.mockClear();
-    taskStoreState.promoteTaskContextProjects.mockClear();
-    taskStoreState.deleteManualFeatureDraft.mockClear();
     citationCounter = 0;
     citationRecords = [];
     citationPersistenceError = null;
@@ -2923,13 +2142,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     dbSetAppSettingMock.mockClear();
     dbCompareAndSwapAppSettingMock.mockClear();
     dbDeleteAppSettingMock.mockClear();
-    getArchitectPlanActivationPayloadMock.mockClear();
-    getArchitectPlanChatMessagesMock.mockClear();
-    getArchitectPlanChatTranscriptMock.mockClear();
-    getArchitectPlanMock.mockClear();
-    bindArchitectPlanConversationMock.mockClear();
-    listArchitectPlansMock.mockClear();
-    updateArchitectPlanMock.mockClear();
     streamChatMock.mockClear();
     executeWorkspaceToolMock.mockClear();
     sendChatNonStreamingMock.mockClear();
@@ -2963,7 +2175,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     fsDeleteMock.mockImplementation(async () => undefined);
     getToolModePolicyMock.mockClear();
     getLocalProjectContextStateMock.mockClear();
-    syncArchitectPlanChatFromConversationMock.mockClear();
     syncMacroMetadataAfterStreamMock.mockClear();
     getChatSnapshotMock.mockClear();
     getChatBootstrapSnapshotMock.mockClear();
@@ -2971,13 +2182,8 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     dbPilotMessageImagesMock.mockReset();
     dbPilotMessageImagesMock.mockImplementation(async () => []);
     getConversationSourceSnapshotMock.mockClear();
-    dbGetArchitectPlanConversationSyncMock.mockClear();
-    dbGetArchitectPlanConversationSyncForPlanMock.mockClear();
-    dbUpsertArchitectPlanConversationSyncMock.mockClear();
-    dbDeleteArchitectPlanConversationSyncMock.mockClear();
     updateConversationDetailsMock.mockClear();
     renameConversationMock.mockClear();
-    gitBranchListMock.mockClear();
     createConversationMock.mockClear();
     createMessageMock.mockClear();
     dbGetConversationCompactionStateMock.mockClear();
@@ -3035,11 +2241,12 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     toolsStoreState.getEnabledMCPTools = () => [];
     toolsStoreState.getMCPToolById = () => null;
     toolsStoreState.callMCPTool.mockClear();
-    appState.activateArchitectPlan.mockClear();
     appState.switchProjectContext.mockClear();
   });
 
   afterEach(async () => {
+    restoreConnectedTool?.();
+    restoreConnectedTool = null;
     await drainComposerDraftWrites().catch(() => undefined);
     releasePlanRuntimePorts?.();
     releasePlanRuntimePorts = undefined;
@@ -3073,7 +2280,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('opens a blueprint conversation and edits only its document without repository scope', async () => {
-    mock.module('../services/operateWorkspace', () => ({ demoWorkflowJourney: false, isOperateWorkspace: (mode: string) => mode === 'Implement' }));
+    appState.mode = 'Architect';
     const { architectLibrary } = await import('../services/ipc/architectLibrary');
     const { useArchitectLibraryStore: library } = await import('./useArchitectLibraryStore');
     const { useAgsdlStore: editor, agsdlSessionKey } = await import('./useAgsdlStore');
@@ -3084,8 +2291,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       appState.selectedGroupId = null;
       appState.selectedProjectId = null;
       appState.projectGroups = [];
-      appState.activeArchitectPlanId = null;
-      appState.activePlanContext = null;
       await useChatStoreScenarioContext.enableRealProjectExecutionContext();
       const a = { id: 'first', projectId: 'library', name: 'Same', archived: false, history: null, revision: 1,
         origin: null, document: createExampleDocument('feature'), conversationId: 'first-chat' };
@@ -3099,7 +2304,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       spyOn(architectLibrary, 'ensureConversation').mockImplementation(async id => drafts.get(id)!);
       const save = spyOn(architectLibrary, 'saveDraft').mockImplementation(async (id, revision, document) =>
         ({ ...drafts.get(id)!, document, revision: revision + 1 }));
-      chatSnapshotConversations = [a,b].map(draft => ({ ...createChatSnapshotConversation(draft.conversationId), project_id: null, group_id: null }));
+      chatSnapshotConversations = [a,b].map(draft => ({ ...createChatSnapshotConversation(draft.conversationId), scope_mode: 'Architect', project_id: null, group_id: null }));
       await library.getState().selectBlueprint(a.projectId,a.id);
       const { useChatStore: chat } = await loadChatStore();
       chat.setState(createIdleChatStoreState({ conversations: [] }));
@@ -3164,9 +2369,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       expect(await chat.getState().ensureConversationForCurrentMode()).toBe(b.conversationId);
       await tool('agsdl_update', { blueprint_id: a.id, expected_revision: read.revision, source: a.document.source }, 'late-update');
       expect(save).toHaveBeenCalledTimes(1);
-      expect(getArchitectPlanMock).not.toHaveBeenCalled();
-      expect(updateArchitectPlanMock).not.toHaveBeenCalled();
-      expect(syncArchitectPlanChatFromConversationMock).not.toHaveBeenCalled();
     } finally {
       appState.projectGroups = previousGroups;
       useRealProjectExecutionContextForTest = false;
@@ -3175,7 +2377,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('recovers a repaired blueprint composer draft only with owner evidence and current selections', async () => {
-    mock.module('../services/operateWorkspace', () => ({ demoWorkflowJourney: false, isOperateWorkspace: (mode: string) => mode === 'Implement' }));
+    appState.mode = 'Architect';
     const { architectLibrary } = await import('../services/ipc/architectLibrary');
     const { useArchitectLibraryStore: library } = await import('./useArchitectLibraryStore');
     const { useAgsdlStore: editor, agsdlSessionKey } = await import('./useAgsdlStore');
@@ -3190,7 +2392,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       };
       const repaired = { ...blueprint, conversationId: 'private-chat' };
       chatSnapshotConversations = [blueprint, repaired].map(draft => ({
-        ...createChatSnapshotConversation(draft.conversationId), project_id: null, group_id: null,
+        ...createChatSnapshotConversation(draft.conversationId), scope_mode: 'Architect', project_id: null, group_id: null,
       }));
       // The backend may already have repaired the chat on a previous open.
       library.setState({ draft: repaired, projectId: blueprint.projectId, blueprintId: blueprint.id, draftStatus: 'idle', versionNumber: null });
@@ -3250,26 +2452,9 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     }
   });
 
-  it('keeps native workflow Tasks out of legacy conversation creation and provider dispatch', async () => {
-    appState.mode = 'Implement';
-    appState.selectedTaskId = 'task:agsdl:v1:run:agent';
-    taskStoreState.tasks = [{ id: appState.selectedTaskId, project_id: 'project-1', project_ids: ['project-1'],
-      status: 'InProgress', task_source: 'agsdl', plan_id: 'workflow', draft: false, conversation_id: null }];
-    const { useChatStore } = await loadChatStore();
-    useChatStore.setState(createIdleChatStoreState({ conversations: [] }));
-    expect(await useChatStore.getState().ensureConversationForCurrentMode()).toBeNull();
-    expect(createConversationMock).not.toHaveBeenCalled();
-    await expect(useChatStore.getState().sendMessage({ conversationId: 'stale-conversation',
-      taskId: 'task:agsdl:v1:run:agent', content: 'Do not dispatch through the legacy engine.' })).rejects.toMatchObject({ code: 'NATIVE_WORKFLOW_OWNED' });
-    expect(createMessageMock).not.toHaveBeenCalled();
-    expect(streamChatMock).not.toHaveBeenCalled();
-  });
-
   it('continues a captured Chat Goal while a native workflow Task is selected', async () => {
     tauriAvailable = true;
-    appState.mode = 'Implement';
-    appState.selectedTaskId = 'task:agsdl:v1:run:agent';
-    taskStoreState.tasks = [{ id: appState.selectedTaskId, task_source: 'agsdl', status: 'InProgress' }];
+    appState.mode = 'Chat';
     const { useChatStore } = await loadChatStore();
     useChatStore.setState(createIdleChatStoreState({
       conversations: [{ ...createConversation('captured-chat'), scope_mode: 'Chat', task_id: null,
@@ -3279,7 +2464,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     await useChatStore.getState().sendGoalContinuation('captured-chat', 'Continue the captured objective.');
     expect(streamChatMock).toHaveBeenCalledTimes(1);
     expect(getLatestStreamOptions()).toMatchObject({ providerId: 'provider-1', modelId: 'model-1' });
-    expect(bindArchitectPlanConversationMock).not.toHaveBeenCalled();
   });
 
   it('inspects actual questionnaire history and removes a stale draft after a saved human reply without sending', async () => {
@@ -3682,542 +2866,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     expect(request?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  for (const scenario of ['without_review', 'with_review', 'owned_resolution', 'changed_workspace'] as const) it(`resumes the same Implement conversation after a todo-gated merge, ${scenario}`, async () => {
-    const loadReviewBeforeRefusal = scenario !== 'without_review';
-    appState.mode = 'Implement';
-    appState.selectedTaskId = 'task-1';
-    providerState.selectedSupportsNativeToolCalling = () => true;
-    tauriAvailable = true;
-    const { installTauriRuntimeMock } = await import('../test-utils/tauriRuntime');
-    installTauriRuntimeMock();
-    await savePreferenceForTest('toolRiskLevel', 'yolo');
-    const todo = { id: 'todo-1', title: 'Close the checkout checklist', status: 'pending' as const };
-    architectPlans.set('plan-1', createPlan({ status: 'in_progress', targetBranch: 'develop', nodes: [{
-      id: 'task-1', title: 'Implement checkout', description: 'Ship the checkout flow.', type: 'task',
-      status: 'in-progress', dependencies: [], assignedBranch: 'feature/implement-checkout',
-      projectId: 'project-1', projectIds: ['project-1'], todos: [todo],
-    }] }));
-
-    const ipc = await import('../services/tauriIpc');
-    let receipt: Awaited<ReturnType<typeof ipc.gitWorkflow>> = null;
-    const gitWorkflow = mock(async (input: Parameters<typeof ipc.gitWorkflow>[0]) => {
-      if (input.action === 'inspect') return receipt;
-      receipt = { taskId: input.taskId, sessionId: 'session-checkout', sourceBranch: input.sourceBranch,
-        targetBranch: input.targetBranch, sourceCommit: 'source', targetCommit: 'target',
-        integratedCommit: 'integrated', status: 'integrated', output: 'Merge integrated.' };
-      return receipt;
-    });
-    const { getToolModePolicy } = await import('../services/toolModePolicy');
-    mock.module('../services/tauriIpc', () => ({ ...ipc,
-      getToolModePolicy: async (mode: AppMode) => {
-        const policy = getToolModePolicy(mode);
-        return { allowed_tool_ids: policy.allowedToolIds, enforce_macro_only_writes: policy.enforceMacroOnlyWrites };
-      },
-      configGetSnapshot: async () => ({ projectEffective: {} }),
-      gitWorkflow, gitWorkflowCleanup: mock(async () => undefined),
-      gitStatus: async (path: string) => ({ branch: path === '/worktrees/task-1' ? 'feature/implement-checkout' : 'plan/plan-1',
-        is_clean: true, staged_files: [], unstaged_files: [], untracked_files: [], conflicted_files: [],
-        ahead: 1, behind: 1, has_origin: false, has_upstream: false }),
-      gitWorktreeInspect: async (input: Parameters<typeof ipc.gitWorktreeInspect>[0]) => ({
-        taskId: input.taskId, worktreePath: '/worktrees/task-1', branchName: input.branchName, status: 'ready', isDirty: false }),
-      gitBranchWorktreeCreate: async (input: Parameters<typeof ipc.gitBranchWorktreeCreate>[0]) => ({
-        worktreeKey: input.worktreeKey, worktreePath: '/worktrees/plan-1', branchName: input.branchName, status: 'reused' }),
-      gitWorktreeRemove: async () => ({ removed: true, removedPath: '/worktrees/task-1' }),
-      gitCheckout: async () => undefined,
-      gitDiff: async () => 'diff --git a/checkout.ts b/checkout.ts',
-      gitMergeCheck: async () => ({ mergeable: true, conflictFiles: [], hasChanges: true, ahead: 1, behind: 1 }),
-      gitRebaseCheck: async () => ({ rebaseable: true, conflictFiles: [], output: '' }),
-      gitBranchList: async () => ({ local: [{ name: 'feature/implement-checkout', is_head: true, commit: 'source' }], remote: [], current: 'feature/implement-checkout' }),
-    }));
-    const plans = await import('../services/architectPlanService');
-    mock.module('../services/architectPlanService', () => ({ ...plans,
-      mutateArchitectPlanTaskStatus: async (input: Parameters<typeof plans.mutateArchitectPlanTaskStatus>[0], derive: Parameters<typeof plans.mutateArchitectPlanTaskStatus>[1]) => {
-        const current = architectPlans.get(input.planId)!;
-        const next = { ...current, ...derive(current) };
-        architectPlans.set(input.planId, next);
-        return next;
-      },
-      writeArchitectTaskExecution: async () => undefined,
-      commitArchitectPlanMetadata: async () => undefined,
-    }));
-
-    // Keep durable runtime writes real while storing files in memory.
-    fsExistsMock.mockImplementation(async () => false);
-    const runtimeFiles = new Map<string, { content: string; revision: string }>();
-    const runtimeFileKey = (input: { workspacePath?: string | null; path: string }) => `${input.workspacePath}:${input.path}`;
-    releasePlanRuntimePorts?.();
-    releasePlanRuntimePorts = installArchitectPlanRuntimePorts({
-      getProjectById: appState.getProjectById,
-      tauri: { ...ipc,
-        fsReadFileWithOptions: async input => {
-          const file = runtimeFiles.get(runtimeFileKey(input));
-          if (!file) throw Object.assign(new Error('File not found'), { code: 'FilesystemNotFound' });
-          return { ...file, language: 'json', is_binary: false, size: file.content.length, encoding: 'utf-8' };
-        },
-        fsWriteFile: async input => {
-          const key = runtimeFileKey(input);
-          const previous = runtimeFiles.get(key);
-          expect(input.expectedRevision).toBe(previous?.revision ?? 'absent');
-          runtimeFiles.set(key, { content: input.content, revision: `${runtimeFiles.size}-${input.content.length}` });
-          return { path: input.path, bytes_written: input.content.length, created: !previous, skipped: false };
-        },
-      },
-    });
-
-    // Import a fresh real task store, then connect both stores to the same state.
-    // Only Git, metadata persistence and provider transport use synthetic ports.
-    const realTaskModulePath = './useTaskStore.ts?conversation8';
-    const taskModule: typeof import('./useTaskStore') = await import(realTaskModulePath);
-    const tasks = taskModule.useTaskStore;
-    const task = createImplementTask({ status: 'InReview', conversation_id: 'implement-conv',
-      plan_storage_branch: 'develop', plan_target_branch: 'develop', todos: [todo],
-      execution_targets: [{ projectId: 'project-1', executionMode: 'git', branchName: 'feature/implement-checkout',
-        worktreeKey: 'task-1-project-1', repoPath: '/repos/web', planBranchName: 'plan/plan-1', targetBranchName: 'develop' }],
-    }) as unknown as ReturnType<typeof tasks.getState>['tasks'][number];
-    tasks.setState({ tasks: [task], branchWorktrees: { 'task-1-project-1': '/worktrees/task-1' } });
-    const taskState = spyOn(useTaskStoreMock, 'getState').mockImplementation(() => tasks.getState() as unknown as typeof taskStoreState);
-    const stopTaskUpdates = tasks.subscribe((next, previous) => taskStoreSubscribers.forEach(listener =>
-      listener(next as unknown as typeof taskStoreState, previous as unknown as typeof taskStoreState)));
-    const { services } = await import('../services');
-    const catalog = spyOn(services, 'listTasks').mockImplementation(async () => {
-      const node = architectPlans.get('plan-1')!.nodes[0]!;
-      return { tasks: [{ ...task, status: node.status === 'completed' ? 'Completed' : 'InReview',
-        todos: node.todos, archived_at: node.archivedAt ?? null, archive_reason: node.archiveReason ?? null,
-        merged_at: node.mergedAt ?? null }], plans: [], hasStandaloneTasks: false, source: 'architect' };
-    });
-    const previousExecutionContextMode = useRealProjectExecutionContextForTest;
-    await useChatStoreScenarioContext.enableRealProjectExecutionContext();
-    const chatModule: typeof import('./useChatStore') = await loadChatStore();
-    const chat = chatModule.useChatStore;
-    setImplementStoreState(chat, { conversationId: 'implement-conv', taskId: 'task-1' });
-    const canonicalChat = await import('./useChatStore');
-    const chatState = canonicalChat.useChatStore === chat ? null : spyOn(canonicalChat.useChatStore, 'getState').mockImplementation(() => chat.getState());
-    try {
-      const beforeRuntime = chat.getState().conversationRuntimeById['implement-conv'];
-      if (loadReviewBeforeRefusal) {
-        const review = await tasks.getState().loadMergeWorkflowReview('task-1', { force: true });
-        expect(review?.repositories[0]?.repoPath).toBe('/worktrees/plan-1');
-        expect(review?.repositories[0]?.sourceBranchName).toBe('feature/implement-checkout');
-        expect(review?.repositories[0]?.mergeInProgress).toBe(false);
-      }
-      await expect(tasks.getState().finishTask('task-1')).rejects.toThrow(todo.title);
-      expect(tasks.getState().lastError).toContain(todo.title);
-      expect(tasks.getState().getTaskById('task-1')?.status).toBe(loadReviewBeforeRefusal ? 'InProgress' : 'InReview');
-      if (loadReviewBeforeRefusal) {
-        expect(tasks.getState().getMergeWorkflowRuntime('task-1')?.phase).toBe('ready');
-        expect(runtimeFiles.size).toBeGreaterThan(0);
-        expect(gitWorkflow.mock.calls.every(([input]) => input.action === 'inspect')).toBe(true);
-      } else {
-        expect(tasks.getState().getMergeWorkflowRuntime('task-1')).toBeNull();
-        expect(gitWorkflow).not.toHaveBeenCalled();
-        expect(runtimeFiles.size).toBe(0);
-      }
-      expect(chat.getState().conversationRuntimeById['implement-conv']).toBe(beforeRuntime);
-
-      if (scenario === 'owned_resolution') {
-        receipt = { taskId: task.id, sessionId: 'session-checkout', sourceBranch: task.branch_name!,
-          targetBranch: 'plan/plan-1', sourceCommit: 'source', targetCommit: 'target',
-          integratedCommit: null, status: 'conflicted', output: 'Owned integration conflict.' };
-        const repository = tasks.getState().getMergeWorkflowRuntime(task.id)!.repositories[0]!;
-        repository.workflowSession = receipt;
-        repository.mergeInProgress = true;
-        repository.conflictFiles = ['checkout.ts'];
-        await tasks.getState().activateTask(task.id);
-        expect(tasks.getState().activeWorkspacePathOverridesByProjectId).toEqual({ 'project-1': '/worktrees/plan-1' });
-      }
-
-      const configurationStarted = createDeferred<void>();
-      const configurationReady = createDeferred<ScopedTurnConfiguration | null>();
-      if (scenario === 'changed_workspace') {
-        mock.module('../services/configurationClient', () => ({ ...actualConfigurationClient,
-          loadScopedTurnConfiguration: async () => {
-            configurationStarted.resolve();
-            return configurationReady.promise;
-          },
-        }));
-      }
-      const content = 'Ferme le todo de la checklist, puis reprenons la fusion.';
-      const sending = chat.getState().sendMessage({ conversationId: 'implement-conv', taskId: 'task-1', content }).then(
-        result => ({ kind: result.status, error: null, result }),
-        (error: Error) => ({ kind: 'throw', error: error.message, result: null }),
-      );
-      if (scenario === 'changed_workspace') {
-        await configurationStarted.promise;
-        expect(chat.getState().conversationRuntimeById['implement-conv']?.phase).toBe('preparing');
-        tasks.setState({ branchWorktrees: { 'task-1-project-1': '/worktrees/illicit' } });
-        configurationReady.resolve(null);
-        expect(await sending).toMatchObject({ kind: 'throw',
-          error: 'The captured execution project or workspace changed during preparation.', result: null });
-        expect(createMessageMock).not.toHaveBeenCalled();
-        expect(streamChatMock).not.toHaveBeenCalled();
-        expect(chat.getState().lastError).toContain('captured execution project or workspace changed');
-        return;
-      }
-      const outcome = await sending;
-      expect(outcome).toMatchObject({ kind: 'sent', error: null });
-      if (!outcome.result) throw new Error(outcome.error ?? 'No send result');
-      const result = outcome.result;
-      expect(result.status).toBe('sent');
-      expect(streamChatMock).toHaveBeenCalledTimes(1);
-      const options = getLatestStreamOptions<{ internalAgentProfile: string; workspacePath: string; allowedToolIds: string[] }>();
-      expect(options.internalAgentProfile).toBe(loadReviewBeforeRefusal ? 'default_executor' : 'task_reviewer');
-      expect(options.allowedToolIds).toContain('task_todo_get');
-      expect(options.allowedToolIds).toContain('task_todo_update');
-      if (!loadReviewBeforeRefusal) {
-        expect(options.allowedToolIds).not.toContain('git_merge');
-        expect(options.allowedToolIds).not.toContain('git_commit');
-      }
-      expect(options.workspacePath).toBe(scenario === 'owned_resolution' ? '/worktrees/plan-1' : '/worktrees/task-1');
-      const users = chat.getState().getConversationMessages('implement-conv').filter(message => message.role === 'user');
-      expect(users).toHaveLength(1);
-      expect(users[0]).toMatchObject({ id: result.userMessageId, content, conversation_id: 'implement-conv', task_id: 'task-1' });
-      expect(createMessageMock.mock.calls.filter(call => call[1] === 'user')).toHaveLength(1);
-      expect(chat.getState().selectedConversationId).toBe('implement-conv');
-
-      const update = await getLatestArchitectToolHandler()('task_todo_update', {
-        operations: [{ action: 'set_status', todo_id: todo.id, status: 'done' }],
-      });
-      expect(String(update)).toContain('1/1 todos done');
-      expect(architectPlans.get('plan-1')!.nodes[0]!.todos![0]!.status).toBe('done');
-      chat.getState().stopStreaming();
-      await flushAsyncWork();
-      await tasks.getState().finishTask('task-1');
-      expect(gitWorkflow.mock.calls.some(([input]) => input.action === 'merge_commit')).toBe(true);
-      expect(tasks.getState().getTaskById('task-1')?.status).toBe('Completed');
-      expect(tasks.getState().getMergeWorkflowRuntime('task-1')).toBeNull();
-      expect(runtimeFiles.size).toBeGreaterThan(0);
-      for (const file of runtimeFiles.values()) expect(JSON.parse(file.content).mergeWorkflows).toEqual({});
-      expect(chat.getState().getConversationMessages('implement-conv').filter(message => message.role === 'user')).toEqual(users);
-    } finally {
-      useRealProjectExecutionContextForTest = previousExecutionContextMode;
-      stopTaskUpdates(); taskState.mockRestore(); catalog.mockRestore(); chatState?.mockRestore();
-    }
-  });
-
-  const setupConflictConversation = async () => {
-    const { useChatStore } = await loadChatStore();
-    appState.mode = 'Implement'; appState.selectedTaskId = null;
-    appState.selectedProjectId = 'project-1'; appState.selectedGroupId = 'group-1';
-    providerState.selectedSupportsNativeToolCalling = () => true;
-    conflictGitStatusMock.mockImplementation(async () => ({ branch: 'feature/api', head_commit: createGitCommitDto(), conflicted_files: ['src/api.ts'], merge_in_progress: true }));
-    conflictGitStatusMock.mockClear();
-    useChatStore.setState({ conversations: [{ ...createConversation('conflict-store'), scope_mode: 'Implement' }],
-      selectedConversationId: 'conflict-store', messages: [], isLoading: false, isStreaming: false,
-      sendState: 'idle', lastError: null, abortController: null, composerContextRefs: [],
-    });
-    const context: VerifiedConflictAssistantContext = {
-      conversationId: 'conflict-store', projectId: 'project-1', groupId: 'group-1', kind: 'code',
-      repositories: [{ projectId: 'project-1', projectPath: '/repos/web', repoPath: '/repos/web', branch: 'feature/api',
-        head: createGitCommitDto().id, conflictFiles: ['src/api.ts'], mergeInProgress: true }],
-    };
-    registerConflictAssistantContext(context);
-    return useChatStore;
-  };
-
-  it('creates a native inspection without selection and publishes its prepared state on first selection', async () => {
-    tauriAvailable = true;
-    const chat = await setupConflictConversation();
-    providerState.selectedProviderId = null;
-    providerState.selectedModelId = null;
-    const observed: Array<{ id: string; draft: string | undefined; verified: boolean }> = [];
-    type ChatState = ReturnType<typeof import('./useChatStore').useChatStore.getState>;
-    const stop = chat.subscribe((state: ChatState, previous: ChatState) => {
-      if (state.selectedConversationId && state.selectedConversationId !== previous.selectedConversationId) {
-        const id = state.selectedConversationId;
-        observed.push({ id, draft: state.pendingComposerDraftByConversationId[id],
-          verified: Boolean(getConflictAssistantContext(id)) });
-      }
-    });
-    let id: string | undefined;
-    try {
-      const conversation = await chat.getState().createConversation('Inspect conflicts', null, 'project-1', 'group-1', { selectConversation: false });
-      const conversationId: string = conversation.id;
-      id = conversationId;
-      expect(conversation).toMatchObject({ scope_mode: 'Implement', task_id: null });
-      expect(chat.getState().selectedConversationId).toBe('conflict-store');
-      expect(observed).toEqual([]);
-      registerConflictAssistantContext({ ...getConflictAssistantContext('conflict-store')!, conversationId });
-      chat.getState().addComposerContextRef({ kind: 'skill', id: 'previous-skill', label: 'Previous skill' });
-      chat.getState().setComposerDraft(conversationId, 'Inspect the verified conflicts.');
-      expect(await chat.getState().selectConversation(conversationId)).toBe(true);
-      expect(observed).toEqual([{ id: conversationId, draft: 'Inspect the verified conflicts.', verified: true }]);
-      expect(chat.getState().composerContextRefs).toEqual([]);
-      expect(providerState.selectedProviderId as string | null).toBe('provider-1');
-      expect(providerState.selectedModelId as string | null).toBe('model-1');
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(createMessageMock).not.toHaveBeenCalled();
-    } finally { stop(); if (id) clearConflictAssistantContext(id); }
-  });
-
-  it('keeps an explicit conflict inspection selected during context restoration', async () => {
-    const chat = await setupConflictConversation();
-    taskStoreState.tasks = [createImplementTask()];
-    chat.setState({ selectedConversationId: null });
-    try {
-      const onSuperseded = mock(() => {});
-      const restoring = chat.getState().ensureConversationForCurrentMode(undefined, undefined, onSuperseded);
-      expect(await chat.getState().selectConversation('conflict-store')).toBe(true);
-      expect(await restoring).toBe('conflict-store');
-      expect(onSuperseded).toHaveBeenCalledTimes(1);
-      expect(await chat.getState().ensureConversationForCurrentMode()).toBe('conflict-store');
-      expect(appState.selectedTaskId).toBeNull();
-      expect(streamChatMock).not.toHaveBeenCalled();
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it.each(['task', 'project', 'group', 'mode', 'path'])('does not retain inspection selection after real %s navigation', async change => {
-    const chat = await setupConflictConversation();
-    taskStoreState.tasks = [createImplementTask()];
-    const originalGroups = appState.projectGroups;
-    try {
-      if (change === 'task') appState.selectedTaskId = 'task-1';
-      if (change === 'project') appState.selectedProjectId = 'other-project';
-      if (change === 'group') appState.selectedGroupId = 'other-group';
-      if (change === 'mode') appState.mode = 'Chat';
-      if (change === 'path') appState.projectGroups = originalGroups.map(group => ({ ...group,
-        projects: group.projects.map(project => ({ ...project, path: '/other/repository' })),
-      }));
-      expect(await chat.getState().ensureConversationForCurrentMode()).not.toBe('conflict-store');
-      expect(chat.getState().selectedConversationId).not.toBe('conflict-store');
-      expect(streamChatMock).not.toHaveBeenCalled();
-    } finally { appState.projectGroups = originalGroups; clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it('refuses selection success after navigation during AI restoration', async () => {
-    const chat = await setupConflictConversation();
-    const entered = createDeferred<void>();
-    const released = createDeferred<void>();
-    const commit = providerState.commitRestoredSelection;
-    providerState.commitRestoredSelection = mock(async (...args: Parameters<typeof commit>) => {
-      entered.resolve();
-      await released.promise;
-      return commit(...args);
-    });
-    try {
-      const pending = chat.getState().selectConversation('conflict-store');
-      await entered.promise;
-      appState.mode = 'Chat';
-      released.resolve();
-      expect(await pending).toBe(false);
-      expect(streamChatMock).not.toHaveBeenCalled();
-    } finally { released.resolve(); providerState.commitRestoredSelection = commit; clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it('sends every conflict inspection with a read-only profile and only the confirmed repository', async () => {
-    const chat = await setupConflictConversation();
-    try {
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-      for (const content of ['Inspect this conflict', 'Explain the proposed edit']) {
-        const result = await chat.getState().sendMessage({ conversationId: 'conflict-store', content, internalAgentProfile: 'default_executor' });
-        expect(result.status).toBe('sent');
-        const options = getLatestStreamOptions<{ allowedToolIds: string[]; internalAgentProfile: string; workspacePath: string; projectMounts: Array<{ projectId: string; workspacePath: string; isReadOnly: boolean }> }>();
-        expect(options.internalAgentProfile).toBe('repo_auditor');
-        expect(options.allowedToolIds).toContain('git_status');
-        expect(options.allowedToolIds).not.toContain('apply_patch');
-        expect(options.allowedToolIds).not.toContain('git_merge');
-        expect(options.allowedToolIds).not.toContain('terminal_run');
-        expect(options.workspacePath).toBe('/repos/web');
-        expect(options.projectMounts).toHaveLength(1);
-        expect(options.projectMounts[0]).toEqual(expect.objectContaining({ projectId: 'project-1', workspacePath: '/repos/web', isReadOnly: true }));
-        chat.getState().stopStreaming();
-        await flushAsyncWork();
-      }
-      expect(conflictGitStatusMock.mock.calls.length).toBeGreaterThanOrEqual(4);
-      expect(chat.getState().messages.filter((message: ChatMessage) => message.role === 'user').every((message: ChatMessage) => !message.task_id)).toBe(true);
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-
-  it('refuses an immediate inspection after a complete HEAD change hidden by its display prefix', async () => {
-    const chat = await setupConflictConversation();
-    try {
-      conflictGitStatusMock.mockImplementation(async () => ({ branch: 'feature/api',
-        head_commit: createGitCommitDto('abcdef0123452222222222222222222222222222'),
-        conflicted_files: ['src/api.ts'], merge_in_progress: true }));
-      await expect(chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect the changed commit' })).rejects.toThrow('repository changed');
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(chat.getState().messages).toEqual([]);
-      expect(createMessageMock).not.toHaveBeenCalled();
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it('revalidates a queued conflict inspection and preserves its images without restoring mutation rights', async () => {
-    const chat = await setupConflictConversation();
-    const images = [{ id: 'conflict-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID', createdAt: '2026-09-22T00:00:00Z' }];
-    try {
-      await savePreferenceForTest('toolRiskLevel', 'yolo');
-      chat.setState({ conversationRuntimeById: { 'conflict-store': { phase: 'streaming', sessionId: 'active', turnId: 'active' } } });
-      await chat.getState().submitDuringActiveTurn({ conversationId: 'conflict-store', content: 'Inspect later with this image', images, internalAgentProfile: 'default_executor' }, 'queue');
-      const entry = loadQueuedSubmissions()[0]!;
-      expect(entry.intent.executionContext.projectMounts[0]?.isReadOnly).toBeUndefined();
-      conflictGitStatusMock.mockClear();
-      chat.setState({ conversationRuntimeById: {}, isStreaming: false });
-      await chat.getState().retryQueuedSubmissions('conflict-store');
-      expect(streamChatMock).toHaveBeenCalledTimes(1);
-      const options = getLatestStreamOptions<{ allowedToolIds: string[]; internalAgentProfile: string; workspacePath: string; projectMounts: Array<{ isReadOnly: boolean }> }>();
-      expect(options.internalAgentProfile).toBe('repo_auditor');
-      expect(options.workspacePath).toBe('/repos/web');
-      expect(options.projectMounts).toHaveLength(1);
-      expect(options.projectMounts[0]?.isReadOnly).toBe(true);
-      expect(options.allowedToolIds).toContain('git_status');
-      for (const tool of ['apply_patch', 'git_merge', 'terminal_run']) expect(options.allowedToolIds).not.toContain(tool);
-      expect(conflictGitStatusMock.mock.calls.length).toBeGreaterThanOrEqual(2);
-      const users = chat.getState().messages.filter((message: ChatMessage) => message.role === 'user');
-      expect(users).toHaveLength(1);
-      expect(users[0]?.turn_id).toBe(entry.id);
-      expect(users[0]?.task_id).toBeFalsy();
-      expect(chat.getState().getMessageImages(users[0]!.id)).toEqual(images);
-      expect(loadQueuedSubmissions()).toEqual([]);
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it.each(['changed-head', 'revoked-context'] as const)('retains a queued inspection before persistence when its Git authority becomes %s', async (change) => {
-    const chat = await setupConflictConversation();
-    try {
-      chat.setState({ conversationRuntimeById: { 'conflict-store': { phase: 'streaming', sessionId: 'active', turnId: 'active' } } });
-      await chat.getState().submitDuringActiveTurn({ conversationId: 'conflict-store', content: 'Inspect this conflict later' }, 'queue');
-      const entry = loadQueuedSubmissions()[0]!;
-      if (change === 'changed-head') conflictGitStatusMock.mockImplementation(async () => ({ branch: 'feature/api', head_commit: createGitCommitDto('abcdef0123452222222222222222222222222222'), conflicted_files: ['src/api.ts'], merge_in_progress: true }));
-      else clearConflictAssistantContext('conflict-store');
-      chat.setState({ conversationRuntimeById: {}, isStreaming: false });
-      await chat.getState().retryQueuedSubmissions('conflict-store');
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(chat.getState().messages).toEqual([]);
-      expect(loadQueuedSubmissions()).toEqual([entry]);
-      expect(chat.getState().queuedSubmissionPreviews).toHaveLength(1);
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it('captures a queued conflict inspection and refuses departure after the context becomes foreign', async () => {
-    const chat = await setupConflictConversation();
-    try {
-      chat.setState({ conversationRuntimeById: { 'conflict-store': { phase: 'streaming', sessionId: 'active', turnId: 'active' } } });
-      const accepted = await chat.getState().submitDuringActiveTurn({ conversationId: 'conflict-store', content: 'Inspect later', internalAgentProfile: 'default_executor' }, 'queue');
-      expect(accepted).toBe('queued');
-      expect(loadQueuedSubmissions()).toHaveLength(1);
-      expect(loadQueuedSubmissions()[0]?.input.internalAgentProfile).toBe('repo_auditor');
-      appState.selectedTaskId = 'foreign';
-      await expect(chat.getState().submitDuringActiveTurn({ conversationId: 'conflict-store', content: 'Steer' }, 'steer')).rejects.toThrow('another task');
-      chat.setState({ conversationRuntimeById: {}, isStreaming: false });
-      await chat.getState().retryQueuedSubmissions('conflict-store');
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(chat.getState().messages).toEqual([]);
-      expect(chat.getState().queuedSubmissionPreviews).toHaveLength(1);
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-
-  for (const behavior of ['queue', 'steer'] as const) {
-    it(`captures the ${behavior} composer and provider before conflict revalidation`, async () => {
-      const chat = await setupConflictConversation();
-      const streamFinished = createDeferred<void>();
-      const verificationEntered = createDeferred<void>();
-      const verificationFinished = createDeferred<void>();
-      streamChatMock.mockImplementationOnce(async () => { await streamFinished.promise; return { usage: null }; });
-      try {
-        await chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect the original turn' });
-        const originalRef = { id: 'original-reference', kind: 'file' as const, title: 'Original file', data: { path: '/synthetic/original.ts', projectId: 'project-1' } };
-        const newerRef = { id: 'newer-reference', kind: 'file' as const, title: 'Newer file', data: { path: '/synthetic/newer.ts', projectId: 'project-1' } };
-        chat.getState().replaceComposerContextRefs([originalRef]);
-        conflictGitStatusMock.mockImplementation(async () => {
-          verificationEntered.resolve();
-          await verificationFinished.promise;
-          return { branch: 'feature/api', head_commit: createGitCommitDto(), conflicted_files: ['src/api.ts'], merge_in_progress: true };
-        });
-        const pending = chat.getState().submitDuringActiveTurn({ conversationId: 'conflict-store', content: 'Retain the original context' }, behavior);
-        await verificationEntered.promise;
-        chat.getState().replaceComposerContextRefs([newerRef]);
-        providerState.selectedModelId = 'newer-model';
-        verificationFinished.resolve();
-        await pending;
-        const entry = loadQueuedSubmissions()[0]!;
-        expect(entry.input.contextRefs?.map(ref => ref.id)).toEqual([originalRef.id]);
-        expect(entry.intent.provider.selectedModelId).toBe('model-1');
-        expect(chat.getState().composerContextRefs).toEqual([newerRef]);
-      } finally {
-        verificationFinished.resolve(); streamFinished.resolve();
-        await flushAsyncWork();
-        clearConflictAssistantContext('conflict-store');
-      }
-    });
-  }
-
-  for (const behavior of ['queue', 'steer'] as const) {
-    for (const changed of ['sessionId', 'turnId', 'assistantMessageId'] as const) {
-      it(`refuses ${behavior} when ${changed} changes during conflict revalidation`, async () => {
-        const chat = await setupConflictConversation();
-        const streamFinished = createDeferred<void>();
-        const verificationEntered = createDeferred<void>();
-        const verificationFinished = createDeferred<void>();
-        streamChatMock.mockImplementationOnce(async () => { await streamFinished.promise; return { usage: null }; });
-        try {
-          await chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect the original turn' });
-          const original = chat.getState().getConversationRuntime('conflict-store');
-          expect(original.sessionId).toBeTruthy();
-          expect(original.turnId).toBeTruthy();
-          createMessageMock.mockClear();
-          conflictGitStatusMock.mockImplementation(async () => {
-            verificationEntered.resolve();
-            await verificationFinished.promise;
-            return { branch: 'feature/api', head_commit: createGitCommitDto(), conflicted_files: ['src/api.ts'], merge_in_progress: true };
-          });
-          const pending = chat.getState().submitDuringActiveTurn({
-            conversationId: 'conflict-store', content: 'Keep this rejected direction',
-            images: [{ id: 'pending-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID', createdAt: '2026-09-22T00:00:00Z' }],
-          }, behavior);
-          await verificationEntered.promise;
-          chat.setState({ conversationRuntimeById: { 'conflict-store': { ...original, [changed]: 'replacement' } } });
-          verificationFinished.resolve();
-          await expect(pending).rejects.toThrow('no longer running');
-          expect(createMessageMock).not.toHaveBeenCalled();
-          expect(loadQueuedSubmissions()).toEqual([]);
-          expect(chat.getState().messageImagesByMessageId).toEqual({});
-          expect(streamChatMock).toHaveBeenCalledTimes(1);
-        } finally {
-          verificationFinished.resolve(); streamFinished.resolve();
-          await flushAsyncWork();
-          clearConflictAssistantContext('conflict-store');
-        }
-      });
-    }
-  }
-
-  it('refuses an active-turn submission without a valid conflict context', async () => {
-    const chat = await setupConflictConversation();
-    clearConflictAssistantContext('conflict-store');
-    chat.setState({ conversationRuntimeById: { 'conflict-store': { phase: 'streaming', sessionId: 'active', turnId: 'active' } } });
-    await expect(chat.getState().submitDuringActiveTurn({ conversationId: 'conflict-store', content: 'Inspect' }, 'queue')).rejects.toThrow('verified Git context');
-    expect(loadQueuedSubmissions()).toEqual([]);
-    expect(streamChatMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects foreign task payloads and selection before persisting or launching a conflict send', async () => {
-    const chat = await setupConflictConversation();
-    try {
-      await expect(chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect', taskId: 'foreign' })).rejects.toThrow('cannot send into a task');
-      appState.selectedTaskId = 'foreign';
-      await expect(chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect' })).rejects.toThrow('another task');
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(chat.getState().messages).toEqual([]);
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
-  it('rejects a context changed during native verification and after a reload loses its authority', async () => {
-    const chat = await setupConflictConversation();
-    try {
-      conflictGitStatusMock.mockImplementation(async () => {
-        appState.selectedProjectId = 'foreign';
-        return { branch: 'feature/api', head_commit: createGitCommitDto(), conflicted_files: ['src/api.ts'], merge_in_progress: true };
-      });
-      await expect(chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect' })).rejects.toThrow('changed during verification');
-      expect(chat.getState().messages).toEqual([]);
-      clearConflictAssistantContext('conflict-store');
-      appState.selectedProjectId = 'project-1';
-      await expect(chat.getState().sendMessage({ conversationId: 'conflict-store', content: 'Inspect' })).rejects.toThrow('verified Git context');
-      expect(streamChatMock).not.toHaveBeenCalled();
-    } finally { clearConflictAssistantContext('conflict-store'); }
-  });
-
   it('associates a newly selected conversation with its resolved context', async () => {
     appState.mode = 'Chat';
     appState.selectedGroupId = null;
@@ -4232,79 +2880,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
 
     expect(useChatStore.getState().selectedConversationId).toBe(conversation.id);
     expect(useChatStore.getState().selectedConversationContextKey).toBe('Chat::none::none::none');
-  });
-
-  it.each(['Implement', 'Chat', 'Architect'] as const)(
-    'does not reopen a historical Implement task when chat restoration runs late in %s',
-    async (mode) => {
-      const { useChatStore } = await loadChatStore();
-      const scope = createLifecycleScope();
-      tauriAvailable = true;
-      appState.mode = mode;
-      const legacy = createChatSnapshotConversation('legacy-implement', {
-        scope_mode: 'Implement', task_id: 'task-1', message_count: 1,
-      });
-      const chat = { ...createChatSnapshotConversation('current-chat', { scope_mode: 'Chat' }),
-        group_id: null, project_id: null };
-      chatSnapshotConversations = [legacy, chat];
-      chatSnapshotMessages = [{
-        id: 'legacy-question', conversation_id: legacy.id, role: 'assistant',
-        content: 'Choose a direction.\n[quick-replies]\n- First\n- Second\n- Third\n[/quick-replies]',
-        created_at: '2026-10-01T00:00:00Z',
-      }];
-      getChatBootstrapSnapshotMock.mockImplementationOnce(async () => ({
-        conversations: chatSnapshotConversations, messages_by_conversation_id: {
-          [legacy.id]: chatSnapshotMessages,
-        },
-      }));
-      try {
-        await useChatStore.getState().initializeCritical(scope);
-        expect(useChatStore.getState().getActiveQuestionnaire(legacy.id)?.mode).toBe('pending_reply');
-        const providerReady = createDeferred<void>();
-        const restore = providerReady.promise.then(() => useChatStore.getState().reapplySelectionForCurrentContext(scope));
-        const previousTasks = taskStoreState.tasks;
-        taskStoreState.tasks = [createImplementTask({ status: 'Pending' })];
-        emitTaskStoreUpdate(previousTasks);
-        providerReady.resolve();
-        await restore;
-        expect(appState.selectedTaskId).toBeNull();
-        expect(useChatStore.getState().selectedConversationId).toBe(mode === 'Chat' ? chat.id : null);
-        expect(taskStoreState.startTask).not.toHaveBeenCalled();
-        expect(streamChatMock).not.toHaveBeenCalled();
-        const pilot = reservePilotAction({ taskId: 'task-1' });
-        try {
-          expect((await useChatStore.getState().ensurePilotTaskConversation('task-1', pilot.token)).id).toBe(legacy.id);
-          expect(useChatStore.getState().selectedConversationId).toBe(mode === 'Chat' ? chat.id : null);
-        } finally { pilot.release(); }
-      } finally {
-        scope.stop();
-        await useChatStore.getState().drainSubscriptions();
-      }
-    },
-  );
-
-  it('retains an interrupted Implement worktree replay journal during Chat startup', async () => {
-    const { getAgentCodeReplayRecoveryKey } = await import('../services/agentCodeCheckpoints');
-    const { useChatStore } = await loadChatStore();
-    const scope = createLifecycleScope();
-    appState.mode = 'Chat';
-    tauriAvailable = true;
-    const id = 'interrupted-implement';
-    chatSnapshotConversations = [createChatSnapshotConversation(id, { scope_mode: 'Implement', task_id: 'task-1' })];
-    const key = getAgentCodeReplayRecoveryKey(id);
-    const marker = JSON.stringify({
-      version: 1, conversationId: id, phase: 'pending', rollbackPreview: { affectedFiles: [] },
-    });
-    appSettingValues.set(key, marker);
-    try {
-      await useChatStore.getState().initialize(scope);
-      expect(appSettingValues.get(key)).toBe(marker);
-      expect(dbDeleteAppSettingMock).not.toHaveBeenCalledWith(key);
-      expect(useChatStore.getState().conversations).not.toContainEqual(expect.objectContaining({ id }));
-    } finally {
-      scope.stop();
-      await useChatStore.getState().drainSubscriptions();
-    }
   });
 
   it('stops hydration before replay recovery or publication after a delayed snapshot', async () => {
@@ -4340,11 +2915,9 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     first();
     expect(controller.signal.aborted).toBe(false);
     expect(appStoreSubscribers.size).toBe(0);
-    expect(taskStoreSubscribers.size).toBe(0);
     const second = useChatStore.getState().startSubscriptions();
     first();
     expect(appStoreSubscribers.size).toBe(1);
-    expect(taskStoreSubscribers.size).toBe(1);
     second();
     await useChatStore.getState().drainSubscriptions();
     expect(appStoreSubscribers.size).toBe(0);
@@ -4485,16 +3058,16 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('spills oversized tool output to a recoverable conversation artifact', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Inspecte une très grosse sortie.',
     );
     const fullOutput = `BEGIN-${'x'.repeat(60_000)}-END`;
-    executeWorkspaceToolMock.mockImplementationOnce(
-      (async () => fullOutput) as unknown as () => Promise<undefined>,
+    callTool.mockImplementationOnce(
+      async () => ({ content: fullOutput, isError: false }),
     );
 
     const preview = String(
-      await onToolCall('grep', { query: 'needle' }, 'large-output-call'),
+      await onToolCall('mcp__project_docs__search', { query: 'needle' }, 'large-output-call'),
     );
     const artifactPath = preview.match(/^Full output: (tool-output:\/\/\S+)$/m)?.[1];
     const artifact = citationRecords.find(
@@ -4545,12 +3118,12 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('does not publish a tool-output URI when durable artifact persistence fails', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Inspecte une sortie dont la persistance échoue.',
     );
     const fullOutput = `BEGIN-${'x'.repeat(60_000)}-END`;
-    executeWorkspaceToolMock.mockImplementationOnce(
-      (async () => fullOutput) as unknown as () => Promise<undefined>,
+    callTool.mockImplementationOnce(
+      async () => ({ content: fullOutput, isError: false }),
     );
     citationPersistenceError = new Error('injected citation persistence failure');
 
@@ -4560,7 +3133,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     allowChatToolInvocationJournal.complete = async input => { completions++; return complete(input); };
     allowChatToolInvocationJournal.markUnknown = async input => { unknowns++; return markUnknown(input); };
     let result;
-    try { result = await onToolCall('grep', { query: 'needle' }, 'failed-large-output'); }
+    try { result = await onToolCall('mcp__project_docs__search', { query: 'needle' }, 'failed-large-output'); }
     finally { allowChatToolInvocationJournal.complete = complete; allowChatToolInvocationJournal.markUnknown = markUnknown; }
     expect(result).toMatchObject({ errorKind: 'uncertain', isError: true });
     expect(completions).toBe(0);
@@ -4578,16 +3151,16 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('allocates distinct artifacts for oversized tool results without call ids', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Inspecte deux grosses sorties internes.',
     );
-    const oversizedOutput = async () => `BEGIN-${'x'.repeat(60_000)}-END`;
-    executeWorkspaceToolMock
-      .mockImplementationOnce(oversizedOutput as unknown as () => Promise<undefined>)
-      .mockImplementationOnce(oversizedOutput as unknown as () => Promise<undefined>);
+    const oversizedOutput = async () => ({ content: `BEGIN-${'x'.repeat(60_000)}-END`, isError: false });
+    callTool
+      .mockImplementationOnce(oversizedOutput)
+      .mockImplementationOnce(oversizedOutput);
 
-    await onToolCall('grep', { query: 'first' }, undefined);
-    await onToolCall('grep', { query: 'second' }, undefined);
+    await onToolCall('mcp__project_docs__search', { query: 'first' }, undefined);
+    await onToolCall('mcp__project_docs__search', { query: 'second' }, undefined);
 
     const paths = citationRecords
       .map((citation) => citation.path)
@@ -4597,20 +3170,20 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('allocates a fresh artifact when the same tool call id is retried', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Réessaie une grosse sortie avec le même identifiant.',
     );
     const firstOutput = `FIRST-${'a'.repeat(60_000)}-END`;
     const secondOutput = `SECOND-${'b'.repeat(60_000)}-END`;
-    executeWorkspaceToolMock
-      .mockImplementationOnce((async () => firstOutput) as unknown as () => Promise<undefined>)
-      .mockImplementationOnce((async () => secondOutput) as unknown as () => Promise<undefined>);
+    callTool
+      .mockImplementationOnce(async () => ({ content: firstOutput, isError: false }))
+      .mockImplementationOnce(async () => ({ content: secondOutput, isError: false }));
 
     const firstPreview = String(
-      await onToolCall('grep', { query: 'first' }, 'retried-tool-call'),
+      await onToolCall('mcp__project_docs__search', { query: 'first' }, 'retried-tool-call'),
     );
     const secondPreview = String(
-      await onToolCall('grep', { query: 'second' }, 'retried-tool-call'),
+      await onToolCall('mcp__project_docs__search', { query: 'second' }, 'retried-tool-call'),
     );
     const firstPath = firstPreview.match(/^Full output: (tool-output:\/\/\S+)$/m)?.[1];
     const secondPath = secondPreview.match(/^Full output: (tool-output:\/\/\S+)$/m)?.[1];
@@ -4636,18 +3209,18 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('persists oversized tool execution errors behind a recoverable bounded artifact', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Inspecte une très grosse erreur.',
     );
     const fullErrorText = `BEGIN-${'y'.repeat(60_000)}-END`;
     const oversizedError = new Error(fullErrorText);
-    executeWorkspaceToolMock.mockImplementationOnce(
+    callTool.mockImplementationOnce(
       (async () => {
         throw oversizedError;
-      }) as unknown as () => Promise<undefined>,
+      }),
     );
 
-    const result = await onToolCall('grep', { query: 'needle' }, 'large-error-call');
+    const result = await onToolCall('mcp__project_docs__search', { query: 'needle' }, 'large-error-call');
     expect(result).toMatchObject({ errorKind: 'uncertain' });
     if (!result || typeof result !== 'object' || !('result' in result) || typeof result.result !== 'string') throw new Error('Expected structured result');
     const boundedMessage: string = JSON.parse(result.result).diagnostic;
@@ -4697,18 +3270,18 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('does not announce an artifact URI when persisting an oversized tool error fails', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Inspecte une grosse erreur dont la persistance échoue.',
     );
     const fullErrorText = `BEGIN-${'y'.repeat(60_000)}-END`;
-    executeWorkspaceToolMock.mockImplementationOnce(
+    callTool.mockImplementationOnce(
       (async () => {
         throw new Error(fullErrorText);
-      }) as unknown as () => Promise<undefined>,
+      }),
     );
     citationPersistenceError = new Error('injected citation persistence failure');
 
-    const result = await onToolCall('grep', { query: 'needle' }, 'failed-large-error');
+    const result = await onToolCall('mcp__project_docs__search', { query: 'needle' }, 'failed-large-error');
     expect(result).toMatchObject({ errorKind: 'uncertain' });
     if (!result || typeof result !== 'object' || !('result' in result) || typeof result.result !== 'string') throw new Error('Expected structured result');
     const boundedMessage: string = JSON.parse(result.result).diagnostic;
@@ -4721,17 +3294,17 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   });
 
   it('retains small tool error diagnostics without creating an artifact', async () => {
-    const { onToolCall } = await startImplementToolConversation(
+    const { onToolCall, callTool } = await startConnectedToolConversation(
       'Inspecte une petite erreur.',
     );
     const smallError = new Error('tiny tool failure');
-    executeWorkspaceToolMock.mockImplementationOnce(
+    callTool.mockImplementationOnce(
       (async () => {
         throw smallError;
-      }) as unknown as () => Promise<undefined>,
+      }),
     );
 
-    const result = await onToolCall('grep', { query: 'needle' }, 'small-error-call');
+    const result = await onToolCall('mcp__project_docs__search', { query: 'needle' }, 'small-error-call');
     expect(result).toMatchObject({ errorKind: 'uncertain' });
     if (!result || typeof result !== 'object' || !('result' in result) || typeof result.result !== 'string') throw new Error('Expected structured result');
     expect(JSON.parse(result.result).diagnostic).toBe(smallError.message);
@@ -4844,7 +3417,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   registerPortableHistoryProofScenarios(useChatStoreScenarioContext);
   registerPortableNormalizationScenarios(useChatStoreScenarioContext);
   registerArchitectLifecycleScenarios(useChatStoreScenarioContext);
-  registerArchitectStrategyScenarios(useChatStoreScenarioContext);
   registerChatToolsAndSourcesScenarios(useChatStoreScenarioContext);
   registerImplementSelectionScenarios(useChatStoreScenarioContext);
   registerCompactionAndDiagnosticsScenarios(useChatStoreScenarioContext);
@@ -4857,12 +3429,11 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     },
   });
   registerReplayAndEditingScenarios(useChatStoreScenarioContext);
-  registerImplementPolicyScenarios(useChatStoreScenarioContext);
   registerToolApprovalRecoveryScenarios(useChatStoreScenarioContext);
   it('Pilot native attachments preserve the saved turn, durable images and read_file context', async () => {
     const c = useChatStoreScenarioContext;
     c.tauriAvailable = true;
-    c.appState.mode = 'Implement';
+    c.appState.mode = 'Chat';
     providerState.selectedSupportsNativeToolCalling = () => true;
     const { useChatStore: store } = await c.loadChatStore();
     const conversation = { ...c.createConversation('native-attachment-store'), scope_mode: 'Chat' as const,

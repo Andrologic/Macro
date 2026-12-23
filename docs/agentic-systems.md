@@ -104,6 +104,10 @@ Les blueprints AgSDL 0.3 existants sont importés une fois dans le nouveau
 stockage. Architect crée les nouveaux documents en AgSDL 0.5.0. Les
 versions existantes conservent leur édition.
 
+Les données déjà écrites par les tâches et les plans ne sont ni supprimées ni
+modifiées. Les conversations des anciennes tâches se lisent depuis Chat, dans
+« Archives ».
+
 Si AgSDL définit plus tard des mécanismes comparables aux worktrees, ils seront
 traités dans ce cadre.
 

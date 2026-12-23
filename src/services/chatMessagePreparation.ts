@@ -1,12 +1,9 @@
 import { agsdlContextForModel } from './agsdl/chatContextPayload';
-import type { AgentType, AppMode, ChatMessage, ContextReference, PersistedContextReference, SkillManifest, SkillPermissionSnapshot, SkillTurnFeedback, SkillTurnFeedbackItem, ToolRiskLevel } from "../types";
+import type { AppMode, ChatMessage, ContextReference, PersistedContextReference, SkillManifest, SkillPermissionSnapshot, SkillTurnFeedback, SkillTurnFeedbackItem, ToolRiskLevel } from "../types";
 import type { Citation } from "../types/citation";
 import type { useAppStore } from "../stores/useAppStore";
 import type { useSkillsStore, SkillTurnPreparation } from "../stores/useSkillsStore";
-import type { ImplementTask } from "../stores/useTaskStore";
 import type { MessageImageAttachment } from "../stores/chat/chatLocalSessionState";
-import type { buildArchitectPlanInstructions } from "../stores/chat/chatArchitectPlanPrompt";
-import type { ArchitectPlanRecord } from "./architectPlanService";
 import type { getInternalAgentProfilePromptPreferenceKey, InternalAgentProfile } from "./internalAgentProfile";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { RepositoryInstructionContext } from "./repositoryInstructions";
@@ -16,8 +13,6 @@ import { buildProviderInputItemsFromContent } from "./ai/responsesCodec";
 import { cloneProviderInputItems } from "./chatStreamCompactionMessages";
 import { fingerprintImageSource } from "./contextTokenEstimation";
 import { buildToolRiskLevelSystemInstruction } from "./toolSecurityPolicy";
-import { resolvePlanNodeTodoPresentation } from "./planNodeTodos";
-import { isPlanFinalizationTaskSource } from "./planFinalization";
 import { buildExplicitSkillsInstruction, buildSkillCatalogInstruction, buildSkillReferenceLines } from "./skills/chatPrompt";
 
 export interface ChatMessagePreparationInput {
@@ -25,16 +20,14 @@ export interface ChatMessagePreparationInput {
   allowedToolIds: string[];
   internalAgentProfile?: InternalAgentProfile | null;
   modeAtSend?: AppMode;
-  agentTypeAtSend?: AgentType | null;
   messageWithImagesId?: string;
   skillPermissionSnapshot?: SkillPermissionSnapshot | null;
   executionContextOverride?: ProjectExecutionContext;
   riskLevelOverride?: ToolRiskLevel;
-  architectPlanOverride?: ArchitectPlanRecord | null;
 }
 
 type AppSnapshot = Pick<ReturnType<typeof useAppStore.getState>,
-  "mode" | "agentType" | "getProjectById" | "activePlanContext" | "planNodes" | "selectedTaskId">;
+  "mode" | "getProjectById">;
 type SkillsSnapshot = Pick<ReturnType<typeof useSkillsStore.getState>,
   "prepareSkillsForTurn" | "getSkillById" | "getEnabledLoadableSkills">;
 
@@ -53,12 +46,7 @@ export interface ChatMessagePreparationPorts {
   loadModePrompt(mode: AppMode): Promise<string | null | undefined>;
   internalAgentProfilePromptKey: typeof getInternalAgentProfilePromptPreferenceKey;
   loadPrompt(key: NonNullable<ReturnType<typeof getInternalAgentProfilePromptPreferenceKey>>): Promise<string | undefined>;
-  conversationTaskId(conversationId: string): string | null | undefined;
-  task(taskId: string): ImplementTask | undefined;
-  previousAssistantContext(messageId: string): { agentType: AgentType | null } | null | undefined;
-  standaloneTaskInstruction(task: ImplementTask): string;
-  taskArtifactContext(task: ImplementTask, allowWrites: boolean): Promise<string | null>;
-  architectPlanInstructions(...args: Parameters<typeof buildArchitectPlanInstructions>): Promise<string[]>;
+  architectInstructions: readonly string[];
 }
 
 export interface PreparedChatMessages extends PreparedChatRequestContext {
@@ -66,10 +54,6 @@ export interface PreparedChatMessages extends PreparedChatRequestContext {
   providerInputItemsByMessageId: Record<string, unknown[] | undefined>;
 }
 
-const IMPLEMENT_PLAN_SYSTEM_INSTRUCTION =
-  "Plan mode is read-only. Do not edit files, update todos, run mutating terminal commands, stage, commit, checkout, merge, reset, stash, or claim changes were made. Use tools to inspect the repo, ask blocking questions when needed, then end with a concrete implementation plan. If the user asks you to implement while still in Plan, produce an implementation plan instead of applying it.";
-const IMPLEMENT_BUILD_AFTER_PLAN_SYSTEM_INSTRUCTION =
-  "The previous assistant turn used Plan mode. Execute the latest plan unless the user changed direction.";
 export const sanitizeAssistantContentForModel = (content: string): string => {
   return content
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
@@ -173,15 +157,11 @@ const replaceProviderMessageInputItem = (
   return nextItems;
 };
 
-export const isStandaloneImplementTask = (
-  task: Pick<ImplementTask, "task_source"> | undefined | null,
-): task is ImplementTask => task?.task_source === "standalone";
-
 export const prepareChatMessages = async (
   input: ChatMessagePreparationInput,
   ports: ChatMessagePreparationPorts,
 ): Promise<PreparedChatMessages> => {
-  const { conversationId, allowedToolIds, internalAgentProfile, modeAtSend, agentTypeAtSend, messageWithImagesId, skillPermissionSnapshot, executionContextOverride, riskLevelOverride, architectPlanOverride } = input;
+  const { conversationId, allowedToolIds, internalAgentProfile, modeAtSend, messageWithImagesId, skillPermissionSnapshot, executionContextOverride, riskLevelOverride } = input;
   const appState = ports.app();
   const executionContext =
     executionContextOverride ?? ports.executionContext(conversationId);
@@ -548,10 +528,6 @@ export const prepareChatMessages = async (
     }
   }
   const appMode = modeAtSend ?? appState.mode;
-  const agentType =
-    appMode === "Implement"
-      ? (agentTypeAtSend ?? appState.agentType)
-      : null;
   const modePrompt = await ports.loadModePrompt(appMode);
 
   if (modePrompt) {
@@ -572,46 +548,6 @@ export const prepareChatMessages = async (
     : null;
   if (internalAgentProfilePrompt) {
     systemInstructions.push(internalAgentProfilePrompt);
-  }
-
-  const implementContextTaskId =
-    executionContext.taskId ||
-    ports.conversationTaskId(conversationId) ||
-    appState.selectedTaskId ||
-    null;
-  const implementContextTask =
-    appMode === "Implement" && implementContextTaskId
-      ? ports.task(implementContextTaskId)
-      : undefined;
-
-  if (
-    appMode === "Implement" &&
-    agentType === "plan"
-  ) {
-    systemInstructions.push(IMPLEMENT_PLAN_SYSTEM_INSTRUCTION);
-  }
-
-  let previousAssistantMessage: ChatMessage | null = null;
-  for (let index = lastUserIndex - 1; index >= 0; index -= 1) {
-    const candidate = orderedMessages[index];
-    if (candidate?.role === "assistant") {
-      previousAssistantMessage = candidate;
-      break;
-    }
-  }
-  const previousAssistantContext = previousAssistantMessage
-    ? ports.previousAssistantContext(previousAssistantMessage.id)
-    : null;
-  if (
-    appMode === "Implement" &&
-    agentType === "build" &&
-    previousAssistantContext?.agentType === "plan"
-  ) {
-    systemInstructions.push(IMPLEMENT_BUILD_AFTER_PLAN_SYSTEM_INSTRUCTION);
-  }
-
-  if (appMode === "Implement" && isStandaloneImplementTask(implementContextTask)) {
-    systemInstructions.push(ports.standaloneTaskInstruction(implementContextTask));
   }
 
   if (allowedToolIds.includes("terminal_run")) {
@@ -653,33 +589,8 @@ export const prepareChatMessages = async (
     );
   }
 
-  if (appMode === "Implement" && implementContextTaskId) {
-    const task = implementContextTask;
-    if (task && task.task_source === "architect") {
-      const taskTodoPresentation = resolvePlanNodeTodoPresentation(task);
-      const taskTodos = taskTodoPresentation.todos;
-      if (taskTodos.length > 0) {
-        const { progress } = taskTodoPresentation;
-        systemInstructions.push(
-          `[Task Todos] task_id="${task.id}", progress="${progress.done}/${progress.total}". Use task_todo_get to refresh this checklist and task_todo_update to mark progress. Open todos block task completion. todos=${JSON.stringify(taskTodos)}.`,
-        );
-      } else {
-        systemInstructions.push(
-          `[Task Todos] task_id="${task.id}". This Architect task has no generated task checklist available. Do not invent implicit todos; use task_todo_get if you need to confirm whether the plan predates task checklists, and task_todo_update add only when a real checklist item should be created.`,
-        );
-      }
-    }
-    if (task && (task.task_source === "architect" || isPlanFinalizationTaskSource(task.task_source))) {
-      const artifactContextBlock = await ports.taskArtifactContext(task, allowedToolIds.includes("task_artifact_put"));
-      if (artifactContextBlock) {
-        systemInstructions.push(artifactContextBlock);
-      }
-    }
-  }
-
   if (appMode === "Architect") {
-    const activePlanContext = architectPlanOverride === undefined ? appState.activePlanContext : architectPlanOverride;
-    systemInstructions.push(...await ports.architectPlanInstructions(activePlanContext));
+    systemInstructions.push(...ports.architectInstructions);
   }
 
   const systemMessage =

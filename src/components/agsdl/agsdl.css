@@ -288,3 +288,8 @@ details[open] > .agsdl-disclosure-summary > .agsdl-disclosure-chevron { transfor
 .agsdl-capture-label, .agsdl-canvas-notice { position: absolute; z-index: 6; top: 49px; left: 8px; right: 8px; width: fit-content; max-width: calc(100% - 16px); padding: 3px 6px; border-radius: 4px; background: rgb(var(--card) / 0.95); color: rgb(var(--muted-foreground)); font-size: 10px; }
 .agsdl-canvas-notice { top: auto; bottom: 44px; }
 .agsdl-project-picker { position: absolute; z-index: 8; bottom: 8px; right: 8px; padding: 6px; background: rgb(var(--card)); }
+.agsdl-change-notice { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid rgb(var(--border)); font-size: 11px; }
+.agsdl-change-notice > button:first-child { flex: 1; text-align: left; color: rgb(var(--primary)); }
+.agsdl-change-list > li { padding: 12px 0; border-bottom: 1px solid rgb(var(--border)); }
+.agsdl-change-list small { color: rgb(var(--muted-foreground)); margin-right: 8px; }
+.agsdl-change-list pre { white-space: pre-wrap; font-family: inherit; font-size: 12px; padding: 10px; border-radius: 6px; background: rgb(var(--background)); margin-top: 8px; }

@@ -1,7 +1,7 @@
 import { snapshotScopedMcpServers } from "./mcp/runtimeSnapshot";
 import { ChatTurnSupersededError } from "./chatTurnRuntime";
 import type {
-  AgentType, AppMode, ChatMessage, ContextCompactionKind, ContextFootprint,
+  AppMode, ChatMessage, ContextCompactionKind, ContextFootprint,
   ContextReference, MCPServer, MCPTool, PersistedContextReference,
   SkillPermissionSnapshot, SkillTurnFeedback, ToolRiskLevel,
 } from "../types";
@@ -9,7 +9,6 @@ import type { Citation } from "../types/citation";
 import type { MacroToolRegistryEntry } from "../shared/macroToolRegistry";
 import type { AssistantStreamLaunch, PrepareAssistantStreamParams, StreamContextDiagnosticsBaselineSeed } from "./chatStreamContracts";
 import type { StreamMessage } from "./streamingChat";
-import type { CatalogedImplementTask } from "./implementTaskCatalog";
 import type { InternalAgentProfile, resolveInternalAgentProfile, filterToolIdsForInternalAgentProfile } from "./internalAgentProfile";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { RepositoryInstructionContext } from "./repositoryInstructions";
@@ -21,7 +20,6 @@ import { toServiceError } from "./contracts/errors";
 import { selectInjectableMCPToolIds } from "./mcp/injection";
 import { isMCPToolId } from "./mcpToolNames";
 import { filterDeniedToolIdsForRiskLevel } from "./toolSecurityPolicy";
-import { restrictPreviewTools, type PreviewGrant } from "./toolModePolicy";
 import {
   cloneStreamMessage, normalizeMessagesForProviderContext, shouldCountProviderInputItemsForContext,
 } from "./chatStreamCompactionMessages";
@@ -39,7 +37,6 @@ import { shouldProactivelyCompactContext } from "./contextCompactionPlanner";
 import { getCompactionEventTrigger, type ConversationCompactionStatus } from "./contextCompactionSession";
 
 export type PreparedAssistantStreamLaunch = Pick<AssistantStreamLaunch,
-  "previewGrantId" |
   "allowedToolIds" | "riskLevel" | "scopedTurnConfiguration" | "showToolTraces" |
   "messagesForRequest" | "contextDiagnosticsBaselineSeed" | "executionContext" |
   "fileToolContext" | "internalAgentProfile" | "enableWebFetch" |
@@ -75,25 +72,21 @@ export type PrepareChatRequestCompaction = Pick<PrepareAssistantStreamParams,
 /** Capabilities supplied by the composition layer, without exposing store state. */
 export interface ChatRequestPreparationPorts {
   isCurrent(): boolean;
-  tasks: { find(id: string): CatalogedImplementTask | undefined };
   policy: {
     resolveInternalAgentProfile: typeof resolveInternalAgentProfile;
     filterForInternalAgentProfile: typeof filterToolIdsForInternalAgentProfile;
   };
   tools: {
     canOfferPrivateCall?(config: ScopedTurnConfiguration | null): boolean;
-    previewGrantForTask?(taskId: string): PreviewGrant | undefined;
     ensureLoaded(): Promise<void>;
     loadStatus(): { lastError: string | null; hasInternalTools: boolean };
     /** Capture one registry version; read enabled tools only on the legacy path. */
     mcpSnapshot(): { servers: MCPServer[]; enabledTools(): MCPTool[] };
     allowedForMode(
-      profile: InternalAgentProfile | null, mode: AppMode, agentType: AgentType | null | undefined,
+      profile: InternalAgentProfile | null, mode: AppMode,
       provider: { supportsNativeToolCalling: boolean; providerConfig: PrepareAssistantStreamParams["providerConfig"]; modelId: string },
       riskLevel: ToolRiskLevel, projectId: string | null,
     ): Promise<string[]>;
-    filterForImplementTask(ids: string[], task: CatalogedImplementTask | undefined): string[];
-    filterForArchitectPlan(ids: string[], context: ProjectExecutionContext): string[];
     resolveScopedMcp: typeof resolveScopedMcpRuntime;
     reportUnavailableMcpServers(failures: ScopedMcpRuntimeFailure[], description: string): void;
     definitions(ids: string[], mcpTools: readonly MCPTool[]): MacroToolRegistryEntry[];
@@ -122,7 +115,7 @@ export interface ChatRequestPreparationPorts {
     executionContext(conversationId: string): ProjectExecutionContext;
     prepareMessages(
       conversationId: string, allowedToolIds: string[], profile: InternalAgentProfile | null,
-      mode: AppMode, agentType: AgentType | null | undefined, replyToMessageId: string,
+      mode: AppMode, replyToMessageId: string,
       skillSnapshot: SkillPermissionSnapshot, executionContext: ProjectExecutionContext,
       riskLevel: ToolRiskLevel,
     ): Promise<PreparedChatRequestContext>;
@@ -181,18 +174,10 @@ export const prepareAssistantStreamLaunch = async (
     }
   }
 
-  const taskStatus = !captured && params.resolvedTaskId
-    ? ports.tasks.find(params.resolvedTaskId)?.status ??
-      null
-    : null;
   const internalAgentProfile = captured ? captured.internalAgentProfile ?? null : ports.policy.resolveInternalAgentProfile({
     mode: params.modeAtSend,
-    taskStatus,
     overrideProfile: params.internalAgentProfile,
   });
-  const taskForToolScope = !captured && params.resolvedTaskId
-    ? ports.tasks.find(params.resolvedTaskId)
-    : undefined;
   const executionContext =
     params.executionContext ?? ports.context.executionContext(params.conversationId);
   const scopedTurnConfiguration = captured ? captured.scopedTurnConfiguration : params.scopedTurnConfigurationOverride !== undefined
@@ -215,7 +200,6 @@ export const prepareAssistantStreamLaunch = async (
     const baseAllowedToolIds = await waitForCurrent(ports.tools.allowedForMode(
       internalAgentProfile,
       params.modeAtSend,
-      params.agentTypeAtSend,
       {
         supportsNativeToolCalling:
           params.providerSupportsNativeToolCalling ??
@@ -226,18 +210,6 @@ export const prepareAssistantStreamLaunch = async (
       riskLevel,
       executionContext.focusedProjectId,
     ));
-    let taskAllowedToolIds = baseAllowedToolIds;
-    if (params.modeAtSend === "Implement") {
-      taskAllowedToolIds = ports.tools.filterForImplementTask(
-        baseAllowedToolIds,
-        taskForToolScope,
-      );
-    } else if (params.modeAtSend === "Architect") {
-      taskAllowedToolIds = ports.tools.filterForArchitectPlan(
-        baseAllowedToolIds,
-        executionContext,
-      );
-    }
     const toolsSnapshot = ports.tools.mcpSnapshot();
     const providerSupportsNativeToolCalling =
       params.providerSupportsNativeToolCalling ??
@@ -267,7 +239,6 @@ export const prepareAssistantStreamLaunch = async (
       supportsNativeToolCalling: providerSupportsNativeToolCalling,
       providerType: params.providerConfig.providerType,
       mode: params.modeAtSend,
-      agentType: params.agentTypeAtSend ?? null,
     });
     const policyAllowedMcpToolIds = ports.configuration.restrictTools(
       filterDeniedToolIdsForRiskLevel(
@@ -283,7 +254,7 @@ export const prepareAssistantStreamLaunch = async (
     const injectableMcpToolIdsSet = new Set(policyAllowedMcpToolIds);
     allowedToolIds = Array.from(new Set(ports.configuration.restrictTools(
       [
-        ...taskAllowedToolIds.filter((toolId) => !isMCPToolId(toolId) && (
+        ...baseAllowedToolIds.filter((toolId) => !isMCPToolId(toolId) && (
           toolId !== "request_secret" || (params.modeAtSend === "Chat" &&
             providerSupportsNativeToolCalling && ports.tools.canOfferPrivateCall?.(scopedTurnConfiguration))
         )),
@@ -296,11 +267,6 @@ export const prepareAssistantStreamLaunch = async (
     );
     mcpServers = scopedMcpRuntime.servers;
   }
-  const requestedGrant = captured ? captured.previewGrantId : params.previewGrantId;
-  const activeGrant = requestedGrant && params.modeAtSend === "Implement" && params.agentTypeAtSend !== "plan"
-    ? ports.tools.previewGrantForTask?.(params.resolvedTaskId) : undefined;
-  const previewGrant = activeGrant?.id === requestedGrant ? activeGrant : undefined;
-  allowedToolIds = restrictPreviewTools(allowedToolIds, previewGrant);
   const showToolTraces = captured?.showToolTraces ?? false;
   const skillPermissionSnapshot = ports.skills.createPermissionSnapshot(params.conversationId, params.replyToMessageId);
   const preparedRequest = await ports.context.prepareMessages(
@@ -308,7 +274,6 @@ export const prepareAssistantStreamLaunch = async (
     allowedToolIds,
     internalAgentProfile,
     params.modeAtSend,
-    params.agentTypeAtSend,
     params.replyToMessageId,
     skillPermissionSnapshot,
     executionContext,
@@ -558,7 +523,6 @@ export const prepareAssistantStreamLaunch = async (
 
   return {
     resources: preparedRequest.resources,
-    previewGrantId: previewGrant?.id,
     allowedToolIds,
     riskLevel,
     scopedTurnConfiguration,

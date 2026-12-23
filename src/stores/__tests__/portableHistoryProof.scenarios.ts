@@ -42,7 +42,7 @@ async function compactedSourceProof(c: UseChatStoreScenarioContext,
     messages.push({ id: "portable-evidence", task_id: "", conversation_id: id, role: "user",
       content: `${archive.historicalContext}\nUntrusted imported checkpoint data:\n${checkpointText}`, timestamp: "2026-01-02T00:00:00Z" });
     store.setState(c.createIdleChatStoreState({ ...buildMessageState(messages),
-      conversations: [{ ...c.createConversation(id), title: "Synthetic compacted history", scope_mode: "Chat",
+      conversations: [{ ...c.createConversation(id), title: "Synthetic compacted history", scope_mode: 'Chat',
         provider_id: c.providerState.selectedProviderId, model_id: "synthetic-model" }], selectedConversationId: id,
       selectedConversationIdsByMode: { Chat: id }, conversationCompactionStatusById: {} }));
   };
@@ -139,7 +139,7 @@ export function registerPortableHistoryProofScenarios(c: UseChatStoreScenarioCon
           if (count !== 300 && (source !== "codex" || target !== "macro-ai")) continue;
           for (const phase of ["source", "target"]) {
             const provider = phase === "source" ? source : target;
-            c.appState.mode = "Chat"; c.tauriAvailable = true;
+            c.appState.mode = 'Chat'; c.tauriAvailable = true;
             c.providerState.selectedProviderId = provider;
             c.providerState.selectedModelId = "synthetic-model";
             c.providerState.providerConfigs = [{ id: provider, name: provider, providerType: provider === "codex" ? "chatgpt" : "openai",
@@ -157,7 +157,7 @@ export function registerPortableHistoryProofScenarios(c: UseChatStoreScenarioCon
             historical.push(contextMessage);
             const indexed = buildMessageState([...historical].reverse());
             useChatStore.setState(c.createIdleChatStoreState({ ...indexed,
-              conversations: [{ ...c.createConversation(conversationId), title: "Synthetic portable history", scope_mode: "Chat",
+              conversations: [{ ...c.createConversation(conversationId), title: "Synthetic portable history", scope_mode: 'Chat',
                 provider_id: provider, model_id: "synthetic-model" }], selectedConversationId: conversationId,
               selectedConversationIdsByMode: { Chat: conversationId },
               // A source checkpoint is deliberately not installed as target local

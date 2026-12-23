@@ -2,14 +2,10 @@ import type {
   AppBootstrapDto,
   ConversationsDto,
   MessagesDto,
-  TaskCatalogDto,
-  GitTreeDto,
-  CommitsDto,
   ProvidersDto,
   ModelsDto,
   ProjectDto,
   DebugResetProjectReportDto,
-  FileContentDto,
   ToolSettingsDto,
   MCPServerSettingsDto,
   ChatCompletionRequestDto,
@@ -22,19 +18,14 @@ import type {
   ChatMessage,
   Conversation,
   Project,
-  ProjectGitFlowDetection,
   ProjectGitSetupCommitResult,
   ProjectGroup,
   ReasoningEffort,
-  Task,
 } from '../../types';
-import { useAppStore } from '../../stores/useAppStore';
 import * as tauriIpc from '../tauriIpc';
 import { BUILT_IN_TOOLS } from '../tools/builtInTools';
 import { normalizeArchitectToolId } from '../architectToolNames';
 import { sendChatCompletion } from './chatCompletions';
-import { loadImplementTaskCatalog } from '../loadImplementTaskCatalog';
-import { demoWorkflowJourney } from '../operateWorkspace';
 import { parseToolTracesJson } from '../toolTraceState';
 import { mapDbMessageToChatMessage, parseDbContextRefs } from '../chatDbMappers';
 import {
@@ -137,11 +128,8 @@ const toModelDto = (model: tauriIpc.DbAiModel): AIModel => ({
 export const getAppBootstrap = async (): Promise<AppBootstrapDto> => {
   const bootstrap = await tauriIpc.workspaceGetBootstrap();
   return {
-    plan: bootstrap.plan,
     standaloneProjects: bootstrap.standaloneProjects ?? [],
     projectGroups: bootstrap.projectGroups,
-    planNodes: bootstrap.planNodes,
-    predictedBranches: bootstrap.predictedBranches,
   } as AppBootstrapDto;
 };
 
@@ -167,89 +155,6 @@ export const listMessages = async (conversationId?: string): Promise<MessagesDto
   return { messages: sortedMessages.map(toMessageDto) };
 };
 
-export const listTasks = async (options?: { persistedOnly?: boolean }): Promise<TaskCatalogDto> => {
-  const taskCatalog = await tauriIpc.workspaceListTasks();
-
-  // The demo supplies the same complete, in-memory catalog on boot and refresh.
-  if (demoWorkflowJourney || (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect')) return taskCatalog;
-  return loadImplementTaskCatalog(taskCatalog.tasks as Task[], options);
-};
-
-export const getGitTreeForProject = async (projectId: string): Promise<GitTreeDto> => {
-  const project = useAppStore.getState().getProjectById(projectId);
-  if (!project) {
-    throw { code: 'PROJECT_NOT_FOUND', message: `Unknown project: ${projectId}` };
-  }
-  const tree = await tauriIpc.gitGetTree({ repoPath: project.path });
-  return { tree };
-};
-
-export const gitWorktreeCreate = async (
-  projectId: string,
-  taskId: string,
-  branchName: string,
-  fromRef?: string | null,
-  preferredCommitBranch?: string | null,
-  fallbackBranches?: string[] | null
-): Promise<{
-  taskId: string;
-  worktreePath: string;
-  branchName: string;
-  createdByThisCall?: boolean;
-  status: 'created' | 'reused' | 'repaired';
-}> => {
-  const project = useAppStore.getState().getProjectById(projectId);
-  if (!project) throw { code: 'PROJECT_NOT_FOUND', message: `Unknown project: ${projectId}` };
-
-  return tauriIpc.gitWorktreeCreate({
-    repoPath: project.path,
-    taskId,
-    branchName,
-    fromRef: fromRef ?? null,
-    preferredCommitBranch: preferredCommitBranch ?? null,
-    fallbackBranches: fallbackBranches ?? null,
-  });
-};
-
-export const gitWorktreeRemove = async (
-  projectId: string,
-  taskId: string
-): Promise<{
-  taskId: string;
-  worktreePath: string;
-  removedPath: boolean;
-  prunedRegistration: boolean;
-  alreadyAbsent: boolean;
-}> => {
-  const project = useAppStore.getState().getProjectById(projectId);
-  if (!project) throw { code: 'PROJECT_NOT_FOUND', message: `Unknown project: ${projectId}` };
-
-  return tauriIpc.gitWorktreeRemove({
-    repoPath: project.path,
-    taskId,
-  });
-};
-
-export const getFileContent = async (path: string): Promise<FileContentDto> => {
-  const file = await tauriIpc.fsReadFile(path);
-  return {
-    content: file.content,
-    language: file.language,
-  };
-};
-
-export const listCommits = async (projectId?: string): Promise<CommitsDto> => {
-  if (!projectId) {
-    throw { code: 'PROJECT_NOT_FOUND', message: 'Project id is required' };
-  }
-  const project = useAppStore.getState().getProjectById(projectId);
-  if (!project) {
-    throw { code: 'PROJECT_NOT_FOUND', message: `Unknown project: ${projectId}` };
-  }
-  const commits = await tauriIpc.gitLog({ repoPath: project.path });
-  return { commits };
-};
-
 export const listProviders = async (): Promise<ProvidersDto> => {
   const providers = await tauriIpc.listProviderConfigs();
   return { providers: providers.map(toProviderDto) };
@@ -268,16 +173,6 @@ export const listModels = async (providerId?: string): Promise<ModelsDto> => {
 export const sendChat = async (
   request: ChatCompletionRequestDto
 ): Promise<ChatCompletionResponseDto> => sendChatCompletion(request);
-
-export const previewProjectGitSetup = async (data: {
-  path?: string;
-  requestId?: string | null;
-}): Promise<ProjectGitFlowDetection> => {
-  return tauriIpc.workspacePreviewProjectGitSetup({
-    path: data.path,
-    requestId: data.requestId ?? null,
-  });
-};
 
 export const createProject = async (data: {
   name: string;
@@ -301,34 +196,6 @@ export const createProject = async (data: {
   });
 
   return { project };
-};
-
-export const createProjectWithGitSetup = async (data: {
-  name: string;
-  description: string;
-  groupId: string | null;
-  groupName?: string | null;
-  path: string;
-  gitFlowSettings?: Project['gitFlowSettings'];
-  gitSetupActions: ProjectGitFlowDetection['recommendedActionSequence'];
-  expectedRepoRootPath?: string | null;
-  expectedSetupState: ProjectGitFlowDetection['setupState'];
-  expectedRecommendedActionSequence: ProjectGitFlowDetection['recommendedActionSequence'];
-  requestId?: string | null;
-}): Promise<ProjectGitSetupCommitResult> => {
-  return tauriIpc.workspaceCreateProjectWithGitSetup({
-    name: data.name,
-    description: data.description,
-    groupId: data.groupId,
-    groupName: data.groupName,
-    path: data.path,
-    gitFlowSettings: data.gitFlowSettings,
-    gitSetupActions: data.gitSetupActions,
-    expectedRepoRootPath: data.expectedRepoRootPath ?? null,
-    expectedSetupState: data.expectedSetupState,
-    expectedRecommendedActionSequence: data.expectedRecommendedActionSequence,
-    requestId: data.requestId ?? null,
-  });
 };
 
 export const createNewProjectRepo = async (data: {
@@ -416,62 +283,6 @@ export const renameProject = async (data: {
   });
 
   return { project };
-};
-
-export const updateProjectGitFlow = async (data: {
-  projectId: string;
-  gitFlowSettings: NonNullable<Project['gitFlowSettings']>;
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceUpdateProjectGitFlow({
-    projectId: data.projectId,
-    gitFlowSettings: data.gitFlowSettings,
-  });
-
-  return { project };
-};
-
-export const updateProjectGitFlowWithSetup = async (data: {
-  projectId: string;
-  gitFlowSettings: NonNullable<Project['gitFlowSettings']>;
-  gitSetupActions: ProjectGitFlowDetection['recommendedActionSequence'];
-  expectedRepoRootPath?: string | null;
-  expectedSetupState: ProjectGitFlowDetection['setupState'];
-  expectedRecommendedActionSequence: ProjectGitFlowDetection['recommendedActionSequence'];
-}): Promise<ProjectGitSetupCommitResult> => {
-  return tauriIpc.workspaceUpdateProjectGitFlowWithSetup({
-    projectId: data.projectId,
-    gitFlowSettings: data.gitFlowSettings,
-    gitSetupActions: data.gitSetupActions,
-    expectedRepoRootPath: data.expectedRepoRootPath ?? null,
-    expectedSetupState: data.expectedSetupState,
-    expectedRecommendedActionSequence: data.expectedRecommendedActionSequence,
-  });
-};
-
-export const updateProjectAccess = async (data: {
-  projectId: string;
-  userReadOnly: boolean;
-  directEdit?: boolean;
-  confirmedMigration?: boolean;
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceUpdateProjectAccess({
-    projectId: data.projectId,
-    userReadOnly: data.userReadOnly,
-    directEdit: data.directEdit,
-    confirmedMigration: data.confirmedMigration ?? false,
-  });
-
-  return { project };
-};
-
-export const previewProjectAccessChange = async (data: {
-  projectId: string;
-  targetReadOnly: boolean;
-}) => {
-  return tauriIpc.workspacePreviewProjectAccessChange({
-    projectId: data.projectId,
-    targetReadOnly: data.targetReadOnly,
-  });
 };
 
 export const archiveProjectGroup = async (data: {
@@ -652,18 +463,10 @@ export const provider: ServiceProvider = {
   getAppBootstrap,
   listConversations,
   listMessages,
-  listTasks,
-  getGitTreeForProject,
-  gitWorktreeCreate,
-  gitWorktreeRemove,
-  getFileContent,
-  listCommits,
   listProviders,
   listModels,
   sendChat,
-  previewProjectGitSetup,
   createProject,
-  createProjectWithGitSetup,
   createNewProjectRepo,
   cancelProjectOperation,
   importGitRepo,
@@ -671,10 +474,6 @@ export const provider: ServiceProvider = {
   createProjectGroup,
   moveProjectToGroup,
   renameProject,
-  updateProjectGitFlow,
-  updateProjectGitFlowWithSetup,
-  updateProjectAccess,
-  previewProjectAccessChange,
   archiveProjectGroup,
   archiveProject,
   restoreProjectGroup,

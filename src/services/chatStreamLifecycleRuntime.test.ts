@@ -59,11 +59,6 @@ const makeRuntime = (params?: {
     markProviderReachable: () => {
       events.push("provider");
     },
-    getTaskStatus: () => "InProgress",
-    markTaskAwaitingResponse: mock(() => {
-      events.push("awaiting");
-    }),
-    assistantTurnRequiresUserReply: () => true,
     updateConversationAfterCompletion: (_conversationId, visibleContent) => {
       events.push(`conversation:${visibleContent}`);
     },
@@ -82,17 +77,11 @@ const makeRuntime = (params?: {
     consolidatePendingToolBoundaryCompactionAfterPersistence: mock(async () => {
       events.push("consolidate");
     }),
-    syncMacroMetadataAfterStream: () => {
-      events.push("metadata");
-    },
     setCompletionPersistenceError: ({ message: errorMessage }) => {
       events.push(`persistence-error:${errorMessage}`);
     },
     clearCompletionPersistenceOwnership: () => {
       events.push("clear-persistence-ownership");
-    },
-    maybeMarkImplementTaskFailedAfterStreamError: async () => {
-      events.push("task-failed");
     },
     tryRecoverFromOverflow: mock(async () => false),
     removeEmptyAssistantPlaceholder: () => {
@@ -122,7 +111,6 @@ const makeRuntime = (params?: {
       turnId: "turn-1",
       assistantMessageId: "assistant-1",
       modeAtSend: params?.modeAtSend ?? "Implement",
-      resolvedTaskId: params?.resolvedTaskId ?? "task-1",
       providerContext: {
         providerId: "provider-1",
         providerType: "openai",
@@ -192,7 +180,7 @@ describe("applyAssistantStreamCompletion", () => {
 });
 
 describe("createChatStreamLifecycleRuntime", () => {
-  test("completion updates local state and schedules persistence, diagnostics, and metadata", async () => {
+  test("completion updates local state and schedules persistence and diagnostics", async () => {
     const controls = makeControls();
     const { runtime, events } = makeRuntime();
 
@@ -209,58 +197,19 @@ describe("createChatStreamLifecycleRuntime", () => {
     expect(controls.dispose).toHaveBeenCalledTimes(1);
     expect(events).toContain("content:Final");
     expect(events).toContain("provider");
-    expect(events).toContain("awaiting");
     expect(events).toContain("conversation:Final");
     expect(events).toContain("clear-live");
     expect(events).toContain("refresh");
     expect(events).toContain("persist-final");
     expect(events).toContain("consolidate");
-    expect(events).toContain("metadata");
   });
 
-  test.each(["content_filter", "safety", "unknown_terminal"])("reports %s without a successful task transition", async (reason) => {
+  test.each(["content_filter", "safety", "unknown_terminal"])("reports %s as an incomplete answer", async (reason) => {
     const { runtime, events, getMessage } = makeRuntime();
     await runtime.onComplete({ visibleContent: "Partial", toolTraces: [], completionReason: reason }, makeControls());
-    expect(events).not.toContain("awaiting");
-    expect(events).not.toContain("metadata");
     expect(events).toContain("persist-final");
     expect(getMessage()?.completion_reason).toBe(reason);
     expect(events.some((event) => event.startsWith("stream-error:"))).toBe(true);
-  });
-
-  test("waits for final persistence before metadata synchronization", async () => {
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    const { runtime, events } = makeRuntime({ overrides: {
-      persistAssistantStreamResult: async () => { await pending; events.push("persisted"); },
-    } });
-    const completion = runtime.onComplete({ visibleContent: "Final", toolTraces: [] }, makeControls());
-    await Promise.resolve();
-    expect(events).not.toContain("metadata");
-    release();
-    await completion;
-    expect(events.indexOf("persisted")).toBeLessThan(events.indexOf("metadata"));
-  });
-
-  test("completion does not mark completed tasks as awaiting response", async () => {
-    const controls = makeControls();
-    const { runtime, events } = makeRuntime({
-      overrides: {
-        getTaskStatus: () => "Completed",
-      },
-    });
-
-    await runtime.onComplete(
-      {
-        visibleContent: "Final",
-        toolTraces: [],
-      },
-      controls,
-    );
-    await Promise.resolve();
-
-    expect(events).not.toContain("awaiting");
-    expect(events).toContain("content:Final");
   });
 
   test("keeps completion ownership until tool-boundary consolidation finishes", async () => {
@@ -318,7 +267,6 @@ describe("createChatStreamLifecycleRuntime", () => {
     expect(events).toContain("persist-final");
     expect(events).toContain("stream-error:transcript:assistant-1");
     expect(events).toContain("conversation:Réponse encore coupée");
-    expect(events).not.toContain("awaiting");
     expect(controls.dispose).toHaveBeenCalledTimes(1);
   });
 
@@ -359,7 +307,6 @@ describe("createChatStreamLifecycleRuntime", () => {
 
     expect(controls.flushNow).toHaveBeenCalledTimes(1);
     expect(controls.dispose).toHaveBeenCalledTimes(1);
-    expect(events).toContain("task-failed");
     expect(events).toContain("remove-placeholder");
     expect(events).toContain("delete-db");
     expect(events).toContain("stream-error:composer:none");
@@ -377,34 +324,11 @@ describe("createChatStreamLifecycleRuntime", () => {
       retryable: true,
     });
     await runtime.onError(providerError, controls);
-
-    expect(events).toContain("task-failed");
     expect(events).toContain("persist-partial");
-    expect(events.filter(event => event === "metadata")).toHaveLength(1);
-    expect(events.indexOf("metadata")).toBeGreaterThan(events.indexOf("persist-partial"));
     expect(events).toContain("stream-error:transcript:assistant-1");
     expect(events).not.toContain("remove-placeholder");
     expect(getMessage().content).toContain("partial");
     expect(getMessage().content).toContain("Erreur du provider");
-  });
-
-  test("does not publish partial metadata after persistence fails or its turn departs", async () => {
-    for (const departed of [false, true]) {
-      const { runtime, events } = makeRuntime({
-        message: makeMessage({ content: "partial" }),
-        modeAtSend: "Architect",
-        overrides: {
-          isTurnCurrent: () => !departed,
-          persistAssistantPartialStreamResult: mock(async () => {
-            if (!departed) throw new Error("SQLite unavailable");
-          }),
-        },
-      });
-      await runtime.onError(Object.assign(new Error("provider unavailable"), {
-        providerError: true, kind: "network", retryable: true,
-      }), makeControls());
-      expect(events).not.toContain("metadata");
-    }
   });
 
   test("macro error after progress preserves the partial assistant message", async () => {
@@ -444,7 +368,6 @@ describe("createChatStreamLifecycleRuntime", () => {
     expect(getMessage().completion_reason).toBe("incomplete");
     expect(events).not.toContain("persist-partial");
     expect(events).not.toContain("provider");
-    expect(events).not.toContain("awaiting");
     expect(events).not.toContain("remove-placeholder");
   });
 
@@ -513,7 +436,6 @@ describe("createChatStreamLifecycleRuntime", () => {
   });
 });
 
-
 test("a real replay rollback failure after a lost terminal receipt retains Chat admission", async () => {
   const controller = new AbortController();
   let state: ConversationRuntimeState = { ...EMPTY_CONVERSATION_RUNTIME, phase: "streaming", sessionId: "session-1", turnId: "turn-1", assistantMessageId: "assistant-1", abortController: controller };
@@ -557,13 +479,11 @@ test("a real replay rollback failure after a lost terminal receipt retains Chat 
   expect(() => owner.assertCanSend("conversation-1", { available: true, hasUnsavedResponse: false })).toThrow("already running");
 });
 
-
 test("a cleanup error mentioning context overflow cannot trigger provider recovery", async () => {
   const { runtime, adapters } = makeRuntime({ modeAtSend: "Chat" });
   await runtime.onError(new StreamStopUnconfirmedError("maximum context length: local cleanup receipt missing"), makeControls());
   expect(adapters.tryRecoverFromOverflow).not.toHaveBeenCalled();
 });
-
 
 describe("direction retirement after assistant persistence", () => {
   for (const outcome of ['success', 'failure', 'aborted', 'incomplete'] as const) {

@@ -29,7 +29,7 @@ export interface DegradedErrorMessage {
   fallbackKey: DegradedErrorMessageKey;
 }
 
-export type DegradedErrorTranslator = (
+type DegradedErrorTranslator = (
   key: string,
   options?: Readonly<Record<string, unknown>>
 ) => string;

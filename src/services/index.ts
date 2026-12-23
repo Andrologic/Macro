@@ -8,7 +8,6 @@ import {
 export {
   createRemoteUnsupportedInRemoteModeError,
   REMOTE_UNSUPPORTED_IN_REMOTE_MODE,
-  REMOTE_UNSUPPORTED_IN_REMOTE_MODE_MESSAGE,
   getServiceRuntime,
   getServiceRuntimeCapabilities,
   isRemoteServiceRuntime,
@@ -74,42 +73,14 @@ export const services = {
   },
   listConversations: () => callProviderMethod('listConversations'),
   listMessages: (conversationId?: string) => callProviderMethod('listMessages', conversationId),
-  listTasks: (options?: { persistedOnly?: boolean }) => callProviderMethod('listTasks', options),
-  getGitTreeForProject: (projectId: string) => callProviderMethod('getGitTreeForProject', projectId),
-  gitWorktreeCreate: (
-    projectId: string,
-    taskId: string,
-    branchName: string,
-    fromRef?: string | null,
-    preferredCommitBranch?: string | null,
-    fallbackBranches?: string[] | null
-  ) =>
-    callProviderMethod(
-      'gitWorktreeCreate',
-      projectId,
-      taskId,
-      branchName,
-      fromRef,
-      preferredCommitBranch,
-      fallbackBranches
-    ),
-  gitWorktreeRemove: (projectId: string, taskId: string) =>
-    callProviderMethod('gitWorktreeRemove', projectId, taskId),
-  getFileContent: (path: string) => callProviderMethod('getFileContent', path),
-  listCommits: (projectId?: string) => callProviderMethod('listCommits', projectId),
   listProviders: () => callProviderMethod('listProviders'),
   listModels: (providerId?: string) => callProviderMethod('listModels', providerId),
   sendChat: (request: Parameters<ServiceProvider['sendChat']>[0]) =>
     callProviderMethod('sendChat', request),
   createProject: (data: Parameters<ServiceProvider['createProject']>[0]) =>
     callProviderMethod('createProject', data),
-  previewProjectGitSetup: (data: Parameters<ServiceProvider['previewProjectGitSetup']>[0]) =>
-    callProviderMethod('previewProjectGitSetup', data),
   importGitRepo: (data: Parameters<ServiceProvider['importGitRepo']>[0]) =>
     callProviderMethod('importGitRepo', data),
-  createProjectWithGitSetup: (
-    data: Parameters<ServiceProvider['createProjectWithGitSetup']>[0]
-  ) => callProviderMethod('createProjectWithGitSetup', data),
   createNewProjectRepo: (
     data: Parameters<ServiceProvider['createNewProjectRepo']>[0]
   ) => callProviderMethod('createNewProjectRepo', data),
@@ -123,16 +94,6 @@ export const services = {
     callProviderMethod('moveProjectToGroup', data),
   renameProject: (data: Parameters<ServiceProvider['renameProject']>[0]) =>
     callProviderMethod('renameProject', data),
-  updateProjectGitFlow: (data: Parameters<ServiceProvider['updateProjectGitFlow']>[0]) =>
-    callProviderMethod('updateProjectGitFlow', data),
-  updateProjectGitFlowWithSetup: (
-    data: Parameters<ServiceProvider['updateProjectGitFlowWithSetup']>[0]
-  ) => callProviderMethod('updateProjectGitFlowWithSetup', data),
-  updateProjectAccess: (data: Parameters<ServiceProvider['updateProjectAccess']>[0]) =>
-    callProviderMethod('updateProjectAccess', data),
-  previewProjectAccessChange: (
-    data: Parameters<ServiceProvider['previewProjectAccessChange']>[0]
-  ) => callProviderMethod('previewProjectAccessChange', data),
   archiveProjectGroup: (data: Parameters<ServiceProvider['archiveProjectGroup']>[0]) =>
     callProviderMethod('archiveProjectGroup', data),
   archiveProject: (data: Parameters<ServiceProvider['archiveProject']>[0]) =>

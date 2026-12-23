@@ -5,14 +5,14 @@ import {
 import { getRegisteredAppState } from './appStateRuntime';
 import { resolveProjectExecutionMode } from './projectExecutionMode';
 
-export interface ValidProjectRegistryAppState {
+interface ValidProjectRegistryAppState {
   standaloneProjects?: Project[];
   projectGroups: ProjectGroup[];
   selectedGroupId: string | null;
   selectedProjectId: string | null;
 }
 
-export interface ValidProjectRegistrySnapshot {
+interface ValidProjectRegistrySnapshot {
   selectedGroupId: string | null;
   selectedProjectId: string | null;
   scopedProjectIds: string[];

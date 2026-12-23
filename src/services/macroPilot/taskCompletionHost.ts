@@ -5,8 +5,8 @@ import { stableJson } from './protocol';
 
 export const TASK_COMPLETION_CAPABILITIES = ['task-details-1', 'task-actions-1'] as const;
 export const TASK_COMPLETION_OPERATIONS = new Set(['task.cards.list', 'task.get', 'task.artifacts.list', 'task.artifact.read', 'conversation.tools.list', 'conversation.tool.read', 'task.action']);
-export type TaskAction = ContentTaskDetails['actions'][number];
-export type DetailRef = ContentTaskRef | ContentConversationRef;
+type TaskAction = ContentTaskDetails['actions'][number];
+type DetailRef = ContentTaskRef | ContentConversationRef;
 type CaptureRef = DetailRef | { instance_id: string };
 type CaptureKind = DetailKind | 'cards';
 export type DetailKind = 'task' | 'artifacts' | 'tools';

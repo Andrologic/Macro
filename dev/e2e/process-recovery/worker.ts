@@ -33,11 +33,6 @@ const invoke = async <T>(command: string, args: Record<string, unknown> = {}): P
   const value = await rawInvoke<T>(command, args);
   if (armed && phase === 'crash') {
     if (scenario === 'file' && command === 'fs_write_file' && args.path === 'effect.txt') await boundary('file-effect-before-receipt');
-    if (scenario === 'merge' && command === 'git_merge') await boundary('first-merge-before-checkpoint');
-    if (scenario === 'metadata' && command === 'db_compare_and_swap_app_setting' &&
-      args.key === 'pendingPlanLifecycles:v1' && JSON.parse(String(args.valueJson)).some(
-        (saga: { operation: string; phase: string }) => saga.operation === 'finalize' && saga.phase === 'metadata_written',
-      )) await boundary('metadata-before-journal-close');
   }
   return value;
 };
@@ -100,38 +95,6 @@ async function fileScenario() {
   assert.equal(unresolved[0].receipt_id, null);
 }
 
-async function planScenario() {
-  const { installArchitectPlanPorts } = await import('../../../src/services/architectPlanReadContext');
-  const { buildValidProjectRegistrySnapshot } = await import('../../../src/services/validProjectRegistry');
-  const { createArchitectPlanService } = await import('../../../src/services/architectPlanService');
-  const { createArchitectGitFlowService } = await import('../../../src/services/architectGitFlowService');
-  const { getDefaultProjectGitFlowSettings } = await import('../../../src/services/architectGitNaming');
-  const projects: import('../../../src/types').Project[] = ['a', 'b'].map(id => ({ id, name: id, mountName: id, path: path.join(root, id),
-    gitSetupState: 'ready', directEdit: false, created_at: '2026-01-01', status: 'active',
-    metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] },
-    gitFlowSettings: { ...getDefaultProjectGitFlowSettings(), baseBranch: 'develop', mainBranch: 'main' } }));
-  const app = { selectedGroupId: 'recovery', selectedProjectId: null, metadataAutoPush: false,
-    projectGroups: [{ id: 'recovery', name: 'Recovery', isOpen: true, projects }],
-    getProjectById: (id: string) => projects.find(project => project.id === id) };
-  const registry = buildValidProjectRegistrySnapshot(app);
-  const stop = installArchitectPlanPorts({ getAppState: () => app, loadRegistrySnapshot: async () => registry });
-  const plans = createArchitectPlanService();
-  const git = createArchitectGitFlowService({ getAppState: () => app, ...plans });
-  if (phase === 'crash') {
-    await plans.createArchitectPlan({ branchName: 'develop', planId: 'recovery-plan', slug: 'recovery',
-      title: 'Recovery', status: 'validated', projectIds: ['a', 'b'], nodes: [], predictedBranches: [] });
-    armed = true;
-    await git.finalizePlanIntoBaseBranch({ branchName: 'develop', planId: 'recovery-plan' });
-    throw new Error(`Missing ${scenario} boundary`);
-  }
-  await git.resumePlanLifecycleSagas();
-  const plan = await plans.getArchitectPlan('develop', 'recovery-plan');
-  assert.equal(plan?.status, 'archived');
-  const { loadPlanLifecycleSagas } = await import('../../../src/services/planLifecycleSaga');
-  assert.deepEqual(await loadPlanLifecycleSagas(), []);
-  stop();
-}
-
 async function responseScenario() {
   const { mock } = await import('bun:test');
   const streaming = await import('../../../src/services/streamingChat');
@@ -157,7 +120,7 @@ async function responseScenario() {
   const { useProviderStore } = await import('../../../src/stores/useProviderStore');
   const { useChatStore } = await import('../../../src/stores/useChatStore');
   const { loadUnsavedAssistantResponsesFromStorage } = await import('../../../src/stores/chat/chatLocalSessionState');
-  useAppStore.setState({ mode: 'Chat', selectedGroupId: null, selectedProjectId: null, selectedTaskId: null,
+  useAppStore.setState({ mode: 'Chat', selectedGroupId: null, selectedProjectId: null,
     projectGroups: [], standaloneProjects: [] });
   useProviderStore.setState({ isLoading: false, selectedProviderId: 'recovery-provider', selectedModelId: 'recovery-model',
     providerConfigs: [{ id: 'recovery-provider', name: 'Synthetic', providerType: 'openai', baseUrl: 'http://127.0.0.1:9',
@@ -222,7 +185,7 @@ async function responseScenario() {
 try {
   if (scenario === 'file') await fileScenario();
   else if (scenario === 'response') await responseScenario();
-  else await planScenario();
+  else throw new Error(`Unknown scenario ${scenario}`);
   emit({ complete: phase });
 } finally {
   input.close();

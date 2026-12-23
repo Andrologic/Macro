@@ -310,7 +310,6 @@ describe("chatPersistenceService", () => {
       createUserMessage(nonTauri, {
         conversationId: "conv-1",
         turnId: "turn-1",
-        taskId: "task-1",
         content: "Hello",
         providerInputItems: [{ type: "message" }],
       }),
@@ -325,7 +324,6 @@ describe("chatPersistenceService", () => {
       createAssistantPlaceholderMessage(nonTauri, {
         conversationId: "conv-1",
         turnId: "turn-1",
-        taskId: "task-1",
       }),
     ).resolves.toMatchObject({
       id: "msg-1778925600000-abc123-assistant",
@@ -360,7 +358,6 @@ describe("chatPersistenceService", () => {
       {
         conversationId: "conv-1",
         turnId: "turn-1",
-        taskId: "task-1",
       },
     );
 

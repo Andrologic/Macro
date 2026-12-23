@@ -58,7 +58,6 @@ export const splitSystemAndPreparedStreamMessages = (
 
 export const buildSyntheticOrderedMessagesForStreamRequest = (params: {
   conversationId: string;
-  taskId: string;
   messages: StreamMessage[];
 }): ChatMessage[] => {
   const timestampBase = Date.now();
@@ -76,7 +75,7 @@ export const buildSyntheticOrderedMessagesForStreamRequest = (params: {
     const content = streamContentToPlainText(message.content);
     return {
       id: `stream-boundary-${index}`,
-      task_id: params.taskId,
+      task_id: "",
       conversation_id: params.conversationId,
       role,
       content: label ? `[${label}]\n${content}` : content,

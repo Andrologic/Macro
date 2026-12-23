@@ -4,7 +4,7 @@ import { openExternalUrl } from "../../services/externalUrlOpener";
 import { architectLaunch, type LaunchConfiguration, type LaunchModelOverrides, type LaunchPreview, type RemoteMcpSettings } from "../../services/ipc/architectLaunch";
 import { architectLibrary, type BlueprintVersionSummary, type VersionKey } from "../../services/ipc/architectLibrary";
 import { open } from "../../services/tauriDialog";
-import { openWorkflowRun030, refreshArchiveRunAccess } from "../../services/workflowAgentTasks";
+import { openWorkflowRun030, refreshArchiveRunAccess } from "../../services/workflowRunAccess";
 import { operateSelectionSnapshot } from "../../services/operateWorkspace";
 import { useAppStore } from "../../stores/useAppStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
@@ -276,7 +276,6 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
         modelOverrides,
       };
       const before = operateSelectionSnapshot();
-      const taskBefore = useAppStore.getState().selectedTaskId;
       const libraryBefore = useArchitectLibraryStore.getState();
       const { identity, source } = await architectLaunch.start(launch);
       close();
@@ -287,7 +286,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
       const library = useArchitectLibraryStore.getState();
       const stillInArchitect = openedFrom === "Architect" && library.draft?.id === libraryBefore.draft?.id
         && library.versionNumber === libraryBefore.versionNumber;
-      const stillInOperate = openedFrom === "Implement" && (before.kind !== "tasks" || app.selectedTaskId === taskBefore);
+      const stillInOperate = openedFrom === "Implement";
       if (app.mode === openedFrom && operateSelectionSnapshot() === before && (stillInArchitect || stillInOperate)) {
         if (stillInArchitect) app.setMode("Implement");
         openWorkflowRun030(target);

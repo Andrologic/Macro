@@ -7,27 +7,26 @@ import {
 import { toServiceError } from '../contracts/errors';
 import type {
   ChatSendInput, ChatSendPorts, ChatSendResult, ChatSendSnapshot,
-  SendLease, SendTask,
+  SendLease,
 } from './contracts';
 
 /** One send operation. The caller captures selections and checks shutdown synchronously. */
-export async function sendMessage<Task extends SendTask, Recovery, Launch>(
+export async function sendMessage<Launch>(
   input: ChatSendInput,
   snapshot: ChatSendSnapshot,
-  ports: ChatSendPorts<Task, Recovery, Launch>,
+  ports: ChatSendPorts<Launch>,
 ): Promise<ChatSendResult> {
-  const { owner, messages, preparation, configuration, tasks, projection, stream } = ports;
-  let conversationId = input.conversationId;
+  const { owner, messages, preparation, configuration, projection, stream } = ports;
+  const conversationId = input.conversationId;
   const { content, images, hiddenContext, providerInputItems, internalAgentProfile } = input;
   const contextRefs = input.contextRefs ?? snapshot.composerContextRefs;
   const clearComposerRevision = input.contextRefs === undefined ? snapshot.composerRevision : undefined;
-  const { mode, agentType, architectPlan, provider } = snapshot;
-  let executionContext = snapshot.executionContext;
-  const resolvedTaskId = mode === 'Chat' ? '' : (input.taskId ?? snapshot.conversationTaskId ?? snapshot.selectedTaskId);
+  const { mode, provider } = snapshot;
+  const executionContext = snapshot.executionContext;
   const authorizePilotEffect = async () => {
     if (!input.pilotTarget) return;
     if (!preparation.authorizePilotEffect) throw new Error('Pilot authorization is unavailable.');
-    await preparation.authorizePilotEffect(conversationId, resolvedTaskId);
+    await preparation.authorizePilotEffect(conversationId);
   };
   const abortController = new AbortController();
   let lease: SendLease | null = null;
@@ -84,7 +83,7 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
     messages.assertUserWrite?.(conversationId, contextRefs);
     try {
       message = input.persistedUserMessage ?? await createUserMessage(messages.persistence, {
-        id: messageId, conversationId, turnId: current.turnId, taskId: resolvedTaskId,
+        id: messageId, conversationId, turnId: current.turnId,
         content, hiddenContext, providerInputItems, contextRefs,
       });
     } catch (error) {
@@ -116,36 +115,16 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
     await messages.ensureLoaded(conversationId);
     if (!isCurrent()) return cancelled();
     timeline('messages_ready', { conversationId });
-    if (mode === 'Architect' && !architectPlan && !snapshot.blueprintId) {
-      throw new Error('Select a plan before sending an Architect message.');
+    if (mode === 'Architect' && !snapshot.blueprintId) {
+      throw new Error('Select a blueprint before sending an Architect message.');
     }
 
-    const previousConversationId = conversationId;
-    const pendingArchitect = preparation.hasPendingArchitectConversation(conversationId);
-    if (pendingArchitect) {
-      conversationId = await preparation.materializeArchitectConversation(conversationId);
-    }
-    if (abortController.signal.aborted || preparation.isDeleted(previousConversationId)) return cancelled();
-    if (pendingArchitect && conversationId !== previousConversationId) {
-      if (!owner.transfer(previousConversationId, conversationId, current.sessionId)) {
-        const runtime = owner.read(previousConversationId);
-        if (runtime.phase === 'preparing' && runtime.sessionId === current.sessionId &&
-          runtime.turnId === current.turnId && runtime.abortController === abortController) {
-          abortController.abort();
-          if (owner.latestSession(previousConversationId) === current.sessionId) owner.forgetSession(previousConversationId);
-          owner.update(previousConversationId, current.sessionId, () => null);
-        }
-        return cancelled();
-      }
-      owner.set(previousConversationId, null);
-      setPreparing(conversationId, current);
-      if (admission) owner.track(conversationId, admission);
-    }
+    if (abortController.signal.aborted || preparation.isDeleted(conversationId)) return cancelled();
     const scopedConfiguration = await configuration.load({
       projectIds: executionContext.projectIds, focusProjectId: executionContext.focusedProjectId, mode,
     });
     if (!isCurrent()) return cancelled();
-    const scopedModel = snapshot.modelSelectionCaptured && !input.pilotTarget?.taskId
+    const scopedModel = snapshot.modelSelectionCaptured
       ? null : configuration.selectScoped(scopedConfiguration, snapshot, internalAgentProfile);
     const providerId = scopedModel?.providerId ?? provider.selectedProviderId;
     const modelId = scopedModel?.modelId ?? provider.selectedModelId;
@@ -171,46 +150,10 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
     if (!isCurrent()) return cancelled();
     const providerForUse = { ...providerConfig, apiKey, apiKeyLoaded: providerConfig.apiKeyLoaded || apiKey !== undefined };
     const model = { providerId, modelId, reasoningEffort, providerType: providerForUse.providerType, baseUrl: providerForUse.baseUrl, apiKey };
-    let task = resolvedTaskId ? tasks.read(resolvedTaskId) : undefined;
-    let recovery: Recovery | null = null;
-    let finalizedDraft = false;
-    let userMessage: ChatMessage | null = null;
-    let userCountBeforeSend = messages.list(conversationId).filter((message) => message.role === 'user').length;
-    const firstManualFeatureMessage = mode === 'Implement' && Boolean(resolvedTaskId) &&
-      task?.task_source === 'standalone' && task.standalone_kind === 'manual_feature' &&
-      task.draft === true && userCountBeforeSend === 0;
-    if (firstManualFeatureMessage) {
-      userMessage = await saveUser(current);
-      publishUser(userMessage);
-      if (!isCurrent()) {
-        return sentWithoutAssistant(userMessage);
-      }
-      tasks.beginLaunch({ conversationId, taskId: resolvedTaskId, userMessageId: userMessage.id, sessionId: current.sessionId });
-    }
-    if (mode === 'Implement' && resolvedTaskId) {
-      if (task?.task_source === 'standalone' && task.standalone_kind === 'manual_feature' && task.draft === true) {
-        await authorizePilotEffect();
-        recovery = await tasks.finalizeDraft({
-          ...model, conversationId, taskId: resolvedTaskId, userContent: content,
-          onStep: (step) => tasks.setLaunchStep(conversationId, current.sessionId, step),
-        });
-        if (!isCurrent()) return cancelled();
-        finalizedDraft = recovery !== null;
-      }
-      await authorizePilotEffect();
-      task = (await tasks.assertReady(resolvedTaskId)) ?? task;
-      if (!isCurrent()) return cancelled();
-      tasks.assertExecutionContextReady(task);
-      executionContext = tasks.completeExecutionContext(resolvedTaskId, executionContext);
-      if (firstManualFeatureMessage) tasks.setLaunchStep(conversationId, current.sessionId, 'starting_agent');
-    }
-    if (!userMessage) {
-      userCountBeforeSend = messages.list(conversationId).filter((message) => message.role === 'user').length;
-      userMessage = await saveUser(current);
-    }
-    const persistedUserMessage = userMessage;
+    const userCountBeforeSend = messages.list(conversationId).filter((message) => message.role === 'user').length;
+    const persistedUserMessage = await saveUser(current);
     const returnSavedUser = () => {
-      if (!firstManualFeatureMessage) publishUser(persistedUserMessage);
+      publishUser(persistedUserMessage);
       return sentWithoutAssistant(persistedUserMessage);
     };
     if (!isCurrent()) return returnSavedUser();
@@ -229,35 +172,20 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
     if (!isCurrent()) {
       return returnSavedUser();
     }
-    if (!firstManualFeatureMessage) publishUser(persistedUserMessage);
-    if (userCountBeforeSend === 0 && !finalizedDraft) {
-      let skipMetadata = false;
-      if (architectPlan) {
-        const bound = await preparation.bindArchitectConversation({ architectPlan, conversationId });
-        if (!isCurrent()) return sentWithoutAssistant(persistedUserMessage);
-        if (!bound) skipMetadata = true;
-        else {
-          await preparation.syncArchitectMetadata({
-            branchName: architectPlan.targetBranch, planId: architectPlan.planId, conversationId, reason: 'metadata_prefix',
-          });
-          if (!isCurrent()) return sentWithoutAssistant(persistedUserMessage);
-        }
-      }
-      if (!skipMetadata && !snapshot.blueprintId && !input.pilotTarget) {
-        const generate = () => preparation.generateMetadata({ ...model, conversationId, firstUserContent: content, architectPlan,
-          providerAdmission, signal: abortController.signal });
-        // Global metadata uses the same provider context after the main work
-        // joins, while its admitted parent still prevents a competing freeze.
-        if (providerAdmission.kind === 'globalChat') completeMetadata = generate;
-        else void generate().catch(() => {});
-      }
+    publishUser(persistedUserMessage);
+    if (userCountBeforeSend === 0 && !snapshot.blueprintId && !input.pilotTarget) {
+      const generate = () => preparation.generateMetadata({ ...model, conversationId, firstUserContent: content,
+        providerAdmission, signal: abortController.signal });
+      // Global metadata uses the same provider context after the main work
+      // joins, while its admitted parent still prevents a competing freeze.
+      if (providerAdmission.kind === 'globalChat') completeMetadata = generate;
+      else void generate().catch(() => {});
     }
     try {
       const request: PrepareAssistantStreamParams = {
         providerAdmission,
-        conversationId, replyToMessageId: persistedUserMessage.id, userContent: content, resolvedTaskId,
-        modeAtSend: mode, agentTypeAtSend: agentType, providerId, modelId, reasoningEffort,
-        architectPlanAtSend: snapshot.modelSelectionCaptured ? architectPlan : undefined,
+        conversationId, replyToMessageId: persistedUserMessage.id, userContent: content,
+        modeAtSend: mode, providerId, modelId, reasoningEffort,
         providerConfig: providerForUse, internalAgentProfile, executionContext,
         scopedTurnConfigurationOverride: scopedConfiguration,
         providerSupportsNativeToolCalling: configuration.supportsNativeToolCalling(providerId, modelId),
@@ -278,7 +206,7 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
         await authorizePilotEffect();
         if (!isCurrent()) return sentWithoutAssistant(persistedUserMessage);
         assistant = await createAssistantPlaceholderMessage(messages.persistence, {
-          conversationId, turnId: current.turnId, taskId: resolvedTaskId,
+          conversationId, turnId: current.turnId,
         });
       } catch (error) {
         throw new Error(`Failed to create the assistant message before streaming: ${toServiceError(error).message}`);
@@ -290,7 +218,7 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
         return sentWithoutAssistant(persistedUserMessage);
       }
       assistantMessageId = assistant.id;
-      projection.publishAssistant(assistant, mode, agentType);
+      projection.publishAssistant(assistant, mode);
       if (!isCurrent()) return sentWithoutAssistant(persistedUserMessage);
       setPreparing(conversationId, current, assistant.id);
       timeline('provider_stream_start_requested', { conversationId, providerId, providerType: providerForUse.providerType });
@@ -303,33 +231,22 @@ export async function sendMessage<Task extends SendTask, Recovery, Launch>(
       transferredResources = true;
       await stream.start({
         ...request, completeMetadata, sessionId: current.sessionId, assistantMessage: assistant,
-        architectPlanAtSend: architectPlan, abortController,
+        abortController,
         pilotActionToken: input.pilotTarget?.actionToken,
         providerSupportsNativeToolCalling: configuration.supportsNativeToolCalling(providerId, modelId),
       }, launch);
       handedToStream = true;
       await messages.onAssistantStarted?.(assistant);
-      if (firstManualFeatureMessage) tasks.completeLaunch(conversationId, current.sessionId);
       } finally { if (!transferredResources) stream.releasePrepared?.(launch); }
     } catch (error) {
       if (!ownsTurn()) return sentWithoutAssistant(persistedUserMessage);
       launchError = error;
-      if (recovery) await tasks.rollbackDraft(recovery);
       throw error;
     }
     if (!current.turnId) throw new Error('Conversation turn was not created before sending.');
     return { status: 'sent', conversationId, turnId: current.turnId, userMessageId: persistedUserMessage.id, assistantMessageId };
   } catch (error) {
     const normalized = toServiceError(error);
-    if (lease) {
-      const launch = tasks.readLaunch(conversationId);
-      if (launch?.sessionId === lease.sessionId) {
-        tasks.failLaunch({
-          conversationId, sessionId: lease.sessionId, error: normalized.message,
-          canRetry: tasks.read(launch.taskId)?.draft === true,
-        });
-      }
-    }
     if (abortController.signal.aborted) return cancelled();
     if (lease) {
       const result = projection.launchError(conversationId, lease.sessionId, assistantMessageId, normalized);

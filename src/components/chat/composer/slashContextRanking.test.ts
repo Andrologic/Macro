@@ -17,7 +17,7 @@ describe('slashContextRanking', () => {
         searchText: 'src/App.tsx Web TypeScript',
         isFocusedFile: true,
       },
-      { query: 'src/', mode: 'Implement', hasActivePlan: false, now },
+      { query: 'src/', mode: 'Implement', now },
     );
     const skillScore = scoreSlashContextCandidate(
       {
@@ -26,7 +26,7 @@ describe('slashContextRanking', () => {
         title: 'Source review',
         searchText: 'Source review',
       },
-      { query: 'src/', mode: 'Implement', hasActivePlan: false, now },
+      { query: 'src/', mode: 'Implement', now },
     );
 
     expect(fileScore).toBeGreaterThan(skillScore);
@@ -51,7 +51,7 @@ describe('slashContextRanking', () => {
           lastUsedAt: now,
         },
       ],
-      { query: 'alpha', mode: 'Chat', hasActivePlan: false, now },
+      { query: 'alpha', mode: 'Chat', now },
     );
 
     expect(ranked[0]?.key).toBe('skill:alpha');
@@ -75,7 +75,7 @@ describe('slashContextRanking', () => {
           skillEnabled: true,
         },
       ],
-      { query: 'test', mode: 'Chat', hasActivePlan: false, now },
+      { query: 'test', mode: 'Chat', now },
     );
 
     expect(ranked[0]?.key).toBe('skill:test-enabled');
@@ -102,12 +102,10 @@ describe('slashContextRanking', () => {
       const unfiltered = rankSlashContextCandidates(candidates, {
         query: '',
         mode,
-        hasActivePlan: false,
       });
       const fuzzy = rankSlashContextCandidates(candidates, {
         query: 'gal',
         mode,
-        hasActivePlan: false,
       });
 
       expect(unfiltered[0]?.key).toBe('command:goal');

@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, mock, test, type Mock } from "bun:test";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { previewGrantForTask, startPreviewAccess, stopPreviewAccess } from "./operatePreviewAccess";
 import type { ChatMessage, ConversationApprovalGrant, PendingToolApproval, ToolRiskLevel } from "../types";
 import type { ChatToolExecutionPorts, PendingToolApprovalResolution } from "./chatToolExecutionContracts";
 import type { FrozenToolCallContext } from "./chatStreamContracts";
@@ -43,7 +41,7 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
   const operation: FrozenToolCallContext = {
     providerAdmission: { kind: 'conversation' },
     conversationId: "conversation", sessionId: "session", turnId: "turn", assistantMessageId: "assistant",
-    mode: "Implement", agentType: "build", taskId: "task", signal: abort.signal,
+    mode: "Implement", signal: abort.signal,
     executionContext: {
       groupId: null, groupName: null, projectId: "project", projectName: "Project", projectIds: ["project"],
       actionableProjectIds: ["project"], contextProjectIds: [], focusedProjectId: "project",
@@ -96,7 +94,6 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
       loadRiskLevel: async () => riskLevel,
       mcpRuntime: () => ({ servers: [...operation.mcpServers], tools: operation.mcpServers.flatMap((s) => s.tools ?? []) }),
       resolveMcpRuntime: mock(async () => ({ servers: [], tools: [], failures: [] })),
-      isPlanReplicaDivergence: (_error): _error is never => false,
     },
     sources: {
       readFile: mock(async () => "file"),
@@ -104,8 +101,7 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
     },
     handlers: {
       configVirtualScope: mock(async () => undefined), skill: mock(async () => undefined),
-      mcp: mock(async () => "mcp result"), taskTodo: mock(async () => undefined),
-      taskArtifact: mock(async () => undefined), architect: mock(async () => undefined),
+      mcp: mock(async () => "mcp result"), architect: mock(async () => undefined),
     },
     terminal: {
       cachedSession: () => terminalSession,
@@ -114,8 +110,6 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
     },
     workspace: {
       executor: async () => executor,
-      resolvePromotion: mock(() => ({ task: undefined, projectIds: [], unavailableResult: null })),
-      promote: mock(async () => null), recordCheckpoint: mock(async () => { }),
     },
   };
   saveRecovery.mockImplementation(async (_id, approval) => { events.push(approval ? "marker:open" : "marker:closed"); });
@@ -139,51 +133,6 @@ beforeEach(() => {
 });
 
 describe("chat tool execution policy and frozen ownership", () => {
-  test("requires one approval per preview action and cancels pending requests when the user takes over", async () => {
-    let grants = 0;
-    const actions: unknown[] = [];
-    mockIPC((command, value) => {
-      if (command === 'operate_browser_grant') return 'grant' + ++grants;
-      if (command === 'operate_browser_act') actions.push(value);
-      if (command === 'operate_browser_observe') return {
-        origin: 'http://localhost:3000', width: 800, height: 600,
-        elements: [{ tag: 'button', text: 'Show more', reference: 'control', x: 10, y: 20, w: 70, h: 32 }],
-      };
-    });
-    const start = () => startPreviewAccess('tab', 'task', 'http://localhost:3000/page?q=value', 'interact');
-    try {
-      const f = setup("preview_act");
-      f.operation.allowedToolIds = ['preview_snapshot', 'preview_act'];
-      await start();
-      expect(await f.run({ kind: 'scroll_down' })).toMatchObject({ isError: true });
-      f.operation.previewGrantId = previewGrantForTask('task')?.id;
-      const data = await f.execute(f.operation, "preview_snapshot", {}, "read");
-      expect(String(data)).toContain("Show more");
-      expect(String(data)).not.toContain("page?q=");
-      const click = { kind: 'click', reference: 'control' };
-      expect(await f.run({ ...click, selector: 'button' })).toMatchObject({ isError: true });
-      const pending = f.run(click);
-      await checkpoint();
-      const prompt = f.pending.get('conversation');
-      expect(prompt?.canApproveForConversation).toBe(false);
-      expect(prompt?.detail).toContain("Show more");
-      expect(actions).toBeEmpty();
-      f.resolve({ kind: "allow_once" });
-      expect(String(await pending)).toContain("Action dispatched");
-      expect(actions).toEqual([{ scope: { label: 'tab', task: 'task', id: 'grant1' }, action: click }]);
-      expect(await f.run(click)).toMatchObject({ isError: true });
-      const next = f.run({ kind: 'scroll_down' });
-      await checkpoint();
-      expect(f.pending.get('conversation')?.canApproveForConversation).toBe(false);
-      stopPreviewAccess('tab');
-      await start();
-      expect(await next).toMatchObject({ isError: true });
-      expect(f.pending.size).toBe(0);
-      expect(await f.run({ kind: 'scroll_down' })).toMatchObject({ isError: true });
-      expect(actions).toHaveLength(1);
-      expect(f.grants.size).toBe(0);
-    } finally { stopPreviewAccess('tab'); clearMocks(); }
-  });
 
   test("routes skill scripts with the frozen workspace after navigation during policy lookup", async () => {
     const f = setup("skill_run_script");
@@ -205,11 +154,10 @@ describe("chat tool execution policy and frozen ownership", () => {
   test("checks the originating Chat conversation before executing a tool", async () => {
     const f = setup("web_fetch");
     f.operation.mode = "Chat";
-    f.operation.agentType = null;
     const enabled = mock(async () => false);
     f.ports.policy.isSourceToolEnabled = enabled;
     expect(await f.run({ url: "https://example.com" })).toMatchObject({ isError: true });
-    expect(enabled).toHaveBeenCalledWith("web_fetch", "Chat", null, "conversation");
+    expect(enabled).toHaveBeenCalledWith("web_fetch", "Chat", "conversation");
   });
 
   test("blocks obsolete sessions before routing and when source policy finishes late", async () => {
@@ -227,7 +175,7 @@ describe("chat tool execution policy and frozen ownership", () => {
     expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
   });
 
-  test("enforces the frozen allowlist, project restriction, and Implement plan policy", async () => {
+  test("enforces the frozen allowlist and project restriction", async () => {
     const f = setup("write");
     f.operation.allowedToolIds = [];
     expect(await f.run()).toMatchObject({ errorKind: "permission" });
@@ -238,9 +186,6 @@ describe("chat tool execution policy and frozen ownership", () => {
     };
     expect(await f.run()).toMatchObject({ errorKind: "permission" });
     f.operation.scopedTurnConfiguration = null;
-    f.operation.agentType = "plan";
-    expect(await f.run()).toMatchObject({ errorKind: "permission", result: expect.stringContaining("read-only") });
-    expect(f.ports.runtime.updateTrace).toHaveBeenLastCalledWith("assistant", "call", "denied");
     expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
   });
 
@@ -269,35 +214,6 @@ describe("chat tool execution policy and frozen ownership", () => {
     expect(await g.run()).toMatchObject({ errorKind: "aborted" });
     expect(g.ports.handlers.skill).not.toHaveBeenCalled();
     expect(g.executor.executeWorkspaceTool).not.toHaveBeenCalled();
-  });
-
-  test("promotes only the frozen context and retains checkpoint and invocation identities", async () => {
-    const f = setup("write");
-    f.operation.executionContext.contextProjectIds = ["context"];
-    f.ports.workspace.resolvePromotion = () => ({ task: { id: "task" }, projectIds: ["context"], unavailableResult: null });
-    f.ports.workspace.promote = mock(async () => ({ promotedProjectIds: ["context"] }));
-    f.ports.policy.executionContext = () => ({ ...f.operation.executionContext, workspacePath: "/other-selection" });
-    f.executor.executeWorkspaceTool.mockImplementation(async (_name, _args, _mode, options) => {
-      expect(options?.workspacePath).toBe("/workspace");
-      expect(options?.signal).toBe(f.abort.signal);
-      expect(options?.invocationId).toBe("conversation:turn:call");
-      await options?.onCodeCheckpoint?.({ toolName: "write", files: [] });
-      return "written";
-    });
-    expect(await f.run({ path: "file.ts" })).toContain('"promoted_project_ids":["context"]');
-    expect(f.operation.executionContext.contextProjectIds).toEqual(["context"]);
-    expect(f.ports.workspace.recordCheckpoint).toHaveBeenCalledWith({
-      conversationId: "conversation", turnId: "turn",
-      assistantMessageId: "assistant", toolCallId: "call", toolName: "write", files: []
-    });
-  });
-
-  test("does not execute a workspace tool when promotion finishes after stop", async () => {
-    const f = setup("write");
-    f.ports.workspace.resolvePromotion = () => ({ task: { id: "task" }, projectIds: ["context"], unavailableResult: null });
-    f.ports.workspace.promote = async () => { f.abort.abort(); return { promotedProjectIds: ["context"] }; };
-    expect(await f.run({ path: "file.ts" })).toMatchObject({ errorKind: "aborted" });
-    expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
   });
 });
 
@@ -519,7 +435,6 @@ test("a tool suspended in an old attempt cannot execute after the same turn is r
   expect(await pending).toMatchObject({ errorKind: "aborted" });
   expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
 });
-
 
 test("deferred tool code rechecks the real owner before acquiring IO", async () => {
   const gate = deferred<typeof import("./chatToolExecutionRuntime")>();

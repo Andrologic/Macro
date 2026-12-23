@@ -1,12 +1,6 @@
-import type { ChatToolExecutionPorts } from "./chatToolExecutionContracts";
 import type { FrozenToolCallContext } from "./chatStreamContracts";
-import type { AgentCodeCheckpointFile, ChatMessage } from "../types";
-import { EMPTY_CONVERSATION_RUNTIME } from "../domains/chat/runtimeState";
-import { createChatToolExecution } from "./chatToolExecution";
 import { createChatToolDispatch } from "./chatToolDispatch";
 import { allowChatToolInvocationJournal } from "../test-utils/chatToolInvocationJournal";
-import { runToolBatch } from "./ai/toolCallRunner";
-import { buildToolChatCompletionProviderItem } from "./ai/chatCompletionsCodec";
 import { afterAll, describe, expect, it, mock } from "bun:test";
 import { createToolCursor } from "../shared/toolOutputLimits";
 const actualTauriIpc = await import("./tauriIpc");
@@ -426,7 +420,7 @@ describe("workspaceToolExecutor helpers", () => {
       await loadWorkspaceToolExecutor();
     const routingOptions = {
       groupId: "macro-suite",
-      focusedProjectId: "web",
+      focusedProjectId: "web", taskId: null, branchName: null,
       virtualRootEnabled: true,
       projectMounts: [
         {
@@ -864,7 +858,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -909,7 +903,7 @@ describe("workspaceToolExecutor helpers", () => {
       { path: "/" },
       "Implement",
       {
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -966,7 +960,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -1023,7 +1017,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -1377,7 +1371,7 @@ describe("workspaceToolExecutor helpers", () => {
     } as Partial<MockAppState>);
     const options = {
       groupId: "macro-suite",
-      focusedProjectId: "web",
+      focusedProjectId: "web", taskId: null, branchName: null,
       virtualRootEnabled: true,
       projectMounts: [
         {
@@ -1692,7 +1686,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -1815,7 +1809,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -1910,7 +1904,7 @@ describe("workspaceToolExecutor helpers", () => {
       },
       "Implement",
       {
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -2089,7 +2083,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -2221,7 +2215,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -2321,7 +2315,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -2395,7 +2389,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         projectId: "web",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         defaultWorkspacePath: "C:/worktrees/web-task",
         workspacePathsByProjectId: {
           web: "C:/worktrees/web-task",
@@ -2489,7 +2483,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -2539,7 +2533,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -2591,7 +2585,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         projectId: "web",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: false,
         projectMounts: [
           {
@@ -2779,7 +2773,7 @@ describe("workspaceToolExecutor helpers", () => {
         { path: "src/config.ts", project_id: "weeb", content: "value" },
         "Implement",
         {
-          focusedProjectId: "web",
+          focusedProjectId: "web", taskId: null, branchName: null,
           virtualRootEnabled: true,
           projectMounts: [
             {
@@ -2963,7 +2957,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -3284,7 +3278,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         groupId: "macro-suite",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         virtualRootEnabled: true,
         projectMounts: [
           {
@@ -3528,7 +3522,7 @@ describe("workspaceToolExecutor helpers", () => {
       "Implement",
       {
         projectId: "web",
-        focusedProjectId: "web",
+        focusedProjectId: "web", taskId: null, branchName: null,
         defaultWorkspacePath: "C:/worktrees/web-task",
         workspacePathsByProjectId: {
           web: "C:/worktrees/web-task",
@@ -3545,7 +3539,6 @@ describe("workspaceToolExecutor helpers", () => {
     mock.restore();
   });
 });
-
 
 describe("tool catalogue to workspace execution", () => {
   const fixtures: Record<string, Record<string, unknown>> = {
@@ -3576,14 +3569,13 @@ describe("tool catalogue to workspace execution", () => {
         },
       },
     } as Partial<MockAppState>);
-    const { getImplementAgentToolPolicy } = await import("./toolModePolicy");
     const { applyEditingStrategyToToolIds } = await import("./aiEditingStrategy");
     const { filterCopilotSupportedToolIds, requireMacroToolRegistryEntry, toFunctionToolShape } = await import("../shared/macroToolRegistry");
     const { normalizeNativeProviderTools } = await import("./ai/toolDefinitions");
     const { applyToolsToChatCompletionsRequest, resolveChatCompletionProviderProfile } = await import("./ai/chatCompletionsCodec");
     const { runToolCallingLoop } = await import("./ai/toolCallingLoop");
     const { createStreamAccumulator } = await import("./ai/streamAccumulator");
-    const selected = applyEditingStrategyToToolIds(getImplementAgentToolPolicy("build").allowedToolIds, providerType, modelId);
+    const selected = applyEditingStrategyToToolIds(["write", "edit", "apply_patch", "ast_grep"], providerType, modelId);
     const allowedToolIds = providerType === "copilot" ? filterCopilotSupportedToolIds(selected) : selected;
     const options = {
       providerAdmission: { kind: "utility" as const },
@@ -3636,206 +3628,6 @@ describe("tool catalogue to workspace execution", () => {
   });
 });
 // Full conversation routing, with native IPC and persistence as controlled IO.
-async function checkpointConversationFixture(params: {
-  virtual?: boolean; refuse?: boolean; checkpointFailure?: boolean;
-  mutateDuringCheckpoint?: boolean; holdNative?: boolean; readOnly?: boolean;
-  secondRoot?: string;
-} = {}) {
-  let content = "export const value: string = 'old';\n";
-  let revision = "before";
-  const root = "C:/dev/macro-web";
-  const filePath = params.virtual ? "web/sample.ts" : "sample.ts";
-  const nativeCalls: Array<Record<string, unknown>> = [];
-  const checkpoints: AgentCodeCheckpointFile[][] = [];
-  let filesystemWrites = 0;
-  let cancellations = 0;
-  let started!: () => void;
-  const nativeStarted = new Promise<void>((resolve) => { started = resolve; });
-  let release!: () => void;
-  const nativeRelease = new Promise<void>((resolve) => { release = resolve; });
-  const controller = new AbortController();
-  const executor = await loadWorkspaceToolExecutor({
-    selectedProjectId: "web", selectedGroupId: "macro-suite",
-    tauriModule: {
-      isTauriAvailable: () => true,
-      fsExists: async () => true,
-      fsReadFileWithOptions: async () => ({
-        content, revision, language: "typescript", is_binary: false,
-        size: content.length, encoding: "utf-8", unix_mode: 0o755,
-      }),
-      fsWriteFile: async (args: {path: string; content: string; expectedRevision?: string; unixMode?: number}) => {
-        expect(args.expectedRevision).toBe("applied");
-        expect(args.unixMode).toBe(0o755);
-        if (args.expectedRevision !== revision) throw new Error("Revision conflict during rollback");
-        filesystemWrites++;
-        content = args.content; revision = "restored";
-        return {path: args.path, bytes_written: content.length, revision, created: false};
-      },
-      executeWorkspaceTool: async (request: Record<string, unknown>) => {
-        nativeCalls.push(request);
-        if (params.refuse) throw new Error("Revision conflict: concurrent writer");
-        const args = request.args as Record<string, unknown>;
-        if (request.toolId === "apply_patch") {
-          expect(Object.values(args.expected_revisions as object)).toEqual(params.secondRoot ? [revision, revision] : [revision]);
-          content = "export const value: string = 42;\n";
-        } else {
-          expect(args.expected_revision).toBe(revision);
-          content = String(args.content);
-        }
-        revision = nativeCalls.length === 1 ? "applied" : `applied-${nativeCalls.length}`;
-        started();
-        if (params.holdNative) await nativeRelease;
-        return JSON.stringify({ok: true, path: `${root}/sample.ts`, created: false, bytes_written: content.length,
-          files: [filePath, ...(params.secondRoot ? ["api/sample.ts"] : [])].map(path => ({path, validation: {revision, unix_mode: 0o755}})),
-          diagnostics: [{status: "ready"}],
-        });
-      },
-      cancelWorkspaceTool: async (id: string) => {
-        expect(nativeCalls.at(-1)?.executionId).toBe(id);
-        cancellations++; release(); return true;
-      },
-    },
-  } as Partial<MockAppState>);
-  const operation: FrozenToolCallContext = {
-    providerAdmission: { kind: 'conversation' },
-    conversationId: "conversation", sessionId: "session", turnId: "turn", assistantMessageId: "assistant",
-    mode: "Implement", agentType: "build", taskId: "task", signal: controller.signal,
-    allowedToolIds: ["write", "edit", "apply_patch"], scopedTurnConfiguration: null, mcpServers: [], riskLevel: "yolo",
-    executionContext: {
-      groupId: "macro-suite", groupName: "Macro Suite", projectId: "web", projectName: "Web", projectIds: ["web"],
-      actionableProjectIds: ["web"], contextProjectIds: [], focusedProjectId: "web", taskId: "task", branchName: "feature/test",
-      projectMounts: params.virtual ? [
-        {projectId: "web", groupId: "macro-suite", displayName: "Web", mountName: "web", workspacePath: root, isReadOnly: params.readOnly ?? false},
-        ...(params.secondRoot ? [{projectId: "api", groupId: "macro-suite", displayName: "API", mountName: "api", workspacePath: params.secondRoot, isReadOnly: false}] : []),
-      ] : [],
-      virtualRootEnabled: params.virtual ?? false, workspacePathsByProjectId: {web: root, ...(params.secondRoot ? {api: params.secondRoot} : {})}, defaultWorkspacePath: root, workspacePath: root,
-    },
-  };
-  const unexpected = async (): Promise<never> => { throw new Error("Unexpected unrelated IO"); };
-  const message: ChatMessage = {id: "assistant", conversation_id: "conversation", task_id: "task", role: "assistant", content: "", timestamp: "2026-01-01T00:00:00Z"};
-  const ports: ChatToolExecutionPorts = {
-    runtime: {read: () => ({...EMPTY_CONVERSATION_RUNTIME, phase: "streaming", sessionId: "session", turnId: "turn", assistantMessageId: "assistant"}), messages: () => [message], updateTrace: () => {}, persistPartial: async () => {}},
-    approvals: {epoch: 0, resolvers: new Map(), mutationVersions: new Map(), challenges: new Set(), serialize: async (_id, run) => run(), pending: () => undefined, publish: () => {}, grants: () => [], writeGrants: () => {}},
-    policy: {isSourceToolEnabled: async () => true, executionContext: () => operation.executionContext, loadRiskLevel: async () => "yolo", mcpRuntime: () => ({servers: [], tools: []}), resolveMcpRuntime: async () => ({servers: [], tools: [], failures: []}), isPlanReplicaDivergence: (_error): _error is never => false},
-    sources: {readFile: unexpected, addCitation: () => ""},
-    handlers: {configVirtualScope: async () => undefined, skill: async () => undefined, mcp: unexpected, taskTodo: async () => undefined, taskArtifact: async () => undefined, architect: async () => undefined},
-    terminal: {cachedSession: () => undefined, createSession: unexpected, readSession: unexpected, runCommand: unexpected, killSession: unexpected},
-    workspace: {executor: async () => executor, resolvePromotion: () => ({task: undefined, projectIds: [], unavailableResult: null}), promote: async () => null,
-      recordCheckpoint: async (checkpoint) => {
-        if (params.mutateDuringCheckpoint) {content = "external edit"; revision = "external";}
-        if (params.checkpointFailure) throw new Error("checkpoint unavailable");
-        checkpoints.push(checkpoint.files);
-      }},
-  };
-  const dispatch = createChatToolDispatch(operation, {
-    journal: allowChatToolInvocationJournal,
-    execute: createChatToolExecution(ports),
-    preserve: async (_operation, _name, _id, result) => result,
-    boundError: async (_operation, _name, _id, error) => error,
-  }, () => true, () => {});
-  const argsFor = (tool: string) => tool === "write" ? {path: filePath, content: "export const value: string = 42;\n"}
-    : tool === "edit" ? {path: filePath, old_text: "'old'", new_text: "42"}
-    : {patch_text: `*** Begin Patch\n*** Update File: ${filePath}\n@@\n-export const value: string = 'old';\n+export const value: string = 42;${params.secondRoot ? "\n*** Update File: api/sample.ts\n@@\n-export const value: string = 'old';\n+export const value: string = 42;" : ""}\n*** End Patch`};
-  const run = async (tool: string, args = argsFor(tool)) => {
-    const batch = await runToolBatch({
-      calls: [{id: "call", type: "function", function: {name: tool, arguments: JSON.stringify(args)}}],
-      messages: [], allowedTools: new Set(operation.allowedToolIds), schemas: new Map(), batchId: "batch", usedToolNames: new Set(),
-      accumulator: {beginToolTrace: () => {}, completeToolTrace: () => {}, addHiddenToolContext: () => {}, addHiddenContextBlock: () => {}, appendSystemChunk: () => {}},
-      options: {providerAdmission: {kind: "utility"}, providerId: "fixture", providerType: "openai", baseUrl: "https://example.invalid", modelId: "fixture", messages: [], signal: controller.signal,
-        onToken: () => {}, onComplete: () => {}, onError: () => {}, onToolCall: dispatch},
-    });
-    const result = batch.toolResults[0];
-    // The actual provider codec projects the text supplied on the next request.
-    return {result, nextTurn: buildToolChatCompletionProviderItem(result.tool_call_id, result.content, result.tool_name)};
-  };
-  return {run, controller, nativeStarted, release,
-    nativeCalls, checkpoints, state: () => ({content, revision, filesystemWrites, cancellations})};
-}
-
-describe("workspace checkpoints through chat and provider projection", () => {
-  for (const virtual of [false, true]) {
-    for (const tool of ["write", "edit", "apply_patch"]) {
-      it(`${tool}, ${virtual ? "virtual" : "direct"}: returns the applied revision and saves the checkpoint`, async () => {
-        const f = await checkpointConversationFixture({virtual});
-        const {result, nextTurn} = await f.run(tool);
-        expect(result.is_error).toBe(false);
-        const output = JSON.parse(String(nextTurn.content));
-        expect(output.files[0].validation.revision).toBe("applied");
-        expect(output.diagnostics).toEqual([]);
-        expect(f.nativeCalls).toHaveLength(1);
-        expect(f.nativeCalls[0].executionId).toEqual(expect.any(String));
-        expect(f.checkpoints).toHaveLength(1);
-        expect(f.checkpoints[0][0]).toMatchObject({before: {revision: "before", content: "export const value: string = 'old';\n"}, after: {revision: "applied", content: "export const value: string = 42;\n"}});
-        expect(f.state().filesystemWrites).toBe(0);
-      });
-      it(`${tool}, ${virtual ? "virtual" : "direct"}: checkpoint failure restores the applied revision`, async () => {
-        const f = await checkpointConversationFixture({virtual, checkpointFailure: true});
-        const {result} = await f.run(tool);
-        expect(result.is_error).toBe(true);
-        expect(result.error_kind).toBe("uncertain");
-        expect(result.content).toContain("reverted");
-        expect(f.state()).toMatchObject({content: "export const value: string = 'old';\n", filesystemWrites: 1});
-        expect(f.checkpoints).toHaveLength(0);
-      });
-      it(`${tool}, ${virtual ? "virtual" : "direct"}: rollback preserves a concurrent writer after checkpoint failure`, async () => {
-        const f = await checkpointConversationFixture({virtual, checkpointFailure: true, mutateDuringCheckpoint: true});
-        const {result} = await f.run(tool);
-        expect(result.is_error).toBe(true);
-        expect(result.content).toContain("rollback failed");
-        expect(f.state()).toMatchObject({content: "external edit", revision: "external", filesystemWrites: 0});
-        expect(f.checkpoints).toHaveLength(0);
-      });
-      it(`${tool}, ${virtual ? "virtual" : "direct"}: native refusal leaves the file and checkpoint untouched`, async () => {
-        const f = await checkpointConversationFixture({virtual, refuse: true});
-        const {result} = await f.run(tool);
-        expect(result.is_error).toBe(true);
-        expect(result.content).toContain("Revision conflict");
-        expect(f.state()).toMatchObject({revision: "before", filesystemWrites: 0});
-        expect(f.checkpoints).toHaveLength(0);
-      });
-      it(`${tool}, ${virtual ? "virtual" : "direct"}: stop waits for the mutation receipt and suppresses the next turn`, async () => {
-        const f = await checkpointConversationFixture({virtual, holdNative: true});
-        const running = f.run(tool);
-        await f.nativeStarted;
-        f.controller.abort();
-        await expect(running).rejects.toMatchObject({name: "AbortError"});
-        expect(f.state()).toMatchObject({cancellations: 1, revision: "applied", filesystemWrites: 0});
-        expect(f.checkpoints).toHaveLength(1);
-      });
-    }
-  }
-  it("keeps the captured root when the selection changes during the native wait", async () => {
-    const f = await checkpointConversationFixture({holdNative: true});
-    const running = f.run("write");
-    await f.nativeStarted;
-    const {useAppStore} = await import("../stores/useAppStore");
-    useAppStore.setState({selectedProjectId: "api"});
-    f.release();
-    const {result} = await running;
-    expect(result.is_error).toBe(false);
-    expect(f.checkpoints[0][0].workspacePath).toBe("C:/dev/macro-web");
-  });
-  it("refuses a read-only virtual mount before native execution", async () => {
-    const f = await checkpointConversationFixture({virtual: true, readOnly: true});
-    const {result} = await f.run("write");
-    expect(result.is_error).toBe(true);
-    expect(result.content).toContain("read-only");
-    expect(f.nativeCalls).toHaveLength(0);
-    expect(f.checkpoints).toHaveLength(0);
-  });
-});
-
-
-it("records both roots in a multi-mount patch checkpoint", async () => {
-  const secondRoot = "C:/dev/macro-api";
-  const fixture = await checkpointConversationFixture({virtual: true, secondRoot});
-  const {result} = await fixture.run("apply_patch");
-  expect(result.is_error).toBe(false);
-  expect(fixture.checkpoints).toHaveLength(1);
-  expect(fixture.checkpoints[0].map(file => file.workspacePath)).toEqual(["C:/dev/macro-web", secondRoot]);
-  expect(fixture.state().filesystemWrites).toBe(0);
-});
-
 // Regression of the independent audit: actual workspace adapter plus dispatch.
 for (const scenario of ['lost', 'command-name-in-error', 'refused', 'unavailable'] as const) {
   it(`keeps native Git mutation receipts distinct from pre-effect refusals: ${scenario}`, async () => {
@@ -3971,61 +3763,4 @@ for (const checkpoint of [false, true]) {
     expect(unknowns).toBe(1);
     expect(completions).toBe(0);
   });
-}
-
-function checkpointReceiptDispatch(tool: string, args: Record<string, unknown>, execute: () => Promise<string | undefined>) {
-  const counters = { completions: 0, unknowns: 0 };
-  const rows = new Set<string>();
-  const dispatch = createChatToolDispatch({ providerAdmission: { kind: 'conversation' }, conversationId: 'checkpoint-conversation', turnId: 't', assistantMessageId: 'm', allowedToolIds: [tool], signal: new AbortController().signal } as unknown as FrozenToolCallContext, {
-    journal: { ...allowChatToolInvocationJournal,
-      record: async input => { const row = await allowChatToolInvocationJournal.record(input); const is_new = !rows.has(input.callId); rows.add(input.callId); return { ...row, is_new }; },
-      complete: async input => { counters.completions++; return allowChatToolInvocationJournal.complete(input); },
-      markUnknown: async input => { counters.unknowns++; return allowChatToolInvocationJournal.markUnknown(input); },
-    },
-    execute, preserve: async (_o, _n, _c, result) => result, boundError: async (_o, _n, _c, error) => error,
-  }, () => true, () => {});
-  return { counters, invoke: () => dispatch(tool, args, 'checkpoint-original') };
-}
-for (const virtual of [false, true]) {
-it(`keeps a durable checkpoint receipt unknown after successful file compensation, virtual=${virtual}`, async()=>{
-  let content: string | null='old', revision='before', mutations=0, dbWrites=0;
-  const settings=new Map<string,string>();
-  const {executeWorkspaceTool}=await loadWorkspaceToolExecutor({tauriModule:{
-    isTauriAvailable:()=>true,
-    fsExists:async()=>content!==null,
-    fsReadFileWithOptions:async()=>({content,revision,is_binary:false,size:content?.length??0,encoding:'utf-8',language:'text'}),
-    fsDelete:async()=>{mutations++;content=null;revision='absent';},
-    fsWriteFile:async({path,content:next,expectedRevision}:{path:string;content:string;expectedRevision:string})=>{
-      expect(expectedRevision).toBe('absent'); mutations++; content=next;revision='restored';
-      return {path,bytes_written:next.length,created:true,revision};
-    },
-    dbGetAppSetting:async(key:string)=>settings.has(key)?{key,value_json:settings.get(key)}:null,
-    dbSetAppSetting:async({key,valueJson}:{key:string;valueJson:string})=>{
-      dbWrites++;settings.set(key,valueJson);throw new Error('checkpoint database receipt lost after commit');
-    },
-  }} as Partial<MockAppState>);
-  const {saveAgentCodeCheckpoints,loadAgentCodeCheckpoints,createAgentCodeCheckpoint}=await import('./agentCodeCheckpoints');
-  const args={path:virtual ? 'api/a.txt' : 'a.txt'};
-  const audit=checkpointReceiptDispatch('delete',args,()=>executeWorkspaceTool('delete',args,'Implement',{
-    workspacePath:'C:/work/synthetic',projectId:'api',
-    ...(virtual ? { virtualRootEnabled:true, projectMounts:[
-      {projectId:'api',mountName:'api',displayName:'API',workspacePath:'C:/work/synthetic'},
-      {projectId:'web',mountName:'web',displayName:'Web',workspacePath:'C:/work/other'},
-    ] } : {}), onCodeCheckpoint:async(checkpoint: {toolName: string; files: AgentCodeCheckpointFile[]})=>{
-      const saved=createAgentCodeCheckpoint([],{conversationId:'audit3-checkpoint',turnId:'audit3-t',assistantMessageId:'audit3-m',toolCallId:'audit3-original',toolName:checkpoint.toolName,files:checkpoint.files});
-      await saveAgentCodeCheckpoints('audit3-checkpoint',[saved]);
-    },
-  }));
-  const result=await audit.invoke();
-  const reloaded=await loadAgentCodeCheckpoints('audit3-checkpoint');
-  expect(content).toBe('old'); expect(mutations).toBe(2); expect(dbWrites).toBe(1);
-  expect(reloaded.length).toBe(1); expect(reloaded[0].files[0].after.exists).toBe(false);
-  // Restoring the file does not remove the checkpoint persisted before rejection.
-  expect(audit.counters).toEqual({completions:0,unknowns:1});
-  expect(result).toMatchObject({errorKind:'uncertain'});
-  await audit.invoke(); expect(mutations).toBe(2);expect(dbWrites).toBe(1);
-  if (!result || typeof result === 'string') throw new Error('Expected structured uncertainty');
-  expect(JSON.parse(result.result)).toMatchObject({outcome:'unknown',invocation:{callId:'checkpoint-original'},instruction:expect.stringContaining('Inspect')});
-});
-
 }

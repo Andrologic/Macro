@@ -1,7 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OperateBrowserSession } from '../../services/operateBrowserSession';
-import { startPreviewAccess, stopPreviewAccess, type AccessState } from '../../services/operatePreviewAccess';
 import { previewPoint, previewSelection } from '../../services/operatePreviewSelection';
 import { captureOperateBrowser, type BrowserCapture, type PreviewArea, type PreviewElement } from '../../services/tauriIpc';
 import { Dialog } from '../ui/Dialog';
@@ -11,7 +10,7 @@ import { BrowserExcerptReview } from './BrowserExcerptReview';
 import OperatePreviewDiagnostics from './OperatePreviewDiagnostics';
 import OperatePreviewRecording from './OperatePreviewRecording';
 
-function CaptureReview({ task, capture, close }: { task?: string; capture: BrowserCapture; close: () => void }) {
+function CaptureReview({ capture, close }: { capture: BrowserCapture; close: () => void }) {
   const { t } = useTranslation();
   const { snapshot, origin, png } = capture;
   const { width, height, elements } = snapshot;
@@ -62,7 +61,7 @@ function CaptureReview({ task, capture, close }: { task?: string; capture: Brows
           {picked && !element && <option value="-2">{t('implement.operatePanel.region')}</option>}
           {elements.map((entry, index) => <option key={index} value={index}>{entry.tag} · {entry.text.slice(0, 60)}</option>)}
         </select>
-        <BrowserExcerptReview task={task} png={png} dismiss={close} excerpt={{
+        <BrowserExcerptReview dismiss={close} excerpt={{
           origin, tag: element?.tag ?? (picked ? 'region' : 'viewport'), text: element?.text ?? '',
           viewport: width + ' × ' + height, area: picked && { x: picked.x, y: picked.y, w: picked.w, h: picked.h },
         }} />
@@ -71,8 +70,7 @@ function CaptureReview({ task, capture, close }: { task?: string; capture: Brows
   </Dialog>;
 }
 
-export default function LocalPreviewTools({ task, session, location }: {
-  task?: string; session: OperateBrowserSession; location: string;
+export default function LocalPreviewTools({ session, location }: { session: OperateBrowserSession; location: string;
 }) {
   const { t } = useTranslation();
   const [capture, setCapture] = useState<BrowserCapture>();
@@ -88,21 +86,9 @@ export default function LocalPreviewTools({ task, session, location }: {
     setDiagnosing(false);
     if (failure) setFailed('diagnosticFailed');
   }, []);
-  const [sharing, setSharing] = useState(false);
-  const [access, setAccess] = useState<AccessState | null>(null);
-  useLayoutEffect(() => () => stopPreviewAccess(session.label), [session, location, task]);
-  // Only a task conversation can receive page access.
-  const share = (mode: 'read' | 'interact') => {
-    if (!task) return;
-    setFailed(undefined);
-    setSharing(false);
-    void startPreviewAccess(session.label, task, location, mode, setAccess).catch(() => setFailed('accessFailed'));
-  };
   const tool = 'inline-flex h-6 items-center gap-1.5 rounded px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50';
   const take = async () => {
-    stopPreviewAccess(session.label);
     setFailed(undefined);
-    setSharing(false);
     setBusy(true);
     try {
       const signal = session.previewSignal;
@@ -125,42 +111,18 @@ export default function LocalPreviewTools({ task, session, location }: {
         disabled={busy} onClick={() => void take()}>
         <Icon name="camera" size={14} />{t('implement.operatePanel.capture')}
       </button>
-      {access ? <>
-        <span role="status" className="inline-flex items-center gap-1 text-primary">
-          <Icon name={access.activity ? 'loader' : 'eye'} size={14} className={access.activity ? 'animate-spin' : ''} />
-          {t(access.mode === 'read' ? 'implement.operatePanel.agentReading' : 'implement.operatePanel.agentInteracting')}
-        </span>
-        <button type="button" className="h-6 rounded bg-primary px-2 font-medium text-primary-foreground"
-          onClick={() => stopPreviewAccess(session.label)}>{t('implement.operatePanel.reclaim')}</button>
-      </> : task && <button type="button" className={tool} aria-expanded={sharing} disabled={busy}
-        onClick={() => { setSharing(!sharing); setFailed(undefined); }}>
-        <Icon name="lock" size={14} />{t('implement.operatePanel.sharePreview')}
-      </button>}
-      {!access && <PanelHeaderIconButton icon="terminal" className="ml-auto size-6 border-transparent bg-transparent"
+      {<PanelHeaderIconButton icon="terminal" className="ml-auto size-6 border-transparent bg-transparent"
         disabled={busy} label={t('implement.operatePanel.diagnostic')} onClick={() => {
           setFailed(undefined);
-          setSharing(false);
           setDiagnosing(true);
         }} />}
-      {!access && <PanelHeaderIconButton icon="circle-dot" className="size-6 border-transparent bg-transparent"
+      {<PanelHeaderIconButton icon="circle-dot" className="size-6 border-transparent bg-transparent"
         disabled={busy} label={t('implement.operatePanel.recordPreview')} onClick={() => {
           setFailed(undefined);
-          setSharing(false);
           setRecording('confirm');
         }} />}
-      {sharing && <div className="w-full space-y-2 px-1 py-1.5">
-        <strong className="break-all" dir="ltr">{new URL(location).origin}</strong>
-        <p className="leading-relaxed text-muted-foreground">{t('implement.operatePanel.agentConsent')}</p>
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent"
-            onClick={() => share('read')}>{t('implement.operatePanel.agentRead')}</button>
-          <button type="button" className="rounded border border-border px-2 py-1 hover:bg-accent"
-            onClick={() => share('interact')}>{t('implement.operatePanel.agentAct')}</button>
-          <button type="button" className={tool} onClick={() => setSharing(false)}>{t('common.cancel')}</button>
-        </div>
-      </div>}
       {failed && <p role="alert" className="w-full text-destructive">{t(`implement.operatePanel.${failed}`)}</p>}
     </div>
-    {capture && <CaptureReview task={task} capture={capture} close={() => setCapture(undefined)} />}
+    {capture && <CaptureReview capture={capture} close={() => setCapture(undefined)} />}
   </>;
 }

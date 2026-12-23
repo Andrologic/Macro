@@ -1,4 +1,4 @@
-import { configureProductionWorkflowRunAccess030 } from './workflowAgentTasks';
+import { configureProductionWorkflowRunAccess030 } from './workflowRunAccess';
 import { createLifecycleScope, type LifecycleContext, type LifecycleScope } from './lifecycleScope';
 import { preloadModePanels } from '../components/layout/modePanelLoaders';
 import type { AppMode } from '../types';
@@ -8,7 +8,6 @@ import { useChatStore } from '../stores/useChatStore';
 import { useProviderStore } from '../stores/useProviderStore';
 import { useShortcutsStore } from '../stores/useShortcutsStore';
 import { useSkillsStore } from '../stores/useSkillsStore';
-import { useTaskStore } from '../stores/useTaskStore';
 import { useToolsStore } from '../stores/useToolsStore';
 import { devLogger } from '../utils/devLogger';
 import { toServiceError } from './contracts/errors';
@@ -49,8 +48,6 @@ export interface AppBootstrapDependencies {
   initializeAppCritical: AppBootstrapInit;
   resumeAppAfterInitialize: AppBootstrapInit;
   initializeChatCritical: AppBootstrapInit;
-  initializeTasksCritical: AppBootstrapInit;
-  resumeTasksAfterInitialize: AppBootstrapInit;
   initializeTools: AppBootstrapInit;
   initializeSkills: AppBootstrapInit;
   initializeProviders: AppBootstrapInit;
@@ -273,10 +270,7 @@ export const createAppBootstrapController = (
         return;
       }
 
-      await Promise.all([
-        initWithTracking('Task Critical', dependencies.initializeTasksCritical, 'critical'),
-        initWithTracking('Chat Critical', dependencies.initializeChatCritical, 'critical'),
-      ]);
+      await initWithTracking('Chat Critical', dependencies.initializeChatCritical, 'critical');
 
       if (!isActive()) return;
       if (dependencies.startSubscriptions) scope.own(dependencies.startSubscriptions(scope));
@@ -300,14 +294,9 @@ export const createAppBootstrapController = (
       }
 
       if (!isActive()) return;
-      const highPriorityInit = Promise.all([
-        initWithTracking('App Resume', dependencies.resumeAppAfterInitialize, 'high', {
-          warningOnly: true,
-        }),
-        initWithTracking('Task Resume', dependencies.resumeTasksAfterInitialize, 'high', {
-          warningOnly: true,
-        }),
-      ]).then(() => {
+      const highPriorityInit = initWithTracking('App Resume', dependencies.resumeAppAfterInitialize, 'high', {
+        warningOnly: true,
+      }).then(() => {
         if (isActive()) {
           updateSnapshotForRun(activeRunId, (current) => ({ ...current, high: true }));
         }
@@ -456,7 +445,6 @@ export const getAppBootstrapDependencies = (): AppBootstrapDependencies => ({
   startSubscriptions: (context) => {
     const scope = createLifecycleScope();
     try {
-      scope.own(useTaskStore.getState().startAppSync(context));
       scope.own(useChatStore.getState().startSubscriptions(context));
       return () => scope.stop();
     } catch (error) {
@@ -466,17 +454,11 @@ export const getAppBootstrapDependencies = (): AppBootstrapDependencies => ({
       throw error;
     }
   },
-  drainSubscriptions: async () => {
-    await Promise.all([
-      useTaskStore.getState().drainAppSync(),
-      useChatStore.getState().drainSubscriptions(),
-    ]);
-  },
+  drainSubscriptions: () => useChatStore.getState().drainSubscriptions(),
   initializeDatabaseCritical: waitForDatabaseInitialization,
   migrateArchitectLibrary: async (context) => {
     if (
-      !isTauriAvailable() ||
-      (import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1')
+      !isTauriAvailable()
     ) return;
     context?.assertActive();
     const report = await architectLibrary.migrateLegacy();
@@ -490,8 +472,6 @@ export const getAppBootstrapDependencies = (): AppBootstrapDependencies => ({
   },
   resumeAppAfterInitialize: useAppStore.getState().resumeAfterInitialize,
   initializeChatCritical: useChatStore.getState().initializeCritical,
-  initializeTasksCritical: useTaskStore.getState().initializeCritical,
-  resumeTasksAfterInitialize: useTaskStore.getState().resumeAfterInitialize,
   initializeTools: useToolsStore.getState().loadSettings,
   initializeSkills: useSkillsStore.getState().loadSettings,
   initializeProviders: (context) =>

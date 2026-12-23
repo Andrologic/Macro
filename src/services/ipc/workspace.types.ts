@@ -13,9 +13,7 @@ WorkspaceArchitectPlanRuntimeStatusDto as NativeWorkspaceArchitectPlanRuntimeSta
 WorkspaceArchitectPlanSummaryDto as NativeWorkspaceArchitectPlanSummaryDto,
 WorkspaceArchitectPlanTranscriptDto as NativeWorkspaceArchitectPlanTranscriptDto,
 WorkspaceBootstrapDto as NativeWorkspaceBootstrapDto,
-ManualFeatureDto as NativeWorkspaceManualFeatureDto,
 WorkspaceTaskExecutionTargetDto as NativeWorkspaceManualFeatureExecutionTargetDto,
-ManualFeatureMergeWorkflowDto as NativeWorkspaceManualFeatureMergeWorkflowDto,
 ManualFeatureMergeWorkflowRepositoryDto as NativeWorkspaceManualFeatureMergeWorkflowRepositoryDto,
 WorkspaceMetadataDto as NativeWorkspaceMetadataDto,
 WorkspaceMetadataRecoveryHintDto as NativeWorkspaceMetadataRecoveryHintDto,
@@ -208,18 +206,6 @@ export type WorkspaceManualFeatureMergeWorkflowRepositoryDto = OptionalFields<Om
   workflowSession?: GitWorkflowSessionDto;
   repositoryRootPath?: string | null;
   mergeStrategy?: string;
-};
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type WorkspaceManualFeatureMergeWorkflowDto = OptionalFields<OmitFields<NativeWorkspaceManualFeatureMergeWorkflowDto, "repositories">, "lastLoadedAt" | "message"> & {
-  repositories: WorkspaceManualFeatureMergeWorkflowRepositoryDto[];
-};
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type WorkspaceManualFeatureDto = OmitFields<NativeWorkspaceManualFeatureDto, "taskKind" | "executionTargets" | "mergeWorkflow"> & {
-  taskKind: 'feature' | 'bugfix' | 'hotfix' | 'direct' | null;
-  executionTargets: WorkspaceManualFeatureExecutionTargetDto[];
-  mergeWorkflow?: WorkspaceManualFeatureMergeWorkflowDto | null;
 };
 
 export type DebugResetProjectReportDto = NativeDebugResetProjectReportDto;

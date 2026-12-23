@@ -25,7 +25,6 @@ export interface ChatStreamLifecycleRuntimeParams {
   turnId: string | null;
   assistantMessageId: string;
   modeAtSend: AppMode;
-  resolvedTaskId?: string | null;
   providerContext: ChatStreamLifecycleProviderContext;
 }
 
@@ -42,12 +41,6 @@ export interface ChatStreamLifecycleRuntimeAdapters {
   ) => void;
   updateMessageContent: (messageId: string, content: string) => void;
   markProviderReachable: (providerId: string, modelId: string) => void;
-  getTaskStatus: (taskId: string) => string | null | undefined;
-  markTaskAwaitingResponse: (taskId: string) => Promise<void> | void;
-  assistantTurnRequiresUserReply: (
-    visibleContent: string,
-    hiddenContext?: string,
-  ) => boolean;
   updateConversationAfterCompletion: (
     conversationId: string,
     visibleContent: string,
@@ -67,10 +60,6 @@ export interface ChatStreamLifecycleRuntimeAdapters {
   ) => Promise<void>;
   consolidatePendingToolBoundaryCompactionAfterPersistence: () => Promise<void>;
   onAssistantPersisted?: () => void | Promise<void>;
-  syncMacroMetadataAfterStream: (
-    mode: AppMode,
-    conversationId: string,
-  ) => Promise<void> | void;
   setCompletionPersistenceError: (params: {
     conversationId: string;
     sessionId: string;
@@ -84,7 +73,6 @@ export interface ChatStreamLifecycleRuntimeAdapters {
     turnId: string | null;
     assistantMessageId: string;
   }) => void;
-  maybeMarkImplementTaskFailedAfterStreamError: () => Promise<void>;
   tryRecoverFromOverflow: (
     error: Error,
     tokenControls: ChatStreamTokenControls,
@@ -99,10 +87,6 @@ export interface ChatStreamLifecycleRuntimeAdapters {
   warn: (message: string, error: unknown) => void;
   info: (message: string) => void;
 }
-
-const isTaskStatusAwaitingResponseEligible = (
-  status: string | null | undefined,
-): boolean => status !== null && status !== undefined && status !== "Completed" && status !== "Failed";
 
 const hasAssistantProgress = (message: ChatMessage | undefined): boolean =>
   Boolean(
@@ -234,26 +218,6 @@ export const createChatStreamLifecycleRuntime = (params: {
     return true;
   };
 
-  const maybeMarkTaskAwaitingResponse = (
-    result: StreamCompletionResult,
-  ): void => {
-    const taskStatus = stream.resolvedTaskId
-      ? adapters.getTaskStatus(stream.resolvedTaskId)
-      : null;
-    const shouldMarkTaskAwaitingResponse =
-      stream.modeAtSend === "Implement" &&
-      Boolean(stream.resolvedTaskId) &&
-      isTaskStatusAwaitingResponseEligible(taskStatus) &&
-      adapters.assistantTurnRequiresUserReply(
-        result.visibleContent,
-        result.hiddenContext,
-      );
-
-    if (shouldMarkTaskAwaitingResponse && stream.resolvedTaskId) {
-      void adapters.markTaskAwaitingResponse(stream.resolvedTaskId);
-    }
-  };
-
   const persistPartialAssistantSafely = async (
     message: ChatMessage,
     warning: string,
@@ -263,14 +227,6 @@ export const createChatStreamLifecycleRuntime = (params: {
     } catch (persistError) {
       adapters.warn(warning, persistError);
       return;
-    }
-    // Interrupted responses are durable too: keep the captured plan transcript
-    // aligned after saving, without publishing work from a departed turn.
-    if (!(adapters.isTurnCurrent?.() ?? true)) return;
-    try {
-      await adapters.syncMacroMetadataAfterStream(stream.modeAtSend, stream.conversationId);
-    } catch (syncError) {
-      adapters.warn("Failed to sync metadata after partial assistant persistence:", syncError);
     }
   };
 
@@ -422,7 +378,6 @@ export const createChatStreamLifecycleRuntime = (params: {
         return;
       }
 
-      maybeMarkTaskAwaitingResponse(result);
       adapters.updateConversationAfterCompletion(
         stream.conversationId,
         result.visibleContent,
@@ -433,13 +388,7 @@ export const createChatStreamLifecycleRuntime = (params: {
         stream.providerContext,
       );
 
-      const persisted = await persistAssistantStreamResultAndConsolidate(completedResult);
-      if (persisted && (adapters.isTurnCurrent?.() ?? true)) {
-        void adapters.syncMacroMetadataAfterStream(
-          stream.modeAtSend,
-          stream.conversationId,
-        );
-      }
+      await persistAssistantStreamResultAndConsolidate(completedResult);
       tokenControls.dispose();
     },
 
@@ -468,7 +417,6 @@ export const createChatStreamLifecycleRuntime = (params: {
       tokenControls.dispose();
       settleInterruptedToolTraces();
       adapters.clearLiveStreamContextEstimate(stream.conversationId);
-      await adapters.maybeMarkImplementTaskFailedAfterStreamError();
 
       if (adapters.isAbortSignalAborted()) {
         await persistAbortedTurn(tokenControls);

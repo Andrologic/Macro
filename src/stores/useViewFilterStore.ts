@@ -23,22 +23,12 @@ const jsonEqual = (left: unknown, right: unknown): boolean =>
 type FilterField =
   | 'implementProjectId'
   | 'implementStatus'
-  | 'implementSnoozes'
-  | 'implementSnoozeShortcut'
-  | 'implementShowArchived'
-  | 'implementShowBlockedTasks'
-  | 'implementShowWithoutInteraction'
   | 'architectShowArchived'
   | 'chatShowArchived';
 
 const mutationVersions: Record<FilterField, number> = {
   implementProjectId: 0,
   implementStatus: 0,
-  implementSnoozes: 0,
-  implementSnoozeShortcut: 0,
-  implementShowArchived: 0,
-  implementShowBlockedTasks: 0,
-  implementShowWithoutInteraction: 0,
   architectShowArchived: 0,
   chatShowArchived: 0,
 };
@@ -54,11 +44,6 @@ interface ViewFilterStore {
   hydrate: (context?: LifecycleContext) => Promise<void>;
   setImplementProjectFilter: (projectId: string) => void;
   setImplementStatusFilter: (status: TaskQueueStatusFilter) => void;
-  setImplementTaskSnooze: (taskId: string, until: number | null) => void;
-  setImplementSnoozeShortcut: (minutes: number | null) => void;
-  setImplementShowArchived: (showArchived: boolean) => void;
-  setImplementShowBlockedTasks: (showBlockedTasks: boolean) => void;
-  setImplementShowWithoutInteraction: (showWithoutInteraction: boolean) => void;
   resetImplementFilters: () => void;
   setArchitectShowArchived: (showArchived: boolean) => void;
   resetArchitectFilters: () => void;
@@ -162,12 +147,7 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
 
           set((state) => ({
             implement: {
-              ...(mutationVersions.implementSnoozes === versions.implementSnoozes
-                ? implement.snoozedUntilByTaskId && { snoozedUntilByTaskId: implement.snoozedUntilByTaskId }
-                : state.implement.snoozedUntilByTaskId && { snoozedUntilByTaskId: state.implement.snoozedUntilByTaskId }),
-              ...(mutationVersions.implementSnoozeShortcut === versions.implementSnoozeShortcut
-                ? implement.snoozeShortcutMinutes && { snoozeShortcutMinutes: implement.snoozeShortcutMinutes }
-                : state.implement.snoozeShortcutMinutes && { snoozeShortcutMinutes: state.implement.snoozeShortcutMinutes }),
+              ...implement,
               version: 1,
               projectId:
                 mutationVersions.implementProjectId === versions.implementProjectId
@@ -177,18 +157,6 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
                 mutationVersions.implementStatus === versions.implementStatus
                   ? implement.status
                   : state.implement.status,
-              showArchived:
-                mutationVersions.implementShowArchived === versions.implementShowArchived
-                  ? implement.showArchived
-                  : state.implement.showArchived,
-              showWithoutInteraction:
-                mutationVersions.implementShowWithoutInteraction === versions.implementShowWithoutInteraction
-                  ? implement.showWithoutInteraction
-                  : state.implement.showWithoutInteraction,
-              showBlockedTasks:
-                mutationVersions.implementShowBlockedTasks === versions.implementShowBlockedTasks
-                  ? implement.showBlockedTasks
-                  : state.implement.showBlockedTasks,
             },
             architect: mutationVersions.architectShowArchived === versions.architectShowArchived
               ? architect
@@ -202,11 +170,6 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
           if (
             mutationVersions.implementProjectId !== versions.implementProjectId ||
             mutationVersions.implementStatus !== versions.implementStatus ||
-            mutationVersions.implementSnoozes !== versions.implementSnoozes ||
-            mutationVersions.implementSnoozeShortcut !== versions.implementSnoozeShortcut ||
-            mutationVersions.implementShowArchived !== versions.implementShowArchived ||
-            mutationVersions.implementShowBlockedTasks !== versions.implementShowBlockedTasks ||
-            mutationVersions.implementShowWithoutInteraction !== versions.implementShowWithoutInteraction ||
             (persistedImplement !== undefined && !jsonEqual(persistedImplement, implement))
           ) {
             persist(PREF_KEYS.IMPLEMENT_VIEW_FILTERS, get().implement);
@@ -243,35 +206,9 @@ export const useViewFilterStore = create<ViewFilterStore>((set, get) => {
       updateImplement(['implementStatus'], (current) =>
         normalizeImplementViewFilters({ ...current, status }));
     },
-    setImplementTaskSnooze: (taskId, until) => updateImplement(['implementSnoozes'], (current) => {
-      const snoozes = { ...current.snoozedUntilByTaskId };
-      if (until === null) delete snoozes[taskId];
-      else snoozes[taskId] = until;
-      return normalizeImplementViewFilters({ ...current, snoozedUntilByTaskId: snoozes });
-    }),
-    setImplementSnoozeShortcut: (minutes) => updateImplement(['implementSnoozeShortcut'], (current) =>
-      normalizeImplementViewFilters({ ...current, snoozeShortcutMinutes: minutes })),
-    setImplementShowArchived: (showArchived) => {
-      updateImplement(
-        ['implementShowArchived'],
-        (current) => ({ ...current, showArchived }),
-      );
-    },
-    setImplementShowBlockedTasks: (showBlockedTasks) => updateImplement(
-      ['implementShowBlockedTasks'],
-      (current) => ({ ...current, showBlockedTasks }),
-    ),
-    setImplementShowWithoutInteraction: (showWithoutInteraction) => updateImplement(
-      ['implementShowWithoutInteraction'],
-      (current) => ({ ...current, showWithoutInteraction }),
-    ),
     resetImplementFilters: () => updateImplement(
-      ['implementProjectId', 'implementStatus', 'implementShowArchived', 'implementShowBlockedTasks', 'implementShowWithoutInteraction'],
-      ({ snoozedUntilByTaskId, snoozeShortcutMinutes }) => ({
-        ...DEFAULT_IMPLEMENT_VIEW_FILTERS,
-        ...(snoozedUntilByTaskId && { snoozedUntilByTaskId }),
-        ...(snoozeShortcutMinutes && { snoozeShortcutMinutes }),
-      }),
+      ['implementProjectId', 'implementStatus'],
+      (current) => ({ ...current, ...DEFAULT_IMPLEMENT_VIEW_FILTERS }),
     ),
     setArchitectShowArchived: (showArchived) => {
       updateArchitect({ version: 1, showArchived });

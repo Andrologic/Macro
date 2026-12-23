@@ -8,7 +8,7 @@ import type {
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import ArchitectLibraryNavigator from "./ArchitectLibraryNavigator";
-import ArchitectStrategyPanel from "./ArchitectStrategyPanel";
+import { ArchitectBlueprintPanel } from "./ArchitectBlueprintPanel";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { useArchitectViewStore } from "../../stores/useArchitectViewStore";
 import { useCitationsStore } from "../../stores/useCitationsStore";
@@ -150,7 +150,7 @@ async function mount(port: ReturnType<typeof libraryPort>) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root.render(<><ArchitectLibraryNavigator /><ArchitectStrategyPanel /></>));
+  await act(async () => root.render(<><ArchitectLibraryNavigator /><ArchitectBlueprintPanel /></>));
 }
 const click = async (selector: string) => {
   const button = document.querySelector<HTMLButtonElement>(selector);
@@ -261,7 +261,6 @@ it("creates a project without Git, saves revisioned drafts and adapts the exact 
   expect(panel().textContent).toContain("Adapted from version 1");
   expect(port.versions.get(blueprint.id)![1]).toEqual(v1);
 });
-
 
 it("saves an exact draft and downloads its frozen archive from a restored conversation card", async () => {
   const port = libraryPort();

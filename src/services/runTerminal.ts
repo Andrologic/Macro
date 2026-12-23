@@ -1,6 +1,5 @@
 import { operateMachine, workflowRunTargetSnapshot030, type WorkflowRunTarget030 } from './operateWorkspace';
-import type { TerminalTaskScope } from './manualTerminalTargets';
-import type { WorkflowRunRegistration030 } from './workflowAgentTasks';
+import type { WorkflowRunRegistration030 } from './workflowRunAccess';
 
 /** Matches the reserved owner written by `terminal_create_run_tab`. */
 const RUN_TERMINAL_PROJECT = 'agsdl-run';
@@ -13,19 +12,8 @@ export interface RunTerminalTarget {
 
 export const runTerminalTaskId = (systemStartId: string): string => `${RUN_TERMINAL_PROJECT}:${systemStartId}`;
 
-export const runTerminalScope = (systemStartId: string): TerminalTaskScope => ({
-  taskId: runTerminalTaskId(systemStartId),
-  groupId: null,
-  projectId: RUN_TERMINAL_PROJECT,
-  preferredProjectId: RUN_TERMINAL_PROJECT,
-  scopedProjectIds: [RUN_TERMINAL_PROJECT],
-  projects: [],
-});
-
-export const selectedRunTerminalScope = (): TerminalTaskScope | null => {
-  const target = workflowRunTargetSnapshot030();
-  return target ? runTerminalScope(target.scope.systemStartId) : null;
-};
+export const isSelectedRun = (systemStartId: string): boolean =>
+  workflowRunTargetSnapshot030()?.scope.systemStartId === systemStartId;
 
 /** Only a run launched on this machine has a working folder a local shell can open. */
 export function resolveRunTerminalTarget(

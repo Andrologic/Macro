@@ -7,8 +7,11 @@ import { agsdlSessionKey,useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useChatStore } from "../../stores/useChatStore";
 import { AgsdlEditor } from "./AgsdlEditor";
 
-const target = { branchName: "develop", planId: "viewer-test" };
+const target = { blueprintId: "viewer-test" };
 const key = agsdlSessionKey(target);
+const attachToChat = async (selection: Parameters<typeof chatContext.prepareAgsdlChatContext>[1]) => {
+  await chatContext.prepareAgsdlChatContext(target, selection);
+};
 let root: Root | undefined;
 let container: HTMLDivElement | undefined;
 const inspectNode = async (node: HTMLButtonElement) => act(async () => {
@@ -34,7 +37,7 @@ describe("AgSDL viewer", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root!.render(<AgsdlEditor target={target} />));
+    await act(async () => root!.render(<AgsdlEditor target={target} onAttachContext={attachToChat} />));
   };
 
   it("refuses a 0.2 document clearly without editing or execution controls", async () => {
@@ -128,7 +131,7 @@ describe("AgSDL viewer", () => {
     await mount();
     const closeExpanded = mock(() => undefined);
     const attach = spyOn(chatContext, "prepareAgsdlChatContext").mockRejectedValueOnce(new Error("Storage unavailable"));
-    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} />));
+    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} onAttachContext={attachToChat} />));
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
     const button = document.body.querySelector<HTMLButtonElement>('[aria-label="Attach to chat"]')!;
     await act(async () => button.click());
@@ -149,7 +152,7 @@ describe("AgSDL viewer", () => {
       { rule: "resource-rule", outcome: "fail", details: "Check this resource", location: { pointer: "/graphs/0/steps/0/resources/0" } },
       { rule: "unknown-rule", outcome: "fail", details: "Unknown location", location: { pointer: "/missing" } },
     ] }] }] } } })));
-    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} />));
+    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} onAttachContext={attachToChat} />));
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
     const button = [...document.body.querySelectorAll<HTMLButtonElement>(".agsdl-inspector button")].find(button => button.textContent === "Prepare correction in chat")!;
     await act(async () => button.click());

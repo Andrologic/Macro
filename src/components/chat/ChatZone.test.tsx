@@ -26,8 +26,6 @@ import { useCitationsStore } from '../../stores/useCitationsStore';
 import type { PendingToolApproval } from '../../types';
 import type { ComposerDraft } from '../../stores/useChatStore';
 import type { QueuedSubmissionPreview } from '../../stores/chat/chatQueuedSubmissionRuntime';
-import { useChatStore as draftLifecycleStore } from '../../stores/useChatStore';
-import { clearConflictAssistantContext, registerConflictAssistantContext } from '../../services/conflictAssistantContext';
 import {
   COMPOSER_DRAFTS_STORAGE_KEY,
   loadComposerDraftsFromStorage,
@@ -35,8 +33,10 @@ import {
 } from '../../stores/chat/chatLocalSessionState';
 import { registerArchitectScenarios } from './__tests__/architect.scenarios';
 import { registerCompactionScenarios } from './__tests__/compaction.scenarios';
-import { registerImplementScenarios } from './__tests__/implement.scenarios';
 import { registerQuestionnaireApprovalScenarios } from './__tests__/questionnaireApproval.scenarios';
+
+// Captured before the composer is replaced below; its stores follow the later mocks.
+const { default: RealLazyComposerEditor } = await import('./composer/LazyComposerEditor');
 
 type AppMode = 'Chat' | 'Architect' | 'Implement';
 
@@ -225,15 +225,10 @@ export type MockChatState = {
 
 export type AppStoreState = {
   mode: AppMode;
-  agentType: 'build' | 'plan';
   setAgentType: ReturnType<typeof mock>;
   selectedGroupId: string | null;
   selectedProjectId: string | null;
-  selectedTaskId: string | null;
   projectGroups: unknown[];
-  activeArchitectPlanId: string | null;
-  activePlanContext: { id: string; [key: string]: unknown } | null;
-  planNodes: unknown[];
   predictedBranches: unknown[];
   openSettings: ReturnType<typeof mock>;
   setLeftPanelOpen: ReturnType<typeof mock>;
@@ -251,45 +246,10 @@ type ShortcutsState = {
   promptHistoryNavigationMode: string;
 };
 
-export type TaskState = {
-  tasks: Array<{
-    id: string;
-    title: string;
-    draft?: boolean;
-    task_source?: 'architect' | 'standalone' | 'plan_finalization';
-    standalone_kind?: 'legacy' | 'manual_feature' | null;
-    task_kind?: 'feature' | 'bugfix' | 'hotfix' | 'direct' | null;
-    is_blocked?: boolean;
-    blocked_by?: string[];
-    status?: string;
-    execution_targets?: Array<{
-      projectId: string;
-      executionMode?: 'git' | 'direct';
-    }>;
-    project_ids?: string[];
-    project_id?: string | null;
-    plan_id?: string | null;
-    plan_title?: string | null;
-    branch_name?: string;
-    dependencies?: string[];
-    estimated_changes?: Array<{ operation: string; path: string }>;
-    description?: string;
-    todos?: Array<{
-      id: string;
-      title: string;
-      description?: string;
-      status: 'pending' | 'in-progress' | 'done';
-    }>;
-  }>;
-  getTaskById: (taskId: string) => TaskState['tasks'][number] | null;
-  startTask: ReturnType<typeof mock>;
-};
-
 let appState: AppStoreState;
 let chatState: MockChatState;
 let providerState: ProviderState;
 let shortcutsState: ShortcutsState;
-let taskState: TaskState;
 let skillsState: {
   getSkillById: ReturnType<typeof mock>;
   refreshSkills: ReturnType<typeof mock>;
@@ -358,7 +318,6 @@ const useChatStore = Object.assign(
   chatStoreMock,
 );
 // Capture the real store before installing the component's presentation mocks.
-const realDraftStore = draftLifecycleStore;
 const useProviderStore = createStoreHookMock(() => providerState, (nextState) => {
   providerState = nextState;
 });
@@ -367,9 +326,6 @@ const useSkillsStore = createStoreHookMock(() => skillsState, (nextState) => {
 });
 const useShortcutsStore = createStoreHookMock(() => shortcutsState, (nextState) => {
   shortcutsState = nextState;
-});
-const useTaskStore = createStoreHookMock(() => taskState, (nextState) => {
-  taskState = nextState;
 });
 const translationMock = createTranslationMock({
   'errors.degraded.fallback.dynamic': '{{message}}',
@@ -476,15 +432,13 @@ const resetNotifyMocks = () => {
 const loadChatZoneModule = async (
   useRichComposer = false,
   chatStore: typeof useChatStore | UseBoundStore<StoreApi<MockChatState>> = useChatStore,
-  demoWorkflowJourney = true,
 ) => {
   importCounter += 1;
   mock.restore();
 
   installReactI18nextMock(translationMock);
 
-  // These fixtures exercise plan-based Architect, retained by the demo.
-  mock.module('../../services/operateWorkspace', () => ({ demoWorkflowJourney, isOperateWorkspace: (mode: string) => mode === 'Implement' }));
+  mock.module('../../services/operateWorkspace', () => ({ isOperateWorkspace: (mode: string) => mode === 'Implement' }));
   mock.module('../../stores/useAppStore', () => ({
     useAppStore,
   }));
@@ -558,7 +512,6 @@ const loadChatZoneModule = async (
       deleteBlockReason: null,
     }),
     getPlanActivationCandidateTask: () => null,
-    useTaskStore,
   }));
 
   mock.module('../../hooks/useScrollMagnet', () => ({
@@ -619,22 +572,11 @@ const loadChatZoneModule = async (
     ScrollSeparator: () => <div data-testid="scroll-separator" />,
   }));
 
-  mock.module('../tasks/TaskExecutionGraphDialog', () => ({
-    default: ({ task, onClose }: { task: { id: string; title: string }; onClose: () => void }) => (
-      <div role="dialog" data-task-id={task.id}>
-        {task.title}
-        <button onClick={onClose}>Close workflow</button>
-      </div>
-    ),
-  }));
-
   mock.module('../modals/ImagePreviewModal', () => ({
     ImagePreviewModal: () => null,
   }));
 
-  const RichComposer = useRichComposer
-    ? (await import(`./composer/LazyComposerEditor.tsx?rich-chat-zone-test=${importCounter}`)).default
-    : null;
+  const RichComposer = useRichComposer ? RealLazyComposerEditor : null;
   mock.module('./composer/LazyComposerEditor', () => ({
     __esModule: true,
     default: RichComposer ?? React.forwardRef((props: Record<string, unknown>, ref: React.ForwardedRef<{
@@ -744,10 +686,6 @@ const loadChatZoneModule = async (
     subscribePreference: mock(() => () => undefined),
   }));
 
-  await Promise.all([
-    import('./AgentCodeReplayConfirmModal'),
-    import('../architect/PlanFormModal'),
-  ]);
   ({ default: ChatZone } = await import(`./ChatZone.tsx?chat-zone-test=${importCounter}`));
 };
 
@@ -758,13 +696,23 @@ const preloadChatZoneLazyComponents = async () => {
     import('./QuestionnaireFooter'),
     import('./ToolApprovalFooter'),
     import('./QuestionnaireResponseSummary'),
-    import('./ImplementTaskTodoDropdown'),
-    import('../tasks/TaskExecutionGraphDialog'),
     import('./ContextWindowIndicator'),
-    import('./AgentCodeReplayConfirmModal'),
     import('../modals/ImagePreviewModal'),
-    import('../architect/PlanFormModal'),
   ]);
+};
+
+const blueprintDraft = (id: string, conversationId: string) => ({
+  id, projectId: 'library', name: 'Design', origin: null, revision: 1,
+  document: { source: '', annexes: {} }, archived: false, history: null, conversationId,
+});
+
+const openBlueprint = async (conversationId: string) => {
+  const { useArchitectLibraryStore } = await import('../../stores/useArchitectLibraryStore');
+  useArchitectLibraryStore.setState({
+    draft: blueprintDraft('blueprint-1', conversationId), projectId: 'library', blueprintId: 'blueprint-1',
+    versionNumber: null, draftStatus: 'idle',
+  });
+  return useArchitectLibraryStore;
 };
 
 const buildConversation = (): MockConversation => ({
@@ -879,15 +827,10 @@ const resetState = () => {
   composerDraftsByContextKey = {};
   appState = {
     mode: 'Chat',
-    agentType: 'build',
     setAgentType: mock(() => undefined),
     selectedGroupId: 'group-1',
     selectedProjectId: null,
-    selectedTaskId: null,
     projectGroups: buildProjectGroups(),
-    activeArchitectPlanId: null,
-    activePlanContext: null,
-    planNodes: [],
     predictedBranches: [],
     openSettings: mock(() => undefined),
     setLeftPanelOpen: mock(() => undefined),
@@ -1019,7 +962,6 @@ const resetState = () => {
     ensureSelectedModelContextMetadata: mock(async () => []),
   };
 
-
   skillsState = {
     skills: [], settingsBySkillId: {}, isLoading: false, loadSettings: mock(async () => undefined),
     getSkillById: mock(() => null),
@@ -1028,13 +970,6 @@ const resetState = () => {
 
   shortcutsState = {
     promptHistoryNavigationMode: 'default',
-  };
-
-  taskState = {
-    tasks: [],
-    getTaskById: (taskId: string) =>
-      taskState.tasks.find((task) => task.id === taskId) ?? null,
-    startTask: mock(async () => undefined),
   };
   composerEditorValue = '';
   messageEditEditorValue = '';
@@ -1260,19 +1195,6 @@ describe('ChatZone', () => {
     });
   };
 
-  const clickButtonWithText = async (label: string) => {
-    const button = Array.from(document.body.querySelectorAll('button')).find(
-      (candidate) => candidate.textContent?.trim() === label
-    );
-    if (!button) {
-      throw new Error(`Expected button with text: ${label}`);
-    }
-    await act(async () => {
-      button.dispatchEvent(new window.Event('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-  };
-
   const dispatchPromptHistory = async (direction: 'up' | 'down') => {
     await act(async () => {
       window.dispatchEvent(new CustomEvent('macro:prompt-history', {
@@ -1332,21 +1254,22 @@ describe('ChatZone', () => {
     mock.restore();
   });
 
-  it('keeps AgSDL context removable, scoped to its plan, and includes it only on explicit send', async () => {
+  it('keeps AgSDL context removable, scoped to its blueprint, and includes it only on explicit send', async () => {
     const { getAgsdlContext } = await import('../../stores/agsdl/chatContext');
     const { useAgsdlStore, agsdlSessionKey } = await import('../../stores/useAgsdlStore');
-    const context = { id: 'selection-1', conversationId: 'conv-1', planId: 'plan-1', branchName: 'develop', document: 'agsdl' as const, version: 'version-1', persistedRevision: 1, path: '/definitions/0', title: 'Selected agent' };
+    const context = { id: 'selection-1', conversationId: 'conv-1', blueprintId: 'blueprint-1', document: 'agsdl' as const, version: 'version-1', persistedRevision: 1, path: '/definitions/0', title: 'Selected agent' };
     useAgsdlStore.setState({ sessions: { [agsdlSessionKey(context)]: { source: '{}', annexes: {}, version: 'version-1', persistedRevision: 1, dirty: false, saving: false, status: 'draft', history: [], future: [], reports: [], error: null } } });
-    appState = { ...appState, mode: 'Architect', activeArchitectPlanId: 'plan-1', activePlanContext: { id: 'plan-1', status: 'draft', targetBranch: 'develop' } };
+    appState = { ...appState, mode: 'Architect' };
+    const library = await openBlueprint('conv-1');
     chatState.conversations = [{ ...buildConversation(), scope_mode: 'Architect' }];
     await act(async () => requireRoot().render(<ChatZone />));
     await setComposerText('Keep my draft');
     await act(async () => useChatStore.setState({ composerContextRefs: [{ id: context.id, kind: 'agsdl', title: context.title, data: context }] }));
     expect(getComposerEditor().value).toBe('Keep my draft');
     expect(chatState.sendMessage).not.toHaveBeenCalled();
-    await act(async () => { useAppStore.setState({ activeArchitectPlanId: 'plan-2' }); });
+    await act(async () => { library.setState({ draft: blueprintDraft('blueprint-2', 'conv-1') }); });
     expect(requireContainer().textContent).not.toContain('Selected agent');
-    await act(async () => { useAppStore.setState({ activeArchitectPlanId: 'plan-1' }); });
+    await act(async () => { library.setState({ draft: blueprintDraft('blueprint-1', 'conv-1') }); });
     chatState.sendMessage.mockRejectedValueOnce(new Error('Provider unavailable'));
     await clickSendButton();
     expect(getComposerEditor().value).toBe('Keep my draft');
@@ -1368,7 +1291,7 @@ describe('ChatZone', () => {
     appState = { ...appState, mode: 'Chat' };
     await act(async () => requireRoot().render(<ChatZone />));
     await setComposerText('Review pasted selection');
-    const context = { id: 'pasted-selection', conversationId: 'conv-1', planId: 'plan-1', branchName: 'develop', document: 'agsdl' as const, version: 'v1', persistedRevision: 1, path: '', title: 'Release' };
+    const context = { id: 'pasted-selection', conversationId: 'conv-1', blueprintId: 'blueprint-1', document: 'agsdl' as const, version: 'v1', persistedRevision: 1, path: '', title: 'Release' };
     await act(async () => useChatStore.setState({
       composerContextRefs: [{ id: context.id, kind: 'agsdl', title: context.title, data: context }],
     }));
@@ -1380,10 +1303,11 @@ describe('ChatZone', () => {
 
   it('keeps multiple pasted AgSDL selections visible and blocks Architect send', async () => {
     const { useAgsdlStore, agsdlSessionKey } = await import('../../stores/useAgsdlStore');
-    const first = { id: 'selection-1', conversationId: 'conv-1', planId: 'plan-1', branchName: 'develop', document: 'agsdl' as const, version: 'v1', persistedRevision: 1, path: '', title: 'First' };
+    const first = { id: 'selection-1', conversationId: 'conv-1', blueprintId: 'blueprint-1', document: 'agsdl' as const, version: 'v1', persistedRevision: 1, path: '', title: 'First' };
     const second = { ...first, id: 'selection-2', title: 'Second', conversationId: 'other-conversation' };
     useAgsdlStore.setState({ sessions: { [agsdlSessionKey(first)]: { source: '{}', annexes: {}, version: 'v1', persistedRevision: 1, dirty: false, saving: false, status: 'draft', history: [], future: [], reports: [], error: null } } });
-    appState = { ...appState, mode: 'Architect', activeArchitectPlanId: 'plan-1', activePlanContext: { id: 'plan-1', status: 'draft', targetBranch: 'develop' } };
+    appState = { ...appState, mode: 'Architect' };
+    await openBlueprint('conv-1');
     chatState.conversations = [{ ...buildConversation(), scope_mode: 'Architect' }];
     await act(async () => requireRoot().render(<ChatZone />));
     await setComposerText('Review selections');
@@ -1399,7 +1323,7 @@ describe('ChatZone', () => {
 
   it('keeps a sent AgSDL inline reference as one transcript chip', async () => {
     const { referenceText } = await import('../../services/chat/composerReferenceText');
-    const selection = { id: 'sent-selection', conversationId: 'conv-1', planId: 'plan-1', branchName: 'develop', document: 'agsdl' as const, version: 'v1', persistedRevision: 1, path: '', title: 'Release' };
+    const selection = { id: 'sent-selection', conversationId: 'conv-1', blueprintId: 'blueprint-1', document: 'agsdl' as const, version: 'v1', persistedRevision: 1, path: '', title: 'Release' };
     chatState.messages = [buildMessage({ id: 'sent-inline', role: 'user', content: `Review ${referenceText('agsdl', selection.id, selection.title)}`,
       context_refs: [{ id: selection.id, kind: 'agsdl', title: selection.title, agsdl: selection }],
     })];
@@ -2294,138 +2218,32 @@ describe('ChatZone', () => {
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });
 
-  it('keeps the composer draft when an Implement kickoff is cancelled', async () => {
-    appState = {
-      ...appState,
-      mode: 'Implement',
-      selectedTaskId: 'task-1',
-    };
-    taskState = {
-      ...taskState,
-      tasks: [
-        {
-          id: 'task-1',
-          title: 'Persist composer drafts',
-          draft: false,
-          task_source: 'architect',
-          is_blocked: false,
-          status: 'Running',
-          execution_targets: [{ projectId: 'project-1' }],
-          project_ids: ['project-1'],
-          project_id: 'project-1',
-          plan_id: 'plan-1',
-          branch_name: 'feature/composer-drafts',
-          dependencies: [],
-          estimated_changes: [],
-          description: 'Persist unsent composer content.',
-        },
-      ],
-    };
-    chatState = {
-      ...chatState,
-      sendMessage: mock(async () => ({ status: 'cancelled' as const })),
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-    await setComposerText('Conserver ces notes si le démarrage est annulé.');
-
-    const kickoffButton = requireContainer().querySelector(
-      '[data-tour-id="implement-start-execution"]',
-    );
-    expect(kickoffButton).not.toBeNull();
-    await act(async () => {
-      kickoffButton?.dispatchEvent(new window.Event('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(getComposerEditor().value).toBe(
-      'Conserver ces notes si le démarrage est annulé.',
-    );
-    expect(composerDraftsByContextKey['conversation:conv-1']?.text).toBe(
-      'Conserver ces notes si le démarrage est annulé.',
-    );
-  });
-
-  it('starts an Implement execution when the optional kickoff note is empty', async () => {
-    appState = {
-      ...appState,
-      mode: 'Implement',
-      selectedTaskId: 'task-1',
-    };
-    taskState = {
-      ...taskState,
-      tasks: [
-        {
-          id: 'task-1',
-          title: 'Start without notes',
-          draft: false,
-          task_source: 'architect',
-          is_blocked: false,
-          status: 'Running',
-          execution_targets: [{ projectId: 'project-1' }],
-          project_ids: ['project-1'],
-          project_id: 'project-1',
-          plan_id: 'plan-1',
-          branch_name: 'feature/start-without-notes',
-          dependencies: [],
-          estimated_changes: [],
-          description: 'Start the task with its existing briefing.',
-        },
-      ],
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    expect(getComposerEditor().value).toBe('');
-    const kickoffButton = requireContainer().querySelector(
-      '[data-tour-id="implement-start-execution"]',
-    );
-    expect(kickoffButton).not.toBeNull();
-
-    await act(async () => {
-      kickoffButton?.dispatchEvent(new window.Event('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(chatState.sendMessage).toHaveBeenCalledTimes(1);
-    expect(chatState.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-      conversationId: 'conv-1',
-      taskId: 'task-1',
-      content: expect.stringContaining('Start without notes'),
-    }));
-  });
-
-  it('keeps a first Architect draft through a refused send and sends it from the created conversation', async () => {
-    const pendingId = 'pending-architect-develop-plan-1';
+  it('keeps a first draft through a refused send and sends it from the created conversation', async () => {
+    const pendingId = 'pending-chat';
     const ref = { id: 'file:notes.md', kind: 'file', title: 'notes.md', data: { id: 'file:notes.md', path: '/repo/notes.md', relativePath: 'notes.md' } };
-    const architectConversation = (id: string): MockConversation => ({ ...buildConversation(), id, scope_mode: 'Architect' });
-    appState = { ...appState, mode: 'Architect', activeArchitectPlanId: 'plan-1', activePlanContext: { id: 'plan-1', status: 'draft', targetBranch: 'develop' } };
+    const chatConversation = (id: string): MockConversation => ({ ...buildConversation(), id });
     chatState = {
       ...chatState,
       selectedConversationId: pendingId,
-      conversations: [architectConversation(pendingId)],
+      conversations: [chatConversation(pendingId)],
       composerContextRefs: [ref],
       resolveComposerDraftConversationId: (id: string) => chatState.composerDraftConversationAliases?.[id] ?? id,
       sendMessage: mock(async () => {
-        // The store creates the conversation and binds the plan to it before the provider check refuses.
-        useChatStore.setState({ selectedConversationId: 'conv-plan', conversations: [architectConversation('conv-plan')],
-          composerDraftConversationAliases: { [pendingId]: 'conv-plan' } });
+        // The store creates the conversation before the provider check refuses.
+        useChatStore.setState({ selectedConversationId: 'conv-created', conversations: [chatConversation('conv-created')],
+          composerDraftConversationAliases: { [pendingId]: 'conv-created' } });
         await new Promise((resolve) => setTimeout(resolve, 20));
         throw new Error('Select a provider and model before sending a message.');
       }),
     };
     await act(async () => { requireRoot().render(<ChatZone />); });
-    await setComposerText('Premier brouillon du plan');
+    await setComposerText('Premier brouillon');
     await clickSendButton();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
-    expect(getComposerEditor().value).toBe('Premier brouillon du plan');
+    expect(getComposerEditor().value).toBe('Premier brouillon');
     expect(chatState.composerContextRefs).toEqual([expect.objectContaining({ id: 'file:notes.md' })]);
-    // The plan reopens conv-plan after a reload, so the draft lives there.
-    expect(composerDraftsByContextKey['conversation:conv-plan']?.text).toBe('Premier brouillon du plan');
+    // The draft follows the conversation that now exists.
+    expect(composerDraftsByContextKey['conversation:conv-created']?.text).toBe('Premier brouillon');
     expect(composerDraftsByContextKey[`conversation:${pendingId}`]).toBeUndefined();
 
     const acceptedSend = mock(async (payload: { conversationId: string; onUserMessagePublished?: (id: string) => void }) => {
@@ -2434,41 +2252,13 @@ describe('ChatZone', () => {
     });
     await act(async () => { useChatStore.setState({ sendMessage: acceptedSend }); });
     await clickSendButton();
-    expect(acceptedSend).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'conv-plan', content: 'Premier brouillon du plan' }));
+    expect(acceptedSend).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'conv-created', content: 'Premier brouillon' }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
     expect(getComposerEditor().value).toBe('');
     expect(chatState.composerContextRefs).toEqual([]);
     // This mock keeps empty drafts; the store deletes them.
-    expect(composerDraftsByContextKey['conversation:conv-plan']?.text ?? '').toBe('');
+    expect(composerDraftsByContextKey['conversation:conv-created']?.text ?? '').toBe('');
     expect(composerDraftsByContextKey[`conversation:${pendingId}`]).toBeUndefined();
-  });
-
-  it('leaves no sent draft or chip when the plan binds its created conversation during an accepted first send', async () => {
-    const pendingId = 'pending-architect-develop-plan-1';
-    const ref = { id: 'file:notes.md', kind: 'file', title: 'notes.md', data: { id: 'file:notes.md', path: '/repo/notes.md', relativePath: 'notes.md' } };
-    const architectConversation = (id: string): MockConversation => ({ ...buildConversation(), id, scope_mode: 'Architect' });
-    appState = { ...appState, mode: 'Architect', activeArchitectPlanId: 'plan-1', activePlanContext: { id: 'plan-1', status: 'draft', targetBranch: 'develop' } };
-    chatState = {
-      ...chatState,
-      selectedConversationId: pendingId,
-      conversations: [architectConversation(pendingId)],
-      composerContextRefs: [ref],
-      resolveComposerDraftConversationId: (id: string) => chatState.composerDraftConversationAliases?.[id] ?? id,
-      sendMessage: mock(async (payload: { onUserMessagePublished?: (id: string) => void }) => {
-        useChatStore.setState({ selectedConversationId: 'conv-plan', conversations: [architectConversation('conv-plan')],
-          composerDraftConversationAliases: { [pendingId]: 'conv-plan' } });
-        payload.onUserMessagePublished?.('accepted');
-        return { status: 'sent' as const };
-      }),
-    };
-    await act(async () => { requireRoot().render(<ChatZone />); });
-    await setComposerText('Premier message accepté');
-    await clickSendButton();
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
-    expect(getComposerEditor().value).toBe('');
-    expect(chatState.composerContextRefs).toEqual([]);
-    expect(composerDraftsByContextKey['conversation:conv-plan']?.text ?? '').toBe('');
-    expect(composerDraftsByContextKey[`conversation:${pendingId}`]?.text ?? '').toBe('');
   });
 
   it('keeps B refusal when A rejects late after a context switch', async () => {
@@ -2764,104 +2554,6 @@ describe('ChatZone', () => {
     expect(chatState.composerContextRefs).toEqual([draftRef]);
   });
 
-  it('renders standalone launch steps under the first message and retries a safe failure', async () => {
-    const progress = {
-      conversationId: 'conv-1',
-      taskId: 'task-1',
-      userMessageId: 'msg-user-1',
-      sessionId: 'session-1',
-      activeStep: 'creating_workspace' as const,
-      completedSteps: ['preparing_task', 'creating_name'] as const,
-      status: 'running' as const,
-      error: null,
-      canRetry: false,
-    };
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Prépare cette tâche.' }),
-      ],
-      standaloneTaskLaunchByConversationId: {
-        'conv-1': { ...progress, completedSteps: [...progress.completedSteps] },
-      },
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    const card = requireContainer().querySelector(
-      '[data-testid="standalone-task-launch-progress"]',
-    );
-    expect(card).not.toBeNull();
-    expect(card?.closest('[data-chat-message-bubble="true"]')).toBeNull();
-    const progressContainer = card?.closest(
-      '[data-testid="standalone-task-launch-progress-container"]',
-    );
-    expect(progressContainer?.className).toContain('mx-auto');
-    expect(progressContainer?.previousElementSibling?.querySelector(
-      '[data-chat-message-bubble="true"]',
-    )).not.toBeNull();
-    expect(card?.querySelector('[data-step="creating_name"]')?.getAttribute('data-step-state')).toBe('completed');
-    expect(card?.querySelector('[data-step="creating_workspace"]')?.getAttribute('data-step-state')).toBe('active');
-    expect(card?.querySelector('[data-step="starting_agent"]')?.getAttribute('data-step-state')).toBe('future');
-
-    await act(async () => {
-      chatState = {
-        ...chatState,
-        standaloneTaskLaunchByConversationId: {
-          'conv-1': {
-            ...progress,
-            completedSteps: [...progress.completedSteps],
-            status: 'error',
-            error: 'Le worktree n’a pas pu être créé.',
-            canRetry: true,
-          },
-        },
-      };
-      useChatStore.emit();
-    });
-
-    const failedCard = requireContainer().querySelector(
-      '[data-testid="standalone-task-launch-progress"]',
-    );
-    expect(failedCard?.getAttribute('data-status')).toBe('error');
-    expect(failedCard?.querySelector('[data-step="creating_workspace"]')?.getAttribute('data-step-state')).toBe('error');
-    const retryButton = Array.from(failedCard?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent?.includes('Réessayer'),
-    );
-    expect(retryButton).toBeDefined();
-
-    await act(async () => {
-      retryButton?.click();
-      await Promise.resolve();
-    });
-    expect(chatState.editMessage).toHaveBeenCalledWith(
-      'msg-user-1',
-      'Prépare cette tâche.',
-      { skipAgentCodeReplayCheck: undefined },
-    );
-
-    await act(async () => {
-      chatState = {
-        ...chatState,
-        messages: [
-          ...chatState.messages,
-          buildMessage({
-            id: 'msg-assistant-1',
-            role: 'assistant',
-            content: 'Je commence la mise en œuvre.',
-          }),
-        ],
-      };
-      useChatStore.emit();
-    });
-
-    expect(requireContainer().querySelector(
-      '[data-testid="standalone-task-launch-progress"]',
-    )).toBeNull();
-  });
-
   it('keeps the typing hint in the composer alone for an empty chat', async () => {
     chatState.messages = [];
     await act(async () => requireRoot().render(<ChatZone />));
@@ -2870,7 +2562,7 @@ describe('ChatZone', () => {
   });
 
   it('points to project creation only once the Architect library is confirmed empty', async () => {
-    await loadChatZoneModule(false, useChatStore, false);
+    await loadChatZoneModule();
     const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');
     const previous = library.getState();
     appState = { ...appState, mode: 'Architect' };
@@ -2900,7 +2592,7 @@ describe('ChatZone', () => {
   });
 
   it('hides the blueprint transcript and locks the composer until the draft is confirmed', async () => {
-    await loadChatZoneModule(false, useChatStore, false);
+    await loadChatZoneModule();
     const { useArchitectLibraryStore: library } = await import('../../stores/useArchitectLibraryStore');
     const previous = library.getState();
     const draft = {
@@ -2996,7 +2688,6 @@ describe('ChatZone', () => {
       hiddenContext: undefined,
       conversationId: 'conv-1',
       content: 'Finish the authentication migration',
-      taskId: null,
       images: [],
     });
     expect(
@@ -3381,8 +3072,8 @@ describe('ChatZone', () => {
     appState = {
       ...appState,
       mode: 'Architect',
-      activeArchitectPlanId: 'plan-1',
     };
+    await openBlueprint('conv-1');
     chatState = {
       ...chatState,
       messages: [
@@ -3405,7 +3096,6 @@ describe('ChatZone', () => {
       hiddenContext: undefined,
       conversationId: 'conv-1',
       content: 'Draft the migration plan',
-      taskId: null,
       images: [],
     });
     expect(
@@ -3415,61 +3105,6 @@ describe('ChatZone', () => {
       providerId: 'provider-1',
       modelId: 'model-1',
       reasoningEffort: 'high',
-      status: 'executor_running',
-    });
-  });
-
-  it('activates Goal mode from the Implement composer and sends only the objective for the task', async () => {
-    appState = {
-      ...appState,
-      mode: 'Implement',
-      selectedTaskId: 'task-1',
-    };
-    taskState = {
-      ...taskState,
-      tasks: [
-        {
-          id: 'task-1',
-          title: 'Quick export',
-          draft: false,
-          task_source: 'standalone',
-          is_blocked: false,
-          status: 'Pending',
-          execution_targets: [{ projectId: 'project-1' }],
-          project_ids: ['project-1'],
-          project_id: 'project-1',
-          plan_id: null,
-          branch_name: 'feature/quick-export',
-          dependencies: [],
-          estimated_changes: [],
-          description: 'Add CSV export from the table.',
-        },
-      ],
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-    const composer = getComposerEditor();
-    expect(composer.disabled).toBe(false);
-
-    await setComposerText('/goal Ship the CSV export end to end');
-    await clickSendButton();
-
-    expect(taskState.startTask).not.toHaveBeenCalled();
-    expect(chatState.sendMessage).toHaveBeenCalledWith({
-      onUserMessagePublished: expect.any(Function),
-      contextRefs: [],
-      hiddenContext: undefined,
-      conversationId: 'conv-1',
-      content: 'Ship the CSV export end to end',
-      taskId: 'task-1',
-      images: [],
-    });
-    expect(
-      useConversationGoalStore.getState().goalsByConversationId['conv-1'],
-    ).toMatchObject({
-      objective: 'Ship the CSV export end to end',
       status: 'executor_running',
     });
   });
@@ -3967,98 +3602,6 @@ describe('ChatZone', () => {
     ]);
   });
 
-  it('keeps composer editing active when checkpoint restoration is canceled', async () => {
-    const preview = {
-      conversationId: 'conv-1',
-      messageId: 'msg-user-1',
-      targetCheckpointId: null,
-      affectedFiles: [
-        {
-          path: 'src/new-file.ts',
-          realPath: '/repo/src/new-file.ts',
-          action: 'delete',
-          status: 'created',
-          target: { exists: false, content: null },
-        },
-      ],
-    };
-    const previewDeferred = createDeferred<typeof preview>();
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Original message' }),
-        buildMessage({ id: 'msg-assistant-1', role: 'assistant', content: 'Code changed.' }),
-      ],
-      getAgentCodeReplayPreview: mock(() => previewDeferred.promise),
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    await clickFirstMessageEditButton();
-    await setComposerText('Edited message');
-    await clickSendButton();
-    await act(async () => {
-      previewDeferred.resolve(preview);
-      await previewDeferred.promise;
-    });
-
-    expect(document.body.textContent).toContain('Revenir au point de contrôle du code ?');
-    expect(document.body.textContent).toContain('src/new-file.ts');
-    expect(chatState.editMessage).not.toHaveBeenCalled();
-
-    await clickButtonWithText('Annuler');
-
-    expect(document.body.textContent).not.toContain('Revenir au point de contrôle du code ?');
-    expect(requireContainer().querySelector('[data-chat-composer-editing="true"]')).not.toBeNull();
-    expect(getComposerEditor().value).toBe('Edited message');
-    expect(chatState.editMessage).not.toHaveBeenCalled();
-  });
-
-  it('confirms checkpoint restoration, saves the edit, and restores the prior draft', async () => {
-    const preview = {
-      conversationId: 'conv-1',
-      messageId: 'msg-user-1',
-      targetCheckpointId: null,
-      affectedFiles: [
-        {
-          path: 'src/changed.ts',
-          realPath: '/repo/src/changed.ts',
-          action: 'modify',
-          status: 'modified',
-          target: { exists: true, content: 'before' },
-        },
-      ],
-    };
-    composerEditorValue = 'Draft before edit';
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Original message' }),
-        buildMessage({ id: 'msg-assistant-1', role: 'assistant', content: 'Code changed.' }),
-      ],
-      getAgentCodeReplayPreview: mock(async () => preview),
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    await clickFirstMessageEditButton();
-    await setComposerText('Edited after checkpoint');
-    await clickSendButton();
-    await clickButtonWithText('Restaurer et sauvegarder');
-
-    expect(chatState.restoreAgentCodeForReplay).toHaveBeenCalledWith(preview);
-    expect(chatState.editMessage).toHaveBeenCalledWith('msg-user-1', 'Edited after checkpoint', {
-      contextRefs: [], hiddenContext: undefined, providerInputItems: undefined, replaceStructuredFields: true,
-      skipAgentCodeReplayCheck: true,
-    });
-    expect(getComposerEditor().value).toBe('Draft before edit');
-    expect(requireContainer().querySelector('[data-chat-composer-editing="true"]')).toBeNull();
-  });
-
   it('moves message images into the composer while editing and saves image changes', async () => {
     const image = {
       id: 'img-1',
@@ -4165,97 +3708,6 @@ describe('ChatZone', () => {
     );
   });
 
-  it('asks before replaying a user message that would rewind agent code checkpoints', async () => {
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Recommence ici' }),
-        buildMessage({ id: 'msg-assistant-1', role: 'assistant', content: 'J’ai modifié le code.' }),
-      ],
-      getAgentCodeReplayPreview: mock(async () => ({
-        conversationId: 'conv-1',
-        messageId: 'msg-user-1',
-        targetCheckpointId: null,
-        affectedFiles: [
-          {
-            path: 'src/new-file.ts',
-            realPath: '/repo/src/new-file.ts',
-            action: 'delete',
-            status: 'created',
-            target: { exists: false, content: null },
-          },
-        ],
-      })),
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    const regenerateButton = requireContainer().querySelector('button[title="common.regenerate"]');
-    expect(regenerateButton).not.toBeNull();
-
-    await act(async () => {
-      regenerateButton?.dispatchEvent(new window.Event('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(document.body.textContent).toContain('Revenir au point de contrôle du code ?');
-    expect(document.body.textContent).toContain('src/new-file.ts');
-    expect(chatState.editMessage).not.toHaveBeenCalled();
-    expect(chatState.restoreAgentCodeForReplay).not.toHaveBeenCalled();
-  });
-
-  it('restores agent code checkpoints before confirming a replay', async () => {
-    const preview = {
-      conversationId: 'conv-1',
-      messageId: 'msg-user-1',
-      targetCheckpointId: null,
-      affectedFiles: [
-        {
-          path: 'src/changed.ts',
-          realPath: '/repo/src/changed.ts',
-          action: 'modify',
-          status: 'modified',
-          target: { exists: true, content: 'before' },
-        },
-      ],
-    };
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Recommence ici' }),
-        buildMessage({ id: 'msg-assistant-1', role: 'assistant', content: 'J’ai modifié le code.' }),
-      ],
-      getAgentCodeReplayPreview: mock(async () => preview),
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    const regenerateButton = requireContainer().querySelector('button[title="common.regenerate"]');
-    await act(async () => {
-      regenerateButton?.dispatchEvent(new window.Event('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    const confirmButton = Array.from(document.body.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Restaurer et relancer'
-    );
-    expect(confirmButton).not.toBeNull();
-
-    await act(async () => {
-      confirmButton?.dispatchEvent(new window.Event('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(chatState.restoreAgentCodeForReplay).toHaveBeenCalledWith(preview);
-    expect(chatState.editMessage).toHaveBeenCalledWith('msg-user-1', 'Recommence ici', {
-      skipAgentCodeReplayCheck: true,
-    });
-  });
-
   it('keeps provider runtime errors out of the composer notice', async () => {
     chatState = {
       ...chatState,
@@ -4318,57 +3770,6 @@ describe('ChatZone', () => {
       messages: [
         buildMessage({ id: 'msg-user-1', role: 'user', content: 'Conversation libre' }),
       ],
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    expect(
-      requireContainer().querySelector('button[aria-label="Diagnostic du contexte"]')
-    ).not.toBeNull();
-  });
-
-  it('hides the context indicator when Implement has no selected task', async () => {
-    appState = {
-      ...appState,
-      mode: 'Implement',
-      selectedTaskId: null,
-    };
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Ancienne conversation' }),
-      ],
-      selectedConversationId: 'conv-1',
-    };
-
-    await act(async () => {
-      requireRoot().render(<ChatZone />);
-    });
-
-    expect(
-      requireContainer().querySelector('button[aria-label="Diagnostic du contexte"]')
-    ).toBeNull();
-    expect(chatState.refreshConversationContextDiagnostics).not.toHaveBeenCalled();
-  });
-
-  it('shows the context indicator when Implement has a selected task id before task details load', async () => {
-    appState = {
-      ...appState,
-      mode: 'Implement',
-      selectedTaskId: 'task-1',
-    };
-    taskState = {
-      ...taskState,
-      tasks: [],
-    };
-    chatState = {
-      ...chatState,
-      messages: [
-        buildMessage({ id: 'msg-user-1', role: 'user', content: 'Conversation liée' }),
-      ],
-      selectedConversationId: 'conv-1',
     };
 
     await act(async () => {
@@ -4518,7 +3919,6 @@ describe('ChatZone', () => {
     appState = {
       ...appState,
       mode: 'Implement',
-      selectedTaskId: null,
     };
     chatState = {
       ...chatState,
@@ -4805,102 +4205,6 @@ describe('ChatZone', () => {
     expect(requireContainer().querySelector('[data-testid="reasoning-dropdown"]')).not.toBeNull();
   });
 
-  it.each([false, true])('keeps the audit opening draft and the previous unsent draft, durable=%s', async durable => {
-    const previous = 'Previous unsent draft.';
-    const prompt = 'Inspect the verified conflict without editing files.';
-    composerDraftsByContextKey['conversation:conv-1'] = { text: previous, images: [], contextRefs: [] };
-    chatState.peekComposerDraft = mock((id: string) => chatState.pendingComposerDraftByConversationId[id] ?? null);
-    chatState.acknowledgeComposerDraft = mock((id: string) => { delete chatState.pendingComposerDraftByConversationId[id]; });
-    await act(async () => { requireRoot().render(<ChatZone />); });
-    expect(composerEditorValue).toBe(previous);
-    composerEditorSetTextCalls = [];
-    if (durable) composerDraftsByContextKey['conversation:inspection-audit'] = { text: prompt, images: [], contextRefs: [] };
-    await act(async () => {
-      useChatStore.setState({
-        conversations: [...chatState.conversations, { ...buildConversation(), id: 'inspection-audit' }],
-        pendingComposerDraftByConversationId: { 'inspection-audit': prompt },
-        selectedConversationId: 'inspection-audit',
-      });
-    });
-    expect(composerEditorSetTextCalls).toEqual([prompt]);
-    expect(composerEditorValue).toBe(prompt);
-    expect(chatState.peekComposerDraft('inspection-audit')).toBeNull();
-    expect(composerDraftsByContextKey['conversation:conv-1']?.text).toBe(previous);
-    expect(chatState.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { opening: 'mount', saved: false }, { opening: 'switch', saved: false },
-    { opening: 'mount', saved: true }, { opening: 'switch', saved: true },
-  ])('keeps the prepared inspection draft through real editor restoration: %j', async ({ opening, saved }) => {
-    await loadChatZoneModule(true);
-    await preloadChatZoneLazyComponents();
-    const id = 'prepared-inspection';
-    const prompt = 'Inspect README.md and qa-conflict.txt without changing any files.';
-    const savedImage = { id: 'inspection-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID', createdAt: '2026-10-06T00:00:00Z' };
-    const state = realDraftStore.getState();
-    realDraftStore.setState(realDraftStore.getInitialState(), true);
-    installTauriRuntimeMock(async command => {
-      if (command === 'db_create_conversation') return { ...buildConversation(), id, title: 'Resolve merge conflicts',
-        scope_mode: 'Implement', group_id: 'group-1', provider_id: 'provider-1', model_id: 'model-1',
-        description: '', last_message: '', message_count: 0, created_at: '2026-10-06T00:00:00Z', updated_at: '2026-10-06T00:00:00Z' };
-      if (command === 'db_list_conversation_citations' || command === 'db_list_unresolved_tool_invocations') return [];
-      return null;
-    });
-    Object.assign(providerState, {
-      providerConfigs: [{ id: 'provider-1', isEnabled: true, isLocal: true, providerType: 'openai' }],
-      modelsByProvider: { 'provider-1': [{ id: 'model-1', isEnabled: true }] },
-      commitRestoredSelection: async () => ({ providerId: 'provider-1', modelId: 'model-1', reasoningEffort: null }),
-    });
-    const save = mock((key: string, draft: ComposerDraft) => state.saveComposerDraftForContext(key, draft));
-    const acknowledge = mock((conversationId: string) => state.acknowledgeComposerDraft(conversationId));
-    chatState = { ...chatState,
-      peekComposerDraft: mock((conversationId: string) => state.peekComposerDraft(conversationId)),
-      acknowledgeComposerDraft: acknowledge,
-      getComposerDraftForContext: mock((key: string) => state.getComposerDraftForContext(key)),
-      saveComposerDraftForContext: save,
-    };
-    const stop = realDraftStore.subscribe(snapshot => useChatStore.setState({
-      conversations: snapshot.conversations.map(conversation => ({ ...conversation, group_id: conversation.group_id ?? null })),
-      selectedConversationId: snapshot.selectedConversationId,
-      activeContextKey: snapshot.activeContextKey, selectedConversationContextKey: snapshot.selectedConversationContextKey,
-      restoreStatus: snapshot.restoreStatus,
-    }));
-    appState = { ...appState, mode: 'Implement', selectedProjectId: 'project-1', selectedGroupId: 'group-1', selectedTaskId: null };
-    registerConflictAssistantContext({ conversationId: id, projectId: 'project-1', groupId: 'group-1', kind: 'code',
-      repositories: [{ projectId: 'project-1', projectPath: '/tmp/api', repoPath: '/tmp/api', branch: 'develop',
-        head: 'ee2603d50000000000000000000000000000000000', conflictFiles: ['README.md', 'qa-conflict.txt'], mergeInProgress: true }],
-    });
-    try {
-      if (opening === 'switch') await act(async () => { requireRoot().render(<ChatZone />); });
-      await act(async () => {
-        const conversation = await state.createConversation('Resolve merge conflicts', null, 'project-1', 'group-1', { selectConversation: false });
-        expect(conversation.id).toBe(id);
-        // Use the actual creation, selection, pending and durable draft lifecycle.
-        if (saved) state.saveComposerDraftForContext(`conversation:${id}`, { text: 'Older saved text', images: [savedImage], contextRefs: [] });
-        state.setComposerDraft(id, prompt);
-        expect(await state.selectConversation(id)).toBe(true);
-        requireRoot().render(<ChatZone />);
-      });
-      for (let attempt = 0; attempt < 40; attempt += 1) {
-        if (requireContainer().querySelector('[contenteditable="true"]')?.textContent === prompt) break;
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
-      }
-      expect(requireContainer().querySelector('[contenteditable="true"]')?.textContent).toBe(prompt);
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
-      expect(requireContainer().querySelector('[contenteditable="true"]')?.textContent).toBe(prompt);
-      expect((requireContainer().querySelector('[data-tour-id="chat-send-button"]') as HTMLButtonElement).disabled).toBe(false);
-      expect(state.peekComposerDraft(id)).toBeNull();
-      expect(state.getComposerDraftForContext(`conversation:${id}`)).toMatchObject({ text: prompt, images: saved ? [savedImage] : [] });
-      expect(acknowledge).toHaveBeenCalledTimes(1);
-      expect(chatState.sendMessage).not.toHaveBeenCalled();
-      expect(chatState.clearLastError).not.toHaveBeenCalled();
-      await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
-      await act(async () => { useChatStore.setState({ selectedConversationId: id }); });
-      expect(requireContainer().querySelector('[contenteditable="true"]')?.textContent).toBe(prompt);
-    } finally { stop(); clearConflictAssistantContext(id); }
-  });
-
   it('consults peekComposerDraft when the selected conversation changes', async () => {
     const peekMock = mock((conversationId: string) => {
       return chatState.pendingComposerDraftByConversationId[conversationId] ?? null;
@@ -5011,46 +4315,6 @@ describe('ChatZone', () => {
     emitChatStore: () => useChatStore.emit(),
   });
 
-  registerImplementScenarios({
-    get appState() {
-      return appState;
-    },
-    set appState(nextState) {
-      appState = nextState;
-    },
-    get chatState() {
-      return chatState;
-    },
-    set chatState(nextState) {
-      chatState = nextState;
-    },
-    get taskState() {
-      return taskState;
-    },
-    set taskState(nextState) {
-      taskState = nextState;
-    },
-    get composerEditorValue() {
-      return composerEditorValue;
-    },
-    set composerEditorValue(value) {
-      composerEditorValue = value;
-    },
-    get latestComposerProps() {
-      return latestComposerProps;
-    },
-    renderChatZone: () => <ChatZone />,
-    requireContainer,
-    requireRoot,
-    setComposerText,
-    clickButtonWithText,
-    emitAppStore: () => useAppStore.emit(),
-    emitChatStore: () => useChatStore.emit(),
-    emitTaskStore: () => useTaskStore.emit(),
-    getConversationGoal: (conversationId) =>
-      useConversationGoalStore.getState().goalsByConversationId[conversationId],
-  });
-
   it('shows and clears an approval published after render without another state change', async () => {
     const runtime = chatState.getConversationRuntime('conv-1');
     chatState = { ...chatState, messagesByConversationId: {}, getConversationRuntime: () => runtime };
@@ -5090,6 +4354,5 @@ describe('ChatZone', () => {
     emitChatStore: () => useChatStore.emit(),
     setChatStoreState: (state) => useChatStore.setState(state),
   });
-
 
 });

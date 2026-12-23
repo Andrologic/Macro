@@ -19,7 +19,6 @@ import type {
   DbImportMessageInput,
   DbInsertConversationCompactionEventInput,
   DbMessage,
-  DbUpsertArchitectPlanConversationSyncInput,
   DbUpsertConversationCitationInput,
   DbUpsertConversationCompactionStateInput,
   DbUpsertConversationToolboxStateInput,
@@ -86,22 +85,6 @@ export async function updateConversationDetails(params: {
     id: params.id,
     title: params.title ?? null,
     description: params.description ?? null,
-  });
-}
-
-export async function updateConversationScope(params: {
-  id: string;
-  scopeMode: AppMode;
-  taskId?: string | null;
-  groupId?: string | null;
-  projectId?: string | null;
-}): Promise<void> {
-  return invoke("db_update_conversation_scope", {
-    id: params.id,
-    scopeMode: params.scopeMode,
-    taskId: params.taskId ?? null,
-    groupId: params.groupId ?? null,
-    projectId: params.projectId ?? null,
   });
 }
 
@@ -174,15 +157,6 @@ export async function dbGetArchitectPlanConversationSyncForPlan(params: {
   return invoke<DbArchitectPlanConversationSync | null>(
     "db_get_architect_plan_conversation_sync_for_plan",
     params,
-  );
-}
-
-export async function dbUpsertArchitectPlanConversationSync(
-  input: DbUpsertArchitectPlanConversationSyncInput,
-): Promise<DbArchitectPlanConversationSync> {
-  return invoke<DbArchitectPlanConversationSync>(
-    "db_upsert_architect_plan_conversation_sync",
-    { input },
   );
 }
 
@@ -390,15 +364,6 @@ export async function deleteConversationTurn(
   turnId: string,
 ): Promise<void> {
   return invoke("db_delete_conversation_turn", { conversationId, turnId });
-}
-
-export async function dbTrimConversationReplay(params: {
-  conversationId: string;
-  afterMessageId: string;
-  codeCheckpointsJson?: string | null;
-  deleteContextCompactionState: boolean;
-}): Promise<void> {
-  return invoke('db_trim_conversation_replay', params);
 }
 
 export async function dbPrepareConversationReplay(params: {

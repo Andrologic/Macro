@@ -1,4 +1,4 @@
-import type { AppMode, TaskStatus } from "../types";
+import type { AppMode } from "../types";
 import {
   INTERNAL_AGENT_PROFILE_PROMPT_KEYS,
   getDefaultPromptForPreferenceKey,
@@ -8,15 +8,11 @@ import {
 import { getArchitectChatActionToolIds } from "./architectToolSurface";
 
 export type InternalAgentProfile =
-  | "default_executor"
   | "plan_explorer"
-  | "task_reviewer"
-  | "repo_auditor"
   | "goal_auditor";
 
 interface ResolveInternalAgentProfileParams {
   mode: AppMode;
-  taskStatus?: TaskStatus | null;
   overrideProfile?: InternalAgentProfile | null;
 }
 
@@ -36,30 +32,7 @@ const PLAN_EXPLORER_TOOL_IDS = new Set([
   ...getArchitectChatActionToolIds(),
 ]);
 
-const TASK_REVIEWER_TOOL_IDS = new Set([
-  "read_file",
-  "web_fetch",
-  "list",
-  "read",
-  "glob",
-  "grep",
-  "ast_grep",
-  "apply_patch",
-  "delete",
-  "git_status",
-  "git_log",
-  "git_branch_list",
-  "git_diff",
-  "git_get_tree",
-  "task_artifact_list",
-  "task_artifact_get",
-  "terminal_create_session",
-  "terminal_run",
-  "terminal_read",
-  "terminal_kill",
-]);
-
-const REPO_AUDITOR_TOOL_IDS = new Set([
+const GOAL_AUDITOR_TOOL_IDS = new Set([
   "list",
   "read",
   "glob",
@@ -71,13 +44,9 @@ const REPO_AUDITOR_TOOL_IDS = new Set([
   "git_diff",
   "git_get_tree",
 ]);
-
-const GOAL_AUDITOR_TOOL_IDS = new Set(REPO_AUDITOR_TOOL_IDS);
 
 const PROFILE_TOOL_ALLOWLISTS: Partial<Record<InternalAgentProfile, Set<string>>> = {
   plan_explorer: PLAN_EXPLORER_TOOL_IDS,
-  task_reviewer: TASK_REVIEWER_TOOL_IDS,
-  repo_auditor: REPO_AUDITOR_TOOL_IDS,
   goal_auditor: GOAL_AUDITOR_TOOL_IDS,
 };
 
@@ -92,13 +61,6 @@ export const resolveInternalAgentProfile = (
     return "plan_explorer";
   }
 
-  if (params.mode === "Implement") {
-    if (params.taskStatus === "InReview") {
-      return "task_reviewer";
-    }
-    return "default_executor";
-  }
-
   return null;
 };
 
@@ -106,7 +68,7 @@ export const filterToolIdsForInternalAgentProfile = (
   allowedToolIds: string[],
   profile: InternalAgentProfile | null | undefined
 ): string[] => {
-  if (!profile || profile === "default_executor") {
+  if (!profile) {
     return Array.from(new Set(allowedToolIds));
   }
 
@@ -130,7 +92,7 @@ export const buildInternalAgentProfileSystemPrompt = (
 export const getInternalAgentProfilePromptPreferenceKey = (
   profile: InternalAgentProfile | null | undefined
 ): PromptPreferenceKey | null => {
-  if (!profile || profile === "default_executor") {
+  if (!profile) {
     return null;
   }
 

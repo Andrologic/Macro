@@ -2,7 +2,7 @@
   "hello": {
     "version": "macro-connect-codec-1",
     "profile": "persistent",
-    "source_set_sha256": "9839188cba95898b82b3c611aa1a3a3e07a8af4385dfff617f9c4aa8f1c4b9ac",
+    "source_set_sha256": "56360d0112a0c7fc250d5800aea017bfeeb1feb2f6b62eaad82d1357e80a9da0",
     "content_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
     "decision_resource_set_sha256": "6133c2d9ee204a175ae6c176b9c266d4378879c1637936ebd81e85daf4d0b97a",
     "transit_resource_set_sha256": "af166fc797c2ea4decf4dc7137eff70363783ff9b3069277b00480e71e1e219e",
@@ -79,7 +79,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "fc2574d263ad9732299380dee7745060d8304e58793898477112afa3da67e490"
+      "sha256": "41281b0890ea77652b48e1573e899f361b086b2f863dfc8dffc98ff6275705c3"
     }
   ]
 }

@@ -1,25 +1,14 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
 import { resolveRunTerminalTarget, RUN_FOLDER_UNAVAILABLE, runTerminalTaskId } from '../../services/runTerminal';
-import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030 } from '../../services/workflowAgentTasks';
+import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030 } from '../../services/workflowRunAccess';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { getAllProjects } from '../../services/globalProjects';
-import { getProjectCapabilities } from '../../services/projectCapabilities';
-import { getFileChangesExecutionTargets } from '../../services/fileChangesReviewScope';
-import { getWritableTaskTerminalProjects } from '../../services/manualTerminalTargets';
-import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
-import { resolvePreparedTaskWorktreePath } from '../../services/preparedTaskWorktrees';
-import { resolveProjectExecutionContext } from '../../services/projectExecutionContext';
-import { directReviewFile, directReviewSnapshot, fsListDir, fsReadFileWithOptions, fsStat, gitReviewFile, gitReviewSnapshot, gitWorktreeInspect, isTauriAvailable } from '../../services/tauriIpc';
 import { architectLaunch } from '../../services/ipc/architectLaunch';
 import type { FsDirEntryDto, FsFileContentDto } from '../../services/ipc/filesystem.types';
-import { useAppStore } from '../../stores/useAppStore';
-import { useTaskStore, type ImplementTask } from '../../stores/useTaskStore';
 import { isVisibleTerminalTab, useTerminalStore, type TerminalTab } from '../../stores/useTerminalStore';
 import { browserTab, EMPTY_OPERATE_TABS, useOperateTabsStore, type OperateSurface, type OperateSurfaceKind } from '../../stores/useOperateTabsStore';
-import type { GitReviewChangeDto, GitReviewDiffHunkDto } from '../../types/generated/ipc';
 import type { IconName } from '../../types/icon';
 import { cn } from '../../utils/cn';
 import { CodeViewer } from '../ui/CodeViewer';
@@ -27,7 +16,6 @@ import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { notify } from '../ui/toastService';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
-import { OperatePrivateAccessCards } from '../operate/OperatePrivateAccessCards';
 
 const TerminalPanel = lazy(() => import('../terminal/TerminalPanel'));
 const BrowserPanel = lazy(() => import('./OperateBrowserPanel'));
@@ -35,7 +23,6 @@ const OperateRunPanel = lazy(() => import('../operate/OperateRunPanel'));
 const MarkdownRenderer = lazy(() => import('../chat/MarkdownRenderer').then(module => ({ default: module.MarkdownRenderer })));
 const noSubscription = () => () => undefined;
 
-type WorkspaceTab = 'changes' | 'files';
 type ReadResult<T> = { value: T; failed?: false } | { failed: true; error: string };
 
 const errorMessage = (error: unknown) =>
@@ -56,14 +43,6 @@ function useWorkspaceRead<T>(request: () => Promise<T>, revision: number, keepPr
   return result?.request === request && (keepPreviousRevision || result.revision === revision) ? result.read : undefined;
 }
 
-async function isWorkspaceDirectory(path: string, writable = false) {
-  try {
-    const stats = await fsStat(path, { workspacePath: path });
-    return stats.kind === 'directory' && (!writable || !stats.is_readonly);
-  } catch {
-    return false;
-  }
-}
 function PanelMessage({ children, error = false }: { children: ReactNode; error?: boolean }) {
   return <p role={error ? 'alert' : 'status'} className="px-4 py-5 text-xs leading-relaxed text-muted-foreground">{children}</p>;
 }
@@ -77,41 +56,34 @@ const entryClass = 'flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px
 const toolbarButtonClass = 'border-transparent bg-transparent hover:bg-accent focus-visible:ring-1 focus-visible:ring-primary';
 
 type WorkspaceEntry = { name: string; path: string };
-/** Where the panel reads files from: a task checkout, or the folder of a run. */
+/** Files are named by their path in the run folder; only the backend knows where that is. */
 interface FileSource {
-  root: string;
   list: (path: string) => Promise<FsDirEntryDto[]>;
   read: (path: string) => Promise<FsFileContentDto>;
-  openFolder?: () => void;
+  openFolder: () => void;
 }
-
-const workspaceSource = (root: string): FileSource => ({
-  root,
-  list: path => fsListDir({ path, workspacePath: root, allowOutsideWorkspace: false }),
-  read: path => fsReadFileWithOptions({ path, workspacePath: root, allowOutsideWorkspace: false }),
-});
 
 function OpenFolderButton({ source }: { source: FileSource }) {
   const { t } = useTranslation();
-  return source.openFolder ? <PanelHeaderIconButton icon="folder-open" label={t('agsdl.launch.openFolder', { ns: 'agsdl' })}
-    className={cn(toolbarButtonClass, 'ml-auto')} onClick={source.openFolder} /> : null;
+  return <PanelHeaderIconButton icon="folder-open" label={t('agsdl.launch.openFolder', { ns: 'agsdl' })}
+    className={cn(toolbarButtonClass, 'ml-auto')} onClick={source.openFolder} />;
 }
 
 function WorkspaceFiles({ source, revision, onOpenFile }: { source: FileSource; revision: number; onOpenFile: (file: WorkspaceEntry) => void }) {
   const { t } = useTranslation();
-  const [directories, setDirectories] = useState([{ path: source.root, name: '' }]);
+  const [directories, setDirectories] = useState([{ path: '', name: '' }]);
   const directory = directories[directories.length - 1];
   const list = useMemo(() => () => source.list(directory.path), [directory.path, source]);
   const entries = useWorkspaceRead(list, revision, true);
   const label = directories.slice(1).map(item => item.name).join(' / ');
   return <>
-    {(label || source.openFolder) && <div className="flex min-h-9 items-center gap-2 border-b border-border px-2 py-1">
+    <div className="flex min-h-9 items-center gap-2 border-b border-border px-2 py-1">
       {label && <PanelHeaderIconButton icon="arrow-left" label={t('implement.operatePanel.back')} onClick={() => {
         setDirectories(current => current.slice(0, -1));
       }} />}
       <span className="min-w-0 truncate px-1 text-xs font-medium" title={label}>{label || t('implement.operatePanel.runFolder')}</span>
       <OpenFolderButton source={source} />
-    </div>}
+    </div>
     {!entries ? <PanelMessage>{t('common.loading')}</PanelMessage>
         : entries.failed ? <ReadFailure error={entries.error} />
           : entries.value.length === 0 ? <PanelMessage>{t('implement.operatePanel.emptyFolder')}</PanelMessage>
@@ -148,148 +120,7 @@ function WorkspaceFilePreview({ source, path, revision }: { source: FileSource; 
   return <CodeViewer code={file.value.content} language={file.value.language ?? 'text'} className="h-full" />;
 }
 
-const fileSurface = (file: WorkspaceEntry & { root?: string }): OperateSurface =>
-  ({ ...file, id: `file-${encodeURIComponent(JSON.stringify([file.root ?? '', file.path]))}`, kind: 'file' });
-
-function UnifiedChanges({ hunks }: { hunks: GitReviewDiffHunkDto[] }) {
-  const { t } = useTranslation();
-  if (!hunks.length) return <PanelMessage>{t('implement.operatePanel.previewUnavailable')}</PanelMessage>;
-  return <div className="overflow-x-auto font-mono text-[11px] leading-5">
-    {hunks.map(hunk => <section key={hunk.header} className="min-w-max">
-      <p className="bg-muted px-2 text-muted-foreground">{hunk.header}</p>
-      {hunk.lines.map((line, index) => {
-        const added = line.type === 'added';
-        const removed = line.type === 'removed';
-        return <div key={index} className={cn('flex whitespace-pre', added && 'bg-emerald-500/10', removed && 'bg-red-500/10')}>
-          <span className="w-9 shrink-0 pr-2 text-right text-muted-foreground">{line.oldLineNumber}</span>
-          <span className="w-9 shrink-0 pr-2 text-right text-muted-foreground">{line.newLineNumber}</span>
-          <span className="w-4 shrink-0">{added ? '+' : removed ? '−' : ' '}</span>
-          <code className="pr-3">{line.content}</code>
-        </div>;
-      })}
-    </section>)}
-  </div>;
-}
-
-function WorkspaceChanges({ root, revision, taskId, checkpointId }: { root: string; revision: number; taskId: string; checkpointId?: string }) {
-  const { t } = useTranslation();
-  const [path, setPath] = useState<string | null>(null);
-  const load = useMemo(() => () => checkpointId
-    ? directReviewSnapshot({ taskId, projectPath: root, checkpointId })
-    : gitReviewSnapshot(root), [root, taskId, checkpointId]);
-  const snapshot = useWorkspaceRead(load, revision);
-  if (!snapshot) return <PanelMessage>{t('implement.loadingRepositoryChanges')}</PanelMessage>;
-  if (snapshot.failed) return <PanelMessage error>{t('implement.operatePanel.readFailed')}</PanelMessage>;
-
-  const selected = snapshot.value.changes.find(change => change.path === path);
-  if (selected) return <>
-    <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
-      <PanelHeaderIconButton icon="arrow-left" label={t('implement.operatePanel.back')} onClick={() => setPath(null)} />
-      <span className="min-w-0 flex-1 truncate text-xs font-medium" title={selected.path}>{selected.path}</span>
-    </div>
-    <ChangePreview change={selected} root={root} taskId={taskId} checkpointId={checkpointId} revision={revision} />
-  </>;
-
-  if (!snapshot.value.changes.length) return <PanelMessage>{t('implement.noDiff')}</PanelMessage>;
-  return <ul className="p-2">
-    {snapshot.value.changes.map(change => <li key={change.path}>
-      <button type="button" className={entryClass} title={change.path} onClick={() => setPath(change.path)}>
-        <Icon name="file-code" size={15} className="shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{change.path}</span>
-        <span className="shrink-0 tabular-nums text-emerald-500">+{change.additions}</span>
-        <span className="shrink-0 tabular-nums text-red-500">−{change.deletions}</span>
-      </button>
-    </li>)}
-  </ul>;
-}
-
-function ChangePreview({ change, root, taskId, checkpointId, revision }: {
-  change: GitReviewChangeDto; root: string; taskId: string; checkpointId?: string; revision: number;
-}) {
-  const { t } = useTranslation();
-  const { path, status } = change;
-  const load = useMemo(() => () => checkpointId
-    ? directReviewFile({ taskId, projectPath: root, checkpointId, path, status })
-    : gitReviewFile({ repoPath: root, path }), [root, taskId, checkpointId, path, status]);
-  const file = useWorkspaceRead(load, revision);
-  if (!file) return <PanelMessage>{t('implement.loadingFileDiff')}</PanelMessage>;
-  if (file.failed) return <PanelMessage error>{t('implement.operatePanel.readFailed')}</PanelMessage>;
-  return <UnifiedChanges hunks={file.value.isBinary || file.value.tooLarge ? [] : file.value.fullDiff.hunks} />;
-}
-
-type WorkspaceProject = {
-  id: string;
-  name: string;
-  root: string;
-  checkpointId?: string;
-  canReview: boolean;
-};
-
-function useTaskWorkspaceProjects(task: ImplementTask | undefined, revision: number) {
-  const standaloneProjects = useAppStore(state => state.standaloneProjects);
-  const projectGroups = useAppStore(state => state.projectGroups);
-  const branchWorktrees = useTaskStore(state => state.branchWorktrees);
-  const workspacePathOverridesByProjectId = useTaskStore(state => state.activeWorkspacePathOverridesByProjectId);
-  const read = useMemo(() => async () => {
-    if (!task || !isTauriAvailable()) return [];
-    const projects = getAllProjects(projectGroups, standaloneProjects);
-    const context = resolveProjectExecutionContext({
-      mode: 'Implement', projects, projectGroups, tasks: [task], selectedTaskId: task.id,
-      branchWorktrees, workspacePathOverridesByProjectId,
-    });
-    const targets = getFileChangesExecutionTargets(task);
-    const projectIds = context.focusedProjectId
-      ? [context.focusedProjectId, ...context.projectIds.filter(id => id !== context.focusedProjectId)]
-      : context.projectIds;
-    const workspaces = await Promise.all(projectIds.map(async (id): Promise<WorkspaceProject | null> => {
-      const project = projects.find(item => item.id === id);
-      const target = targets.find(item => item.projectId === id);
-      try {
-        const root = context.workspacePathsByProjectId[id] ?? (target && await resolvePreparedTaskWorktreePath({
-          target, branchWorktrees, getProjectById: () => project,
-          tauri: { isTauriAvailable, gitWorktreeInspect: args => gitWorktreeInspect({ ...args, readOnly: true }) },
-        }));
-        if (!root || !(await isWorkspaceDirectory(root))) return null;
-        const checkpointId = target?.checkpointId;
-        return {
-          id, root, name: project?.name ?? id, checkpointId,
-          canReview: Boolean(project && getProjectCapabilities(project).review && (project.gitSetupState === 'ready' || checkpointId)),
-        };
-      } catch {
-        return null;
-      }
-    }));
-    return workspaces.filter(workspace => workspace !== null);
-  }, [branchWorktrees, projectGroups, standaloneProjects, task, workspacePathOverridesByProjectId]);
-  return useWorkspaceRead(read, revision, true);
-}
-
-function TaskDetails({ taskId, projects, tab, revision, onOpenFile }: {
-  taskId: string; projects: WorkspaceProject[]; tab: WorkspaceTab; revision: number; onOpenFile: (file: WorkspaceEntry & { root: string }) => void;
-}) {
-  const { t } = useTranslation();
-  const [projectOverride, setProjectOverride] = useState<string | null>(null);
-  const project = projects.find(item => item.id === projectOverride) ?? projects[0];
-  const root = project?.root;
-  const source = useMemo(() => root === undefined ? null : workspaceSource(root), [root]);
-  if (!project || root === undefined || !source) return <PanelMessage>{t(tab === 'files' ? 'implement.operatePanel.noWorkspace' : 'implement.operatePanel.noDiffWorkspace')}</PanelMessage>;
-  const { checkpointId } = project;
-  return <>
-    {projects.length > 1 && <div className="min-w-0 border-b border-border px-3 py-2">
-      <select aria-label={t('implement.operatePanel.project')} value={project.id} onChange={event => setProjectOverride(event.target.value)} className="h-7 w-full min-w-0 rounded-md border border-border bg-background px-2 text-xs">
-        {projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-    </div>}
-    <div className="min-h-0 flex-1 overflow-auto">
-      {tab === 'files' ? <WorkspaceFiles key={root} source={source} revision={revision} onOpenFile={file => onOpenFile({ ...file, root })} />
-        : <WorkspaceChanges key={root} root={root} taskId={taskId} checkpointId={checkpointId} revision={revision} />}
-    </div>
-  </>;
-}
-
-function TaskFilePreview({ root, ...props }: { root: string; path: string; revision: number }) {
-  return <WorkspaceFilePreview {...props} source={useMemo(() => workspaceSource(root), [root])} />;
-}
+const fileSurface = (file: WorkspaceEntry): OperateSurface => ({ ...file, id: `file-${encodeURIComponent(file.path)}`, kind: 'file' });
 
 function BrowserTabName({ tab }: { tab: Extract<OperateSurface, { kind: 'browser' }> }) {
   const { t } = useTranslation();
@@ -349,17 +180,15 @@ interface PanelAction {
   create: () => OperateSurface | Promise<OperateSurface>;
 }
 
-const surfaceIcons = { terminal: 'terminal', changes: 'git-compare', files: 'folder', file: 'file-code' } as const;
+const surfaceIcons = { terminal: 'terminal', files: 'folder', file: 'file-code' } as const;
 
 /** One flat strip: every terminal, page and file is a direct tab. */
-function WorkspacePanel({ owner, label, home, actions, browserTask, ownerTitle, notice, onRefresh, onEmpty, renderSurface }: {
+function WorkspacePanel({ owner, label, home, actions, notice, onRefresh, onEmpty, renderSurface }: {
   owner: string;
   label: string;
   /** Permanent first tab. Without it, an empty panel offers its actions. */
   home?: { icon: IconName; label: string; content: ReactNode };
   actions: PanelAction[];
-  browserTask?: string;
-  ownerTitle: string;
   notice?: ReactNode;
   onRefresh?: () => void;
   onEmpty?: () => void;
@@ -491,7 +320,7 @@ function WorkspacePanel({ owner, label, home, actions, browserTask, ownerTitle, 
           setMenuPosition(position => position ? null : { left: rect.left, top: rect.bottom + 5 });
         }} />}
       <div ref={setToolbar} className="ml-auto flex shrink-0 items-center gap-1 empty:hidden" />
-      {onRefresh && (active?.kind === 'changes' || active?.kind === 'files' || active?.kind === 'file') &&
+      {onRefresh && (active?.kind === 'files' || active?.kind === 'file') &&
         <PanelHeaderIconButton icon="refresh-cw" label={t('common.refresh')} className={cn(toolbarButtonClass, 'ml-auto')} onClick={onRefresh} />}
       {active?.kind === 'browser' && !detached && <PanelHeaderIconButton icon={expanded ? 'minimize' : 'expand'}
         label={t(expanded ? 'implement.operatePanel.restore' : 'implement.operatePanel.expand')}
@@ -536,7 +365,7 @@ function WorkspacePanel({ owner, label, home, actions, browserTask, ownerTitle, 
         <TerminalPanel tabId={surface.id} toolbar={toolbar} onPreview={url => open(browserTab(url))} />
       </Suspense>
       : surface.kind === 'browser' ? <Suspense fallback={loading}>
-        <BrowserPanel task={browserTask} taskTitle={ownerTitle} session={surface.session} active={surface.id === activeId}
+        <BrowserPanel session={surface.session} active={surface.id === activeId}
           onNewTab={(url, profile) => open(browserTab(url, profile))} />
       </Suspense>
       : renderSurface?.(surface, open)}
@@ -545,11 +374,8 @@ function WorkspacePanel({ owner, label, home, actions, browserTask, ownerTitle, 
 }
 
 export default function OperateDetailsPanel() {
-  const selection = useOperateSelection();
-  const taskId = useAppStore(state => state.selectedTaskId);
-  if (selection.kind === 'agents') return selection.target
-    ? <RunWorkspacePanel key={selection.target.scope.systemStartId} target={selection.target} /> : null;
-  return taskId ? <TaskWorkspacePanel key={taskId} taskId={taskId} /> : null;
+  const { target } = useOperateSelection();
+  return target ? <RunWorkspacePanel key={target.scope.systemStartId} target={target} /> : null;
 }
 
 function RunWorkspacePanel({ target }: { target: WorkflowRunTarget030 }) {
@@ -559,7 +385,6 @@ function RunWorkspacePanel({ target }: { target: WorkflowRunTarget030 }) {
   const { systemStartId } = target.scope;
   const [revision, setRevision] = useState(0);
   const files = useMemo<FileSource>(() => ({
-    root: '',
     list: path => architectLaunch.listFiles(systemStartId, path),
     read: path => architectLaunch.readFile(systemStartId, path),
     openFolder: () => void architectLaunch.openFolder(systemStartId).catch(() => notify.error(t('terminal.runFolderUnavailable'))),
@@ -573,7 +398,7 @@ function RunWorkspacePanel({ target }: { target: WorkflowRunTarget030 }) {
     { id: 'browser', kind: 'browser', icon: 'globe', label: t('implement.operatePanel.browser'), create: () => browserTab() },
   ];
   return <WorkspacePanel owner={runTerminalTaskId(systemStartId)} label={t('implement.operatePanel.runViews')}
-    ownerTitle={run?.label ?? t('implement.operatePanel.run')} actions={actions}
+    actions={actions}
     onRefresh={() => setRevision(value => value + 1)}
     renderSurface={(surface, open) => <div className="min-h-0 flex-1 overflow-auto">
       {surface.kind === 'files' && <WorkspaceFiles source={files} revision={revision} onOpenFile={file => open(fileSurface(file))} />}
@@ -581,65 +406,4 @@ function RunWorkspacePanel({ target }: { target: WorkflowRunTarget030 }) {
     </div>}
     home={{ icon: 'workflow', label: t('implement.operatePanel.run'),
       content: <Suspense fallback={null}><OperateRunPanel target={target} details /></Suspense> }} />;
-}
-
-function TaskWorkspacePanel({ taskId }: { taskId: string }) {
-  const { t } = useTranslation();
-  const closePanel = useAppStore(state => state.setRightPanelOpen);
-  const task = useTaskStore(state => state.tasks.find(item => item.id === taskId));
-  const [revision, setRevision] = useState(0);
-  const workspaceRead = useTaskWorkspaceProjects(task, revision);
-  const workspaceProjects = workspaceRead && !workspaceRead.failed ? workspaceRead.value : [];
-  const reviewProjects = workspaceProjects.filter(project => project.canReview);
-  const terminalSelection = useAppStore(useShallow(state => ({
-    standaloneProjects: state.standaloneProjects,
-    projectGroups: state.projectGroups,
-    selectedGroupId: state.selectedGroupId,
-    selectedProjectId: state.selectedProjectId,
-  })));
-  const findTerminalProjects = useMemo(() => async () => {
-    if (!isTauriAvailable()) return [];
-    const projects = getWritableTaskTerminalProjects({ ...terminalSelection, selectedTask: task });
-    const available = await Promise.all(projects.map(project => isWorkspaceDirectory(project.path, true)));
-    return projects.filter((_, index) => available[index]);
-  }, [terminalSelection, task]);
-  const terminalRead = useWorkspaceRead(findTerminalProjects, revision, true);
-  const terminalProjects = terminalRead && !terminalRead.failed ? terminalRead.value : [];
-  const terminalUnavailable = !terminalRead ? t('common.loading') : isManualDraftPendingInitialization(task)
-    ? t('terminal.manualDraftBlockedDescription') : t('terminal.noTerminalForSubProject');
-  const workspaceUnavailable = (key: 'noWorkspace' | 'noDiffWorkspace') =>
-    workspaceRead ? t(`implement.operatePanel.${key}`) : t('common.loading');
-  const terminalAction = (projectId: string, label: string): PanelAction => ({
-    id: `terminal-${projectId}`, kind: 'terminal', icon: 'terminal', label,
-    create: async () => ({ id: (await useTerminalStore.getState().createManualTab({ projectId, groupId: terminalSelection.selectedGroupId })).id, kind: 'terminal' }),
-  });
-  const actions: PanelAction[] = [
-    { id: 'browser', kind: 'browser', icon: 'globe', label: t('implement.operatePanel.browser'), create: () => browserTab() },
-    ...(terminalProjects.length ? terminalProjects.map(project => terminalAction(project.id,
-      terminalProjects.length > 1 ? `${t('terminal.title')} · ${project.name}` : t('terminal.title')))
-      : [{ ...terminalAction('', t('terminal.title')), unavailable: terminalUnavailable }]),
-    { id: 'changes', kind: 'changes', icon: 'git-compare', label: t('implement.operatePanel.changes'),
-      unavailable: reviewProjects.length ? undefined : workspaceUnavailable('noDiffWorkspace'), create: () => ({ id: 'changes', kind: 'changes' }) },
-    { id: 'files', kind: 'files', icon: 'folder', label: t('implement.operatePanel.files'),
-      unavailable: workspaceProjects.length ? undefined : workspaceUnavailable('noWorkspace'), create: () => ({ id: 'files', kind: 'files' }) },
-  ];
-
-  return <WorkspacePanel owner={taskId} label={t('implement.operatePanel.label')} actions={actions}
-    browserTask={taskId} ownerTitle={task?.title || taskId}
-    notice={task?.workflow_execution && <OperatePrivateAccessCards scope={task.workflow_execution}
-      activationIds={new Set(task.workflow_execution.activationIds)} />}
-    onRefresh={() => setRevision(value => value + 1)}
-    onEmpty={() => {
-      closePanel(false);
-      document.querySelector<HTMLButtonElement>('[data-tour-id="toggle-right-panel"]')?.focus();
-    }}
-    renderSurface={(surface, open) => surface.kind === 'file'
-      ? <div className="min-h-0 flex-1 overflow-auto">
-        <TaskFilePreview root={surface.root ?? ''} path={surface.path} revision={revision} />
-      </div>
-      : (surface.kind === 'files' || surface.kind === 'changes') && (workspaceRead
-        ? <TaskDetails taskId={taskId} projects={surface.kind === 'files' ? workspaceProjects : reviewProjects}
-            tab={surface.kind} revision={revision}
-            onOpenFile={file => open(fileSurface(file))} />
-        : <PanelMessage>{t('common.loading')}</PanelMessage>)} />;
 }

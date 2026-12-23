@@ -2,12 +2,10 @@ import i18n from "../../i18n";
 import { readAgsdlSelectionPayload,readRuntimeCapture,stripAgsdlChatContext } from '../../services/agsdl/chatContextPayload';
 import { resolveAgsdlSelectionPath } from "./selectionRevision";
 export { resolveAgsdlSelectionPath, isAgsdlChatContextCurrent } from "./selectionRevision";
-import { isAgsdlReference,sameRuntimeReference,type RuntimeSelectionCapture } from "../../services/agsdl/runtimeSelection";
 import { serializeAgsdlChatContext } from "../../services/agsdl/selectionContext";
 import { AgsdlUserError } from "../../services/agsdl/userErrors";
-import { getArchitectPlan } from "../../services/architectPlanService";
-import type { AgsdlDocumentReference,AgsdlRuntimeReference,AgsdlSelectionReference,ContextReference } from "../../types";
-import { agsdlSessionKey,useAgsdlStore,type AgsdlDocumentTarget } from "../useAgsdlStore";
+import type { AgsdlDocumentReference,AgsdlSelectionReference,ContextReference } from "../../types";
+import { agsdlSessionKey,useAgsdlStore,type BlueprintDocumentTarget } from "../useAgsdlStore";
 import { selectedBlueprintForConversation, useArchitectLibraryStore } from "../useArchitectLibraryStore";
 import { useChatStore } from "../useChatStore";
 export { agsdlContextForModel } from '../../services/agsdl/chatContextPayload';
@@ -21,7 +19,7 @@ export function getAgsdlContext(refs: readonly ContextReference[]): AgsdlChatCon
 
 /** Attach a document reference to the plan's currently selected chat. Never sends or changes draft text. */
 export async function prepareAgsdlChatContext(
-  target: AgsdlDocumentTarget,
+  target: BlueprintDocumentTarget,
   selection: Pick<AgsdlDocumentReference, "path" | "title" | "relatedPaths" | "diagnostic">,
 ): Promise<void> {
   const session = useAgsdlStore.getState().sessions[agsdlSessionKey(target)];
@@ -33,16 +31,8 @@ export async function prepareAgsdlChatContext(
   const ownsBlueprintDraft = (blueprintId: string) => conversationId &&
     useArchitectLibraryStore.getState().versionNumber === null &&
     selectedBlueprintForConversation(conversationId)?.id === blueprintId;
-  const ownsTarget = async () => {
-    if ("blueprintId" in target) return target.number === undefined && conversationId &&
-      ownsBlueprintDraft(target.blueprintId);
-    const plan = await getArchitectPlan(target.branchName, target.planId);
-    const pending = conversationId ? chat.getPendingArchitectConversationTarget(conversationId) : null;
-    return plan && plan.status !== "deleted" && (plan.conversationId === conversationId ||
-      (!plan.conversationId && pending?.planId === target.planId && pending.branchName === target.branchName));
-  };
-  if (!conversationId || !(await ownsTarget()) || useChatStore.getState().selectedConversationId !== conversationId || ("blueprintId" in target &&
-      !ownsBlueprintDraft(target.blueprintId))) {
+  const ownsTarget = target.number === undefined && ownsBlueprintDraft(target.blueprintId);
+  if (!conversationId || !ownsTarget) {
     throw new AgsdlUserError("agsdl.chatConversationMissing", i18n.t("agsdl.chatConversationMissing", { ns: "agsdl", defaultValue: "Open this blueprint’s conversation before attaching its context." }));
   }
   const context: AgsdlChatContext = {
@@ -85,39 +75,4 @@ export function legacyAgsdlReference(hiddenContext: string | undefined, conversa
     path: value.path, title: value.title, diagnostic: value.diagnostic, relatedPaths: value.related_paths,
   };
   return { id: context.id, kind: 'agsdl', title: context.title, data: context };
-}
-
-
-/** Runtime attachments retain only exact identities. Public data is resolved before acceptance. */
-export async function prepareAgsdlRuntimeContext(context: Omit<AgsdlRuntimeReference, "id" | "conversationId" | "document" | "contextKind">): Promise<void> {
-  const chat = useChatStore.getState();
-  const conversationId = chat.selectedConversationId;
-  const plan = await getArchitectPlan(context.branchName, context.planId);
-  const conversation = useChatStore.getState().conversations.find(item => item.id === conversationId);
-  if (!conversationId || useChatStore.getState().selectedConversationId !== conversationId || !plan || plan.status === "deleted" ||
-      plan.conversationId !== conversationId || conversation?.project_id !== context.source.owner.projectId ||
-      context.planId !== context.source.owner.planId || context.branchName !== context.source.owner.branch) throw new Error("Runtime selection owner differs from the conversation");
-  const reference: AgsdlRuntimeReference = { ...context, document: "agsdl", contextKind: "runtime", id: crypto.randomUUID(), conversationId };
-  for (const ref of useChatStore.getState().composerContextRefs) if (ref.kind === 'agsdl') useChatStore.getState().removeComposerContextRef(ref.id, ref.kind);
-  useChatStore.getState().addComposerContextRef({ id: reference.id, kind: 'agsdl', title: reference.title, data: reference });
-}
-
-
-export async function captureAgsdlChatContext(context: AgsdlChatContext | undefined, conversationId: string | null, unchanged: () => boolean, previousHidden?: string): Promise<RuntimeSelectionCapture | undefined> {
-  if (!context || context.contextKind !== "runtime") return;
-  if (!isAgsdlReference(context)) throw new Error("Invalid runtime reference");
-  const ownsDestination = async () => {
-    const plan = await getArchitectPlan(context.branchName, context.planId);
-    const chat = useChatStore.getState();
-    const conversation = chat.conversations.find(item => item.id === conversationId);
-    if (!unchanged() || context.conversationId !== conversationId || chat.selectedConversationId !== conversationId ||
-        conversation?.project_id !== context.source.owner.projectId || !plan || plan.status === "deleted" || plan.conversationId !== conversationId ||
-        context.planId !== context.source.owner.planId || context.branchName !== context.source.owner.branch) throw new Error("Runtime selection owner or draft changed before acceptance");
-  };
-  await ownsDestination();
-  const previous = readRuntimeCapture(previousHidden);
-  if (!previous || !sameRuntimeReference(context, previous.reference)) throw new Error('agsdl.unsupportedEdition020');
-  const capture = previous;
-  await ownsDestination();
-  return capture;
 }

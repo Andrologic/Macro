@@ -175,20 +175,6 @@ const installStoreMock = () => {
     useSkillsStore,
   }));
 
-  const taskState = {
-    tasks: [],
-    activeRepositoryPath: '/repo/web',
-    activeWorkspacePathOverridesByProjectId: {},
-    branchWorktrees: {},
-  };
-  const useTaskStore = ((selector?: (state: typeof taskState) => unknown) =>
-    selector ? selector(taskState) : taskState) as typeof import('../../../stores/useTaskStore').useTaskStore;
-  useTaskStore.getState = () =>
-    taskState as unknown as ReturnType<typeof useTaskStore.getState>;
-  mock.module('../../../stores/useTaskStore', () => ({
-    useTaskStore,
-  }));
-
   const citationsState = {
     citations: [],
   };

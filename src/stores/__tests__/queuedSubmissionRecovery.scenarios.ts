@@ -6,7 +6,6 @@ import { ConversationGoalProductFlow, type GoalProductFlowPorts } from '../../se
 import type { PersistedConversationGoalRecord } from '../../services/conversationGoalAudit/productRepository';
 import type { GoalAuditResult } from '../../services/conversationGoalAudit/types';
 import type { ChatMessage } from '../../types';
-import type { MergeWorkflowRuntimeState } from '../../services/mergeWorkflow';
 import type { UseChatStoreScenarioContext } from '../useChatStore.test';
 
 export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenarioContext) {
@@ -32,14 +31,13 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
       store.setState({ conversations: [{ ...c.createConversation('queued-conv'), scope_mode: 'Chat', task_id: null,
         provider_id: 'provider-1', model_id: 'model-1' }], selectedConversationId: 'other',
         composerContextRefs: [{ id: 'foreign', kind: 'file', title: 'Other draft', path: '/synthetic/other.txt' }] });
-      c.appState.mode = 'Architect';
+      c.appState.mode = 'Chat';
       c.providerState.selectedProviderId = 'other-provider';
       c.providerState.selectedModelId = 'other-model';
       await store.getState().sendGoalContinuation('queued-conv', 'Resume A');
       expect(c.streamChatMock).toHaveBeenCalledTimes(1);
       expect(c.getLatestStreamOptions()).toMatchObject({ providerId: 'provider-1', modelId: 'model-1' });
       expect(c.createMessageMock.mock.calls.find(call => call[1] === 'user')?.[3]?.contextRefs).toEqual([]);
-      expect(c.bindArchitectPlanConversationMock).not.toHaveBeenCalled();
       expect(store.getState().composerContextRefs).toHaveLength(1);
     });
 
@@ -74,14 +72,13 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
         readQueuedCount: () => 0, readQueuedTurnIds: () => [], readQueuedAttemptedTurnIds: () => [],
         sendContinuation: (id, content) => store.getState().sendGoalContinuation(id, content),
         audit: () => { auditStarted.resolve(); return { runId: 'audit-a', cancel: () => true, result: auditResult.promise }; },
-        saveArtifact: async () => {}, listRecoverable: async () => [], subscribe: () => () => {}, publish: () => {},
-        onArtifactFailure: message => { throw new Error(message); }, onFlowFailure: (_id, message) => { throw new Error(message); },
+        listRecoverable: async () => [], subscribe: () => () => {}, publish: () => {},
+        onReviewRecorded: () => {}, onFlowFailure: (_id, message) => { throw new Error(message); },
       });
       try {
         flow.track('queued-conv', first.turnId, first.assistantMessageId!, 'goal-a');
         await auditStarted.promise;
-        c.appState.mode = 'Architect';
-        c.appState.activeArchitectPlanId = 'plan-b';
+        c.appState.mode = 'Chat';
         c.providerState.selectedProviderId = 'provider-b';
         c.providerState.selectedModelId = 'model-b';
         const foreign = [{ id: 'file:b', kind: 'file' as const, title: 'B draft', path: '/synthetic/b.txt' }];
@@ -97,7 +94,6 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
         expect(lastUser[2]).toContain('Complete step two');
         expect(lastUser[3]?.contextRefs).toEqual(refs);
         expect(store.getState().composerContextRefs).toEqual(foreign);
-        expect(c.bindArchitectPlanConversationMock).not.toHaveBeenCalled();
       } finally { flow.cancel('queued-conv'); }
     });
 
@@ -322,7 +318,6 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
       await store.getState().submitDuringActiveTurn({ conversationId: 'queued-conv', content: 'Read original', contextRefs: [ref] }, 'queue');
       ref.title = 'Changed';
       c.appState.mode = 'Architect';
-      c.appState.activeArchitectPlanId = 'different-plan';
       c.providerState.selectedProviderId = 'different-provider';
       c.providerState.selectedModelId = 'different-model';
       release(store);
@@ -361,37 +356,6 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
       } finally {
         useSkillsStore.setState({ prepareSkillsForTurn: originalPrepareSkills });
       }
-    });
-
-    it('keeps the Architect plan after selecting a different plan and mode', async () => {
-      const store = await prepare();
-      c.appState.mode = 'Architect';
-      c.appState.activeArchitectPlanId = 'original-plan';
-      c.appState.activePlanContext = { id: 'original-plan', targetBranch: 'develop' };
-      const plan = c.createPlan({ id: 'original-plan', conversationId: 'queued-conv',
-        planKind: 'bugfix', executionModesByProjectId: { 'project-1': 'direct' },
-      });
-      c.architectPlans.set(plan.id, plan);
-      store.setState({ conversations: [{ ...c.createConversation('queued-conv'), scope_mode: 'Architect', task_id: null }] });
-      await store.getState().submitDuringActiveTurn({ conversationId: 'queued-conv', content: 'Original plan discussion' }, 'queue');
-      c.appState.mode = 'Architect';
-      c.appState.activeArchitectPlanId = 'different-plan';
-      c.appState.activePlanContext = { id: 'different-plan', targetBranch: 'main', executionModesByProjectId: { 'project-1': 'git' } };
-      c.appState.planNodes = [];
-      release(store);
-      await store.getState().retryQueuedSubmissions('queued-conv');
-      expect(loadQueuedSubmissions()).toEqual([]);
-      expect(c.streamChatMock).toHaveBeenCalledTimes(1);
-      expect(c.getArchitectPlanMock).toHaveBeenCalledWith('develop', 'original-plan');
-      expect(c.getArchitectPlanMock).not.toHaveBeenCalledWith(expect.anything(), 'different-plan');
-      const options = c.getLatestStreamOptions<{ messages: unknown[]; allowedToolIds: string[] }>();
-      const sent = JSON.stringify(options.messages);
-      expect(sent).toContain('[Active Plan] id=\\"original-plan\\"');
-      expect(sent).not.toContain('different-plan');
-      expect(sent).toContain('storageTargetBranch=\\"develop\\"');
-      expect(sent).toContain('agsdl_update');
-      expect(sent).not.toContain('This is a Bugfix plan.');
-      expect(options.allowedToolIds).not.toContain('git_status');
     });
 
     it('Stop pauses the selected conversation queue until an explicit retry', async () => {
@@ -539,59 +503,6 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
 
       await expect(restarted.getState().editQueuedSubmission(accepted.id, 'Too late')).rejects.toThrow('already saved');
       expect(loadQueuedSubmissions()[0].input.content).toBe('Already saved');
-    });
-
-    for (const restart of [false, true]) it(`resolves the original task merge workspace after navigation, restart=${restart}`, async () => {
-      let store = await prepare();
-      await c.enableRealProjectExecutionContext();
-      c.appState.mode = 'Implement';
-      c.appState.selectedTaskId = 'merge-task';
-      c.taskStoreState.tasks = [c.createImplementTask({ id: 'merge-task', status: 'InProgress' })];
-      const taskState = c.taskStoreState as typeof c.taskStoreState & {
-        activeWorkspacePathOverridesByProjectId?: Record<string, string>;
-        activeRepositoryPath?: string;
-        getMergeWorkflowRuntime?: (id: string) => MergeWorkflowRuntimeState | null;
-      };
-      taskState.activeWorkspacePathOverridesByProjectId = { 'project-1': '/synthetic/merge-repo' };
-      taskState.activeRepositoryPath = '/synthetic/merge-repo';
-      taskState.getMergeWorkflowRuntime = id => id === 'merge-task' ? {
-        taskId: id, kind: 'task_completion', phase: 'blocked', taskStatus: 'InProgress', review: null,
-        repositories: [{
-          id: 'repo-1', projectId: 'project-1', repoPath: '/synthetic/merge-repo',
-          repositoryRootPath: '/repos/web', integrationWorktreePath: '/synthetic/merge-repo',
-          sourceBranchName: 'feature/merge-task', targetBranchName: 'develop',
-          progressState: 'blocked', hadChangesAtStart: true, mergeAppliedAt: null,
-          isClean: false, hasChanges: true, ahead: 1, behind: 1, mergeable: false,
-          conflictFiles: ['file.ts'], dirtyFiles: [], mergeInProgress: true, diff: '',
-          checkStatus: 'not_run', blockingKind: 'merge_conflict', nextAction: 'resolve_conflicts',
-          blockingReason: 'Resolve conflict', isSourcePublished: false, mergeStrategy: 'file_conflict',
-          recommendedAction: 'assistant', availableActions: ['assistant'],
-        }],
-        blockedRepositories: [], message: null, lastLoadedAt: null,
-      } : null;
-      try {
-        store.setState({ conversations: [{ ...c.createConversation('queued-conv'), scope_mode: 'Implement', task_id: 'merge-task' }] });
-        await store.getState().submitDuringActiveTurn({ conversationId: 'queued-conv', taskId: 'merge-task', content: 'Inspect merge' }, 'queue');
-        c.appState.selectedTaskId = 'different-task';
-        taskState.activeWorkspacePathOverridesByProjectId = { 'project-1': '/synthetic/different-task' };
-        taskState.activeRepositoryPath = '/synthetic/different-task';
-        if (restart) {
-          const conversations = store.getState().conversations;
-          ({ useChatStore: store } = await c.loadChatStore());
-          store.setState(c.createIdleChatStoreState({ conversations }));
-        }
-        release(store);
-        await store.getState().retryQueuedSubmissions('queued-conv');
-        expect(loadQueuedSubmissions()).toEqual([]);
-        expect(c.streamChatMock).toHaveBeenCalledTimes(1);
-        expect(c.repositoryInstructionsLoadMock).toHaveBeenCalledWith(expect.objectContaining({ projects: expect.arrayContaining([expect.objectContaining({ rootPath: '/synthetic/merge-repo' })]) }));
-        expect(JSON.stringify(c.getLatestStreamOptions().messages)).not.toContain('/synthetic/different-task');
-      } finally {
-        delete taskState.activeWorkspacePathOverridesByProjectId;
-        delete taskState.activeRepositoryPath;
-        delete taskState.getMergeWorkflowRuntime;
-        c.useRealProjectExecutionContext = false;
-      }
     });
 
     it('resumes a saved user instruction once without duplicating the message', async () => {

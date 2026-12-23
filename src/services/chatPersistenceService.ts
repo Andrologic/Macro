@@ -191,7 +191,6 @@ export const createUserMessage = async (
     id?: string;
     conversationId: string;
     turnId: string;
-    taskId: string;
     content: string;
     hiddenContext?: string;
     providerInputItems?: unknown[];
@@ -208,7 +207,7 @@ export const createUserMessage = async (
     return {
       id: params.id ?? `msg-${now().getTime()}`,
       turn_id: params.turnId,
-      task_id: params.taskId,
+      task_id: "",
       conversation_id: params.conversationId,
       role: "user",
       content: presentation.content,
@@ -240,7 +239,7 @@ export const createUserMessage = async (
   return {
     id: dbMessage.id,
     turn_id: dbMessage.turn_id ?? params.turnId,
-    task_id: params.taskId,
+    task_id: "",
     conversation_id: dbMessage.conversation_id,
     role: "user",
     content: dbPresentation.content,
@@ -260,7 +259,6 @@ export const createAssistantPlaceholderMessage = async (
   params: {
     conversationId: string;
     turnId: string;
-    taskId: string;
   },
 ): Promise<ChatMessage> => {
   const now = adapters.now ?? defaultNow;
@@ -271,7 +269,7 @@ export const createAssistantPlaceholderMessage = async (
     return {
       id: clientMessageId,
       turn_id: params.turnId,
-      task_id: params.taskId,
+      task_id: "",
       conversation_id: params.conversationId,
       role: "assistant",
       content: "",
@@ -297,7 +295,7 @@ export const createAssistantPlaceholderMessage = async (
   return {
     id: dbMessage.id,
     turn_id: dbMessage.turn_id ?? params.turnId,
-    task_id: params.taskId,
+    task_id: "",
     conversation_id: dbMessage.conversation_id,
     role: "assistant",
     content: presentation.content,

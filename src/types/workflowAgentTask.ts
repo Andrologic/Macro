@@ -1,6 +1,6 @@
 import type { AgentInstanceId, SystemStartId, SourceRevision, ActivationId, Sequence } from './agsdlExecution';
 
-export type WorkflowAgentTaskState = 'idle' | 'queued' | 'active' | 'approval' | 'uncertain' |
+type WorkflowAgentTaskState = 'idle' | 'queued' | 'active' | 'approval' | 'uncertain' |
   'stopRequested' | 'stopped' | 'completed' | 'failed';
 export interface WorkflowAgentTaskReference {
   systemStartId: SystemStartId;

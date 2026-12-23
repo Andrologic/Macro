@@ -13,7 +13,7 @@ import {
   subscribeDesktopNotificationStatus,
 } from '../../../services/desktopNotifications';
 import {
-  NOTIFICATION_CATEGORIES,
+  CONFIGURABLE_NOTIFICATION_CATEGORIES,
   NOTIFICATION_CATEGORY_DEFINITIONS,
   getAllowedNotificationChannelModes,
   type NotificationChannelMode,
@@ -159,7 +159,7 @@ export const NotificationsView: React.FC = () => {
 
   const categoryRows = useMemo(
     () =>
-      NOTIFICATION_CATEGORIES.map((category) => ({
+      CONFIGURABLE_NOTIFICATION_CATEGORIES.map((category) => ({
         category,
         title: t(NOTIFICATION_CATEGORY_DEFINITIONS[category].titleKey),
         description: t(NOTIFICATION_CATEGORY_DEFINITIONS[category].descriptionKey),

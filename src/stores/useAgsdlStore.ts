@@ -11,11 +11,7 @@ object,
 validateDocument,
 } from "../services/agsdl/document";
 import { AgsdlUserError } from "../services/agsdl/userErrors";
-import type { ArchitectPlanStatus } from "../services/architectPlanService";
-import {
-getArchitectPlan,
-updateArchitectPlan,
-} from "../services/architectPlanService";
+export type BlueprintDocumentStatus = "draft" | "archived";
 import type { AgsdlChange,AgsdlReport } from "../types/agsdl";
 import {
   architectLibrary, type BlueprintDocument, type BlueprintDraft, type BlueprintVersion,
@@ -27,20 +23,13 @@ import {
   type ProjectEditState, type ProjectOperation,
 } from "./agsdl/projectEdits";
 
-export interface AgsdlTarget {
-  branchName: string;
-  planId: string;
-}
 export interface BlueprintDocumentTarget {
   blueprintId: string;
   number?: number;
 }
-export type AgsdlDocumentTarget = AgsdlTarget | BlueprintDocumentTarget;
 
-export const agsdlSessionKey = (target: AgsdlDocumentTarget) =>
-  "blueprintId" in target
-    ? JSON.stringify(["blueprint", target.blueprintId, target.number ?? null])
-    : JSON.stringify([target.branchName, target.planId]);
+export const agsdlSessionKey = (target: BlueprintDocumentTarget) =>
+  JSON.stringify(["blueprint", target.blueprintId, target.number ?? null]);
 interface Snapshot extends AgsdlEnvelopeMetadata {
   source: string;
   annexes: Record<string, string>;
@@ -53,7 +42,7 @@ export interface AgsdlSession extends Snapshot {
   persistedRevision: number;
   dirty: boolean;
   saving: boolean;
-  status: ArchitectPlanStatus;
+  status: BlueprintDocumentStatus;
   history: Snapshot[];
   future: Snapshot[];
   reports: AgsdlReport[];
@@ -63,28 +52,28 @@ interface AgsdlState {
   sessions: Record<string, AgsdlSession>;
   openBlueprintDocument: (record: BlueprintDraft | BlueprintVersion) => AgsdlSession;
   saveVersion: (blueprintId: string, note: string | null, isCurrent?: () => boolean) => Promise<BlueprintVersionSummary>;
-  load: (target: AgsdlDocumentTarget, reload?: boolean) => Promise<AgsdlSession>;
+  load: (target: BlueprintDocumentTarget, reload?: boolean) => Promise<AgsdlSession>;
   replace: (
-    target: AgsdlDocumentTarget,
+    target: BlueprintDocumentTarget,
     source: string,
     annexes?: Record<string, string>,
     expectedVersion?: string,
     metadata?: AgsdlEnvelopeMetadata,
   ) => void;
-  setDesign: (target: AgsdlDocumentTarget, design: DesignMetadata, expectedVersion?: string) => void;
+  setDesign: (target: BlueprintDocumentTarget, design: DesignMetadata, expectedVersion?: string) => void;
   edit: (
-    target: AgsdlDocumentTarget,
+    target: BlueprintDocumentTarget,
     changes: AgsdlChange[],
     expectedVersion?: string,
   ) => void | Promise<void>;
   readProjectFile: (target: BlueprintDocumentTarget, path: string) => Promise<ProjectFile | null>;
   applyProjectBatch: (target: BlueprintDocumentTarget, files: ProjectOperation[], settings?: MacroSettingsChange, expectedVersion?: string, isCurrent?: () => boolean, persist?: boolean) => Promise<void>;
   discardProjectMigrationFile: (target: BlueprintDocumentTarget, path: string) => Promise<void>;
-  undo: (target: AgsdlDocumentTarget, redo?: boolean) => void;
-  save: (target: AgsdlDocumentTarget) => Promise<void>;
+  undo: (target: BlueprintDocumentTarget, redo?: boolean) => void;
+  save: (target: BlueprintDocumentTarget) => Promise<void>;
   refreshDraftConflict: (target: BlueprintDocumentTarget) => Promise<void>;
   resolveDraftConflict: (target: BlueprintDocumentTarget, version: string, revision: number, choice: "saved" | "local") => Promise<void>;
-  validate: (target: AgsdlDocumentTarget) => Promise<void>;
+  validate: (target: BlueprintDocumentTarget) => Promise<void>;
 }
 const pendingLoads = new Map<string, Promise<AgsdlSession>>();
 function draftContract(source: string): unknown {
@@ -138,7 +127,7 @@ const assertDraft = (current: AgsdlSession) => {
   if (current.status !== "draft") throw new AgsdlUserError("agsdl.readOnly", "This document is read-only.");
 };
 
-const newSession = (document: BlueprintDocument, persistedRevision: number, status: ArchitectPlanStatus): AgsdlSession => ({
+const newSession = (document: BlueprintDocument, persistedRevision: number, status: BlueprintDocumentStatus): AgsdlSession => ({
   ...snapshot(document),
   version: crypto.randomUUID(),
   persistedRevision,
@@ -166,12 +155,12 @@ const historyBudget = (history: Snapshot[]) => {
 };
 
 export const useAgsdlStore = create<AgsdlState>((set, get) => {
-  const session = (target: AgsdlDocumentTarget) => {
+  const session = (target: BlueprintDocumentTarget) => {
     const value = get().sessions[agsdlSessionKey(target)];
     if (!value) throw new Error("Load the AgSDL document first.");
     return value;
   };
-  const update = (target: AgsdlDocumentTarget, value: AgsdlSession) =>
+  const update = (target: BlueprintDocumentTarget, value: AgsdlSession) =>
     set((state) => ({
       sessions: { ...state.sessions, [agsdlSessionKey(target)]: value },
     }));
@@ -216,7 +205,7 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
   }
 
   async function saveDocument(
-    target: AgsdlDocumentTarget, overwrite?: BlueprintDraft, proposed?: AgsdlSession,
+    target: BlueprintDocumentTarget, overwrite?: BlueprintDraft, proposed?: AgsdlSession,
     discardMigrationFile?: string,
   ) {
     const current = session(target);
@@ -228,7 +217,7 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
     update(target, { ...current, saving: true, error: null });
     try {
       const draft = proposed ?? current;
-      if ("blueprintId" in target && draft.project) {
+      if (draft.project) {
         const batch = discardMigrationFile === undefined ? draft.project.pending
           : { ...draft.project.pending, discardMigrationFiles: [discardMigrationFile] };
         checkBatch(batch);
@@ -239,39 +228,23 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
         return saved;
       }
       const document = snapshot(current);
-      let revision: number;
-      let status: ArchitectPlanStatus;
-      let libraryDocument = current.libraryDocument;
-      if ("blueprintId" in target) {
-        const draft = await architectLibrary.saveDraft(
-          target.blueprintId,
-          overwrite?.revision ?? current.persistedRevision,
-          { ...(overwrite?.document ?? libraryDocument), ...document },
-        );
-        revision = draft.revision;
-        status = draft.archived ? "archived" : "draft";
-        libraryDocument = draft.document;
-      } else {
-        const plan = await updateArchitectPlan({
-          ...target,
-          agsdl: document,
-          expectedAgsdlRevision: current.persistedRevision,
-        });
-        revision = plan.agsdl!.revision;
-        status = plan.status;
-      }
+      const saved = await architectLibrary.saveDraft(
+        target.blueprintId,
+        overwrite?.revision ?? current.persistedRevision,
+        { ...(overwrite?.document ?? current.libraryDocument), ...document },
+      );
       const latest = session(target);
       update(target, {
         ...latest,
-        libraryDocument,
+        libraryDocument: saved.document,
         draftConflict: undefined,
         saving: false,
-        persistedRevision: revision,
+        persistedRevision: saved.revision,
         dirty: latest.version !== current.version,
-        status,
+        status: saved.archived ? "archived" : "draft",
       });
     } catch (failure) {
-      const error = "blueprintId" in target ? await handleBlueprintWriteError(target, failure) : failure;
+      const error = await handleBlueprintWriteError(target, failure);
       update(target, {
         ...session(target),
         saving: false,
@@ -363,26 +336,15 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
       if (existing?.saving)
         throw new AgsdlUserError("agsdl.userError.saving", "Wait for the current save to finish.");
       if (pendingLoads.has(key)) return pendingLoads.get(key)!;
-      const originalVersion = existing?.version;
       const pending = (async () => {
-        if ("blueprintId" in target) {
-          if (target.number === undefined) {
-            const draft = await architectLibrary.getDraft(target.blueprintId);
-            if (draft.id !== target.blueprintId) throw new Error("Unexpected blueprint identity");
-            return get().openBlueprintDocument(draft);
-          }
-          const version = await architectLibrary.getVersion({ blueprintId: target.blueprintId, number: target.number });
-          if (version.blueprintId !== target.blueprintId || version.number !== target.number) throw new Error("Unexpected version identity");
-          return get().openBlueprintDocument(version);
+        if (target.number === undefined) {
+          const draft = await architectLibrary.getDraft(target.blueprintId);
+          if (draft.id !== target.blueprintId) throw new Error("Unexpected blueprint identity");
+          return get().openBlueprintDocument(draft);
         }
-        const plan = await getArchitectPlan(target.branchName, target.planId);
-        if (!plan?.agsdl || plan.status === "deleted")
-          throw new Error("The AgSDL system is unavailable.");
-        const current = get().sessions[key];
-        if (current && current.version !== originalVersion) return current;
-        const next = newSession(plan.agsdl, plan.agsdl.revision, plan.status);
-        update(target, next);
-        return next;
+        const version = await architectLibrary.getVersion({ blueprintId: target.blueprintId, number: target.number });
+        if (version.blueprintId !== target.blueprintId || version.number !== target.number) throw new Error("Unexpected version identity");
+        return get().openBlueprintDocument(version);
       })();
       pendingLoads.set(key, pending);
       try {
@@ -440,7 +402,7 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
     },
     edit(target, changes, expectedVersion) {
       const current = session(target);
-      if ("blueprintId" in target && current.project) {
+      if (current.project) {
         if (current.project.graphVersion !== current.version || !current.project.saved.projection) throw editConflict();
         return get().applyProjectBatch(target, changes.map(change => localProjectEdit(current.project!.saved, change)), undefined, expectedVersion);
       }
@@ -576,7 +538,7 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
     },
     async validate(target) {
       const current = session(target);
-      if ("blueprintId" in target && current.project) {
+      if (current.project) {
         if (!current.dirty || current.saving || current.draftConflict) return;
         try {
           const view = await architectLibrary.validateDraft(target.blueprintId, current.persistedRevision, current.project.pending);

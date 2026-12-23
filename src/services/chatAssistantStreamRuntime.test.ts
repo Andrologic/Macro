@@ -2,9 +2,8 @@ import { chatSendFixture } from "../test-utils/chatSendFixture";
 import { resolveScopedMcpRuntime, callScopedMcpTool, type ScopedMcpRuntimeDeps } from "./scopedMcpRuntime";
 import { chatRequestPreparationFixture } from "../test-utils/chatRequestPreparationFixture";
 import { prepareAssistantStreamLaunch } from "./chatRequestPreparation";
-import { getImplementAgentToolPolicy } from "./toolModePolicy";
 import { describe, expect, mock, test } from "bun:test";
-import type { AgentType, ChatMessage, ConversationRuntimeState, ToolTrace } from "../types";
+import type { ChatMessage, ConversationRuntimeState, ToolTrace } from "../types";
 import { EMPTY_CONVERSATION_RUNTIME } from "../domains/chat/runtimeState";
 import { createAssistantStreamRuntime, type ChatAssistantStreamPorts } from "./chatAssistantStreamRuntime";
 import { allowChatToolInvocationJournal } from "../test-utils/chatToolInvocationJournal";
@@ -35,8 +34,7 @@ function launch(conversationId: string, sessionId = `${conversationId}-session`)
       role: "assistant", content: "", timestamp: "2026-01-01T00:00:00.000Z",
     },
     replyToMessageId: `${sessionId}-user`, userContent: "Inspect this project",
-    modeAtSend: "Architect", resolvedTaskId: `${conversationId}-task`,
-    architectPlanAtSend: { planId: `${conversationId}-plan`, targetBranch: "develop" },
+    modeAtSend: "Architect",
     selectedProviderId: "provider", selectedModelId: "model",
     providerConfig: {
       id: "provider", name: "Test provider", providerType: "openai",
@@ -107,7 +105,6 @@ function setup() {
       lastError: failure.message, lastErrorOrigin: "macro", lastErrorDisplayTarget: "composer",
     });
   });
-  const sync = mock<ChatAssistantStreamPorts["persistence"]["sync"]>(async () => undefined);
   const execute = mock<ChatAssistantStreamPorts["tools"]["execute"]>(async () => "file contents");
   const preserve = mock<ChatAssistantStreamPorts["tools"]["preserve"]>(async (_operation, _name, _callId, resolution) => resolution);
   const boundError = mock<ChatAssistantStreamPorts["tools"]["boundError"]>(async (_operation, _name, _callId, error) => error);
@@ -118,7 +115,6 @@ function setup() {
   const record = mock<ChatAssistantStreamPorts["diagnostics"]["record"]>(() => undefined);
   const clear = mock<ChatAssistantStreamPorts["diagnostics"]["clear"]>(() => undefined);
   const recordOverflowLimit = mock<ChatAssistantStreamPorts["provider"]["recordOverflowLimit"]>(async () => undefined);
-  const taskFailed = mock<ChatAssistantStreamPorts["tasks"]["failed"]>(async () => undefined);
   const deleteMessagesAfter = mock(async (_conversationId: string, _messageId: string) => undefined);
   const unexpectedIpc = async (): Promise<never> => { throw new Error("Unexpected persistence IPC"); };
   const ports: ChatAssistantStreamPorts = {
@@ -140,7 +136,7 @@ function setup() {
       },
     },
     persistence: {
-      complete, partial, failed, sync,
+      complete, partial, failed,
       adapters: {
         isTauriAvailable: () => true,
         ipc: {
@@ -152,7 +148,6 @@ function setup() {
         },
       },
     },
-    tasks: { status: () => "InProgress", failed: taskFailed, awaitingResponse: mock(async () => undefined) },
     provider: { reachable: mock(() => undefined), recordOverflowLimit, copilotTimeout: () => null },
     diagnostics: { record, clear, refresh: mock(async () => undefined) },
     prepare,
@@ -185,8 +180,8 @@ function setup() {
   }
   return {
     admission: ports.admission, owner, runtime, start, calls, messages, saved, partials, statuses,
-    cancelTransport, settled, append, complete, partial, failed, sync, execute, preserve,
-    prepare, consolidate, record, clear, recordOverflowLimit, deleteMessagesAfter, taskFailed,
+    cancelTransport, settled, append, complete, partial, failed, execute, preserve,
+    prepare, consolidate, record, clear, recordOverflowLimit, deleteMessagesAfter,
   };
 }
 
@@ -306,7 +301,6 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     expect(h.owner.read("b").phase).toBe("idle");
     expect(h.saved.has(a.assistantMessage.id)).toBe(false);
     expect(h.saved.get(b.assistantMessage.id)?.visibleContent).toBe("B answer");
-    expect(h.sync.mock.calls).toEqual([["Architect", "b", b.architectPlanAtSend]]);
 
     persistA.resolve();
     await h.owner.drain("a");
@@ -351,7 +345,6 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     expect(h.preserve).not.toHaveBeenCalled();
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.partial).not.toHaveBeenCalled();
-    expect(h.sync).not.toHaveBeenCalled();
     expect(h.clear).not.toHaveBeenCalled();
     expect(h.settled).not.toHaveBeenCalled();
 
@@ -415,7 +408,6 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
         tool_traces: [{ ...trace, recovery_state: "unknown" }],
       });
       expect(h.settled.mock.calls).toEqual([["a"]]);
-      expect(h.sync.mock.calls).toEqual([[params.modeAtSend, params.conversationId, params.architectPlanAtSend]]);
       expect(h.deleteMessagesAfter).not.toHaveBeenCalled();
     });
   }
@@ -483,7 +475,6 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     expect(h.owner.read("a").phase).toBe("idle");
     expect(h.saved.get(params.assistantMessage.id)?.generationAttempts).toEqual(attempts);
     expect(h.failed).not.toHaveBeenCalled();
-    expect(h.taskFailed).not.toHaveBeenCalled();
   });
 
   test("a provider error settles a running tool trace in the current session", async () => {
@@ -516,7 +507,6 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     });
     expect(h.failed).toHaveBeenCalledTimes(1);
     expect(h.failed.mock.calls[0][0]).toMatchObject({ sessionId: "first", turnId: params.assistantMessage.turn_id });
-    expect(h.sync).not.toHaveBeenCalled();
     expect(h.consolidate).not.toHaveBeenCalled();
 
     const retry = launch("a", "retry");
@@ -533,49 +523,7 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(h.failed).toHaveBeenCalledTimes(1);
     expect(h.consolidate).toHaveBeenCalledTimes(1);
-    expect(h.sync.mock.calls).toEqual([["Architect", "a", retry.architectPlanAtSend]]);
   });
-
-  for (const content of ["Visible progress", ""]) {
-    test(`stop during suspended error handling ${content ? "persists progress" : "recovers empty replay"} once`, async () => {
-      const h = setup();
-      const params = launch("a");
-      params.modeAtSend = "Implement";
-      const recoverReplay = mock(async () => undefined);
-      params.replayRecovery = {
-        replayId: "replay-a", onProgress: async () => undefined,
-        onFailedBeforeProgress: recoverReplay,
-      };
-      const failureEffect = deferred<void>();
-      h.taskFailed.mockImplementationOnce(async () => failureEffect.promise);
-      const stream = await h.start(params);
-      if (content) stream.options.onToken(content);
-      stream.options.onError(new Error("Provider connection lost"));
-      await checkpoint();
-      expect(h.taskFailed).toHaveBeenCalledTimes(1);
-
-      h.owner.stop("a");
-      stream.options.onError(new Error("Late duplicate provider error"));
-      stream.options.onComplete(result("Late completion"));
-      failureEffect.resolve();
-      stream.done.resolve();
-      await h.owner.drain("a");
-
-      expect(h.cancelTransport.mock.calls).toEqual([[params.sessionId]]);
-      expect(h.complete).not.toHaveBeenCalled();
-      if (content) {
-        expect(h.partial).toHaveBeenCalledTimes(1);
-        expect(h.partials[0]).toMatchObject({ id: params.assistantMessage.id, content });
-        expect(h.messages.get(params.assistantMessage.id)?.content).toBe(content);
-        expect(recoverReplay).not.toHaveBeenCalled();
-      } else {
-        expect(recoverReplay).toHaveBeenCalledTimes(1);
-        expect(h.partial).not.toHaveBeenCalled();
-        expect(h.messages.has(params.assistantMessage.id)).toBe(false);
-        expect(h.deleteMessagesAfter.mock.calls).toEqual([["a", params.replyToMessageId]]);
-      }
-    });
-  }
 
   for (const contextLimit of ["128000", "128,000"]) {
     test(`overflow recovery (${contextLimit} tokens) survives old transport settlement`, async () => {
@@ -672,7 +620,6 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     };
     const originalContext = structuredClone(sent.executionContext);
     const originalConfiguration = structuredClone(sent.scopedTurnConfiguration);
-    const originalPlan = structuredClone(sent.architectPlanAtSend);
     const streamA = await h.start(selected);
     const tool = deferred<string>();
     h.execute.mockImplementationOnce(async () => tool.promise);
@@ -686,16 +633,14 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     sent.scopedTurnConfiguration.projectIds.push("b-project");
     sent.scopedTurnConfiguration.focusProjectId = "b-project";
     sent.allowedToolIds.push("write");
-    sent.architectPlanAtSend!.planId = "b-plan";
-    sent.architectPlanAtSend!.targetBranch = "branch-b";
     tool.resolve("A file contents");
     expect(await toolResult).toBe("A file contents");
 
     const expectedOperation = {
       conversationId: "a", sessionId: sent.sessionId, turnId: sent.assistantMessage.turn_id,
-      assistantMessageId: sent.assistantMessage.id, mode: "Architect", taskId: sent.resolvedTaskId,
+      assistantMessageId: sent.assistantMessage.id, mode: "Architect",
       executionContext: originalContext, scopedTurnConfiguration: originalConfiguration,
-      allowedToolIds: ["read"], architectPlanAtSend: originalPlan,
+      allowedToolIds: ["read"],
       signal: sent.abortController!.signal,
     };
     expect(h.execute.mock.calls[0][0]).toMatchObject(expectedOperation);
@@ -708,29 +653,12 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     streamA.options.onComplete(result("A finished"));
     streamA.done.resolve();
     await h.owner.drain("a");
-    expect(h.sync.mock.calls).toEqual([["Architect", "a", originalPlan]]);
     expect(h.owner.read("b")).toMatchObject({ phase: "streaming", sessionId: selected.sessionId });
     expect(h.messages.get(selected.assistantMessage.id)?.content).toBe("");
 
     streamB.options.onComplete(result("B finished"));
     streamB.done.resolve();
     await h.owner.drain("b");
-    expect(h.sync.mock.calls[1]).toEqual(["Architect", "b", selected.architectPlanAtSend]);
-  });
-
-  test("metadata keeps the plan captured at start when the source plan is mutated", async () => {
-    const h = setup();
-    const params = launch("a");
-    const originalPlan = structuredClone(params.architectPlanAtSend);
-    const stream = await h.start(params);
-    params.architectPlanAtSend!.planId = "b-plan";
-    params.architectPlanAtSend!.targetBranch = "feature/other-workspace";
-
-    stream.options.onComplete(result("A finished"));
-    stream.done.resolve();
-    await h.owner.drain("a");
-
-    expect(h.sync.mock.calls).toEqual([["Architect", "a", originalPlan]]);
   });
 });
 
@@ -754,7 +682,6 @@ async function mcpFixture() {
   return { scoped, deps, calls, connects: () => connects, advance: () => { generation = 2; } };
 }
 
-
 test("stream snapshot preserves MCP generation and isolates mutable server data", async () => {
   const mcp = await mcpFixture();
   const h = setup();
@@ -777,46 +704,13 @@ test("stream snapshot preserves MCP generation and isolates mutable server data"
   expect(mcp.connects()).toBe(1);
 });
 
-for (const agentAtSend of ["build", "plan"] as const) {
-  test(`overflow retains ${agentAtSend} tool capabilities after selecting the other agent`, async () => {
-    const h = setup();
-    const params = launch("a");
-    params.modeAtSend = "Implement";
-    params.agentTypeAtSend = agentAtSend;
-    params.allowedToolIds = ["read", "write"].filter(id => getImplementAgentToolPolicy(agentAtSend).allowedToolIds.includes(id));
-    params.riskLevel = "yolo";
-    params.providerSupportsNativeToolCalling = true;
-    const prep = chatRequestPreparationFixture();
-    prep.prepared.executionContext = params.executionContext;
-    let selectedAgent: AgentType = agentAtSend;
-    // Match the product adapter's fallback to the current selection if no agent was captured.
-    prep.ports.tools.allowedForMode = async (_profile, _mode, agent) =>
-      ["read", "write"].filter(id => getImplementAgentToolPolicy(agent ?? selectedAgent).allowedToolIds.includes(id));
-    prep.ports.tools.mcpSnapshot = () => ({ servers: [], enabledTools: () => [] });
-    prep.ports.tools.resolveScopedMcp = async () => ({ servers: [], tools: [], failures: [] });
-    h.prepare.mockImplementation(request => prepareAssistantStreamLaunch(request, prep.ports));
-    const old = await h.start(params);
-    selectedAgent = agentAtSend === "build" ? "plan" : "build";
-    old.options.onError(new Error("maximum context length is 128000 tokens"));
-    await checkpoint();
-    expect(h.calls).toHaveLength(2);
-    const recovered = h.calls[1];
-    expect(h.prepare.mock.calls[0][0].agentTypeAtSend).toBe(agentAtSend);
-    expect(recovered.options.allowedToolIds).toEqual(old.options.allowedToolIds);
-    old.done.resolve();
-    recovered.options.onComplete(result("done"));
-    recovered.done.resolve();
-    await h.owner.drain("a");
-  });
-}
-
 test("send handles a synchronous diagnostic failure after the real runtime claims streaming", async () => {
   const h = setup();
   const sending = chatSendFixture("Implement");
   sending.ports.owner = h.owner;
   const projectAssistant = sending.ports.projection.publishAssistant;
-  sending.ports.projection.publishAssistant = (message, mode, agent) => {
-    projectAssistant(message, mode, agent);
+  sending.ports.projection.publishAssistant = (message, mode) => {
+    projectAssistant(message, mode);
     h.messages.set(message.id, message);
   };
   sending.ports.projection.launchError = mock((id, sessionId, _assistantId, error) => ({
@@ -831,7 +725,6 @@ test("send handles a synchronous diagnostic failure after the real runtime claim
     throw new Error("diagnostics failed after claim");
   });
   await expect(sending.run()).rejects.toThrow("diagnostics failed after claim");
-  expect(sending.ports.tasks.rollbackDraft).toHaveBeenCalledTimes(1);
   expect(sending.ports.projection.launchError).toHaveBeenCalledTimes(1);
   expect(h.owner.read(sending.input.conversationId)).toMatchObject({ phase: "error", lastError: "diagnostics failed after claim" });
   expect(h.calls).toHaveLength(0);
@@ -901,10 +794,8 @@ for (const mode of ['Chat', 'Architect', 'Implement'] as const) {
     expect(h.messages.get(params.assistantMessage.id)?.completion_reason).toBe('provider_error');
     expect(runtime.providerFailure).toEqual({ category: 'quota', message: 'provider_quota_exceeded', recovery: 'desktop_action' });
     expect(JSON.stringify(runtime.providerFailure)).not.toMatch(/private|synthetic-secret/);
-    if (mode === 'Implement') expect(h.taskFailed).toHaveBeenCalledTimes(1);
   });
 }
-
 
 describe('admitted global chat physical completion', () => {
   const admitted = () => ({ ...launch('admitted'), providerAdmission: {

@@ -363,7 +363,6 @@ describe('D1 desktop target reads', () => {
   });
 });
 
-
 describe('D1 target event lifecycle', () => {
   it('acknowledges only after application and never adopts a caller-edited cursor', async () => {
     const h = await harness(); const a = h.target();
@@ -455,8 +454,8 @@ it('keeps a real PilotRuntime publishing locally while two clients read and one 
   const h = await harness(); const a = h.target(), b = h.target('instance:b');
   let polls = 0, readsA = 0, stored: string | null = null, portReads = 0;
   const gates: Array<ReturnType<typeof deferred<Response>>> = [];
-  const localTasks = { tasks: [] }, localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
-  const ports = { tasks: () => { portReads++; return localTasks; }, chat: () => localChat, app: () => localApp,
+  const localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
+  const ports = { chat: () => { portReads++; return localChat; }, app: () => localApp,
     taskLifecycle: () => ({}), taskCommandTargets: () => [] } as unknown as DesktopStorePorts;
   // D1 does not prepare or change the producer content composition. Its existing
   // v2 preparation and unsupported-platform paths remain in runtimeContent.test.
@@ -464,7 +463,7 @@ it('keeps a real PilotRuntime publishing locally while two clients read and one 
     initialize: () => h.client.initialize(), request: h.client.request.bind(h.client) };
   const runtime = new PilotRuntime(producer, dependencies => new PilotKernel({ ...dependencies,
     storage: { load: async () => stored, compareAndSwap: async (previous, next) => { if (previous !== stored) return false; stored = next; return true; } },
-    project: () => { ports.tasks(); return { snapshots: [], state: null }; },
+    project: () => { ports.chat(); return { snapshots: [], state: null }; },
   }), ports);
   const untilPolls = async (count: number) => {
     for (let attempt = 0; polls < count && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 1));
@@ -488,7 +487,7 @@ it('keeps a real PilotRuntime publishing locally while two clients read and one 
     gates[1].resolve(new Response(null, { status: 204 })); await untilPolls(3);
     expect(runtime.isStarted()).toBe(true); expect(runtime.getStatus()).toBe('running');
     expect(h.client.getState().status).toBe('connected');
-    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never); expect(ports.tasks()).toBe(localTasks as never);
+    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never);
     expect(portReads).toBeGreaterThanOrEqual(3);
     for (const w of h.requests.filter(w => w.instanceId !== 'instance:local')) expect(new Headers(w.init.headers).has('x-instance-key')).toBe(false);
   } finally {
@@ -514,7 +513,6 @@ for (const field of ['configurationId', 'relayOrigin', 'accountId', 'sessionId',
     } finally { target.dispose(); h.dispose(); }
   });
 }
-
 
 it('requires complete-capture identity tracking from the caller for pagination', async () => {
   const h = await harness(); const a = h.target();
@@ -566,7 +564,6 @@ it('does not extend an exchange deadline when its terminal GET arrives after exp
   } finally { h.dispose(); }
 });
 
-
 it('uses only selected reliability semantics for conditional projects and conversation reads', async () => {
   const h = await harness(); const a = h.target();
   try {
@@ -614,7 +611,6 @@ it('implements backward window continuity only with both history and conversatio
   } finally { limited.dispose(); h.dispose(); }
 });
 
-
 it('does not readmit a disposed handle page through a new handle with the same target and counter', async () => {
   const h = await harness(); const first = h.target();
   try {
@@ -629,7 +625,6 @@ it('does not readmit a disposed handle page through a new handle with the same t
       { previous: page, seenIdentities: new Set(['message-demo']) })).rejects.toMatchObject({ code: 'context_changed' });
   } finally { h.dispose(); }
 });
-
 
 it('accepts canonical revision zero, advances to one and preserves revocation fences', async () => {
   const h = await harness();
@@ -708,13 +703,13 @@ it('keeps the real local producer and service ports active while a shared consum
   let polls = 0, readsA = 0, stored: string | null = null, portReads = 0;
   const gates: Array<ReturnType<typeof deferred<Response>>> = [];
   const eventGates: Array<ReturnType<typeof deferred<Response>>> = [];
-  const localTasks = { tasks: [] }, localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
-  const ports = { tasks: () => { portReads++; return localTasks; }, chat: () => localChat, app: () => localApp,
+  const localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
+  const ports = { chat: () => { portReads++; return localChat; }, app: () => localApp,
     taskLifecycle: () => ({}), taskCommandTargets: () => [] } as unknown as DesktopStorePorts;
   const producer = { getState: h.client.getState, subscribe: h.client.subscribe, initialize: () => h.client.initialize(), request: h.client.request.bind(h.client) };
   const runtime = new PilotRuntime(producer, dependencies => new PilotKernel({ ...dependencies,
     storage: { load: async () => stored, compareAndSwap: async (previous, next) => { if (previous !== stored) return false; stored = next; return true; } },
-    project: () => { ports.tasks(); return { snapshots: [], state: null }; },
+    project: () => { ports.chat(); return { snapshots: [], state: null }; },
   }), ports);
   const until = async (predicate: () => boolean) => {
     for (let n = 0; !predicate() && n < 100; n++) await new Promise(resolve => setTimeout(resolve, 1));
@@ -738,7 +733,7 @@ it('keeps the real local producer and service ports active while a shared consum
     await b.read('conversation.read', { ref: ref('instance:b') });
     gates[1].resolve(new Response(null, { status: 204 })); await until(() => polls === 3);
     expect(runtime.isStarted()).toBe(true); expect(runtime.getStatus()).toBe('running'); expect(h.client.getState().status).toBe('connected');
-    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never); expect(ports.tasks()).toBe(localTasks as never); expect(portReads).toBeGreaterThanOrEqual(3);
+    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never); expect(portReads).toBeGreaterThanOrEqual(3);
     for (const w of h.requests.filter(w => w.instanceId !== 'instance:local')) {
       expect(new Headers(w.init.headers).has('x-instance-key')).toBe(false);
       expect(w.url.pathname.includes('/instances/instance%3Alocal/')).toBe(false);

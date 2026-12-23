@@ -1,7 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { createStore } from 'zustand/vanilla';
 import { parseBrowserAddress } from './operateBrowserAddress';
-import { stopPreviewAccess } from './operatePreviewAccess';
 import type { BrowserFormat } from './operateBrowserViewport';
 import {
   closeOperateBrowser, findInOperateBrowser, focusOperateBrowser, listenToOperateBrowserPage, navigateOperateBrowser,
@@ -60,7 +59,6 @@ export class OperateBrowserSession {
   }
 
   private endPreview() {
-    stopPreviewAccess(this.label);
     this.preview?.abort();
     this.preview = undefined;
   }

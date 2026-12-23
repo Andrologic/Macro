@@ -14,7 +14,6 @@ const invocation = (name: string, args: Record<string, unknown> = {}): ToolInvoc
 const unsupported = [
   'config_get', 'config_list', 'config_patch', 'config_validate',
   'skill_activate', 'skill_read_resource', 'skill_run_script',
-  'task_artifact_get', 'task_artifact_list', 'task_artifact_put', 'task_todo_get', 'task_todo_update',
 ];
 
 describe('installed Copilot SDK contract', () => {
@@ -38,7 +37,7 @@ describe('installed Copilot SDK contract', () => {
     await expect(tool.handler({ file: 'README.md' }, invocation(tool.name))).resolves.toContain('Macro frontend relay is unavailable');
   });
 
-  it('excludes all twelve unsupported routes even when both supplied and allowed', () => {
+  it('excludes every unsupported route even when both supplied and allowed', () => {
     const tools = __testables.buildMacroTools({
       model_id: 'model', messages: [], allowed_tool_ids: unsupported, tools: definitions(unsupported),
     });
@@ -163,31 +162,6 @@ describe('installed Copilot SDK contract', () => {
       .toEqual({ kind: 'approved' });
     expect(await config.onPermissionRequest!({ kind: 'custom-tool', toolName: 'agsdl_update' } as PermissionRequest, { sessionId: 'session' }))
       .toEqual({ kind: 'approved' });
-  });
-
-  it('keeps preview controls scoped to the turn and relays a revoked interaction as denied', async () => {
-    const ids = ['preview_snapshot', 'preview_act'];
-    const requestTool = mock(async (call: { toolName: string }) => call.toolName === 'preview_snapshot'
-      ? { result: 'Page summary', interrupt: false }
-      : { result: 'Preview stopped', isError: true, errorKind: 'permission', interrupt: false });
-    const options = { controlChannel: { requestTool } as unknown as BridgeControlChannel };
-    const request = {
-      request_id: 'preview-turn', model_id: 'model', messages: [], allowed_tool_ids: ids,
-      tools: collectAllowedTools({ allowedTools: new Set(ids), enableWebFetch: false }),
-    };
-    const readOnly = __testables.buildSessionToolConfig({ ...request, allowed_tool_ids: ['preview_snapshot'] }, options);
-    expect([...readOnly.availableTools!]).toEqual(['preview_snapshot']);
-    expect(__testables.inferMacroMode(['preview_snapshot'])).toBe('Implement');
-    const [snapshot, act] = __testables.buildMacroTools(request, options);
-    await expect(snapshot.handler({}, invocation(snapshot.name))).resolves.toBe('Page summary');
-    const args = { kind: 'click', reference: 'control-1' };
-    await expect(act.handler(args, invocation(act.name, args))).resolves.toMatchObject({
-      resultType: 'denied', textResultForLlm: 'Preview stopped',
-    });
-    expect(requestTool.mock.calls.map(([call]) => call)).toEqual([
-      expect.objectContaining({ requestId: 'preview-turn', toolName: 'preview_snapshot', args: {} }),
-      expect.objectContaining({ requestId: 'preview-turn', toolName: 'preview_act', args }),
-    ]);
   });
 
   it('relays discovery tools while withholding the large catalog from the SDK session', async () => {

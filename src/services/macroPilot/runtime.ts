@@ -1,4 +1,3 @@
-import { desktopPilotTasks } from './desktopTaskCatalog';
 import { connectTransferSend, connectTransferReceive, connectTransferInterruptIdle, connectTransferReconcile, type ConnectTransferReceiveInput, type ConnectTransferSendInput } from '../ipc/pilot';
 import { CapabilityCompatibilityError, type ReadAuthoritySupport } from './readAuthority';
 import { REFLECTION_CAPABILITY, REFLECTION_OPERATION } from './conversationReflections';
@@ -6,18 +5,18 @@ import { FILE_CAPABILITIES, FILE_OPERATIONS } from './attachmentFilesHost';
 import { MACHINE_CAPABILITIES } from './machineResources';
 import { taskActionPermissions, assertTaskActionPermissions } from './taskActionAuthorization';
 import { TASK_COMPLETION_CAPABILITIES } from './taskCompletionHost';
-import { findPilotTask, pilotTaskId, resolvePilotTask, resolvePilotStartTask } from './taskIdentity';
+import { PilotStartPreflightRejection } from './startEligibility';
 import { createDesktopContentHost } from './desktopContentHost';
 import type { ContentHost } from './contentHost';
 import { CONVERSATION_READ_OPERATIONS, type ContentDelivery, type ContentDeliveryResult } from './contentProtocol';
 import type { DesktopStorePorts } from './desktopStorePorts';
 import { isAppShutdownGateActive } from '../appShutdownGate';
-import { frontendLog, gitBranchList, gitReviewSnapshot } from '../tauriIpc';
+import { frontendLog } from '../tauriIpc';
 import { createDesktopActions, type DesktopActions, type DesktopToolApprovalPayload } from './desktopActions';
-import { PilotKernel, type KernelDependencies, type KnownRun } from './kernel';
+import { PilotKernel, type KernelDependencies } from './kernel';
 import { macroPilotNativeClient, type MacroPilotNativeClient } from './nativeClient';
 import { ProjectionError, projectDesktopSnapshots, toolApprovalSourceKey, type LocalResolutionEvidence, type ProjectionState, type ToolApprovalResolutionEvidence } from './projection';
-import { object, PilotError, same, stableJson, type Command, type Resource } from './protocol';
+import { object, PilotError, stableJson, type Resource } from './protocol';
 import { pilotKernelStorage } from './storage';
 import { transferOutcome, TransferOutcomeError } from './transferOutcome';
 
@@ -51,10 +50,7 @@ export class PilotRuntime {
   private stopping: Promise<void> | null = null;
   isStarted() { return this.started; }
   private unsubscribers: Array<()=>void> = [];
-  private localRuns = new Set<string>();
-  private decisionEvidence: Record<string, LocalResolutionEvidence> = {};
   private approvalEvidence: Record<string, ToolApprovalResolutionEvidence> = {};
-  private approvalObservedAt: Record<string, string> = {};
   private activeLoop: Promise<void> | null = null;
   private receiving: Promise<void> | null = null;
   private sending = false;
@@ -180,9 +176,9 @@ export class PilotRuntime {
         load: () => { initializationStage = 'storage.load'; return storage.load(); },
         compareAndSwap: (previous, next) => { initializationStage = 'storage.save'; return storage.compareAndSwap(previous, next); },
       },
-      project:(previous,now,runs)=> { initializationStage = 'projection'; return this.project(previous,now,runs,instanceId,state.configurationId!); },
+      project:(previous,now)=> { initializationStage = 'projection'; return this.project(previous,now,instanceId,state.configurationId!); },
       authorize,
-      validateReview: review => this.validateReview(review),
+      validateReview: async () => { throw new PilotError('stale_revision'); },
       validateConversationSend: async command => {
         if (!this.content?.isAvailable()) throw new PilotError('unavailable');
         try {
@@ -193,16 +189,10 @@ export class PilotRuntime {
       },
       execute:async(command,guard)=>{
         if (isAppShutdownGateActive()) throw new PilotError('unavailable');
-        if(command.kind==='run.start') {
-          const result=await this.actions.start(resolvePilotStartTask(desktopPilotTasks(this.ports), command.target.task_id).id,guard);
-          this.localRuns.add(String(command.payload.run_id)); return result;
-        }
+        // Code tasks are gone: a start or an answer aimed at one names nothing.
+        if(command.kind==='run.start') throw new PilotStartPreflightRejection('invalid_reference');
         if(command.kind==='conversation.send') return this.actions.sendConversation(command.target.conversation_id,String(command.payload.content),guard);
-        if(command.kind==='task.reply') return this.actions.reply(resolvePilotTask(desktopPilotTasks(this.ports), command.target.task_id).id,String(command.payload.conversation_id),String(command.payload.answer),guard);
-        if(command.kind==='decision.resolve') {
-          await this.actions.answerDecision(this.decisionRef(command),command.payload.answers as Array<{step_id:string;answer:string}>,guard);
-          this.decisionEvidence[command.target.assistant_message_id]={resolvedAt:new Date().toISOString(),resolvedBy:command.issued_by}; return;
-        }
+        if(command.kind==='task.reply' || command.kind==='decision.resolve') throw new PilotError('invalid_reference');
         if(command.kind==='tool_approval.resolve') {
           const ref={conversation_id:command.target.conversation_id,assistant_message_id:command.target.assistant_message_id,tool_call_id:command.target.tool_call_id};
           await this.actions.resolveApproval(ref,command.payload as DesktopToolApprovalPayload,guard);
@@ -390,66 +380,23 @@ export class PilotRuntime {
       }
     }
   }
-  private decisionRef(command:Command) {
-    if(!command.target.conversation_id || !command.target.assistant_message_id) throw new PilotError('invalid_reference');
-    return {conversation_id:command.target.conversation_id,assistant_message_id:command.target.assistant_message_id,task_id:resolvePilotTask(desktopPilotTasks(this.ports), command.target.task_id).id};
-  }
-  private project(previous:unknown,now:string,runs:KnownRun[],instanceId:string,configurationId:string) {
+  private project(previous:unknown,now:string,instanceId:string,configurationId:string) {
     const persisted=previous ? previous as RuntimeProjectionState : emptyProjection();
-    const app=this.ports.app(); const chat=this.ports.chat(); const tasks=desktopPilotTasks(this.ports);
+    const app=this.ports.app(); const chat=this.ports.chat();
     const projects=[...new Map([...app.standaloneProjects,...app.projectGroups.flatMap(group=>group.projects)].map(project=>[project.id,project])).values()];
-    const knownRuns=runs.filter((run): run is KnownRun & { startedAt: string } => Boolean(run.startedAt)).map(run=>({taskId:run.taskRef.task_id,runId:run.runId,startedAt:run.startedAt,finishedAt:persisted.runs[run.runId]?.snapshot.finished_at as string | undefined}));
-    const decisions={...persisted.decisionEvidence,...this.decisionEvidence}; const approvals={...persisted.approvalEvidence,...this.approvalEvidence};
-    for (const approval of Object.values(chat.pendingToolApprovalByConversationId)) {
-      if (!approval || approval.recoveryState === 'interrupted') continue;
-      const conversation = chat.conversations.find(item => item.id === approval.conversationId);
-      if (!runs.some(run => this.localRuns.has(run.runId) && run.taskRef.task_id === (conversation?.task_id ? pilotTaskId(conversation.task_id) : undefined))) continue;
-      const key = toolApprovalSourceKey(approval);
-      this.approvalObservedAt[key] ??= now;
-    }
+    const approvals={...persisted.approvalEvidence,...this.approvalEvidence};
     const result=projectDesktopSnapshots({instance:{instanceId,label:this.client.getState().instance?.label??'Macro',connectionState:'reachable'},
-      workspace:{workspaceId:`workspace:${configurationId}`,label:'Macro'},projects,tasks,conversations:chat.conversations,
-      messages:chat.messages,messagesByConversationId:chat.messagesByConversationId,
-      questionnaireDraftsByConversationId:chat.questionnaireDraftsByConversationId,pendingToolApprovalByConversationId:chat.pendingToolApprovalByConversationId,
-      runningTaskIds:new Set(chat.conversations.filter(conversation=> {
-        const phase=chat.conversationRuntimeById[conversation.id]?.phase; return phase && phase!=='idle' && phase!=='error';
-      }).map(conversation=>conversation.task_id).filter((id):id is string=>Boolean(id))),knownRuns,toolApprovalObservedAtBySourceKey:this.approvalObservedAt,
-      localDecisionResolutionsByAssistantMessageId:decisions,toolApprovalResolutionsBySourceKey:approvals},persisted.desktop,now);
-    const snapshots:Resource[]=[result.snapshots.instance,result.snapshots.workspace,...result.snapshots.projects,...result.snapshots.tasks,...result.snapshots.decisions,...result.snapshots.toolApprovals];
-    const nextRuns={...persisted.runs};
-    for(const run of runs) {
-      const previousRun=persisted.runs[run.runId]; const task=result.snapshots.tasks.find(task=>same(task.ref,run.taskRef));
-      if(!task) continue;
-      const phase=run.conversationId?chat.conversationRuntimeById[run.conversationId]?.phase:undefined;
-      let state:string=run.startedAt?'running':'pending'; let waitingOn:unknown; let finishedAt:unknown;
-      if(previousRun && ['completed','failed','cancelled','interrupted'].includes(String(previousRun.snapshot.state))) { snapshots.push(previousRun.snapshot); continue; }
-      if(run.interruptedAt) {state='interrupted';finishedAt=run.interruptedAt;}
-      else if(run.cancelledAt) {state='cancelled';finishedAt=run.cancelledAt;}
-      else if(run.startedAt) {
-        const waiting=result.snapshots.decisions.find(item=>item.ref.run_id===run.runId && item.state==='pending')??result.snapshots.toolApprovals.find(item=>item.ref.run_id===run.runId && item.state==='pending');
-        if(waiting) {state=waiting.type==='decision'?'waiting_decision':'waiting_tool_approval'; waitingOn=waiting.ref;}
-        else if(task.state==='waiting_reply') {state='waiting_reply';waitingOn=task.ref;}
-        else if(['completed','review_ready'].includes(String(task.state))) {state='completed';finishedAt=previousRun?.snapshot.finished_at??now;}
-        else if(task.state==='failed' || phase==='error') {state='failed';finishedAt=previousRun?.snapshot.finished_at??now;}
-        else if(!phase || phase==='idle') {
-          state='interrupted'; finishedAt=previousRun?.snapshot.finished_at??now;
-        }
-      }
-      const body={contract_version:'1.0',type:'run',ref:{...run.taskRef,type:'run',run_id:run.runId},state,created_at:run.createdAt,
-        ...(run.startedAt?{started_at:run.startedAt}:{}),...(waitingOn?{waiting_on:waitingOn}:{}),...(finishedAt?{finished_at:finishedAt}:{})};
-      const fingerprint=stableJson(body); const changed=previousRun?.fingerprint!==fingerprint;
-      const snapshot={...body,revision:changed?(previousRun?.revision??0)+1:previousRun.revision,updated_at:changed?now:previousRun.snapshot.updated_at} as Resource;
-      nextRuns[run.runId]={fingerprint,revision:snapshot.revision,snapshot}; snapshots.push(snapshot);
-    }
-    return {snapshots,state:{desktop:result.state,runs:nextRuns,decisionEvidence:decisions,approvalEvidence:approvals} satisfies RuntimeProjectionState};
+      workspace:{workspaceId:`workspace:${configurationId}`,label:'Macro'},projects,
+      pendingToolApprovalByConversationId:chat.pendingToolApprovalByConversationId,toolApprovalResolutionsBySourceKey:approvals},persisted.desktop,now);
+    const { instance, workspace, projects: projectSnapshots, toolApprovals } = result.snapshots;
+    return {snapshots:[instance,workspace,...projectSnapshots,...toolApprovals],
+      state:{desktop:result.state,runs:persisted.runs,decisionEvidence:persisted.decisionEvidence,approvalEvidence:approvals} satisfies RuntimeProjectionState};
   }
   private async poll(kernel:PilotKernel,instanceId:string,signal:AbortSignal) {
     let failures=0;
     while(!signal.aborted && !isAppShutdownGateActive()) {
       try {
         await kernel.observe();
-        if (signal.aborted) break;
-        await this.captureReviews(kernel);
         if (signal.aborted) break;
         const response=await this.client.request('POST',`/instances/${encodeURIComponent(instanceId)}/deliveries/poll`,{transport_version:'1.0'},{authenticated:true,producer:true,signal});
         if(signal.aborted) break;
@@ -466,45 +413,6 @@ export class PilotRuntime {
         failures=0; this.publish('running');
       } catch { if(signal.aborted) break; this.publish('unavailable'); await pause(Math.min(1000*2**Math.min(failures++,5),30_000),signal); }
     }
-  }
-  private async captureReviews(kernel:PilotKernel) {
-    const latestRuns = new Map<string, KnownRun>();
-    for (const run of kernel.getKnownRuns()) {
-      if (!run.startedAt || run.interruptedAt || run.cancelledAt) continue;
-      const old = latestRuns.get(run.taskRef.task_id);
-      if (!old?.startedAt || run.startedAt > old.startedAt) latestRuns.set(run.taskRef.task_id, run);
-    }
-    for(const run of latestRuns.values()) {
-      const task=findPilotTask(desktopPilotTasks(this.ports), run.taskRef.task_id);
-      if(!run.startedAt || task?.status!=='InReview') continue;
-      for(const target of task.execution_targets??[]) {
-        if(target.executionMode==='direct' || !target.repoPath || !target.targetBranchName) continue;
-        const snapshot=await gitReviewSnapshot(target.repoPath);
-        if(!snapshot.isClean || snapshot.mergeInProgress) continue;
-        const branches=await gitBranchList(target.repoPath);
-        const base=branches.local.find(branch=>branch.name===target.targetBranchName)?.commit;
-        const head=branches.local.find(branch=>branch.name===target.branchName)?.commit;
-        if(!base || !head || this.ports.tasks().getTaskById(task.id)?.status!=='InReview') continue;
-        const ref={...run.taskRef,type:'review',run_id:run.runId,project_id:target.projectId,review_id:await this.reviewId([run.runId,target.projectId,base,head])};
-        await kernel.recordReview({contract_version:'1.0',type:'review',ref,related_run:{...run.taskRef,type:'run',run_id:run.runId},git_revision:{base_sha:base,head_sha:head},state:'pending',revision:1,updated_at:new Date().toISOString()});
-      }
-    }
-  }
-  private async reviewId(parts: string[]): Promise<string> {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stableJson(parts)));
-    return `review:${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('')}`;
-  }
-  private async validateReview(review: Resource): Promise<void> {
-    const task = findPilotTask(desktopPilotTasks(this.ports), review.ref.task_id);
-    const target = task?.execution_targets?.find(item => item.projectId === review.ref.project_id);
-    if (task?.status !== 'InReview' || target?.executionMode === 'direct' || !target?.repoPath || !target.targetBranchName) throw new PilotError('stale_revision');
-    const snapshot = await gitReviewSnapshot(target.repoPath);
-    const branches = await gitBranchList(target.repoPath);
-    const revision = object(review.git_revision);
-    if (!snapshot.isClean || snapshot.mergeInProgress ||
-        branches.local.find(branch => branch.name === target.branchName)?.commit !== revision.head_sha ||
-        branches.local.find(branch => branch.name === target.targetBranchName)?.commit !== revision.base_sha ||
-        this.ports.tasks().getTaskById(task.id)?.status !== 'InReview') throw new PilotError('stale_revision');
   }
   getIndeterminate() { return this.kernel?.indeterminate()??[]; }
   async reconcileNotExecuted(key:string) { if(!this.kernel) throw new PilotError('unavailable');await this.kernel.reconcileNotExecuted(key); }

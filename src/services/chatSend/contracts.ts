@@ -1,7 +1,7 @@
 import type { ChatAdmissionContext, ChatIntentReceipt, ProviderAdmission } from '../ipc/chatAdmission';
 import type {
-  AgentType, AppMode, ChatMessage, ProviderConfig,
-  ReasoningEffort, StandaloneTaskLaunchStep,
+  AppMode, ChatMessage, ProviderConfig,
+  ReasoningEffort,
 } from '../../types';
 import type { AssistantStreamLaunch, PrepareAssistantStreamParams } from '../chatStreamContracts';
 import type { ChatTurnRuntime } from '../chatTurnRuntime';
@@ -24,7 +24,6 @@ export interface SendImage {
 export interface ChatSendInput {
   conversationId: string;
   content: string;
-  taskId?: string | null;
   images?: SendImage[];
   internalAgentProfile?: InternalAgentProfile | null;
   hiddenContext?: string;
@@ -34,7 +33,8 @@ export interface ChatSendInput {
   submissionTurnId?: string;
   /** Captured local questionnaire receipt; never persisted or sent to a provider. */
   questionIntent?: ChatIntentReceipt;
-  pilotTarget?: ({ mode: 'Chat'; taskId?: never } | { mode?: never; taskId: string }) & {
+  pilotTarget?: {
+    mode: 'Chat';
     actionToken: symbol;
     beforeEffect?: () => Promise<void>;
     expectedModel?: { providerId: string; modelId: string; reasoningEffort: ReasoningEffort | null };
@@ -48,17 +48,11 @@ export interface ChatSendInput {
   userMessageId?: string;
 }
 
-export interface ArchitectPlanAtSend { planId: string; targetBranch: string }
-
 /** Captured synchronously by the UI adapter, before invoking sendMessage. */
 export interface ChatSendSnapshot {
   modelSelectionCaptured?: boolean;
   mode: AppMode;
-  agentType: AgentType | null;
   blueprintId?: string;
-  architectPlan?: ArchitectPlanAtSend;
-  conversationTaskId: string | null;
-  selectedTaskId: string;
   executionContext: ProjectExecutionContext;
   composerContextRefs: ChatMessage['context_refs'];
   composerRevision: number;
@@ -88,12 +82,6 @@ export interface SendLease {
 export type ChatSendOwner = Pick<ChatTurnRuntime,
   'read' | 'set' | 'update' | 'latestSession' | 'rememberSession' | 'transfer' | 'forgetSession' | 'track'>;
 
-export interface SendTask {
-  task_source?: string;
-  standalone_kind?: string | null;
-  draft?: boolean;
-}
-
 export interface SendModel {
   providerId: string;
   providerType: string;
@@ -104,10 +92,10 @@ export interface SendModel {
 }
 
 export type StartSendStream = PrepareAssistantStreamParams & Pick<AssistantStreamLaunch,
-  'sessionId' | 'assistantMessage' | 'architectPlanAtSend' | 'abortController' | 'pilotActionToken' | 'completeMetadata'>;
+  'sessionId' | 'assistantMessage' | 'abortController' | 'pilotActionToken' | 'completeMetadata'>;
 
 /** Ports expose domain operations, never a store or a generic state getter. */
-export interface ChatSendPorts<Task extends SendTask, Recovery, Launch> {
+export interface ChatSendPorts<Launch> {
   owner: ChatSendOwner;
   admission: {
     begin(conversationId: string, turnId: string, attemptId: string): Promise<Exclude<ProviderAdmission, { kind: 'utility' }>>;
@@ -130,18 +118,14 @@ export interface ChatSendPorts<Task extends SendTask, Recovery, Launch> {
     clearApprovalRecovery(conversationId: string): Promise<void>;
   };
   preparation: {
-    authorizePilotEffect?(conversationId: string, taskId: string): Promise<void>;
+    authorizePilotEffect?(conversationId: string): Promise<void>;
     assertCanSend(conversationId: string): void;
     isDeleted(conversationId: string): boolean;
     createSessionId(): string;
     createTurnId(): string;
     onTurnCaptured?(conversationId: string, lease: SendLease): void;
-    hasPendingArchitectConversation(conversationId: string): boolean;
-    materializeArchitectConversation(conversationId: string): Promise<string>;
     isBlueprintCurrent?(blueprintId: string, conversationId: string): boolean;
-    bindArchitectConversation(params: { architectPlan: ArchitectPlanAtSend; conversationId: string }): Promise<boolean>;
-    syncArchitectMetadata(params: { branchName: string; planId: string; conversationId: string; reason: 'metadata_prefix' }): Promise<void>;
-    generateMetadata(params: SendModel & { providerAdmission: ProviderAdmission; signal: AbortSignal; conversationId: string; firstUserContent: string; architectPlan?: ArchitectPlanAtSend }): Promise<void>;
+    generateMetadata(params: SendModel & { providerAdmission: ProviderAdmission; signal: AbortSignal; conversationId: string; firstUserContent: string }): Promise<void>;
   };
   configuration: {
     load(params: { projectIds: string[]; focusProjectId: string | null; mode: AppMode }): Promise<ScopedTurnConfiguration | null>;
@@ -150,23 +134,10 @@ export interface ChatSendPorts<Task extends SendTask, Recovery, Launch> {
     resolveApiKey(providerId: string): Promise<string | undefined>;
     supportsNativeToolCalling(providerId: string, modelId: string): boolean;
   };
-  tasks: {
-    read(taskId: string): Task | undefined;
-    finalizeDraft(params: SendModel & { conversationId: string; taskId: string; userContent: string; onStep(step: StandaloneTaskLaunchStep): void }): Promise<Recovery | null>;
-    assertReady(taskId: string): Promise<Task | undefined>;
-    completeExecutionContext(taskId: string, captured: ProjectExecutionContext): ProjectExecutionContext;
-    assertExecutionContextReady(task: Task | undefined): void;
-    rollbackDraft(recovery: Recovery): Promise<void>;
-    beginLaunch(params: { conversationId: string; taskId: string; userMessageId: string; sessionId: string }): void;
-    setLaunchStep(conversationId: string, sessionId: string, step: StandaloneTaskLaunchStep): void;
-    completeLaunch(conversationId: string, sessionId: string): void;
-    readLaunch(conversationId: string): { sessionId: string; taskId: string } | undefined;
-    failLaunch(params: { conversationId: string; sessionId: string; error: string; canRetry: boolean }): void;
-  };
   projection: {
     persistSelection(mode: AppMode, conversationId: string): void;
     publishUser(message: ChatMessage, context: { images?: SendImage[]; contextRefs: ChatMessage['context_refs']; clearComposerRevision?: number }): void;
-    publishAssistant(message: ChatMessage, mode: AppMode, agentType: AgentType | null): void;
+    publishAssistant(message: ChatMessage, mode: AppMode): void;
     clearSecurity(conversationId: string): void;
     approvalRecoveryError(message: string): void;
     launchError(conversationId: string, sessionId: string, assistantMessageId: string | null, error: ServiceError): { applied: boolean };

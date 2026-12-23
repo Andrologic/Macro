@@ -1,37 +1,35 @@
 import { afterEach,beforeEach,describe,expect,it,mock,spyOn } from "bun:test";
 import { createLegacyExample as createExample } from "../../services/agsdl/examples";
-import type { ArchitectPlanRecord } from "../../services/architectPlanService";
+import type { BlueprintDocument, BlueprintDraft } from "../../services/ipc/architectLibrary";
 import { preserveToolResultContent } from '../../services/toolResultArtifacts';
 import { TOOL_OUTPUT_LIMITS } from '../../shared/toolOutputLimits';
 import { createDeferred } from "../../test-utils/deferred";
 import type { AIModel,AIProvider } from "../../types";
-import type { AgsdlEditorDocument } from "../../types/agsdl";
 
-let plan: ArchitectPlanRecord;
+type StoredDocument = BlueprintDocument & { revision: number };
+/** The saved draft: only its document and revision matter to the authoring tools. */
+let stored: StoredDocument;
 let releaseSave: (() => void) | undefined;
 let saveDelay: Promise<void> | undefined;
 let failSave = false;
-mock.module("../../services/architectPlanService", () => ({
-  migrateArchitectPlanToAgsdl: async (_branch: string, id: string) =>
-    id === plan.id ? structuredClone(plan) : null,
-  getArchitectPlan: async (_branch: string, id: string) =>
-    id === plan.id ? structuredClone(plan) : null,
-  updateArchitectPlan: async (input: {
-    agsdl: AgsdlEditorDocument;
-    expectedAgsdlRevision: number;
-  }) => {
-    if (saveDelay) await saveDelay;
-    if (failSave) throw new Error("Storage unavailable");
-    if (
-      plan.status !== "draft" ||
-      input.expectedAgsdlRevision !== (plan.agsdl?.revision ?? 0)
-    )
-      throw new Error("Revision conflict");
-    plan = {
-      ...plan,
-      agsdl: { ...input.agsdl, revision: input.expectedAgsdlRevision + 1 },
-    };
-    return structuredClone(plan);
+const openStored = (): BlueprintDraft => {
+  const { revision, ...document } = structuredClone(stored);
+  return { id: target.blueprintId, projectId: "library", name: "Test", archived: false, revision,
+    conversationId: "conversation-test", history: null, origin: null, document } as unknown as BlueprintDraft;
+};
+const libraryIpc = { ...await import("../../services/ipc/architectLibrary") };
+mock.module("../../services/ipc/architectLibrary", () => ({
+  ...libraryIpc,
+  architectLibrary: {
+    ...libraryIpc.architectLibrary,
+    getDraft: async () => openStored(),
+    saveDraft: async (_id: string, expectedRevision: number, document: BlueprintDocument) => {
+      if (saveDelay) await saveDelay;
+      if (failSave) throw new Error("Storage unavailable");
+      if (expectedRevision !== stored.revision) throw new Error("Revision conflict");
+      stored = { ...document, revision: expectedRevision + 1 };
+      return openStored();
+    },
   },
 }));
 const { useAgsdlStore, agsdlSessionKey } = await import(
@@ -51,7 +49,7 @@ const modelsByProvider = {
   ],
   'provider-disabled': [{ id: 'model-hidden', name: 'Hidden', provider_id: 'provider-disabled' }],
 } satisfies Record<string, AIModel[]>;
-const target = { branchName: "develop", planId: "plan-test" };
+const target = { blueprintId: "blueprint-test" };
 const current = () =>
   useAgsdlStore.getState().sessions[agsdlSessionKey(target)];
 const call = (
@@ -62,7 +60,8 @@ const call = (
 ) =>
   handleAgsdlToolCall({
     toolName,
-    args: { plan_id: target.planId, target_branch: target.branchName, ...args },
+    args: { ...(toolName === "agsdl_update" ? { blueprint_id: target.blueprintId } : {}), ...args },
+    blueprintId: target.blueprintId,
     conversationId,
     isCurrent,
   });
@@ -75,20 +74,7 @@ beforeEach(() => {
     modelsByProvider,
   }));
   restoreProviderCatalog = () => providerCatalog.mockRestore();
-  plan = {
-    id: target.planId,
-    title: "Test",
-    slug: "test",
-    description: "",
-    status: "draft",
-    targetBranch: "develop",
-    conversationId: "conversation-test",
-    nodes: [],
-    predictedBranches: [],
-    createdAt: "",
-    updatedAt: "",
-    agsdl: { source: createExample("release"), annexes: {}, revision: 1 },
-  };
+  stored = { source: createExample("release"), annexes: {}, revision: 1 };
   useAgsdlStore.setState({ sessions: {} });
   failSave = false;
   saveDelay = undefined;
@@ -103,21 +89,21 @@ it.each([
   retiredSource.replace('"retired"', '"edited"'),
   '{"contract":"agsdl-0.3.0","id":"replacement","agents":{}}',
 ])('refuses full-source edits of a retired document without changing its session or persistence', async source => {
-  plan.agsdl = { source: retiredSource, annexes: {}, revision: 1 };
+  stored = { source: retiredSource, annexes: {}, revision: 1 };
   const read = JSON.parse(await call('agsdl_get'));
   const before = structuredClone(current());
   await expect(call('agsdl_update', { expected_revision: read.revision, source })).rejects.toThrow('AgSDL 0.2 is no longer supported');
   expect(current()).toEqual(before);
-  expect(plan.agsdl).toEqual({ source: retiredSource, annexes: {}, revision: 1 });
+  expect(stored).toEqual({ source: retiredSource, annexes: {}, revision: 1 });
 });
 
 it('refuses replacing a supported source with edition 0.2 before editing or saving', async () => {
   const read = JSON.parse(await call('agsdl_get'));
   const before = structuredClone(current());
-  const persisted = structuredClone(plan.agsdl);
+  const persisted = structuredClone(stored);
   await expect(call('agsdl_update', { expected_revision: read.revision, source: retiredSource })).rejects.toThrow('AgSDL 0.2 is no longer supported');
   expect(current()).toEqual(before);
-  expect(plan.agsdl).toEqual(persisted);
+  expect(stored).toEqual(persisted);
 });
 
 describe("shared AgSDL authoring session", () => {
@@ -132,13 +118,13 @@ describe("shared AgSDL authoring session", () => {
     store.replace(target, createExample("hotfix"));
     releaseSave!();
     await saving;
-    expect(plan.agsdl?.source).toBe(createExample("feature"));
+    expect(stored.source).toBe(createExample("feature"));
     expect(current().source).toBe(createExample("hotfix"));
     expect(current().dirty).toBe(true);
     expect(current().persistedRevision).toBe(2);
     saveDelay = undefined;
     await store.save(target);
-    expect(plan.agsdl?.source).toBe(createExample("hotfix"));
+    expect(stored.source).toBe(createExample("hotfix"));
     expect(current().dirty).toBe(false);
     store.undo(target);
     expect(current().source).toBe(createExample("feature"));
@@ -155,7 +141,7 @@ describe("shared AgSDL authoring session", () => {
     expect(current().source).toBe(createExample("feature"));
     expect(current().dirty).toBe(true);
     expect(current().saving).toBe(false);
-    expect(plan.agsdl?.source).toBe(createExample("release"));
+    expect(stored.source).toBe(createExample("release"));
   });
 
   it("shares agent edits with the panel and requires current revisions", async () => {
@@ -184,38 +170,24 @@ describe("shared AgSDL authoring session", () => {
       ),
     ).toBe(true);
     expect(current().dirty).toBe(false);
-    expect(plan.agsdl?.source).toBe(current().source);
+    expect(stored.source).toBe(current().source);
     await expect(
       call("agsdl_update", { expected_revision: read.revision, source: "{}" }),
     ).rejects.toThrow("changed");
   });
 
-  it("rejects another conversation, expired turns, locked plans", async () => {
-    await expect(call("agsdl_get", {}, "other-conversation")).rejects.toThrow(
-      "calling plan",
-    );
-    await expect(call("agsdl_get", {}, undefined, () => false)).rejects.toThrow(
-      "ended",
-    );
+  it("rejects a turn without its blueprint, an expired turn and a foreign target", async () => {
+    const orphan = { toolName: "agsdl_get", args: {}, conversationId: "conversation-test", isCurrent: () => true };
+    await expect(handleAgsdlToolCall(orphan)).rejects.toBeInstanceOf(AgsdlAuthoringRefusal);
+    await expect(call("agsdl_get", {}, undefined, () => false)).rejects.toThrow("ended");
+    await expect(call("agsdl_get", { plan_id: "old-plan", target_branch: "main" })).rejects.toThrow("Omit plan_id");
     const read = JSON.parse(await call("agsdl_get"));
-    plan.status = "validated";
-    await expect(
-      call("agsdl_update", { expected_revision: read.revision, source: "{}" }),
-    ).rejects.toThrow("draft");
-  });
-
-  it("refuses to load or edit a software plan without an AgSDL document", async () => {
-    delete plan.agsdl;
-    const original = structuredClone(plan);
-    await expect(call("agsdl_get")).rejects.toBeInstanceOf(AgsdlAuthoringRefusal);
-    await expect(call("agsdl_update", { example: "release", expected_revision: "old" })).rejects.toBeInstanceOf(AgsdlAuthoringRefusal);
-    await expect(useAgsdlStore.getState().load(target)).rejects.toThrow("unavailable");
-    expect(plan).toEqual(original);
-    expect(current()).toBeUndefined();
+    await expect(call("agsdl_update", { blueprint_id: "other", expected_revision: read.revision, source: "{}" })).rejects.toThrow("blueprint_id");
+    expect(stored.revision).toBe(1);
   });
 
   it("initializes an empty document through an example and reads exact pointer values", async () => {
-    plan.agsdl = { source: '', annexes: {}, revision: 1 };
+    stored = { source: '', annexes: {}, revision: 1 };
     const read = JSON.parse(await call("agsdl_get"));
     expect(read.error).toBeNull();
     expect(read.examples).toContain("release");
@@ -231,7 +203,7 @@ describe("shared AgSDL authoring session", () => {
     expect(display.text_page.next_offset).toBeNull();
     const displayContext = JSON.parse(display.text_page.content);
     expect(displayContext).toMatchObject({ title: "Release", cards: { "/agents/implement": { title: "Release evidence" }, "/flow/steps/implement": { title: "Complete the mission" } } });
-    expect((plan as ArchitectPlanRecord).agsdl?.display).toEqual(displayContext);
+    expect(stored.display).toEqual(displayContext);
     useAgsdlStore.setState({ sessions: {} });
     const subtree = JSON.parse(
       await call("agsdl_get", { path: "/flow/entry" }),
@@ -254,10 +226,10 @@ describe("shared AgSDL authoring session", () => {
     expect(() => store.undo(target)).toThrow("save");
     releaseSave!(); await saving; saveDelay = undefined;
     store.undo(target); await store.save(target);
-    expect(plan.agsdl?.source).toBe(initial);
+    expect(stored.source).toBe(initial);
     expect(current().dirty).toBe(false);
     store.undo(target, true); await store.save(target);
-    expect(plan.agsdl?.source).toBe(createExample("feature"));
+    expect(stored.source).toBe(createExample("feature"));
     expect(current().persistedRevision).toBe(4);
   });
 
@@ -272,7 +244,6 @@ describe("shared AgSDL authoring session", () => {
 
 });
 
-
 describe("edition-specific authoring", () => {
   it("uses the 0.5 guide for empty documents, preserves 0.1 meaning and rejects candidate editions", () => {
     expect(agsdlAuthoringGuide(undefined, true).contract).toBe("agsdl-0.5.0");
@@ -284,7 +255,7 @@ describe("edition-specific authoring", () => {
 });
 
 it("rejects invalid display shapes, missing paths and combined mutations without changing the session", async () => {
-  plan.agsdl = { source: '{"contract":"agsdl-0.3.0","id":"draft","agents":{}}', annexes: {}, revision: 1, display: { title: "Original" } };
+  stored = { source: '{"contract":"agsdl-0.3.0","id":"draft","agents":{}}', annexes: {}, revision: 1, display: { title: "Original" } };
   const read = JSON.parse(await call("agsdl_get"));
   for (const display_json of ['null', '[]', '{"title":42}', '{"cards":[]}', '{"cards":{"/agents":null}}', '{"cards":{"/agents":{"macroGroup":false}}}', '{"cards":{"/missing":{"title":"Missing"}}}', '{"cards":{"/agents~2":{"title":"Invalid"}}}', '{"title":"A","title":"B"}']) {
     await expect(call("agsdl_update", { expected_revision: read.revision, display_json })).rejects.toThrow();
@@ -293,7 +264,7 @@ it("rejects invalid display shapes, missing paths and combined mutations without
     expect(current().display).toEqual({ title: "Original" });
   }
   await expect(call("agsdl_update", { expected_revision: read.revision, source: read.source, display_json: '{}' })).rejects.toThrow("exactly one");
-  expect(plan.agsdl.display).toEqual({ title: "Original" });
+  expect(stored.display).toEqual({ title: "Original" });
 });
 
 it("discovers every pointer across UTF-8 bounded pages before the real transport spill limit", async () => {
@@ -304,8 +275,8 @@ it("discovers every pointer across UTF-8 bounded pages before the real transport
   const steps = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`step-${index}`, { type: 'agent', agent: `agent-${index}`, next: index === 199 ? [] : [`step-${index + 1}`] }]));
   const source = JSON.stringify({ contract: 'agsdl-0.3.0', id: 'large', agents, content, mcpServers, skills, flow: { entry: 'step-0', steps } })
     .replace('"value":"Guidance"', '"value":9007199254740993123456789');
-  plan.agsdl = { source, annexes: {}, revision: 1 };
-  expect(new TextEncoder().encode(plan.agsdl.source).byteLength).toBeGreaterThan(TOOL_OUTPUT_LIMITS.toolResult.spillThresholdBytes);
+  stored = { source, annexes: {}, revision: 1 };
+  expect(new TextEncoder().encode(stored.source).byteLength).toBeGreaterThan(TOOL_OUTPUT_LIMITS.toolResult.spillThresholdBytes);
   const spill = mock(async () => 'SPILLED');
   const transportedRead = async (args: Record<string, unknown> = {}) => {
     const raw = await call('agsdl_get', args);
@@ -364,7 +335,7 @@ it('recovers oversized names and literal source without splitting UTF-8 or losin
   const unicodeName = `agent${'é🔎'.repeat(4_000)}`;
   const literal = '\u0000🔎é'.repeat(8_000);
   const source = JSON.stringify({ contract: 'agsdl-0.3.0', id: 'large', agents: { [name]: { harness: 'codex', instructions: [{ value: literal }] }, [unicodeName]: { harness: 'codex' } } });
-  plan.agsdl = { source, annexes: {}, revision: 1, design: { version: 1, kind: 'system', purpose: literal, context: '', rules: [], requirements: [] } };
+  stored = { source, annexes: {}, revision: 1, design: { version: 1, kind: 'system', purpose: literal, context: '', rules: [], requirements: [] } };
   const root = JSON.parse(await call('agsdl_get'));
   expect(root.outline.entries[0].entry_omitted.section).toBe('outline_entry');
   expect(root.design_context_omitted.section).toBe('design');
@@ -399,7 +370,6 @@ it('recovers oversized names and literal source without splitting UTF-8 or losin
   }
 });
 
-
 it('keeps small legacy and modern catalog keys and pages composition paths independently', async () => {
   const legacy = JSON.parse(await call('agsdl_get'));
   expect(legacy.outline.definitions[0]).toMatchObject({ path: '/definitions/0', key: JSON.parse(legacy.source).definitions[0].key });
@@ -410,7 +380,7 @@ it('keeps small legacy and modern catalog keys and pages composition paths indep
       last: { type: 'agent', agent: 'a', message: { data: { value: 'Last' } }, next: [{ output: 'done' }] },
     } }, sibling: { entry: 'other', outputs: ['done'], steps: { other: { type: 'agent', agent: 'a', next: [{ output: 'done' }] } } } } });
   useAgsdlStore.setState({ sessions: {} });
-  plan.agsdl = { source, annexes: {}, revision: 1 };
+  stored = { source, annexes: {}, revision: 1 };
   const modern = JSON.parse(await call('agsdl_get'));
   for (const catalog of ['agents', 'mcpServers', 'content', 'skills', 'compositions']) expect(Array.isArray(modern.outline[catalog])).toBe(true);
   expect(modern.outline.compositions.map((entry: { name: string }) => entry.name)).toEqual(['audit', 'sibling']);
@@ -428,7 +398,7 @@ it('keeps small legacy and modern catalog keys and pages composition paths indep
 it('bounds imported unknown-edition guides without changing their source marker', async () => {
   const contract = 'agsdl-unknown-' + '🔎'.repeat(20_000);
   const source = JSON.stringify({ contract, opaque: 'preserved' });
-  plan.agsdl = { source, annexes: {}, revision: 1 };
+  stored = { source, annexes: {}, revision: 1 };
   const raw = await call('agsdl_get'), root = JSON.parse(raw);
   expect(new TextEncoder().encode(raw).byteLength).toBeLessThanOrEqual(AGSDL_TOOL_RESPONSE_BYTES);
   expect(root.authoring_guide).toMatchObject({ supported: false, contract: null, contract_omitted: true });
@@ -441,7 +411,7 @@ it('bounds imported unknown-edition guides without changing their source marker'
     recovered += page.content; offset = page.next_offset;
   } while (offset !== null);
   expect(recovered).toBe(source);
-  expect(plan.agsdl.source).toBe(source);
+  expect(stored.source).toBe(source);
 });
 
 it('rejects a read when revision or turn authority changes during asynchronous validation', async () => {
@@ -465,7 +435,6 @@ it('rejects a read when revision or turn authority changes during asynchronous v
   }
 });
 
-
 it('binds provider-catalog text cursors to their contents even when the document revision is unchanged', async () => {
   const original = modelsByProvider['provider-active'];
   try {
@@ -483,11 +452,10 @@ it('binds provider-catalog text cursors to their contents even when the document
   } finally { modelsByProvider['provider-active'] = original; }
 });
 
-
 it('reconstructs exact AgSDL source when U+FEFF starts a UTF-8 page', async () => {
   const value = 'a'.repeat(16383) + '\uFEFF' + 'b'.repeat(60000);
   const source = JSON.stringify({ contract: 'agsdl-0.2.0', id: 'bom', agents: {}, configurations: {}, bindings: {}, content: { value: { value } } });
-  plan.agsdl = { source, annexes: {}, revision: 1 };
+  stored = { source, annexes: {}, revision: 1 };
   const root = JSON.parse(await call('agsdl_get'));
   let recovered = '', offset = 0, cursor: string | undefined;
   let sawBoundary = false;
@@ -507,13 +475,12 @@ it('reconstructs exact AgSDL source when U+FEFF starts a UTF-8 page', async () =
   expect(recovered).toBe(JSON.stringify(value));
   expect(JSON.parse(recovered)).toBe(value);
   expect(current().version).toBe(root.revision);
-  expect(plan.agsdl.source).toBe(source);
+  expect(stored.source).toBe(source);
 });
-
 
 it('provides the current contract guide through bounded revision-safe text pages after a source-only read', async () => {
   const { createExampleDocument } = await import('../../services/agsdl/examples');
-  plan.agsdl = { ...createExampleDocument('feature', 'agsdl-0.3.0'), revision: 1 };
+  stored = { ...createExampleDocument('feature', 'agsdl-0.3.0'), revision: 1 };
   const sourceRead = JSON.parse(await call('agsdl_get', { section: 'source' }));
   expect(sourceRead.authoring_guide).toBeUndefined();
   let content = '', offset = 0;
@@ -530,7 +497,6 @@ it('provides the current contract guide through bounded revision-safe text pages
   await expect(call('agsdl_get', { section: 'guide', offset: 1, expected_revision: 'stale' })).rejects.toThrow('changed');
 });
 
-
 it('refuses a stale read without saving, and allows a fresh read', async () => {
   const read = JSON.parse(await call('agsdl_get'));
   const source = current().source;
@@ -541,7 +507,6 @@ it('refuses a stale read without saving, and allows a fresh read', async () => {
   expect(JSON.parse(await call('agsdl_get', { expected_revision: read.revision })).revision).toBe(read.revision);
 });
 
-
 it('keeps an update response failure uncertain after its source was saved', async () => {
   const read = JSON.parse(await call('agsdl_get'));
   const source = createExample('feature');
@@ -549,10 +514,9 @@ it('keeps an update response failure uncertain after its source was saved', asyn
   expect(result).toBeInstanceOf(Error);
   expect(result).not.toBeInstanceOf(AgsdlAuthoringRefusal);
   expect(result.message).toContain('Unknown AgSDL read section');
-  expect(plan.agsdl?.source).toBe(source);
+  expect(stored.source).toBe(source);
   expect(current().dirty).toBe(false);
 });
-
 
 it('refuses conflicting update alternatives before mutating or saving the source', async () => {
   const read = JSON.parse(await call('agsdl_get'));
@@ -562,7 +526,7 @@ it('refuses conflicting update alternatives before mutating or saving the source
   expect(current().source).toBe(before);
   expect(current().dirty).toBe(false);
   expect(current().persistedRevision).toBe(revision);
-  expect(plan.agsdl?.source).toBe(before);
+  expect(stored.source).toBe(before);
 });
 
 it('discovers all 0.3 catalogues, composition parameters and steps across bounded pages', async () => {
@@ -571,7 +535,7 @@ it('discovers all 0.3 catalogues, composition parameters and steps across bounde
   doc.mcpServers = { docs: { url: 'https://docs.example.test/mcp' } };
   doc.skills = { review: { uri: 'skills/review/SKILL.md' } };
   doc.content = { guidance: { value: '🔎'.repeat(18000) } };
-  plan.agsdl = { source: JSON.stringify(doc), annexes: { archive: 'unchanged' }, revision: 1 };
+  stored = { source: JSON.stringify(doc), annexes: { archive: 'unchanged' }, revision: 1 };
   const read = JSON.parse(await call('agsdl_get', { section: 'outline', limit: 2 }));
   const entries = [...read.outline.entries]; let next = read.outline.next_offset;
   while (next !== null) {
@@ -589,11 +553,11 @@ it('discovers all 0.3 catalogues, composition parameters and steps across bounde
     const page = JSON.parse(raw).text_page; recovered += page.content; cursor = page.next_cursor ?? undefined;
   } while (cursor);
   expect(recovered).toBe(JSON.stringify('🔎'.repeat(18000)));
-  expect(plan.agsdl.annexes).toEqual({ archive: 'unchanged' });
+  expect(stored.annexes).toEqual({ archive: 'unchanged' });
 });
 
 it('pages the complete 0.5 guide and keeps empty defaults independent of Chat providers', async () => {
-  plan.agsdl = { source: '', annexes: {}, revision: 1 };
+  stored = { source: '', annexes: {}, revision: 1 };
   const read = JSON.parse(await call('agsdl_get'));
   expect(read.macro_models).toBeUndefined();
   expect(read.harness_catalogue).toMatchObject({ contract: 'agsdl-0.5.0', assessment: 'not-assessed', harnesses: [] });
@@ -616,23 +580,23 @@ it('pages the complete 0.5 guide and keeps empty defaults independent of Chat pr
 
 it('keeps 0.4 design and display edits in the envelope, with one revision and exact source', async () => {
   const { createExampleDocument } = await import('../../services/agsdl/examples');
-  plan.agsdl = { ...createExampleDocument('feature'), revision: 1 };
-  const source = plan.agsdl.source;
+  stored = { ...createExampleDocument('feature'), revision: 1 };
+  const source = stored.source;
   const read = JSON.parse(await call('agsdl_get'));
   const updated = JSON.parse(await call('agsdl_update', { expected_revision: read.revision, display_json: '{"cards":{"/agents/review":{"title":"Revue indépendante"}}}' }));
   expect(updated.display_context.cards['/agents/review'].title).toBe('Revue indépendante');
-  expect(plan.agsdl.source).toBe(source);
+  expect(stored.source).toBe(source);
   const next = { ...updated.design_context, purpose: 'Vérifier les preuves' };
   await call('agsdl_update', { expected_revision: updated.revision, design_json: JSON.stringify(next) });
-  expect(plan.agsdl.source).toBe(source);
-  expect(plan.agsdl.design?.purpose).toBe(next.purpose);
+  expect(stored.source).toBe(source);
+  expect(stored.design?.purpose).toBe(next.purpose);
   await expect(call('agsdl_update', { expected_revision: current().version, display_json: '{"cards":{"/missing":{"title":"Missing"}}}' })).rejects.toThrow('does not exist');
 });
 
 it('uses qualified harness model names and binds catalogue cursors to runtime observations', async () => {
-  plan.agsdl = { source: '', annexes: {}, revision: 1 };
+  stored = { source: '', annexes: {}, revision: 1 };
   const catalogue = { contract: 'agsdl-0.3.0' as const, assessment: 'runtime-catalogue' as const, harnesses: [{ name: 'codex', available: true, version: 'observed-version', models: Array.from({ length: 1000 }, (_, index) => ({ name: `local/open-model-${index}`, efforts: ['custom-effort'] })) }] };
-  const nativeCall = (args: Record<string, unknown>) => handleAgsdlToolCall({ toolName: 'agsdl_get', args: { plan_id: target.planId, target_branch: target.branchName, ...args }, conversationId: 'conversation-test', isCurrent: () => true, readHarnessCatalogue: async () => catalogue });
+  const nativeCall = (args: Record<string, unknown>) => handleAgsdlToolCall({ toolName: 'agsdl_get', blueprintId: target.blueprintId, args: { blueprint_id: target.blueprintId, ...args }, conversationId: 'conversation-test', isCurrent: () => true, readHarnessCatalogue: async () => catalogue });
   const first = JSON.parse(await nativeCall({ section: 'models' }));
   expect(first.text_page.content).toContain('local/open-model');
   expect(first.text_page.content).not.toContain('macro/native-model');
@@ -644,21 +608,21 @@ it('uses qualified harness model names and binds catalogue cursors to runtime ob
 });
 
 it('revalidates source ownership after an asynchronous native catalogue read and reads source without it', async () => {
-  plan.agsdl = { source: '', annexes: {}, revision: 1 };
+  stored = { source: '', annexes: {}, revision: 1 };
   const read = JSON.parse(await call('agsdl_get'));
   const readHarnessCatalogue = mock(async () => {
     useAgsdlStore.getState().replace(target, '{}', undefined, current().version);
     return { contract: 'agsdl-0.3.0' as const, assessment: 'not-assessed' as const, harnesses: [] };
   });
-  await expect(handleAgsdlToolCall({ toolName: 'agsdl_get', args: { plan_id: target.planId, target_branch: target.branchName, expected_revision: read.revision }, conversationId: 'conversation-test', isCurrent: () => true, readHarnessCatalogue })).rejects.toBeInstanceOf(AgsdlAuthoringRefusal);
+  await expect(handleAgsdlToolCall({ toolName: 'agsdl_get', blueprintId: target.blueprintId, args: { blueprint_id: target.blueprintId, expected_revision: read.revision }, conversationId: 'conversation-test', isCurrent: () => true, readHarnessCatalogue })).rejects.toBeInstanceOf(AgsdlAuthoringRefusal);
   const unavailable = mock(async () => { throw new Error('Native catalogue unavailable'); });
-  await expect(handleAgsdlToolCall({ toolName: 'agsdl_get', args: { plan_id: target.planId, target_branch: target.branchName, section: 'source' }, conversationId: 'conversation-test', isCurrent: () => true, readHarnessCatalogue: unavailable })).resolves.toBeString();
+  await expect(handleAgsdlToolCall({ toolName: 'agsdl_get', blueprintId: target.blueprintId, args: { blueprint_id: target.blueprintId, section: 'source' }, conversationId: 'conversation-test', isCurrent: () => true, readHarnessCatalogue: unavailable })).resolves.toBeString();
   expect(unavailable).not.toHaveBeenCalled();
 });
 
 it('returns an original 0.3 report without dropping severity, expanded steps or inferred joins', async () => {
   const { createExampleDocument } = await import('../../services/agsdl/examples');
-  plan.agsdl = { ...createExampleDocument('feature'), revision: 1 };
+  stored = { ...createExampleDocument('feature'), revision: 1 };
   await useAgsdlStore.getState().load(target);
   const exact = '{"contract":"agsdl-0.3.0","valid":true,"diagnostics":[{"code":"SHARED_INSTANCE_PARALLEL","severity":"warning","path":"/compositions/review/steps/inspect","step":["review","inspect"],"message":"Parallel work is serialized."}],"joins":{"gather":{"origin":"files","branches":["review"]}}}';
   const validate = spyOn(useAgsdlStore.getState(), 'validate').mockImplementationOnce(async () => {

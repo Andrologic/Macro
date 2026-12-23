@@ -8,8 +8,6 @@ describe('appBootstrap', () => {
   let lowPriorityRuns: Array<() => void>;
   let initializeApp: ReturnType<typeof mock>;
   let resumeApp: ReturnType<typeof mock>;
-  let initializeTasks: ReturnType<typeof mock>;
-  let resumeTasks: ReturnType<typeof mock>;
   let initializeChat: ReturnType<typeof mock>;
   let initializeTools: ReturnType<typeof mock>;
   let initializeSkills: ReturnType<typeof mock>;
@@ -26,12 +24,6 @@ describe('appBootstrap', () => {
     });
     resumeApp = mock(async () => {
       callOrder.push('resume-app');
-    });
-    initializeTasks = mock(async () => {
-      callOrder.push('tasks');
-    });
-    resumeTasks = mock(async () => {
-      callOrder.push('resume-tasks');
     });
     initializeChat = mock(async () => {
       callOrder.push('chat');
@@ -61,8 +53,6 @@ describe('appBootstrap', () => {
       initializeAppCritical: initializeApp,
       resumeAppAfterInitialize: resumeApp,
       initializeChatCritical: initializeChat,
-      initializeTasksCritical: initializeTasks,
-      resumeTasksAfterInitialize: resumeTasks,
       initializeTools,
       initializeSkills,
       initializeProviders,
@@ -89,21 +79,17 @@ describe('appBootstrap', () => {
     await firstStart;
 
     expect(initializeApp.mock.calls.length).toBe(1);
-    expect(initializeTasks.mock.calls.length).toBe(1);
     expect(initializeChat.mock.calls.length).toBe(1);
     expect(resumeApp.mock.calls.length).toBe(1);
-    expect(resumeTasks.mock.calls.length).toBe(1);
     expect(initializeShortcuts.mock.calls.length).toBe(1);
     expect(preloadModeComponents.mock.calls.length).toBe(1);
     expect(lowPriorityRuns).toHaveLength(1);
     expect(callOrder[0]).toBe('app');
-    expect(callOrder.slice(1, 3).sort()).toEqual(['chat', 'tasks']);
+    expect(callOrder[1]).toBe('chat');
     expect(callOrder.indexOf('preload')).toBeLessThan(callOrder.indexOf('resume-app'));
     expect(callOrder).toContain('resume-app');
-    expect(callOrder).toContain('resume-tasks');
     expect(callOrder.indexOf('providers')).toBeLessThan(callOrder.indexOf('restore-chat-selection'));
     expect(callOrder.indexOf('resume-app')).toBeLessThan(callOrder.indexOf('restore-chat-selection'));
-    expect(callOrder.indexOf('resume-tasks')).toBeLessThan(callOrder.indexOf('restore-chat-selection'));
     expect(callOrder).toContain('preload');
 
     expect(controller.getSnapshot()).toEqual({
@@ -124,11 +110,7 @@ describe('appBootstrap', () => {
     expect(controller.getSnapshot().low).toBe(true);
   });
 
-  it('keeps the shell critical path green when task/chat critical fail', async () => {
-    initializeTasks = mock(async () => {
-      callOrder.push('tasks');
-      throw new Error('task catalog unavailable');
-    });
+  it('keeps the shell critical path green when loading the chat fails', async () => {
     initializeChat = mock(async () => {
       callOrder.push('chat');
       throw new Error('chat snapshot unavailable');
@@ -138,8 +120,6 @@ describe('appBootstrap', () => {
       initializeAppCritical: initializeApp,
       resumeAppAfterInitialize: resumeApp,
       initializeChatCritical: initializeChat,
-      initializeTasksCritical: initializeTasks,
-      resumeTasksAfterInitialize: resumeTasks,
       initializeTools,
       initializeSkills,
       initializeProviders,
@@ -164,7 +144,6 @@ describe('appBootstrap', () => {
 
     expect(controller.getSnapshot().critical).toBe(true);
     expect(controller.getSnapshot().ready).toBe(true);
-    expect(controller.getSnapshot().errors['Task Critical']).toBe('task catalog unavailable');
     expect(controller.getSnapshot().errors['Chat Critical']).toBe('chat snapshot unavailable');
   });
 
@@ -178,8 +157,6 @@ describe('appBootstrap', () => {
       initializeAppCritical: initializeApp,
       resumeAppAfterInitialize: resumeApp,
       initializeChatCritical: initializeChat,
-      initializeTasksCritical: initializeTasks,
-      resumeTasksAfterInitialize: resumeTasks,
       initializeTools,
       initializeSkills,
       initializeProviders,
@@ -220,8 +197,6 @@ describe('appBootstrap', () => {
       initializeAppCritical: initializeApp,
       resumeAppAfterInitialize: resumeApp,
       initializeChatCritical: initializeChat,
-      initializeTasksCritical: initializeTasks,
-      resumeTasksAfterInitialize: resumeTasks,
       initializeTools,
       initializeSkills,
       initializeProviders,
@@ -270,8 +245,6 @@ describe('appBootstrap', () => {
       initializeAppCritical: initializeApp,
       resumeAppAfterInitialize: resumeApp,
       initializeChatCritical: initializeChat,
-      initializeTasksCritical: initializeTasks,
-      resumeTasksAfterInitialize: resumeTasks,
       initializeTools,
       initializeSkills,
       initializeProviders,
@@ -324,8 +297,6 @@ const bootstrapDependencies = (overrides: Partial<AppBootstrapDependencies> = {}
   initializeAppCritical: async () => undefined,
   resumeAppAfterInitialize: async () => undefined,
   initializeChatCritical: async () => undefined,
-  initializeTasksCritical: async () => undefined,
-  resumeTasksAfterInitialize: async () => undefined,
   initializeTools: async () => undefined,
   initializeSkills: async () => undefined,
   initializeProviders: async () => undefined,
@@ -614,11 +585,11 @@ describe('production app initialization lifetime',()=>{
     }
   });
 
-  it('restores Architect through the native bootstrap and skips the legacy catalog on startup', async () => {
+  it('restores Architect through the native bootstrap without reading any plan', async () => {
     const { getAppBootstrapDependencies } = await import('./appBootstrap');
     const { useAppStore } = await import('../stores/useAppStore');
     const { useArchitectLibraryStore } = await import('../stores/useArchitectLibraryStore');
-    const { configureWorkflowRunAccess030 } = await import('./workflowAgentTasks');
+    const { configureWorkflowRunAccess030 } = await import('./workflowRunAccess');
     const bridge = await import('./tauriRuntimeBridge');
     const localContext = await import('./localProjectContext');
     const serviceRuntime = await import('./serviceRuntime');
@@ -637,7 +608,6 @@ describe('production app initialization lifetime',()=>{
     const session = spyOn(localContext, 'getLocalSessionContextState').mockResolvedValue(restoredSession);
     const persistSession = spyOn(localContext, 'upsertLocalSessionContextState').mockResolvedValue(restoredSession);
     const restore = spyOn(useArchitectLibraryStore.getState(), 'restoreSelection').mockResolvedValue(undefined);
-    const legacyCatalog = spyOn(useAppStore.getState(), 'loadMacroProjectMetadataForSelection');
     try {
       const dependencies = getAppBootstrapDependencies();
       await dependencies.initializeAppCritical(scope);
@@ -647,11 +617,9 @@ describe('production app initialization lifetime',()=>{
       expect(invoke).toHaveBeenCalledTimes(1);
       expect(invoke).toHaveBeenCalledWith('workspace_get_bootstrap');
       expect(restore).toHaveBeenCalledTimes(1);
-      expect(legacyCatalog).not.toHaveBeenCalled();
     } finally {
       scope.stop();
       restore.mockRestore();
-      legacyCatalog.mockRestore();
       persistSession.mockRestore();
       session.mockRestore();
       invoke.mockRestore();
@@ -664,7 +632,7 @@ describe('production app initialization lifetime',()=>{
   it('forwards the lifecycle to the real initializeCritical dependency, including revocation',async()=>{
     const {getAppBootstrapDependencies}=await import('./appBootstrap');
     const {useAppStore}=await import('../stores/useAppStore');
-    const {configureWorkflowRunAccess030}=await import('./workflowAgentTasks');
+    const {configureWorkflowRunAccess030}=await import('./workflowRunAccess');
     const scope=createLifecycleScope();
     const initialize=spyOn(useAppStore.getState(),'initializeCritical').mockImplementation(async lifecycle=>{
       expect(lifecycle).toBe(scope);lifecycle?.assertActive();

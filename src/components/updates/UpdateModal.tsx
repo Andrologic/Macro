@@ -2,16 +2,13 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppUpdateStore } from '../../stores/useAppUpdateStore';
-import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
-import { useTaskStore } from '../../stores/useTaskStore';
 import {
   hasUnapprovedRestartSafetyActivity,
   selectRestartSafetySnapshot,
   type RestartSafetySnapshot,
 } from '../../services/restartSafety';
 import { beginAppShutdownGate } from '../../services/appShutdownGate';
-import { isProjectGitActionable } from '../../services/globalProjects';
 import { PREF_KEYS, savePreference } from '../../services/preferences';
 import { runWithPotentialShutdown } from '../../services/windowShutdown';
 import { macroPilotRuntime } from '../../composition/macroPilotDesktop';
@@ -23,25 +20,11 @@ import { notify } from '../ui/toastService';
 
 const getRestartSafetySnapshot = (): RestartSafetySnapshot => {
   const chatState = useChatStore.getState();
-  const taskState = useTaskStore.getState();
   return selectRestartSafetySnapshot({
     conversations: chatState.conversations,
     conversationRuntimeById: chatState.conversationRuntimeById,
     conversationCompactionStatusById: chatState.conversationCompactionStatusById,
-    tasks: taskState.tasks,
-    taskCommandRuns: taskState.taskCommandRuns,
   });
-};
-
-const getSelectedWorkspacePaths = (): string[] => {
-  const { projectGroups, selectedGroupId } = useAppStore.getState();
-  if (!selectedGroupId) return [];
-  return projectGroups
-    .find((group) => group.id === selectedGroupId)
-    ?.projects
-    .filter((project) => isProjectGitActionable(project))
-    .map((project) => project.path)
-    .filter((path) => path.trim().length > 0) ?? [];
 };
 
 export const UpdateModal: React.FC = () => {
@@ -112,7 +95,7 @@ export const UpdateModal: React.FC = () => {
           }
         }
         return installAndRestart();
-      }, releaseShutdownGate, macroPilotRuntime, getSelectedWorkspacePaths());
+      }, releaseShutdownGate, macroPilotRuntime);
       if (installed) return;
     } catch {
       if (!prepared) {
@@ -141,7 +124,7 @@ export const UpdateModal: React.FC = () => {
   };
 
   const activeItems = restartWarning
-    ? [...restartWarning.activeAgents, ...restartWarning.activeImplementations]
+    ? restartWarning.activeAgents
     : [];
 
   if (restartWarning) {

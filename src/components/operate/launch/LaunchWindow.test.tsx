@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { act } from "react";
 import { ARCHIVE_RUN_PROJECT, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from "../../../services/ipc/architectLaunch";
-import { openWorkflowRun030, workflowRunTargetSnapshot030 } from "../../../services/workflowAgentTasks";
-import { openClassicTasks, operateSelectionSnapshot } from "../../../services/operateWorkspace";
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from "../../../services/workflowRunAccess";
 import { createDemoRuntime } from "../../../demo/runtime";
 import { useAppStore } from "../../../stores/useAppStore";
 import { useArchitectLaunchStore } from "../../../stores/useArchitectLaunchStore";
@@ -718,41 +717,6 @@ it("offers an action instead of changing a conversation selected during launch",
   expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
 });
 
-it("preserves a switch to tasks during a manual launch", async () => {
-  let resolve: (value: typeof receipt) => void = () => {};
-  install(() => preview(), command => { if (command === "state_set_value") return { schemaVersion: 1, values: {} }; throw new Error(command); });
-  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
-  useAppStore.setState({ mode: "Implement" });
-  await show();
-  await click(primary());
-  await act(async () => { openClassicTasks(); resolve(receipt); });
-  await flush();
-  expect(operateSelectionSnapshot().kind).toBe("tasks");
-  expect(actionRequired).toHaveBeenCalledTimes(1);
-  await act(async () => { actionRequired.mock.calls[0][1].actions?.[0].onClick?.(); });
-  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
-});
-
-it("preserves a different classic task selected during launch", async () => {
-  let resolve: (value: typeof receipt) => void = () => {};
-  install(() => preview());
-  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
-  const previousTaskId = useAppStore.getState().selectedTaskId;
-  useAppStore.setState({ mode: "Implement", selectedTaskId: "first-task" });
-  openClassicTasks();
-  try {
-    await show();
-    await click(primary());
-    await act(async () => { useAppStore.setState({ selectedTaskId: "second-task" }); resolve(receipt); });
-    await flush();
-    expect(operateSelectionSnapshot().kind).toBe("tasks");
-    expect(useAppStore.getState().selectedTaskId).toBe("second-task");
-    expect(actionRequired).toHaveBeenCalledTimes(1);
-  } finally {
-    await act(async () => { useAppStore.setState({ selectedTaskId: previousTaskId }); });
-  }
-});
-
 it("announces the launch with an action, and opens nothing by itself", async () => {
   install(() => preview({ startMessageRequired: true }), command => {
     if (command === "state_set_value") return { schemaVersion: 1, values: {} };
@@ -979,7 +943,7 @@ if (previewPath) {
 }
 
 it("launches the demo brief through the real launcher after the required message", async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime(undefined);
   const version = { blueprintId: "brief", number: 1 };
   let launch: Promise<unknown> | undefined;
   installNative((command, args) => {

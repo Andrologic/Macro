@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import { collectAllowedTools, getFunctionToolName } from "./toolDefinitions";
 import { applyEditingStrategyToToolIds } from "../aiEditingStrategy";
-import { getImplementAgentToolPolicy, getToolModePolicy } from "../toolModePolicy";
+import { getToolModePolicy } from "../toolModePolicy";
 import { runToolCallingLoop } from "./toolCallingLoop";
 import { createStreamAccumulator } from "./streamAccumulator";
 import type { StreamingChatOptions, ToolResult } from "./contracts";
@@ -93,7 +93,7 @@ describe("tool availability at the model boundary", () => {
   });
 
   it("keeps permitted write/edit when a patch-first model cannot use apply_patch", () => {
-    const allowed = getImplementAgentToolPolicy("build").allowedToolIds.filter(id => id !== "apply_patch");
+    const allowed = ["read", "write", "edit"];
     const tools = names(collect(applyEditingStrategyToToolIds(allowed, "openai", "gpt-5")));
     expect(tools).toContain("write");
     expect(tools).toContain("edit");
@@ -113,9 +113,8 @@ describe("tool availability at the model boundary", () => {
     expect(names(collect(ids, { skillToolIds: ["fixture"] }))).not.toContain("skill_run_script");
   });
 
-  it.each(["Chat", "plan", "denied", "invalid-patch", "invalid-ast"])("blocks %s calls before a workspace handler", async scenario => {
+  it.each(["Chat", "denied", "invalid-patch", "invalid-ast"])("blocks %s calls before a workspace handler", async scenario => {
     const permitted = scenario === "Chat" ? getToolModePolicy("Chat").allowedToolIds
-      : scenario === "plan" ? getImplementAgentToolPolicy("plan").allowedToolIds
       : scenario === "denied" ? [] : ["apply_patch", "ast_grep"];
     const allowedToolIds = applyEditingStrategyToToolIds(permitted, "openai", "gpt-5");
     const toolName = scenario === "invalid-ast" ? "ast_grep" : "apply_patch";
@@ -136,7 +135,6 @@ describe("tool availability at the model boundary", () => {
           expect(names(tools)).not.toContain("write");
           expect(names(tools)).not.toContain("edit");
         }
-        if (scenario === "plan") expect(names(tools)).toContain("ast_grep");
         if (scenario === "Chat") expect(names(tools)).not.toContain("ast_grep");
         return { result: { content: "", toolCalls: [{ id: "call", type: "function", function: {
           name: toolName, arguments: JSON.stringify(scenario.startsWith("invalid") ? { wrong_field: "value" } : { patch_text: "*** Begin Patch\n*** Add File: x\n+x\n*** End Patch" }),

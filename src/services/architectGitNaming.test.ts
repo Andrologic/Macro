@@ -2,9 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'bun:test';
 import type { ProjectGitFlowSettings } from '../types';
 import {
-  isMainlineGitWorkflow,
   isValidGitBranchName,
-  renderStandaloneTaskBranchName,
   validateProjectGitFlowParsing,
   validateProjectGitFlowSettings,
 } from './architectGitNaming';
@@ -24,11 +22,6 @@ const createSettings = (
 });
 
 describe('architectGitNaming', () => {
-  it('detects mainline workflow when the target branch is the main branch', () => {
-    expect(isMainlineGitWorkflow(createSettings({ baseBranch: 'main', mainBranch: 'main' }))).toBe(true);
-    expect(isMainlineGitWorkflow(createSettings({ baseBranch: 'master', mainBranch: 'master' }))).toBe(true);
-    expect(isMainlineGitWorkflow(createSettings({ baseBranch: 'develop', mainBranch: 'main' }))).toBe(false);
-  });
 
   it('rejects unknown template placeholders during parse validation', () => {
     const errors = validateProjectGitFlowParsing(
@@ -69,16 +62,5 @@ describe('architectGitNaming', () => {
         expect(errors.length === 0).toBe(accepted);
       }
     }
-  });
-
-  it('renders standalone branches from the task kind selected by the agent', () => {
-    const settings = createSettings();
-
-    expect(renderStandaloneTaskBranchName({ taskKind: 'feature', taskSlug: 'quick-export', settings }))
-      .toBe('feature/quick-export');
-    expect(renderStandaloneTaskBranchName({ taskKind: 'bugfix', taskSlug: 'quick-export', settings }))
-      .toBe('bugfix/quick-export');
-    expect(renderStandaloneTaskBranchName({ taskKind: 'hotfix', taskSlug: 'quick-export', settings }))
-      .toBe('hotfix/quick-export');
   });
 });

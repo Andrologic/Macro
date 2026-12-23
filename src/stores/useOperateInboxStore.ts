@@ -17,13 +17,12 @@ import {
 } from '../services/operateInboxModel';
 import { controlExecution030, deleteExecution030, stopExecution030, updateOperateInbox } from '../services/tauriIpc';
 import {
-  openWorkflowRun030, refreshArchiveRunAccess, refreshProjectRunAccess030, subscribeWorkflowRunAccess030, workflowAgentTaskId,
+  openWorkflowRun030, refreshArchiveRunAccess, refreshProjectRunAccess030, subscribeWorkflowRunAccess030,
   workflowRunAccessSnapshot030, workflowRunTargetSnapshot030, type WorkflowRunRegistration030,
-} from '../services/workflowAgentTasks';
+} from '../services/workflowRunAccess';
 import { instanceOperatorState030, runOperatorAction030, threadOperatorAction030, type ObservedOperatorAction030 } from '../services/agsdl/operator030';
 import type { RunOperatorAction030 } from '../services/ipc/agsdlExecution030';
 import { useAppStore } from './useAppStore';
-import { useTaskStore } from './useTaskStore';
 import { useOperateTabsStore } from './useOperateTabsStore';
 import { runTerminalTaskId } from '../services/runTerminal';
 
@@ -91,7 +90,6 @@ function authoredTitle(inspection: RunInspection030 | null | undefined): string 
 
 function readRunInputs(
   registration: WorkflowRunRegistration030,
-  tasksById: ReadonlyMap<string, { title: string; plan_title: string | null }>,
   projects: ReadonlyMap<string, string>,
 ): OperateRunInput[] {
   const snapshot = registration.access.getSnapshot();
@@ -121,8 +119,7 @@ function readRunInputs(
         requestsByInstance.get(id)!.push(request);
       }
     }
-    const systemLabel = registration.systemLabel ?? (state?.instances[0]
-      ? tasksById.get(workflowAgentTaskId(id, state.instances[0].id))?.plan_title : undefined) ?? authoredTitle(inspection) ?? scope.source.owner.planId;
+    const systemLabel = registration.systemLabel ?? authoredTitle(inspection) ?? scope.source.owner.planId;
     const archiveRun = registration.archiveRuns?.get(id);
     const projectId = archiveRun?.projectId ?? scope.source.owner.projectId;
     const projectLabel = projects.get(projectId);
@@ -143,7 +140,7 @@ function readRunInputs(
         idle: !instance.currentActivationId && !instance.queueActivationIds.length
           ? instance.selectorKind === 'shared' && !instance.discarded && !paused ? 'available' as const : 'done' as const
           : undefined,
-        taskLabel: labels?.instance(instance.id) || tasksById.get(workflowAgentTaskId(id, instance.id))?.title.trim() || undefined,
+        taskLabel: labels?.instance(instance.id),
         reason: inspection && instanceOperatorState030(inspection, instance)
           ? 'interrupted' : failures.has(instance.id) ? 'error' : undefined,
         operatorAction: inspection ? threadOperatorAction030(inspection, instance) : undefined,
@@ -185,12 +182,10 @@ function observeOperateInbox(): () => void {
   let active = true;
   const publish = () => {
     const { standaloneProjects, projectGroups } = useAppStore.getState();
-    const tasks = useTaskStore.getState();
-    const tasksById = new Map(tasks.tasks.filter(task => task.workflow_execution).map(task => [task.id, task]));
     const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects].map(project => [project.id, project.name]));
     const registrations = workflowRunAccessSnapshot030().filter(item => projects.has(item.scope.owner.projectId) ||
       item.scope.owner.projectId === ARCHIVE_RUN_PROJECT || item.location?.kind === 'remote');
-    const runs = registrations.flatMap(item => readRunInputs(item, tasksById, projects));
+    const runs = registrations.flatMap(item => readRunInputs(item, projects));
     const currentIds = new Set(runs.map(run => run.scope.systemStartId));
     for (const id of hiddenByExecution.keys()) {
       if (!currentIds.has(id)) hiddenByExecution.delete(id);
@@ -208,10 +203,10 @@ function observeOperateInbox(): () => void {
     }
     useOperateInboxStore.setState({
       runs,
-      loading: tasks.isLoading || registrations.some(item => item.access.getSnapshot().history.kind === 'loading'),
-      readFailed: !!tasks.lastError || registrations.some(item => {
+      loading: registrations.some(item => item.access.getSnapshot().history.kind === 'loading'),
+      readFailed: registrations.some(item => {
         const snapshot = item.access.getSnapshot();
-        return !!item.catalogError || snapshot.history.kind === 'error' || snapshot.history.kind === 'stale' || Object.keys(snapshot.runFailures).length > 0;
+        return snapshot.history.kind === 'error' || snapshot.history.kind === 'stale' || Object.keys(snapshot.runFailures).length > 0;
       }),
     });
     tick();
@@ -222,9 +217,6 @@ function observeOperateInbox(): () => void {
     publish();
   };
   const stopRegistry = subscribeWorkflowRunAccess030(follow);
-  const stopTasks = useTaskStore.subscribe((next, previous) => {
-    if (next.tasks !== previous.tasks || next.isLoading !== previous.isLoading || next.lastError !== previous.lastError) publish();
-  });
   const stopProjects = useAppStore.subscribe((next, previous) => {
     if (next.standaloneProjects !== previous.standaloneProjects || next.projectGroups !== previous.projectGroups) publish();
   });
@@ -240,7 +232,7 @@ function observeOperateInbox(): () => void {
     clearInterval(archivePoll);
     active = false;
     useOperateInboxStore.getState().setHiddenAgents();
-    stopRegistry(); stopTasks(); stopProjects();
+    stopRegistry(); stopProjects();
     subscriptions.forEach(stop => stop());
     clearTimeout(wakeTimer);
   };
@@ -365,8 +357,6 @@ export async function deleteOperateRun(run: OperateRunRow): Promise<void> {
   } finally {
     if (removed) {
       const tabs = useOperateTabsStore.getState();
-      const prefix = workflowAgentTaskId(run.scope.systemStartId, '');
-      for (const id of tabs.byTask.keys()) if (id.startsWith(prefix)) tabs.clearTask(id);
       tabs.clearTask(runTerminalTaskId(run.scope.systemStartId));
       const selected = workflowRunTargetSnapshot030();
       if (selected && matchesOperateRun(selected, run)) openWorkflowRun030(null);

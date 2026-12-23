@@ -62,8 +62,6 @@ describe('macroToolRegistry', () => {
     for (const id of ['agsdl_get', 'agsdl_update']) {
       expect(requireObjectParameters(id).properties).toMatchObject({
         blueprint_id: { type: 'string' },
-        plan_id: { type: 'string' },
-        target_branch: { type: 'string' },
       });
     }
     expect(requireObjectParameters('agsdl_update').required).toEqual(['expected_revision']);
@@ -191,16 +189,12 @@ describe('macroToolRegistry', () => {
       filterCopilotSupportedToolIds([
         'read_file',
         'retired_tool',
-        'plan_get',
-        'strategy_generate',
         'ast_grep',
         'git_status',
         'terminal_run',
       ])
     ).toEqual([
       'read_file',
-      'plan_get',
-      'strategy_generate',
       'ast_grep',
       'git_status',
       'terminal_run',

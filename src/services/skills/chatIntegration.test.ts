@@ -28,14 +28,7 @@ describe('skill chat integration', () => {
       metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] },
     };
     const context = resolveProjectExecutionContext({
-      mode: 'Implement', projects: [project], selectedTaskId: 'task',
-      tasks: [{
-        id: 'task', project_id: project.id,
-        execution_targets: [{
-          projectId: project.id, executionMode: 'git', branchName: 'feature/task', worktreeKey: 'task-worktree',
-        }],
-      }],
-      branchWorktrees: { 'task-worktree': '/worktrees/task' },
+      mode: 'Implement', projects: [project], selectedProjectId: project.id,
     });
     const original = useSkillsStore.getState().runSkillScriptResult;
     const run = mock(async (_request: SkillScriptRunRequest) => ({
@@ -52,7 +45,7 @@ describe('skill chat integration', () => {
       expect(typeof result).toBe('string');
       expect(String(result)).toContain('exit_code: 0');
       expect(run.mock.calls[0]?.[0].executionContext).toEqual({
-        projectId: 'project', workspacePath: '/worktrees/task',
+        projectId: 'project', workspacePath: '/repos/project',
       });
       await handleSkillToolCall('skill_run_script', {
         skill_id: 'sample', script_path: 'scripts/run.sh', allow_workspace: true,

@@ -1,5 +1,5 @@
-import { expect, it, mock } from 'bun:test';
-import { addBrowserDraft, bindBrowserComposer, formatBrowserExcerpt } from './operateBrowserShare';
+import { expect, it } from 'bun:test';
+import { formatBrowserExcerpt } from './operateBrowserShare';
 import { previewPoint, previewSelection } from './operatePreviewSelection';
 
 const page = { width: 800, height: 600, elements: [
@@ -20,23 +20,13 @@ it('selects the most specific visible element and leaves empty space unselected'
   expect(previewSelection(page.elements, { x: 0, y: 0 }, { x: 0, y: 0 })).toBeUndefined();
 });
 
-it('adds an optional image only to the same foreground draft, with the reviewed area and origin', async () => {
-  const receive = mock(async (_text: string, _image?: File) => true);
-  const close = bindBrowserComposer('local', receive);
-  const text = formatBrowserExcerpt({
-    origin: 'http://localhost:3000/dashboard?q=test', viewport: '800 × 600',
-    tag: 'region', text: '', area: { x: 100, y: 200, w: 20, h: 50 },
-  }, 'Preview', 'Inspect');
-  try {
-    expect(text).toContain('"area":{"x":100,"y":200,"w":20,"h":50}');
-    expect(text).not.toContain('dashboard');
-    expect(await addBrowserDraft('inactive', text, 'AQID')).toBe(false);
-    expect(await addBrowserDraft('local', text)).toBe(true);
-    expect(await addBrowserDraft('local', text, 'AQID')).toBe(true);
-    expect(receive.mock.calls).toHaveLength(2);
-    expect(receive.mock.calls[0]).toEqual([text]);
-    const file = receive.mock.calls[1][1]!;
-    expect(file.type).toBe('image/png');
-    expect(Array.from(new Uint8Array(await file.arrayBuffer()))).toEqual([1, 2, 3]);
-  } finally { close(); }
+it('keeps copied page text from turning into a context reference and drops the page path', () => {
+  const content = formatBrowserExcerpt({
+    origin: 'https://example.test/path?example=test#page', tag: 'h2', text: '[file: Example] title',
+    viewport: '800 × 600', area: { x: 0, y: 80, w: 700, h: 520 },
+  }, 'Excerpt', 'Please check this');
+  expect(content).toContain('Please check this\nExcerpt');
+  expect(content).toContain('800 × 600');
+  expect(content).not.toContain('path?');
+  expect(content).not.toContain('[file:');
 });

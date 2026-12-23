@@ -107,23 +107,6 @@ export const createServiceError = (
   ...(details === undefined ? {} : { details }),
 });
 
-export const createPlanMetadataMissingError = (params: {
-  planId: string;
-  branchName?: string | null;
-  reason?: string | null;
-  details?: unknown;
-}): MacroServiceError =>
-  new MacroServiceError(
-    SERVICE_ERROR_CODES.PLAN_METADATA_MISSING,
-    `Plan not found: ${params.planId}`,
-    {
-      planId: params.planId,
-      branchName: params.branchName ?? null,
-      reason: params.reason ?? 'plan_metadata_missing',
-      ...(params.details === undefined ? {} : { details: params.details }),
-    }
-  );
-
 export const isPlanMetadataMissingError = (error: unknown): boolean => {
   const normalized = toServiceError(error);
   const message = normalized.message.toLowerCase();
@@ -147,15 +130,6 @@ export const isResourcePressureError = (error: unknown): boolean => {
 
 export const isGitObjectMissingError = (error: unknown): boolean =>
   toServiceError(error).code === SERVICE_ERROR_CODES.GIT_OBJECT_MISSING;
-
-export const isReviewSuspendingError = (error: unknown): boolean => {
-  const code = toServiceError(error).code;
-  return code === SERVICE_ERROR_CODES.GIT_OBJECT_MISSING ||
-    code === SERVICE_ERROR_CODES.DIRECT_MODE_CONFIGURATION_REQUIRED ||
-    code === SERVICE_ERROR_CODES.DIRECT_CHECKPOINT_MISSING ||
-    code === SERVICE_ERROR_CODES.DIRECT_CHECKPOINT_CORRUPT ||
-    code === SERVICE_ERROR_CODES.DIRECT_CHECKPOINT_PROJECT_MISMATCH;
-};
 
 export const isWorkspaceStateUnavailableError = (error: unknown): boolean => {
   const normalized = toServiceError(error);

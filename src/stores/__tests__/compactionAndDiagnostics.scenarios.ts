@@ -8,7 +8,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
   const {
     COMPACTED_STATE_MARKER,
     DEFAULT_PROVIDER_CONFIGS,
-    activateArchitectPlanForTest,
     appState,
     buildManualCompactionLoad,
     createConversation,
@@ -1790,9 +1789,8 @@ export const registerCompactionAndDiagnosticsScenarios = (
       expect(runtime.lastErrorDisplayTarget).toBe('transcript');
     });
 
-    it('passes Architect mode and the post-tool recap instruction into streaming requests', async () => {
-      appState.mode = 'Architect';
-      appState.selectedTaskId = null;
+    it('passes the mode and the turn limit into streaming requests', async () => {
+      appState.mode = 'Chat';
       await savePreferenceForTest('chatMaxTurns', 7);
 
       const { streamChat } = await import('../../services/streamingChat');
@@ -1819,12 +1817,11 @@ export const registerCompactionAndDiagnosticsScenarios = (
       });
 
       const { useChatStore } = await loadChatStore();
-      activateArchitectPlanForTest({ conversationId: 'conv-1' });
       useChatStore.setState({
         conversations: [createConversation('conv-1')],
         messages: [],
         selectedConversationId: 'conv-1',
-        selectedConversationIdsByMode: { Architect: 'conv-1' },
+        selectedConversationIdsByMode: { Chat: 'conv-1' },
         isLoading: false,
         isStreaming: false,
         lastError: null,
@@ -1850,12 +1847,9 @@ export const registerCompactionAndDiagnosticsScenarios = (
         }
       ).mock.calls[0]?.[0];
 
-      expect(firstCall?.mode).toBe('Architect');
+      expect(firstCall?.mode).toBe('Chat');
       expect(firstCall?.maxTurns).toBe(7);
       expect(firstCall?.messages[0]?.role).toBe('system');
-      expect(firstCall?.messages[0]?.content).toContain(
-        'Summarize changes and report any open design questions.'
-      );
       expect(
         useChatStore
           .getState()
@@ -1868,8 +1862,7 @@ export const registerCompactionAndDiagnosticsScenarios = (
     });
 
     it('keeps the tool-turn-limit notice out of the next model request', async () => {
-      appState.mode = 'Architect';
-      appState.selectedTaskId = null;
+      appState.mode = 'Chat';
 
       const { streamChat } = await import('../../services/streamingChat');
       const streamChatMockForTest = streamChat as unknown as {
@@ -1906,12 +1899,11 @@ export const registerCompactionAndDiagnosticsScenarios = (
       });
 
       const { useChatStore } = await loadChatStore();
-      activateArchitectPlanForTest({ conversationId: 'conv-1' });
       useChatStore.setState({
         conversations: [createConversation('conv-1')],
         messages: [],
         selectedConversationId: 'conv-1',
-        selectedConversationIdsByMode: { Architect: 'conv-1' },
+        selectedConversationIdsByMode: { Chat: 'conv-1' },
         isLoading: false,
         isStreaming: false,
         lastError: null,

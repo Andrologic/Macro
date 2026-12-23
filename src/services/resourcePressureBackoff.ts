@@ -21,14 +21,6 @@ export const isTooManyOpenFilesMessage = (value: unknown): boolean => {
   return lower.includes('too many open files') || lower.includes('os error 24') || lower.includes('emfile');
 };
 
-export const noteTooManyOpenFilesBackoff = (now: number = Date.now()): number => {
-  tooManyOpenFilesBackoffUntil = Math.max(
-    tooManyOpenFilesBackoffUntil,
-    now + TOO_MANY_OPEN_FILES_BACKOFF_MS
-  );
-  return tooManyOpenFilesBackoffUntil;
-};
-
 export const isTooManyOpenFilesBackoffActive = (now: number = Date.now()): boolean =>
   now < tooManyOpenFilesBackoffUntil;
 

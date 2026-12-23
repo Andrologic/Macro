@@ -2,23 +2,18 @@ import { beforeEach,describe,expect,it,mock } from "bun:test";
 import type { ContextReference } from "../../types";
 mock.module("../../i18n", () => ({ default: { t: (_key: string, options: { defaultValue: string }) => options.defaultValue } }));
 let selected = "conversation-a";
-let persisted: string | null = "conversation-a";
-let pending: { planId: string; branchName: string } | null = null;
-let release: (() => void) | undefined;
-let wait: Promise<void> | undefined;
-mock.module("../../services/architectPlanService", () => ({
-  migrateArchitectPlanToAgsdl: async () => null,
-  updateArchitectPlan: async () => { throw new Error("Unexpected save"); },
-  getArchitectPlan: async () => { if (wait) await wait; return { conversationId: persisted, status: "draft" }; },
-}));
 let refs: ContextReference[] = [];
 const remove = (id: string) => { refs = refs.filter(ref => ref.id !== id); };
-mock.module("../useChatStore", () => ({ useChatStore: { getState: () => ({ selectedConversationId: selected, conversations: [{ id: "conversation-a", project_id: "project-a" }], composerContextRefs: refs, addComposerContextRef: (ref: ContextReference) => { refs.push(ref); }, removeComposerContextRef: remove, getPendingArchitectConversationTarget: () => pending }) } }));
+mock.module("../useChatStore", () => ({ useChatStore: { getState: () => ({ selectedConversationId: selected, conversations: [{ id: "conversation-a", project_id: "project-a" }], composerContextRefs: refs, addComposerContextRef: (ref: ContextReference) => { refs.push(ref); }, removeComposerContextRef: remove}) } }));
 const { useAgsdlStore, agsdlSessionKey } = await import("../useAgsdlStore");
 const { prepareAgsdlChatContext, getAgsdlContext, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } = await import("./chatContext");
-const target = { branchName: "develop", planId: "plan-a" };
+const { useArchitectLibraryStore } = await import("../useArchitectLibraryStore");
+const target = { blueprintId: "blueprint-a" };
+const draft = { id: target.blueprintId, projectId: "library", name: "Review", archived: false, revision: 7,
+  conversationId: "conversation-a", history: null, origin: null, document: { source: '{"definitions":[{},{}]}', annexes: {} } };
 beforeEach(() => {
-  selected = "conversation-a"; persisted = "conversation-a"; pending = null; wait = undefined; release = undefined;
+  selected = "conversation-a";
+  useArchitectLibraryStore.setState({ draft, versionNumber: null });
   refs = [];
   useAgsdlStore.setState({ sessions: { [agsdlSessionKey(target)]: {
     source: '{"definitions":[{},{}]}', annexes: {}, version: "captured-version", persistedRevision: 7,
@@ -26,21 +21,11 @@ beforeEach(() => {
   } } });
 });
 describe("AgSDL chat references", () => {
-  it("attaches to an owned deferred conversation without materializing it", async () => {
-    persisted = null; selected = "deferred-conversation"; pending = { ...target };
-    await prepareAgsdlChatContext(target, { path: "", title: "System" });
-    expect(getAgsdlContext(refs)?.planId).toBe(target.planId);
-    expect(persisted).toBeNull();
-    pending = { ...target, planId: "other-plan" };
-    await expect(prepareAgsdlChatContext(target, { path: "", title: "System" })).rejects.toThrow("conversation");
-    pending = { ...target, branchName: "another-branch" };
-    await expect(prepareAgsdlChatContext(target, { path: "", title: "System" })).rejects.toThrow("conversation");
-  });
   it("attaches a versioned selection without touching draft text and serializes tool-readable context", async () => {
     await prepareAgsdlChatContext(target, { path: "/definitions/0", title: "Agent", diagnostic: "Missing input" });
     const context = getAgsdlContext(refs)!;
     expect(context.version).toBe("captured-version");
-    expect(serializeAgsdlChatContext(context)).toContain('"plan_id":"plan-a"');
+    expect(serializeAgsdlChatContext(context)).toContain('"blueprint_id":"blueprint-a"');
     expect(isAgsdlChatContextCurrent(context)).toBe(true);
     expect(serializeAgsdlChatContext(undefined)).toBeUndefined();
     expect(getAgsdlContext(refs)?.conversationId).toBe("conversation-a");
@@ -64,13 +49,6 @@ describe("AgSDL chat references", () => {
     const context = getAgsdlContext(refs)!;
     useAgsdlStore.getState().replace(target, '{"definitions":[{}]}');
     expect(isAgsdlChatContextCurrent(context)).toBe(false);
-  });
-  it("rejects a conversation switch while resolving the plan", async () => {
-    wait = new Promise(resolve => { release = resolve; });
-    const attaching = prepareAgsdlChatContext(target, { path: "", title: "System" });
-    selected = "conversation-b"; release!();
-    await expect(attaching).rejects.toThrow("conversation");
-    expect(refs).toEqual([]);
   });
   it("does not clear a newer selection when an earlier message finishes", async () => {
     await prepareAgsdlChatContext(target, { path: "/definitions/0", title: "First" });
@@ -120,7 +98,7 @@ it('rejects malformed or ambiguous context consistently and does not forward unk
   const serialized = serializeAgsdlChatContext(getAgsdlContext(refs)!)!;
   const payload = readAgsdlSelectionPayload(serialized)!;
   const block = (value: unknown) => `<agsdl_selection>\n${JSON.stringify(value)}\n</agsdl_selection>`;
-  for (const hidden of [block(null), block([]), block({ ...payload, plan_id: 42 }), block({ ...payload, related_paths: [42] }), block({ ...payload, persisted_revision: -1 }), block({ ...payload, diagnostic: {} }), `${serialized}\n\n${serialized}`]) {
+  for (const hidden of [block(null), block([]), block({ ...payload, blueprint_id: 42 }), block({ ...payload, related_paths: [42] }), block({ ...payload, persisted_revision: -1 }), block({ ...payload, diagnostic: {} }), `${serialized}\n\n${serialized}`]) {
     expect(readAgsdlChatSelection(hidden)).toBeUndefined();
     expect(legacyAgsdlReference(hidden, 'conversation-a', 'message-a')).toBeUndefined();
     expect(agsdlContextForModel(hidden)).toBeUndefined();
@@ -135,31 +113,11 @@ it('keeps old display-only selection labels readable without treating them as mo
   expect(agsdlContextForModel(hidden)).toBeUndefined();
 });
 
-
-it('captures historical runtime data only while the destination and draft remain owned', async () => {
-  const { captureAgsdlChatContext } = await import('./chatContext');
-  const authoredSource = '{"agents":{"helper":{"prompt":"captured"}}}';
-  const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(authoredSource))), byte => byte.toString(16).padStart(2, '0')).join('');
-  const source = { owner: { projectId: 'project-a', planId: target.planId, branch: target.branchName }, revision: '1', sourceSha256: sha } as import('../../services/agsdlExecution/contracts').SourceRevision;
-  const context: import('../../types').AgsdlRuntimeReference = { ...target, id: 'runtime', conversationId: 'conversation-a', document: 'agsdl', contextKind: 'runtime', source,
-    systemStartId: 'run' as import('../../services/agsdlExecution/contracts').SystemStartId, cursor: '1' as import('../../services/agsdlExecution/contracts').Sequence, path: '/agents/helper', title: 'Historical' };
-  const historical: import('../../services/agsdl/runtimeSelection').RuntimeSelectionCapture = { reference: context, fragments: [{ path: '/agents/helper', sourceText: '{"prompt":"captured"}' }], diagnostics: [],
-    versions: { snapshot: '1', contract: 'agsdl-0.2.0', compiler: 'compiler', runtime: 'runtime', registry: 'registry', profile: 'macro-serial-inline-v1' } };
-  const hidden = serializeAgsdlChatContext(context, historical)!;
-  await expect(captureAgsdlChatContext(context, 'conversation-a', () => true)).rejects.toThrow('unsupportedEdition020');
-  await expect(captureAgsdlChatContext(context, 'conversation-a', () => false, hidden)).rejects.toThrow('draft changed');
-  const capture = await captureAgsdlChatContext(context, 'conversation-a', () => true, hidden);
-  expect(capture?.fragments[0].sourceText).toBe('{"prompt":"captured"}');
-  expect(isAgsdlChatContextCurrent(context)).toBe(true);
-  selected = 'other';
-  await expect(captureAgsdlChatContext(context, 'conversation-a', () => true, hidden)).rejects.toThrow('owner or draft');
-});
-
 it("attaches a blueprint pointer only to its editable conversation", async () => {
-  const { useArchitectLibraryStore } = await import("../useArchitectLibraryStore");
   const draft = { id: "blueprint-a", projectId: "library", name: "Review", archived: false, revision: 4,
     conversationId: selected, history: null, origin: null, document: { source: '{"agents":{"reviewer":{}}}', annexes: {} } };
   useArchitectLibraryStore.setState({ draft, versionNumber: null });
+  useAgsdlStore.setState({ sessions: {} });
   useAgsdlStore.getState().openBlueprintDocument(draft);
   const attach = () => prepareAgsdlChatContext({ blueprintId: draft.id }, { path: "/agents/reviewer", title: "Reviewer" });
   await attach();
@@ -175,4 +133,13 @@ it("attaches a blueprint pointer only to its editable conversation", async () =>
   useArchitectLibraryStore.setState({ versionNumber: 1 });
   await expect(attach()).rejects.toThrow("conversation");
   expect(refs).toHaveLength(1);
+});
+
+it("keeps the selections of former project plans readable, but never as a live target", () => {
+  const hidden = '<agsdl_selection>\n' + JSON.stringify({ plan_id: "plan-a", target_branch: "develop", document: "agsdl",
+    revision: "old", persisted_revision: 3, path: "/definitions/0", title: "Old agent" }) + '\n</agsdl_selection>';
+  expect(readAgsdlChatSelection(hidden)).toEqual({ title: "Old agent", review: false });
+  const restored = legacyAgsdlReference(hidden, "conversation-a", "message-a")!.data as Parameters<typeof isAgsdlChatContextCurrent>[0];
+  expect(restored).toMatchObject({ planId: "plan-a", branchName: "develop" });
+  expect(isAgsdlChatContextCurrent(restored)).toBe(false);
 });

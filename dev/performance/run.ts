@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { buildChatTranscriptItems } from '../../src/components/chat/transcriptItems';
-import { createArchitectSwitchPerfRuntime } from '../../src/services/architectSwitchPerf';
 import { usePerformanceMonitor } from '../../src/hooks/usePerformanceMonitor';
 import { benchmark } from './stats';
 import { fixtureSizes, messages } from './fixtures';
@@ -13,14 +12,7 @@ import { sqliteBaseline } from './sqlite';
 const root = new URL('../../', import.meta.url);
 const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 let sink = 0;
-const disabled = createArchitectSwitchPerfRuntime({ enabled: false,
-  now: () => { throw new Error('Disabled instrumentation read its clock'); },
-  logger: { info: () => { throw new Error('Disabled instrumentation logged'); } },
-  performanceApi: { mark: () => { throw new Error('Disabled instrumentation marked'); } },
-});
 const callback = () => ++sink;
-assert.equal(disabled.measureSwitchPhase(1, 'app_prehydrate', callback), 1);
-assert.deepEqual(disabled.getReports(), []);
 function Empty() { return null; }
 function Monitor() {
   const monitor = usePerformanceMonitor();
@@ -46,7 +38,6 @@ console.log(JSON.stringify({ schema: 1, kind: 'synthetic-product-microbenchmarks
   protocol: { warmup: 10, samples: 100, percentile: 'nearest-rank', sequential: true,
     messageBytes: 256, compactionEvery: 100 }, rows,
   instrumentation: { batchCalls: 10_000, direct: benchmark(batch(callback)),
-    architectDisabled: benchmark(batch(() => disabled.measureSwitchPhase(1, 'app_prehydrate', callback))),
     emptySSR: benchmark(() => renderToString(createElement(Empty))),
     monitorDisabledSSR: benchmark(() => renderToString(createElement(Monitor))),
     caveat: 'SSR includes React and assertions; no browser effects, not a production render timing.' },

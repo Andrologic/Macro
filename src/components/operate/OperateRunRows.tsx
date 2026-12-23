@@ -3,7 +3,7 @@ import { Suspense, lazy, useRef, useState } from 'react';
 import { formatRelativeTimeShort } from '../../i18n/format';
 import { isFinishedOperateRun, type OperateRunRow } from '../../services/operateInboxModel';
 import { architectLaunch } from '../../services/ipc/architectLaunch';
-import { workflowRunAccessSnapshot030 } from '../../services/workflowAgentTasks';
+import { workflowRunAccessSnapshot030 } from '../../services/workflowRunAccess';
 import { operatorErrorKey030 } from '../../services/agsdl/operator030';
 import {
   controlOperateRun, deleteOperateRun, markOperateRunOpened, openOperateRun, terminateOperateRun,
@@ -32,8 +32,7 @@ export function OperateRunRowView({ run, nowMs }: { run: OperateRunRow; nowMs: n
   const [failedAction, setFailedAction] = useState(false);
   const { full: title, suffix } = operateRunLabels(run.systemLabel, run.runLabel);
   const caption = suffix || run.projectLabel || (run.systemLabel !== run.runLabel ? run.systemLabel : undefined);
-  const selection = useOperateSelection();
-  const target = selection.kind === 'agents' ? selection.target : null;
+  const { target } = useOperateSelection();
   const selected = target && (!target.requestId || !run.waitingRequests) && !target.agentName && !target.instanceId &&
     !(run.waitingRequests === 1 && !run.threads.some(thread => thread.request)) &&
     matchesOperateRun(target, run);

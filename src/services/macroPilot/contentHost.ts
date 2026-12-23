@@ -15,7 +15,7 @@ export const CONTENT_BUDGET = { conversations: 24 * 1024 * 1024, native: 32 * 10
 export type ConversationEmissionDecision =
   | { type: 'ready' }
   | { type: 'invalidated'; failure: Error; result: ContentDeliveryResult };
-export interface ReviewTarget { repoPath: string; source: ReviewCaptureSource; branches?: { base: string; head: string } }
+interface ReviewTarget { repoPath: string; source: ReviewCaptureSource; branches?: { base: string; head: string } }
 interface ReviewRecord { ref: ContentReviewRef; token: string; revision: number; state: ContentCapture['state'] }
 interface Receipt { digest: string; revision: number }
 interface Journal {

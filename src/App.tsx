@@ -50,9 +50,6 @@ const ProjectNavigator = lazy(() =>
     default: module.ProjectNavigator,
   })),
 );
-const ProjectAccessModal = lazy(
-  () => import("./components/modals/ProjectAccessModal"),
-);
 const CodeFileViewerModal = lazy(
   () => import("./components/modals/CodeFileViewerModal"),
 );
@@ -236,7 +233,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
   const launch = useArchitectLaunchStore(state => state.window);
-  const agentView = operating && selection.kind === 'agents';
+  const agentView = operating;
   const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
   const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
   const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
@@ -261,16 +258,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
     void (application?.track(filters) ?? filters);
   }, [bootstrapRetryKey, application]);
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-    void import("./composition/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
-      if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
-    });
-    const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
-    return application?.own(stop) ?? stop;
-  }, [application]);
 
   useEffect(() => {
     if (!isBrowserRuntimeBridgeEnabled()) return;
@@ -726,7 +713,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         {projectNavigatorOpen ? (
           <ProjectNavigator isOpen onClose={closeProjectNavigator} />
         ) : null}
-        <ProjectAccessModal />
         <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />

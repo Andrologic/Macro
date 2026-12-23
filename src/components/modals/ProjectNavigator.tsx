@@ -110,11 +110,6 @@ const groupDropId = (groupId: string): string => `${GROUP_DROP_PREFIX}${groupId}
 const parseProjectDragId = (value: string): string | null =>
   value.startsWith(PROJECT_DRAG_PREFIX) ? value.slice(PROJECT_DRAG_PREFIX.length) : null;
 
-const projectHasGitIntegration = (project: Project): boolean => {
-  if (project.gitSetupState === 'not_git') return false;
-  return project.readOnlyReason !== 'missing_git' && project.readOnlyReason !== 'manual_and_missing_git';
-};
-
 const getProjectNavMenuPosition = (trigger: HTMLElement | null): MenuPosition => {
   if (!trigger) {
     return {
@@ -157,7 +152,7 @@ const ProjectItem: React.FC<ProjectItemProps> = ({
   dragDisabled = false,
 }) => {
   const { t } = useTranslation();
-  const projectIconName = projectHasGitIntegration(project) ? 'folder-git-2' : 'folder';
+  const projectIconName = 'folder';
   const {
     attributes,
     listeners,
@@ -223,11 +218,6 @@ const ProjectItem: React.FC<ProjectItemProps> = ({
         {project.pathKind === 'wsl' && project.wslDistro && (
           <span className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
             WSL: {project.wslDistro}
-          </span>
-        )}
-        {project.isReadOnly && (
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
-            Read-only
           </span>
         )}
       </div>
@@ -329,7 +319,7 @@ const DroppableGroupSection: React.FC<{
 };
 
 const InlineDraftProjectRow: React.FC<{ project: Project }> = ({ project }) => {
-  const projectIconName = projectHasGitIntegration(project) ? 'folder-git-2' : 'folder';
+  const projectIconName = 'folder';
   const {
     attributes,
     listeners,
@@ -498,7 +488,6 @@ export const ProjectNavigator: React.FC<ProjectNavigatorProps> = ({ isOpen, onCl
     removeProject,
     debugResetProject,
     openProjectModal,
-    openProjectGitFlowModal,
     archiveProjectGroup,
     restoreProjectGroup,
     archiveProject,
@@ -1131,21 +1120,6 @@ export const ProjectNavigator: React.FC<ProjectNavigatorProps> = ({ isOpen, onCl
                 <button
                   onClick={() => {
                     if (!projectManagementDisabled) {
-                      menuState.trigger.focus();
-                      openProjectGitFlowModal(menuState.project.id);
-                      setMenuState(null);
-                    }
-                  }}
-                  disabled={projectManagementDisabled}
-                  title={projectManagementDisabled ? projectManagementDisabledTitle : undefined}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-foreground hover:bg-accent"
-                >
-                  <Icon name="settings" size={12} />
-                  {t('projects.projectSettings', 'Project settings')}
-                </button>
-                <button
-                  onClick={() => {
-                    if (!projectManagementDisabled) {
                       setRenameTarget({ type: 'project', project: menuState.project });
                       setMenuState(null);
                     }
@@ -1540,7 +1514,7 @@ export const ProjectNavigator: React.FC<ProjectNavigatorProps> = ({ isOpen, onCl
                 <div className="flex items-center gap-2">
                   <ProjectIcon
                     project={draggedProject}
-                    fallbackIcon={projectHasGitIntegration(draggedProject) ? 'folder-git-2' : 'folder'}
+                    fallbackIcon={'folder'}
                     size={14}
                     className="text-primary"
                   />

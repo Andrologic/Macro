@@ -1,11 +1,11 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, type ComponentProps } from 'react';
 import {
   isFinishedOperateRun, operateAttentionTier, selectOperateInbox, type OperateThreadRow, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
 import { matchesOperateRun, useOperateSelection } from '../../services/operateWorkspace';
 import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
-import TaskQueue, { type WorkflowQueueRow } from '../tasks/TaskQueue';
+import { OperateQueue, type OperateQueueRow } from './OperateQueue';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
@@ -15,8 +15,6 @@ import { Select } from '../ui/Select';
 import { operateRunLabels } from './operateColumnModel';
 import { OperateRunRowView } from './OperateRunRows';
 import { OperateRunAttentionRowView, OperateThreadRowView } from './OperateAttentionRows';
-const Queue = import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === 'architect'
-  ? lazy(() => import('../../demo/DemoTaskQueue')) : TaskQueue;
 
 function TaskScopeSelect({ icon, ...props }: ComponentProps<typeof Select> & { icon: 'workflow' | 'play' }) {
   return <div className="relative">
@@ -78,7 +76,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
     remove: () => setFilter({ ...filter, showHidden: false }) });
 
   const { followedRun } = useOperateSelection();
-  const rows: WorkflowQueueRow[] = [];
+  const rows: OperateQueueRow[] = [];
   const completed = new Set(sections.finished.map(run => run.key));
   // Identical titles across executions need an equally visible run name.
   const ownerByTitle = new Map<string, string>();
@@ -180,13 +178,10 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
         </div>
       : <PanelEmptyState compact icon="list-todo" description={t('implement.noTasks', { ns: 'translation' })} />;
   return <nav className="h-full min-h-0" aria-label={t('implement.tasks', { ns: 'translation' })}>
-    <Suspense fallback={null}><Queue inbox={{
-      rows, scoped, activeFilters, filters, summary, empty, projectCounts,
-      onSelectable,
-      clearFilters: () => setFilter({ query: filter.query }),
-      query: filter.query ?? '', onQuery: value => setFilter({ ...filter, query: value || undefined }),
-      onProjectChange: () => setFilter({ ...filter, systemId: undefined, runKey: undefined }),
-    }} /></Suspense>
+    <OperateQueue {...{ rows, activeFilters, filters, summary, empty, projectCounts, onSelectable }}
+      clearFilters={() => setFilter({ query: filter.query })}
+      query={filter.query ?? ''} onQuery={value => setFilter({ ...filter, query: value || undefined })}
+      onProjectChange={() => setFilter({ ...filter, systemId: undefined, runKey: undefined })} />
   </nav>;
 }
 

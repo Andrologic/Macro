@@ -1,6 +1,6 @@
-export const LOCAL_INDEX_KEY_PREFIX = 'macro_architect_plan_index';
-export const LOCAL_PLAN_KEY_PREFIX = 'macro_architect_plan';
-export const LOCAL_PLAN_CHAT_KEY_PREFIX = 'macro_architect_plan_chat';
+const LOCAL_INDEX_KEY_PREFIX = 'macro_architect_plan_index';
+const LOCAL_PLAN_KEY_PREFIX = 'macro_architect_plan';
+const LOCAL_PLAN_CHAT_KEY_PREFIX = 'macro_architect_plan_chat';
 
 export type LegacyLocalStorageSnapshot =
   | { state: 'snapshot'; value: Record<string, string> }

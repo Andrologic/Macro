@@ -49,13 +49,6 @@ export const TOOL_LEVEL_REMEMBER_KEY_TOOL_IDS = new Set<string>([
   "skill_read_resource",
   "skill_run_script",
   "read_file",
-  "plan_create",
-  "strategy_generate",
-  "strategy_update",
-  "strategy_delete",
-  "task_todo_update",
-  "task_artifact_put",
-  "plan_update",
   "agsdl_update",
   "agsdl_save_version",
 ]);
@@ -180,42 +173,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     destructiveStrategy: "never",
     summary: "Inspect the repository tree",
   },
-  plan_get: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Read a plan",
-  },
-  plan_list: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "List plans",
-  },
-  strategy_get: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Read a strategy",
-  },
-  task_todo_get: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Read task todos",
-  },
-  task_artifact_list: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "List task artifacts",
-  },
-  task_artifact_get: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Read a task artifact",
-  },
   write: {
     actionGroup: "change",
     rememberStrategy: "path",
@@ -233,36 +190,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     rememberStrategy: "apply_patch_targets",
     destructiveStrategy: "apply_patch_delete",
     summary: "Apply a multi-file patch",
-  },
-  plan_update: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Update the active plan",
-  },
-  strategy_generate: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Generate a strategy",
-  },
-  strategy_update: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Update a strategy",
-  },
-  task_todo_update: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Update task todos",
-  },
-  task_artifact_put: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Store a task artifact",
   },
   git_add: {
     actionGroup: "escape",
@@ -327,19 +254,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     summary: "Run a terminal command",
     alwaysAsk: true,
   },
-  preview_snapshot: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Inspect the shared local preview",
-  },
-  preview_act: {
-    actionGroup: "escape",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Interact with the shared local preview",
-    alwaysAsk: true,
-  },
   terminal_read: {
     actionGroup: "observe",
     rememberStrategy: "terminal_prefix",
@@ -351,36 +265,6 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     rememberStrategy: "terminal_prefix",
     destructiveStrategy: "never",
     summary: "Stop a terminal session",
-  },
-  strategy_delete: {
-    actionGroup: "escape",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Delete a strategy",
-  },
-  plan_create: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Create a plan",
-  },
-  plan_restore: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Restore a plan",
-  },
-  plan_delete: {
-    actionGroup: "escape",
-    rememberStrategy: "tool",
-    destructiveStrategy: "always",
-    summary: "Delete a plan",
-  },
-  plan_set_active: {
-    actionGroup: "change",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Set the active plan",
   },
 };
 
@@ -404,16 +288,6 @@ export interface NormalizedToolSecurityCall {
   isExternalToWorkspace: boolean;
   canApproveForConversation: boolean;
 }
-
-export const getToolSecuritySummaryPresentation = (
-  call: Pick<NormalizedToolSecurityCall, 'toolId' | 'summary'>,
-  translate: (key: string, fallback: string) => string,
-): string => {
-  if (call.toolId === 'preview_act') {
-    return translate('implement.operatePanel.agentApproval', 'Allow this action on the shared local preview?');
-  }
-  return call.summary;
-};
 
 export interface ToolSecurityEvaluation {
   decision: ToolSecurityDecision;

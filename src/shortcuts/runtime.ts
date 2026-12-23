@@ -181,7 +181,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     contextHints: [],
     handler: ({ appState }) => {
       const selection = operateSelectionSnapshot();
-      if (isOperateWorkspace(appState.mode) && selection.kind === 'agents') {
+      if (isOperateWorkspace(appState.mode)) {
         if (!selection.target) return false;
         setOperateGraphOpen(!selection.graphOpen);
       } else {

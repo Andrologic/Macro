@@ -1,15 +1,26 @@
 import { afterEach,expect,it } from 'bun:test';
 import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
-import { demoPlans } from '../../demo/fixtures';
 import { projectSystemOverview } from '../../services/agsdl/systemOverview';
 import { projectViewer } from '../../services/agsdl/viewer';
 import { WorkflowGraph } from './WorkflowGraph';
 
+import crisis from '../../demo/agsdl/demo-crisis.agsdl.json';
+import crisisMeta from '../../demo/agsdl/demo-crisis.meta.json';
+import incident from '../../demo/agsdl/demo-incident.agsdl.json';
+import incidentMeta from '../../demo/agsdl/demo-incident.meta.json';
+import release from '../../demo/agsdl/demo-release.agsdl.json';
+import releaseMeta from '../../demo/agsdl/demo-release.meta.json';
+
+const examples = {
+  'demo-crisis': { document: crisis, ...crisisMeta },
+  'demo-incident': { document: incident, ...incidentMeta },
+  'demo-release': { document: release, ...releaseMeta },
+};
 let root: Root | undefined;
-const render = async (id: string, source?: string, selected = "", onSelect?: (path: string) => void) => {
-  const plan = demoPlans.find(item => item.id === id)!;
-  const projected = projectViewer(source ?? plan.agsdl.source, plan.agsdl);
+const render = async (id: keyof typeof examples, source?: string, selected = "", onSelect?: (path: string) => void) => {
+  const { document: authored, display } = examples[id];
+  const projected = projectViewer(source ?? JSON.stringify(authored), { display } as Parameters<typeof projectViewer>[1]);
   const graph = projectSystemOverview(projected.graphs[0], projected.declarations.filter(item => ['Agent', 'System'].includes(item.kind)));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root!.render(<WorkflowGraph cards={graph.cards} edges={graph.edges} entry={graph.entry} compositions={projected.graphs} declarations={projected.declarations}

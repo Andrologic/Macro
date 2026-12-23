@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import fr from '../../i18n/locales/fr.json';
 import agsdlFr from '../../i18n/locales/segments/agsdl-fr.json';
-import { demoWorkflowJourney } from '../../services/operateWorkspace';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
@@ -433,10 +432,7 @@ describe('OnboardingGuide positioning', () => {
     for (const [step, targetId, mode] of expectedSteps) {
       const tour = document.querySelector('[role="dialog"]');
       expect(tour?.querySelector('h2')?.textContent).toBe(fr.onboarding.steps[step].title);
-      const expectedBody = demoWorkflowJourney && step === 'operate-executions'
-        ? fr.onboarding.steps[step].demoBody
-        : fr.onboarding.steps[step].body;
-      expect(tour?.textContent).toContain(expectedBody);
+      expect(tour?.textContent).toContain(fr.onboarding.steps[step].body);
       expect(tour?.textContent).not.toContain(testTranslations['onboarding.fallbackTarget']);
       expect(tour?.textContent).not.toContain(testTranslations['onboarding.targetMissing']);
       expect(storeSnapshot.mode).toBe(mode);

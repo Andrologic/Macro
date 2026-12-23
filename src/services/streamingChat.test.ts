@@ -95,7 +95,6 @@ const loadStreamingChat = async (
   const invokeImpl = options?.invokeImpl ?? mock(async () => undefined);
   const actualCore = await import('@tauri-apps/api/core');
   const actualEvent = await import('@tauri-apps/api/event');
-  const actualArchitectChat = await import('./architectChat');
   mock.module('@tauri-apps/api/core', () => ({
     ...actualCore,
     invoke: invokeImpl,
@@ -210,15 +209,6 @@ const loadStreamingChat = async (
   };
   mock.module('./tauriIpc', () => tauriIpcMock);
   mock.module('../services/tauriIpc', () => tauriIpcMock);
-  mock.module('./architectChat', () => ({
-    ...actualArchitectChat,
-    ARCHITECT_POST_TOOL_RESPONSE_INSTRUCTION:
-      'After using an Architect tool, always answer in natural language with a concise recap.',
-    ARCHITECT_POST_TOOL_RETRY_SYSTEM_PROMPT:
-      'After using tools, provide a concise recap to the user.',
-    ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX:
-      'Keep every strategy node inside the active plan project scope: omit project_ids to use the plan projectIds, and never include unrelated Macro projects. After the tool call, answer in natural language with what changed, a short summary of the strategy, and the next useful step.',
-  }));
 
   streamingChatImportCounter += 1;
   return {
@@ -4230,7 +4220,6 @@ describe('streamingChat tool rendering helpers', () => {
 
 });
 
-
 describe('streamingChat shared tool batch cancellation', () => {
   for (const transport of ['native', 'http'] as const) {
     for (const toolName of ['web_fetch'] as const) {
@@ -4759,7 +4748,6 @@ describe('streamingChat partial native listener setup', () => {
   });
 });
 
-
 for (const ending of ['done', 'abort'] as const) {
   it(`${ending === 'done' ? 'retains confirmed' : 'does not claim unconfirmed'} native MCP media when ${ending} races tool submission`, async () => {
     const { default: fixture } = await import('../../src-tauri/src/commands/mcp/fixtures/typed-result.json');
@@ -4827,7 +4815,6 @@ it('native Copilot replay names unavailable media without putting base64 in its 
   expect(message.content).not.toContain(fixture.content[1].data!);
 });
 
-
 describe('Stop ownership through the native transport and composer pipeline', () => {
   it('retains admission when the composer resolves after an unconfirmed native Stop, then retries the receipt', async () => {
     const { createChatTurnRuntime } = await import('./chatTurnRuntime');
@@ -4883,7 +4870,6 @@ describe('Stop ownership through the native transport and composer pipeline', ()
   });
 });
 
-
 it('a spontaneous provider error with missing native cleanup proof retains the composer owner and cannot retry reasoning or fall back', async () => {
   const { createChatTurnRuntime } = await import('./chatTurnRuntime');
   const { runAssistantStream } = await import('./chatStreamOrchestrator');
@@ -4935,7 +4921,6 @@ it('a spontaneous provider error with missing native cleanup proof retains the c
   owner.assertCanSend('conversation', { available: true, hasUnsavedResponse: false });
 });
 
-
 for (const nonStreaming of [false, true]) {
   it(`preserves native cleanup ownership when an async error observer rejects (${nonStreaming ? 'non-streaming' : 'streaming'})`, async () => {
     const { StreamStopUnconfirmedError } = await import('./ai/streamCancellation');
@@ -4972,7 +4957,6 @@ for (const nonStreaming of [false, true]) {
     expect(error.stopped).toBe(true);
   });
 }
-
 
 it('preserves a generic tool receipt when its async error observer also fails', async () => {
   const { StreamStopUnconfirmedError } = await import('./ai/streamCancellation');

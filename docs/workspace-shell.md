@@ -4,24 +4,18 @@
 
 `src/domains/shell/workspace.ts` separates the static workspace definition from
 its session identity, UI view ID, agent profile and execution target reference.
-`AppMode` remains the closed Architect/Implement/Chat policy contract. Registering
+`AppMode` remains the closed Architect/Implement/Chat policy contract; `Implement`
+is the persisted name of Operate. Registering
 an internal view does not add a mode to tool or agent policies.
 
-A workspace session identifies an existing plan, task or Chat conversation. When
-no entity is selected, Architect and Implement use the exact project/group
-selection. Free Chat does not inherit the selected project. Changing project
-focus inside a task or plan does not create a different session. Execution
-references point to those domain identities; the task/plan domains still resolve
-project identities, repository paths and worktrees. The shell neither reconstructs
-those paths nor assumes that a selected identity has finished loading.
+A workspace session identifies a Chat conversation or, in Architect and Operate,
+the current project/group selection. Free Chat does not inherit the selected
+project. The shell does not assume that a selected identity has finished loading.
 
 `useWorkspaceSessionsStore` holds only the selected UI view per session. Existing
-stores continue to own transcripts, drafts, plan/task activation, project
-selection and durable metadata. `useWorkspaceShell` composes these identities
-without mirroring their mutable domain records. Agent type changes update the
-profile without replacing the session. The remote-reference target variant is
-only a contract for future composition. No remote workspace is registered or
-made executable by this change.
+stores continue to own transcripts, drafts, project selection and durable data.
+`useWorkspaceShell` composes these identities without mirroring their mutable
+domain records.
 
 ## Views and lifetime
 
@@ -54,14 +48,6 @@ the owning domain rather than a second workflow store. A removed session's
 optional UI selection can be discarded with `removeSession`; this store is
 memory-only and does not delete domain data.
 
-The Footer consumes the session's execution target through
-`workspaceGitContext.ts`. This adapter translates local task, plan, conversation
-or selection references into the existing Git domain resolver. A missing durable
-entity never falls back to the selected project, and a remote or incompatible
-reference produces no actionable Git target. Task worktree records remain owned
-and resolved by the existing domain. Git is not a fourth agent mode; its review
-workflow and mutation rules remain unchanged.
-
 ## Commands, shortcuts and settings
 
 `src/shortcuts/runtime.ts` registers internal command handlers with their shortcut
@@ -92,7 +78,7 @@ conversation preferences retain their keys and domain hydration. Legacy last-mod
 values are checked against the static workspace definitions and retain the
 Implement fallback. New session view choices are transient; restarting opens the
 existing default view for the restored semantic mode. View IDs are never written
-over a persisted mode or project/worktree ID.
+over a persisted mode or project ID.
 
 ## Boundaries for future work
 

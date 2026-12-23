@@ -34,7 +34,7 @@ export interface ServiceRuntimeCapabilities {
 }
 
 export const REMOTE_UNSUPPORTED_IN_REMOTE_MODE = 'REMOTE_UNSUPPORTED_IN_REMOTE_MODE';
-export const REMOTE_UNSUPPORTED_IN_REMOTE_MODE_MESSAGE =
+const REMOTE_UNSUPPORTED_IN_REMOTE_MODE_MESSAGE =
   'This action is not available in remote mode yet.';
 export const DESKTOP_IPC_UNAVAILABLE_MESSAGE =
   'Macro desktop features require Tauri IPC. Run the Tauri desktop app; remote mode is not available in Macro 0.1.';

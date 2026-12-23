@@ -2,7 +2,6 @@ import type {
   CompletionMergePolicy,
   GitFlowBranchType,
   ProjectGitFlowSettings,
-  StandaloneTaskKind,
 } from '../types';
 import { getCachedPreference, PREF_KEYS } from './preferences';
 
@@ -55,12 +54,7 @@ const DEFAULT_PROJECT_SETTINGS: NormalizedProjectGitFlowSettings = {
   bugfixBranchTemplate: 'bugfix/{bugfixSlug}',
 };
 
-const DEFAULT_SETTINGS: ArchitectGitNamingSettings = {
-  ...DEFAULT_PROJECT_SETTINGS,
-  syncTargetBeforeFinish: true,
-};
-
-export const normalizeGitBranchName = (
+const normalizeGitBranchName = (
   value?: string | null,
   fallback = '',
 ): string => {
@@ -71,18 +65,6 @@ export const normalizeGitBranchName = (
     .replace(/^\/+/, '')
     .replace(/\/+$/, '');
   return normalized || fallback;
-};
-
-export const isMainlineGitWorkflow = (
-  settings?: Partial<Pick<ProjectGitFlowSettings, 'baseBranch' | 'mainBranch'>> | null,
-): boolean => {
-  const baseBranch = normalizeGitBranchName(
-    settings?.baseBranch || DEFAULT_PROJECT_SETTINGS.baseBranch,
-  ).toLowerCase();
-  const mainBranch = normalizeGitBranchName(
-    settings?.mainBranch || DEFAULT_PROJECT_SETTINGS.mainBranch,
-  ).toLowerCase();
-  return Boolean(baseBranch && mainBranch && baseBranch === mainBranch);
 };
 
 const sanitizeSlug = (value: string, fallback: string): string => {
@@ -112,11 +94,6 @@ const normalizeTemplate = (value: string, fallback: string): string => {
 const readStoredValue = (key: string): string | null => {
   const value = getCachedPreference(key as (typeof PREF_KEYS)[keyof typeof PREF_KEYS]);
   return typeof value === 'string' ? value : null;
-};
-
-const readStoredBoolean = (key: string): boolean | null => {
-  const value = getCachedPreference(key as (typeof PREF_KEYS)[keyof typeof PREF_KEYS]);
-  return typeof value === 'boolean' ? value : null;
 };
 
 const normalizeProjectGitFlowSettings = (
@@ -197,7 +174,7 @@ interface TemplateTokenMatch {
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export const compileGitFlowTemplateTokenMatch = (
+const compileGitFlowTemplateTokenMatch = (
   template: string,
   allowedTokens: string[],
 ): TemplateTokenMatch => {
@@ -350,12 +327,6 @@ export const resolveProjectGitFlowSettings = (
   settings?: Partial<ProjectGitFlowSettings> | null
 ): NormalizedProjectGitFlowSettings => normalizeProjectGitFlowSettings(settings ?? getDefaultProjectGitFlowSettings());
 
-export const getArchitectGitNamingSettings = (): ArchitectGitNamingSettings => ({
-  ...getDefaultProjectGitFlowSettings(),
-  syncTargetBeforeFinish:
-    readStoredBoolean(PREF_KEYS.ARCHITECT_SYNC_TARGET_BEFORE_FINISH) ?? DEFAULT_SETTINGS.syncTargetBeforeFinish,
-});
-
 export const validateProjectGitFlowBranches = (
   settings: Pick<ProjectGitFlowSettings, 'baseBranch' | 'mainBranch'>,
 ): Partial<Record<'baseBranch' | 'mainBranch', string>> => ({
@@ -441,7 +412,7 @@ export const validateProjectGitFlowParsing = (
   return errors;
 };
 
-export const sanitizeBranchSlugInput = (
+const sanitizeBranchSlugInput = (
   value: string,
   branchType: NonPlanGitFlowBranchType = 'feature'
 ): string => {
@@ -461,9 +432,7 @@ export const sanitizeBranchSlugInput = (
   return sanitizeSlug(leaf, fallbackByType[branchType]);
 };
 
-export const normalizeFeatureSlugInput = (value: string): string => sanitizeBranchSlugInput(value, 'feature');
-
-export const renderGitFlowBranchName = (params: {
+const renderGitFlowBranchName = (params: {
   branchType: GitFlowBranchType;
   planSlug?: string;
   branchSlug?: string;
@@ -497,28 +466,6 @@ export const renderGitFlowBranchName = (params: {
   );
 };
 
-export const toPlanIntegrationBranchName = (
-  planSlug: string,
-  settings?: Partial<ProjectGitFlowSettings> | null
-): string =>
-  renderGitFlowBranchName({
-    branchType: 'plan',
-    planSlug,
-    settings,
-  });
-
-export const toPlanFeatureBranchName = (
-  planSlug: string,
-  featureSlug: string,
-  settings?: Partial<ProjectGitFlowSettings> | null
-): string =>
-  renderGitFlowBranchName({
-    branchType: 'feature',
-    planSlug,
-    branchSlug: featureSlug,
-    settings,
-  });
-
 export const toStandaloneFeatureBranchName = (
   featureSlug: string,
   settings?: Partial<ProjectGitFlowSettings> | null
@@ -533,35 +480,13 @@ export const toStandaloneFeatureBranchName = (
   );
 };
 
-export const renderStandaloneFeatureBranchName = (params: {
+const renderStandaloneFeatureBranchName = (params: {
   featureSlug: string;
   settings?: Partial<ProjectGitFlowSettings> | null;
 }): string => toStandaloneFeatureBranchName(params.featureSlug, params.settings);
-
-export const renderStandaloneTaskBranchName = (params: {
-  taskKind: StandaloneTaskKind;
-  taskSlug: string;
-  settings?: Partial<ProjectGitFlowSettings> | null;
-}): string => {
-  if (params.taskKind === 'direct') {
-    throw new Error('Direct tasks use the current branch and do not render a branch name.');
-  }
-  if (params.taskKind === 'feature') {
-    return toStandaloneFeatureBranchName(params.taskSlug, params.settings);
-  }
-
-  return renderGitFlowBranchName({
-    branchType: params.taskKind,
-    branchSlug: params.taskSlug,
-    settings: params.settings,
-  });
-};
 
 export const getProjectBaseBranch = (settings?: Partial<ProjectGitFlowSettings> | null): string =>
   resolveProjectGitFlowSettings(settings).baseBranch;
 
 export const getProjectMainBranch = (settings?: Partial<ProjectGitFlowSettings> | null): string =>
   resolveProjectGitFlowSettings(settings).mainBranch;
-
-export const shouldSyncTargetBranchBeforeFinish = (): boolean =>
-  getArchitectGitNamingSettings().syncTargetBeforeFinish;

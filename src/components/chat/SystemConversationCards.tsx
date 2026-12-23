@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { open, save } from "../../services/tauriDialog";
 import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { exportFileName, readSystemArtifact, verifySystemArtifact, type SystemArtifact } from "../../services/agsdl/conversationArtifacts";
-import { downloadAgsdlExport } from "../../services/agsdl/exportDocument";
 import { useAppStore } from "../../stores/useAppStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useCitationsStore } from "../../stores/useCitationsStore";
@@ -27,19 +26,14 @@ function SystemCard({ artifact, conversationId }: { artifact: SystemArtifact; co
   const [error, setError] = useState("");
   const version = t("agsdl.library.version", { number: artifact.number });
   const name = exportFileName(artifact.name, artifact.number);
-  const isSaved = artifact.kind === "version" || (artifact.kind === "demo" && artifact.saved);
-  const filename = artifact.kind === "archive" ? `${name}.agsdl`
-    : artifact.kind === "demo" && !artifact.saved ? `${name}.agsdl.json` : artifact.kind === "project" ? name : undefined;
+  const isSaved = artifact.kind === "version";
+  const filename = artifact.kind === "archive" ? `${name}.agsdl` : artifact.kind === "project" ? name : undefined;
 
   const act = async () => {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      if (artifact.kind === "demo") {
-        if (!artifact.saved) downloadAgsdlExport({ filename: `${name}.agsdl.json`, content: artifact.source });
-        return;
-      }
       const draft = await verifySystemArtifact(artifact.blueprintId, conversationId);
       const key = { blueprintId: draft.id, number: artifact.number };
       if (artifact.kind === "version") {
@@ -70,8 +64,8 @@ function SystemCard({ artifact, conversationId }: { artifact: SystemArtifact; co
           {isSaved && <p className="mt-0.5 text-muted-foreground">{t("agsdl.saved")}</p>}
           {filename && <p className="mt-0.5 text-muted-foreground">{filename}</p>}
         </div>
-        {!(artifact.kind === "demo" && artifact.saved) && <Button type="button" size="sm" variant={isSaved ? "secondary" : "primary"}
-          isLoading={busy} onClick={() => void act()}>{t(isSaved ? "agsdl.graphInteraction.openVersion" : "agsdl.persistence.download")}</Button>}
+        <Button type="button" size="sm" variant={isSaved ? "secondary" : "primary"}
+          isLoading={busy} onClick={() => void act()}>{t(isSaved ? "agsdl.graphInteraction.openVersion" : "agsdl.persistence.download")}</Button>
       </div>
       {isSaved && artifact.note && <p className="!mb-0 !mt-2 whitespace-pre-wrap break-words text-muted-foreground">{artifact.note.trim()}</p>}
       {error && <p className="mt-2 text-red-500" role="alert">{error}</p>}

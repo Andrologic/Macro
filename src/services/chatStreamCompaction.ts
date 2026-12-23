@@ -38,7 +38,7 @@ import {
 type CompactionInput = Parameters<typeof runContextCompactionOrchestration>[0];
 
 export type ChatStreamCompactionParams = Pick<AssistantStreamLaunch,
-  "conversationId" | "resolvedTaskId" | "selectedProviderId" | "selectedModelId"
+  "conversationId" | "selectedProviderId" | "selectedModelId"
 > & {
   assistantMessageId: StreamContextDiagnosticsBaseline["assistantMessageId"];
   providerConfig: Pick<AssistantStreamLaunch["providerConfig"], "providerType" | "baseUrl">;
@@ -115,7 +115,6 @@ export const createChatStreamCompaction = (
 
     const orderedMessages = buildSyntheticOrderedMessagesForStreamRequest({
       conversationId: params.conversationId,
-      taskId: params.resolvedTaskId,
       messages: preparedMessages,
     });
     const footprintFields = ports.read.getFootprintFields();
@@ -514,7 +513,6 @@ export const createChatStreamCompaction = (
     );
     } finally { preparedRequest.resources?.release(); }
   };
-
 
   return {
     compactFollowUpMessagesBeforeProviderRequest: async (

@@ -1,6 +1,6 @@
 import { expect, it } from 'bun:test';
 import type { WorkflowRunTarget030 } from './operateWorkspace';
-import type { WorkflowRunRegistration030 } from './workflowAgentTasks';
+import type { WorkflowRunRegistration030 } from './workflowRunAccess';
 import { resolveRunTerminalTarget } from './runTerminal';
 
 const target = (machineId?: string) => ({ machineId, scope: { systemStartId: 'run-1' } }) as WorkflowRunTarget030;

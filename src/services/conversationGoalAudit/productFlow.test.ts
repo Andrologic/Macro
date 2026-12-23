@@ -40,8 +40,7 @@ const harness = (result: GoalAuditResult | Promise<GoalAuditResult> | ((turnId: 
   let queuedTurnIds: string[] = [];
   let attemptedTurnIds: string[] = [];
   let listener: (() => void) | null = null;
-  const saved: Array<{ auditId: string; turnId: string; goal: PersistedConversationGoalRecord; result: GoalAuditResult }> = [];
-  const artifactFailures: string[] = [];
+  const reviewed: string[] = [];
   const flowFailures: string[] = [];
   const flowRetries: Array<() => Promise<void>> = [];
   const sent: string[] = [];
@@ -89,15 +88,14 @@ const harness = (result: GoalAuditResult | Promise<GoalAuditResult> | ((turnId: 
         return value;
       }),
     }); },
-    saveArtifact: async (input) => { saved.push(input); },
     listRecoverable: async () => [],
     subscribe: (next) => { listener = next; return () => { listener = null; }; },
     publish: (id, value) => useConversationGoalStore.getState().hydrateGoal(id, value),
-    onArtifactFailure: (message) => { artifactFailures.push(message); },
+    onReviewRecorded: (id) => { reviewed.push(id); },
     onFlowFailure: (_id, message, retry) => { flowFailures.push(message); flowRetries.push(retry); },
   };
   const flow = new ConversationGoalProductFlow(ports);
-  return { flow, saved, sent, audited, repository, ports, artifactFailures, flowFailures, flowRetries, notify: () => listener?.(),
+  return { flow, reviewed, sent, audited, repository, ports, flowFailures, flowRetries, notify: () => listener?.(),
     get goal() { return goal; }, set goal(value: PersistedConversationGoalRecord | null) { goal = value; },
     set runtime(value: typeof runtime) { runtime = value; listener?.(); },
     set messages(value: ChatMessage[]) { messages = value; listener?.(); },
@@ -108,11 +106,12 @@ const harness = (result: GoalAuditResult | Promise<GoalAuditResult> | ((turnId: 
 };
 
 describe('Goal product flow', () => {
-  it('uses the persisted assistant turn for an audit, saves an artifact and completes', async () => {
+  it('uses the persisted assistant turn for an audit, announces the review and completes', async () => {
     const h = harness({ status: 'applied', runId: 'run', verdict: verdict('achieved') });
     h.flow.track('conversation', 'turn', 'assistant', 'goal');
     await settle();
-    expect(h.saved).toMatchObject([{ auditId: 'audit', turnId: 'turn', result: { status: 'applied' } }]);
+    expect(h.audited).toEqual(['turn']);
+    expect(h.reviewed).toEqual(['conversation']);
     expect(h.goal?.status).toBe('achieved');
     expect(h.sent).toHaveLength(0);
     expect(useConversationGoalStore.getState().goalsByConversationId.conversation?.status).toBe('achieved');
@@ -127,7 +126,7 @@ describe('Goal product flow', () => {
       await settle();
       expect(h.goal?.status).toBe(expectedStatus);
       expect(h.sent).toHaveLength(0);
-      expect(h.saved[0]?.result.status).toBe('applied');
+      expect(h.reviewed).toEqual(['conversation']);
     });
   }
 
@@ -135,32 +134,11 @@ describe('Goal product flow', () => {
     const h = harness({ status: 'applied', runId: 'run', verdict: verdict('continue') });
     h.flow.track('conversation', 'turn', 'assistant', 'goal');
     await settle();
-    expect(h.saved).toHaveLength(1);
+    expect(h.reviewed).toHaveLength(1);
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0]).toContain('Finish the remaining work.');
     expect(h.goal?.status).toBe('executor_running');
     h.flow.cancel('conversation');
-  });
-
-  it('stops automatic continuation and reports a failed artifact write', async () => {
-    const h = harness({ status: 'applied', runId: 'run', verdict: verdict('continue') });
-    h.ports.saveArtifact = async () => { throw new Error('disk unavailable'); };
-    h.flow.track('conversation', 'turn', 'assistant', 'goal');
-    await settle();
-    expect(h.goal?.status).toBe('error');
-    expect(h.goal?.lastError).toContain('disk unavailable');
-    expect(h.artifactFailures).toHaveLength(1);
-    expect(h.sent).toHaveLength(0);
-  });
-
-  it('retains an achieved native verdict when artifact storage fails', async () => {
-    const h = harness({ status: 'applied', runId: 'run', verdict: verdict('achieved') });
-    h.ports.saveArtifact = async () => { throw new Error('disk unavailable'); };
-    h.flow.track('conversation', 'turn', 'assistant', 'goal');
-    await settle();
-    expect(h.goal?.status).toBe('achieved');
-    expect(h.artifactFailures).toHaveLength(1);
-    expect(h.saved).toHaveLength(0);
   });
 
   it('reports a repository write error without starting an audit', async () => {
@@ -431,11 +409,11 @@ describe('Goal product flow', () => {
     await settle();
     expect(h.goal).toBeNull();
     expect(h.sent).toHaveLength(0);
-    expect(h.saved).toMatchObject([{ goal: { goalId: 'goal' }, result: { status: 'stale' } }]);
+    expect(h.reviewed).toEqual(['conversation']);
   });
 
   for (const action of ['stop', 'replace'] as const) {
-    it(`keeps a cancelled review artifact with its original owner after ${action}`, async () => {
+    it(`announces a cancelled review without touching a newer goal after ${action}`, async () => {
       let resolve!: (value: GoalAuditResult) => void;
       const h = harness(new Promise<GoalAuditResult>((done) => { resolve = done; }));
       h.flow.track('conversation', 'turn', 'assistant', 'goal');
@@ -450,7 +428,7 @@ describe('Goal product flow', () => {
       }
       resolve({ status: 'cancelled', runId: 'run', reason: 'child_cancelled' });
       await settle();
-      expect(h.saved).toMatchObject([{ goal: { goalId: 'goal' }, turnId: 'turn', result: { status: 'cancelled' } }]);
+      expect(h.reviewed).toEqual(['conversation']);
       expect(h.sent).toHaveLength(0);
       if (action === 'stop') expect(h.goal).toBeNull();
       else expect(h.goal).toMatchObject({ goalId: 'replacement', status: 'active_ready', revision: 1 });
@@ -619,27 +597,6 @@ describe('Goal product flow', () => {
     expect(h.sent).toHaveLength(0);
   });
 
-  it('does not let an old applied audit artifact failure stop newer work', async () => {
-    const h = harness({ status: 'applied', runId: 'run', verdict: verdict('continue') });
-    let resolve!: (result: GoalAuditResult) => void;
-    const result = new Promise<GoalAuditResult>((done) => { resolve = done; });
-    h.ports.audit = () => ({ runId: 'old-run', cancel: () => true, result });
-    h.ports.saveArtifact = async () => { throw new Error('disk unavailable'); };
-    h.flow.track('conversation', 'turn', 'assistant', 'goal');
-    await settle();
-    await h.flow.reserveUserTurn('conversation');
-    // The old native verdict committed before cancellation, but its IPC reply is delayed.
-    // A newer user turn has since finished and received its own continue verdict.
-    h.goal = { ...h.goal!, revision: h.goal!.revision + 3, status: 'continuation_pending' };
-    resolve({ status: 'applied', runId: 'old-run', verdict: verdict('continue') });
-    await settle();
-    expect(h.artifactFailures).toHaveLength(1);
-    expect(h.goal?.status).toBe('continuation_pending');
-    expect(h.sent).toHaveLength(0);
-    h.flow.releaseUserTurn('conversation');
-  });
-
-
   it('retries Pause when a verdict wins the native CAS', async () => {
     const h = harness({ status: 'applied', runId: 'run', verdict: verdict('continue') });
     const update = h.repository.updateGoalStatus;
@@ -689,7 +646,6 @@ describe('Goal product flow', () => {
     expect(h.sent).toHaveLength(0);
   });
 
-
   it('does not attach an in-flight queued admission to a replacement goal', async () => {
     const h = harness({ status: 'applied', runId: 'run', verdict: verdict('achieved') });
     const snapshot = h.goal!;
@@ -735,7 +691,6 @@ describe('Goal product flow', () => {
     expect(h.sent).toHaveLength(0);
   });
 
-
   it('reports a write failure while recording a queued turn with no assistant response', async () => {
     const h = harness({ status: 'applied', runId: 'run', verdict: verdict('achieved') });
     h.goal = { ...initialGoal(), status: 'continuation_pending' };
@@ -753,7 +708,6 @@ describe('Goal product flow', () => {
     expect(h.flowRetries).toHaveLength(1);
     expect(h.audited).toHaveLength(0);
   });
-
 
   it('does not claim an already audited queued turn again after Pause and Resume', async () => {
     let resolve!: (value: GoalAuditResult) => void;
@@ -789,7 +743,6 @@ describe('Goal product flow', () => {
     expect(h.goal?.status).toBe('executor_running');
     h.flow.cancel('conversation');
   });
-
 
   it('keeps a queued response when Pause interrupts review preparation before dispatch', async () => {
     const h = harness({ status: 'applied', runId: 'run', verdict: verdict('achieved') });

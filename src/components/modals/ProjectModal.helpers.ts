@@ -1,19 +1,10 @@
 import { fsListDir } from '../../services/tauriIpc';
 import { toServiceError } from '../../services/contracts/errors';
 import { normalizeProjectPathIdentity } from '../../services/projectRegistry';
-import { resolveProjectGitFlowSettings } from '../../services/architectGitNaming';
 import type {
   Project,
-  ProjectGitFlowDetection,
-  ProjectGitSetupAction,
-  ProjectGitSetupState,
   ProjectGroup,
 } from '../../types';
-import {
-  buildProjectSetupPrompts,
-  getProjectSetupAction,
-  type ProjectSetupPromptDetails,
-} from './projectGitSetup';
 
 export type ProjectModalSourceMode = 'new_repo' | 'existing_repo';
 export type ProjectDestinationMode = 'standalone' | 'existing_group' | 'new_group';
@@ -24,24 +15,6 @@ export interface PendingProjectCreation {
   groupId: string | null;
   groupName?: string | null;
   path?: string;
-  gitFlowSettings?: ReturnType<typeof resolveProjectGitFlowSettings>;
-  directEdit?: boolean;
-}
-
-export interface PendingProjectSetupPrompt {
-  createPayload: PendingProjectCreation;
-  detection: ProjectGitFlowDetection;
-  prompts: ProjectSetupPromptDetails[];
-  promptIndex: number;
-  acceptedActions: ProjectGitSetupAction[];
-}
-
-export interface ProjectWithGitSetupPayload extends PendingProjectCreation {
-  path: string;
-  gitSetupActions: ProjectGitSetupAction[];
-  expectedRepoRootPath: string | null;
-  expectedSetupState: ProjectGitSetupState;
-  expectedRecommendedActionSequence: ProjectGitSetupAction[];
 }
 
 interface BuildPendingProjectCreationOptions {
@@ -159,91 +132,7 @@ export const buildPendingProjectCreation = ({
   };
 };
 
-export const getDetectedProjectBranchSettings = (
-  detection: ProjectGitFlowDetection,
-): PendingProjectCreation['gitFlowSettings'] => {
-  if (!detection.repoDetected || !(detection.requiresConfirmation || detection.setupState === 'needs_branch_confirmation')) {
-    return undefined;
-  }
-
-  const isProjectBranch = (name: string | null | undefined): name is string =>
-    Boolean(name && name !== '@macro');
-  const mainBranch = [detection.suggestedMainBranch, detection.currentBranch, detection.suggestedBaseBranch].find(isProjectBranch);
-  if (!mainBranch) return undefined;
-
-  return resolveProjectGitFlowSettings({
-    mainBranch,
-    baseBranch: [detection.suggestedBaseBranch, detection.currentBranch].find(isProjectBranch) ?? mainBranch,
-  });
-};
-
-export const buildPendingProjectSetupPrompt = (
-  createPayload: PendingProjectCreation,
-  projectPath: string,
-  detection: ProjectGitFlowDetection
-): PendingProjectSetupPrompt | null => {
-  const prompts = buildProjectSetupPrompts(projectPath, detection);
-  if (prompts.length === 0) {
-    return null;
-  }
-
-  return {
-    createPayload,
-    detection,
-    prompts,
-    promptIndex: 0,
-    acceptedActions: [],
-  };
-};
-
-export const getActiveProjectSetupPrompt = (
-  pendingProjectSetupPrompt: PendingProjectSetupPrompt | null
-): ProjectSetupPromptDetails | null =>
-  pendingProjectSetupPrompt?.prompts[pendingProjectSetupPrompt.promptIndex] ?? null;
-
-export const advanceProjectSetupPrompt = (
-  pendingProjectSetupPrompt: PendingProjectSetupPrompt,
-  activeProjectSetupPrompt: ProjectSetupPromptDetails
-): PendingProjectSetupPrompt | null => {
-  const nextAcceptedActions = [
-    ...pendingProjectSetupPrompt.acceptedActions,
-    getProjectSetupAction(activeProjectSetupPrompt.kind),
-  ];
-
-  if (pendingProjectSetupPrompt.promptIndex >= pendingProjectSetupPrompt.prompts.length - 1) {
-    return null;
-  }
-
-  return {
-    ...pendingProjectSetupPrompt,
-    acceptedActions: nextAcceptedActions,
-    promptIndex: pendingProjectSetupPrompt.promptIndex + 1,
-  };
-};
-
-export const getAcceptedActionsAfterConfirmingPrompt = (
-  pendingProjectSetupPrompt: PendingProjectSetupPrompt,
-  activeProjectSetupPrompt: ProjectSetupPromptDetails
-): ProjectGitSetupAction[] => [
-  ...pendingProjectSetupPrompt.acceptedActions,
-  getProjectSetupAction(activeProjectSetupPrompt.kind),
-];
-
-export const buildProjectWithGitSetupPayload = (
-  createPayload: PendingProjectCreation,
-  projectPath: string,
-  detection: ProjectGitFlowDetection,
-  gitSetupActions: ProjectGitSetupAction[]
-): ProjectWithGitSetupPayload => ({
-  ...createPayload,
-  path: projectPath,
-  gitSetupActions,
-  expectedRepoRootPath: detection.resolvedRepoRootPath ?? null,
-  expectedSetupState: detection.setupState,
-  expectedRecommendedActionSequence: detection.recommendedActionSequence,
-});
-
-/** Check a user-selected folder before proposing Git setup, including folders outside the current workspace. */
+/** Check a user-selected folder, including folders outside the current workspace. */
 export const validateExistingProjectDirectory = async (path: string): Promise<void> => {
   await fsListDir({ path, workspacePath: path, allowOutsideWorkspace: true, recursive: true, maxDepth: 0 });
 };

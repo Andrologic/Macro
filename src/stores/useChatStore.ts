@@ -3,21 +3,16 @@ import { agsdlSessionKey, useAgsdlStore } from "./useAgsdlStore";
 import { architectLibrary } from "../services/ipc/architectLibrary";
 import { isAgsdlChatContextCurrent, resolveAgsdlSelectionPath } from "./agsdl/selectionRevision";
 import { MACRO_AI_DEFAULT_MODEL_ID, MACRO_AI_PROVIDER_ID } from "../config/macroAi";
-import { demoWorkflowJourney } from '../services/operateWorkspace';
 import {
   getConversationFallbackTitle,
   getConversationFallbackDescription,
   extractJsonObjectFromModelOutput,
   extractMetadataFromModelOutput,
-  normalizeManualFeatureSlugInput,
-  extractManualFeatureMetadataFromModelOutput,
-  buildManualFeatureFallbackMetadata,
 } from "./chat/chatMetadataTransforms";
 import { assertRuntimeSelectionDestination, isAgsdlReference } from "../services/agsdl/runtimeSelection";
-import { assertLegacyTaskOwnership, isWorkflowTaskOwned } from '../services/workflowTaskOwnership';
 import { hasMultipleAgsdlContexts, persistableContextRefs, rebindAgsdlContextRefs, submissionHiddenContext } from "../services/chat/composerSubmission";
 import { agsdlContextForModel } from "../services/agsdl/chatContextPayload";
-import { prepareChatMessages, isStandaloneImplementTask, sanitizeAssistantContentForModel, isFileContextRef, getFileRefPath, getImageContextMetadata, type ChatMessagePreparationPorts } from "../services/chatMessagePreparation";
+import { prepareChatMessages, sanitizeAssistantContentForModel, isFileContextRef, getFileRefPath, getImageContextMetadata, type ChatMessagePreparationPorts } from "../services/chatMessagePreparation";
 import { activateArchiveReaders, retireArchiveReaders, withArchiveReadersPaused } from '../services/conversationPortableArchive';
 import { copyRestoredImages, formatRestoredCopyTitle } from '../services/restoredConversationCopy';
 import { isBrowserRuntimeBridgeEnabled } from '../services/tauriRuntimeBridge';
@@ -30,7 +25,6 @@ import type { ProviderAdmission } from '../services/ipc/chatAdmission';
 import { ensureChatBrowser, beginChatAdmission, closeChatPreparation, finishChatResponse, retireChatBrowser, beginChatIntent, finishChatIntent, reserveChatResponse, responseCopyAdmission, recoverChatResponse, discardChatResponseCopy } from '../services/chatAdmission';
 import { buildProviderInputItemsFromContent } from '../services/ai/responsesCodec';
 import { acknowledgeDisplayedConversation } from '../services/conversationManagementService';
-import { getConflictAssistantContext, clearConflictAssistantContext, isConflictAssistantContextAllowed, revalidateConflictAssistantContext, scopeConflictAssistantExecutionContext } from '../services/conflictAssistantContext';
 import { type LifecycleContext, createLifecycleScope, isLifecycleStopped } from '../services/lifecycleScope';
 import type { PendingToolApprovalResolution } from "../services/chatToolExecutionContracts";
 import { createChatToolExecution } from "../services/chatToolExecution";
@@ -51,17 +45,11 @@ import { create } from "zustand";
 import { persistToolApprovalRecovery, restoreToolApprovalRecovery, loadToolApprovalRecoveryMarkers, drainToolApprovalRecoveryWrites } from "../services/toolApprovalRecovery";
 import {
   AppMode,
-  AgentType,
-  AgentCodeCheckpoint,
-  AgentCodeCheckpointFile,
-  AgentCodeReplayPreview,
   ChatMessage,
   ConversationApprovalGrant,
   ConversationQuestionnaireDraft,
   ConversationQuestionnaireState,
   ConversationRuntimeState,
-  StandaloneTaskLaunchProgress,
-  StandaloneTaskLaunchStep,
   ContextCompactionKind,
   ContextFootprint,
   ContextFootprintReason,
@@ -81,7 +69,6 @@ import {
   SkillManifest,
   SkillPermissionSnapshot,
   SkillTurnFeedback,
-  StandaloneTaskKind,
   ToolRiskLevel,
   ToolTrace,
   WorkspaceFileReference,
@@ -90,7 +77,6 @@ import { isChatAdmissionFailure, toServiceError } from "../services/contracts/er
 import { isAppShutdownGateActive } from "../services/appShutdownGate";
 import {
   assertPilotConversationActionAllowed,
-  assertPilotTaskActionAllowed,
 } from '../services/macroPilot/actionReservations';
 import i18n from "../i18n";
 import { SUPPORTED_LANGUAGE_CODES } from "../i18n/languages";
@@ -132,15 +118,10 @@ import { handleConfigVirtualScopeToolCall } from "../services/configVirtualScope
 import { useToolsStore } from "./useToolsStore";
 import { useSkillsStore } from "./useSkillsStore";
 import { useAppStore } from "./useAppStore";
-import { useTaskStore, type ImplementTask } from "./useTaskStore";
 import {
-  getImplementAgentToolPolicy,
   getToolModePolicy as getLocalToolModePolicy,
-  isGitToolId, isRepositoryToolId,
-  isToolAllowedForImplementAgent,
-  restrictPreviewTools,
+  isRepositoryToolId,
 } from "../services/toolModePolicy";
-import { resolveProjectExecutionMode } from '../services/projectExecutionMode';
 import {
   MODE_PROMPT_KEYS_BY_MODE,
   loadPreference,
@@ -161,29 +142,6 @@ import {
   loadScopedTurnConfiguration,
   resolveScopedModelSelection,
 } from "../services/configurationClient";
-import {
-  type ArchitectPlanActivationPayload,
-  type ArchitectPlanRecord,
-  bindArchitectPlanConversation,
-  getArchitectPlan,
-  getArchitectPlanActivationPayload,
-  getArchitectPlanChatTranscript,
-  getArchitectPlanVisibleProjectIds,
-  hasPersistedArchitectStrategy,
-  isArchitectPlanReplicaDivergenceError,
-  isArchitectPlanStrategyMutationLocked,
-  listArchitectPlans,
-  resolvePlanProjectContextId,
-  resolveTargetBranch,
-  syncArchitectPlanChatFromConversation,
-  updateArchitectPlan,
-} from "../services/architectPlanService";
-import {
-  getArchitectPlanLifecyclePhase,
-  getArchitectPlanConversationTitle,
-  isDefaultNewPlanFamilyLabel,
-  isCanonicalArchitectPlan,
-} from "../services/architectPlanPresentation";
 
 import { selectInjectableMCPToolIds, selectCopilotToolIds } from "../services/mcp";
 import { isMCPToolId } from "../services/mcpToolNames";
@@ -195,25 +153,7 @@ import {
 import {
   getArchitectProfileAdjustedToolIds,
 } from "../services/architectToolSurface";
-import {
-  canPlanFinalizationTaskReceiveMessages,
-  isPlanFinalizationTaskSource,
-} from "../services/planFinalization";
-import {
-  applyTaskTodoOperations,
-  formatTaskTodoResult,
-  resolveTaskTodoTarget,
-} from "../services/taskTodoToolService";
-import {
-  buildTaskArtifactContextBlock,
-  formatTaskArtifactGetResult,
-  formatTaskArtifactListResult,
-  formatTaskArtifactPutResult,
-  putTaskArtifact,
-  resolveTaskArtifactTarget,
-} from "../services/architectPlanArtifactService";
 import { DEFAULT_TOOL_RISK_LEVEL, filterDeniedToolIdsForRiskLevel } from "../services/toolSecurityPolicy";
-import { previewGrantForTask } from "../services/operatePreviewAccess";
 import {
   createAssistantPlaceholderMessage,
   createUserMessage,
@@ -232,43 +172,16 @@ import {
 } from "../services/chatPersistenceService";
 import { classifyToolTraceRecovery } from "../services/toolTraceState";
 import {
-  renderStandaloneTaskBranchName,
-} from "../services/architectGitNaming";
-import {
-  getLocalProjectContextState,
-} from "../services/localProjectContext";
-import {
-  getFocusedProjectForGroup,
   getGlobalProjectById,
-  getProjectGroupByProjectId,
-  getScopedGitActionableProjectIds,
-  getScopedProjectIds,
-  isProjectGitActionable,
 } from "../services/globalProjects";
-import { resolveTaskReference, taskReferenceMatches } from "../services/durableIdentity";
-import {
-  resolveImplementTaskForContext,
-  retargetImplementTaskForSelection,
-} from "../services/implementTaskContextResolver";
-export { resolveImplementTaskForContext } from "../services/implementTaskContextResolver";
-import {
-  isProjectWorkspaceMissing,
-  resolveProjectWorkspaceState,
-} from "../services/projectWorkspaceState";
-import { syncMacroMetadataAfterStream as syncMacroMetadataAfterStreamService } from "../services/macroSyncService";
 import {
   resolveProjectExecutionContext,
-  completePreparedTaskExecutionContext,
   type ProjectExecutionContext,
 } from "../services/projectExecutionContext";
 import {
   loadRepositoryInstructionContext,
   resolveRepositoryInstructionProjects,
 } from "../services/repositoryInstructions";
-import {
-  getPlanExecutionModesByProjectId,
-  resolvePlanProjectExecutionMode,
-} from "../services/planExecutionModes";
 import { buildQuestionnaireResponseArtifacts, buildQuestionnaireResponseProviderInputItems, findFirstUnansweredQuestionStepIndex, resolveActiveConversationQuestionnaire } from "../services/chatQuestionnaires";
 import { buildCompactedMessagesForRequest, COMPACTED_CONVERSATION_STATE_MARKER, estimateConversationFootprint, isBlockableContextOverUsableBudget, type ContextBudgetPolicy, type ManualCompactionSkipReason, type MaybeCompactConversationResult, type SummaryGenerationInput } from "../services/contextCompaction";
 import {
@@ -297,28 +210,11 @@ import {
   type ContextLimitFootprintFields,
 } from "../services/modelContextLimits";
 import {
-  appendAgentCodeCheckpoint,
-  buildAgentCodeReplayRollbackPreview,
-  buildAgentCodeReplayPreview,
-  clearAgentCodeCheckpoints,
-  createAgentCodeCheckpoint,
-  hydrateAgentCodeReplayPreviewCurrentState,
-  getAgentCodeReplayRecoveryKey,
-  loadAgentCodeCheckpointHistory,
-  loadAgentCodeCheckpoints,
-  pruneAgentCodeCheckpointsToMessageIds,
-  recoverAgentCodeReplayPreview,
-  restoreAgentCodeReplayPreview,
-  saveAgentCodeCheckpoints,
-  serializeAgentCodeCheckpointHistory,
-} from "../services/agentCodeCheckpoints";
-import {
   LinkedConversationDeletionSagaCorruptionError,
   getLinkedDeletionSagaGeneration,
   loadLinkedConversationDeletionSagas,
   removeLinkedConversationDeletionSaga,
   startLinkedConversationDeletionSaga,
-  upsertLinkedConversationDeletionSaga,
   type LinkedConversationDeletionSaga,
 } from "../services/linkedTaskDeletionSaga";
 import { applyEditingStrategyToToolIds } from "../services/aiEditingStrategy";
@@ -364,7 +260,6 @@ import {
   buildMessageState,
   findChatMessageInState,
   getConversationMessagesFromState,
-  indexMessagesByConversation,
   sortMessagesChronologically,
 } from "./chat/chatMessageState";
 import {
@@ -423,9 +318,6 @@ export type {
 } from "./chat/chatContextDiagnostics";
 export type { MessageImageAttachment } from "./chat/chatLocalSessionState";
 
-const MANUAL_FEATURE_METADATA_ATTEMPT_LIMIT = 4;
-const MANUAL_FEATURE_METADATA_TIMEOUT_MS = 15_000;
-const ARCHITECT_PLAN_METADATA_ATTEMPT_LIMIT = 3;
 const COPILOT_COMPACTION_SUMMARY_TIMEOUT_MS = 60_000;
 const metadataGenerationInFlight = new Set<string>();
 const conversationCompactionStateCache = new Map<
@@ -445,7 +337,7 @@ const LOCKED_AGENT_TOOL_IDS = [
 ] as const;
 const assistantTurnContextByMessageId = new Map<
   string,
-  { conversationId: string; mode: AppMode; agentType: AgentType | null }
+  { conversationId: string; mode: AppMode }
 >();
 
 const estimateSerializedPayloadTokensForProvider = (params: {
@@ -473,10 +365,6 @@ const estimateSerializedPayloadTokensForProvider = (params: {
     modelId: params.modelId,
   });
 };
-const agentCodeCheckpointLoadPromisesByConversationId = new Map<
-  string,
-  Promise<AgentCodeCheckpoint[]>
->();
 const chatPersistenceAdapters: ChatPersistenceAdapters = {
   isTauriAvailable: () => tauriIpc.isTauriAvailable(),
   get ipc() {
@@ -486,30 +374,6 @@ const chatPersistenceAdapters: ChatPersistenceAdapters = {
   randomIdSuffix: () => Math.random().toString(36).slice(2, 8),
 };
 const LIVE_CONTEXT_DIAGNOSTICS_THROTTLE_MS = 1000;
-const buildStandaloneImplementSystemInstruction = (task: ImplementTask): string => {
-  const appState = useAppStore.getState();
-  const resolutions = (task.execution_targets ?? []).map((target) =>
-    resolveProjectExecutionMode({
-      project: appState.getProjectById(target.projectId),
-      target,
-    }).mode
-  );
-  const hasGitTarget = resolutions.includes('git');
-  const hasDirectTarget = resolutions.includes('direct');
-  const executionInstruction = hasDirectTarget && hasGitTarget
-    ? 'This task mixes Git and direct targets. Use Git tools only for Git targets. Edit direct targets in their project directory without branch, worktree, commit, merge, or other Git operations.'
-    : hasDirectTarget
-      ? 'This is a direct-edit task. Work in the project directory without branch, worktree, commit, merge, or other Git operations.'
-      : 'In Build mode, use workspace and Git tools against the selected task repository or worktree.';
-  return `This is a standalone implementation task, not an Architect plan task. Do not call task_todo_* or task_artifact_* tools; they are unavailable for standalone tasks. Work directly from the conversation, task title, and execution context. ${executionInstruction} The agent terminal remains independent from that workspace. In Plan mode, inspect only and return a concrete plan.`;
-};
-const ARCHITECT_TASK_ONLY_TOOL_IDS = new Set([
-  "task_todo_get",
-  "task_todo_update",
-  "task_artifact_list",
-  "task_artifact_get",
-  "task_artifact_put",
-]);
 const COMPACTION_SUMMARY_SYSTEM_PROMPT =
   "Compact older conversation history for a programming agent into schema v3. Return ONLY valid JSON with keys " +
   '"currentObjective", "userInstructions", "decisions", "discoveries", "openQuestions", "activeFiles", "toolFacts", "knownErrors", "remainingWork", "summary". ' +
@@ -599,30 +463,10 @@ const isProviderContextOverflowError = (error: unknown): boolean => {
   return isContextOverflowErrorLike(error);
 };
 
-
-const normalizeComparableBranchName = (value: string): string =>
-  value
-    .trim()
-    .replace(/^refs\/heads\//, "")
-    .replace(/^refs\/remotes\//, "");
-
-const branchNameMatchesCandidate = (
-  existingBranchName: string,
-  candidateBranchName: string,
-): boolean => {
-  const normalizedExisting = normalizeComparableBranchName(existingBranchName);
-  return (
-    normalizedExisting === candidateBranchName ||
-    normalizedExisting.endsWith(`/${candidateBranchName}`)
-  );
-};
-
 type ChatHydrationStatus = "idle" | "hydrating" | "ready" | "error";
 type ChatRestoreStatus = "idle" | "resolving" | "ready" | "error";
 type ChatContextKey = string;
 const PENDING_ARCHITECT_CONVERSATION_PREFIX = "pending-architect-";
-const pendingArchitectConversationId = (targetBranch: string, planId: string) =>
-  `${PENDING_ARCHITECT_CONVERSATION_PREFIX}${targetBranch}-${planId}`;
 
 interface ChatSendResult {
   status: "sent";
@@ -640,50 +484,16 @@ interface ChatSendCancelledResult {
   assistantMessageId: null;
 }
 
-
 const scopedModelPreferenceKeys = (
   mode: AppMode,
-  agentType: AgentType | null | undefined,
   internalAgentProfile: InternalAgentProfile | null | undefined,
 ): string[] => {
   if (internalAgentProfile === "plan_explorer") {
     return ["planExplorer", "plan_explorer", "architect"];
   }
-  if (internalAgentProfile === "task_reviewer") {
-    return ["taskReviewer", "task_reviewer", "implement"];
-  }
-  if (internalAgentProfile === "repo_auditor") {
-    return ["repoAuditor", "repo_auditor", "implement"];
-  }
   if (mode === "Architect") return ["architect"];
-  if (mode === "Implement") {
-    return agentType === "plan"
-      ? ["implementPlan", "implement"]
-      : ["implementBuild", "implement"];
-  }
   return ["chat"];
 };
-
-interface ArchitectTranscriptState {
-  dbCount: number;
-  metadataCount: number;
-  relation: "equal" | "db_prefix" | "metadata_prefix" | "diverged";
-}
-
-type ArchitectPlanNamingRecoveryStage = "choice" | "manual";
-
-interface ArchitectPlanNamingRecoveryState {
-  conversationId: string;
-  planId: string;
-  targetBranch: string;
-  firstUserContent: string;
-  providerId: string;
-  modelId: string;
-  reasoningEffort?: ReasoningEffort | null;
-  stage: ArchitectPlanNamingRecoveryStage;
-  isSubmitting: boolean;
-  error: string | null;
-}
 
 type ConversationMessageLoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -714,7 +524,6 @@ export interface ComposerSubmissionPayload {
   conversationId: string;
   content: string;
   hiddenContext?: string;
-  taskId?: string | null;
   images?: MessageImageAttachment[];
   internalAgentProfile?: InternalAgentProfile | null;
   contextRefs?: ChatMessage["context_refs"];
@@ -737,12 +546,7 @@ interface ChatStore {
   activeContextKey: ChatContextKey | null;
   selectedConversationContextKey: ChatContextKey | null;
   selectionRequestId: number;
-  pendingArchitectPlanSwitchRequestId: number | null;
   conversationRuntimeById: Record<string, ConversationRuntimeState | undefined>;
-  standaloneTaskLaunchByConversationId: Record<
-    string,
-    StandaloneTaskLaunchProgress | undefined
-  >;
   conversationCompactionStatusById: Record<
     string,
     ConversationCompactionStatus | undefined
@@ -750,10 +554,6 @@ interface ChatStore {
   sessionCompactionEventsByConversationId: Record<
     string,
     SessionCompactionEvent[] | undefined
-  >;
-  agentCodeCheckpointsByConversationId: Record<
-    string,
-    AgentCodeCheckpoint[] | undefined
   >;
   contextDiagnosticsByConversationId: Record<
     string,
@@ -781,7 +581,6 @@ interface ChatStore {
     ConversationApprovalGrant[]
   >;
   skillTurnFeedbackByMessageId: Record<string, SkillTurnFeedback | undefined>;
-  architectPlanNamingRecovery: ArchitectPlanNamingRecoveryState | null;
   pendingComposerDraftByConversationId: Record<string, string>;
   composerDraftsByContextKey: Record<string, ComposerDraft>;
   /** A first Architect draft keeps its pending key until the plan references the
@@ -819,42 +618,14 @@ interface ChatStore {
   clearSelectedConversation: () => void;
   createConversation: (
     title: string,
-    taskId: string | null,
     projectId: string | null,
     groupId?: string | null,
     options?: { selectConversation?: boolean },
   ) => Promise<Conversation>;
-  ensurePilotTaskConversation: (taskId: string, pilotActionToken: symbol) => Promise<Conversation>;
   /** Copies a restored, read-only conversation into a new Chat and opens it. */
   copyRestoredConversation: (conversationId: string) => Promise<Conversation>;
-  beginArchitectPlanSwitch: (params?: { requestId?: number }) => void;
-  invalidateConversationResolution: () => void;
-  captureArchitectPlanRecovery: (planId: string, targetBranch: string) => (isCurrentActivation: () => boolean) => Promise<void>;
-  ensureArchitectConversationForPlan: (params: {
-    plan: ArchitectPlanRecord;
-    targetBranch: string;
-    fallbackProjectId?: string;
-    fallbackGroupId?: string;
-    sharedConversation?: boolean;
-    conversationIdHint?: string | null;
-    chatMessagesHint?: ArchitectPlanActivationPayload["chatMessages"];
-    chatMessagesLoaded?: boolean;
-    chatTranscriptRevision?: string | null;
-    chatMessageCount?: number;
-    replicaScopeKey?: string | null;
-    replicaProjectId?: string | null;
-  }) => Promise<{
-    conversationId: string | null;
-    restoredTranscript: boolean;
-    createdConversation: boolean;
-    deferredUntilTurnCompletion?: boolean;
-  }>;
-  materializeArchitectConversation: (conversationId: string) => Promise<string>;
-  getPendingArchitectConversationTarget: (conversationId: string) => { planId: string; branchName: string } | null;
   /** The conversation whose composer draft this conversation shares while a first Architect send settles. */
   resolveComposerDraftConversationId: (conversationId: string) => string;
-  /** An archived or deleted plan no longer offers the draft written before its first conversation. */
-  discardArchitectPlanPendingDraft: (params: { targetBranch: string; planId: string }) => void;
   ensureConversationForCurrentMode: (
     lifecycle?: LifecycleContext,
     isOwnerCurrent?: () => boolean,
@@ -872,11 +643,9 @@ interface ChatStore {
   ) => Promise<void>;
   deleteChatConversations: (conversationIds: string[]) => Promise<void>;
   assertPilotConversationDeletionReady: (conversationId: string, token: symbol) => void;
-  completeLinkedTaskConversationDeletion: (conversationId: string, options?: { pilotActionToken?: symbol; beforeEffect?: () => Promise<void> }) => Promise<boolean>;
   markAsRead: (conversationId: string) => void;
   refreshConversationMetadata: () => Promise<void>;
   hydrateConversationManagementArchives: () => Promise<void>;
-  getConversationByTask: (taskId: string) => Conversation | undefined;
   getConversationMessages: (conversationId: string) => ChatMessage[];
   ensureMessagesLoaded: (conversationId: string) => Promise<void>;
   getConversationRuntime: (conversationId: string) => ConversationRuntimeState;
@@ -930,7 +699,6 @@ interface ChatStore {
   submitActiveQuestionnaire: (
     conversationId: string,
     options?: {
-      taskId?: string | null;
       pilotActionToken?: symbol;
       beforeEffect?: () => Promise<void>;
     },
@@ -938,14 +706,14 @@ interface ChatStore {
   sendMessage: (payload: {
     conversationId: string;
     content: string;
-    taskId?: string | null;
     images?: MessageImageAttachment[];
     internalAgentProfile?: InternalAgentProfile | null;
     hiddenContext?: string;
     providerInputItems?: unknown[];
     contextRefs?: ChatMessage["context_refs"];
     onUserMessagePublished?: (messageId: string) => void;
-    pilotTarget?: ({ mode: "Chat"; taskId?: never } | { mode?: never; taskId: string }) & {
+    pilotTarget?: {
+      mode: "Chat";
       actionToken: symbol;
       beforeEffect?: () => Promise<void>;
       expectedModel?: { providerId: string; modelId: string; reasoningEffort: ReasoningEffort | null };
@@ -974,13 +742,6 @@ interface ChatStore {
   retryAssistantPersistence: (messageId: string) => Promise<void>;
   deleteUnsavedAssistantResponse: (messageId: string) => Promise<void>;
   stopStreaming: () => void;
-  getAgentCodeReplayPreview: (
-    messageId: string,
-  ) => Promise<AgentCodeReplayPreview | null>;
-  restoreAgentCodeForReplay: (
-    preview: AgentCodeReplayPreview,
-  ) => Promise<void>;
-  rollbackPendingAgentCodeReplay: (conversationId: string) => Promise<void>;
   editMessage: (
     messageId: string,
     newContent: string,
@@ -990,7 +751,6 @@ interface ChatStore {
       providerInputItems?: unknown[];
       replaceStructuredFields?: boolean;
       clearQuestionnaireSession?: boolean;
-      skipAgentCodeReplayCheck?: boolean;
     },
   ) => Promise<void>;
   setMessageImages: (
@@ -998,17 +758,6 @@ interface ChatStore {
     images: MessageImageAttachment[],
   ) => void;
   getMessageImages: (messageId: string) => MessageImageAttachment[];
-  dismissArchitectPlanNamingRecovery: () => void;
-  setArchitectPlanNamingRecoveryStage: (
-    stage: ArchitectPlanNamingRecoveryStage,
-  ) => void;
-  retryArchitectPlanNamingRecovery: () => Promise<boolean>;
-  submitArchitectPlanManualName: (value: string) => Promise<boolean>;
-  syncArchitectPlanConversationMetadata: (
-    conversationId: string,
-    plan: ArchitectPlanRecord,
-    descriptionOverride?: string,
-  ) => Promise<void>;
   composerContextRefs: ContextReference[];
   replaceComposerContextRefs: (
     refs: ContextReference[],
@@ -1031,13 +780,6 @@ interface ChatStore {
   resumeAfterInitialize: (lifecycle?: LifecycleContext) => Promise<void>;
 }
 
-interface TranscriptComparableMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  createdAt: string;
-}
-
 interface ResolvedConversationForContext {
   conversationId: string | null;
   source: "active_plan" | "mode_fallback";
@@ -1056,56 +798,25 @@ const buildChatContextKey = (
     | "mode"
     | "selectedGroupId"
     | "selectedProjectId"
-    | "selectedTaskId"
-    | "activeArchitectPlanId"
-    | "activePlanContext"
   >,
 ): ChatContextKey => {
   if (appState.mode === "Architect") {
-    if (!demoWorkflowJourney) {
-      const { draft } = useArchitectLibraryStore.getState();
+    const { draft } = useArchitectLibraryStore.getState();
       // The composer key follows the system across document versions.
       return JSON.stringify(["Architect", draft?.id ?? null, null]);
-    }
-    if (appState.activeArchitectPlanId) {
-      return [
-        "Architect",
-        "plan",
-        appState.activeArchitectPlanId,
-        appState.activePlanContext?.targetBranch || "none",
-        appState.selectedGroupId || "none",
-        appState.selectedProjectId || "none",
-      ].join("::");
-    }
-
-    return [
-      "Architect",
-      "scope",
-      appState.selectedGroupId || "none",
-      appState.selectedProjectId || "none",
-      appState.activePlanContext?.targetBranch || "none",
-    ].join("::");
   }
 
   return [
     appState.mode,
     appState.selectedGroupId || "none",
     appState.selectedProjectId || "none",
-    appState.selectedTaskId || "none",
+    // Drafts are stored under this key. The last part named a former task.
+    "none",
   ].join("::");
 };
 
 const isChatContextKeyCurrent = (contextKey: ChatContextKey): boolean =>
   buildChatContextKey(useAppStore.getState()) === contextKey;
-
-const toComparableChatMessage = (
-  message: ChatMessage,
-): TranscriptComparableMessage => ({
-  id: message.id,
-  role: message.role,
-  content: message.content,
-  createdAt: message.timestamp,
-});
 
 const assistantPersistencePayloadMatches = (
   persisted: ChatMessage,
@@ -1172,20 +883,6 @@ const resolveConversationQuestionnaireFromState = (
     state.questionnaireDraftsByConversationId[conversationId],
   );
 
-const getStrictTranscriptFingerprint = (
-  message: TranscriptComparableMessage,
-): string => {
-  const trimmedId = message.id.trim();
-  if (trimmedId.length > 0) {
-    return `id:${trimmedId}:${message.role}:${message.content}:${message.createdAt}`;
-  }
-  return `f:${message.role}:${message.content}:${message.createdAt}`;
-};
-
-const getSemanticTranscriptFingerprint = (
-  message: TranscriptComparableMessage,
-): string => `s:${message.role}:${message.content}`;
-
 const normalizeGuidedToolRequestText = (value: string): string =>
   value
     .normalize("NFD")
@@ -1215,64 +912,6 @@ const userExplicitlyRequestsQuestionTool = (value: string): boolean => {
   return explicitPhrases.some((phrase) => normalized.includes(phrase));
 };
 
-const compareTranscriptSequence = (
-  dbMessages: TranscriptComparableMessage[],
-  metadataMessages: TranscriptComparableMessage[],
-  fingerprintFor: (message: TranscriptComparableMessage) => string,
-): ArchitectTranscriptState => {
-  const sharedLength = Math.min(dbMessages.length, metadataMessages.length);
-
-  for (let index = 0; index < sharedLength; index += 1) {
-    if (
-      fingerprintFor(dbMessages[index]!) !==
-      fingerprintFor(metadataMessages[index]!)
-    ) {
-      return {
-        dbCount: dbMessages.length,
-        metadataCount: metadataMessages.length,
-        relation: "diverged",
-      };
-    }
-  }
-
-  if (dbMessages.length === metadataMessages.length) {
-    return {
-      dbCount: dbMessages.length,
-      metadataCount: metadataMessages.length,
-      relation: "equal",
-    };
-  }
-
-  return {
-    dbCount: dbMessages.length,
-    metadataCount: metadataMessages.length,
-    relation:
-      dbMessages.length < metadataMessages.length
-        ? "db_prefix"
-        : "metadata_prefix",
-  };
-};
-
-const compareArchitectTranscriptState = (
-  dbMessages: TranscriptComparableMessage[],
-  metadataMessages: TranscriptComparableMessage[],
-): ArchitectTranscriptState => {
-  const strictState = compareTranscriptSequence(
-    dbMessages,
-    metadataMessages,
-    getStrictTranscriptFingerprint,
-  );
-  if (strictState.relation !== "diverged") {
-    return strictState;
-  }
-
-  return compareTranscriptSequence(
-    dbMessages,
-    metadataMessages,
-    getSemanticTranscriptFingerprint,
-  );
-};
-
 export const useChatStore = create<ChatStore>((set, get) => {
   let aiSelections = { ...EMPTY_AI_CONTEXT_SELECTIONS };
   let aiSelectionsLoaded = false;
@@ -1284,20 +923,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
   let archiveUnsubscribe: (() => void) | null = null;
   let providerSelectionUnsubscribe: (() => void) | null = null;
   let contextSelectionUnsubscribe: (() => void) | null = null;
-  let taskAwaitingResponseSyncUnsubscribe: (() => void) | null = null;
   let hydrationPromise: Promise<void> | null = null;
   let conversationResolutionGeneration = 0;
-  const architectConversationRecoveryContexts = new Set<ChatContextKey>();
-  const architectTurns = new Map<string, {
-    planId: string;
-    targetBranch: string;
-    contextKey: ChatContextKey;
-    sessionId: string;
-    turnId: string;
-    assistantMessageId: string;
-    userMessageId: string;
-    syncInFlight: boolean;
-  }>();
   const nativeImageMessageIds = new Set<string>();
   const nativeImageCacheEntries = new Map<string, { bytes: number; count: number; images: MessageImageAttachment[] }>();
   const hydratedImageMessageIds = new Set<string>();
@@ -1396,7 +1023,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     return retired.drain();
   };
   const messageLoadPromisesByConversationId = new Map<string, Promise<void>>();
-  const checkpointMutationQueuesByConversationId = new Map<string, Promise<void>>();
   const deletedConversationIds = new Set<string>();
   const enqueueConversationMetadataWrite = createKeyedSerialQueue<string>();
   const manuallyRenamedConversationIds = new Set<string>();
@@ -1424,9 +1050,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     cancelTransport: cancelStream,
     settled: (id) => {
-      if (!architectTurns.get(id)?.syncInFlight && !isConversationRuntimeActive(turnRuntime.read(id))) {
-        architectTurns.delete(id);
-      }
       void drainQueuedSubmissions(id);
     },
     directions: {
@@ -1509,27 +1132,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     string,
     LiveContextDiagnosticsRefreshState
   >();
-  let awaitingResponseReconciliationScheduled = false;
-  const awaitingResponseReconciliationTaskIds = new Set<string>();
   let suppressedSelectionPersistenceCount = 0;
-  const pendingArchitectConversationIdsByPlanKey = new Map<string, string>();
-  const setComposerDraftConversationAlias = (from: string, to: string, clear?: string) =>
-    set((state) => {
-      const next = { ...state.composerDraftConversationAliases };
-      if (clear) delete next[clear];
-      next[from] = to;
-      return { composerDraftConversationAliases: next };
-    });
-  const pendingArchitectConversationDetailsById = new Map<
-    string,
-    {
-      targetBranch: string;
-      planId: string;
-      title: string;
-      fallbackProjectId: string | null;
-      fallbackGroupId: string | null;
-    }
-  >();
   const pendingToolApprovalResolvers = new Map<
     string,
     (resolution: PendingToolApprovalResolution) => void
@@ -1544,35 +1147,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
   >();
   const pendingToolApprovalQueues = new Map<string, Promise<void>>();
   let toolApprovalRuntimeEpoch = 0;
-  const pendingAgentCodeReplayRollbacksByConversationId = new Map<
-    string,
-    () => Promise<void>
-  >();
-  const pendingAgentCodeReplayMarkersByConversationId = new Map<
-    string,
-    {
-      recoveryKey: string;
-      launchedValueJson: string;
-    }
-  >();
-  const launchedAgentCodeReplayConversationIds = new Set<string>();
   let toolResultArtifactSequence = 0;
-
-  const clearPendingAgentCodeReplay = (conversationId: string): void => {
-    pendingAgentCodeReplayRollbacksByConversationId.delete(conversationId);
-    pendingAgentCodeReplayMarkersByConversationId.delete(conversationId);
-    launchedAgentCodeReplayConversationIds.delete(conversationId);
-  };
-
-  const forceRollbackPendingAgentCodeReplay = async (
-    conversationId: string,
-  ): Promise<void> => {
-    const rollback = pendingAgentCodeReplayRollbacksByConversationId.get(conversationId);
-    if (!rollback) return;
-    await rollback();
-    clearPendingAgentCodeReplay(conversationId);
-    replayRecoveryBlockedConversationIds.delete(conversationId);
-  };
 
   const prepareConversationReplayForDeletion = async (
     conversationId: string,
@@ -1580,34 +1155,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     stopConversationRuntimeLocally(conversationId);
     try { await turnRuntime.drain(conversationId); }
     catch (error) { console.warn("Assistant stream failed while preparing conversation deletion:", error); }
-    await forceRollbackPendingAgentCodeReplay(conversationId);
-    clearPendingAgentCodeReplay(conversationId);
     for (const [id, entry] of nativeImageCacheEntries) {
       if (entry.images.some(image => archiveImageConversation(image) === conversationId)) evictNativeImages(id);
     }
     await retireArchiveReaders(conversationId);
-  };
-
-  const markPendingAgentCodeReplayLaunched = async (
-    conversationId: string,
-  ): Promise<void> => {
-    const marker = pendingAgentCodeReplayMarkersByConversationId.get(conversationId);
-    if (!marker) return;
-    await tauriIpc.dbSetAppSetting({
-      key: marker.recoveryKey,
-      valueJson: marker.launchedValueJson,
-    });
-    launchedAgentCodeReplayConversationIds.add(conversationId);
-  };
-
-  const commitPendingAgentCodeReplay = async (
-    conversationId: string,
-  ): Promise<void> => {
-    const marker = pendingAgentCodeReplayMarkersByConversationId.get(conversationId);
-    if (!marker) return;
-    await tauriIpc.dbDeleteAppSetting(marker.recoveryKey);
-    clearPendingAgentCodeReplay(conversationId);
-    replayRecoveryBlockedConversationIds.delete(conversationId);
   };
 
   const serializeToolApproval = async <T>(
@@ -1637,184 +1188,27 @@ export const useChatStore = create<ChatStore>((set, get) => {
     toolCallId: string,
   ): string => `${conversationId}::${toolCallId}`;
 
-  const getArchitectPlanConversationCacheKey = (
-    targetBranch: string,
-    planId: string,
-  ): string => `${targetBranch}::${planId}`;
-
-  const removePendingArchitectConversationFromState = (conversationId: string) => {
-    messageLoadPromisesByConversationId.delete(conversationId);
-    set((state) => {
-      const nextMessages = state.messages.filter(
-        (message) => message.conversation_id !== conversationId,
-      );
-      const nextSelectedConversationId =
-        state.selectedConversationId === conversationId
-          ? null
-          : state.selectedConversationId;
-      const nextByMode = { ...state.selectedConversationIdsByMode };
-      if (nextByMode.Architect === conversationId) {
-        nextByMode.Architect = null;
-      }
-      const nextConversationRuntimeById = Object.fromEntries(
-        Object.entries(state.conversationRuntimeById).filter(
-          ([candidateId]) => candidateId !== conversationId,
-        ),
-      );
-
-      return {
-        conversations: state.conversations.filter(
-          (conversation) => conversation.id !== conversationId,
-        ),
-        ...buildMessageState(nextMessages),
-        messageLoadStatusByConversationId: Object.fromEntries(
-          Object.entries(state.messageLoadStatusByConversationId).filter(
-            ([candidateId]) => candidateId !== conversationId,
-          ),
-        ),
-        selectedConversationId: nextSelectedConversationId,
-        selectedConversationIdsByMode: nextByMode,
-        conversationRuntimeById: nextConversationRuntimeById,
-        ...buildLegacyStreamingFlags({
-          conversationRuntimeById: nextConversationRuntimeById,
-          selectedConversationId: nextSelectedConversationId,
-        }),
-      };
-    });
-  };
-
-  const clearPendingArchitectConversationForPlan = (params: {
-    targetBranch: string;
-    planId: string;
-  }) => {
-    const cacheKey = getArchitectPlanConversationCacheKey(
-      params.targetBranch,
-      params.planId,
-    );
-    const conversationId = pendingArchitectConversationIdsByPlanKey.get(cacheKey);
-    pendingArchitectConversationIdsByPlanKey.delete(cacheKey);
-    if (
-      conversationId &&
-      pendingArchitectConversationDetailsById.delete(conversationId)
-    ) {
-      removePendingArchitectConversationFromState(conversationId);
-    }
-  };
-
-  const clearPendingArchitectConversationsExcept = (params?: {
-    targetBranch: string;
-    planId: string;
-  }) => {
-    const keepKey = params
-      ? getArchitectPlanConversationCacheKey(params.targetBranch, params.planId)
-      : null;
-    const removedConversationIds: string[] = [];
-    for (const [planKey, conversationId] of Array.from(
-      pendingArchitectConversationIdsByPlanKey.entries(),
-    )) {
-      if (planKey === keepKey) {
-        continue;
-      }
-      pendingArchitectConversationIdsByPlanKey.delete(planKey);
-      if (pendingArchitectConversationDetailsById.delete(conversationId)) {
-        removedConversationIds.push(conversationId);
-      }
-    }
-    removedConversationIds.forEach(removePendingArchitectConversationFromState);
-  };
-
-  const clearPendingArchitectConversationsForConversationIds = (
-    conversationIds: string[],
-  ) => {
-    if (conversationIds.length === 0) {
-      return;
-    }
-
-    const removedConversationIds = new Set(conversationIds);
-    for (const [planKey, conversationId] of pendingArchitectConversationIdsByPlanKey) {
-      if (removedConversationIds.has(conversationId)) {
-        pendingArchitectConversationIdsByPlanKey.delete(planKey);
-        pendingArchitectConversationDetailsById.delete(conversationId);
-      }
-    }
-  };
-
-  const getPendingArchitectConversationId = (params: {
-    targetBranch: string;
-    planId: string;
-  }): string | null => {
-    const conversationId =
-      pendingArchitectConversationIdsByPlanKey.get(
-        getArchitectPlanConversationCacheKey(params.targetBranch, params.planId),
-      ) ?? null;
-    if (!conversationId) {
-      return null;
-    }
-
-    const conversationStillExists = get().conversations.some(
-      (conversation) => conversation.id === conversationId,
-    );
-    if (conversationStillExists) {
-      return conversationId;
-    }
-
-    clearPendingArchitectConversationForPlan(params);
-    return null;
-  };
-
   const loadToolRiskLevelPreference = async (): Promise<ToolRiskLevel> => {
     const value = await loadPreference<ToolRiskLevel>(PREF_KEYS.TOOL_RISK_LEVEL);
     return value || DEFAULT_TOOL_RISK_LEVEL;
   };
 
-  const resolveConversationExecutionContext = (conversationId: string, modeOverride?: "Chat" | "Implement") => {
+  const resolveConversationExecutionContext = (conversationId: string) => {
     const appState = useAppStore.getState();
-    if (!modeOverride && appState.mode === "Architect" && !demoWorkflowJourney)
+    if (appState.mode === "Architect")
       return resolveProjectExecutionContext({ mode: "Architect", projects: [] });
-    const taskState = useTaskStore.getState();
-    const base = resolveProjectExecutionContext({
-      mode: modeOverride ?? appState.mode,
+    return resolveProjectExecutionContext({
+      mode: "Chat",
       projects: [
         ...(appState.standaloneProjects ?? []),
         ...appState.projectGroups.flatMap((group) => group.projects),
       ],
       projectGroups: appState.projectGroups,
-      tasks: taskState.tasks,
       conversations: get().conversations,
       conversationId,
-      selectedGroupId: modeOverride ? null : appState.selectedGroupId,
-      selectedProjectId: modeOverride ? null : appState.selectedProjectId,
-      selectedTaskId: modeOverride ? null : appState.selectedTaskId,
-      activeRepositoryPath: modeOverride ? null : taskState.activeRepositoryPath,
-      workspacePathOverridesByProjectId: modeOverride ? undefined : taskState.activeWorkspacePathOverridesByProjectId,
-      branchWorktrees: taskState.branchWorktrees,
-      architectExecutionModesByProjectId: appState.activeArchitectPlanId
-        ? getPlanExecutionModesByProjectId(
-            appState.planNodes,
-            appState.activePlanContext?.executionModesByProjectId,
-          )
-        : undefined,
     });
-    const conflict = getConflictAssistantContext(conversationId);
-    return conflict ? scopeConflictAssistantExecutionContext(base, conflict) : base;
   };
 
-  const conflictAssistantSelection = (conversationId: string) => {
-    const app = useAppStore.getState();
-    return {
-      mode: app.mode, selectedTaskId: app.selectedTaskId, selectedProjectId: app.selectedProjectId,
-      selectedGroupId: app.selectedGroupId, selectedConversationId: get().selectedConversationId,
-      conversation: get().conversations.find(conversation => conversation.id === conversationId),
-      projects: [...(app.standaloneProjects ?? []), ...app.projectGroups.flatMap(group => group.projects)],
-      groups: app.projectGroups,
-    };
-  };
-  const getSelectedConflictInspection = (): string | null => {
-    const id = get().selectedConversationId;
-    return id && isConflictAssistantContextAllowed(
-      getConflictAssistantContext(id), conflictAssistantSelection(id),
-    ) ? id : null;
-  };
   const assertBlueprintAttachment = (conversationId: string, refs: ChatMessage["context_refs"]) => {
     const ref = refs?.find(item => item.kind === "agsdl")?.agsdl;
     if (ref?.blueprintId === undefined) return;
@@ -1823,284 +1217,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
       throw buildSendError(i18n.t("agsdl.staleChatSelection", { ns: "agsdl" }));
   };
 
-  const assertImplementConversationContext = (conversationId: string) => {
+  const assertConversationCanSend = (conversationId: string) => {
     const conversation = get().conversations.find(conversation => conversation.id === conversationId);
-    if (!demoWorkflowJourney && conversation?.scope_mode === "Architect" &&
+    if (conversation?.scope_mode === "Architect" &&
         (useAppStore.getState().mode !== "Architect" || !selectedBlueprintForConversation(conversationId)))
       throw buildSendError("Open the editable blueprint before sending to its conversation.");
-    const taskId = conversation?.task_id;
-    assertLegacyTaskOwnership(taskId ? useTaskStore.getState().getTaskById(taskId) : undefined, taskId ?? undefined);
-    if (conversation?.scope_mode === 'Implement' && !conversation.task_id && !getConflictAssistantContext(conversationId)) {
-      throw buildSendError('Open the conflict assistant from a verified Git context before sending.');
+    if (conversation?.scope_mode === "Implement" || conversation?.task_id) {
+      throw buildSendError("This conversation belongs to a former Operate task. It can only be read.");
     }
-  };
-  const assertConflictAssistantSend = async (conversationId: string, taskId?: string | null) => {
-    const conflict = getConflictAssistantContext(conversationId);
-    assertImplementConversationContext(conversationId);
-    if (!conflict) return;
-    if (taskId) throw buildSendError('A conflict inspection cannot send into a task.');
-    await revalidateConflictAssistantContext(conflict, conflictAssistantSelection(conversationId), tauriIpc, useTaskStore.getState().tasks);
-    if (!isConflictAssistantContextAllowed(conflict, conflictAssistantSelection(conversationId))) {
-      throw buildSendError('Conflict context changed during verification.');
-    }
-  };
-
-  const resolveConversationImplementTask = (
-    conversationId: string,
-    executionContext: ProjectExecutionContext,
-    selectedTaskId?: string | null,
-  ): ImplementTask | undefined => {
-    const taskState = useTaskStore.getState();
-    const conversationTaskId =
-      get().conversations.find((conversation) => conversation.id === conversationId)
-        ?.task_id ?? null;
-    const taskId =
-      conversationTaskId ||
-      executionContext.taskId ||
-      selectedTaskId ||
-      null;
-    return taskId ? taskState.getTaskById(taskId) : undefined;
-  };
-
-  const filterToolIdsForImplementTask = (
-    toolIds: string[],
-    task: ImplementTask | undefined,
-  ): string[] => {
-    if (!task) {
-      return toolIds;
-    }
-    const persistedTargets = task.execution_targets ?? [];
-    const legacyProjectIds = Array.from(new Set([
-      ...(task.project_ids || []),
-      task.project_id,
-    ].filter((projectId): projectId is string => Boolean(projectId))));
-    const resolutions = persistedTargets.length > 0
-      ? persistedTargets.map((target) => ({
-          projectId: target.projectId,
-          resolution: resolveProjectExecutionMode({
-            project: useAppStore.getState().getProjectById(target.projectId),
-            target,
-          }),
-        }))
-      : legacyProjectIds.map((projectId) => ({
-          projectId,
-          resolution: resolveProjectExecutionMode({
-            project: useAppStore.getState().getProjectById(projectId),
-          }),
-        }));
-    const gitToolsUnavailable = resolutions.length > 0 &&
-      resolutions.every(({ resolution }) => resolution.mode !== 'git');
-    return toolIds.filter((toolId) =>
-      !(isStandaloneImplementTask(task) && ARCHITECT_TASK_ONLY_TOOL_IDS.has(toolId)) &&
-      !(gitToolsUnavailable && isGitToolId(toolId))
-    );
-  };
-
-  const filterToolIdsForArchitectPlan = (
-    toolIds: string[],
-    executionContext: ProjectExecutionContext,
-    capturedPlan?: ArchitectPlanRecord | null,
-  ): string[] => {
-    const appState = useAppStore.getState();
-    const nodes = capturedPlan === undefined ? appState.planNodes : capturedPlan?.nodes ?? [];
-    const executionModes = capturedPlan === undefined
-      ? appState.activePlanContext?.executionModesByProjectId : capturedPlan?.executionModesByProjectId;
-    const planProjectIds = new Set<string>();
-    for (const node of nodes ?? []) {
-      for (const projectId of node.projectIds ?? []) {
-        if (projectId) planProjectIds.add(projectId);
-      }
-      if (node.projectId) planProjectIds.add(node.projectId);
-      for (const projectId of Object.keys(node.executionModesByProjectId ?? {})) {
-        planProjectIds.add(projectId);
-      }
-    }
-    for (const projectId of Object.keys(
-      executionModes ?? {},
-    )) {
-      planProjectIds.add(projectId);
-    }
-    if (planProjectIds.size === 0 && executionContext.focusedProjectId) {
-      planProjectIds.add(executionContext.focusedProjectId);
-    }
-    const projectIds = Array.from(planProjectIds);
-    const gitToolsUnavailable = projectIds.length > 0 && projectIds.every((projectId) =>
-      resolvePlanProjectExecutionMode({
-        projectId,
-        nodes,
-        executionModesByProjectId: executionModes,
-        project: appState.getProjectById(projectId),
-      }) !== 'git'
-    );
-    return gitToolsUnavailable
-      ? toolIds.filter((toolId) => !isGitToolId(toolId))
-      : toolIds;
-  };
-
-  const formatStandaloneArchitectToolUnavailable = (toolName: string): string =>
-    `${toolName} is unavailable for standalone tasks. Use the conversation and the tools available for this independent task instead.`;
-
-  const assertStandaloneTaskExecutionContextReady = (
-    task: ImplementTask | undefined,
-  ): void => {
-    if (!isStandaloneImplementTask(task)) {
-      return;
-    }
-    const appState = useAppStore.getState();
-    const executionTask = retargetImplementTaskForSelection(task, {
-      standaloneProjects: appState.standaloneProjects,
-      projectGroups: appState.projectGroups,
-      selectedGroupId: appState.selectedGroupId,
-      selectedProjectId: appState.selectedProjectId,
-    });
-    if (executionTask.draft) {
-      throw buildSendError(
-        "This standalone task is still a draft. Send a first description so Macro can initialize its repository and branch before starting the agent.",
-      );
-    }
-
-    const projectIds = new Set(
-      [
-        ...(Array.isArray(executionTask.project_ids) ? executionTask.project_ids : []),
-        executionTask.project_id ?? null,
-        ...(Array.isArray(executionTask.execution_targets)
-          ? executionTask.execution_targets
-              .map((target) => target.projectId)
-              .filter((projectId): projectId is string => Boolean(projectId))
-          : []),
-      ].filter((projectId): projectId is string => Boolean(projectId)),
-    );
-    const executionTargets = Array.isArray(executionTask.execution_targets)
-      ? executionTask.execution_targets
-      : [];
-    const hasExecutionTargets = executionTargets.length > 0;
-    const hasRequiredBranches = hasExecutionTargets
-      ? executionTargets.every((target) => {
-          const resolution = resolveProjectExecutionMode({
-            project: appState.getProjectById(target.projectId),
-            target,
-          });
-          return resolution.mode !== 'git' || Boolean(target.branchName?.trim());
-        })
-      : Boolean(executionTask.branch_name?.trim());
-
-    if (projectIds.size === 0 || !hasRequiredBranches) {
-      throw buildSendError(
-        "This standalone task is missing its execution target, repository, or branch. Reopen the task or recreate it so Macro can initialize the worktree before contacting the agent.",
-      );
-    }
-    if (!hasExecutionTargets) {
-      devLogger.warn(
-        "Standalone task has no execution_targets; falling back to project/branch routing.",
-        {
-          taskId: executionTask.id,
-          projectIds: Array.from(projectIds),
-          branchName: executionTask.branch_name,
-        },
-      );
-    }
-  };
-
-  const canPromoteContextProjectsForTask = (
-    task: ImplementTask | undefined,
-  ): task is ImplementTask =>
-    Boolean(
-      task &&
-        task.task_source === "architect" &&
-        task.plan_id &&
-        (task.plan_storage_branch || task.plan_target_branch),
-    );
-
-  const formatContextPromotionUnavailableToolResult = (
-    toolName: string,
-    projectIds: string[],
-  ): string => {
-    const appState = useAppStore.getState();
-    const labels = projectIds
-      .map((projectId) => {
-        const project = appState.getProjectById(projectId);
-        return project?.name || projectId;
-      })
-      .join(", ");
-    return (
-      `Cannot execute ${toolName} on context-only ` +
-      `project${projectIds.length === 1 ? "" : "s"} ${labels}: ` +
-      "context promotion is only available for Architect tasks."
-    );
-  };
-
-  const resolveContextPromotionRequest = (params: {
-    conversationId: string;
-    executionContext: ProjectExecutionContext;
-    selectedTaskId?: string | null;
-    toolName: string;
-    args: Record<string, unknown>;
-    resolveExplicitMutatingToolProjectTargets: (
-      toolName: string,
-      args: Record<string, unknown>,
-      options: {
-        workspacePath?: string | null;
-        defaultWorkspacePath?: string | null;
-        workspacePathsByProjectId?: Record<string, string>;
-        projectId?: string | null;
-        focusedProjectId?: string | null;
-        groupId?: string | null;
-        projectMounts?: ProjectExecutionContext["projectMounts"];
-        virtualRootEnabled?: boolean;
-      },
-    ) => string[];
-  }): {
-    task: ImplementTask | undefined;
-    projectIds: string[];
-    unavailableResult: string | null;
-  } => {
-    const task = resolveConversationImplementTask(
-      params.conversationId,
-      params.executionContext,
-      params.selectedTaskId,
-    );
-    const explicitProjectTargets = params.resolveExplicitMutatingToolProjectTargets(
-      params.toolName,
-      params.args,
-      {
-        workspacePath: params.executionContext.workspacePath,
-        defaultWorkspacePath: params.executionContext.defaultWorkspacePath,
-        projectId: params.executionContext.projectId,
-        focusedProjectId: params.executionContext.focusedProjectId,
-        groupId: params.executionContext.groupId,
-        projectMounts: params.executionContext.projectMounts,
-        virtualRootEnabled: params.executionContext.virtualRootEnabled,
-        workspacePathsByProjectId: params.executionContext.workspacePathsByProjectId,
-      },
-    );
-    const contextProjectIdSet = new Set(
-      task?.context_project_ids?.length
-        ? task.context_project_ids
-        : params.executionContext.contextProjectIds,
-    );
-    const actionableProjectIdSet = new Set(params.executionContext.actionableProjectIds);
-    const projectIds = explicitProjectTargets.filter(
-      (projectId) =>
-        contextProjectIdSet.has(projectId) &&
-        !actionableProjectIdSet.has(projectId),
-    );
-
-    if (projectIds.length === 0) {
-      return { task, projectIds, unavailableResult: null };
-    }
-
-    if (!canPromoteContextProjectsForTask(task)) {
-      return {
-        task,
-        projectIds,
-        unavailableResult: formatContextPromotionUnavailableToolResult(
-          params.toolName,
-          projectIds,
-        ),
-      };
-    }
-
-    return { task, projectIds, unavailableResult: null };
   };
 
   const updateAssistantToolTraceStatus = (
@@ -2207,8 +1331,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const approval = get().pendingToolApprovalByConversationId[conversationId];
     if (approval?.recoveryState !== "interrupted" || resolvingInterruptedApprovals.has(conversationId)) return;
     const conversation = get().conversations.find((candidate) => candidate.id === conversationId);
-    const task = conversation?.task_id ? useTaskStore.getState().getTaskById(conversation.task_id) : null;
-    if (!conversation || task?.status === "Completed" || useConversationArchiveStore.getState().archivedConversationIds.has(conversationId)) {
+    if (!conversation || useConversationArchiveStore.getState().archivedConversationIds.has(conversationId)) {
       clearConversationSecurityState(conversationId);
       return;
     }
@@ -2227,7 +1350,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           throw new Error(i18n.t('chat.toolApprovalResumeContext', 'Open this conversation in its original mode before resuming.'));
         }
         const result = await get().sendMessage({
-          conversationId, taskId: conversation.task_id, contextRefs: [],
+          conversationId, contextRefs: [],
           content: i18n.t('chat.toolApprovalResumePrompt', 'Resume the interrupted work. The previous tool approval expired and grants no permission. Inspect the current workspace and tool policy, verify prior effects before repeating any action, and propose a fresh request when approval is required.'),
         });
         if (result.status === "cancelled") throw new Error(i18n.t('chat.toolApprovalResumeCancelled', 'The new turn did not start. You can resume again.'));
@@ -2486,7 +1609,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     requestId?: number;
     activeContextKey?: ChatContextKey | null;
     shouldShowResolving?: boolean;
-    clearPendingArchitectPlanSwitchRequestId?: boolean;
     isOwnerCurrent?: () => boolean;
   }): Promise<boolean> => {
     const lifecycle = params.lifecycle;
@@ -2503,9 +1625,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       selectionRequestId: requestId,
       ...(params.activeContextKey !== undefined
         ? { activeContextKey: params.activeContextKey }
-        : {}),
-      ...(params.clearPendingArchitectPlanSwitchRequestId
-        ? { pendingArchitectPlanSwitchRequestId: null }
         : {}),
       ...(params.shouldShowResolving ?? true
         ? { restoreStatus: "resolving" as const }
@@ -2724,9 +1843,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       set((current) => ({
         restoreStatus: "ready",
         lastError: restoreMessage,
-        ...(params.clearPendingArchitectPlanSwitchRequestId
-          ? { pendingArchitectPlanSwitchRequestId: null }
-          : {}),
         selectionRequestId: current.selectionRequestId,
       }));
 
@@ -2737,9 +1853,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (isCurrentRequest()) {
         set({
           restoreStatus: "error",
-          ...(params.clearPendingArchitectPlanSwitchRequestId
-            ? { pendingArchitectPlanSwitchRequestId: null }
-            : {}),
           lastError: normalized.message,
         });
       }
@@ -3138,106 +2251,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
   };
 
-  const standaloneTaskLaunchSteps: StandaloneTaskLaunchStep[] = [
-    "preparing_task",
-    "creating_name",
-    "creating_workspace",
-    "preparing_project",
-    "starting_agent",
-  ];
-
-  const beginStandaloneTaskLaunch = (params: {
-    conversationId: string;
-    taskId: string;
-    userMessageId: string;
-    sessionId: string;
-  }) => {
-    set((state) => ({
-      standaloneTaskLaunchByConversationId: {
-        ...state.standaloneTaskLaunchByConversationId,
-        [params.conversationId]: {
-          ...params,
-          activeStep: "preparing_task",
-          completedSteps: [],
-          status: "running",
-          error: null,
-          canRetry: false,
-        },
-      },
-    }));
-  };
-
-  const setStandaloneTaskLaunchStep = (
-    conversationId: string,
-    sessionId: string,
-    activeStep: StandaloneTaskLaunchStep,
-  ) => {
-    set((state) => {
-      const current = state.standaloneTaskLaunchByConversationId[conversationId];
-      if (!current || current.sessionId !== sessionId) return state;
-      const activeIndex = standaloneTaskLaunchSteps.indexOf(activeStep);
-      return {
-        standaloneTaskLaunchByConversationId: {
-          ...state.standaloneTaskLaunchByConversationId,
-          [conversationId]: {
-            ...current,
-            activeStep,
-            completedSteps: standaloneTaskLaunchSteps.slice(0, activeIndex),
-            status: "running",
-            error: null,
-            canRetry: false,
-          },
-        },
-      };
-    });
-  };
-
-  const completeStandaloneTaskLaunch = (
-    conversationId: string,
-    sessionId: string,
-  ) => {
-    set((state) => {
-      const current = state.standaloneTaskLaunchByConversationId[conversationId];
-      if (!current || current.sessionId !== sessionId) return state;
-      return {
-        standaloneTaskLaunchByConversationId: {
-          ...state.standaloneTaskLaunchByConversationId,
-          [conversationId]: {
-            ...current,
-            activeStep: "starting_agent",
-            completedSteps: [...standaloneTaskLaunchSteps],
-            status: "completed",
-            error: null,
-            canRetry: false,
-          },
-        },
-      };
-    });
-  };
-
-  const failStandaloneTaskLaunch = (params: {
-    conversationId: string;
-    sessionId: string;
-    error: string;
-    canRetry: boolean;
-  }) => {
-    set((state) => {
-      const current = state.standaloneTaskLaunchByConversationId[params.conversationId];
-      if (!current || current.sessionId !== params.sessionId) return state;
-      return {
-        standaloneTaskLaunchByConversationId: {
-          ...state.standaloneTaskLaunchByConversationId,
-          [params.conversationId]: {
-            ...current,
-            status: "error",
-            error: params.error,
-            canRetry: params.canRetry,
-          },
-        },
-      };
-    });
-  };
-
   const updateConversationRuntimeIfSessionMatches = turnRuntime.update;
 
   const getLiveContextDiagnosticsRefreshState = (
@@ -3300,218 +2313,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     clearConversationSecurityState(conversationId);
     clearLiveStreamContextEstimate(conversationId);
     turnRuntime.stop(conversationId);
-  };
-
-  const stopActiveStreamsForCompletedTasks = (
-    previousTasks: Pick<ImplementTask, "id" | "status" | "node_id">[],
-    nextTasks: Pick<ImplementTask, "id" | "status" | "node_id">[],
-  ) => {
-    const previousStatusByTaskId = new Map(
-      previousTasks.map((task) => [task.id, task.status]),
-    );
-    const completedTaskIds = new Set(
-      nextTasks
-        .filter(
-          (task) =>
-            task.status === "Completed" &&
-            previousStatusByTaskId.get(task.id) !== "Completed",
-        )
-        .map((task) => task.id),
-    );
-
-    if (completedTaskIds.size === 0) {
-      return;
-    }
-
-    get().conversations.forEach((conversation) => {
-      if (
-        conversation.scope_mode === "Implement" &&
-        conversation.task_id &&
-        completedTaskIds.has(resolveTaskReference(nextTasks, conversation.task_id)?.id ?? "")
-      ) {
-        stopConversationRuntimeLocally(conversation.id);
-      }
-    });
-  };
-
-  const reconcileImplementAwaitingResponseTasks = async (lifecycle?: LifecycleContext) => {
-    lifecycle?.assertActive();
-    const state = get();
-    const taskStore = useTaskStore.getState();
-    const taskIdsToMark = new Set<string>();
-
-    state.conversations.forEach((conversation) => {
-      if (conversation.scope_mode !== "Implement" || !conversation.task_id) {
-        return;
-      }
-
-      const runtime = getConversationRuntimeSnapshot(
-        state.conversationRuntimeById,
-        conversation.id,
-      );
-      if (isConversationRuntimeActive(runtime)) {
-        return;
-      }
-
-      const activeQuestionnaire = resolveConversationQuestionnaireFromState(
-        state,
-        conversation.id,
-      );
-      if (!activeQuestionnaire || activeQuestionnaire.mode !== "pending_reply") {
-        return;
-      }
-
-      const task = taskStore.getTaskById(conversation.task_id);
-      if (!task) {
-        return;
-      }
-
-      if (task.status !== "InProgress") return;
-
-      taskIdsToMark.add(conversation.task_id);
-    });
-
-    for (const taskId of taskIdsToMark) {
-      if (awaitingResponseReconciliationTaskIds.has(taskId)) {
-        continue;
-      }
-      awaitingResponseReconciliationTaskIds.add(taskId);
-      try {
-        if (taskStore.getTaskById(taskId)?.status !== "InProgress") continue;
-
-        await taskStore.markTaskAwaitingResponse(taskId);
-        lifecycle?.assertActive();
-      } finally {
-        awaitingResponseReconciliationTaskIds.delete(taskId);
-      }
-    }
-  };
-
-  const scheduleImplementAwaitingResponseReconciliation = () => {
-    if (!demoWorkflowJourney) return;
-    const scope = subscriptionScope;
-    if (!scope?.isActive()) return;
-    if (awaitingResponseReconciliationScheduled) {
-      return;
-    }
-
-    awaitingResponseReconciliationScheduled = true;
-    queueMicrotask(() => {
-      if (!scope.isActive()) return;
-      awaitingResponseReconciliationScheduled = false;
-      void scope.track(reconcileImplementAwaitingResponseTasks(scope)).catch(() => undefined);
-    });
-  };
-
-  const ensureTaskAwaitingResponseSync = (scope: ReturnType<typeof createLifecycleScope>) => {
-    if (taskAwaitingResponseSyncUnsubscribe) {
-      return;
-    }
-
-    taskAwaitingResponseSyncUnsubscribe = useTaskStore.subscribe(
-      (nextState, previousState) => {
-        if (!scope.isActive()) return;
-        if (nextState.tasks === previousState.tasks) {
-          return;
-        }
-
-        stopActiveStreamsForCompletedTasks(
-          previousState.tasks,
-          nextState.tasks,
-        );
-        scheduleImplementAwaitingResponseReconciliation();
-      },
-    );
-  };
-
-  const assertImplementTaskReadyForSend = async (
-    taskId: string,
-    pilotActionToken?: symbol,
-    beforeEffect?: () => Promise<void>,
-  ): Promise<ImplementTask> => {
-    const taskStore = useTaskStore.getState();
-    const task = taskStore.getTaskById(taskId);
-    const isPlanFinalizationTask = isPlanFinalizationTaskSource(task?.task_source);
-    const activeMergeWorkflow =
-      typeof taskStore.getMergeWorkflowRuntime === "function"
-        ? taskStore.getMergeWorkflowRuntime(taskId)
-        : null;
-
-    if (!task) {
-      throw buildSendError(`Unknown task: ${taskId}`);
-    }
-
-    if (task.draft) {
-      return task;
-    }
-
-    if (task.status === "Pending" && !activeMergeWorkflow) {
-      if (pilotActionToken) {
-        await taskStore.startTask(taskId, {
-          pilotActionToken,
-          beforeEffect,
-        });
-      } else {
-        await taskStore.startTask(taskId);
-      }
-    } else if (
-      (task.status === "AwaitingResponse" || task.status === "Failed") &&
-      !activeMergeWorkflow
-    ) {
-      if (pilotActionToken) {
-        await taskStore.retryTask(taskId, {
-          pilotActionToken,
-          beforeEffect,
-        });
-      } else {
-        await taskStore.retryTask(taskId);
-      }
-    }
-
-    const refreshedTask = useTaskStore.getState().getTaskById(taskId);
-    if (!refreshedTask) {
-      throw buildSendError(`Unknown task: ${taskId}`);
-    }
-
-    if (refreshedTask.draft) {
-      throw buildSendError(
-        useTaskStore.getState().lastError ||
-          "Task is still in draft mode and cannot receive messages yet.",
-      );
-    }
-
-    if (activeMergeWorkflow) {
-      if (refreshedTask.status === "Completed") {
-        throw buildSendError(
-          useTaskStore.getState().lastError ||
-            `Task ${taskId} is already completed.`,
-        );
-      }
-      return refreshedTask;
-    }
-
-    if (
-      !isPlanFinalizationTask &&
-      refreshedTask.status !== "InProgress" &&
-      refreshedTask.status !== "InReview"
-    ) {
-      throw buildSendError(
-        useTaskStore.getState().lastError ||
-          `Task ${taskId} is not ready to receive a message (current status: ${refreshedTask.status}).`,
-      );
-    }
-
-    if (
-      isPlanFinalizationTask &&
-      !canPlanFinalizationTaskReceiveMessages(refreshedTask.status)
-    ) {
-      throw buildSendError(
-        useTaskStore.getState().lastError ||
-        `Task ${taskId} is already completed.`,
-      );
-    }
-
-    return refreshedTask;
   };
 
   const ensureProviderSelectionSync = (scope: ReturnType<typeof createLifecycleScope>) => {
@@ -3577,18 +2378,18 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const ensureContextSelectionSync = (scope: ReturnType<typeof createLifecycleScope>) => {
     if (contextSelectionUnsubscribe) return;
 
-    if (!demoWorkflowJourney) scope.own(useArchitectLibraryStore.subscribe((next, previous) => {
+    scope.own(useArchitectLibraryStore.subscribe((next, previous) => {
       if (scope.isActive() && useAppStore.getState().mode === "Architect" &&
           next.draft?.id !== previous.draft?.id) {
         if (previous.draft?.conversationId) stopConversationRuntimeLocally(previous.draft.conversationId);
-        beginArchitectPlanSwitchSelection();
+        beginBlueprintSelection();
         void scope.track(get().ensureConversationForCurrentMode(scope)).catch(() => undefined);
       }
     }));
     contextSelectionUnsubscribe = useAppStore.subscribe(
       (nextState, previousState) => {
         if (!scope.isActive()) return;
-        if (!demoWorkflowJourney && previousState.mode === "Architect" && nextState.mode !== "Architect") {
+        if (previousState.mode === "Architect" && nextState.mode !== "Architect") {
           const id = useArchitectLibraryStore.getState().draft?.conversationId;
           if (id) stopConversationRuntimeLocally(id);
         }
@@ -3598,20 +2399,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           return;
         }
 
-        const nextArchitectBranch =
-          nextState.mode === "Architect"
-            ? resolveTargetBranch(nextState.activePlanContext?.targetBranch)
-            : null;
-        const previousArchitectBranch =
-          previousState.mode === "Architect"
-            ? resolveTargetBranch(previousState.activePlanContext?.targetBranch)
-            : null;
-        const shouldBeginArchitectPlanSwitch =
-          nextState.mode === "Architect" &&
-          (previousState.mode !== "Architect" ||
-            nextState.activeArchitectPlanId !==
-              previousState.activeArchitectPlanId ||
-            nextArchitectBranch !== previousArchitectBranch);
+        const shouldBeginBlueprintSelection =
+          nextState.mode === "Architect" && previousState.mode !== "Architect";
 
         if (aiSelectionsLoaded) {
           const previousConversationId =
@@ -3625,10 +2414,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           }
         }
 
-        if (shouldBeginArchitectPlanSwitch) {
-          beginArchitectPlanSwitchSelection({
-            requestId: nextState.architectPlanSwitch.requestId,
-          });
+        if (shouldBeginBlueprintSelection) {
+          beginBlueprintSelection();
         }
 
         void scope.track(get().ensureConversationForCurrentMode(scope)).catch(() => undefined);
@@ -3648,13 +2435,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
     subscriptionScope = null;
     providerSelectionUnsubscribe = null;
     contextSelectionUnsubscribe = null;
-    taskAwaitingResponseSyncUnsubscribe = null;
     archiveUnsubscribe = null;
-    awaitingResponseReconciliationScheduled = false;
     // Invalidate request guards before any disposer can trigger a callback.
     conversationResolutionGeneration += 1;
-    architectTurns.clear();
-    architectConversationRecoveryContexts.clear();
     if (retired) {
       try { retired.stop(); } catch (error) { subscriptionCleanupFailures.push(error); }
       finally {
@@ -3688,8 +2471,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (providerSelectionUnsubscribe) scope.own(providerSelectionUnsubscribe);
       ensureContextSelectionSync(scope);
       if (contextSelectionUnsubscribe) scope.own(contextSelectionUnsubscribe);
-      ensureTaskAwaitingResponseSync(scope);
-      if (taskAwaitingResponseSyncUnsubscribe) scope.own(taskAwaitingResponseSyncUnsubscribe);
       archiveUnsubscribe = useConversationArchiveStore.subscribe((next, previous) => {
         if (!scope.isActive()) return;
         for (const conversationId of next.archivedConversationIds) {
@@ -4448,9 +3229,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       ? `project:${conversation.project_id}`
       : conversation?.group_id
         ? `group:${conversation.group_id}`
-        : conversation?.task_id
-          ? `task:${conversation.task_id}`
-          : `conversation:${params.conversationId}`;
+        : `conversation:${params.conversationId}`;
     const preparedMessagesForContext = normalizeMessagesForProviderContext(
       params.providerConfig.providerType,
       params.preparedMessages,
@@ -4796,17 +3575,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         return;
       }
 
-      const taskStatus = orderedMessages
-        .map((message) => message.task_id)
-        .find(Boolean)
-        ? useTaskStore
-            .getState()
-            .getTaskById(orderedMessages.find((message) => message.task_id)?.task_id ?? "")
-            ?.status ?? null
-        : null;
       const internalAgentProfile = resolveInternalAgentProfile({
         mode: useAppStore.getState().mode,
-        taskStatus,
       });
       const allowedToolIds = await getAllowedToolIdsForCurrentMode(
         params.conversationId, internalAgentProfile,
@@ -4986,7 +3756,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const mode = modeOverride ?? useAppStore.getState().mode;
     const adjustAllowedToolIds = (allowedToolIds: string[]): string[] =>
       mode === "Architect"
-        ? getArchitectProfileAdjustedToolIds(demoWorkflowJourney ? allowedToolIds : allowedToolIds.filter(id => !isRepositoryToolId(id)))
+        ? getArchitectProfileAdjustedToolIds(allowedToolIds.filter(id => !isRepositoryToolId(id)))
         : allowedToolIds;
 
     if (tauriIpc.isTauriAvailable()) {
@@ -5034,31 +3804,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const isSourceToolEnabled = async (
     toolId: string,
     modeOverride: AppMode,
-    agentTypeOverride: AgentType | null,
     conversationId: string,
   ): Promise<boolean> => {
     const mode = modeOverride ?? useAppStore.getState().mode;
     const toolsState = useToolsStore.getState();
     if (isMCPToolId(toolId)) {
-      if (
-        mode === "Implement" &&
-        agentTypeOverride === "plan" &&
-        !isToolAllowedForImplementAgent("plan", toolId)
-      ) {
-        return false;
-      }
       return toolsState.getEnabledMCPToolIds().includes(toolId);
     }
 
     const modePolicy = await getModePolicyForCurrentMode(mode);
     if (!modePolicy.allowedToolIds.includes(toolId)) {
-      return false;
-    }
-    if (
-      mode === "Implement" &&
-      agentTypeOverride === "plan" &&
-      !isToolAllowedForImplementAgent("plan", toolId)
-    ) {
       return false;
     }
 
@@ -5264,230 +4019,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
     });
   };
 
-  const handleTaskTodoToolCall = async (
-    conversationId: string,
-    toolName: string,
-    args: Record<string, unknown>,
-  ): Promise<string | undefined> => {
-    if (toolName !== "task_todo_get" && toolName !== "task_todo_update") {
-      return undefined;
-    }
-
-    const taskState = useTaskStore.getState();
-    const executionContext = resolveConversationExecutionContext(conversationId);
-    const selectedTaskId = useAppStore.getState().selectedTaskId;
-    const currentTask = resolveConversationImplementTask(
-      conversationId,
-      executionContext,
-      selectedTaskId,
-    );
-    if (isStandaloneImplementTask(currentTask)) {
-      return formatStandaloneArchitectToolUnavailable(toolName);
-    }
-
-    const target = await resolveTaskTodoTarget({
-      args,
-      executionContext,
-      selectedTaskId,
-      tasks: taskState.tasks,
-      getArchitectPlan,
-      mutating: toolName === "task_todo_update",
-    });
-    if (toolName === "task_todo_get") {
-      return formatTaskTodoResult("task_todo_get", target);
-    }
-
-    const nextTodos = applyTaskTodoOperations(target.node.todos, args.operations);
-    const nextNodes = (target.plan.nodes || []).map((node) =>
-      node.id === target.node.id ? { ...node, todos: nextTodos } : node,
-    );
-    await updateArchitectPlan({
-      branchName: target.branchName,
-      planId: target.plan.id,
-      nodes: nextNodes,
-      setActive: false,
-    });
-
-    const appState = useAppStore.getState();
-    if (appState.activeArchitectPlanId === target.plan.id) {
-      appState.setPlanNodes(nextNodes);
-    }
-    await useTaskStore.getState().refreshFromPlan();
-
-    const updatedTarget = await resolveTaskTodoTarget({
-      args: { task_id: target.task.id },
-      executionContext: resolveConversationExecutionContext(conversationId),
-      selectedTaskId: useAppStore.getState().selectedTaskId,
-      tasks: useTaskStore.getState().tasks,
-      getArchitectPlan,
-    });
-    return formatTaskTodoResult("task_todo_update", updatedTarget);
-  };
-
-  const handleTaskArtifactToolCall = async (
-    conversationId: string,
-    toolName: string,
-    args: Record<string, unknown>,
-  ): Promise<string | undefined> => {
-    if (
-      toolName !== "task_artifact_list" &&
-      toolName !== "task_artifact_get" &&
-      toolName !== "task_artifact_put"
-    ) {
-      return undefined;
-    }
-
-    const taskState = useTaskStore.getState();
-    const executionContext = resolveConversationExecutionContext(conversationId);
-    const selectedTaskId = useAppStore.getState().selectedTaskId;
-    const currentTask = resolveConversationImplementTask(
-      conversationId,
-      executionContext,
-      selectedTaskId,
-    );
-    if (isStandaloneImplementTask(currentTask)) {
-      return formatStandaloneArchitectToolUnavailable(toolName);
-    }
-
-    const target = await resolveTaskArtifactTarget({
-      args,
-      executionContext,
-      selectedTaskId,
-      tasks: taskState.tasks,
-      getArchitectPlan,
-      mutating: toolName === "task_artifact_put",
-    });
-
-    if (toolName === "task_artifact_list") {
-      return formatTaskArtifactListResult(target, args);
-    }
-    if (toolName === "task_artifact_get") {
-      return formatTaskArtifactGetResult(target, args);
-    }
-
-    const artifact = await putTaskArtifact({ target, args });
-    return formatTaskArtifactPutResult(artifact);
-  };
-
-  const getLoadedAgentCodeCheckpoints = async (
-    conversationId: string,
-  ): Promise<AgentCodeCheckpoint[]> => {
-    const cached = get().agentCodeCheckpointsByConversationId[conversationId];
-    if (deletedConversationIds.has(conversationId)) {
-      return [];
-    }
-    if (cached) {
-      return cached;
-    }
-
-    const existingPromise =
-      agentCodeCheckpointLoadPromisesByConversationId.get(conversationId);
-    if (existingPromise) {
-      return existingPromise;
-    }
-
-    const loadPromise = loadAgentCodeCheckpoints(conversationId);
-    agentCodeCheckpointLoadPromisesByConversationId.set(
-      conversationId,
-      loadPromise,
-    );
-    try {
-      const checkpoints = await loadPromise;
-      if (deletedConversationIds.has(conversationId)) {
-        return [];
-      }
-      set((state) => ({
-        agentCodeCheckpointsByConversationId: {
-          ...state.agentCodeCheckpointsByConversationId,
-          [conversationId]: checkpoints,
-        },
-      }));
-      return checkpoints;
-    } finally {
-      agentCodeCheckpointLoadPromisesByConversationId.delete(conversationId);
-    }
-  };
-
-  const serializeAgentCodeCheckpointMutation = async <T>(
-    conversationId: string,
-    mutate: () => Promise<T>,
-  ): Promise<T> => {
-    const previous =
-      checkpointMutationQueuesByConversationId.get(conversationId) ??
-      Promise.resolve();
-    let release!: () => void;
-    const slot = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const queued = previous.catch(() => undefined).then(() => slot);
-    checkpointMutationQueuesByConversationId.set(conversationId, queued);
-    await previous.catch(() => undefined);
-    try {
-      return await mutate();
-    } finally {
-      release();
-      if (checkpointMutationQueuesByConversationId.get(conversationId) === queued) {
-        checkpointMutationQueuesByConversationId.delete(conversationId);
-      }
-    }
-  };
-
-  const persistAgentCodeCheckpointsForConversation = async (
-    conversationId: string,
-    checkpoints: AgentCodeCheckpoint[],
-  ): Promise<void> => {
-    if (deletedConversationIds.has(conversationId)) {
-      return;
-    }
-    await saveAgentCodeCheckpoints(conversationId, checkpoints);
-    if (deletedConversationIds.has(conversationId)) return;
-    set((state) => ({
-      agentCodeCheckpointsByConversationId: {
-        ...state.agentCodeCheckpointsByConversationId,
-        [conversationId]: checkpoints,
-      },
-    }));
-  };
-
-  const recordAgentCodeCheckpoint = async (params: {
-    conversationId: string;
-    turnId?: string | null;
-    assistantMessageId: string;
-    toolCallId?: string;
-    toolName: string;
-    files: AgentCodeCheckpointFile[];
-  }): Promise<void> => {
-    if (params.files.length === 0) {
-      return;
-    }
-
-    if (deletedConversationIds.has(params.conversationId)) {
-      return;
-    }
-
-    await serializeAgentCodeCheckpointMutation(params.conversationId, async () => {
-      const existing = await getLoadedAgentCodeCheckpoints(params.conversationId);
-      if (deletedConversationIds.has(params.conversationId)) {
-        return;
-      }
-      const checkpoint = createAgentCodeCheckpoint(existing, params);
-      await persistAgentCodeCheckpointsForConversation(
-        params.conversationId,
-        appendAgentCodeCheckpoint(existing, checkpoint),
-      );
-    });
-  };
-
   const rememberAssistantTurnContext = (
     assistantMessageId: string,
     conversationId: string,
     mode: AppMode,
-    agentType: AgentType | null,
   ) => {
     assistantTurnContextByMessageId.set(assistantMessageId, {
       conversationId,
       mode,
-      agentType,
     });
   };
 
@@ -5523,7 +4062,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       })),
     },
     policy: {
-      isPlanReplicaDivergence: isArchitectPlanReplicaDivergenceError,
       resolveMcpRuntime: resolveScopedMcpRuntime,
       isSourceToolEnabled,
       executionContext: resolveConversationExecutionContext,
@@ -5542,22 +4080,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
       // Resolve on invocation: Skills can import this store during module initialization.
       skill: (...args) => handleSkillToolCall(...args),
       mcp: callScopedMcpTool,
-      taskTodo: handleTaskTodoToolCall,
-      taskArtifact: handleTaskArtifactToolCall,
       architect: async (params) => {
         const { handleAgsdlToolCall, AgsdlAuthoringRefusal } = await import("./agsdl/tools");
         try {
           if (params.toolName === "agsdl_save_version" || params.toolName === "agsdl_download") {
             const { runSystemVersionAction } = await import("./agsdl/versionActions");
             const toolName = params.toolName;
-            if (demoWorkflowJourney) {
-              const plan = useAppStore.getState().activePlanContext;
-              if (!plan) throw new AgsdlAuthoringRefusal("Select a system in Architect.");
-              return await runSystemVersionAction({ ...params, toolName,
-                demoTarget: { planId: plan.id, branchName: plan.targetBranch },
-                isCurrent: () => params.isCurrent() && useAppStore.getState().mode === "Architect" && useAppStore.getState().activePlanContext === plan,
-              });
-            }
             const blueprint = selectedBlueprintForConversation(params.conversationId);
             if (!blueprint) throw new AgsdlAuthoringRefusal("Select the system draft in Architect.");
             return await runSystemVersionAction({ ...params, toolName, blueprintId: blueprint.id,
@@ -5565,7 +4093,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 selectedBlueprintForConversation(params.conversationId) === blueprint,
             });
           }
-          if (demoWorkflowJourney) return await handleAgsdlToolCall(params);
           const blueprint = selectedBlueprintForConversation(params.conversationId);
           if (!blueprint || useAppStore.getState().mode !== "Architect") throw new AgsdlAuthoringRefusal("The blueprint is no longer selected.");
           return await handleAgsdlToolCall({ ...params, blueprintId: blueprint.id,
@@ -5589,9 +4116,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     workspace: {
       executor: () => import("../services/workspaceToolExecutor"),
-      resolvePromotion: resolveContextPromotionRequest,
-      promote: (id, projects, options) => useTaskStore.getState().promoteTaskContextProjects(id, projects, options),
-      recordCheckpoint: recordAgentCodeCheckpoint,
     },
   });
 
@@ -5766,7 +4290,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     conversationId: string,
     ref: PersistedContextReference,
   ): ContextReference | null => {
-    const appState = useAppStore.getState();
     if (ref.kind === "agsdl") {
       return ref.agsdl ? { id: ref.id, kind: ref.kind, title: ref.title, data: ref.agsdl } : null;
     }
@@ -5831,7 +4354,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
     if (ref.kind === "plan-node") {
       const planNode =
-        appState.planNodes.find((candidate) => candidate.id === ref.id) ??
         ({
           id: ref.id,
           title: ref.title,
@@ -5850,7 +4372,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
 
     const branch =
-      appState.predictedBranches.find((candidate) => candidate.id === ref.id) ??
       ({
         id: ref.id,
         name: ref.title,
@@ -5964,12 +4485,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     set((state) => {
       const next = { ...state.composerDraftsByContextKey };
       const conversationIdSet = new Set(conversationIds);
-      const removedTaskIds = new Set(
-        state.conversations
-          .filter((conversation) => conversationIdSet.has(conversation.id))
-          .map((conversation) => conversation.task_id)
-          .filter((taskId): taskId is string => Boolean(taskId)),
-      );
       let changed = false;
       conversationIds.forEach((conversationId) => {
         const contextKey = `conversation:${conversationId}`;
@@ -5977,13 +4492,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           delete next[contextKey];
           changed = true;
         }
-      });
-      Object.keys(next).forEach((contextKey) => {
-        if (!contextKey.startsWith("context:Implement::")) return;
-        const taskId = contextKey.slice(contextKey.lastIndexOf("::") + 2);
-        if (!removedTaskIds.has(taskId)) return;
-        delete next[contextKey];
-        changed = true;
       });
       if (!changed && !conversationIds.some(id => id in state.pendingComposerDraftByConversationId)) return state;
       persistComposerDrafts(next);
@@ -6030,8 +4538,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     refs: ContextReference[],
   ): void => {
     if (!conversationId || !tauriIpc.isTauriAvailable()) return;
-    // A pending plan conversation has no database row; its composer draft keeps these refs.
-    if (pendingArchitectConversationDetailsById.has(conversationId)) return;
 
     const persistedRefs = persistableContextRefs(refs) ?? [];
     const persistence = enqueueToolboxPersistence(conversationId, async () => {
@@ -6121,9 +4627,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     if (typeof tauriIpc.getConversationToolboxState !== "function") {
       return;
     }
-    // Nothing is stored for a pending plan conversation: reading would clear the
-    // chips the composer restored from its draft.
-    if (pendingArchitectConversationDetailsById.has(conversationId)) return;
     try {
       await waitForToolboxPersistence(conversationId);
       lifecycle?.assertActive();
@@ -6174,19 +4677,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     orderedMessages: getOrderedConversationMessages,
     composerContextRefs: () => get().composerContextRefs,
     messageImages: () => get().messageImagesByMessageId,
-    loadModePrompt: mode => loadPreference<string>(MODE_PROMPT_KEYS_BY_MODE[mode]),
+    loadModePrompt: async mode => mode === "Implement" ? "" : loadPreference<string>(MODE_PROMPT_KEYS_BY_MODE[mode]),
     internalAgentProfilePromptKey: getInternalAgentProfilePromptPreferenceKey,
     loadPrompt: key => loadPreference<string>(key),
-    conversationTaskId: id => get().conversations.find(conversation => conversation.id === id)?.task_id,
-    task: id => useTaskStore.getState().getTaskById(id),
-    previousAssistantContext: id => assistantTurnContextByMessageId.get(id),
-    standaloneTaskInstruction: buildStandaloneImplementSystemInstruction,
-    taskArtifactContext: (task, allowWrites) => buildTaskArtifactContextBlock({ task, getPlan: getArchitectPlan, allowWrites }),
-    architectPlanInstructions: async (plan) => {
-      if (!demoWorkflowJourney) return ["Design the blueprint attached to this conversation. Read agsdl_get and its guide, then read the project files you need. Submit an ordered file_operations batch with blueprint_id and revision. Write Macro settings through macro_settings. Review the file-local diagnostics after saving. Use agsdl_save_version only when the user asks to freeze a version, with the exact current revision from agsdl_get. For downloads, call agsdl_download and let Macro show the card. Do not create a version merely because the user asks for a download."];
-      const { buildArchitectPlanInstructions } = await import("./chat/chatArchitectPlanPrompt");
-      return buildArchitectPlanInstructions(plan);
-    },
+    architectInstructions: ["Design the blueprint attached to this conversation. Read agsdl_get and its guide, then read the project files you need. Submit an ordered file_operations batch with blueprint_id and revision. Write Macro settings through macro_settings. Review the file-local diagnostics after saving. Use agsdl_save_version only when the user asks to freeze a version, with the exact current revision from agsdl_get. For downloads, call agsdl_download and let Macro show the card. Do not create a version merely because the user asks for a download."],
   };
 
   const prepareMessagesForRequest = async (
@@ -6194,12 +4688,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     allowedToolIds: string[],
     internalAgentProfile?: InternalAgentProfile | null,
     modeAtSend?: AppMode,
-    agentTypeAtSend?: AgentType | null,
     messageWithImagesId?: string,
     skillPermissionSnapshot?: SkillPermissionSnapshot | null,
     executionContextOverride?: ProjectExecutionContext,
     riskLevelOverride?: ToolRiskLevel,
-    architectPlanOverride?: ArchitectPlanRecord | null,
   ) => {
     // Admission precedes the shared preparer's image/codec copies. Its callers
     // transfer this owner to the stream or release it after physical completion.
@@ -6219,9 +4711,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
       : undefined;
     try {
       const prepared = await prepareChatMessages({
-        conversationId, allowedToolIds, internalAgentProfile, modeAtSend, agentTypeAtSend,
+        conversationId, allowedToolIds, internalAgentProfile, modeAtSend,
         messageWithImagesId, skillPermissionSnapshot, executionContextOverride,
-        riskLevelOverride, architectPlanOverride,
+        riskLevelOverride,
       }, {
         ...messagePreparationPorts,
         messageImages: () => admitted.images,
@@ -6555,36 +5047,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     } finally { resources?.release(); }
   };
 
-  const recalcConversation = (
-    conversationId: string,
-    messages: ChatMessage[],
-    updatedAt?: string,
-  ) => {
-    const conversationMessages =
-      indexMessagesByConversation(messages)[conversationId] ?? [];
-    const lastMessage = conversationMessages[conversationMessages.length - 1];
-    return {
-      message_count: conversationMessages.length,
-      last_message: lastMessage?.content ?? "",
-      updated_at: updatedAt ?? new Date().toISOString(),
-    };
-  };
-
-  const getConversationGroupId = (
-    conversation: Conversation,
-  ): string | null => {
-    if (conversation.group_id) {
-      return conversation.group_id;
-    }
-
-    return (
-      getProjectGroupByProjectId(
-        useAppStore.getState().projectGroups,
-        conversation.project_id,
-      )?.id ?? null
-    );
-  };
-
   const getConversationScopeMode = (conversation: Conversation): AppMode => {
     if (
       conversation.scope_mode === "Architect" ||
@@ -6608,9 +5070,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const isConversationAllowedForMode = (
     conversation: Conversation,
     mode: AppMode,
-    selectedGroupId: string | null,
-    selectedProjectId: string | null,
-    selectedTaskId: string | null,
   ): boolean => {
     if (getConversationScopeMode(conversation) !== mode) {
       return false;
@@ -6621,35 +5080,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
 
     if (mode === "Architect") {
-      if (!demoWorkflowJourney) {
-        const { draft } = useArchitectLibraryStore.getState();
+      const { draft } = useArchitectLibraryStore.getState();
         return draft?.conversationId === conversation.id && !conversation.task_id;
-      }
-      if (!selectedGroupId && !selectedProjectId) {
-        return false;
-      }
-
-      if (selectedGroupId) {
-        return (
-          getConversationGroupId(conversation) === selectedGroupId &&
-          !conversation.task_id
-        );
-      }
-      if (selectedProjectId) {
-        return (
-          conversation.project_id === selectedProjectId && !conversation.task_id
-        );
-      }
-      return !conversation.task_id;
-    }
-
-    if (mode === "Implement") {
-      if (!selectedTaskId) {
-        return !conversation.task_id;
-      }
-      const tasks = useTaskStore.getState().tasks;
-      const selectedTask = resolveTaskReference(tasks, selectedTaskId);
-      return Boolean(selectedTask && taskReferenceMatches(tasks, selectedTask, conversation.task_id));
     }
 
     return false;
@@ -6658,9 +5090,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const getFallbackConversationIdForMode = (
     conversations: Conversation[],
     mode: AppMode,
-    selectedGroupId: string | null,
-    selectedProjectId: string | null,
-    selectedTaskId: string | null,
     excludedConversationIds: ReadonlySet<string> = EMPTY_STRING_SET,
   ): string | null => {
     const scoped = conversations
@@ -6669,9 +5098,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         isConversationAllowedForMode(
           conversation,
           mode,
-          selectedGroupId,
-          selectedProjectId,
-          selectedTaskId,
         ),
       )
       .sort(
@@ -6680,25 +5106,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       );
 
     return scoped[0]?.id ?? null;
-  };
-
-  const getLatestConversationForTask = (
-    taskId: string,
-    conversations: Conversation[] = get().conversations,
-  ): Conversation | null => {
-    const tasks = useTaskStore.getState().tasks;
-    const task = resolveTaskReference(tasks, taskId);
-    if (!task) return null;
-    return conversations
-      .filter(
-        (conversation) =>
-          getConversationScopeMode(conversation) === "Implement" &&
-          taskReferenceMatches(tasks, task, conversation.task_id),
-      )
-      .sort(
-        (a, b) =>
-          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
-      )[0] ?? null;
   };
 
   type ConversationRemovalSnapshot = Pick<
@@ -6787,9 +5194,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const fallbackForCurrentMode = getFallbackConversationIdForMode(
       nextConversations,
       appState.mode,
-      appState.selectedGroupId,
-      appState.selectedProjectId,
-      appState.selectedTaskId,
     );
 
     const nextSelectedConversationId =
@@ -6845,7 +5249,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     for (const copy of readUnsavedAssistantResponsesFromStorage().filter(message => conversationIds.includes(message.conversation_id))) {
       await discardChatResponseCopy(copy, () => removeUnsavedAssistantResponseFromStorage(copy.id));
     }
-    clearPendingArchitectConversationsForConversationIds(conversationIds);
     clearGitStageCommitChallengesForConversations(conversationIds);
     clearAssistantTurnContextsForConversations(conversationIds);
     conversationIds.forEach((conversationId) => {
@@ -6879,7 +5282,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     conversationId: string,
     internalAgentProfile?: InternalAgentProfile | null,
     modeOverride?: AppMode,
-    agentTypeOverride?: AgentType | null,
     providerSnapshot?: {
       supportsNativeToolCalling: boolean;
       providerConfig: NonNullable<
@@ -6921,34 +5323,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
         : strategyFilterForSelectedProvider(toolIds);
     const appState = useAppStore.getState();
     const mode = modeOverride ?? appState.mode;
-    const activePlanContext = demoWorkflowJourney ? appState.activePlanContext : null;
-    const filterStrategyMutationToolsForActivePlan = (toolIds: string[]): string[] => {
-      if (
-        mode !== "Architect" ||
-        !isArchitectPlanStrategyMutationLocked(activePlanContext?.status)
-      ) {
-        return toolIds;
-      }
-      return toolIds.filter((toolId) => toolId !== "agsdl_update" && toolId !== "agsdl_save_version");
-    };
     const finalizeAllowedToolIds = (toolIds: string[]): string[] => {
-      const uniqueToolIds = filterStrategyMutationToolsForActivePlan(
-        restrictPreviewTools(Array.from(new Set(toolIds)), previewGrantForTask(appState.selectedTaskId)),
-      );
+      const uniqueToolIds = Array.from(new Set(toolIds));
       const providerToolIds = filterForSelectedProvider(uniqueToolIds);
       const filteredToolIds = filterToolIdsForInternalAgentProfile(
         providerToolIds,
         internalAgentProfile,
       );
-      // Review must be able to close the task checklist that blocks completion.
-      // Retain mode/provider admission above and risk/task restrictions below.
-      if (mode === "Implement" && internalAgentProfile === "task_reviewer") {
-        for (const toolId of ["task_todo_get", "task_todo_update"]) {
-          if (providerToolIds.includes(toolId) && !filteredToolIds.includes(toolId)) {
-            filteredToolIds.push(toolId);
-          }
-        }
-      }
       const riskFilteredToolIds = filterDeniedToolIdsForRiskLevel(
         filteredToolIds,
         riskLevel,
@@ -6958,21 +5339,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
         tauriAvailable: chatPersistenceAdapters.isTauriAvailable(),
       });
 
-      if (
-        internalAgentProfile === "task_reviewer" &&
-        uniqueToolIds.includes("apply_patch") &&
-        !availableToolIds.includes("apply_patch")
-      ) {
-        return Array.from(new Set([...availableToolIds, "apply_patch"]));
-      }
-
       return availableToolIds;
     };
 
-    const agentType =
-      mode === "Implement"
-        ? (agentTypeOverride ?? appState.agentType)
-        : null;
     const modePolicy = await getModePolicyForCurrentMode(mode, projectIdOverride);
     const lockedAgentToolIds = LOCKED_AGENT_TOOL_IDS.filter((toolId) =>
       modePolicy.allowedToolIds.includes(toolId),
@@ -6983,7 +5352,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       supportsNativeToolCalling: true,
       providerType: selectedProvider?.providerType,
       mode,
-      agentType,
     });
 
     if (mode === "Chat") {
@@ -7004,11 +5372,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       .map((tool) => tool.id);
 
     const modeAllowedToolIds =
-      mode === "Implement" && agentType
-        ? getImplementAgentToolPolicy(agentType).allowedToolIds.filter(
-            (toolId) => modePolicy.allowedToolIds.includes(toolId),
-          )
-        : modePolicy.allowedToolIds;
+      modePolicy.allowedToolIds;
 
     return finalizeAllowedToolIds(
       [
@@ -7086,37 +5450,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
   ];
 
-  const prepareManualFeatureMetadataMessages = (
-    taskTitle: string,
-    firstUserContent: string,
-    unavailableBranchNames: string[] = [],
-    selectedTaskKind?: StandaloneTaskKind | null,
-  ) => {
-    const unavailableBranchSummary =
-      unavailableBranchNames.length > 0
-        ? ` These branch names are already taken and must not be reused: ${unavailableBranchNames.join(", ")}. Return a different featureSlug.`
-        : "";
-
-    return [
-      {
-        role: "system" as const,
-        content:
-          "Generate concise metadata for a standalone implementation task. Return ONLY valid JSON with keys: title, description, featureSlug, taskKind. " +
-          "title: 3-7 words, specific and action-oriented. description: one clear sentence under 180 characters. " +
-          "featureSlug: lowercase kebab-case branch slug without any branch prefix. " +
-          (selectedTaskKind
-            ? `taskKind must be exactly ${selectedTaskKind}, as selected by the user. Do not change it. `
-            : "taskKind must be exactly feature, bugfix, hotfix, or direct. ") +
-          "The concrete branch name is rendered later from the selected project's Git Flow template." +
-          unavailableBranchSummary,
-      },
-      {
-        role: "user" as const,
-        content: `Task title: ${taskTitle}\nImplementation request: ${firstUserContent}`,
-      },
-    ];
-  };
-
   const updateConversationMetadataLocally = (
     conversationId: string,
     metadata: { title: string; description: string },
@@ -7152,109 +5485,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     });
   };
 
-  type ManualFeatureDraftRecovery = {
-    taskId: string;
-    conversationId: string;
-    metadata: {
-      title: string;
-      description: string;
-    };
-  };
-
-  const getManualFeatureDraftRecoveryMetadata = (
-    conversationId: string,
-  ): ManualFeatureDraftRecovery["metadata"] => {
-    const conversation = get().conversations.find(
-      (candidate) => candidate.id === conversationId,
-    );
-
-    return {
-      title: conversation?.title?.trim() || "New feature",
-      description: conversation?.description ?? "",
-    };
-  };
-
-  const rollbackManualFeatureDraftAfterFailedLaunch = async (
-    recovery: ManualFeatureDraftRecovery,
-  ) => {
-    try {
-      await useTaskStore.getState().revertManualFeatureToDraft({
-        taskId: recovery.taskId,
-        conversationId: recovery.conversationId,
-        title: recovery.metadata.title,
-        description: recovery.metadata.description,
-      });
-      await persistConversationMetadata(
-        recovery.conversationId,
-        recovery.metadata,
-      );
-    } catch (error) {
-      console.warn(
-        "Failed to revert manual feature draft after assistant launch failure:",
-        error,
-      );
-    }
-  };
-
-  const maybeFinalizeManualFeatureDraftForAssistantRequest = async (params: {
-    conversationId: string;
-    taskId: string;
-    userContent: string;
-    providerId: string;
-    providerType: string;
-    baseUrl: string;
-    apiKey?: string;
-    modelId: string;
-    reasoningEffort?: ReasoningEffort | null;
-    onStep?: (step: StandaloneTaskLaunchStep) => void;
-  }): Promise<ManualFeatureDraftRecovery | null> => {
-    const task = useTaskStore.getState().getTaskById(params.taskId);
-    if (
-      !task ||
-      task.task_source !== "standalone" ||
-      task.standalone_kind !== "manual_feature" ||
-      task.draft !== true
-    ) {
-      return null;
-    }
-
-    const recovery: ManualFeatureDraftRecovery = {
-      taskId: params.taskId,
-      conversationId: params.conversationId,
-      metadata: getManualFeatureDraftRecoveryMetadata(params.conversationId),
-    };
-
-    try {
-      await finalizeManualFeatureDraftIfNeeded({
-        conversationId: params.conversationId,
-        taskId: params.taskId,
-        firstUserContent: params.userContent,
-        providerId: params.providerId,
-        providerType: params.providerType,
-        baseUrl: params.baseUrl,
-        apiKey: params.apiKey,
-        modelId: params.modelId,
-        reasoningEffort: params.reasoningEffort,
-        onStep: params.onStep,
-      });
-    } catch (error) {
-      await rollbackManualFeatureDraftAfterFailedLaunch(recovery);
-      throw error;
-    }
-
-    return recovery;
-  };
-
-  const shouldGenerateArchitectPlanTitleFromFirstMessage = (
-    plan: ArchitectPlanRecord,
-    conversationId: string,
-  ): boolean =>
-    plan.status !== "deleted" &&
-    plan.conversationId === conversationId &&
-    isCanonicalArchitectPlan(plan) &&
-    isDefaultNewPlanFamilyLabel(plan.label) &&
-    !hasPersistedArchitectStrategy(plan);
-
   const requestConversationMetadata = async (params: {
     firstUserContent: string;
     providerAdmission: import("../services/ipc/chatAdmission").ProviderAdmission;
@@ -7285,519 +5515,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     return extractMetadataFromModelOutput(output);
   };
 
-  const requestConversationMetadataWithRetries = async (
-    params: Parameters<typeof requestConversationMetadata>[0],
-    attemptLimit: number,
-  ): Promise<{ title: string; description: string }> => {
-    let lastError: unknown = null;
-
-    for (let attempt = 0; attempt < attemptLimit; attempt += 1) {
-      try {
-        return await requestConversationMetadata(params);
-      } catch (error) {
-        lastError = error;
-      }
-    }
-
-    throw lastError ?? new Error("Failed to generate conversation metadata.");
-  };
-
-  const hydrateActiveArchitectPlanIfNeeded = async (params: {
-    updatedPlan: ArchitectPlanRecord;
-    targetBranch: string;
-  }) => {
-    const appState = useAppStore.getState();
-    if (
-      appState.activeArchitectPlanId !== params.updatedPlan.id ||
-      resolveTargetBranch(appState.activePlanContext?.targetBranch) !==
-        params.targetBranch
-    ) {
-      return;
-    }
-
-    appState.setPlanNodes(params.updatedPlan.nodes || []);
-    appState.setPredictedBranches(params.updatedPlan.predictedBranches || []);
-    appState.setActivePlanContext({
-      id: params.updatedPlan.id,
-      slug: params.updatedPlan.slug,
-      title: params.updatedPlan.title,
-      label: params.updatedPlan.label,
-      description: params.updatedPlan.description,
-      status: params.updatedPlan.status,
-      targetBranch: params.updatedPlan.targetBranch,
-      targetBranchesByProjectId: params.updatedPlan.targetBranchesByProjectId,
-      executionModesByProjectId: params.updatedPlan.executionModesByProjectId,
-      hasMixedTargetBranches:
-        Boolean(params.updatedPlan.targetBranchesByProjectId) &&
-        new Set(
-          Object.values(params.updatedPlan.targetBranchesByProjectId || {}),
-        ).size > 1,
-    });
-
-  };
-
-  const syncConversationMetadataFromArchitectPlan = async (
-    conversationId: string,
-    plan: ArchitectPlanRecord,
-    descriptionOverride?: string,
-  ) => {
-    await persistConversationMetadata(conversationId, {
-      title: getArchitectPlanConversationTitle(plan),
-      description: descriptionOverride ?? plan.description ?? "",
-    });
-  };
-
-  const finalizeManualFeatureDraftIfNeeded = async (params: {
-    conversationId: string;
-    taskId: string;
-    firstUserContent: string;
-    providerId: string;
-    providerType: string;
-    baseUrl: string;
-    apiKey?: string;
-    modelId: string;
-    reasoningEffort?: ReasoningEffort | null;
-    onStep?: (step: StandaloneTaskLaunchStep) => void;
-  }) => {
-    const taskStore = useTaskStore.getState();
-    const task = taskStore.getTaskById(params.taskId);
-    if (
-      !task ||
-      task.task_source !== "standalone" ||
-      task.standalone_kind !== "manual_feature" ||
-      task.draft !== true
-    ) {
-      return;
-    }
-
-    params.onStep?.("creating_name");
-    const metadataProviderContext =
-      await resolveMetadataGenerationProviderContext({
-        providerId: params.providerId,
-        providerType: params.providerType,
-        baseUrl: params.baseUrl,
-        apiKey: params.apiKey,
-        modelId: params.modelId,
-        reasoningEffort: params.reasoningEffort,
-      });
-    const selectedTaskKind = task.task_kind ?? null;
-    const keepSelectedTaskKind = (
-      metadata: ReturnType<typeof buildManualFeatureFallbackMetadata>,
-    ): ReturnType<typeof buildManualFeatureFallbackMetadata> =>
-      selectedTaskKind ? { ...metadata, taskKind: selectedTaskKind } : metadata;
-
-    const appState = useAppStore.getState();
-    const executionTask = retargetImplementTaskForSelection(task, {
-      standaloneProjects: appState.standaloneProjects,
-      projectGroups: appState.projectGroups,
-      selectedGroupId: appState.selectedGroupId,
-      selectedProjectId: appState.selectedProjectId,
-    });
-    const projectIds = Array.from(
-      new Set(
-        [...(executionTask.project_ids || []), executionTask.project_id].filter(
-          (projectId): projectId is string =>
-            typeof projectId === "string" && projectId.trim().length > 0,
-        ),
-      ),
-    );
-
-    const renderManualFeatureBranchCandidates = (
-      featureSlug: string,
-      taskKind: StandaloneTaskKind,
-    ): Array<{ projectId: string; branchName: string }> => {
-      if (taskKind === "direct") {
-        return [];
-      }
-      const projectIdsToCheck =
-        projectIds.length > 0
-          ? projectIds.filter((projectId) =>
-              isProjectGitActionable(appState.getProjectById(projectId)),
-            )
-          : appState.selectedGroupId
-            ? getScopedGitActionableProjectIds(
-                {
-                  standaloneProjects: appState.standaloneProjects,
-                  projectGroups: appState.projectGroups,
-                },
-                appState.selectedGroupId,
-                null,
-              )
-            : appState.selectedProjectId
-              ? getScopedGitActionableProjectIds(
-                  {
-                    standaloneProjects: appState.standaloneProjects,
-                    projectGroups: appState.projectGroups,
-                  },
-                  null,
-                  appState.selectedProjectId,
-                )
-            : [];
-
-      return projectIdsToCheck.map((projectId) => ({
-        projectId,
-        branchName: renderStandaloneTaskBranchName({
-          taskKind,
-          taskSlug: featureSlug,
-          settings: appState.getProjectById(projectId)?.gitFlowSettings,
-        }),
-      }));
-    };
-
-    const findConflictingBranchCandidates = async (
-      featureSlug: string,
-      taskKind: StandaloneTaskKind,
-    ): Promise<Array<{ projectId: string; branchName: string }>> => {
-      if (!tauriIpc.isTauriAvailable()) {
-        return [];
-      }
-
-      const branchCandidates = renderManualFeatureBranchCandidates(featureSlug, taskKind);
-
-      const conflictResults = await Promise.all(
-        branchCandidates.map(async (candidate) => {
-          const repoPath = appState
-            .getProjectById(candidate.projectId)
-            ?.path?.trim();
-          if (!repoPath) {
-            return null;
-          }
-
-          const branches = await tauriIpc.gitBranchList(repoPath);
-          const branchTaken = [...branches.local, ...branches.remote].some(
-            (branch) =>
-              branchNameMatchesCandidate(branch.name, candidate.branchName),
-          );
-
-          return branchTaken ? candidate : null;
-        }),
-      );
-
-      return conflictResults.filter(
-        (candidate): candidate is { projectId: string; branchName: string } =>
-          Boolean(candidate),
-      );
-    };
-
-    const requestManualFeatureMetadata = async (
-      unavailableBranchNames: string[],
-    ) => {
-      const abortController = new AbortController();
-      let timeoutId: ReturnType<typeof setTimeout> | null = null;
-      const timeout = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          abortController.abort();
-          reject(new Error('Manual feature metadata generation timed out.'));
-        }, MANUAL_FEATURE_METADATA_TIMEOUT_MS);
-      });
-
-      let output: string;
-      try {
-        output = await Promise.race([
-          sendChatNonStreaming({
-          providerAdmission: { kind: 'utility' },
-            providerId: metadataProviderContext.providerId,
-            providerType: metadataProviderContext.providerType,
-            baseUrl: metadataProviderContext.baseUrl,
-            apiKey: metadataProviderContext.apiKey,
-            modelId: metadataProviderContext.modelId,
-            reasoningEffort: metadataProviderContext.reasoningEffort,
-            messages: prepareManualFeatureMetadataMessages(
-              task.title,
-              params.firstUserContent,
-              unavailableBranchNames,
-              selectedTaskKind,
-            ),
-            signal: abortController.signal,
-            onComplete: () => {},
-            onError: () => {},
-          }),
-          timeout,
-        ]);
-      } finally {
-        if (timeoutId !== null) clearTimeout(timeoutId);
-      }
-      return keepSelectedTaskKind(extractManualFeatureMetadataFromModelOutput(output));
-    };
-
-    const resolveAvailableFallbackSlug = async (
-      baseSlug: string,
-    ): Promise<string> => {
-      const normalizedBaseSlug = normalizeManualFeatureSlugInput(baseSlug);
-
-      for (let suffix = 0; suffix < 50; suffix += 1) {
-        const candidateSlug =
-          suffix === 0
-            ? normalizedBaseSlug
-            : normalizeManualFeatureSlugInput(
-                `${normalizedBaseSlug}-${suffix + 1}`,
-              );
-        const conflictingCandidates =
-          await findConflictingBranchCandidates(candidateSlug, metadata.taskKind);
-        if (conflictingCandidates.length === 0) {
-          return candidateSlug;
-        }
-      }
-
-      return `work-${Date.now().toString(36)}`;
-    };
-
-    let metadata = keepSelectedTaskKind(
-      buildManualFeatureFallbackMetadata(params.firstUserContent, task.title),
-    );
-    let unavailableBranchNames: string[] = [];
-
-    for (
-      let attempt = 0;
-      attempt < MANUAL_FEATURE_METADATA_ATTEMPT_LIMIT;
-      attempt += 1
-    ) {
-      if (attempt === 0) {
-        try {
-          metadata = await requestManualFeatureMetadata(unavailableBranchNames);
-        } catch {
-          metadata = keepSelectedTaskKind(
-            buildManualFeatureFallbackMetadata(params.firstUserContent, task.title),
-          );
-        }
-      } else {
-        try {
-          metadata = await requestManualFeatureMetadata(unavailableBranchNames);
-        } catch {
-          metadata = {
-            ...metadata,
-            featureSlug: await resolveAvailableFallbackSlug(
-              metadata.featureSlug,
-            ),
-          };
-        }
-      }
-
-      const conflictingCandidates = await findConflictingBranchCandidates(
-        metadata.featureSlug,
-        metadata.taskKind,
-      );
-      if (conflictingCandidates.length === 0) {
-        break;
-      }
-
-      unavailableBranchNames = Array.from(
-        new Set([
-          ...unavailableBranchNames,
-          ...conflictingCandidates.map((candidate) => candidate.branchName),
-        ]),
-      );
-      if (attempt === MANUAL_FEATURE_METADATA_ATTEMPT_LIMIT - 1) {
-        metadata = {
-          ...metadata,
-          featureSlug: await resolveAvailableFallbackSlug(metadata.featureSlug),
-        };
-        break;
-      }
-    }
-
-    updateConversationMetadataLocally(params.conversationId, metadata);
-
-    params.onStep?.("creating_workspace");
-    const [conversationMetadataResult, taskFinalizationResult] =
-      await Promise.allSettled([
-        tauriIpc.isTauriAvailable()
-          ? tauriIpc.updateConversationDetails({
-              id: params.conversationId,
-              title: metadata.title,
-              description: metadata.description,
-            })
-          : Promise.resolve(),
-        taskStore.finalizeManualFeatureDraft({
-          taskId: params.taskId,
-          conversationId: params.conversationId,
-          title: metadata.title,
-          description: metadata.description,
-          featureSlug: metadata.featureSlug,
-          taskKind: metadata.taskKind,
-        }),
-      ]);
-    if (taskFinalizationResult.status === "rejected") {
-      throw taskFinalizationResult.reason;
-    }
-    if (conversationMetadataResult.status === "rejected") {
-      throw conversationMetadataResult.reason;
-    }
-    await taskStore.startTask(params.taskId, {
-      onWorkspacesPrepared: () => params.onStep?.("preparing_project"),
-    });
-
-    const refreshedTask = useTaskStore.getState().getTaskById(params.taskId);
-    if (
-      !refreshedTask ||
-      refreshedTask.draft ||
-      refreshedTask.status !== "InProgress"
-    ) {
-      const failureMessage =
-        useTaskStore.getState().lastError ||
-        "Failed to initialize the manual feature execution context.";
-      throw new Error(failureMessage);
-    }
-  };
-
-  const loadRecoverableArchitectPlan = async (params: {
-    architectPlan: {
-      planId: string;
-      targetBranch: string;
-    };
-    conversationId: string;
-  }): Promise<ArchitectPlanRecord | null> => {
-    try {
-      const plan = await getArchitectPlan(
-        params.architectPlan.targetBranch,
-        params.architectPlan.planId,
-      );
-      if (
-        !plan ||
-        !shouldGenerateArchitectPlanTitleFromFirstMessage(
-          plan,
-          params.conversationId,
-        )
-      ) {
-        return null;
-      }
-
-      return plan;
-    } catch (error) {
-      console.warn(
-        "Failed to load architect plan metadata from first message:",
-        error,
-      );
-      return null;
-    }
-  };
-
-  const bindPendingArchitectConversationIfNeeded = async (params: {
-    architectPlan: {
-      planId: string;
-      targetBranch: string;
-    };
-    conversationId: string;
-  }): Promise<boolean> => {
-    const pendingConversationId = getPendingArchitectConversationId({
-      targetBranch: params.architectPlan.targetBranch,
-      planId: params.architectPlan.planId,
-    });
-    if (!pendingConversationId) {
-      return true;
-    }
-    if (pendingConversationId !== params.conversationId) {
-      return false;
-    }
-
-    try {
-      await bindArchitectPlanConversation({
-        branchName: params.architectPlan.targetBranch,
-        planId: params.architectPlan.planId,
-        conversationId: params.conversationId,
-      });
-      const draftConversationId = get().composerDraftConversationAliases[params.conversationId];
-      if (draftConversationId) {
-        // The plan now reopens this conversation, so its draft moves here.
-        setComposerDraftConversationAlias(draftConversationId, params.conversationId, params.conversationId);
-        get().migrateComposerDraftContext(
-          `conversation:${draftConversationId}`,
-          `conversation:${params.conversationId}`,
-        );
-      }
-      clearPendingArchitectConversationForPlan({
-        targetBranch: params.architectPlan.targetBranch,
-        planId: params.architectPlan.planId,
-      });
-      return true;
-    } catch (error) {
-      logArchitectTranscriptEvent(
-        "warn",
-        "architect_conversation_binding_failed",
-        {
-          planId: params.architectPlan.planId,
-          conversationId: params.conversationId,
-          error: toServiceError(error).message,
-        },
-      );
-      return false;
-    }
-  };
-
-  const applyArchitectPlanInitialMetadata = async (params: {
-    architectPlan: {
-      planId: string;
-      targetBranch: string;
-    };
-    conversationId: string;
-    metadata: {
-      title: string;
-      description: string;
-    };
-  }): Promise<boolean> => {
-    const recoverablePlan = await loadRecoverableArchitectPlan({
-      architectPlan: params.architectPlan,
-      conversationId: params.conversationId,
-    });
-    if (!recoverablePlan) {
-      return false;
-    }
-
-    const nextDescription =
-      recoverablePlan.description.trim() || params.metadata.description;
-    const updatedPlan = await updateArchitectPlan({
-      branchName: params.architectPlan.targetBranch,
-      planId: recoverablePlan.id,
-      label: params.metadata.title,
-      description: nextDescription,
-    });
-
-    await syncConversationMetadataFromArchitectPlan(
-      params.conversationId,
-      updatedPlan,
-      nextDescription,
-    );
-    await hydrateActiveArchitectPlanIfNeeded({
-      updatedPlan,
-      targetBranch: params.architectPlan.targetBranch,
-    });
-
-    set((state) => ({
-      architectPlanNamingRecovery:
-        state.architectPlanNamingRecovery?.planId === updatedPlan.id &&
-        state.architectPlanNamingRecovery?.conversationId ===
-          params.conversationId
-          ? null
-          : state.architectPlanNamingRecovery,
-    }));
-
-    return true;
-  };
-
-  // The plan keeps its default name; naming it stays an optional follow-up.
-  const notifyArchitectPlanNamingRecovery = (planId: string) => {
-    // A notice left from another plan must not act on the current recovery.
-    const ownsRecovery = () => get().architectPlanNamingRecovery?.planId === planId;
-    notify.actionRequired(
-      i18n.t("architect.planNamingRecovery.title", "Plan name not generated"),
-      {
-        description: i18n.t("architect.planNamingRecovery.description", "The plan keeps its default name."),
-        notificationKey: `architect-plan-naming:${planId}`,
-        tone: "warning",
-        actions: [
-          {
-            label: i18n.t("architect.planNamingRecovery.retryAi", "Retry AI"),
-            onClick: async () => { if (ownsRecovery()) await get().retryArchitectPlanNamingRecovery(); },
-          },
-          {
-            label: i18n.t("architect.planNamingRecovery.nameManually", "Name manually"),
-            onClick: () => { if (ownsRecovery()) get().setArchitectPlanNamingRecoveryStage("manual"); },
-          },
-        ],
-      },
-    );
-  };
-
   const maybeGenerateConversationMetadata = async (params: {
     conversationId: string;
     providerAdmission: import("../services/ipc/chatAdmission").ProviderAdmission;
@@ -7809,10 +5526,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     apiKey?: string;
     modelId: string;
     reasoningEffort?: ReasoningEffort | null;
-    architectPlan?: {
-      planId: string;
-      targetBranch: string;
-    };
   }) => {
     const {
       conversationId,
@@ -7823,11 +5536,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
       apiKey,
       modelId,
       reasoningEffort,
-      architectPlan,
     } = params;
 
     const initialConversation = get().conversations.find((conversation) => conversation.id === conversationId);
-    const protectChatTitle = !architectPlan && initialConversation?.scope_mode === "Chat";
+    const protectChatTitle = initialConversation?.scope_mode === "Chat";
     const canApplyChatTitle = () => !protectChatTitle || (
       !manuallyRenamedConversationIds.has(conversationId) &&
       get().conversations.some((conversation) => conversation.id === conversationId && conversation.title === initialConversation?.title)
@@ -7857,53 +5569,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           modelId,
           reasoningEffort,
         });
-
-      if (architectPlan) {
-        const recoverablePlan = await loadRecoverableArchitectPlan({
-          architectPlan,
-          conversationId,
-        });
-        if (recoverablePlan) {
-          try {
-            const metadata = await requestConversationMetadataWithRetries(
-              {
-                firstUserContent,
-                providerAdmission: { kind: 'utility' },
-                ...metadataProviderContext,
-              },
-              ARCHITECT_PLAN_METADATA_ATTEMPT_LIMIT,
-            );
-            await applyArchitectPlanInitialMetadata({
-              architectPlan,
-              conversationId,
-              metadata,
-            });
-          } catch (error) {
-            console.warn(
-              "Failed to generate architect plan metadata from first message:",
-              error,
-            );
-            set({
-              architectPlanNamingRecovery: {
-                conversationId,
-                planId: architectPlan.planId,
-                targetBranch: architectPlan.targetBranch,
-                firstUserContent,
-                providerId,
-                modelId,
-                reasoningEffort,
-                stage: "choice",
-                isSubmitting: false,
-                error: null,
-              },
-            });
-            notifyArchitectPlanNamingRecovery(architectPlan.planId);
-          }
-          return;
-        }
-
-        return;
-      }
 
       if (params.signal.aborted) throw new DOMException('Metadata cancelled before dispatch.', 'AbortError');
       const metadata = await requestConversationMetadata({
@@ -7968,13 +5633,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const mode = app.mode;
     return {
       mode,
-      agentType: mode === "Implement" ? app.agentType : null,
-      blueprintId: mode === "Architect" && !demoWorkflowJourney ? selectedBlueprintForConversation(conversationId)?.id : undefined,
-      architectPlan: mode === "Architect" && demoWorkflowJourney && app.activeArchitectPlanId
-        ? { planId: app.activeArchitectPlanId, targetBranch: resolveTargetBranch(app.activePlanContext?.targetBranch) }
-        : undefined,
-      conversationTaskId: chat.conversations.find((conversation) => conversation.id === conversationId)?.task_id ?? null,
-      selectedTaskId: mode === "Implement" ? (app.selectedTaskId ?? "") : "",
+      blueprintId: mode === "Architect" ? selectedBlueprintForConversation(conversationId)?.id : undefined,
       executionContext: resolveConversationExecutionContext(conversationId),
       composerContextRefs: persistableContextRefs(chat.composerContextRefs),
       composerRevision: composerContextRefsRevision,
@@ -8008,15 +5667,15 @@ export const useChatStore = create<ChatStore>((set, get) => {
   });
 
   const revalidateQueuedExecutionContext = async (entry: QueuedSubmission) => {
-    if (entry.intent.mode === "Architect" && !demoWorkflowJourney) {
+    if (entry.intent.mode === "Architect") {
       if (!entry.intent.blueprintId || selectedBlueprintForConversation(entry.input.conversationId)?.id !== entry.intent.blueprintId)
         throw new Error("The original blueprint is no longer selected.");
       return resolveProjectExecutionContext({ mode: "Architect", projects: [] });
     }
     const { revalidateQueuedExecutionContext: revalidate } = await import("./chat/chatQueuedSubmissionContext");
     return revalidate(entry, {
-      app: () => useAppStore.getState(), tasks: () => useTaskStore.getState(),
-      conversations: () => get().conversations, getPlan: getArchitectPlan,
+      app: () => useAppStore.getState(),
+      conversations: () => get().conversations,
     });
   };
 
@@ -8036,13 +5695,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
     id?: string;
     conversationId: string;
     turnId: string;
-    taskId: string;
     content: string;
     hiddenContext?: string;
     providerInputItems?: unknown[];
     contextRefs?: ChatMessage["context_refs"];
   }): Promise<ChatMessage> => {
-    assertImplementConversationContext(params.conversationId);
+    assertConversationCanSend(params.conversationId);
     assertBlueprintAttachment(params.conversationId, params.contextRefs);
     try {
       return await createUserMessage(chatPersistenceAdapters, params);
@@ -8057,7 +5715,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
   const buildAssistantMessageForSend = async (params: {
     conversationId: string;
     turnId: string;
-    taskId: string;
   }): Promise<ChatMessage> => {
     try {
       return await createAssistantPlaceholderMessage(
@@ -8074,20 +5731,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
   const prepareAssistantStreamLaunch = async (params: PrepareAssistantStreamParams, beforePilotEffect?: () => Promise<void>) => {
     const capturedRuntime = turnRuntime.read(params.conversationId);
-    assertImplementConversationContext(params.conversationId);
-    const conflict = getConflictAssistantContext(params.conversationId);
-    if (conflict) {
-      await assertConflictAssistantSend(params.conversationId, params.resolvedTaskId);
-      if (params.modeAtSend !== 'Implement') throw buildSendError('Conflict inspection requires Implement mode.');
-      params = { ...params, internalAgentProfile: 'repo_auditor',
-        executionContext: scopeConflictAssistantExecutionContext(params.executionContext ?? resolveConversationExecutionContext(params.conversationId), conflict),
-        ...(params.turnCapabilities ? { turnCapabilities: {
-          ...params.turnCapabilities, internalAgentProfile: 'repo_auditor',
-          allowedToolIds: filterToolIdsForInternalAgentProfile(params.turnCapabilities.allowedToolIds, 'repo_auditor'),
-          mcpTools: [], mcpServers: [], skillToolIds: [], runnableSkillToolIds: [],
-        } } : {}),
-      };
-    }
+    assertConversationCanSend(params.conversationId);
     const isCurrent = () => (capturedRuntime.phase === "preparing" || capturedRuntime.phase === "overflow_recovery") &&
       turnRuntime.read(params.conversationId) === capturedRuntime &&
       !capturedRuntime.abortController?.signal.aborted && !deletedConversationIds.has(params.conversationId);
@@ -8097,22 +5741,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (!isCurrent()) throw new ChatTurnSupersededError();
       return effect();
     };
-    const capturedPlan = params.turnCapabilities?.architectPlanContext ?? (params.architectPlanAtSend
-      ? await getArchitectPlan(params.architectPlanAtSend.targetBranch, params.architectPlanAtSend.planId)
-      : undefined);
-    if (params.architectPlanAtSend && !capturedPlan) throw buildSendError(i18n.t(
-      'chat.queuePlanUnavailable', 'The original plan is unavailable for this queued message.',
-    ));
     const launch = await prepareChatRequest(params, {
       isCurrent,
-      tasks: { find: (id) => useTaskStore.getState().getTaskById(id) },
       policy: {
         resolveInternalAgentProfile,
         filterForInternalAgentProfile: filterToolIdsForInternalAgentProfile,
       },
       tools: {
         canOfferPrivateCall: canOfferChatPrivateCall,
-        previewGrantForTask,
         ensureLoaded: ensureToolsLoaded,
         loadStatus: () => {
           const tools = useToolsStore.getState();
@@ -8126,8 +5762,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           return { servers: tools.mcpServers ?? [], enabledTools: () => tools.getEnabledMCPTools() };
         },
         allowedForMode: (...args) => getAllowedToolIdsForCurrentMode(params.conversationId, ...args),
-        filterForImplementTask: filterToolIdsForImplementTask,
-        filterForArchitectPlan: (ids, context) => demoWorkflowJourney ? filterToolIdsForArchitectPlan(ids, context, capturedPlan) : ids,
         resolveScopedMcp: (...args) => guardPreparationEffect(() => resolveScopedMcpRuntime(...args)),
         reportUnavailableMcpServers: (failures, description) => {
           devLogger.warn("Scoped MCP servers are unavailable", { failures });
@@ -8161,7 +5795,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       },
       context: {
         executionContext: resolveConversationExecutionContext,
-        prepareMessages: (...args) => guardPreparationEffect(() => prepareMessagesForRequest(...args, capturedPlan)),
+        prepareMessages: (...args) => guardPreparationEffect(() => prepareMessagesForRequest(...args)),
         citations: (id) => useCitationsStore.getState().getConversationContextCitations(id),
         fileRefPath: getFileRefPath,
       },
@@ -8181,7 +5815,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       },
       persistence: { providerInputItems: (...args) => guardPreparationEffect(() => persistProviderInputItemsForMessage(...args)) },
     });
-    return { ...launch, architectPlanContext: capturedPlan };
+    return launch;
   };
 
   const removeEmptyAssistantPlaceholderFromState = (
@@ -8454,70 +6088,33 @@ export const useChatStore = create<ChatStore>((set, get) => {
         (!plan.keptMessageIds.has(message.id) || message.id === params.messageId))
         .map(message => getMessageTurnId(message)).filter((id): id is string => Boolean(id)))]);
     try {
-      await serializeAgentCodeCheckpointMutation(params.conversationId, async () => {
-        const existing = await getLoadedAgentCodeCheckpoints(params.conversationId);
-        const checkpointHistory = await loadAgentCodeCheckpointHistory(
-          params.conversationId,
-        );
-        const pruned = pruneAgentCodeCheckpointsToMessageIds(
-          existing,
-          params.conversationId,
-          plan.keptMessageIds,
-        );
-        const checkpointsChanged = pruned.length !== existing.length;
-        const codeCheckpointsJson = checkpointsChanged
-          ? serializeAgentCodeCheckpointHistory(
-              pruned,
-              checkpointHistory.oldestCompleteSequence,
-            )
-          : null;
-
-        if (tauriIpc.isTauriAvailable()) {
-          if (params.replayRecovery) {
-            params.assertUserWrite?.();
-            await tauriIpc.dbPrepareConversationReplay({
-              conversationId: params.conversationId,
-              messageId: params.messageId,
-              sessionId: params.replayRecovery.sessionId,
-              turnId: params.replayRecovery.turnId,
-              replayId: params.replayRecovery.replayId,
-              content: params.replayRecovery.content,
-              hiddenContext: params.replayRecovery.hiddenContext ?? null,
-              contextRefsJson: params.replayRecovery.contextRefs ? JSON.stringify(params.replayRecovery.contextRefs) : null,
-              providerInputItemsJson: params.replayRecovery.providerInputItems
-                ? JSON.stringify(params.replayRecovery.providerInputItems)
-                : null,
-              codeCheckpointsJson,
-              deleteContextCompactionState: plan.shouldDeleteContextCompactionState,
-            });
-          } else {
-            await tauriIpc.dbTrimConversationReplay({
-              conversationId: params.conversationId,
-              afterMessageId: params.messageId,
-              codeCheckpointsJson,
-              deleteContextCompactionState: plan.shouldDeleteContextCompactionState,
-            });
-          }
-        } else {
-          await deletePersistedMessagesAfter(
-            chatPersistenceAdapters,
-            params.conversationId,
-            params.messageId,
-          );
-          if (checkpointsChanged) {
-            await saveAgentCodeCheckpoints(params.conversationId, pruned);
-          }
+      if (tauriIpc.isTauriAvailable()) {
+        if (!params.replayRecovery) {
+          throw new Error("A saved conversation can only be trimmed with a recovery point.");
         }
-
-        if (checkpointsChanged) {
-          set((state) => ({
-            agentCodeCheckpointsByConversationId: {
-              ...state.agentCodeCheckpointsByConversationId,
-              [params.conversationId]: pruned,
-            },
-          }));
-        }
-      });
+        params.assertUserWrite?.();
+        await tauriIpc.dbPrepareConversationReplay({
+          conversationId: params.conversationId,
+          messageId: params.messageId,
+          sessionId: params.replayRecovery.sessionId,
+          turnId: params.replayRecovery.turnId,
+          replayId: params.replayRecovery.replayId,
+          content: params.replayRecovery.content,
+          hiddenContext: params.replayRecovery.hiddenContext ?? null,
+          contextRefsJson: params.replayRecovery.contextRefs ? JSON.stringify(params.replayRecovery.contextRefs) : null,
+          providerInputItemsJson: params.replayRecovery.providerInputItems
+            ? JSON.stringify(params.replayRecovery.providerInputItems)
+            : null,
+          codeCheckpointsJson: null,
+          deleteContextCompactionState: plan.shouldDeleteContextCompactionState,
+        });
+      } else {
+        await deletePersistedMessagesAfter(
+          chatPersistenceAdapters,
+          params.conversationId,
+          params.messageId,
+        );
+      }
     } catch (error) {
       const normalized = toServiceError(error);
       set({ lastError: normalized.message, sendState: "error" });
@@ -8541,12 +6138,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
   const restartAssistantFromEditedMessage = async (params: {
     providerAdmission: ProviderAdmission;
-    architectPlanAtSend?: { planId: string; targetBranch: string };
     sessionId: string;
     turnId: string;
     messageId: string;
     conversationId: string;
-    taskId: string;
     userContent: string;
     modeAtSend: AppMode;
     providerId: string;
@@ -8558,8 +6153,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     executionContext: ProjectExecutionContext;
     providerSupportsNativeToolCalling: boolean;
     abortController: AbortController;
-    manualFeatureDraftRecovery?: ManualFeatureDraftRecovery | null;
-    agentTypeAtSend: AgentType | null;
     replayRecovery?: {
       replayId: string;
       onLaunched: () => Promise<void>;
@@ -8568,12 +6161,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
     };
   }): Promise<boolean> => {
     continuationIntents.set(params.conversationId, { ...captureQueuedSubmission(params.turnId, {
-      conversationId: params.conversationId, content: params.userContent, taskId: params.taskId,
+      conversationId: params.conversationId, content: params.userContent,
       contextRefs: findChatMessageInState(get(), params.messageId)?.context_refs ?? [],
     }, {
-      mode: params.modeAtSend, agentType: params.agentTypeAtSend, architectPlan: params.architectPlanAtSend,
-      blueprintId: params.modeAtSend === "Architect" && !demoWorkflowJourney ? selectedBlueprintForConversation(params.conversationId)?.id : undefined,
-      conversationTaskId: params.taskId, selectedTaskId: params.taskId, executionContext: params.executionContext,
+      mode: params.modeAtSend,
+      blueprintId: params.modeAtSend === "Architect" ? selectedBlueprintForConversation(params.conversationId)?.id : undefined,
+      executionContext: params.executionContext,
       composerContextRefs: [], composerRevision: -1,
       provider: { selectedProviderId: params.providerId, selectedModelId: params.modelId,
         selectedReasoningEffort: params.reasoningEffort ?? null, isLoading: false, providerConfigs: [] },
@@ -8581,7 +6174,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     let assistantMessageId: string | null = null;
     let preparedResources: AssistantStreamLaunch["resources"];
     let resourcesTransferred = false;
-    const agentTypeAtSend = params.agentTypeAtSend;
     const cleanupCancelledAssistantPlaceholder = async (
       placeholderMessageId: string,
     ): Promise<void> => {
@@ -8629,9 +6221,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         conversationId: params.conversationId,
         replyToMessageId: params.messageId,
         userContent: params.userContent,
-        resolvedTaskId: params.taskId ?? "",
         modeAtSend: params.modeAtSend,
-        agentTypeAtSend,
         providerId: params.providerId,
         modelId: params.modelId,
         reasoningEffort: params.reasoningEffort,
@@ -8648,7 +6238,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const assistantMessage = await buildAssistantMessageForSend({
         conversationId: params.conversationId,
         turnId: params.turnId,
-        taskId: params.taskId,
       });
       if (!isCurrentPreparation()) {
         await cleanupCancelledAssistantPlaceholder(assistantMessage.id);
@@ -8658,7 +6247,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         assistantMessage.id,
         params.conversationId,
         params.modeAtSend,
-        agentTypeAtSend,
       );
       assistantMessageId = assistantMessage.id;
       get().addMessage(assistantMessage);
@@ -8696,9 +6284,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         replyToMessageId: params.messageId,
         userContent: params.userContent,
         modeAtSend: params.modeAtSend,
-        architectPlanAtSend: params.architectPlanAtSend,
-        agentTypeAtSend,
-        resolvedTaskId: params.taskId ?? "",
         selectedProviderId: params.providerId,
         selectedModelId: params.modelId,
         selectedReasoningEffort: params.reasoningEffort,
@@ -8737,11 +6322,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return true;
     } catch (error) {
       if (error instanceof ChatTurnSupersededError && !isCurrentPreparation()) return false;
-      if (params.manualFeatureDraftRecovery) {
-        await rollbackManualFeatureDraftAfterFailedLaunch(
-          params.manualFeatureDraftRecovery,
-        );
-      }
       applyAssistantLaunchError(
         params.conversationId,
         params.sessionId,
@@ -8863,16 +6443,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           providerConfig.apiKeyLoaded || resolvedApiKey !== undefined,
       };
 
-      const conversation = get().conversations.find(
-        (candidate) => candidate.id === conversationId,
-      );
-      const taskStatus = conversation?.task_id
-        ? useTaskStore.getState().getTaskById(conversation.task_id)?.status ??
-          null
-        : null;
       const internalAgentProfile = resolveInternalAgentProfile({
         mode: useAppStore.getState().mode,
-        taskStatus,
       });
       const allowedToolIds = await getAllowedToolIdsForCurrentMode(
         conversationId, internalAgentProfile,
@@ -9009,16 +6581,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         options?.providerContext,
       );
 
-      const conversation = get().conversations.find(
-        (candidate) => candidate.id === conversationId,
-      );
-      const taskStatus = conversation?.task_id
-        ? useTaskStore.getState().getTaskById(conversation.task_id)?.status ??
-          null
-        : null;
       const internalAgentProfile = resolveInternalAgentProfile({
         mode: useAppStore.getState().mode,
-        taskStatus,
       });
       const allowedToolIds = await getAllowedToolIdsForCurrentMode(
         conversationId, internalAgentProfile,
@@ -9298,8 +6862,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
     read: {
       status: id => get().conversationCompactionStatusById[id] ?? null,
       request: turn => prepareMessagesForRequest(turn.conversationId, turn.allowedToolIds,
-        turn.internalAgentProfile, turn.modeAtSend, turn.agentTypeAtSend, undefined, undefined,
-        turn.executionContext, turn.riskLevel, turn.architectPlanContext),
+        turn.internalAgentProfile, turn.modeAtSend, undefined, undefined,
+        turn.executionContext, turn.riskLevel),
     },
     projection: {
       markConversationCompactionStarted, clearLatestRunningSessionCompactionEvent,
@@ -9341,21 +6905,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       complete: (...args) => persistAssistantStreamResult(...args),
       partial: message => persistAssistantPartialStreamResult(message),
       failed: markAssistantPersistenceFailure,
-      sync: async (mode, conversationId, architectPlan) => {
-        if (!demoWorkflowJourney && mode === "Architect") return;
-        const turn = architectTurns.get(conversationId);
-        if (turn) turn.syncInFlight = true;
-        try {
-          await syncMacroMetadataAfterStreamService({ mode, conversationId, architectPlan, trigger: "send" });
-        } finally {
-          if (architectTurns.get(conversationId) === turn) architectTurns.delete(conversationId);
-        }
-      },
-    },
-    tasks: {
-      status: id => useTaskStore.getState().getTaskById(id)?.status,
-      failed: id => useTaskStore.getState().markTaskFailed(id),
-      awaitingResponse: id => useTaskStore.getState().markTaskAwaitingResponse(id),
     },
     provider: {
       reachable: (id, modelId) => useProviderStore.getState().markProviderReachable(id, { modelId }),
@@ -9380,22 +6929,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
   });
 
   const startAssistantStream = (params: AssistantStreamLaunch) => {
-    const appState = useAppStore.getState();
-    if (params.modeAtSend === "Architect" && params.architectPlanAtSend &&
-        appState.mode === "Architect" && appState.activeArchitectPlanId === params.architectPlanAtSend.planId &&
-        appState.activePlanContext?.targetBranch === params.architectPlanAtSend.targetBranch) {
-      architectTurns.set(params.conversationId, {
-        ...params.architectPlanAtSend,
-        contextKey: buildChatContextKey(appState),
-        sessionId: params.sessionId,
-        turnId: getMessageTurnId(params.assistantMessage),
-        assistantMessageId: params.assistantMessage.id,
-        userMessageId: params.replyToMessageId,
-        syncInFlight: false,
-      });
-    } else {
-      architectTurns.delete(params.conversationId);
-    }
     return launchAssistantStream(params);
   };
 
@@ -9428,25 +6961,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         `Failed to save assistant response: ${normalized.message}`,
       );
     }
-  };
-
-  const logArchitectTranscriptEvent = (
-    level: "info" | "warn",
-    event: string,
-    payload: Record<string, unknown>,
-  ) => {
-    const entry = {
-      event,
-      at: new Date().toISOString(),
-      ...payload,
-    };
-
-    if (level === "warn") {
-      console.warn(JSON.stringify(entry));
-      return;
-    }
-
-    devLogger.info(JSON.stringify(entry));
   };
 
   const selectConversationInState = (
@@ -9492,7 +7006,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     conversationId: string,
     mode: AppMode = useAppStore.getState().mode,
   ): boolean => {
-    let appState = useAppStore.getState();
     const state = get();
     const conversation = state.conversations.find(
       (candidate) => candidate.id === conversationId,
@@ -9502,118 +7015,15 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
 
     if (
-      mode === "Implement" &&
-      getConversationScopeMode(conversation) === "Implement" &&
-      conversation.task_id &&
-      appState.selectedTaskId !== conversation.task_id
-    ) {
-      const resolvedTask = resolveImplementTaskForContext({
-        selectedTaskId: conversation.task_id,
-        tasks: useTaskStore.getState().tasks,
-      });
-      if (resolvedTask) {
-        appState.setSelectedTask(resolvedTask.id);
-        appState = useAppStore.getState();
-      }
-    }
-
-    if (
       !isConversationAllowedForMode(
         conversation,
         mode,
-        appState.selectedGroupId,
-        appState.selectedProjectId,
-        appState.selectedTaskId,
       )
     ) {
       return false;
     }
 
     return selectConversationInState(conversationId, mode);
-  };
-
-  const repairArchitectPlanConversationScope = async (params: {
-    lifecycle?: LifecycleContext;
-    conversationId: string;
-    fallbackProjectId?: string | null;
-    fallbackGroupId?: string | null;
-  }): Promise<Conversation | null> => {
-    const lifecycle = params.lifecycle;
-    lifecycle?.assertActive();
-    const appState = useAppStore.getState();
-    const currentConversation =
-      get().conversations.find(
-        (conversation) => conversation.id === params.conversationId,
-      ) ?? null;
-    if (!currentConversation) {
-      return null;
-    }
-
-    const repairedProjectId =
-      params.fallbackProjectId !== undefined
-        ? params.fallbackProjectId
-        : currentConversation.project_id ?? appState.selectedProjectId ?? null;
-    const repairedGroupId =
-      params.fallbackGroupId !== undefined
-        ? params.fallbackGroupId
-        : appState.selectedGroupId ??
-          getProjectGroupByProjectId(
-            appState.projectGroups,
-            repairedProjectId,
-          )?.id ??
-          currentConversation.group_id ??
-          null;
-
-    const repairedConversation: Conversation = {
-      ...currentConversation,
-      scope_mode: "Architect",
-      task_id: null,
-      group_id: repairedGroupId,
-      project_id: repairedProjectId,
-    };
-
-    const needsRepair =
-      currentConversation.scope_mode !== repairedConversation.scope_mode ||
-      currentConversation.task_id !== repairedConversation.task_id ||
-      currentConversation.group_id !== repairedConversation.group_id ||
-      currentConversation.project_id !== repairedConversation.project_id;
-
-    if (!needsRepair) {
-      return currentConversation;
-    }
-
-    set((state) => ({
-      conversations: state.conversations.map((conversation) =>
-        conversation.id === params.conversationId
-          ? repairedConversation
-          : conversation,
-      ),
-    }));
-
-    if (tauriIpc.isTauriAvailable()) {
-      try {
-        await tauriIpc.updateConversationScope({
-          id: params.conversationId,
-          scopeMode: "Architect",
-          taskId: null,
-          groupId: repairedGroupId,
-          projectId: repairedProjectId,
-        });
-        lifecycle?.assertActive();
-      } catch (error) {
-      lifecycle?.assertActive();
-        logArchitectTranscriptEvent(
-          "warn",
-          "architect_conversation_scope_repair_failed",
-          {
-            conversationId: params.conversationId,
-            error: toServiceError(error).message,
-          },
-        );
-      }
-    }
-
-    return repairedConversation;
   };
 
   const clearConversationSelection = (mode: AppMode) => {
@@ -9630,7 +7040,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }));
   };
 
-  const beginArchitectPlanSwitchSelection = (params?: { requestId?: number }) => {
+  const beginBlueprintSelection = () => {
     set((current) => ({
       selectedConversationId:
         useAppStore.getState().mode === "Architect"
@@ -9641,29 +7051,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
         Architect: null,
       },
       restoreStatus: "resolving",
-      pendingArchitectPlanSwitchRequestId:
-        params?.requestId ?? current.pendingArchitectPlanSwitchRequestId,
       lastError: null,
     }));
   };
 
-  const isLightweightBlankArchitectPlanPayload = (
-    payload: ArchitectPlanActivationPayload,
-  ): boolean =>
-    !payload.conversationId &&
-    !payload.sharedConversation &&
-    (payload.resolutionMode === "blank_fast_path" ||
-      getArchitectPlanLifecyclePhase({
-        status: payload.plan.status,
-        nodes: payload.plan.nodes,
-        predictedBranches: payload.plan.predictedBranches,
-        chatMessageCount: payload.chatMessages.length,
-      }) === "blank");
-
   const createConversationRecord = async (params: {
     lifecycle?: LifecycleContext;
     title: string;
-    taskId: string | null;
     projectId: string | null;
     groupId?: string | null;
     selectConversation?: boolean;
@@ -9674,72 +7068,23 @@ export const useChatStore = create<ChatStore>((set, get) => {
     lifecycle?.assertActive();
     const {
       title,
-      taskId,
       projectId,
       groupId,
       selectConversation = true,
     } = params;
     const appState = useAppStore.getState();
     const mode = params.modeOverride ?? appState.mode;
-    const effectiveTaskId =
-      mode === "Implement"
-        ? (params.modeOverride ? taskId : appState.selectedTaskId ?? taskId)
-        : taskId;
-    if (effectiveTaskId) {
-      assertPilotTaskActionAllowed(effectiveTaskId, params.pilotActionToken);
-    }
-    const linkedTask = effectiveTaskId
-      ? useTaskStore.getState().getTaskById(effectiveTaskId)
-      : undefined;
-    if (mode === "Implement") assertLegacyTaskOwnership(linkedTask, effectiveTaskId ?? undefined);
     const resolvedTitle =
-      mode === "Implement" && linkedTask?.title
-        ? `Task - ${linkedTask.title}`
-        : title.trim() || "New Conversation";
-    const resolvedTaskId =
-      mode === "Chat" ? null : mode === "Implement" ? effectiveTaskId : taskId;
+      title.trim() || "New Conversation";
     const resolvedProjectId =
       mode === "Chat"
         ? null
-        : mode === "Implement"
-          ? (projectId ??
-            linkedTask?.project_id ??
-            appState.selectedProjectId ??
-            null)
-          : projectId;
+        : projectId;
     const resolvedGroupId =
       mode === "Chat"
         ? null
-        : mode === "Implement"
-          ? (groupId ?? appState.selectedGroupId ?? null)
-          : (groupId ?? null);
+        : (groupId ?? null);
     const initialAISelection = getCurrentSelection();
-
-    if (mode === "Implement" && resolvedTaskId) {
-      const existingConversation = getLatestConversationForTask(resolvedTaskId);
-      if (existingConversation) {
-        const previousConversationId = get().selectedConversationId;
-        if (
-          selectConversation &&
-          applyConversationSelection(existingConversation.id, mode)
-        ) {
-          persistSelectionForConversationSwitch(
-            mode,
-            previousConversationId,
-            existingConversation.id,
-          );
-          await runAiSelectionRestore({
-            lifecycle,
-            mode,
-            conversationId: existingConversation.id,
-            activeContextKey: get().activeContextKey,
-            shouldShowResolving: true,
-          });
-          lifecycle?.assertActive();
-        }
-        return existingConversation;
-      }
-    }
 
     let newConversation: Conversation;
 
@@ -9748,7 +7093,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         const dbConversation = await tauriIpc.createConversation({
           title: resolvedTitle,
           scopeMode: mode,
-          taskId: resolvedTaskId,
+          taskId: null,
           groupId: resolvedGroupId,
           projectId: resolvedProjectId,
           providerId: initialAISelection?.providerId ?? null,
@@ -9771,7 +7116,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         title: resolvedTitle,
         description: "",
         scope_mode: mode,
-        task_id: resolvedTaskId,
+        task_id: null,
         group_id: resolvedGroupId,
         project_id: resolvedProjectId,
         provider_id: initialAISelection?.providerId ?? null,
@@ -9818,644 +7163,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
 
     return newConversation;
-  };
-
-  const createPendingArchitectConversationRecord = (params: {
-    planId: string;
-    targetBranch: string;
-    title: string;
-    fallbackProjectId: string | null;
-    fallbackGroupId: string | null;
-  }): Conversation => {
-    const id = pendingArchitectConversationId(params.targetBranch, params.planId);
-    const existing = get().conversations.find(
-      (conversation) => conversation.id === id,
-    );
-    pendingArchitectConversationIdsByPlanKey.set(
-      getArchitectPlanConversationCacheKey(params.targetBranch, params.planId),
-      id,
-    );
-    pendingArchitectConversationDetailsById.set(id, params);
-    if (existing) {
-      return existing;
-    }
-
-    const now = new Date().toISOString();
-    const initialAISelection = getCurrentSelection();
-    const conversation: Conversation = {
-      id,
-      title: params.title,
-      description: "",
-      scope_mode: "Architect",
-      task_id: null,
-      group_id: params.fallbackGroupId,
-      project_id: params.fallbackProjectId,
-      provider_id: initialAISelection?.providerId ?? null,
-      model_id: initialAISelection?.modelId ?? null,
-      reasoning_effort: initialAISelection?.reasoningEffort ?? null,
-      last_message: "",
-      message_count: 0,
-      updated_at: now,
-      is_unread: false,
-    };
-
-    set((state) => ({
-      conversations: [conversation, ...state.conversations],
-      messagesByConversationId: {
-        ...state.messagesByConversationId,
-        [id]: [],
-      },
-      messageLoadStatusByConversationId: {
-        ...state.messageLoadStatusByConversationId,
-        [id]: "ready",
-      },
-    }));
-
-    return conversation;
-  };
-
-  const replacePendingArchitectConversationId = (
-    pendingConversationId: string,
-    materializedConversationId: string,
-  ) => {
-    pendingArchitectConversationDetailsById.delete(pendingConversationId);
-    set((state) => ({
-      conversations: state.conversations.filter(
-        (conversation) => conversation.id !== pendingConversationId,
-      ),
-      selectedConversationId:
-        state.selectedConversationId === pendingConversationId
-          ? materializedConversationId
-          : state.selectedConversationId,
-      selectedConversationIdsByMode: {
-        ...state.selectedConversationIdsByMode,
-        Architect:
-          state.selectedConversationIdsByMode.Architect === pendingConversationId
-            ? materializedConversationId
-            : state.selectedConversationIdsByMode.Architect,
-      },
-      messagesByConversationId: Object.fromEntries(
-        Object.entries(state.messagesByConversationId).filter(
-          ([conversationId]) => conversationId !== pendingConversationId,
-        ),
-      ),
-      messageLoadStatusByConversationId: Object.fromEntries(
-        Object.entries(state.messageLoadStatusByConversationId).filter(
-          ([conversationId]) => conversationId !== pendingConversationId,
-        ),
-      ),
-    }));
-  };
-
-  const materializePendingArchitectConversationIfNeeded = async (
-    conversationId: string,
-  ): Promise<string> => {
-    const pendingDetails =
-      pendingArchitectConversationDetailsById.get(conversationId);
-    if (!pendingDetails) {
-      return conversationId;
-    }
-
-    const materialized = await createConversationRecord({
-      title: pendingDetails.title,
-      taskId: null,
-      projectId: pendingDetails.fallbackProjectId,
-      groupId: pendingDetails.fallbackGroupId,
-      selectConversation: false,
-    });
-    pendingArchitectConversationIdsByPlanKey.set(
-      getArchitectPlanConversationCacheKey(
-        pendingDetails.targetBranch,
-        pendingDetails.planId,
-      ),
-      materialized.id,
-    );
-    setComposerDraftConversationAlias(materialized.id, conversationId);
-    replacePendingArchitectConversationId(conversationId, materialized.id);
-    persistSelectionForContext("Architect", materialized.id);
-    // Reference the created conversation at once: a send refused later, then a
-    // reload, reopens it with its draft instead of creating another one.
-    await bindPendingArchitectConversationIfNeeded({
-      architectPlan: { planId: pendingDetails.planId, targetBranch: pendingDetails.targetBranch },
-      conversationId: materialized.id,
-    });
-
-    return materialized.id;
-  };
-
-  const appendImportedMessagesToState = (
-    conversationId: string,
-    importedMessages: tauriIpc.DbMessage[] | TranscriptComparableMessage[],
-  ): number => {
-    if (importedMessages.length === 0) {
-      return 0;
-    }
-
-    const state = get();
-    const existingMessageIds = new Set(
-      state.messages.map((message) => message.id),
-    );
-    const conversationById = new Map(
-      state.conversations.map((conversation) => [
-        conversation.id,
-        conversation,
-      ]),
-    );
-    const normalizedMessages = importedMessages
-      .map((message) => {
-        if ("conversation_id" in message) {
-          return mapDbMessageToChatMessage(message, conversationById);
-        }
-        return {
-          id: message.id,
-          task_id: conversationById.get(conversationId)?.task_id ?? "",
-          conversation_id: conversationId,
-          role: message.role,
-          content: message.content,
-          timestamp: message.createdAt,
-        } satisfies ChatMessage;
-      })
-      .filter((message) => !existingMessageIds.has(message.id));
-
-    if (normalizedMessages.length === 0) {
-      return 0;
-    }
-
-    const mergedMessages = [...state.messages, ...normalizedMessages];
-    const latestImportedTimestamp =
-      normalizedMessages[normalizedMessages.length - 1]?.timestamp ??
-      new Date().toISOString();
-    const conversationMeta = recalcConversation(
-      conversationId,
-      mergedMessages,
-      latestImportedTimestamp,
-    );
-
-    set({
-      ...buildMessageState(mergedMessages),
-      messageLoadStatusByConversationId: {
-        ...state.messageLoadStatusByConversationId,
-        [conversationId]: "ready",
-      },
-      conversations: state.conversations.map((conversation) =>
-        conversation.id === conversationId
-          ? { ...conversation, ...conversationMeta }
-          : conversation,
-      ),
-    });
-    scheduleImplementAwaitingResponseReconciliation();
-
-    return normalizedMessages.length;
-  };
-
-  const importTranscriptSuffix = async (
-    conversationId: string,
-    transcript: TranscriptComparableMessage[],
-    lifecycle?: LifecycleContext,
-  ): Promise<number> => {
-    lifecycle?.assertActive();
-    if (transcript.length === 0) {
-      return 0;
-    }
-
-    if (tauriIpc.isTauriAvailable()) {
-      try {
-        const imported = await tauriIpc.importMessages(
-          conversationId,
-          transcript.map((message) => ({
-            id: message.id,
-            role: message.role,
-            content: message.content,
-            created_at: message.createdAt,
-          })),
-        );
-        lifecycle?.assertActive();
-        return appendImportedMessagesToState(conversationId, imported);
-      } catch (error) {
-      lifecycle?.assertActive();
-        console.error("Failed to import architect transcript into DB:", error);
-        throw error;
-      }
-    }
-
-    return appendImportedMessagesToState(conversationId, transcript);
-  };
-
-  const syncArchitectMetadataFromDb = async (params: {
-    branchName: string;
-    planId: string;
-    conversationId: string;
-    reason: ArchitectTranscriptState["relation"];
-  }) => {
-    try {
-      await syncArchitectPlanChatFromConversation({
-        branchName: params.branchName,
-        planId: params.planId,
-        conversationId: params.conversationId,
-      });
-      logArchitectTranscriptEvent(
-        "info",
-        "architect_transcript_metadata_synced",
-        params,
-      );
-    } catch (error) {
-      logArchitectTranscriptEvent(
-        "warn",
-        "architect_transcript_metadata_sync_failed",
-        {
-          ...params,
-          error: toServiceError(error).message,
-        },
-      );
-      throw error;
-    }
-  };
-
-  const upsertArchitectConversationSync = async (params: {
-    conversationId: string;
-    planId: string;
-    targetBranch: string;
-    transcriptRevision?: string | null;
-    messageCount: number;
-  }) => {
-    if (!tauriIpc.isTauriAvailable()) {
-      return;
-    }
-    try {
-      await tauriIpc.dbUpsertArchitectPlanConversationSync({
-        conversation_id: params.conversationId,
-        plan_id: params.planId,
-        target_branch: params.targetBranch,
-        transcript_revision: params.transcriptRevision ?? null,
-        message_count: params.messageCount,
-      });
-    } catch {
-      // Sync stamps are an optimization; transcript reconciliation remains authoritative.
-    }
-  };
-
-  const reconcileArchitectPlanConversation = async (params: {
-    lifecycle?: LifecycleContext;
-    plan: ArchitectPlanRecord;
-    targetBranch: string;
-    fallbackProjectId?: string;
-    fallbackGroupId?: string;
-    sharedConversation?: boolean;
-    conversationIdHint?: string | null;
-    chatMessagesHint?: ArchitectPlanActivationPayload["chatMessages"];
-    chatMessagesLoaded?: boolean;
-    chatTranscriptRevision?: string | null;
-    chatMessageCount?: number;
-    replicaScopeKey?: string | null;
-    replicaProjectId?: string | null;
-  }): Promise<{
-    conversationId: string | null;
-    restoredTranscript: boolean;
-    createdConversation: boolean;
-    deferredUntilTurnCompletion?: boolean;
-  }> => {
-    params.lifecycle?.assertActive();
-    // Drain this durable reconciliation as a whole, including its journal and
-    // compensation on domain failure. Frontend revocation is not a domain failure.
-    const {
-      plan,
-      targetBranch,
-      fallbackProjectId,
-      fallbackGroupId,
-      sharedConversation = false,
-      conversationIdHint,
-      chatMessagesHint,
-      chatMessagesLoaded = chatMessagesHint !== undefined,
-      chatTranscriptRevision = null,
-      chatMessageCount,
-      replicaScopeKey = null,
-      replicaProjectId = null,
-    } = params;
-    const recoveryPlanContext = useAppStore.getState().activePlanContext;
-    const recoveryContextKey = buildChatContextKey(useAppStore.getState());
-    const recoveryGeneration = conversationResolutionGeneration;
-    const ownsRecoveryContext = () => {
-      const appState = useAppStore.getState();
-      return recoveryGeneration === conversationResolutionGeneration &&
-        appState.mode === "Architect" && appState.activeArchitectPlanId === plan.id &&
-        appState.activePlanContext === recoveryPlanContext && appState.activePlanContext?.targetBranch === targetBranch &&
-        buildChatContextKey(appState) === recoveryContextKey;
-    };
-    const hasExactReplicaIdentity = Boolean(replicaScopeKey || replicaProjectId);
-    const resolvedConversationId = conversationIdHint ?? plan.conversationId ?? null;
-    const existingConversation = resolvedConversationId
-      ? (get().conversations.find(
-          (conversation) => conversation.id === resolvedConversationId,
-        ) ?? null)
-      : null;
-    let conversation =
-      existingConversation && !sharedConversation ? existingConversation : null;
-    let createdConversation = false;
-    let createdConversationId: string | null = null;
-    let createdConversationCleanupSaga: LinkedConversationDeletionSaga | null = null;
-    let restoredTranscript = false;
-
-    try {
-    if (!conversation) {
-      conversation = await createConversationRecord({
-        title: getArchitectPlanConversationTitle(plan),
-        taskId: null,
-        projectId: fallbackProjectId ?? null,
-        groupId: fallbackGroupId ?? null,
-        selectConversation: false,
-      });
-      createdConversation = true;
-      createdConversationId = conversation.id;
-      const now = new Date().toISOString();
-      createdConversationCleanupSaga = {
-        ownerType: "plan",
-        ownerId: plan.id,
-        conversationId: conversation.id,
-        phase: "plan_conversation_created",
-        targetBranch,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await startLinkedConversationDeletionSaga(createdConversationCleanupSaga);
-    }
-
-    const repairedConversation = await repairArchitectPlanConversationScope({
-      conversationId: conversation.id,
-      fallbackProjectId,
-      fallbackGroupId,
-    });
-    if (repairedConversation) {
-      conversation = repairedConversation;
-    }
-
-    const expectedTranscriptCount =
-      typeof chatMessageCount === "number" && Number.isFinite(chatMessageCount)
-        ? Math.max(0, Math.floor(chatMessageCount))
-        : (chatMessagesHint?.length ?? 0);
-
-    const transcriptResult =
-      chatMessagesLoaded === false
-        ? await getArchitectPlanChatTranscript(targetBranch, plan.id, {
-            replicaScopeKey,
-            replicaProjectId,
-            expectedTranscriptRevision: chatTranscriptRevision,
-            expectedMessageCount: expectedTranscriptCount,
-          })
-        : null;
-    if (chatMessagesLoaded === false && !transcriptResult) {
-      throw new Error(
-        "Le transcript Architect correspondant à la tête du plan n’est plus disponible.",
-      );
-    }
-    const transcript = transcriptResult?.messages ?? chatMessagesHint ?? [];
-    const resolvedTranscriptRevision =
-      transcriptResult?.transcriptRevision ?? chatTranscriptRevision ?? null;
-
-    await ensureMessagesLoadedForConversation(conversation.id);
-    const localMessages = getOrderedConversationMessages(conversation.id).map(
-      toComparableChatMessage,
-    );
-    const transcriptMessages = transcript.map((message) => ({
-      id: createdConversation ? crypto.randomUUID() : message.id,
-      role: message.role,
-      content: message.content,
-      createdAt: message.createdAt,
-    }));
-    const transcriptState = compareArchitectTranscriptState(
-      localMessages,
-      transcriptMessages,
-    );
-
-    // The current turn has not persisted its final assistant transcript yet.
-    // Defer only its own suffix or matching live snapshot, never an older local message.
-    const ownTurn = architectTurns.get(conversation.id);
-    const suffix = localMessages.slice(transcriptMessages.length);
-    const onlyOwnSuffix = ownTurn && (
-      suffix.length === 1 && suffix[0].id === ownTurn.assistantMessageId && suffix[0].role === "assistant" ||
-      suffix.length === 2 && suffix[0].id === ownTurn.userMessageId && suffix[0].role === "user" &&
-        suffix[1].id === ownTurn.assistantMessageId && suffix[1].role === "assistant"
-    );
-    const ownTranscriptPending = ownTurn && (
-      transcriptState.relation === "metadata_prefix" && onlyOwnSuffix ||
-      transcriptState.relation === "equal" && localMessages.at(-1)?.id === ownTurn.assistantMessageId
-    );
-    if (!createdConversation && !sharedConversation && hasExactReplicaIdentity &&
-        ownTranscriptPending && ownTurn &&
-        ownTurn.planId === plan.id && ownTurn.targetBranch === targetBranch &&
-        ownTurn.contextKey === buildChatContextKey(useAppStore.getState()) &&
-        get().selectedConversationId === conversation.id &&
-        turnRuntime.latestSession(conversation.id) === ownTurn.sessionId &&
-        (turnRuntime.matches({ ...ownTurn, conversationId: conversation.id }, "streaming") ||
-          turnRuntime.matches({ ...ownTurn, conversationId: conversation.id }, "persisting") || ownTurn.syncInFlight) &&
-        !turnRuntime.read(conversation.id).abortController?.signal.aborted) {
-      if (ownsRecoveryContext()) architectConversationRecoveryContexts.delete(recoveryContextKey);
-      return { conversationId: conversation.id, restoredTranscript: false,
-        createdConversation: false, deferredUntilTurnCompletion: true };
-    }
-
-    if (transcriptState.relation === "db_prefix") {
-      const importedCount = await importTranscriptSuffix(
-        conversation.id,
-        transcriptMessages.slice(localMessages.length),
-      );
-      const copiedMessages = getOrderedConversationMessages(conversation.id).map(toComparableChatMessage);
-      if (compareTranscriptSequence(copiedMessages, transcriptMessages, getSemanticTranscriptFingerprint).relation !== "equal") {
-        throw new Error("La copie du transcript Architect est incomplète. L’association au plan est annulée.");
-      }
-      restoredTranscript = importedCount > 0;
-      if (importedCount > 0) {
-        await upsertArchitectConversationSync({
-          conversationId: conversation.id,
-          planId: plan.id,
-          targetBranch,
-          transcriptRevision: resolvedTranscriptRevision,
-          messageCount: transcriptMessages.length,
-        });
-        logArchitectTranscriptEvent(
-          "info",
-          "architect_transcript_restored_suffix",
-          {
-            planId: plan.id,
-            conversationId: conversation.id,
-            importedCount,
-            dbCount: transcriptState.dbCount,
-            metadataCount: transcriptState.metadataCount,
-          },
-        );
-      }
-    } else if (transcriptState.relation === "metadata_prefix") {
-      if (!hasExactReplicaIdentity) {
-        await syncArchitectMetadataFromDb({
-          branchName: targetBranch,
-          planId: plan.id,
-          conversationId: conversation.id,
-          reason: transcriptState.relation,
-        });
-        await upsertArchitectConversationSync({
-          conversationId: conversation.id,
-          planId: plan.id,
-          targetBranch,
-          transcriptRevision: null,
-          messageCount: localMessages.length,
-        });
-      } else {
-        logArchitectTranscriptEvent("warn", "architect_local_transcript_ahead", {
-          planId: plan.id,
-          conversationId: conversation.id,
-          dbCount: transcriptState.dbCount,
-          metadataCount: transcriptState.metadataCount,
-        });
-        throw new Error(
-          "Le transcript local est plus récent que la réplique Architect active. La conversation reste désélectionnée et les métadonnées ne sont pas modifiées.",
-        );
-      }
-    } else if (transcriptState.relation === "diverged") {
-      logArchitectTranscriptEvent("warn", "architect_transcript_diverged", {
-        planId: plan.id,
-        conversationId: conversation.id,
-        dbCount: transcriptState.dbCount,
-        metadataCount: transcriptState.metadataCount,
-      });
-      if (hasExactReplicaIdentity) {
-        throw new Error(
-          "Le transcript local diverge de la réplique Architect active. La conversation reste désélectionnée pour éviter d’afficher un contenu incohérent.",
-        );
-      }
-      await syncArchitectMetadataFromDb({
-        branchName: targetBranch,
-        planId: plan.id,
-        conversationId: conversation.id,
-        reason: transcriptState.relation,
-      });
-      await upsertArchitectConversationSync({
-        conversationId: conversation.id,
-        planId: plan.id,
-        targetBranch,
-        transcriptRevision: null,
-        messageCount: localMessages.length,
-      });
-    } else {
-      await upsertArchitectConversationSync({
-        conversationId: conversation.id,
-        planId: plan.id,
-        targetBranch,
-        transcriptRevision: resolvedTranscriptRevision,
-        messageCount: transcriptMessages.length,
-      });
-    }
-
-    if (conversation.id !== resolvedConversationId) {
-      try {
-        await updateArchitectPlan({
-          branchName: targetBranch,
-          planId: plan.id,
-          conversationId: conversation.id,
-        });
-      } catch (error) {
-        const normalized = toServiceError(error);
-        throw new Error(
-          `Impossible d’associer durablement la conversation au plan : ${normalized.message}`,
-        );
-      }
-    }
-
-    if (createdConversation) {
-      try {
-        if (!createdConversationCleanupSaga) {
-          throw new Error('Génération de création de conversation introuvable.');
-        }
-        await removeLinkedConversationDeletionSaga(
-          "plan",
-          plan.id,
-          targetBranch,
-          getLinkedDeletionSagaGeneration(createdConversationCleanupSaga),
-        );
-      } catch (error) {
-        // The persisted guard is safe to leave behind: bootstrap verifies the
-        // plan binding before deciding whether it is a cleanup candidate.
-        console.error("Plan conversation creation guard remains pending", error);
-      }
-    }
-
-    } catch (error) {
-      if (ownsRecoveryContext()) architectConversationRecoveryContexts.add(recoveryContextKey);
-      if (!createdConversation || !createdConversationId) {
-        throw error;
-      }
-      const conversationId = createdConversationId;
-      deletedConversationIds.add(conversationId);
-      const lastError = toServiceError(error).message;
-      try {
-        createdConversationCleanupSaga = {
-          ...(createdConversationCleanupSaga ?? {
-            ownerType: "plan",
-            ownerId: plan.id,
-            conversationId,
-            targetBranch,
-            createdAt: new Date().toISOString(),
-          }),
-          phase: "task_deleted",
-          updatedAt: new Date().toISOString(),
-          lastError,
-        };
-        await upsertLinkedConversationDeletionSaga(createdConversationCleanupSaga);
-      } catch (sagaError) {
-        console.error(
-          "Plan conversation cleanup guard could not be updated",
-          sagaError,
-        );
-      }
-      try {
-        await deletePersistedConversation(chatPersistenceAdapters, conversationId);
-        await deleteConversationToolboxStateIfAvailable(conversationId);
-        await applyLocalConversationRemoval([conversationId]);
-        try {
-          if (!createdConversationCleanupSaga) {
-            throw new Error('Génération de création de conversation introuvable.');
-          }
-          await removeLinkedConversationDeletionSaga(
-            "plan",
-            plan.id,
-            targetBranch,
-            getLinkedDeletionSagaGeneration(createdConversationCleanupSaga),
-          );
-        } catch (sagaError) {
-          console.error("Plan conversation cleanup guard remains pending", sagaError);
-        }
-      } catch (cleanupError) {
-        const cleanupMessage = toServiceError(cleanupError).message;
-        try {
-          createdConversationCleanupSaga = {
-            ...(createdConversationCleanupSaga ?? {
-              ownerType: "plan",
-              ownerId: plan.id,
-              conversationId,
-              targetBranch,
-              createdAt: new Date().toISOString(),
-            }),
-            phase: "task_deleted",
-            updatedAt: new Date().toISOString(),
-            lastError: cleanupMessage,
-          };
-          await upsertLinkedConversationDeletionSaga(createdConversationCleanupSaga);
-        } catch (sagaError) {
-          throw new Error(
-            `Impossible d’annuler la conversation créée pour le plan : ${cleanupMessage}; le journal de reprise a aussi échoué : ${toServiceError(sagaError).message}`,
-          );
-        }
-        throw new Error(
-          `Impossible d’annuler la conversation créée pour le plan ; le nettoyage sera repris automatiquement : ${cleanupMessage}`,
-        );
-      }
-      throw error;
-    }
-
-    if (ownsRecoveryContext()) architectConversationRecoveryContexts.delete(recoveryContextKey);
-    return {
-      conversationId: conversation.id,
-      restoredTranscript,
-      createdConversation,
-    };
   };
 
   const reconcileConversationAdmission = async (conversationId: string): Promise<{ runtime: string; handle: string }> => {
@@ -10506,7 +7213,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     resetNativeImageHydration();
     const approvalVersionsAtHydration = new Map(approvalMutationVersions);
     conversationCompactionStateCache.clear();
-    agentCodeCheckpointLoadPromisesByConversationId.clear();
     messageLoadPromisesByConversationId.clear();
     let {
       conversations,
@@ -10521,65 +7227,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       let restoredAnyReplay = false;
       for (const conversation of conversations) {
         lifecycle?.assertActive();
-        // An admitted replay recovery retains its markers until the whole unit settles.
-        const codeRecoveryKey = getAgentCodeReplayRecoveryKey(conversation.id);
-        const codeRecoveryMarker = await tauriIpc.dbGetAppSetting(codeRecoveryKey);
-        lifecycle?.assertActive();
-        if (codeRecoveryMarker && getConversationScopeMode(conversation) === "Implement") {
-          replayRecoveryBlockedConversationIds.add(conversation.id);
-          replayRecoveryError =
-            "An interrupted Implement replay was retained without changing its code or transcript.";
-          continue;
-        }
-
-        let codeRecovery:
-          | {
-              phase: "pending" | "launched";
-              rollbackPreview: AgentCodeReplayPreview;
-            }
-          | null = null;
-        if (codeRecoveryMarker) {
-          try {
-            const recovery = JSON.parse(codeRecoveryMarker.value_json) as {
-              version?: unknown;
-              conversationId?: unknown;
-              phase?: unknown;
-              rollbackPreview?: unknown;
-            };
-            if (
-              recovery.version !== 1 ||
-              recovery.conversationId !== conversation.id ||
-              (recovery.phase !== "pending" && recovery.phase !== "launched") ||
-              !recovery.rollbackPreview ||
-              typeof recovery.rollbackPreview !== "object"
-            ) {
-              throw new Error("The agent code replay recovery marker is invalid.");
-            }
-            codeRecovery = {
-              phase: recovery.phase,
-              rollbackPreview: recovery.rollbackPreview as AgentCodeReplayPreview,
-            };
-            if (codeRecovery.phase === "pending") {
-              await recoverAgentCodeReplayPreview(codeRecovery.rollbackPreview);
-
-              await tauriIpc.dbDeleteAppSetting(codeRecoveryKey);
-
-              codeRecovery = null;
-              replayRecoveryBlockedConversationIds.delete(conversation.id);
-            }
-          } catch (error) {
-
-            replayRecoveryBlockedConversationIds.add(conversation.id);
-            replayRecoveryError =
-              "Replay recovery is pending for a conversation. Its code and transcript are preserved fail-closed; reload Macro to retry.";
-            console.error(
-              "Agent code replay recovery is pending for conversation",
-              conversation.id,
-              error,
-            );
-            continue;
-          }
-        }
+        // Former Operate conversations are kept as they are, recovery markers included.
+        if (getConversationScopeMode(conversation) === "Implement") continue;
         lifecycle?.assertActive();
         const marker = await tauriIpc.dbGetAppSetting(
           `conversationReplayRecovery:${conversation.id}`,
@@ -10587,25 +7236,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
         lifecycle?.assertActive();
         if (!marker) {
-          if (codeRecovery?.phase === "launched") {
-            try {
-              await recoverAgentCodeReplayPreview(codeRecovery.rollbackPreview);
-
-              await tauriIpc.dbDeleteAppSetting(codeRecoveryKey);
-
-              replayRecoveryBlockedConversationIds.delete(conversation.id);
-            } catch (error) {
-
-              replayRecoveryBlockedConversationIds.add(conversation.id);
-              replayRecoveryError =
-                "Replay recovery is pending for a conversation. Its code is preserved fail-closed; reload Macro to retry.";
-              console.error(
-                "Agent code replay recovery is pending for conversation",
-                conversation.id,
-                error,
-              );
-            }
-          }
           continue;
         }
         try {
@@ -10641,11 +7271,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
             // only removes that exact launched marker; otherwise it remains
             // fail-closed and is retried at the next bootstrap.
             if (recovery.phase === "launched") {
-              if (codeRecovery?.phase === "launched") {
-                await tauriIpc.dbDeleteAppSetting(codeRecoveryKey);
-
-                codeRecovery = null;
-              }
               await tauriIpc.dbFinalizeConversationReplay({
                 conversationId: conversation.id,
                 replayId,
@@ -10661,13 +7286,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
               }
             }
             throw new Error("The replay recovery marker could not be applied safely.");
-          }
-          if (codeRecovery?.phase === "launched") {
-            await recoverAgentCodeReplayPreview(codeRecovery.rollbackPreview);
-
-            await tauriIpc.dbDeleteAppSetting(codeRecoveryKey);
-
-            codeRecovery = null;
           }
           replayRecoveryBlockedConversationIds.delete(conversation.id);
           restoredAnyReplay = true;
@@ -10709,91 +7327,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     }
     const completedPendingConversationDeletionIds = new Set<string>();
     for (const saga of pendingLinkedTaskDeletions) {
-      if (!demoWorkflowJourney && saga.ownerType === "plan") continue;
+      if (saga.ownerType === "plan") continue;
       lifecycle?.assertActive();
-      // Deletion plus toolbox cleanup and journal removal are one durable unit.
       if (
-        saga.ownerType === "plan" &&
-        saga.phase === "plan_conversation_created"
-      ) {
-        if (!saga.targetBranch) {
-          console.error(
-            "Plan conversation creation guard has no target branch and remains fail-closed",
-            saga.conversationId,
-          );
-          continue;
-        }
-        try {
-          const plan = await getArchitectPlan(saga.targetBranch, saga.ownerId);
-          if (lifecycle?.isActive() === false) break;
-
-          if (plan?.conversationId === saga.conversationId) {
-            await removeLinkedConversationDeletionSaga(
-              saga.ownerType,
-              saga.ownerId,
-              saga.targetBranch,
-              getLinkedDeletionSagaGeneration(saga),
-            );
-
-            continue;
-          }
-          await deletePersistedConversation(chatPersistenceAdapters, saga.conversationId);
-
-          await deleteConversationToolboxStateIfAvailable(saga.conversationId);
-
-          await removeLinkedConversationDeletionSaga(
-            saga.ownerType,
-            saga.ownerId,
-            saga.targetBranch,
-            getLinkedDeletionSagaGeneration(saga),
-          );
-
-          completedPendingConversationDeletionIds.add(saga.conversationId);
-        } catch (error) {
-
-          console.error(
-            "Plan conversation creation cleanup remains pending",
-            saga.conversationId,
-            error,
-          );
-        }
-        continue;
-      }
-      if (saga.ownerType === "plan" && saga.phase === "plan_deleting") {
-        if (!saga.targetBranch) {
-          console.error(
-            "Plan deletion guard has no target branch and remains fail-closed",
-            saga.conversationId,
-          );
-          continue;
-        }
-        try {
-          const plan = await getArchitectPlan(saga.targetBranch, saga.ownerId);
-          if (lifecycle?.isActive() === false) break;
-
-          if (plan && plan.status !== "deleted") {
-            continue;
-          }
-          await deletePersistedConversation(chatPersistenceAdapters, saga.conversationId);
-
-          await deleteConversationToolboxStateIfAvailable(saga.conversationId);
-
-          await removeLinkedConversationDeletionSaga(
-            saga.ownerType,
-            saga.ownerId,
-            saga.targetBranch,
-            getLinkedDeletionSagaGeneration(saga),
-          );
-
-          completedPendingConversationDeletionIds.add(saga.conversationId);
-        } catch (error) {
-
-          console.error("Plan conversation deletion remains pending", saga.conversationId, error);
-        }
-        continue;
-      }
-      if (
-        (saga.ownerType !== "plan" && saga.ownerType !== "conversation") ||
+        (saga.ownerType !== "conversation") ||
         saga.phase !== "task_deleted"
       ) {
         continue;
@@ -10822,7 +7359,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const pendingConversationIds = new Set(
       pendingLinkedTaskDeletions
         .filter((saga) =>
-          (demoWorkflowJourney || saga.ownerType !== "plan") &&
+          (saga.ownerType !== "plan") &&
           saga.phase !== "prepared" &&
           saga.phase !== "draft_reverting" &&
           saga.phase !== "draft_reverted"
@@ -10915,8 +7452,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     for (const [conversationId, marker] of Object.entries(markers)) {
       try {
         const conversation = visibleConversations.find((candidate) => candidate.id === conversationId);
-        const task = conversation?.task_id ? useTaskStore.getState().getTaskById(conversation.task_id) : null;
-        const eligible = conversation && !archivedConversationIds.has(conversationId) && task?.status !== "Completed";
+        const eligible = conversation && !archivedConversationIds.has(conversationId);
         const transcript = eligible ? await loadConversationMessages(chatPersistenceAdapters, { conversationId, conversations }) : [];
         lifecycle?.assertActive();
         if ((approvalMutationVersions.get(conversationId) ?? 0) !== (approvalVersionsAtHydration.get(conversationId) ?? 0)) continue;
@@ -10973,12 +7509,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
       activeContextKey: null,
       selectedConversationContextKey: null,
       selectionRequestId: 0,
-      pendingArchitectPlanSwitchRequestId: null,
       conversationRuntimeById: {},
-      standaloneTaskLaunchByConversationId: {},
       conversationCompactionStatusById: {},
       sessionCompactionEventsByConversationId: {},
-      agentCodeCheckpointsByConversationId: {},
       contextDiagnosticsByConversationId: {},
       liveStreamContextEstimatesByConversationId: {},
       isLoading: false,
@@ -10997,7 +7530,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       try { await reconcileConversationAdmission(conversation.id); }
       catch (error) { devLogger.info('Chat admission reconciliation remains pending', { conversationId: conversation.id, error: toServiceError(error).message }); }
     }
-    scheduleImplementAwaitingResponseReconciliation();
   };
 
   const resolveConversationForCurrentContext = async (
@@ -11012,22 +7544,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       conversationId,
       source: "mode_fallback",
     });
-    const activePlanResolution = (params: {
-      conversationId: string;
-      planId: string;
-      targetBranch: string;
-      fallbackProjectId?: string | null;
-      fallbackGroupId?: string | null;
-      deferredUntilTurnCompletion?: boolean;
-    }): ResolvedConversationForContext => ({
-      conversationId: params.conversationId,
-      source: "active_plan",
-      deferredUntilTurnCompletion: params.deferredUntilTurnCompletion,
-      planId: params.planId,
-      targetBranch: params.targetBranch,
-      fallbackProjectId: params.fallbackProjectId ?? null,
-      fallbackGroupId: params.fallbackGroupId ?? null,
-    });
     const isCurrentRequest = () => {
       const state = get();
       return (
@@ -11038,10 +7554,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     };
 
     let appState = useAppStore.getState();
-    let { mode, selectedGroupId, selectedProjectId, selectedTaskId } =
+    let { mode } =
       appState;
     let state = get();
-    if (mode === "Architect" && !demoWorkflowJourney) {
+    if (mode === "Architect") {
       const { draft } = useArchitectLibraryStore.getState();
       if (!draft) return modeFallback(null);
       if (draft.archived && !draft.conversationId && !draft.history?.legacyConversationId &&
@@ -11104,284 +7620,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           ? { draft: { ...current.draft, conversationId: row.id } } : current);
       return modeFallback(row.id);
     }
-    const architectWorkspaceState =
-      mode === "Architect"
-        ? resolveProjectWorkspaceState({
-            standaloneProjects: appState.standaloneProjects,
-            projectGroups: appState.projectGroups,
-            selectedGroupId,
-            selectedProjectId,
-          })
-        : null;
-    if (
-      mode === "Architect" &&
-      architectWorkspaceState &&
-      isProjectWorkspaceMissing(architectWorkspaceState)
-    ) {
-      clearPendingArchitectConversationsExcept();
-      return modeFallback(null);
-    }
-
-    if (mode === "Architect" && !appState.activeArchitectPlanId) {
-      clearPendingArchitectConversationsExcept();
-      return modeFallback(null);
-    }
-
-    if (mode !== "Architect" || !appState.activeArchitectPlanId) {
-      clearPendingArchitectConversationsExcept();
-    }
-
-    if (mode === "Architect" && appState.activeArchitectPlanId) {
-      const architectResolutionStartedAt = Date.now();
-      try {
-        const targetBranch = resolveTargetBranch(
-          appState.activePlanContext?.targetBranch,
-        );
-        const architectPlanSwitch = appState.architectPlanSwitch;
-        const currentScopedProjectIds = getScopedProjectIds(
-          {
-            standaloneProjects: appState.standaloneProjects,
-            projectGroups: appState.projectGroups,
-          },
-          appState.selectedGroupId,
-          appState.selectedProjectId,
-        );
-        const architectSwitchSummaryHint =
-          architectPlanSwitch.targetPlanId === appState.activeArchitectPlanId
-            ? architectPlanSwitch.summaryHint
-            : null;
-        const activationScopedProjectIdsHint =
-          currentScopedProjectIds.length > 0
-            ? currentScopedProjectIds
-            : architectSwitchSummaryHint
-              ? getArchitectPlanVisibleProjectIds(architectSwitchSummaryHint)
-              : undefined;
-        const sharedActivationPayload =
-          appState.consumeArchitectPlanActivationPayload({
-            planId: appState.activeArchitectPlanId,
-            targetBranch,
-          });
-        const activationPayload: ArchitectPlanActivationPayload | null =
-          sharedActivationPayload ??
-          (await getArchitectPlanActivationPayload(
-            targetBranch,
-            appState.activeArchitectPlanId,
-            {
-              summaryHint: architectSwitchSummaryHint,
-              scopedProjectIdsHint: activationScopedProjectIdsHint,
-            },
-          ));
-        lifecycle?.assertActive();
-        const activationPayloadSource = sharedActivationPayload
-          ? "app_store"
-          : "service";
-        if (!isCurrentRequest()) return modeFallback(null);
-        if (!activationPayload) {
-          throw new Error(
-            "Le runtime Architect n’a trouvé aucune tête de plan cohérente pour l’activation demandée.",
-          );
-        }
-        const activePlan = activationPayload.plan;
-        if (!isCurrentRequest()) return modeFallback(null);
-        if (activePlan && activePlan.status !== "deleted") {
-          const fallbackProjectId =
-            resolvePlanProjectContextId(activePlan, selectedProjectId) ||
-            getArchitectPlanVisibleProjectIds(activePlan)[0] ||
-            selectedProjectId ||
-            appState.standaloneProjects[0]?.id ||
-            appState.projectGroups.flatMap((group) => group.projects)[0]?.id ||
-            null;
-          const fallbackGroupId = selectedGroupId ?? null;
-          clearPendingArchitectConversationsExcept({
-            targetBranch,
-            planId: activePlan.id,
-          });
-
-          if (
-            activationPayload &&
-            isLightweightBlankArchitectPlanPayload(activationPayload)
-          ) {
-            const pendingConversationId = getPendingArchitectConversationId({
-              targetBranch,
-              planId: activePlan.id,
-            });
-            if (pendingConversationId) {
-              await repairArchitectPlanConversationScope({
-            lifecycle,
-                conversationId: pendingConversationId,
-                fallbackProjectId,
-                fallbackGroupId,
-              });
-              lifecycle?.assertActive();
-              return activePlanResolution({
-                conversationId: pendingConversationId,
-                planId: activePlan.id,
-                targetBranch,
-                fallbackProjectId,
-                fallbackGroupId,
-              });
-            }
-
-            const blankConversation = createPendingArchitectConversationRecord({
-              planId: activePlan.id,
-              targetBranch,
-              title: getArchitectPlanConversationTitle(activePlan),
-              fallbackProjectId: fallbackProjectId ?? null,
-              fallbackGroupId: selectedGroupId ?? null,
-            });
-            if (!isCurrentRequest()) {
-              return modeFallback(null);
-            }
-            logArchitectTranscriptEvent(
-              "info",
-              "architect_conversation_resolved",
-              {
-                planId: activePlan.id,
-                conversationId: blankConversation.id,
-                source: activationPayloadSource,
-                resolutionMode:
-                  activationPayload?.resolutionMode ?? "full",
-                durationMs: Date.now() - architectResolutionStartedAt,
-              },
-            );
-            return activePlanResolution({
-              conversationId: blankConversation.id,
-              planId: activePlan.id,
-              targetBranch,
-              fallbackProjectId,
-              fallbackGroupId,
-            });
-          }
-
-          clearPendingArchitectConversationForPlan({
-            targetBranch,
-            planId: activePlan.id,
-          });
-          const conversationId =
-            activationPayload?.conversationId ??
-            activePlan.conversationId ??
-            null;
-          let hasSharedConversation =
-            activationPayload?.sharedConversation ?? false;
-          if (!activationPayload && conversationId) {
-            const plansSnapshot = await listArchitectPlans(
-              targetBranch,
-              true,
-              true,
-              {
-                scopedProjectIdsHint: currentScopedProjectIds,
-              },
-            );
-            lifecycle?.assertActive();
-            if (!isCurrentRequest()) return modeFallback(null);
-            hasSharedConversation = plansSnapshot.plans.some(
-              (candidate) =>
-                candidate.id !== activePlan.id &&
-                candidate.conversationId === conversationId,
-            );
-          }
-          const ensuredConversation = await reconcileArchitectPlanConversation({
-            lifecycle,
-            plan: activePlan,
-            targetBranch,
-            fallbackProjectId: fallbackProjectId ?? undefined,
-            fallbackGroupId: fallbackGroupId ?? undefined,
-            sharedConversation: hasSharedConversation,
-            conversationIdHint: conversationId,
-            chatMessagesHint: activationPayload?.chatMessages,
-            chatMessagesLoaded: activationPayload?.chatMessagesLoaded,
-            chatTranscriptRevision: activationPayload?.chatTranscriptRevision,
-            chatMessageCount: activationPayload?.chatMessageCount,
-            replicaScopeKey: activationPayload?.replicaScopeKey,
-            replicaProjectId: activationPayload?.replicaProjectId,
-          });
-          lifecycle?.assertActive();
-          if (!isCurrentRequest()) return modeFallback(null);
-          if (ensuredConversation.conversationId) {
-            logArchitectTranscriptEvent(
-              "info",
-              "architect_conversation_resolved",
-              {
-                planId: activePlan.id,
-                conversationId: ensuredConversation.conversationId,
-                source: activationPayloadSource,
-                resolutionMode:
-                  activationPayload?.resolutionMode ?? "full",
-                restoredTranscript: ensuredConversation.restoredTranscript,
-                createdConversation: ensuredConversation.createdConversation,
-                durationMs: Date.now() - architectResolutionStartedAt,
-              },
-            );
-            return activePlanResolution({
-              conversationId: ensuredConversation.conversationId,
-              deferredUntilTurnCompletion: ensuredConversation.deferredUntilTurnCompletion,
-              planId: activePlan.id,
-              targetBranch,
-              fallbackProjectId,
-              fallbackGroupId,
-            });
-          }
-        }
-      } catch (error) {
-        lifecycle?.assertActive();
-        logArchitectTranscriptEvent(
-          "warn",
-          "architect_conversation_resolution_failed",
-          {
-            planId: appState.activeArchitectPlanId,
-            error: toServiceError(error).message,
-          },
-        );
-        if (mode === "Architect" && appState.activeArchitectPlanId) {
-          throw error;
-        }
-      }
-    }
-
-    if (mode === "Implement" && selectedTaskId &&
-      isWorkflowTaskOwned(useTaskStore.getState().getTaskById(selectedTaskId), selectedTaskId)) {
-      return modeFallback(getSelectedConflictInspection());
-    }
-
-    const selectedInspection = getSelectedConflictInspection();
-    if (selectedInspection) return modeFallback(selectedInspection);
-    const localProjectContext = selectedGroupId
-      ? await getLocalProjectContextState(selectedGroupId)
-      : null;
-    lifecycle?.assertActive();
-    if (!isCurrentRequest()) return modeFallback(null);
-    state = get();
-    const inspectionAfterRead = getSelectedConflictInspection();
-    if (inspectionAfterRead) return modeFallback(inspectionAfterRead);
-
-    const localContextConversationId =
-      mode === "Architect"
-        ? localProjectContext?.architectConversationId
-        : mode === "Implement"
-          ? localProjectContext?.implementConversationId
-          : null;
-    const localContextConversation = localContextConversationId
-      ? state.conversations.find(
-          (conversation) => conversation.id === localContextConversationId,
-        )
-      : null;
-
-    if (mode === "Implement" && !selectedTaskId) {
-      return modeFallback(null);
-    }
-
-    if (
-      localContextConversation &&
-      isConversationAllowedForMode(
-        localContextConversation,
-        mode,
-        selectedGroupId,
-        selectedProjectId,
-        selectedTaskId,
-      )
-    ) {
-      return modeFallback(localContextConversation.id);
-    }
+    // Operate shows executions, never one of the stored conversations.
+    if (mode !== "Chat") return modeFallback(null);
 
     const rememberedId = state.selectedConversationIdsByMode[mode] ?? null;
     const archivedChatConversationPreference =
@@ -11413,9 +7653,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       isConversationAllowedForMode(
         rememberedConversation,
         mode,
-        selectedGroupId,
-        selectedProjectId,
-        selectedTaskId,
       )
     ) {
       return modeFallback(rememberedConversation.id);
@@ -11424,68 +7661,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const fallbackConversationId = getFallbackConversationIdForMode(
       state.conversations,
       mode,
-      selectedGroupId,
-      selectedProjectId,
-      selectedTaskId,
       archivedChatConversationIds,
     );
     if (fallbackConversationId) {
       return modeFallback(fallbackConversationId);
-    }
-
-    if (mode === "Architect" && selectedGroupId) {
-      const globalProject = getGlobalProjectById(
-        appState.projectGroups,
-        selectedGroupId,
-      );
-      const fallbackProjectId =
-        getFocusedProjectForGroup(
-          appState.projectGroups,
-          selectedGroupId,
-          selectedProjectId,
-          localProjectContext,
-        )?.id ??
-        selectedProjectId ??
-        null;
-      const title = globalProject
-        ? `Architect - ${globalProject.name}`
-        : "Architect Session";
-      const created = await createConversationRecord({
-            lifecycle,
-        title,
-        taskId: null,
-        projectId: fallbackProjectId,
-        groupId: selectedGroupId,
-        selectConversation: false,
-      });
-      lifecycle?.assertActive();
-      if (!isCurrentRequest()) return modeFallback(null);
-      return modeFallback(created.id);
-    }
-
-    if (mode === "Implement" && selectedTaskId) {
-      const task = useTaskStore.getState().getTaskById(selectedTaskId);
-      const projectId =
-        task?.project_id ??
-        task?.project_ids?.[0] ??
-        getFocusedProjectForGroup(
-          appState.projectGroups,
-          selectedGroupId,
-          selectedProjectId,
-          localProjectContext,
-        )?.id ??
-        selectedProjectId;
-      const created = await createConversationRecord({
-            lifecycle,
-        title: task ? `Task - ${task.title}` : "Task Session",
-        taskId: selectedTaskId,
-        projectId: projectId ?? null,
-        groupId: selectedGroupId,
-        selectConversation: false,
-      });
-      lifecycle?.assertActive();
-      if (!isCurrentRequest()) return modeFallback(null);
-      return modeFallback(created.id);
     }
 
     return modeFallback(null);
@@ -11504,12 +7683,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
     activeContextKey: null,
     selectedConversationContextKey: null,
     selectionRequestId: 0,
-    pendingArchitectPlanSwitchRequestId: null,
     conversationRuntimeById: {},
-    standaloneTaskLaunchByConversationId: {},
     conversationCompactionStatusById: {},
     sessionCompactionEventsByConversationId: {},
-    agentCodeCheckpointsByConversationId: {},
     contextDiagnosticsByConversationId: {},
     liveStreamContextEstimatesByConversationId: {},
     isLoading: false,
@@ -11523,7 +7699,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     toolApprovalRecoveryError: null,
     conversationApprovalGrantsByConversationId: {},
     skillTurnFeedbackByMessageId: {},
-    architectPlanNamingRecovery: null,
     pendingComposerDraftByConversationId: {},
     composerDraftsByContextKey: {},
     composerDraftConversationAliases: {},
@@ -11576,7 +7751,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           questionnaireDraftsByConversationId: nextQuestionnaireDrafts,
         };
       });
-      scheduleImplementAwaitingResponseReconciliation();
     },
 
     dismissToolApprovalRecoveryError: () => set({ toolApprovalRecoveryError: null }),
@@ -11674,7 +7848,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           conversations,
         };
       });
-      scheduleImplementAwaitingResponseReconciliation();
     },
 
     updateMessageFields: (messageId, patch) => {
@@ -11737,7 +7910,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           messageIndexById: state.messageIndexById,
         };
       });
-      scheduleImplementAwaitingResponseReconciliation();
     },
 
     updateLastMessage: (content) =>
@@ -11846,18 +8018,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
       Object.keys(get().conversationRuntimeById).forEach((conversationId) => {
         stopConversationRuntimeLocally(conversationId);
       });
-      architectTurns.clear();
-      architectConversationRecoveryContexts.clear();
       turnRuntime.reset();
       continuationIntents.clear();
       set({
         ...buildMessageState([]),
         messageLoadStatusByConversationId: {},
         conversationRuntimeById: {},
-        standaloneTaskLaunchByConversationId: {},
         conversationCompactionStatusById: {},
         sessionCompactionEventsByConversationId: {},
-        agentCodeCheckpointsByConversationId: {},
         contextDiagnosticsByConversationId: {},
         liveStreamContextEstimatesByConversationId: {},
         ...buildLegacyStreamingFlags({
@@ -11865,7 +8033,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           selectedConversationId: get().selectedConversationId,
         }),
       });
-      scheduleImplementAwaitingResponseReconciliation();
     },
 
     setMessageImages: (messageId, images) =>
@@ -11883,176 +8050,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     getMessageImages: (messageId) => {
       const state = get();
       return state.messageImagesByMessageId[messageId] || EMPTY_MESSAGE_IMAGES;
-    },
-
-    dismissArchitectPlanNamingRecovery: () =>
-      set({ architectPlanNamingRecovery: null }),
-
-    setArchitectPlanNamingRecoveryStage: (stage) =>
-      set((state) =>
-        state.architectPlanNamingRecovery
-          ? {
-              architectPlanNamingRecovery: {
-                ...state.architectPlanNamingRecovery,
-                stage,
-                error: null,
-              },
-            }
-          : state,
-      ),
-
-    retryArchitectPlanNamingRecovery: async () => {
-      const recovery = get().architectPlanNamingRecovery;
-      if (!recovery || recovery.isSubmitting) {
-        return false;
-      }
-
-      set((state) => ({
-        architectPlanNamingRecovery: state.architectPlanNamingRecovery
-          ? {
-              ...state.architectPlanNamingRecovery,
-              stage: "choice",
-              isSubmitting: true,
-              error: null,
-            }
-          : null,
-      }));
-
-      const recoverablePlan = await loadRecoverableArchitectPlan({
-        architectPlan: {
-          planId: recovery.planId,
-          targetBranch: recovery.targetBranch,
-        },
-        conversationId: recovery.conversationId,
-      });
-
-      if (!recoverablePlan) {
-        set({ architectPlanNamingRecovery: null });
-        return false;
-      }
-
-      try {
-        const providerContext =
-          await resolveMetadataGenerationProviderContext({
-            providerId: recovery.providerId,
-            modelId: recovery.modelId,
-            reasoningEffort: recovery.reasoningEffort,
-          });
-        const metadata = await requestConversationMetadataWithRetries(
-          {
-            firstUserContent: recovery.firstUserContent,
-            providerAdmission: { kind: 'utility' },
-            ...providerContext,
-          },
-          ARCHITECT_PLAN_METADATA_ATTEMPT_LIMIT,
-        );
-        const applied = await applyArchitectPlanInitialMetadata({
-          architectPlan: {
-            planId: recovery.planId,
-            targetBranch: recovery.targetBranch,
-          },
-          conversationId: recovery.conversationId,
-          metadata,
-        });
-        if (!applied) {
-          set({ architectPlanNamingRecovery: null });
-          return false;
-        }
-        return true;
-      } catch (error) {
-        const message = error instanceof Error && error.message.trim()
-          ? error.message
-          : "Macro could not generate a plan name automatically.";
-        set((state) => ({
-          architectPlanNamingRecovery: state.architectPlanNamingRecovery
-            ? {
-                ...state.architectPlanNamingRecovery,
-                stage: "choice",
-                isSubmitting: false,
-                error: message,
-              }
-            : null,
-        }));
-        if (get().architectPlanNamingRecovery?.planId === recovery.planId) notifyArchitectPlanNamingRecovery(recovery.planId);
-        return false;
-      }
-    },
-
-    submitArchitectPlanManualName: async (value) => {
-      const recovery = get().architectPlanNamingRecovery;
-      const trimmedValue = value.trim();
-      if (!recovery || recovery.isSubmitting || !trimmedValue) {
-        return false;
-      }
-
-      set((state) => ({
-        architectPlanNamingRecovery: state.architectPlanNamingRecovery
-          ? {
-              ...state.architectPlanNamingRecovery,
-              stage: "manual",
-              isSubmitting: true,
-              error: null,
-            }
-          : null,
-      }));
-
-      const recoverablePlan = await loadRecoverableArchitectPlan({
-        architectPlan: {
-          planId: recovery.planId,
-          targetBranch: recovery.targetBranch,
-        },
-        conversationId: recovery.conversationId,
-      });
-
-      if (!recoverablePlan) {
-        set({ architectPlanNamingRecovery: null });
-        return false;
-      }
-
-      try {
-        const updatedPlan = await updateArchitectPlan({
-          branchName: recovery.targetBranch,
-          planId: recoverablePlan.id,
-          label: trimmedValue,
-        });
-        await syncConversationMetadataFromArchitectPlan(
-          recovery.conversationId,
-          updatedPlan,
-        );
-        await hydrateActiveArchitectPlanIfNeeded({
-          updatedPlan,
-          targetBranch: recovery.targetBranch,
-        });
-        set({ architectPlanNamingRecovery: null });
-        return true;
-      } catch (error) {
-        set((state) => ({
-          architectPlanNamingRecovery: state.architectPlanNamingRecovery
-            ? {
-                ...state.architectPlanNamingRecovery,
-                stage: "manual",
-                isSubmitting: false,
-                error:
-                  error instanceof Error && error.message.trim()
-                    ? error.message
-                    : "Failed to rename the plan.",
-              }
-            : null,
-        }));
-        return false;
-      }
-    },
-
-    syncArchitectPlanConversationMetadata: async (
-      conversationId,
-      plan,
-      descriptionOverride,
-    ) => {
-      await syncConversationMetadataFromArchitectPlan(
-        conversationId,
-        plan,
-        descriptionOverride,
-      );
     },
 
     replaceComposerContextRefs: (refs, conversationId) => {
@@ -12129,27 +8126,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       void get().ensureConversationForCurrentMode();
     },
 
-    materializeArchitectConversation: materializePendingArchitectConversationIfNeeded,
-    getPendingArchitectConversationTarget: (conversationId) => {
-      const details = pendingArchitectConversationDetailsById.get(conversationId);
-      return details ? { planId: details.planId, branchName: details.targetBranch } : null;
-    },
-
     resolveComposerDraftConversationId: (conversationId) =>
       get().composerDraftConversationAliases[conversationId] ?? conversationId,
-
-    discardArchitectPlanPendingDraft: ({ targetBranch, planId }) => {
-      const branch = resolveTargetBranch(targetBranch);
-      const pendingId = pendingArchitectConversationId(branch, planId);
-      clearPendingArchitectConversationForPlan({ targetBranch: branch, planId });
-      // A created conversation whose binding failed still points its draft here.
-      set((state) => {
-        const aliases = Object.entries(state.composerDraftConversationAliases);
-        const kept = aliases.filter(([from, to]) => from !== pendingId && to !== pendingId);
-        return kept.length === aliases.length ? state : { composerDraftConversationAliases: Object.fromEntries(kept) };
-      });
-      get().clearComposerDraftForContext(`conversation:${pendingId}`);
-    },
 
     selectConversationAI: async (conversationId, selection, options) => {
       const check = () => {
@@ -12158,7 +8136,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         const state = get();
         const conversation = state.conversations.find(item => item.id === conversationId);
         if (!conversation) throw new Error('not_found');
-        if (conversation.task_id) assertPilotTaskActionAllowed(conversation.task_id, options.pilotActionToken);
         const phase = state.getConversationRuntime(conversationId).phase;
         if (!['idle', 'error'].includes(phase) || state.getActiveQuestionnaire(conversationId)?.mode === 'pending_reply' || state.pendingToolApprovalByConversationId[conversationId]) throw new Error('stale_revision');
         const providers = useProviderStore.getState();
@@ -12217,23 +8194,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return isCurrent();
     },
 
-    createConversation: async (title, taskId, projectId, groupId, options) => {
-      const appState = useAppStore.getState();
-      const task = taskId ? useTaskStore.getState().getTaskById(taskId) : null;
-      const executionTask = task
-        ? retargetImplementTaskForSelection(task, {
-            standaloneProjects: appState.standaloneProjects,
-            projectGroups: appState.projectGroups,
-            selectedGroupId: appState.selectedGroupId,
-            selectedProjectId: appState.selectedProjectId,
-          })
-        : null;
-
+    createConversation: async (title, projectId, groupId, options) => {
       if (options?.selectConversation !== false) conversationResolutionGeneration += 1;
       return createConversationRecord({
         title,
-        taskId,
-        projectId: executionTask?.project_id ?? projectId,
+        projectId,
         groupId,
         selectConversation: options?.selectConversation,
       });
@@ -12269,114 +8234,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return conversation;
     },
 
-    ensurePilotTaskConversation: async (taskId, pilotActionToken) => {
-      assertPilotTaskActionAllowed(taskId, pilotActionToken);
-      const existing = getLatestConversationForTask(taskId);
-      if (existing) return existing;
-      const task = useTaskStore.getState().getTaskById(taskId);
-      if (!task) throw new Error(`Unknown task: ${taskId}`);
-      const appState = useAppStore.getState();
-      const groupId = appState.projectGroups.find((group) =>
-        group.projects.some((project) => project.id === task.project_id),
-      )?.id ?? null;
-      return createConversationRecord({
-        title: `Task - ${task.title}`,
-        taskId,
-        projectId: task.project_id,
-        groupId,
-        selectConversation: false,
-        modeOverride: 'Implement',
-        pilotActionToken,
-      });
-    },
-
-    beginArchitectPlanSwitch: (params) => {
-      beginArchitectPlanSwitchSelection(params);
-    },
-
-    captureArchitectPlanRecovery: (planId, targetBranch) => {
-      const generation = conversationResolutionGeneration;
-      return async (isCurrentActivation) => {
-        const appState = useAppStore.getState();
-        if (!isCurrentActivation() || generation !== conversationResolutionGeneration || appState.mode !== "Architect" ||
-            appState.activeArchitectPlanId !== planId || appState.activePlanContext?.targetBranch !== targetBranch) return;
-        const state = get();
-        const contextKey = buildChatContextKey(appState);
-        const headConversationId = appState.pendingArchitectPlanActivationPayload?.conversationId;
-        if (!architectConversationRecoveryContexts.has(contextKey) &&
-            state.restoreStatus === "ready" && state.selectedConversationId &&
-            (!headConversationId || headConversationId === state.selectedConversationId) &&
-            state.selectedConversationContextKey === contextKey) return;
-        await get().ensureConversationForCurrentMode(undefined, isCurrentActivation);
-      };
-    },
-
-    invalidateConversationResolution: () => {
-      conversationResolutionGeneration += 1;
-      set((state) => ({
-        selectionRequestId: state.selectionRequestId + 1,
-        pendingArchitectPlanSwitchRequestId: null,
-      }));
-    },
-
-    ensureArchitectConversationForPlan: async ({
-      plan,
-      targetBranch,
-      fallbackProjectId,
-      fallbackGroupId,
-      sharedConversation = false,
-      ...transcriptParams
-    }) => {
-      const selectionAtStart = get();
-      const appAtStart = useAppStore.getState();
-      const ensuredConversation = await reconcileArchitectPlanConversation({
-        plan,
-        targetBranch,
-        fallbackProjectId,
-        fallbackGroupId,
-        sharedConversation,
-        ...transcriptParams,
-      });
-
-      if (ensuredConversation.deferredUntilTurnCompletion) return ensuredConversation;
-      if (get().selectionRequestId !== selectionAtStart.selectionRequestId ||
-          get().selectedConversationId !== selectionAtStart.selectedConversationId ||
-          useAppStore.getState().mode !== appAtStart.mode ||
-          useAppStore.getState().activePlanContext !== appAtStart.activePlanContext) {
-        return ensuredConversation;
-      }
-      if (ensuredConversation.conversationId) {
-        const mode = useAppStore.getState().mode;
-        const previousConversationId = get().selectedConversationId;
-        if (
-          applyConversationSelection(ensuredConversation.conversationId, mode)
-        ) {
-          persistSelectionForConversationSwitch(
-            mode,
-            previousConversationId,
-            ensuredConversation.conversationId,
-          );
-          await ensureMessagesLoadedForConversation(
-            ensuredConversation.conversationId,
-          );
-          await hydrateConversationCitationsIfAvailable(
-            ensuredConversation.conversationId,
-          );
-          await hydrateConversationToolboxStateIfAvailable(
-            ensuredConversation.conversationId,
-          );
-          await runAiSelectionRestore({
-            mode,
-            conversationId: ensuredConversation.conversationId,
-            activeContextKey: get().activeContextKey,
-            shouldShowResolving: true,
-          });
-        }
-      }
-
-      return ensuredConversation;
-    },
-
     ensureConversationForCurrentMode: async (lifecycle, isOwnerCurrent = () => true, onSuperseded) => {
       lifecycle?.assertActive();
       const currentSelectionInstead = () => {
@@ -12396,18 +8253,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const mode = appState.mode;
       const contextKey = buildChatContextKey(appState);
       const stateBeforeResolve = get();
-      const requestId =
-        mode === "Architect" &&
-        typeof stateBeforeResolve.pendingArchitectPlanSwitchRequestId ===
-          "number"
-          ? Math.max(
-              stateBeforeResolve.selectionRequestId + 1,
-              stateBeforeResolve.pendingArchitectPlanSwitchRequestId,
-            )
-          : stateBeforeResolve.selectionRequestId + 1;
+      const requestId = stateBeforeResolve.selectionRequestId + 1;
       const contextChanged = stateBeforeResolve.activeContextKey !== contextKey;
       if (mode === "Architect" && contextChanged) {
-        beginArchitectPlanSwitchSelection();
+        beginBlueprintSelection();
       }
       const shouldShowResolving =
         contextChanged ||
@@ -12416,7 +8265,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
       set({
         selectionRequestId: requestId,
-        pendingArchitectPlanSwitchRequestId: null,
         activeContextKey: contextKey,
         lastError: null,
         ...(shouldShowResolving ? { restoreStatus: "resolving" as const } : {}),
@@ -12460,41 +8308,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
           if (!didSelect) {
             didSelect = applyConversationSelection(conversationId, mode);
           }
-          if (
-            !didSelect &&
-            resolution.source === "active_plan" &&
-            mode === "Architect"
-          ) {
-            const repairedConversation =
-              await repairArchitectPlanConversationScope({
-            lifecycle,
-                conversationId,
-                fallbackProjectId: resolution.fallbackProjectId ?? null,
-                fallbackGroupId: resolution.fallbackGroupId ?? null,
-              });
-            lifecycle?.assertActive();
-            if (!isCurrentRequest()) {
-              return currentSelectionInstead();
-            }
-            const latestAppState = useAppStore.getState();
-            if (
-              repairedConversation &&
-              latestAppState.mode === "Architect" &&
-              latestAppState.activeArchitectPlanId === resolution.planId &&
-              getConversationScopeMode(repairedConversation) === "Architect" &&
-              !repairedConversation.task_id
-            ) {
-              didSelect =
-                applyConversationSelection(conversationId, mode) ||
-                selectConversationInState(conversationId, mode);
-            }
-          }
-
           if (!didSelect) {
             if (isCurrentRequest()) {
               set({
                 restoreStatus: "error",
-                pendingArchitectPlanSwitchRequestId: null,
                 lastError: "Failed to select the resolved conversation.",
               });
             }
@@ -12529,7 +8346,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
             requestId,
             activeContextKey: contextKey,
             shouldShowResolving,
-            clearPendingArchitectPlanSwitchRequestId: true,
             isOwnerCurrent,
           });
           lifecycle?.assertActive();
@@ -12552,7 +8368,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           requestId,
           activeContextKey: contextKey,
           shouldShowResolving,
-          clearPendingArchitectPlanSwitchRequestId: true,
           isOwnerCurrent,
         });
         lifecycle?.assertActive();
@@ -12562,12 +8377,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         lifecycle?.assertActive();
         const normalized = toServiceError(error);
         if (isCurrentRequest()) {
-          if (mode === "Architect" && useAppStore.getState().activeArchitectPlanId) {
-            clearConversationSelection(mode);
-          }
           set({
             restoreStatus: "error",
-            pendingArchitectPlanSwitchRequestId: null,
             lastError: normalized.message,
           });
         } else onSuperseded?.();
@@ -12665,9 +8476,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (!conversation) {
         throw new Error("Conversation introuvable.");
       }
-      const linkedTask = conversation.task_id
-        ? useTaskStore.getState().getTaskById(conversation.task_id)
-        : undefined;
 
       const conversationScopeMode = getConversationScopeMode(conversation);
 
@@ -12709,22 +8517,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         );
       }
 
-      if (
-        linkedTask &&
-        linkedTask.task_source === "standalone" &&
-        linkedTask.standalone_kind === "manual_feature" &&
-        linkedTask.draft
-      ) {
-        await useTaskStore.getState().deleteTask(linkedTask.id);
-        if (!get().conversations.some((candidate) => candidate.id === conversationId)) {
-          return;
-        }
-      }
-
       deletedConversationIds.add(conversationId);
-      clearConflictAssistantContext(conversationId);
       pendingConversationDeletionIds.add(conversationId);
-      architectTurns.delete(conversationId);
       turnRuntime.forget(conversationId);
       continuationIntents.delete(conversationId);
       let deletionSagaGeneration: string;
@@ -12769,7 +8563,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         );
       }
       conversationCompactionStateCache.delete(conversationId);
-      clearAgentCodeCheckpoints(conversationId);
       clearConversationCitationsIfAvailable(conversationId);
       useToolsStore.getState().clearChatToolSettings?.([conversationId]);
       removeConversationSelectionData(conversationId);
@@ -12812,7 +8605,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       uniqueIds.forEach((conversationId) => {
         deletedConversationIds.add(conversationId);
         pendingConversationDeletionIds.add(conversationId);
-        architectTurns.delete(conversationId);
         turnRuntime.forget(conversationId);
         continuationIntents.delete(conversationId);
         stopConversationRuntimeLocally(conversationId);
@@ -12874,7 +8666,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         useToolsStore.getState().clearChatToolSettings?.(uniqueIds);
         uniqueIds.forEach((conversationId) => {
           conversationCompactionStateCache.delete(conversationId);
-          clearAgentCodeCheckpoints(conversationId);
           removeConversationSelectionData(conversationId);
         });
         await applyLocalConversationRemoval(uniqueIds);
@@ -12916,51 +8707,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     assertPilotConversationDeletionReady: (conversationId, token) => {
       assertPilotConversationActionAllowed(conversationId, token);
       if (isConversationRuntimeActive(getConversationRuntimeSnapshot(get().conversationRuntimeById, conversationId)) ||
-          pendingAgentCodeReplayRollbacksByConversationId.has(conversationId) ||
-          pendingAgentCodeReplayMarkersByConversationId.has(conversationId) ||
           replayRecoveryBlockedConversationIds.has(conversationId)) throw new Error('content_unavailable');
-    },
-
-    completeLinkedTaskConversationDeletion: async (conversationId, options) => {
-      const authorize = async () => {
-        assertPilotConversationActionAllowed(conversationId, options?.pilotActionToken);
-        await options?.beforeEffect?.();
-        assertPilotConversationActionAllowed(conversationId, options?.pilotActionToken);
-      };
-      await authorize();
-      if (options?.pilotActionToken) get().assertPilotConversationDeletionReady(conversationId, options.pilotActionToken);
-      deletedConversationIds.add(conversationId);
-      architectTurns.delete(conversationId);
-      turnRuntime.forget(conversationId);
-      continuationIntents.delete(conversationId);
-      stopConversationRuntimeLocally(conversationId);
-      try {
-        if (!options?.pilotActionToken) await prepareConversationReplayForDeletion(conversationId);
-      } catch (error) {
-        deletedConversationIds.delete(conversationId);
-        const message = `La tâche a été supprimée, mais la restauration du code de sa conversation a échoué : ${toServiceError(error).message}`;
-        set({ lastError: message });
-        return false;
-      }
-      conversationCompactionStateCache.delete(conversationId);
-      clearAgentCodeCheckpoints(conversationId);
-      clearConversationCitationsIfAvailable(conversationId);
-      useToolsStore.getState().clearChatToolSettings?.([conversationId]);
-      removeConversationSelectionData(conversationId);
-      await applyLocalConversationRemoval([conversationId]);
-
-      try {
-        await authorize();
-        await deletePersistedConversation(chatPersistenceAdapters, conversationId);
-        await authorize();
-        await deleteConversationToolboxStateIfAvailable(conversationId);
-        if (!options?.pilotActionToken) await hydrateSelectedConversationAfterRemoval([conversationId]);
-        return true;
-      } catch (error) {
-        const message = `La tâche a été supprimée, mais le nettoyage de sa conversation reste en attente : ${toServiceError(error).message}`;
-        set({ lastError: message });
-        return false;
-      }
     },
 
     hydrateConversationManagementArchives: async () => {
@@ -12988,10 +8735,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         return;
       }
       void acknowledgeDisplayedConversation(conversationId, displayed).then(() => get().refreshConversationMetadata()).catch(() => undefined);
-    },
-
-    getConversationByTask: (taskId) => {
-      return getLatestConversationForTask(taskId) ?? undefined;
     },
 
     getConversationMessages: (conversationId) => {
@@ -13066,7 +8809,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       // must not get its draft back from a late composer save.
       if (
         conversationId?.startsWith(PENDING_ARCHITECT_CONVERSATION_PREFIX) &&
-        !pendingArchitectConversationDetailsById.has(conversationId) &&
         !Object.values(get().composerDraftConversationAliases).includes(conversationId)
       ) {
         return;
@@ -13552,17 +9294,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
         questionIntent: questionAdmission.kind === 'globalChat' ? questionAdmission.receipt : undefined,
         conversationId,
         content: responseArtifacts.visibleContent,
-        taskId: activeQuestionnaire.taskId,
         hiddenContext: responseArtifacts.hiddenContext,
         providerInputItems,
         pilotTarget: options?.pilotActionToken
-          ? options.taskId
-            ? {
-              taskId: options.taskId,
-              actionToken: options.pilotActionToken,
-              beforeEffect: options.beforeEffect,
-            }
-            : {
+          ? {
               mode: "Chat",
               actionToken: options.pilotActionToken,
               beforeEffect: options.beforeEffect,
@@ -13595,7 +9330,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const runtime = ownership.expected;
       const activeIntent = continuationIntents.get(payload.conversationId);
       const admissionStop = queuedAdmissionStops.get(payload.conversationId);
-      assertImplementConversationContext(payload.conversationId);
+      assertConversationCanSend(payload.conversationId);
       const capturedContextRefs = structuredClone(payload.composerContextRefs
         ? persistableContextRefs(payload.composerContextRefs)
         : payload.contextRefs ?? persistableContextRefs(get().composerContextRefs));
@@ -13606,20 +9341,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
       assertBlueprintAttachment(payload.conversationId, capturedContextRefs);
       payload.hiddenContext = submissionHiddenContext(capturedContextRefs, payload.hiddenContext);
-      if (capturedContextRefs?.some(ref => ref.agsdl?.contextKind === "runtime")) await assertRuntimeSelectionDestination(capturedContextRefs, payload.conversationId, {
-        conversation: () => get().conversations.find(item => item.id === payload.conversationId), plan: getArchitectPlan,
-      });
-      if (getConflictAssistantContext(payload.conversationId)) {
-        await assertConflictAssistantSend(payload.conversationId, payload.taskId);
-        const current = turnRuntime.read(payload.conversationId);
-        if (!isConversationRuntimeActive(current) || current.abortController?.signal.aborted ||
-            current.sessionId !== runtime.sessionId || current.turnId !== runtime.turnId ||
-            current.assistantMessageId !== runtime.assistantMessageId ||
-            (behavior === 'steer' && !ownership.isCurrent())) {
-          throw buildSendError("The conversation is no longer running.");
-        }
-        payload = { ...payload, internalAgentProfile: 'repo_auditor' };
-      }
+      assertRuntimeSelectionDestination(capturedContextRefs);
       if (!isConversationRuntimeActive(runtime)) {
         throw buildSendError("The conversation is no longer running.");
       }
@@ -13629,8 +9351,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         const queue = await getQueueRuntime();
         const entry = queue.capture(createConversationTurnId(), capturedInput, capturedQueueSnapshot!);
         entry.input.hiddenContext = capturedInput.hiddenContext;
-        if (entry.intent.mode === 'Architect' && !entry.intent.architectPlan && !entry.intent.blueprintId) {
-          throw buildSendError('Select a plan before sending an Architect message.');
+        if (entry.intent.mode === 'Architect' && !entry.intent.blueprintId) {
+          throw buildSendError('Select a blueprint before sending an Architect message.');
         }
         const config = await loadScopedTurnConfiguration({
           projectIds: entry.intent.executionContext.projectIds,
@@ -13638,7 +9360,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           mode: entry.intent.mode,
         });
         const scoped = resolveScopedModelSelection(config,
-          scopedModelPreferenceKeys(entry.intent.mode, entry.intent.agentType, entry.input.internalAgentProfile));
+          scopedModelPreferenceKeys(entry.intent.mode, entry.input.internalAgentProfile));
         if (scoped) entry.intent.provider = {
           selectedProviderId: scoped.providerId, selectedModelId: scoped.modelId,
           selectedReasoningEffort: scoped.reasoningEffort ?? null,
@@ -13647,7 +9369,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           useConversationArchiveStore.getState().archivedConversationIds.has(payload.conversationId)) {
           throw buildSendError(i18n.t('chat.queueUnavailable', 'This conversation can no longer accept queued messages.'));
         }
-        assertImplementConversationContext(payload.conversationId);
+        assertConversationCanSend(payload.conversationId);
         assertBlueprintAttachment(payload.conversationId, capturedContextRefs);
         await queue.accept(entry, queuedAdmissionStops.get(payload.conversationId) !== admissionStop);
         return "queued";
@@ -13672,8 +9394,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         ? resolvedIntent : activeIntent);
       const messageId = crypto.randomUUID();
       const entry = queue.capture(createConversationTurnId(), { ...payload, content, contextRefs,
-        taskId: capturedIntent.intent.mode === 'Chat' ? undefined :
-          capturedIntent.input.taskId ?? capturedIntent.intent.conversationTaskId ?? capturedIntent.intent.selectedTaskId,
       }, {
         ...capturedIntent.intent, composerRevision: revision,
         provider: { ...capturedIntent.intent.provider, isLoading: false, providerConfigs: [] },
@@ -13682,7 +9402,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         sessionId: runtime.sessionId, turnId: runtime.turnId, assistantMessageId: runtime.assistantMessageId ?? null,
       } };
       const steerAdmission = await beginChatIntent({ conversationId: payload.conversationId, kind: 'steer', id: messageId });
-      assertImplementConversationContext(payload.conversationId);
+      assertConversationCanSend(payload.conversationId);
       assertBlueprintAttachment(payload.conversationId, contextRefs);
       if (payload.images?.length) {
         const next = { ...get().messageImagesByMessageId, [messageId]: payload.images };
@@ -13712,7 +9432,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           try {
             return await buildUserMessageForSend({
               id: messageId, conversationId: payload.conversationId, turnId: runtime.turnId!,
-              taskId: entry.input.taskId ?? "",
               content, hiddenContext: payload.hiddenContext, contextRefs,
             });
           } catch (error) {
@@ -13761,14 +9480,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
           throw buildSendError(i18n.t('chat.goalExecutorContextUnavailable', 'The Goal executor context is unavailable. Send a message in this conversation before resuming.'));
         }
         const app = useAppStore.getState();
-        const tasks = useTaskStore.getState();
         captured = captureQueuedSubmission(createConversationTurnId(), { conversationId, content, contextRefs: [] }, {
-          mode: 'Chat', agentType: null, conversationTaskId: null, selectedTaskId: '',
+          mode: 'Chat',
           executionContext: resolveProjectExecutionContext({
             mode: 'Chat', projects: [...(app.standaloneProjects ?? []), ...app.projectGroups.flatMap(group => group.projects)],
-            projectGroups: app.projectGroups, tasks: tasks.tasks, conversations: get().conversations, conversationId,
+            projectGroups: app.projectGroups, conversations: get().conversations, conversationId,
             selectedGroupId: conversation.group_id ?? null, selectedProjectId: conversation.project_id,
-            selectedTaskId: null, branchWorktrees: tasks.branchWorktrees,
           }),
           composerContextRefs: [], composerRevision: -1,
           provider: { selectedProviderId: conversation.provider_id, selectedModelId: conversation.model_id,
@@ -13782,10 +9499,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
 
     sendMessage: async (payload, queuedSubmission, continuation) => {
-      const captured = queuedSubmission ?? continuation;
-      const taskId = payload.taskId ?? get().conversations.find(conversation => conversation.id === payload.conversationId)?.task_id ??
-        (captured?.intent.mode === 'Implement' ? captured.intent.conversationTaskId || captured.intent.selectedTaskId : null);
-      assertLegacyTaskOwnership(taskId ? useTaskStore.getState().getTaskById(taskId) : undefined, taskId ?? undefined);
       if (isAppShutdownGateActive()) {
         throw new Error(i18n.t('shutdown.closing', 'Macro is closing.'));
       }
@@ -13795,19 +9508,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const pilotConversation = pilotTarget
         ? get().conversations.find(conversation => conversation.id === payload.conversationId)
         : undefined;
-      const pilotTaskId = pilotTarget?.taskId ?? pilotConversation?.task_id ?? null;
-      if (pilotTaskId) assertPilotTaskActionAllowed(pilotTaskId, pilotTarget?.actionToken);
       const deferredSubmission = queuedSubmission ?? continuation;
-      const previewGrantId = deferredSubmission || pilotTarget || payload.persistedUserMessage
-        ? undefined : previewGrantForTask(useAppStore.getState().selectedTaskId)?.id;
-      const conflict = getConflictAssistantContext(payload.conversationId);
-      if (conflict) await assertConflictAssistantSend(payload.conversationId, payload.taskId);
-      if (conflict && deferredSubmission && (deferredSubmission.intent.mode !== 'Implement' ||
-        deferredSubmission.intent.conversationTaskId || deferredSubmission.intent.selectedTaskId)) {
-        throw buildSendError('The deferred conflict inspection cannot target another task or mode.');
-      }
-      if (conflict) payload = { ...payload, internalAgentProfile: 'repo_auditor' };
-      const queuedExecutionContext = conflict ? resolveConversationExecutionContext(payload.conversationId) : deferredSubmission
+      const queuedExecutionContext = deferredSubmission
         ? await revalidateQueuedExecutionContext(deferredSubmission) : undefined;
       const provider = useProviderStore.getState();
       let snapshot: ChatSendSnapshot = deferredSubmission
@@ -13819,11 +9521,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
               providerConfigs: provider.providerConfigs.map(config => ({ ...config })) } }
         : captureSendSnapshot(payload.conversationId);
       if (pilotTarget) {
-        const mode = pilotTarget.mode ?? 'Implement';
-        snapshot.mode = mode;
-        snapshot.agentType = mode === 'Implement' ? 'build' : null;
-        snapshot.selectedTaskId = mode === 'Implement' ? (pilotTarget.taskId ?? '') : '';
-        snapshot.executionContext = resolveConversationExecutionContext(payload.conversationId, mode);
+        snapshot.mode = 'Chat';
+        snapshot.executionContext = resolveConversationExecutionContext(payload.conversationId);
         snapshot.composerRevision = -1;
         snapshot.modelSelectionCaptured = true;
         snapshot.provider.selectedProviderId = pilotConversation?.provider_id ?? null;
@@ -13844,9 +9543,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       else snapshot = { ...snapshot, composerContextRefs: resolvedRefs };
       assertBlueprintAttachment(payload.conversationId, resolvedRefs);
       payload.hiddenContext = submissionHiddenContext(resolvedRefs, payload.hiddenContext);
-      if (resolvedRefs?.some(ref => ref.agsdl?.contextKind === "runtime")) await assertRuntimeSelectionDestination(resolvedRefs, payload.conversationId, {
-        conversation: () => get().conversations.find(item => item.id === payload.conversationId), plan: getArchitectPlan,
-      });
+      assertRuntimeSelectionDestination(resolvedRefs);
       if (isAppShutdownGateActive()) throw buildSendError(i18n.t('shutdown.closing', 'Macro is closing.'));
       let queuedUserPersisted = false;
       return sendChatMessage({ ...payload,
@@ -13884,12 +9581,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
         },
         admission: { begin: beginChatAdmission, closePreparation: closeChatPreparation, handoffQuestion: tauriIpc.chatAdmissionCompleteQuestionHandoff },
         preparation: {
-          authorizePilotEffect: async (conversationId, taskId) => {
+          authorizePilotEffect: async (conversationId) => {
             assertPilotConversationActionAllowed(conversationId, pilotTarget?.actionToken);
-            if (taskId) assertPilotTaskActionAllowed(taskId, pilotTarget?.actionToken);
             await pilotTarget?.beforeEffect?.();
             assertPilotConversationActionAllowed(conversationId, pilotTarget?.actionToken);
-            if (taskId) assertPilotTaskActionAllowed(taskId, pilotTarget?.actionToken);
             if (pilotTarget && (deletedConversationIds.has(conversationId) ||
                 useConversationArchiveStore.getState().archivedConversationIds.has(conversationId))) {
               throw buildSendError('This conversation can no longer accept messages.');
@@ -13900,10 +9595,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             if ((deferredSubmission || pilotTarget) && useConversationArchiveStore.getState().archivedConversationIds.has(id)) {
               throw buildSendError(i18n.t('chat.queueUnavailable', 'This conversation can no longer accept queued messages.'));
             }
-            assertImplementConversationContext(id);
-            if (conflict && !isConflictAssistantContextAllowed(conflict, conflictAssistantSelection(id))) {
-              throw buildSendError('Conflict context changed before sending.');
-            }
+            assertConversationCanSend(id);
             assertConversationRuntimeAvailableForSend(id);
           },
           isDeleted: (id) => deletedConversationIds.has(id) || Boolean(queuedSubmission?.direction && !queueRuntime?.hasEntry(queuedSubmission.id)) || Boolean((deferredSubmission || pilotTarget) &&
@@ -13914,17 +9606,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
             continuationIntents.set(id, { ...captureQueuedSubmission(lease.turnId, payload, snapshot),
               ownerSessionId: lease.sessionId, ownerTurnId: lease.turnId });
           },
-          hasPendingArchitectConversation: (id) => pendingArchitectConversationDetailsById.has(id),
-          materializeArchitectConversation: materializePendingArchitectConversationIfNeeded,
           isBlueprintCurrent: (id, conversationId) => useAppStore.getState().mode === "Architect" && selectedBlueprintForConversation(conversationId)?.id === id,
-          bindArchitectConversation: bindPendingArchitectConversationIfNeeded,
-          syncArchitectMetadata: syncArchitectMetadataFromDb,
           generateMetadata: maybeGenerateConversationMetadata,
         },
         configuration: {
           load: loadScopedTurnConfiguration,
           selectScoped: (config, captured, profile) => resolveScopedModelSelection(
-            config, scopedModelPreferenceKeys(captured.mode, captured.agentType, profile),
+            config, scopedModelPreferenceKeys(captured.mode, profile),
           ),
           hasAuthSession: providerHasAuthSession,
           resolveApiKey: provider.resolveProviderApiKey,
@@ -13932,38 +9620,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
             typeof provider.supportsNativeToolCalling === "function"
               ? provider.supportsNativeToolCalling(providerId, modelId)
               : provider.selectedSupportsNativeToolCalling(),
-        },
-        tasks: {
-          read: (id) => useTaskStore.getState().getTaskById(id),
-          finalizeDraft: maybeFinalizeManualFeatureDraftForAssistantRequest,
-          assertReady: id => assertImplementTaskReadyForSend(
-            id, pilotTarget?.actionToken, pilotTarget?.beforeEffect,
-          ),
-          completeExecutionContext: (taskId, captured) => {
-            const app = useAppStore.getState();
-            const tasks = useTaskStore.getState();
-            const merge = tasks.getMergeWorkflowRuntime?.(taskId);
-            return completePreparedTaskExecutionContext(captured, {
-              taskId,
-              projects: [...(app.standaloneProjects ?? []), ...app.projectGroups.flatMap(group => group.projects)],
-              projectGroups: app.projectGroups,
-              tasks: tasks.tasks,
-              branchWorktrees: tasks.branchWorktrees,
-              // Loading a merge review does not activate its integration workspace.
-              workspacePathOverridesByProjectId: Object.fromEntries(
-                (merge?.repositories ?? [])
-                  .filter(repository => captured.workspacePathsByProjectId[repository.projectId] === repository.repoPath)
-                  .map(repository => [repository.projectId, repository.repoPath]),
-              ),
-            });
-          },
-          assertExecutionContextReady: assertStandaloneTaskExecutionContextReady,
-          rollbackDraft: rollbackManualFeatureDraftAfterFailedLaunch,
-          beginLaunch: beginStandaloneTaskLaunch,
-          setLaunchStep: setStandaloneTaskLaunchStep,
-          completeLaunch: completeStandaloneTaskLaunch,
-          readLaunch: (id) => get().standaloneTaskLaunchByConversationId[id],
-          failLaunch: failStandaloneTaskLaunch,
         },
         projection: {
           persistSelection: (mode, id) => {
@@ -13984,8 +9640,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
               clearComposerContextRefsIfRevisionMatches(message.conversation_id, context.clearComposerRevision);
             }
           },
-          publishAssistant: (message, capturedMode, capturedAgent) => {
-            rememberAssistantTurnContext(message.id, message.conversation_id, capturedMode, capturedAgent);
+          publishAssistant: (message, capturedMode) => {
+            rememberAssistantTurnContext(message.id, message.conversation_id, capturedMode);
             get().addMessage(message);
           },
           clearSecurity: clearConversationSecurityState,
@@ -14015,14 +9671,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
             if (!(pilotTarget && payload.persistedUserMessage)) continuationIntents.set(request.conversationId, { ...captureQueuedSubmission(
               current.turnId ?? deferredSubmission?.id ?? createConversationTurnId(),
               { ...payload, conversationId: request.conversationId, contextRefs: payload.contextRefs ?? snapshot.composerContextRefs },
-              { ...snapshot, mode: request.modeAtSend, agentType: request.agentTypeAtSend ?? null,
+              { ...snapshot, mode: request.modeAtSend,
                 executionContext: request.executionContext ?? snapshot.executionContext,
                 provider: { ...snapshot.provider, selectedProviderId: request.providerId,
                   selectedModelId: request.modelId, selectedReasoningEffort: request.reasoningEffort ?? null } },
             ), ownerSessionId: current.sessionId ?? undefined, ownerTurnId: current.turnId ?? undefined });
             const captured = continuationIntents.get(request.conversationId)!;
             if (captured) await queueRuntime?.bindDirectionIntent(request.conversationId, captured.ownerSessionId!, captured.ownerTurnId!, captured.intent);
-            return prepareAssistantStreamLaunch({ ...request, previewGrantId }, pilotTarget?.beforeEffect);
+            return prepareAssistantStreamLaunch(request, pilotTarget?.beforeEffect);
           },
           start: (request, launch) => startAssistantStream({
             ...launch,
@@ -14239,95 +9895,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       stopConversationRuntimeLocally(selectedConversationId);
     },
 
-    getAgentCodeReplayPreview: async (messageId) => {
-      const state = get();
-      const target = state.messages.find((message) => message.id === messageId);
-      if (!target || target.role !== "user") {
-        return null;
-      }
-      const conversationMessages = getConversationMessagesFromState(
-        state,
-        target.conversation_id,
-      );
-      const checkpointHistory = await loadAgentCodeCheckpointHistory(
-        target.conversation_id,
-      );
-      const checkpoints =
-        get().agentCodeCheckpointsByConversationId[target.conversation_id] ??
-        checkpointHistory.checkpoints;
-      const preview = buildAgentCodeReplayPreview(
-        target.conversation_id,
-        messageId,
-        conversationMessages,
-        checkpoints,
-        checkpointHistory,
-      );
-      return hydrateAgentCodeReplayPreviewCurrentState(preview);
-    },
-
-    restoreAgentCodeForReplay: async (preview) => {
-      if (canUseRemoteKernel() && !tauriIpc.isTauriAvailable()) {
-        throw new Error(
-          "La restauration du code distant reste désactivée tant que le noyau headless ne peut pas garantir une reprise durable.",
-        );
-      }
-      if (preview.affectedFiles.length === 0) {
-        return;
-      }
-      const rollbackPreview = buildAgentCodeReplayRollbackPreview(preview);
-      const recoveryKey = getAgentCodeReplayRecoveryKey(preview.conversationId);
-      const recoveryMarker = {
-        version: 1,
-        conversationId: preview.conversationId,
-        messageId: preview.messageId,
-        rollbackPreview,
-      };
-      const pendingValueJson = JSON.stringify({
-        ...recoveryMarker,
-        phase: "pending",
-      });
-      const launchedValueJson = JSON.stringify({
-        ...recoveryMarker,
-        phase: "launched",
-      });
-      try {
-        await tauriIpc.dbSetAppSetting({
-          key: recoveryKey,
-          valueJson: pendingValueJson,
-        });
-        await restoreAgentCodeReplayPreview(preview);
-        pendingAgentCodeReplayMarkersByConversationId.set(
-          preview.conversationId,
-          { recoveryKey, launchedValueJson },
-        );
-        pendingAgentCodeReplayRollbacksByConversationId.set(
-          preview.conversationId,
-          async () => {
-            await recoverAgentCodeReplayPreview(rollbackPreview);
-            await tauriIpc.dbDeleteAppSetting(recoveryKey);
-          },
-        );
-      } catch (error) {
-        try {
-          await recoverAgentCodeReplayPreview(rollbackPreview);
-          await tauriIpc.dbDeleteAppSetting(recoveryKey);
-        } catch (recoveryError) {
-          replayRecoveryBlockedConversationIds.add(preview.conversationId);
-          console.error("Agent code replay recovery remains pending:", recoveryError);
-        }
-        const normalized = toServiceError(error);
-        set({ lastError: normalized.message, sendState: "error" });
-        throw buildSendError(
-          `Failed to restore code checkpoint before replay: ${normalized.message}`,
-        );
-      }
-    },
-
-    rollbackPendingAgentCodeReplay: async (conversationId) => {
-      if (launchedAgentCodeReplayConversationIds.has(conversationId)) return;
-      await forceRollbackPendingAgentCodeReplay(conversationId);
-    },
-
     editMessage: async (messageId, newContent, options) => {
       const editContextRefs = options?.contextRefs ?? get().messages.find(message => message.id === messageId)?.context_refs;
       if (hasMultipleAgsdlContexts(editContextRefs)) {
@@ -14338,9 +9905,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       options = { ...options, hiddenContext: validatedHiddenContext };
       const editedDestination = get().messages.find(message => message.id === messageId)?.conversation_id;
       if (editedDestination) assertBlueprintAttachment(editedDestination, editContextRefs);
-      if (editedDestination && editContextRefs?.some(ref => ref.agsdl?.contextKind === "runtime")) await assertRuntimeSelectionDestination(editContextRefs, editedDestination, {
-        conversation: () => get().conversations.find(item => item.id === editedDestination), plan: getArchitectPlan,
-      });
+      assertRuntimeSelectionDestination(editContextRefs);
       const providerStateAtEdit = useProviderStore.getState();
       const {
         selectedProviderId,
@@ -14350,8 +9915,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       } = providerStateAtEdit;
       const appStateAtEdit = useAppStore.getState();
       const modeAtEdit = appStateAtEdit.mode;
-      const agentTypeAtEdit =
-        modeAtEdit === "Implement" ? appStateAtEdit.agentType : null;
       if (!selectedProviderId || !selectedModelId) {
         const message = "Select a provider and model before sending a message.";
         set({ lastError: message, sendState: "error" });
@@ -14373,23 +9936,13 @@ export const useChatStore = create<ChatStore>((set, get) => {
         set({ lastError: message, sendState: "error" });
         throw buildSendError(message);
       }
-      const editBlueprint = modeAtEdit === "Architect" && !demoWorkflowJourney
+      const editBlueprint = modeAtEdit === "Architect"
         ? selectedBlueprintForConversation(target.conversation_id) : undefined;
       if (editBlueprint === null) throw buildSendError("Open the editable blueprint before changing its conversation.");
       if (target.portable_history) {
         throw buildSendError("Imported history is read-only. Start a new message to continue.");
       }
       assertPilotConversationActionAllowed(target.conversation_id);
-      if (!options?.skipAgentCodeReplayCheck) {
-        const replayPreview = await get().getAgentCodeReplayPreview(messageId);
-        if (replayPreview && replayPreview.affectedFiles.length > 0) {
-          const message =
-            "Replay blocked: confirm the code checkpoint restore before editing this earlier message.";
-          set({ lastError: message, sendState: "error" });
-          return;
-        }
-      }
-
       const conversationId = target.conversation_id;
       const assertEditedUserWrite = () => {
         if (editBlueprint && (useAppStore.getState().mode !== "Architect" || selectedBlueprintForConversation(conversationId) !== editBlueprint))
@@ -14426,9 +9979,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         questionnaireDrafts: state.questionnaireDraftsByConversationId[
           conversationId
         ],
-        agentCodeCheckpoints: state.agentCodeCheckpointsByConversationId[
-          conversationId
-        ],
         sessionCompactionEvents: state.sessionCompactionEventsByConversationId[
           conversationId
         ],
@@ -14442,16 +9992,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       let replayRecoveryActive = false;
       const abortController = new AbortController();
       const executionContextAtEdit = resolveConversationExecutionContext(conversationId);
-      let manualFeatureDraftRecovery: ManualFeatureDraftRecovery | null = null;
-      let committedCodeReplay = !options?.skipAgentCodeReplayCheck;
-      const taskAtEdit = target.task_id
-        ? useTaskStore.getState().getTaskById(target.task_id)
-        : undefined;
-      const isRetryingManualFeatureLaunch =
-        modeAtEdit === "Implement" &&
-        taskAtEdit?.task_source === "standalone" &&
-        taskAtEdit.standalone_kind === "manual_feature" &&
-        taskAtEdit.draft === true;
       assertConversationRuntimeAvailableForSend(conversationId);
       turnRuntime.rememberSession(conversationId, sessionId);
       setConversationRuntime(
@@ -14466,14 +10006,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         },
         { globalLastError: null },
       );
-      if (isRetryingManualFeatureLaunch && target.task_id) {
-        beginStandaloneTaskLaunch({
-          conversationId,
-          taskId: target.task_id,
-          userMessageId: target.id,
-          sessionId,
-        });
-      }
       const isCurrentPreparation = () => {
         const runtime = getConversationRuntimeSnapshot(
           get().conversationRuntimeById,
@@ -14537,15 +10069,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
             } else {
               delete nextQuestionnaireDrafts[conversationId];
             }
-            const nextAgentCodeCheckpoints = {
-              ...current.agentCodeCheckpointsByConversationId,
-            };
-            if (replayLocalSnapshot.agentCodeCheckpoints) {
-              nextAgentCodeCheckpoints[conversationId] =
-                replayLocalSnapshot.agentCodeCheckpoints;
-            } else {
-              delete nextAgentCodeCheckpoints[conversationId];
-            }
             const nextCompactionEvents = {
               ...current.sessionCompactionEventsByConversationId,
             };
@@ -14580,7 +10103,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 : current.conversations,
               messageImagesByMessageId: nextMessageImages,
               questionnaireDraftsByConversationId: nextQuestionnaireDrafts,
-              agentCodeCheckpointsByConversationId: nextAgentCodeCheckpoints,
               sessionCompactionEventsByConversationId: nextCompactionEvents,
             };
           });
@@ -14621,38 +10143,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           apiKeyLoaded:
             providerConfig.apiKeyLoaded || resolvedApiKey !== undefined,
         };
-
-        if (modeAtEdit === "Implement" && target.task_id) {
-          manualFeatureDraftRecovery =
-            await maybeFinalizeManualFeatureDraftForAssistantRequest({
-              conversationId,
-              taskId: target.task_id,
-              userContent: newContent,
-              providerId: selectedProviderId,
-              providerType: providerConfigForUse.providerType,
-              baseUrl: providerConfigForUse.baseUrl,
-              apiKey: providerConfigForUse.apiKey,
-              modelId: selectedModelId,
-              reasoningEffort: selectedReasoningEffort,
-              onStep: (step) => {
-                setStandaloneTaskLaunchStep(conversationId, sessionId, step);
-              },
-            });
-          if (!isCurrentPreparation()) {
-            return;
-          }
-          if (isRetryingManualFeatureLaunch) {
-            setStandaloneTaskLaunchStep(
-              conversationId,
-              sessionId,
-              "starting_agent",
-            );
-          }
-          await assertImplementTaskReadyForSend(target.task_id);
-          if (!isCurrentPreparation()) {
-            return;
-          }
-        }
 
         const nextHiddenContext = options?.replaceStructuredFields
           ? options.hiddenContext
@@ -14736,13 +10226,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           turnId,
           messageId,
           conversationId,
-          taskId: target.task_id ?? "",
           userContent: newContent,
           modeAtSend: modeAtEdit,
-          architectPlanAtSend: demoWorkflowJourney && appStateAtEdit.activeArchitectPlanId ? {
-            planId: appStateAtEdit.activeArchitectPlanId,
-            targetBranch: resolveTargetBranch(appStateAtEdit.activePlanContext?.targetBranch),
-          } : undefined,
           providerId: selectedProviderId,
           modelId: selectedModelId,
           reasoningEffort: selectedReasoningEffort,
@@ -14751,68 +10236,32 @@ export const useChatStore = create<ChatStore>((set, get) => {
           providerSupportsNativeToolCalling:
             providerStateAtEdit.selectedSupportsNativeToolCalling(),
           abortController,
-          manualFeatureDraftRecovery,
-          agentTypeAtSend: agentTypeAtEdit,
           replayRecovery: replayPrepared
             ? {
                 replayId,
                 onLaunched: async () => {
-                  await markPendingAgentCodeReplayLaunched(conversationId);
                   replayPrepared = false;
                 },
                 onProgress: async () => {
-                  await commitPendingAgentCodeReplay(conversationId);
                   replayRecoveryActive = false;
                 },
                 onFailedBeforeProgress: async () => {
                   await restoreReplayRecovery();
-                  if (!replayRecoveryActive) {
-                    await forceRollbackPendingAgentCodeReplay(conversationId);
-                  }
                 },
               }
             : undefined,
         });
         handedToStream = replayLaunched;
-        committedCodeReplay = replayLaunched;
-        if (replayLaunched && isRetryingManualFeatureLaunch) {
-          completeStandaloneTaskLaunch(conversationId, sessionId);
-        }
       } catch (error) {
         await restoreReplayRecovery();
-        if (manualFeatureDraftRecovery) {
-          await rollbackManualFeatureDraftAfterFailedLaunch(
-            manualFeatureDraftRecovery,
-          );
-        }
-        if (isRetryingManualFeatureLaunch) {
-          const normalized = toServiceError(error);
-          const retryTask = target.task_id
-            ? useTaskStore.getState().getTaskById(target.task_id)
-            : undefined;
-          failStandaloneTaskLaunch({
-            conversationId,
-            sessionId,
-            error: normalized.message,
-            canRetry: retryTask?.draft === true,
-          });
-        }
         if (isCurrentPreparation()) {
           applyAssistantLaunchError(conversationId, sessionId, null, error, {
             setSendState: true,
           });
         }
       } finally {
-        if (!committedCodeReplay && replayRecoveryActive) {
+        if (!handedToStream && replayRecoveryActive) {
           await restoreReplayRecovery();
-        }
-        if (providerAdmission && !committedCodeReplay && !replayRecoveryActive) {
-          try {
-            await forceRollbackPendingAgentCodeReplay(conversationId);
-          } catch (rollbackError) {
-            replayRecoveryBlockedConversationIds.add(conversationId);
-            console.error("Failed to roll back replayed code:", rollbackError);
-          }
         }
         if (!handedToStream && providerAdmission?.kind === 'globalChat') {
           try { await closeChatPreparation(providerAdmission.context, conversationId); }
@@ -14862,8 +10311,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       Object.values(get().conversationRuntimeById).forEach((runtime) => {
         runtime?.abortController?.abort();
       });
-      architectTurns.clear();
-      architectConversationRecoveryContexts.clear();
       turnRuntime.reset();
       continuationIntents.clear();
       deletedConversationIds.clear();
@@ -14872,22 +10319,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
       });
       messageLoadPromisesByConversationId.clear();
       resetNativeImageHydration();
-      agentCodeCheckpointLoadPromisesByConversationId.clear();
       contextDiagnosticsRequestIds.clear();
       cancelAllLiveContextDiagnosticsRefreshSchedules();
-      pendingArchitectConversationIdsByPlanKey.clear();
-      pendingArchitectConversationDetailsById.clear();
-      pendingAgentCodeReplayRollbacksByConversationId.clear();
-      pendingAgentCodeReplayMarkersByConversationId.clear();
-      launchedAgentCodeReplayConversationIds.clear();
       cancelStream();
       set({
         composerDraftConversationAliases: {},
         conversationRuntimeById: {},
-        standaloneTaskLaunchByConversationId: {},
         conversationCompactionStatusById: {},
         sessionCompactionEventsByConversationId: {},
-        agentCodeCheckpointsByConversationId: {},
         contextDiagnosticsByConversationId: {},
         liveStreamContextEstimatesByConversationId: {},
         skillTurnFeedbackByMessageId: {},
@@ -14901,7 +10340,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         activeContextKey: null,
         selectedConversationContextKey: null,
         selectionRequestId: 0,
-        pendingArchitectPlanSwitchRequestId: null,
         messageLoadStatusByConversationId: {},
       });
       try {
@@ -14949,12 +10387,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
           activeContextKey: null,
           selectedConversationContextKey: null,
           selectionRequestId: 0,
-          pendingArchitectPlanSwitchRequestId: null,
           conversationRuntimeById: {},
-          standaloneTaskLaunchByConversationId: {},
           conversationCompactionStatusById: {},
           sessionCompactionEventsByConversationId: {},
-          agentCodeCheckpointsByConversationId: {},
           contextDiagnosticsByConversationId: {},
           liveStreamContextEstimatesByConversationId: {},
           isLoading: false,

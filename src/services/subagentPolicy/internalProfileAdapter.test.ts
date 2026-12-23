@@ -20,7 +20,7 @@ describe("internal agent profile adapter", () => {
   });
 
   it("does not expose mutable internal profiles as v1 delegates", () => {
-    expect(getDelegatableInternalAgentDefinition("task_reviewer")).toBeNull();
+    expect(getDelegatableInternalAgentDefinition("plan_explorer")).toBeNull();
     expect(getDelegatableInternalAgentDefinition("plan_explorer")).toBeNull();
   });
 });

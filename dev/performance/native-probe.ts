@@ -1,5 +1,4 @@
 import { distribution } from './stats';
-import { architectSwitchPerf, summarizeArchitectSwitchPerfReports } from '../../src/services/architectSwitchPerf';
 import { getPerformanceReports } from '../../src/hooks/usePerformanceMonitor';
 
 type Invoke = (command: string, args?: unknown, options?: unknown) => Promise<unknown>;
@@ -98,7 +97,6 @@ export function existingMonitorSummary() {
   const reports = getPerformanceReports();
   const metricNames = ['timeToFirstByte', 'domContentLoaded', 'loadComplete', 'react-mount'];
   return {
-    architect: summarizeArchitectSwitchPerfReports(architectSwitchPerf.getReports()),
     boot: Object.fromEntries(metricNames.flatMap((name) => {
       const values = reports.map((report) => report.metrics[name]).filter((value) => Number.isFinite(value) && value >= 0);
       return values.length ? [[name, distribution(values)]] : [];

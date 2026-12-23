@@ -1,4 +1,3 @@
-import { demoWorkflowJourney } from "../../../services/operateWorkspace";
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
   $createTextNode,
@@ -19,9 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useChatStore } from '../../../stores/useChatStore';
 import { useSkillsStore } from '../../../stores/useSkillsStore';
-import { useTaskStore } from '../../../stores/useTaskStore';
 import { resolveProjectExecutionContext } from '../../../services/projectExecutionContext';
-import { getPlanExecutionModesByProjectId } from '../../../services/planExecutionModes';
 import { searchWorkspaceFiles } from '../../../services/workspaceFileSearch';
 import type { ContextRefKind, Project, SkillManifest, WorkspaceFileReference } from '../../../types';
 import { cn } from '../../../utils/cn';
@@ -201,12 +198,6 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
   const projectGroups = useAppStore((state) => state.projectGroups);
   const selectedGroupId = useAppStore((state) => state.selectedGroupId);
   const selectedProjectId = useAppStore((state) => state.selectedProjectId);
-  const selectedTaskId = useAppStore((state) => state.selectedTaskId);
-  const activeArchitectPlanId = useAppStore((state) => state.activeArchitectPlanId);
-  const activePlanExecutionModes = useAppStore(
-    (state) => state.activePlanContext?.executionModesByProjectId,
-  );
-  const planNodes = useAppStore((state) => state.planNodes);
   const selectedConversationId = useChatStore((state) => state.selectedConversationId);
   const conversations = useChatStore((state) => state.conversations);
   const allSkills = useSkillsStore((state) => state.skills);
@@ -215,15 +206,9 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
   const loadSettings = useSkillsStore((state) => state.loadSettings);
   const refreshSkills = useSkillsStore((state) => state.refreshSkills);
   const composerContextRefs = useChatStore((state) => state.composerContextRefs);
-  const tasks = useTaskStore((state) => state.tasks);
-  const activeRepositoryPath = useTaskStore((state) => state.activeRepositoryPath);
-  const activeWorkspacePathOverridesByProjectId = useTaskStore(
-    (state) => state.activeWorkspacePathOverridesByProjectId,
-  );
-  const branchWorktrees = useTaskStore((state) => state.branchWorktrees);
 
   const executionContext = useMemo(
-    () => mode === "Architect" && !demoWorkflowJourney ? resolveProjectExecutionContext({ mode, projects: [] }) :
+    () => mode === "Architect" ? resolveProjectExecutionContext({ mode, projects: [] }) :
       resolveProjectExecutionContext({
         mode,
         projects: [
@@ -231,35 +216,19 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
           ...projectGroups.flatMap((group) => group.projects),
         ],
         projectGroups,
-        tasks,
         conversations,
         conversationId: selectedConversationId,
         selectedGroupId,
         selectedProjectId,
-        selectedTaskId,
-        activeRepositoryPath,
-        workspacePathOverridesByProjectId: activeWorkspacePathOverridesByProjectId,
-        branchWorktrees,
-        architectExecutionModesByProjectId: activeArchitectPlanId
-          ? getPlanExecutionModesByProjectId(planNodes, activePlanExecutionModes)
-          : undefined,
       }),
     [
-      activeRepositoryPath,
-      activeArchitectPlanId,
-      activePlanExecutionModes,
-      activeWorkspacePathOverridesByProjectId,
-      branchWorktrees,
       conversations,
       mode,
-      planNodes,
       projectGroups,
       selectedConversationId,
       selectedGroupId,
       selectedProjectId,
-      selectedTaskId,
       standaloneProjects,
-      tasks,
     ],
   );
 
@@ -472,11 +441,9 @@ export const SlashContextMenuPlugin: React.FC<SlashContextMenuPluginProps> = ({
       {
         query,
         mode,
-        hasActivePlan: Boolean(activeArchitectPlanId),
       },
     ).slice(0, MAX_SLASH_ITEMS);
   }, [
-    activeArchitectPlanId,
     allSkills,
     fileResults,
     mode,

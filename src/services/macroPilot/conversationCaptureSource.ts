@@ -1,4 +1,3 @@
-import { desktopPilotTasks } from './desktopTaskCatalog';
 import type { DesktopStorePorts } from './desktopStorePorts';
 import {
   dbCompareAndSwapAppSetting, dbGetAppSetting, getConversation, listConversations,
@@ -14,7 +13,7 @@ import { assistantProvenance } from './assistantProvenance';
 import { chatPrivateCallCard } from '../chatPrivateCall';
 
 /** Persisted reads deliberately bypass the optional transcript cache. Store reads
- * supply the same branch-qualified task catalog as supervision and current activity; no selection, lazy loading, or source writes. */
+ * only supply current activity; no selection, lazy loading, or source writes. */
 export function desktopConversationCaptureSource(ports: DesktopStorePorts): ConversationCaptureSource {
   return {
     projects: async () => {
@@ -23,7 +22,8 @@ export function desktopConversationCaptureSource(ports: DesktopStorePorts): Conv
       for (const group of projectGroups) for (const project of group.projects) projects.set(project.id, project);
       return [...projects.values()].map(project => ({ id: project.id, name: project.name }));
     },
-    tasks: async () => desktopPilotTasks(ports).map(task => ({ id: task.id, project_id: task.project_id, conversation_id: task.conversation_id })),
+    // Operate has no code tasks any more. The contract keeps the field, always empty.
+    tasks: async () => [],
     listConversations,
     nativeCatalog: { version: conversationCatalogVersion, page: conversationCatalogPage },
     catalogMetadata: conversationMetadata,

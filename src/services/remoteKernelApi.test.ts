@@ -7,7 +7,6 @@ import {
   executeRemoteWorkspaceTool,
   executeRemoteWorkspaceToolDetailed,
   getRemoteToolModePolicy,
-  readRemoteWorkspaceCheckpointSnapshot,
   validateRemoteToolExecution,
 } from './remoteKernelApi';
 
@@ -767,47 +766,6 @@ describe('remoteKernelApi', () => {
     expect(execution.checkpoint?.files).toHaveLength(1);
     expect(JSON.parse(String(fetchCalls[1].init?.body))).toMatchObject({
       checkpoint_required: true,
-    });
-  });
-
-  it('reads recoverable snapshots through the dedicated authenticated endpoint', async () => {
-    setEnv('VITE_BACKEND_TRANSPORT', 'remote');
-    setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
-
-    globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
-      fetchCalls.push({ url: String(url), init });
-      if (String(url).includes('/mode-policy')) {
-        return jsonResponse({
-          allowed_tool_ids: ['read'],
-          enforce_macro_only_writes: false,
-          capabilities: ['recoverable_checkpoints_v1'],
-        });
-      }
-      return jsonResponse({
-        snapshot: {
-          exists: true,
-          content: 'current',
-          revision: 'current-revision',
-          unixMode: 0o755,
-        },
-      });
-    }) as unknown as typeof fetch;
-
-    const snapshot = await readRemoteWorkspaceCheckpointSnapshot({
-      mode: 'Implement',
-      path: 'bin/run.sh',
-      projectId: 'project-1',
-      workspacePath: '/srv/project-1',
-    });
-
-    expect(snapshot.unixMode).toBe(0o755);
-    expect(fetchCalls[1].url).toEndWith('/tools/checkpoint-snapshot');
-    expect(JSON.parse(String(fetchCalls[1].init?.body))).toEqual({
-      mode: 'Implement',
-      path: 'bin/run.sh',
-      project_id: 'project-1',
-      workspace_path: '/srv/project-1',
-      workspace_scope: null,
     });
   });
 

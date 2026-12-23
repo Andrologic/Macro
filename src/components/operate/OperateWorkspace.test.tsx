@@ -1,7 +1,7 @@
 import { afterEach, expect, it, spyOn } from 'bun:test';
 import { act, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { configureWorkflowRunAccess030, getWorkflowRunAccess030, loadWorkflowAgentTasks, openWorkflowRun030, subscribeWorkflowRunTarget030, workflowAgentTaskId, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { configureWorkflowRunAccess030, getWorkflowRunAccess030, openWorkflowRun030, subscribeWorkflowRunTarget030, workflowRunAccessSnapshot030, workflowRunTargetSnapshot030 } from '../../services/workflowRunAccess';
 import { operateRunKey, type OperateRunInput } from '../../services/operateInboxModel';
 import { humanFixture030, inspectionFixture030, monitorFixture030, ready } from '../../services/agsdl/runInspection030.testSupport';
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
@@ -15,13 +15,7 @@ import i18n from '../../i18n';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
-import { services } from '../../services';
-import { defaultDesign } from '../../services/agsdl/design';
-import { buildImplementTaskCatalog } from '../../services/implementTaskCatalog';
-import { createLoadImplementTaskCatalog } from '../../services/loadImplementTaskCatalog';
-import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
-import { useTaskStore } from '../../stores/useTaskStore';
 import OperateNavigator from './OperateNavigator';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import OperateRunPanel from './OperateRunPanel';
@@ -36,7 +30,6 @@ let host: HTMLDivElement;
 // Each visible agent opens its own conversation from the flat list.
 const threadButtons = () => [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')];
 const originalApp = useAppStore.getState();
-const originalTasks = useTaskStore.getState();
 const originalInbox = useOperateInboxStore.getState();
 afterEach(() => {
   act(() => root?.unmount()); host?.remove();
@@ -44,7 +37,6 @@ afterEach(() => {
   configureWorkflowRunAccess030(undefined);
   openWorkflowRun030(null);
   useAppStore.setState(originalApp);
-  useTaskStore.setState(originalTasks);
   useOperateInboxStore.setState(originalInbox);
 });
 
@@ -52,16 +44,6 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   const first = await nativeAgentRunFixture030('first', 'running');
   const second = await nativeAgentRunFixture030('second', 'running');
   const { transport, calls, scope } = nativeTransportFor030(first, second);
-  const plan: ArchitectPlanRecord = {
-    id: scope.owner.planId, slug: 'workflow', title: 'Workflow', description: '', status: 'draft',
-    targetBranch: scope.owner.branch, projectIds: [scope.owner.projectId], conversationId: scope.conversationId,
-    createdAt: '', updatedAt: '', nodes: [], predictedBranches: [],
-    agsdl: { revision: 1, source: first.capture.authoredSource, annexes: {}, design: {
-      ...defaultDesign(), origin: { planId: 'blueprint', branchName: scope.owner.branch, name: 'Blueprint', revision: 1 },
-    } },
-  };
-  const project = { id: scope.owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number];
-  let plans: ArchitectPlanRecord[] = [];
   let runs: (typeof first)[] = [];
   let requested = false;
   let failSecond = false;
@@ -94,73 +76,45 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     access: createRunInspectionAccess030({ owner: candidate.owner, conversationId: candidate.conversationId! }, transport),
     humanClientForRun: run => createReadOnlyHumanRequestClient030(run.state.scope, memoryDraftStorage030(), transport),
   }));
-  const loadCatalog = createLoadImplementTaskCatalog({
-    getAppState: () => useAppStore.getState(),
-    listArchitectPlans: async () => ({ activePlanId: null, plans: plans.map(plan => ({ ...plan, hasAgsdl: true, nodeCount: 0 })) }),
-    listArchitectPlanTargetBranches: async () => [scope.owner.branch],
-    getArchitectPlan: async (_branch, id) => plans.find(plan => plan.id === id) ?? null,
-    getGitFlowBaseBranch: () => scope.owner.branch,
-    resolveTargetBranch: () => scope.owner.branch,
-    buildImplementTaskCatalog,
-    loadWorkflowAgentTasks: (plans, projects) => loadWorkflowAgentTasks(plans, projects, {
-      runs: async () => { throw new Error('Operate must discover 0.3 runs through the shared access'); },
-      snapshot: transport.readExecutionSnapshot030,
-    }),
+  let scopeReads = 0;
+  installTauriRuntimeMock(async command => {
+    if (command === 'execution_list_project_scopes030') {
+      scopeReads += 1;
+      return [{ owner: scope.owner, conversationId: scope.conversationId }];
+    }
+    if (command === 'architect_launch_run_systems' || command === 'architect_execution_hidden_agents') return [];
+    throw new Error('Unexpected command ' + command);
   });
-  const list = spyOn(services, 'listTasks').mockImplementation(options => loadCatalog([], options));
-  installTauriRuntimeMock();
-  const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
-  let onScheduled: (() => void) | undefined;
-  const schedule = globalThis.setTimeout;
-  const scheduleSpy = spyOn(globalThis, 'setTimeout').mockImplementation(((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
-    if (delay !== 3000 || typeof callback !== 'function') return schedule(callback, delay, ...args);
-    const id = schedule(() => {}, 60_000);
-    timers.set(id, () => callback(...args));
-    onScheduled?.();
-    return id;
-  }) as typeof setTimeout);
-  const clearSpy = spyOn(globalThis, 'clearTimeout');
-  const tick = async () => {
-    expect(timers.size).toBe(1);
-    const [id, callback] = timers.entries().next().value!;
-    timers.delete(id);
-    clearTimeout(id);
-    await act(async () => {
-      const finished = new Promise<void>(resolve => { onScheduled = resolve; });
-      callback();
-      await finished;
-      onScheduled = undefined;
-    });
-  };
-  useAppStore.setState({ mode: 'Chat', selectedTaskId: null, standaloneProjects: [project], projectGroups: [] });
-  useTaskStore.setState({ tasks: [], isLoading: false });
-  const stop = useTaskStore.getState().startAppSync();
+  // The column re-reads its runs every five seconds while it stays mounted.
+  let poll: (() => void) | undefined;
+  const repeat = globalThis.setInterval;
+  const repeatSpy = spyOn(globalThis, 'setInterval').mockImplementation(((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
+    if (delay !== 5000 || typeof callback !== 'function') return repeat(callback, delay, ...args);
+    poll = () => callback(...args);
+    return 0;
+  }) as typeof setInterval);
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  const tick = () => act(async () => { poll!(); await settle(); });
+  const project = { id: scope.owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number];
+  useAppStore.setState({ mode: 'Implement', standaloneProjects: [project], projectGroups: [] });
   const attention = spyOn(notify, 'actionRequired').mockReturnValue('synthetic-attention');
   try {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await act(async () => {
-      useAppStore.setState({ mode: 'Implement' });
       root!.render(<><OperateNavigator /><SelectedRunPanel /><WorkflowAttentionNotifications /></>);
+      await settle();
     });
-    expect(list).toHaveBeenCalledTimes(1);
-    expect(list).toHaveBeenCalledWith({ persistedOnly: true });
     expect(threadButtons()).toHaveLength(0);
-    expect(workflowRunAccessSnapshot030()).toHaveLength(0);
-    plans = [plan];
+    expect(workflowRunAccessSnapshot030()).toHaveLength(1);
     runs = [first];
     await tick();
     expect(threadButtons()).toHaveLength(1);
-    expect(useTaskStore.getState().tasks.map(task => task.id)).toEqual([workflowAgentTaskId('first', 'native-instance')]);
     const registry = workflowRunAccessSnapshot030();
 
     runs.push(second);
     await tick();
     expect(workflowRunAccessSnapshot030()).toBe(registry);
     expect(threadButtons()).toHaveLength(2);
-    expect(useTaskStore.getState().planSummaries[0]?.taskCount).toBe(2);
-    expect(useTaskStore.getState().tasks.map(task => task.id)).toEqual([
-      workflowAgentTaskId('first', 'native-instance'), workflowAgentTaskId('second', 'native-instance'),
-    ]);
 
     requested = true;
     second.summary.revision = second.runtime.revision = '9007199254740994';
@@ -171,20 +125,16 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     } });
     second.runtime.total = '3';
     await tick();
-    const firstId = workflowAgentTaskId('first', 'native-instance');
-    const secondId = workflowAgentTaskId('second', 'native-instance');
-    expect(useTaskStore.getState().getTaskById(firstId)?.workflow_execution?.interactionRequired).toBe(false);
-    expect(useTaskStore.getState().getTaskById(secondId)?.workflow_execution?.interactionRequired).toBe(true);
-    expect(useTaskStore.getState().getTaskById(workflowAgentTaskId('second', 'other-instance'))).toBeDefined();
+    expect(useOperateInboxStore.getState().runs.map(run => run.threads.some(thread => thread.requests.length > 0))).toEqual([false, true]);
     expect(attention).not.toHaveBeenCalled();
     expect(threadButtons().some(button => button.title.includes('second'))).toBe(true);
-    expect(calls.filter(call => call === 'discovery')).toHaveLength(3);
+    // Scopes of earlier projects are read once; only their runs are refreshed.
+    expect(scopeReads).toBe(1);
 
     const beforeSelection = threadButtons().map(button => button.title).sort();
     const secondThread = threadButtons().find(button => button.title.includes('second') && button.title.includes('prepare'))!;
     expect(secondThread).toBeDefined();
     await act(async () => secondThread.click());
-    expect(useAppStore.getState().selectedTaskId).toBeNull();
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
     expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
     const request = host.querySelector('[data-human-request="human-second"]');
@@ -201,18 +151,9 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     failSecond = true;
     await tick();
     expect(host.querySelector('nav [role=alert]')).not.toBeNull();
-    expect(useTaskStore.getState().getTaskById(secondId)?.workflow_execution?.stale).toBe(true);
-    expect(useTaskStore.getState().getTaskById(firstId)?.workflow_execution?.stale).toBeUndefined();
-    expect(timers.size).toBe(1);
-    const pendingTimer = timers.keys().next().value!;
-    await act(async () => useAppStore.setState({ mode: 'Chat' }));
-    expect(clearSpy).toHaveBeenCalledWith(pendingTimer);
+    expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
   } finally {
-    stop();
-    await useTaskStore.getState().drainAppSync();
-    scheduleSpy.mockRestore();
-    clearSpy.mockRestore();
-    list.mockRestore();
+    repeatSpy.mockRestore();
     attention.mockRestore();
     removeTauriRuntimeMock();
   }

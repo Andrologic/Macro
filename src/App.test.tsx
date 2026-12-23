@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
-import { openClassicTasks, openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
+import { openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
@@ -152,10 +152,6 @@ const registerAppMocks = () => {
   mock.module('./components/modals/ProjectNavigator', () => ({
     ProjectNavigator: ({ isOpen }: { isOpen: boolean }) =>
       isOpen ? <div data-testid="mock-project-navigator" /> : null,
-  }));
-
-  mock.module('./components/modals/ProjectAccessModal', () => ({
-    default: () => null,
   }));
 
   mock.module('./components/modals/CodeFileViewerModal', () => ({
@@ -317,8 +313,7 @@ describe('App layout containment', () => {
     expect(appState.isRightPanelOpen).toBe(true);
   });
 
-  it('only reserves space for the Operate task panel while a classic task is selected', async () => {
-    openClassicTasks();
+  it('only reserves space for the Operate panel while an execution is open', async () => {
     appState.mode = 'Implement';
     const { default: App } = await loadApp();
     container = document.createElement('div');
@@ -329,8 +324,10 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(1);
 
-    appState.selectedTaskId = 'task-a';
-    await act(async () => { root?.render(<App />); });
+    await act(async () => {
+      openWorkflowRun030({ scope: { systemStartId: 'run-1' } } as Parameters<typeof openWorkflowRun030>[0]);
+      setOperateGraphOpen(true);
+    });
     expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(2);
   });

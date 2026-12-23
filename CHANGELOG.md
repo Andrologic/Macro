@@ -18,15 +18,18 @@ the previous workflow.
 
 ### Added
 
-- Added version launches from Architect and Operate, declared inputs, local schedules, run monitoring and shared demo projects.
-- Added pairing with a selected Chrome tab in Operate and a review step for sharing excerpts.
+- Added version launches from Architect and Operate, declared inputs, run monitoring and shared demo projects.
+- Added a Files tab in Operate that shows what an execution produced in its folder, read-only.
+- Added a list of former Operate conversations in Chat, under Archives. They can be read but not continued.
 - Added secret requests in Chat with an option to save values in the vault.
 
 - Added local profile backup and restore controls, preserving queued instructions and responses needed for recovery.
-- Added read-only conversation assistance for verified Git conflicts, with explicit recovery actions for missing remotes, upstream branches, and failed synchronization.
 
 ### Removed
 
+- Removed code tasks and development plans, with their file review, merges, worktrees, GitFlow settings and task agents. Macro keeps their data: database rows, conversations, workspace files, branches and worktrees stay as they are.
+- Removed the project settings for Git and read-only access. Adding a folder no longer asks anything about Git.
+- Removed the Chrome tab connector and the sharing of a local page with a task's agent. Page excerpts can be copied.
 - Removed integrated Tavily and Brave web search. Saved search keys appear among unused secrets. Profiles with `webSearch.fetchEnabled: false` keep URL reading disabled until the user enables Web Fetch in global tool settings.
 - Removed the source passage tools (`mark_source_passage`, `read_sources`, `edit_source_passage`) and the Chat toolbox Sources tab. Passages saved by earlier versions stay in conversation data and compaction summaries but are no longer shown or sent to the model.
 

@@ -7,111 +7,28 @@ export const registerQuestionnaireFlowScenarios = (
   const {
     appState,
     createConversation,
-    createManualFeatureTask,
     loadChatStore,
     streamChatMock,
-    taskStoreState,
   } = context;
 
   describe('useChatStore questionnaire flow', () => {
-    it('moves an implement task to awaiting response when the assistant reply contains valid quick replies', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'manual-task-1';
-      taskStoreState.tasks = [
-        createManualFeatureTask({
-          draft: false,
-          title: 'Quick export',
-          status: 'Pending',
-          feature_slug: 'quick-export',
-          assigned_branch: 'feature/quick-export',
-          branch_name: 'feature/quick-export',
-        }),
-      ];
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            ...createConversation('manual-conv'),
-            scope_mode: 'Implement',
-            task_id: 'manual-task-1',
-            title: 'Quick export',
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'manual-conv',
-        selectedConversationIdsByMode: { Implement: 'manual-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'manual-conv',
-        content: 'Implémente l’export CSV.',
-        taskId: 'manual-task-1',
-      });
-      const onComplete = (((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0]) as {
-        onComplete?: (result: {
-          visibleContent: string;
-          toolTraces: unknown[];
-          hiddenContext?: unknown;
-          usage: null;
-        }) => void;
-      } | undefined)?.onComplete;
-      onComplete?.({
-        visibleContent: [
-          'I need one blocking choice before I continue.',
-          '',
-          '[quick-replies]',
-          '- Use CSV download only',
-          '- Add CSV and TSV',
-          '- Keep it behind a feature flag',
-          '[/quick-replies]',
-        ].join('\n'),
-        toolTraces: [],
-        hiddenContext: undefined,
-        usage: null,
-      });
-      await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(taskStoreState.startTask).toHaveBeenCalledWith('manual-task-1');
-      expect(taskStoreState.markTaskAwaitingResponse).toHaveBeenCalledWith('manual-task-1');
-      expect(taskStoreState.getTaskById('manual-task-1')).toMatchObject({
-        status: 'AwaitingResponse',
-      });
-    });
 
     it('returns an interruptive resolution for the question tool', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'manual-task-1';
-      taskStoreState.tasks = [
-        createManualFeatureTask({
-          draft: false,
-          status: 'Pending',
-          branch_name: 'feature/quick-export',
-        }),
-      ];
+      appState.mode = 'Chat';
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
         conversations: [
           {
             ...createConversation('manual-conv'),
-            scope_mode: 'Implement',
-            task_id: 'manual-task-1',
+            scope_mode: 'Chat',
+            task_id: null,
             title: 'Quick export',
           },
         ],
         messages: [],
         selectedConversationId: 'manual-conv',
-        selectedConversationIdsByMode: { Implement: 'manual-conv' },
+        selectedConversationIdsByMode: { Chat: 'manual-conv' },
         isLoading: false,
         isStreaming: false,
         lastError: null,
@@ -124,7 +41,6 @@ export const registerQuestionnaireFlowScenarios = (
       await useChatStore.getState().sendMessage({
         conversationId: 'manual-conv',
         content: 'Continue.',
-        taskId: 'manual-task-1',
       });
 
       const onToolCall = (((streamChatMock as unknown as {
@@ -151,238 +67,6 @@ export const registerQuestionnaireFlowScenarios = (
       expect(
         (result as { hiddenContext?: string } | undefined)?.hiddenContext,
       ).toContain('<questionnaire_context>');
-    });
-
-    it('moves an implement task to awaiting response when a question tool interrupt completes the assistant turn', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'manual-task-1';
-      taskStoreState.tasks = [
-        createManualFeatureTask({
-          draft: false,
-          title: 'Quick export',
-          status: 'InProgress',
-          feature_slug: 'quick-export',
-          assigned_branch: 'feature/quick-export',
-          branch_name: 'feature/quick-export',
-        }),
-      ];
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            ...createConversation('manual-conv'),
-            scope_mode: 'Implement',
-            task_id: 'manual-task-1',
-            title: 'Quick export',
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'manual-conv',
-        selectedConversationIdsByMode: { Implement: 'manual-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        questionnaireDraftsByConversationId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'manual-conv',
-        content: 'Continue.',
-        taskId: 'manual-task-1',
-      });
-
-      const streamOptions = ((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0] ?? {}) as {
-        onComplete?: (result: {
-          visibleContent: string;
-          toolTraces: unknown[];
-          hiddenContext?: string;
-          usage: null;
-        }) => void;
-        onToolCall?: (toolName: string, args: Record<string, unknown>) => Promise<unknown>;
-      };
-
-      const interruptResult = await streamOptions.onToolCall?.('question', {
-        intro: 'Need one blocking choice.',
-        questions: [
-          {
-            id: 'scope',
-            prompt: 'Which scope should I use?',
-            choices: ['Minimal', 'Balanced', 'Large'],
-          },
-        ],
-      });
-
-      streamOptions.onComplete?.({
-        visibleContent:
-          (interruptResult as { visibleContent?: string } | undefined)?.visibleContent ??
-          'Need one blocking choice.',
-        toolTraces: [],
-        hiddenContext: (interruptResult as { hiddenContext?: string } | undefined)?.hiddenContext,
-        usage: null,
-      });
-      await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(taskStoreState.markTaskAwaitingResponse).toHaveBeenCalledWith('manual-task-1');
-      expect(taskStoreState.getTaskById('manual-task-1')).toMatchObject({
-        status: 'AwaitingResponse',
-      });
-      expect(useChatStore.getState().getConversationRuntime('manual-conv').phase).toBe('idle');
-    });
-
-    it('moves an implement task to awaiting response when the assistant reply contains a structured questionnaire', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'manual-task-1';
-      taskStoreState.tasks = [
-        createManualFeatureTask({
-          draft: false,
-          title: 'Quick export',
-          status: 'Pending',
-          feature_slug: 'quick-export',
-          assigned_branch: 'feature/quick-export',
-          branch_name: 'feature/quick-export',
-        }),
-      ];
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            ...createConversation('manual-conv'),
-            scope_mode: 'Implement',
-            task_id: 'manual-task-1',
-            title: 'Quick export',
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'manual-conv',
-        selectedConversationIdsByMode: { Implement: 'manual-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        questionnaireDraftsByConversationId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'manual-conv',
-        content: 'Implémente l’export CSV.',
-        taskId: 'manual-task-1',
-      });
-      const onComplete = (((streamChatMock as unknown as {
-        mock: { calls: Array<Array<unknown>> };
-      }).mock.calls[0]?.[0]) as {
-        onComplete?: (result: {
-          visibleContent: string;
-          toolTraces: unknown[];
-          hiddenContext?: unknown;
-          usage: null;
-        }) => void;
-      } | undefined)?.onComplete;
-      onComplete?.({
-        visibleContent: 'Need one blocking choice.',
-        toolTraces: [],
-        hiddenContext:
-          '<questionnaire_context>\n' +
-          '{"intro":"Need one blocking choice.","questions":[{"id":"scope","prompt":"Which scope should I use?","choices":["Minimal","Balanced","Large"]}]}\n' +
-          '</questionnaire_context>',
-        usage: null,
-      });
-      await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(taskStoreState.markTaskAwaitingResponse).toHaveBeenCalledWith('manual-task-1');
-      expect(
-        useChatStore
-          .getState()
-          .getConversationMessages('manual-conv')
-          .find((message: { role: string }) => message.role === 'assistant')?.questionnaire?.questions
-          .length
-      ).toBe(1);
-    });
-
-    it('keeps an implement task in progress when the assistant reply has malformed quick replies', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'manual-task-1';
-      taskStoreState.tasks = [
-        createManualFeatureTask({
-          draft: false,
-          title: 'Quick export',
-          status: 'Pending',
-          feature_slug: 'quick-export',
-          assigned_branch: 'feature/quick-export',
-          branch_name: 'feature/quick-export',
-        }),
-      ];
-
-      const { streamChat } = await import('../../services/streamingChat');
-      (
-        streamChat as unknown as {
-          mockImplementationOnce: (implementation: (options: {
-            onComplete?: (result: {
-              visibleContent: string;
-              toolTraces: unknown[];
-              hiddenContext?: unknown;
-              usage: null;
-            }) => void;
-          }) => Promise<{ usage: null }>) => void;
-        }
-      ).mockImplementationOnce(async ({ onComplete }) => {
-        onComplete?.({
-          visibleContent: [
-            'I still need clarification.',
-            '',
-            '[quick-replies]',
-            '- Only one option',
-            '[/quick-replies]',
-          ].join('\n'),
-          toolTraces: [],
-          hiddenContext: undefined,
-          usage: null,
-        });
-        return { usage: null };
-      });
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [
-          {
-            ...createConversation('manual-conv'),
-            scope_mode: 'Implement',
-            task_id: 'manual-task-1',
-            title: 'Quick export',
-          },
-        ],
-        messages: [],
-        selectedConversationId: 'manual-conv',
-        selectedConversationIdsByMode: { Implement: 'manual-conv' },
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await useChatStore.getState().sendMessage({
-        conversationId: 'manual-conv',
-        content: 'Implémente l’export CSV.',
-        taskId: 'manual-task-1',
-      });
-
-      expect(taskStoreState.startTask).toHaveBeenCalledWith('manual-task-1');
-      expect(taskStoreState.markTaskAwaitingResponse).not.toHaveBeenCalled();
-      expect(taskStoreState.getTaskById('manual-task-1')).toMatchObject({
-        status: 'InProgress',
-      });
     });
 
     it('tracks questionnaire progress locally, stores a structured summary, and resolves the question tool output on submit', async () => {

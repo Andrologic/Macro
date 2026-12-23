@@ -9,7 +9,7 @@ export interface TerminalDisplayMetadataInput {
   instanceIndex?: number | null;
 }
 
-export interface TerminalDisplayMetadata {
+interface TerminalDisplayMetadata {
   title: string;
   promptContext: TerminalPromptContextInput | null;
 }

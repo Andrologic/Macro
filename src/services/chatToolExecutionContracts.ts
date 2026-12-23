@@ -1,16 +1,14 @@
 import type { handleConfigVirtualScopeToolCall } from "./configVirtualScope";
-import type { isArchitectPlanReplicaDivergenceError } from "./architectPlanService";
 import type { handleSkillToolCall } from "./skills/chatIntegration";
 import type { callScopedMcpTool, resolveScopedMcpRuntime } from "./scopedMcpRuntime";
 import type { ChatQueries } from "../domains/contracts";
 import type {
-  AgentCodeCheckpointFile, AgentType, AppMode, ConversationApprovalGrant,
+  AppMode, ConversationApprovalGrant,
   ConversationRuntimeState, ChatMessage, MCPServer, MCPTool, PendingToolApproval, ToolRiskLevel, ToolTrace,
 } from "../types";
 import type { Citation } from "../types/citation";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { ToolCallResolution } from "./streamingChat";
-import type { resolveExplicitMutatingToolProjectTargets } from "./workspaceToolExecutor";
 import type { TerminalSessionDto } from "./tauriIpc";
 
 export type PendingToolApprovalResolution =
@@ -20,7 +18,6 @@ export type PendingToolApprovalResolution =
   | { kind: "deny"; reason?: string };
 
 type ConversationTool = (conversationId: string, args: Record<string, unknown>) => Promise<string>;
-type TaskTool = (conversationId: string, name: string, args: Record<string, unknown>) => Promise<string | undefined>;
 
 /** Capabilities owned by chat and adjacent domains. No store snapshots cross this boundary. */
 export interface ChatToolExecutionPorts {
@@ -45,9 +42,8 @@ export interface ChatToolExecutionPorts {
     writeGrants(conversationId: string, grants: ConversationApprovalGrant[]): void;
   };
   policy: {
-    isPlanReplicaDivergence: typeof isArchitectPlanReplicaDivergenceError;
     resolveMcpRuntime: typeof resolveScopedMcpRuntime;
-    isSourceToolEnabled(name: string, mode: AppMode, agentType: AgentType | null, conversationId: string): Promise<boolean>;
+    isSourceToolEnabled(name: string, mode: AppMode, conversationId: string): Promise<boolean>;
     executionContext(conversationId: string): ProjectExecutionContext;
     loadRiskLevel(): Promise<ToolRiskLevel>;
     mcpRuntime(): { servers: MCPServer[]; tools: MCPTool[] };
@@ -60,8 +56,6 @@ export interface ChatToolExecutionPorts {
     configVirtualScope: typeof handleConfigVirtualScopeToolCall;
     skill: typeof handleSkillToolCall;
     mcp: typeof callScopedMcpTool;
-    taskTodo: TaskTool;
-    taskArtifact: TaskTool;
     architect(params: {
       conversationId: string;
       toolName: "agsdl_get" | "agsdl_update" | "agsdl_save_version" | "agsdl_download";
@@ -73,7 +67,7 @@ export interface ChatToolExecutionPorts {
   };
   terminal: {
     cachedSession(id: string): TerminalSessionDto | undefined;
-    createSession(params: { chatAdmission?: import('./ipc/chatAdmission').ChatToolAdmission; projectId?: string | null; cwd?: string | null }): Promise<TerminalSessionDto>;
+    createSession(params: { chatAdmission?: import('./ipc/chatAdmission').ChatToolAdmission; cwd?: string | null }): Promise<TerminalSessionDto>;
     readSession(id: string): Promise<TerminalSessionDto>;
     runCommand(params: { chatAdmission?: import('./ipc/chatAdmission').ChatToolAdmission; sessionId: string; command: string; timeoutMs?: number | null; executionId?: string | null }): Promise<TerminalSessionDto>;
     killSession(id: string, executionId?: string | null, chatAdmission?: import('./ipc/chatAdmission').ChatToolAdmission): Promise<TerminalSessionDto>;
@@ -81,15 +75,5 @@ export interface ChatToolExecutionPorts {
   workspace: {
     executor(): Promise<Pick<typeof import("./workspaceToolExecutor"),
       "resolveMutatingToolApprovalScope" | "resolveExplicitMutatingToolProjectTargets" | "executeWorkspaceTool">>;
-    resolvePromotion(params: {
-      conversationId: string; executionContext: ProjectExecutionContext; selectedTaskId?: string | null;
-      toolName: string; args: Record<string, unknown>;
-      resolveExplicitMutatingToolProjectTargets: typeof resolveExplicitMutatingToolProjectTargets;
-    }): { task: { id: string } | undefined; projectIds: string[]; unavailableResult: string | null };
-    promote(taskId: string, projectIds: string[], options: { triggerTool: string }): Promise<{ promotedProjectIds: string[] } | null | undefined>;
-    recordCheckpoint(params: {
-      conversationId: string; turnId?: string | null; assistantMessageId: string;
-      toolCallId?: string; toolName: string; files: AgentCodeCheckpointFile[];
-    }): Promise<void>;
   };
 }

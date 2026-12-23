@@ -56,8 +56,7 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun,
     ? t(`agsdl.inbox.threadState.${state}`) : t(`agsdl.inbox.reason.${state}`);
   const taskName = thread.taskLabel ?? thread.agentLabel;
   const context = onFilterRun ? thread.runLabel : taskName !== thread.agentLabel ? thread.agentLabel : undefined;
-  const selection = useOperateSelection();
-  const target = selection.kind === 'agents' ? selection.target : null;
+  const { target } = useOperateSelection();
   const selected = !!target && matchesOperateRun(target, thread) && target.instanceId === thread.instanceId;
   const gesture = operateThreadGesture(thread);
   const verb = t(`agsdl.inbox.action.${gesture}`);
@@ -142,8 +141,7 @@ export function OperateRunAttentionRowView({ item, onFilterRun, distinguish }: {
   const identity = distinguish && onFilterRun ? <RunIdentity name={run.runLabel} system={run.systemLabel}
     suffix={suffix} at={run.startedAtMs} /> : null;
   const title = item.taskLabel || run.runLabel;
-  const selection = useOperateSelection();
-  const target = selection.kind === 'agents' ? selection.target : null;
+  const { target } = useOperateSelection();
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
   const deadline = item.responseDeadlineMs === null ? null : t('agsdl.inbox.deadline', { time: day(item.responseDeadlineMs) });
   const cardDetails = [item.taskLabel, runLabel, run.projectLabel, word, deadline].filter(Boolean).join('\n');

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { Project, ProjectGitFlowSettings } from '../../types';
 import { cn } from '../../utils/cn';
 import { Icon } from '../ui/Icon';
 import { ProjectIcon } from '../project/ProjectIcon';
@@ -12,10 +11,6 @@ export interface TaskProjectFilterOption {
   path: string;
   groupName: string | null;
   taskCount: number;
-  isReadOnly: boolean;
-  directEdit?: boolean;
-  gitSetupState?: Project['gitSetupState'];
-  gitFlowSettings?: ProjectGitFlowSettings;
 }
 
 interface TaskProjectFilterProps {
@@ -250,18 +245,13 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                       <ProjectIcon
                         project={project}
-                        fallbackIcon={project.isReadOnly ? 'folder' : 'folder-git-2'}
+                        fallbackIcon={'folder'}
                         size={15}
                       />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
                         <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
-                        {project.isReadOnly && (
-                          <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-400">
-                            {t('implement.readOnlyBadge', 'Read-only')}
-                          </span>
-                        )}
                       </span>
                       <span className="block truncate text-[11px] text-muted-foreground">{project.path}</span>
                     </span>

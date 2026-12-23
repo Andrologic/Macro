@@ -383,11 +383,11 @@ describe("toolSecurityPolicy", () => {
 
   it("removes escape tools from the strict model surface", () => {
     const result = filterDeniedToolIdsForRiskLevel(
-      ["web_fetch", "strategy_delete", "strategy_update"],
+      ["web_fetch", "agsdl_update"],
       "strict",
     );
 
-    expect(result).toEqual(["strategy_update"]);
+    expect(result).toEqual(["agsdl_update"]);
   });
 
   it("treats MCP tools as external actions gated by risk level", () => {

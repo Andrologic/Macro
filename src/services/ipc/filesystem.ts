@@ -11,10 +11,6 @@ import type {
 } from "./filesystem.types";
 import type { WorkspaceScope } from "./workspaceTools.types";
 
-export async function fsReadFile(path: string): Promise<FsFileContentDto> {
-  return invoke<FsFileContentDto>("fs_read_file", { path });
-}
-
 export async function fsReadFileWithOptions(params: {
   path: string;
   allowOutsideWorkspace?: boolean;

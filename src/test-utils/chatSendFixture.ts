@@ -1,7 +1,7 @@
 import { mock } from "bun:test";
 import type { ChatMessage, ConversationRuntimeState } from "../types";
 import type { ChatPersistenceIpc } from "../services/chatPersistenceService";
-import type { ChatSendPorts, ChatSendSnapshot, SendTask } from "../services/chatSend/contracts";
+import type { ChatSendPorts, ChatSendSnapshot } from "../services/chatSend/contracts";
 import { sendMessage } from "../services/chatSend/sendMessage";
 
 export function chatSendFixture(mode: ChatSendSnapshot['mode'] = 'Chat') {
@@ -10,14 +10,11 @@ export function chatSendFixture(mode: ChatSendSnapshot['mode'] = 'Chat') {
   const sessions = new Map<string, string>();
   const deleted = new Set<string>();
   const published: ChatMessage[] = [];
-  const task: SendTask = { task_source: 'standalone', standalone_kind: 'manual_feature', draft: true };
-  let launch: { sessionId: string; taskId: string } | undefined;
   let serial = 0;
   const snapshot: ChatSendSnapshot = {
-    mode, agentType: mode === 'Implement' ? 'build' : null,
-    conversationTaskId: mode === 'Implement' ? 'task-1' : null, selectedTaskId: '',
+    mode,
     composerContextRefs: [], composerRevision: 3,
-    architectPlan: mode === 'Architect' ? { planId: 'plan-1', targetBranch: 'develop' } : undefined,
+    blueprintId: mode === 'Architect' ? 'blueprint-1' : undefined,
     executionContext: {
       groupId: null, groupName: null, projectIds: ['project-1'], actionableProjectIds: ['project-1'],
       contextProjectIds: [], projectMounts: [], focusedProjectId: 'project-1', virtualRootEnabled: false,
@@ -43,7 +40,7 @@ export function chatSendFixture(mode: ChatSendSnapshot['mode'] = 'Chat') {
   const deleteAfter = mock(async () => { events.push('delete-after'); });
   // Other persistence operations are outside this use case; fail if accidentally called.
   const unexpected = async (): Promise<never> => { throw new Error('Unexpected persistence operation'); };
-  const ports: ChatSendPorts<SendTask, { taskId: string }, { prepared: true }> = {
+  const ports: ChatSendPorts<{ prepared: true }> = {
     // This fixture has an explicit project, so native scope resolution returns Conversation.
     admission: { begin: async () => ({ kind: 'conversation' }), closePreparation: unexpected, handoffQuestion: unexpected },
     owner: {
@@ -75,23 +72,12 @@ export function chatSendFixture(mode: ChatSendSnapshot['mode'] = 'Chat') {
     preparation: {
       assertCanSend: () => { if (runtimes.has('conversation-1')) throw new Error('Already running'); },
       isDeleted: (id) => deleted.has(id), createSessionId: () => 'session-1', createTurnId: () => 'turn-1',
-      hasPendingArchitectConversation: () => false, materializeArchitectConversation: mock(async (id) => id),
-      bindArchitectConversation: mock(async () => true), syncArchitectMetadata: mock(async () => {}),
+      isBlueprintCurrent: () => true,
       generateMetadata: mock(async () => { events.push('metadata'); }),
     },
     configuration: {
       load: mock(async () => null), selectScoped: () => null, hasAuthSession: () => false,
       resolveApiKey: mock(async () => 'secret'), supportsNativeToolCalling: () => true,
-    },
-    tasks: {
-      read: () => task,
-      finalizeDraft: mock(async () => { events.push('finalize'); task.draft = false; return { taskId: 'task-1' }; }),
-      assertReady: mock(async () => task), completeExecutionContext: (_id, captured) => captured, assertExecutionContextReady: () => {},
-      rollbackDraft: mock(async () => { events.push('rollback'); task.draft = true; }),
-      beginLaunch: mock((params) => { events.push('launch'); launch = params; }),
-      setLaunchStep: (_id, _session, step) => { events.push(step); },
-      completeLaunch: mock(() => { events.push('complete'); }), readLaunch: () => launch,
-      failLaunch: mock(() => { events.push('fail'); }),
     },
     projection: {
       persistSelection: mock(() => {}),
@@ -108,5 +94,5 @@ export function chatSendFixture(mode: ChatSendSnapshot['mode'] = 'Chat') {
   const input = { conversationId: 'conversation-1', content: 'Build the feature' };
   const run = () => sendMessage(input, snapshot, ports);
   const stop = () => runtimes.get('conversation-1')?.abortController?.abort();
-  return { input, snapshot, ports, run, stop, events, sessions, runtimes, published, deleted, task, createMessage, deleteAfter };
+  return { input, snapshot, ports, run, stop, events, sessions, runtimes, published, deleted, createMessage, deleteAfter };
 }

@@ -77,7 +77,6 @@ describe('tool argument validation', () => {
       ['git_checkout', { branch_or_commit: '   ' }],
       ['git_merge', { branch_name: ' ', into_branch: 'develop' }],
       ['terminal_run', { session_id: 'session', command: '\t' }],
-      ['plan_get', { plan_id: '  ' }],
     ] as const) {
       expect(
         validateToolArguments(args, requireMacroToolRegistryEntry(toolName).parameters),

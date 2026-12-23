@@ -1,27 +1,11 @@
 import type { GlobalProject, Project, ProjectGroup, ProjectRegistry } from '../types';
 import type { LocalProjectContextState } from './localProjectContext';
-import { resolveProjectExecutionMode } from './projectExecutionMode';
 
 export const isProjectReadOnly = (project: Pick<Project, 'isReadOnly'> | null | undefined): boolean =>
   Boolean(project?.isReadOnly);
 
 export const isProjectActionable = (project: Pick<Project, 'isReadOnly'> | null | undefined): boolean =>
   Boolean(project) && !project?.isReadOnly;
-
-export const isProjectGitActionable = (
-  project: Pick<
-    Project,
-    'id' | 'path' | 'isReadOnly' | 'userReadOnly' | 'gitSetupState' | 'directEdit'
-  > | null | undefined
-): boolean => resolveProjectExecutionMode({ project }).mode === 'git';
-
-export const isProjectPlanActionable = (
-  project: Pick<Project, 'id' | 'path' | 'isReadOnly' | 'userReadOnly' | 'gitSetupState' | 'directEdit' | 'status'> | null | undefined
-): boolean => {
-  if (project?.status === 'archived') return false;
-  const mode = resolveProjectExecutionMode({ project }).mode;
-  return mode === 'git' || mode === 'direct';
-};
 
 /** Active navigation is a projection; keep archived registry entries for restoration. */
 export const getActiveProjectRegistry = (registry: Pick<ProjectRegistry, 'projectGroups' | 'standaloneProjects'>) => ({
@@ -159,67 +143,4 @@ export const getScopedProjectIds = (
   }
 
   return [];
-};
-
-export const getRepositoryScopedProjectIds = (
-  groups: ProjectGroup[] | ProjectRegistry,
-  groupId: string | null | undefined,
-  projectId: string | null | undefined
-): string[] => {
-  const projectGroups = Array.isArray(groups) ? groups : groups.projectGroups;
-  const groupProjects = getSubProjectsForGroup(projectGroups, groupId);
-  if (groupProjects.length > 0) {
-    const groupProjectIds = new Set(groupProjects.map((project) => project.id));
-    if (projectId && groupProjectIds.has(projectId)) {
-      return [projectId];
-    }
-
-    return groupProjects.map((project) => project.id);
-  }
-
-  if (projectId) {
-    return [projectId];
-  }
-
-  return [];
-};
-
-export const getScopedActionableProjectIds = (
-  groups: ProjectGroup[] | ProjectRegistry,
-  groupId: string | null | undefined,
-  projectId: string | null | undefined
-): string[] =>
-  getScopedProjectIds(groups, groupId, projectId).filter((scopedProjectId) =>
-    getAllProjects(groups)
-      .some((project) => project.id === scopedProjectId && isProjectActionable(project))
-  );
-
-export const getScopedReadOnlyProjectIds = (
-  groups: ProjectGroup[] | ProjectRegistry,
-  groupId: string | null | undefined,
-  projectId: string | null | undefined
-): string[] =>
-  getScopedProjectIds(groups, groupId, projectId).filter((scopedProjectId) =>
-    getAllProjects(groups)
-      .some((project) => project.id === scopedProjectId && isProjectReadOnly(project))
-  );
-
-export const getScopedGitActionableProjectIds = (
-  groups: ProjectGroup[] | ProjectRegistry,
-  groupId: string | null | undefined,
-  projectId: string | null | undefined
-): string[] =>
-  getScopedProjectIds(groups, groupId, projectId).filter((scopedProjectId) =>
-    getAllProjects(groups)
-      .some((project) => project.id === scopedProjectId && isProjectGitActionable(project))
-  );
-
-export const getScopedArchitectContextProjectIds = (
-  groups: ProjectGroup[] | ProjectRegistry,
-  groupId: string | null | undefined,
-  projectId: string | null | undefined
-): string[] => {
-  const gitActionableIds = new Set(getScopedGitActionableProjectIds(groups, groupId, projectId));
-  return getScopedProjectIds(groups, groupId, projectId)
-    .filter((scopedProjectId) => !gitActionableIds.has(scopedProjectId));
 };

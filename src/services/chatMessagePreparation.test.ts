@@ -1,6 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { ChatMessage, SkillManifest } from "../types";
-import type { ArchitectPlanRecord } from "./architectPlanService";
 import { prepareChatMessages, type ChatMessagePreparationInput, type ChatMessagePreparationPorts } from "./chatMessagePreparation";
 
 const fixture = () => {
@@ -13,7 +12,7 @@ const fixture = () => {
     getSkillById: (_id: string): SkillManifest | null => null,
     getEnabledLoadableSkills: (): SkillManifest[] => [],
   };
-  const app: ReturnType<ChatMessagePreparationPorts["app"]> = { mode: "Chat", agentType: "build", selectedTaskId: null, activePlanContext: null, planNodes: [], getProjectById: () => undefined };
+  const app: ReturnType<ChatMessagePreparationPorts["app"]> = { mode: "Chat", getProjectById: () => undefined };
   const ports: ChatMessagePreparationPorts = {
     app: () => app, skills: () => skills, executionContext: () => context,
     loadRiskLevel: async () => "balanced",
@@ -22,10 +21,7 @@ const fixture = () => {
     composerContextRefs: () => { throw new Error("A saved turn must own its context refs"); },
     messageImages: () => ({}), loadModePrompt: async () => "Local mode prompt",
     internalAgentProfilePromptKey: () => null, loadPrompt: async () => { throw new Error("No profile prompt"); },
-    conversationTaskId: () => null, task: () => undefined, previousAssistantContext: () => null,
-    standaloneTaskInstruction: () => { throw new Error("No standalone task"); },
-    taskArtifactContext: async () => { throw new Error("No task artifacts"); },
-    architectPlanInstructions: async () => { throw new Error("No Architect context"); },
+    architectInstructions: [],
   };
   const input: ChatMessagePreparationInput = { conversationId: "conversation", allowedToolIds: [], skillPermissionSnapshot: snapshot };
   return { input, ports, user, messages, skills, snapshot, context, app, run: () => prepareChatMessages(input, ports) };
@@ -116,30 +112,5 @@ describe("shared chat message preparation", () => {
     expect(result.preparedMessages[1]!.provider_input_items).toEqual(f.user.provider_input_items);
     expect(result.preparedMessages[1]!.provider_input_items).not.toBe(f.user.provider_input_items);
     expect(result.orderedMessages).toBe(f.messages);
-  });
-
-  it("uses the captured plan and context after an asynchronous read and preserves explicit null", async () => {
-    const f = fixture();
-    const plan: ArchitectPlanRecord = { id: "captured", slug: "captured", title: "Captured plan", description: "Captured", status: "draft", targetBranch: "plan/captured", createdAt: f.user.timestamp, updatedAt: f.user.timestamp, nodes: [], predictedBranches: [] };
-    f.input.modeAtSend = "Architect";
-    f.input.architectPlanOverride = plan;
-    f.input.executionContextOverride = f.context;
-    f.input.riskLevelOverride = "strict";
-    f.ports.executionContext = () => { throw new Error("The context was captured"); };
-    f.ports.loadRiskLevel = async () => { throw new Error("The risk was captured"); };
-    f.ports.repositoryInstructions = async () => {
-      await Promise.resolve();
-      f.app.activePlanContext = { ...plan, id: "different" };
-      return { contextBlock: null, sources: [], issues: [], totalBytes: 0 };
-    };
-    const prompt = mock(async (..._args: Parameters<ChatMessagePreparationPorts["architectPlanInstructions"]>) => ["Captured plan instructions"]);
-    f.ports.architectPlanInstructions = prompt;
-    expect((await f.run()).systemMessage).toContain("Captured plan instructions");
-    expect(prompt.mock.calls[0]).toEqual([plan]);
-    f.input.architectPlanOverride = null;
-    await f.run();
-    expect(prompt.mock.calls[1]).toEqual([null]);
-    f.ports.repositoryInstructions = async () => { throw new Error("Repository instructions unavailable"); };
-    await expect(f.run()).rejects.toThrow("Repository instructions unavailable");
   });
 });

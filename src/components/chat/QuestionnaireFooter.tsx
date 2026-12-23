@@ -14,9 +14,6 @@ interface QuestionnaireFooterProps {
   submitValue: string;
   hasPreviousStep: boolean;
   hasNextStep: boolean;
-  answerHint?: string;
-  choiceSources?: readonly string[];
-  freeTextLabel?: string;
   isBusySending: boolean;
   onAnswer: (answer: string) => Promise<void>;
   onSubmit: () => Promise<void>;
@@ -33,9 +30,6 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   submitValue,
   hasPreviousStep,
   hasNextStep,
-  answerHint,
-  choiceSources,
-  freeTextLabel,
   isBusySending,
   onAnswer,
   onSubmit,
@@ -44,7 +38,6 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   onCancel,
 }) => {
   const { t } = useTranslation();
-  const freeTextId = React.useId();
   const [prompt, ...contextLines] = activeQuestionnaire.currentStep.prompt.split('\n');
 
   return (
@@ -65,7 +58,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               data-testid="questionnaire-step-counter-shell"
               className="inline-flex items-center gap-0 rounded-full border border-border/60 bg-background/45 px-[2px] py-[2px]"
             >
-              {activeQuestionnaire.totalSteps > 1 && (!answerHint || hasPreviousStep) && (
+              {activeQuestionnaire.totalSteps > 1 && (
                 <button
                   type="button"
                   data-testid="questionnaire-step-nav-prev"
@@ -84,7 +77,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               >
                 {`${activeQuestionnaire.currentStepIndex + 1}/${activeQuestionnaire.totalSteps}`}
               </div>
-              {activeQuestionnaire.totalSteps > 1 && (!answerHint || hasNextStep) && (
+              {activeQuestionnaire.totalSteps > 1 && (
                 <button
                   type="button"
                   data-testid="questionnaire-step-nav-next"
@@ -117,13 +110,12 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
           {prompt}
         </p>
         {contextLines.length > 0 && <p className="whitespace-pre-line text-sm leading-5 text-muted-foreground">{contextLines.join('\n')}</p>}
-        {answerHint && <p className="text-sm text-foreground/85">{answerHint}</p>}
 
         <div
           data-testid="questionnaire-choice-list"
-          className={cn('gap-2', answerHint ? 'grid grid-cols-1 sm:grid-cols-3' : 'flex flex-wrap')}
+          className={cn('gap-2', 'flex flex-wrap')}
         >
-          {activeQuestionnaire.currentStep.choices.map((choice, index) => {
+          {activeQuestionnaire.currentStep.choices.map((choice) => {
             const isSelected = selectedChoice === choice;
             return (
               <Button
@@ -136,28 +128,27 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                 aria-pressed={isSelected}
                 className={cn(
                   'min-h-10 min-w-24 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
-                  choiceSources && 'min-h-14 gap-2 border-border bg-secondary/70 hover:bg-secondary',
+                  undefined,
                   isBusySending
                     ? 'border-border bg-muted/40 text-muted-foreground'
                     : isSelected
                       ? 'border-primary/50 bg-primary/10 text-foreground'
-                      : choiceSources ? 'border-primary/35 text-foreground hover:border-primary' : 'border-border/70 bg-background/45 text-foreground hover:border-primary/40 hover:bg-accent/60'
+                      : 'border-border/70 bg-background/45 text-foreground hover:border-primary/40 hover:bg-accent/60'
                 )}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block">{choice}</span>
-                  {choiceSources?.[index] && <span className="block text-xs font-normal text-foreground/75">{choiceSources[index]}</span>}
+
                 </span>
-                {choiceSources && <Icon name="chevron-right" size={15} className="shrink-0 text-primary" />}
+
               </Button>
             );
           })}
         </div>
 
-        {freeTextLabel && <label htmlFor={freeTextId} className="block text-xs font-medium text-foreground/85">{freeTextLabel}</label>}
-        <div className={cn('flex gap-2', answerHint ? 'flex-wrap items-center' : 'flex-col items-start')}>
+        <div className={cn('flex gap-2', 'flex-col items-start')}>
           <Input
-            id={freeTextLabel ? freeTextId : undefined}
+            id={undefined}
             type="text"
             value={draftText}
             onChange={(event) => onDraftTextChange(event.target.value)}
@@ -171,12 +162,11 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               activeQuestionnaire.currentStep.free_text_placeholder ||
               t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')
             }
-            aria-label={freeTextLabel ? undefined : activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
+            aria-label={activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
             disabled={isBusySending}
-            className={cn('h-9 w-full border-border/70 bg-background/60', answerHint && 'min-w-36 flex-1')}
+            className={cn('h-9 w-full border-border/70 bg-background/60', undefined)}
           />
-          {answerHint && <Button type="button" size="sm" onClick={() => void onSubmit()}
-            disabled={isBusySending || !submitValue.trim()} className="h-9 shrink-0 disabled:border disabled:border-border disabled:bg-muted disabled:text-foreground/75 disabled:opacity-100">Valider la saisie</Button>}
+
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
@@ -193,7 +183,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               {t('common.cancel', 'Annuler')}
             </Button>
           )}
-          {!answerHint && <Button
+          {<Button
             type="button"
             size="sm"
             onClick={() => void onSubmit()}

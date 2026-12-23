@@ -63,15 +63,6 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
       expect(hasRecovery()).toBe(false);
     });
 
-    it('discards an approval belonging to a completed task during restoration', async () => {
-      const store = await prepare();
-      context.chatSnapshotConversations = [context.createChatSnapshotConversation('recovery-conv', { scope_mode: 'Implement', task_id: 'completed-task' })];
-      context.taskStoreState.tasks = [context.createImplementTask({ id: 'completed-task', status: 'Completed' })];
-      await store.getState().initializeCritical();
-      expect(store.getState().getPendingToolApproval('recovery-conv')).toBeNull();
-      expect(hasRecovery()).toBe(false);
-    });
-
     it('starts one new contextualized turn after explicit resume, without replaying the old tool', async () => {
       const store = await prepare();
       const send = mock(async () => ({ status: 'sent' as const, conversationId: 'recovery-conv', turnId: 'new-turn', userMessageId: 'new-user', assistantMessageId: null }));
@@ -217,7 +208,7 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
       await context.flushAsyncWork();
       const oldApproval = useChatStore.getState().getPendingToolApproval('implement-conv')!;
       expect(oldApproval.toolCallId).toBe('old-waiter');
-      context.chatSnapshotConversations = [context.createChatSnapshotConversation('implement-conv', { scope_mode: 'Implement', task_id: 'task-1' })];
+      context.chatSnapshotConversations = [context.createChatSnapshotConversation('implement-conv', { scope_mode: 'Chat', task_id: null })];
       context.chatSnapshotMessages = [{
         id: oldApproval.assistantMessageId, conversation_id: 'implement-conv', role: 'assistant', content: 'Waiting',
         created_at: '2026-09-04T00:00:00Z',
@@ -249,7 +240,7 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
       const { useChatStore, onToolCall } = await context.startImplementToolConversation();
       context.tauriAvailable = true;
       const gate = context.createDeferred();
-      context.chatSnapshotConversations = [context.createChatSnapshotConversation('implement-conv', { scope_mode: 'Implement', task_id: 'task-1' })];
+      context.chatSnapshotConversations = [context.createChatSnapshotConversation('implement-conv', { scope_mode: 'Chat', task_id: null })];
       context.updateMessageMock.mockImplementationOnce(async (id, content, options) => {
         await gate.promise;
         context.chatSnapshotMessages = [{ id: id!, conversation_id: 'implement-conv', role: 'assistant', content: content!, created_at: '2026-09-04T00:00:00Z', tool_traces_json: JSON.stringify(options?.toolTraces) }];

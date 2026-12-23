@@ -12,9 +12,7 @@ import {
   loadPreferences,
   PREF_KEYS,
 } from "../services/preferences";
-import { useAppStore } from "../stores/useAppStore";
 import { useChatStore } from "../stores/useChatStore";
-import { useTaskStore } from "../stores/useTaskStore";
 import {
   isTauriEnvironment,
   showMainWindow,
@@ -45,7 +43,6 @@ import { getPlatformChromeState } from "../utils/desktopPlatform";
 import { isPageShuttingDown } from "../utils/pageLifecycle";
 import { devLogger } from "../utils/devLogger";
 import { sanitizeWindowBounds, type MonitorBounds } from '../services/windowBounds';
-import { isProjectGitActionable } from '../services/globalProjects';
 import {
   hasUnapprovedRestartSafetyActivity,
   selectRestartSafetySnapshot,
@@ -82,30 +79,14 @@ let restorePromise: Promise<void> | null = null;
 
 type NativeWindowThemePreference = 'light' | 'dark' | null;
 
-const getSelectedProjectGroupWorkspacePaths = (): string[] => {
-  const { projectGroups, selectedGroupId } = useAppStore.getState();
-  if (!selectedGroupId) return [];
-  return (
-    projectGroups
-      .find((group) => group.id === selectedGroupId)
-      ?.projects
-      .filter((project) => isProjectGitActionable(project))
-      .map((project) => project.path)
-      .filter((path) => path.trim().length > 0) ?? []
-  );
-};
-
 const getRestartSafetySnapshot = async (): Promise<RestartSafetySnapshot> => {
   // A failed native read must reach the close error path, never become "idle".
   const executionIds = await appShutdownActiveRuns();
   const chatState = useChatStore.getState();
-  const taskState = useTaskStore.getState();
   return selectRestartSafetySnapshot({
     conversations: chatState.conversations,
     conversationRuntimeById: chatState.conversationRuntimeById,
     conversationCompactionStatusById: chatState.conversationCompactionStatusById,
-    tasks: taskState.tasks,
-    taskCommandRuns: taskState.taskCommandRuns,
     executionIds,
   });
 };
@@ -594,7 +575,7 @@ export function useWindowRestoration() {
             await appUpdateExitAfterCleanShutdown();
           }
           commitWindowShutdown('window-close-requested');
-        }, releaseShutdownGate, macroPilotRuntime, getSelectedProjectGroupWorkspacePaths(),
+        }, releaseShutdownGate, macroPilotRuntime,
         () => nativeShutdownStartedRef.current);
       } catch (error) {
         console.error('Failed to close window after flushing its state:', error);

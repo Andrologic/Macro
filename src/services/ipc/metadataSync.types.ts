@@ -5,7 +5,7 @@ MacroBranchSyncDto as NativeMacroBranchSyncDto
 
 /** metadataSync IPC contracts and explicit frontend adaptations of generated native bindings. */
 
-export type MacroSyncState = "clean" | "pending" | "failed" | "conflict";
+type MacroSyncState = "clean" | "pending" | "failed" | "conflict";
 
 export type MacroSyncReason =
   | "clean"

@@ -488,8 +488,7 @@ export default defineConfig(({ command, mode }): UserConfig => {
   }
 
   return {
-    cacheDir: process.env.VITE_MACRO_DEMO === 'architect' ? '.demo-vite-cache/architect'
-      : process.env.VITE_MACRO_DEMO === '1' ? '.demo-vite-cache' : 'node_modules/.vite',
+    cacheDir: process.env.VITE_MACRO_DEMO === 'architect' ? '.demo-vite-cache/architect' : 'node_modules/.vite',
     base: command === "build" ? "./" : "/",
     // Vite's prefix matching would expose arbitrary VITE_* secrets. Publish
     // exact non-secret keys below instead of opening a broad prefix.

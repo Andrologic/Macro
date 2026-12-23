@@ -1,4 +1,3 @@
-import { demoWorkflowJourney as demoJourney } from '../services/operateWorkspace';
 import type { LifecycleContext } from '../types/lifecycle';
 import type { AppMode } from '../types';
 import type { IconName } from '../types/icon';
@@ -12,7 +11,7 @@ const strategyGraphLoader = createModePanelLoader({
   label: 'Strategy graph',
   mode: 'Architect',
   panel: 'right',
-  importComponent: async () => (await import('../components/architect/ArchitectStrategyPanel')).default,
+  importComponent: async () => (await import('../components/architect/ArchitectBlueprintPanel')).ArchitectBlueprintPanel,
 });
 
 const architectProjectNavigatorLoader = createModePanelLoader({
@@ -21,7 +20,7 @@ const architectProjectNavigatorLoader = createModePanelLoader({
   mode: 'Architect',
   panel: 'left',
   importComponent: async () =>
-    demoJourney ? (await import('../demo/DemoArchitectNavigator')).default : (await import('../components/architect/ArchitectLibraryNavigator')).default,
+    (await import('../components/architect/ArchitectLibraryNavigator')).default,
 });
 
 const taskQueueLoader = createModePanelLoader({
@@ -29,8 +28,7 @@ const taskQueueLoader = createModePanelLoader({
   label: 'Task queue',
   mode: 'Implement',
   panel: 'left',
-  importComponent: async () => demoJourney ? (await import('../demo/DemoTaskQueue')).default
-    : (await import('../components/operate/OperateNavigator')).default,
+  importComponent: async () => (await import('../components/operate/OperateNavigator')).default,
 });
 
 const implementCenterLoader = createModePanelLoader({
@@ -108,7 +106,7 @@ export interface WorkspaceViewContribution extends Contribution<WorkspaceSession
 export const workspaceViews = new ContributionRegistry<WorkspaceViewContribution, WorkspaceSession>();
 
 const presentation: Record<AppMode, { icon: IconName; labelKey: string }> = {
-  Architect: { icon: demoJourney ? 'pencil-ruler' : 'compass', labelKey: 'header.architect' },
+  Architect: { icon: 'compass', labelKey: 'header.architect' },
   Implement: { icon: 'workflow', labelKey: 'header.operate' },
   Chat: { icon: 'message-circle', labelKey: 'header.chat' },
 };
@@ -137,7 +135,7 @@ export const resolveWorkspaceView = (session: WorkspaceSession, selectedViewId?:
 const defaultSession = (mode: AppMode): WorkspaceSession => ({
   id: 'default', workspaceId: workspaceDefinitions[mode].id,
   scope: { kind: 'selection', groupId: null, projectId: null },
-  agentProfile: { mode, agentType: 'build' },
+  agentProfile: { mode },
   executionTarget: { kind: 'local', scope: { kind: 'selection', groupId: null, projectId: null } },
 });
 const getModePanels = (mode: AppMode): ModePanelConfiguration => resolveWorkspaceView(defaultSession(mode))?.panels ?? {};

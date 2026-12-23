@@ -1120,29 +1120,16 @@ const isFrontendRelayToolId = (toolId: string, hasFrontendRelay = false): boolea
   toolId === 'request_secret' ||
   toolId === 'read_file' ||
   toolId === 'web_fetch' ||
-  toolId === 'preview_snapshot' ||
-  toolId === 'preview_act' ||
   FRONTEND_RELAY_WORKSPACE_TOOL_IDS.has(toolId) ||
   FRONTEND_RELAY_GIT_MUTATION_IDS.has(toolId) ||
   FRONTEND_RELAY_PAGED_GIT_READ_IDS.has(toolId) ||
   FRONTEND_RELAY_AGSDL_IDS.has(toolId) ||
   (hasFrontendRelay && TOOL_HOST_GIT_READ_IDS.has(toolId)) ||
-  toolId.startsWith('terminal_') ||
-  toolId.startsWith('need_') ||
-  toolId.startsWith('plan_') ||
-  toolId.startsWith('strategy_');
+  toolId.startsWith('terminal_');
 
 const inferMacroMode = (allowedToolIds: string[]): string => {
   const supportedToolIds = filterCopilotSupportedToolIds(allowedToolIds);
-  if (
-    supportedToolIds.some(
-      (toolId) =>
-        toolId.startsWith('need_') ||
-        toolId.startsWith('plan_') ||
-        toolId.startsWith('strategy_') ||
-        FRONTEND_RELAY_AGSDL_IDS.has(toolId)
-    )
-  ) {
+  if (supportedToolIds.some((toolId) => FRONTEND_RELAY_AGSDL_IDS.has(toolId))) {
     return 'Architect';
   }
   if (supportedToolIds.every((toolId) => CHAT_SAFE_TOOL_IDS.has(toolId))) {

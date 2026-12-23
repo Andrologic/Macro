@@ -723,37 +723,3 @@ const isRemoteCheckpointSnapshot = (value: unknown): value is AgentCodeCheckpoin
     candidate.isBinary !== true
   );
 };
-
-export const readRemoteWorkspaceCheckpointSnapshot = async (params: {
-  mode: AppMode;
-  path: string;
-  projectId?: string | null;
-  workspacePath?: string | null;
-  workspaceScope?: 'default' | 'metadata';
-}): Promise<AgentCodeCheckpointFileSnapshot> => {
-  const projectId = params.projectId?.trim();
-  if (!projectId) {
-    throw new Error('A project is required to read a remote checkpoint snapshot.');
-  }
-  const policy = await getRemoteToolModePolicy(params.mode, projectId);
-  if (!policy.capabilities?.includes(RECOVERABLE_CHECKPOINTS_CAPABILITY)) {
-    throw new Error(
-      'The remote Macro kernel cannot provide recoverable code checkpoints. Update the remote kernel before retrying this replay.',
-    );
-  }
-  const response = await remoteKernelRequest<{ snapshot: unknown }>('/tools/checkpoint-snapshot', {
-    method: 'POST',
-    body: JSON.stringify({
-      mode: params.mode,
-      path: params.path,
-      project_id: projectId,
-      workspace_path: params.workspacePath ?? null,
-      workspace_scope: params.workspaceScope ?? null,
-    }),
-  });
-  const parsed = response.snapshot;
-  if (!isRemoteCheckpointSnapshot(parsed)) {
-    throw new Error('The remote Macro kernel returned an incomplete checkpoint snapshot.');
-  }
-  return parsed;
-};

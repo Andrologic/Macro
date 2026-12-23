@@ -9,7 +9,7 @@ import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore"
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { useArchitectViewStore } from "../../stores/useArchitectViewStore";
 import ArchitectLibraryNavigator from "./ArchitectLibraryNavigator";
-import ArchitectStrategyPanel from "./ArchitectStrategyPanel";
+import { ArchitectBlueprintPanel } from "./ArchitectBlueprintPanel";
 import { byText, click, createHost, defaultSettings, flush, installNative, removeNative } from "./architectLibrary.testSupport";
 
 const source = createExampleDocument("release").source;
@@ -69,7 +69,7 @@ afterEach(() => {
 
 const mount = async () => {
   view = createHost();
-  await view.render(<><ArchitectLibraryNavigator /><ArchitectStrategyPanel /></>);
+  await view.render(<><ArchitectLibraryNavigator /><ArchitectBlueprintPanel /></>);
   await flush();
   await click(document.querySelector('nav section[aria-label="Mes systèmes"] button'));
   await click(document.querySelector('nav button[title="Revue de code"]'));
@@ -120,7 +120,7 @@ it("does not offer launch for a version that needs repair", async () => {
 
 it("shows what the AgSDL viewer contains before any system is opened", async () => {
   view = createHost();
-  await view.render(<ArchitectStrategyPanel />);
+  await view.render(<ArchitectBlueprintPanel />);
 
   expect(panel().querySelector("header h2")?.textContent).toBe("Flow");
   expect(panel().querySelector('[data-empty-state="panel"]')?.textContent).toContain("Select a blueprint to see its flow.");
@@ -463,9 +463,9 @@ it("keeps the location of an agent's instructions file under a collapsed detail"
 });
 
 it("opens the seeded Architect demo and switches snapshots inside the current system", async () => {
-  installNative(createDemoRuntime(undefined, { architect: true }).invoke);
+  installNative(createDemoRuntime(undefined).invoke);
   view = createHost();
-  await view.render(<><ArchitectLibraryNavigator /><ArchitectStrategyPanel /></>);
+  await view.render(<><ArchitectLibraryNavigator /><ArchitectBlueprintPanel /></>);
   await flush();
   await click(document.querySelector('nav section[aria-label="Opérations"] button'));
   await click(document.querySelector('nav button[title="Contrôle du catalogue"]'));

@@ -10,7 +10,6 @@ import { Input } from '../ui/Input';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import OperateBrowserViewport, { ViewportControls } from './OperateBrowserViewport';
-import OperateChromePanel from './OperateChromePanel';
 import LocalPreviewTools from './LocalPreviewTools';
 import OperateBrowserProfiles from './OperateBrowserProfiles';
 
@@ -41,10 +40,7 @@ function FindBar({ session, close }: { session: OperateBrowserSession; close: ()
   </form>;
 }
 
-export default function OperateBrowserPanel({ task, taskTitle, session, active, onNewTab }: {
-  /** Task whose message draft can receive page excerpts. */
-  task?: string;
-  taskTitle: string;
+export default function OperateBrowserPanel({ session, active, onNewTab }: {
   session: OperateBrowserSession;
   active: boolean;
   onNewTab: (url?: string, profile?: BrowserProfile) => void;
@@ -57,7 +53,6 @@ export default function OperateBrowserPanel({ task, taskTitle, session, active, 
   const [editing, setEditing] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   const [viewport, setViewport] = useState(false);
-  const [chromeLink, setChromeLink] = useState(false);
   const [profiles, setProfiles] = useState(false);
   const [error, setError] = useState<'' | 'invalidAddress' | 'copyFailed' | 'chromeMissing' | 'browserLoadFailed'>('');
   const [copied, setCopied] = useState(false);
@@ -157,9 +152,6 @@ export default function OperateBrowserPanel({ task, taskTitle, session, active, 
       <button type="button" className={menuItem} role="menuitem" disabled={!url} onClick={() => external(true)}>
         <Icon name="external-link" size={14} />{t('implement.operatePanel.chrome')}
       </button>
-      {task && <button type="button" className={menuItem} role="menuitem" onClick={() => { setMenu(null); setChromeLink(true); }}>
-        <Icon name="globe" size={14} />{t('implement.operatePanel.chromeLink')}
-      </button>}
       <button type="button" className={menuItem} role="menuitem" onClick={() => { setMenu(null); setProfiles(true); }}>
         <Icon name="user" size={14} />{t('implement.operatePanel.profiles')}
       </button>
@@ -188,8 +180,7 @@ export default function OperateBrowserPanel({ task, taskTitle, session, active, 
       }} />}
     {!detached && viewport && <ViewportControls session={session} close={() => setViewport(false)} />}
     {session.native && !detached && !profile && active && phase === 'ready' && location && isLocalPreview(new URL(location)) &&
-      <LocalPreviewTools key={location} session={session} location={location} task={task} />}
-    {session.native && task !== undefined && chromeLink && active && <OperateChromePanel task={task} taskTitle={taskTitle} label={session.label} close={() => setChromeLink(false)} />}
+      <LocalPreviewTools key={location} session={session} location={location} />}
     {finding && !suspended && !empty && <FindBar session={session} close={() => setFinding(false)} />}
     {suspending && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border p-2 text-xs">
       <span className="mr-auto">{t('implement.operatePanel.suspendWarning')}</span>
@@ -223,11 +214,10 @@ export default function OperateBrowserPanel({ task, taskTitle, session, active, 
         <Icon name={suspended ? 'pause' : 'globe'} size={20} />
         <p>{t(suspended ? 'implement.operatePanel.suspended' : 'implement.operatePanel.browserEmpty')}</p>
         {suspended && <button className="text-primary" onClick={refresh}>{t('implement.operatePanel.resume')}</button>}
-        {session.native && !chromeLink && <>
+        {session.native && <>
           <p>{t('implement.operatePanel.chromeHint')}</p>
           <button type="button" disabled={!url} className="rounded-md border border-border px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50"
             onClick={() => external(true)}>{t('implement.operatePanel.chrome')}</button>
-          {task && <button type="button" className="text-primary hover:underline" onClick={() => setChromeLink(true)}>{t('implement.operatePanel.chromeLink')}</button>}
         </>}
       </div>
     </div> : <>

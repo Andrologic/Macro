@@ -5,7 +5,7 @@ import { createModePanelLoader } from '../components/layout/panelLoader';
 import { modePanelLoaders, preloadModePanels, resolveWorkspaceView, workspaceViews } from './workspaceViews';
 
 const session = createWorkspaceSession(workspaceDefinitions.Chat, {
-  agentType: 'plan', conversationId: 'chat-a', planId: null, taskId: null, projectId: null, groupId: null,
+  conversationId: 'chat-a', planId: null, runId: null, projectId: null, groupId: null,
 });
 afterEach(() => { workspaceViews.removeOwner('test'); workspaceViews.setActive('view.chat', true); });
 
@@ -18,7 +18,7 @@ describe('workspace view composition', () => {
       available: ({ executionTarget }) => executionTarget.kind === 'local',
     });
     expect(resolveWorkspaceView(session, 'view.inspector')?.panels.center).toBe(loader);
-    expect(session.agentProfile).toEqual({ mode: 'Chat', agentType: 'plan' });
+    expect(session.agentProfile).toEqual({ mode: 'Chat' });
     remove();
     expect(resolveWorkspaceView(session, 'view.inspector')?.id).toBe('view.chat');
   });

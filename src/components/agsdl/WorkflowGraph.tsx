@@ -1,7 +1,7 @@
 import { isFlowDocumentContract } from "../../services/agsdl/contract";
 import { Background,getViewportForBounds,Handle,MarkerType,Panel,Position,ReactFlow,ReactFlowProvider,useReactFlow,type Node,type NodeChange,type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Bot,Boxes,Braces,ChevronDown,ChevronRight,ChevronUp,CircleHelp,EyeOff,Info,Layers,List,LocateFixed,MessageSquare,MessageSquarePlus,Minus,Plus,RotateCcw,Send,Shuffle,Sparkles,Terminal,UserCheck,Zap } from "lucide-react";
+import { Bot,Boxes,Braces,ChevronDown,ChevronRight,ChevronUp,CircleHelp,EyeOff,Info,Layers,List,LocateFixed,MessageSquarePlus,Minus,Plus,RotateCcw,Send,Shuffle,Sparkles,Terminal,UserCheck,Zap } from "lucide-react";
 import { useCallback,useEffect,useId,useMemo,useRef,useState,type ReactNode } from "react";
 import { useElementSize } from "../../hooks/useElementSize";
 import { object } from "../../services/agsdl/document";
@@ -9,7 +9,6 @@ import { expandCompositions,originalStepPath } from "../../services/agsdl/compos
 import { groupNativeState,type NativeCardActivation } from "../../services/agsdl/executionView";
 import { isFailureEdge,layoutViewer,routeViewerEdge,VIEWER_FRAME,viewerLayoutBounds,type ViewerEdge } from "../../services/agsdl/graphLayout";
 import { graphBlockPerformer,graphBlockShape,graphConversationKey,graphDeliveryPolicy,graphNeighborhood,graphSourcePath,presentFocusedGraph,presentGraph } from "../../services/agsdl/graphPresentation";
-import { groupTaskState,type TrackedTask } from "../../services/agsdl/taskTracking";
 import type { ViewerCard,ViewerGraph } from "../../services/agsdl/viewer";
 import "./graphPresentation.css";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
@@ -41,13 +40,11 @@ type GraphNode = Node<{
   unfold?: () => void;
   changed: boolean;
   pending: boolean;
-  task?: TrackedTask;
   native?: NativeCardActivation;
   showTaskStates?: boolean;
   openOnClick?: boolean;
   occurrences?: readonly WorkflowOccurrenceBadge030[];
   attach?: () => void;
-  openTask?: () => void;
   dismissSignal: number;
 }, "workflow">;
 
@@ -68,9 +65,8 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
   const maxVisitsLabel = maxVisits === undefined ? undefined : t("agsdl.graphHints.maxVisits", { count: maxVisits });
   const label = [data.entry ? t("agsdl.viewer.legendEntry") : "", data.next ? t("agsdl.authoring030.nextStep") : "", relay ? t("agsdl.graph030.relayStep") : data.kindLabel, heading !== data.kindLabel ? heading : "", subtitle,
     joinHint, maxVisitsLabel, warning ? t("agsdl.viewer.unresolved") : ""].filter(Boolean).join(" · ");
-  const status = data.task || data.native || data.occurrences?.length ? <WorkflowStatusBadge task={data.task} native={data.native} occurrences={data.occurrences} /> : null;
-  const completed = (data.task?.state === "completed" || data.native?.state === "completed")
-    && (!data.task || data.task.state === "completed") && (!data.native || (data.native.state === "completed" && !data.native.partial));
+  const status = data.native || data.occurrences?.length ? <WorkflowStatusBadge native={data.native} occurrences={data.occurrences} /> : null;
+  const completed = data.native?.state === "completed" && !data.native.partial;
   const capabilities = !card.edition030 && !data.members && (card.capabilities || maxVisits !== undefined) && <span className="agsdl-node-capabilities">
     {card.capabilities && card.capabilities.skills.length > 0 && <span title={`${t("agsdl.graphHints.skills")}: ${card.capabilities.skills.join(", ")}`} aria-label={`${t("agsdl.graphHints.skills")}: ${card.capabilities.skills.join(", ")}`}><Sparkles size={11} aria-hidden="true" /><span className="agsdl-node-skill-name">{card.capabilities.skills.at(-1)}</span></span>}
     {card.capabilities?.structuredResults && <span title={t("agsdl.graphHints.structured")} aria-label={t("agsdl.graphHints.structured")}><Braces size={12} aria-hidden="true" /></span>}
@@ -89,7 +85,6 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
           { label: data.members ? t("agsdl.graphInteraction.expand") : t("agsdl.viewer.componentDetails"), icon: data.members ? <Layers size={14} /> : <Info size={14} />, run: () => data.expand ? data.expand() : data.inspect(card.path) },
           ...(data.unfold ? [{ label: t("agsdl.graphInteraction.unfold"), icon: <ChevronDown size={14} />, run: data.unfold }] : []),
           ...(data.attach ? [{ label: t("agsdl.attachToChat"), icon: <MessageSquarePlus size={14} />, run: data.attach }] : []),
-          ...(data.openTask ? [{ label: t("agsdl.graphInteraction.openTask"), icon: <MessageSquare size={14} />, run: data.openTask }] : []),
         ]}>
       <button
         type="button"
@@ -107,7 +102,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
         aria-pressed={data.members ? undefined : data.active}
         aria-expanded={data.members ? false : undefined}
         title={data.openOnClick ? t("agsdl.authoring030.openStep") : undefined}
-        aria-label={data.task || data.native || data.occurrences?.length ? undefined : label}
+        aria-label={data.native || data.occurrences?.length ? undefined : label}
       >
         {shape === "routing" ? <>
           {status}
@@ -121,7 +116,7 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
           <span className="agsdl-node-text">
             <span className="agsdl-node-title">{heading}</span>
             {subtitle && <span className="agsdl-node-subtitle">{subtitle}</span>}
-            {data.showTaskStates && !completed && <WorkflowStatusBadge task={data.task} native={data.native} textOnly />}
+            {data.showTaskStates && !completed && <WorkflowStatusBadge native={data.native} textOnly />}
             {capabilities}
           </span>
           {data.openOnClick && !data.members && relay && !status && (
@@ -141,12 +136,6 @@ function WorkflowNode({ data }: NodeProps<GraphNode>) {
         <Handle type="source" position={Position.Right} id="error" />
       </button>
       </WorkflowBlockOverlay>
-      {data.showTaskStates && data.active && data.openTask && (
-        <button type="button" className="nodrag nopan pointer-events-auto mx-auto mt-3 flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          onClick={event => { event.stopPropagation(); data.openTask?.(); }} aria-label={`${t("agsdl.graphInteraction.openTask")} · ${data.title}`}>
-          <MessageSquare size={13} aria-hidden="true" />{t("agsdl.graphInteraction.openTask")}
-        </button>
-      )}
       <Handle type="source" position={Position.Bottom} id="out" />
     </>
   );
@@ -176,7 +165,7 @@ const nodeTypes = { workflow: WorkflowNode, frame: CompositionFrame, frameHeadin
 const edgeTypes = { workflow: WorkflowEdge };
 const fitOptions = { padding: 0.08, minZoom: 0.1, maxZoom: 1.15 };
 
-function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], trackedTasks = {}, nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, showTaskStates = false, openOnClick = false, onAttach, onOpenTask, onInspect, onOpenComposition }: {
+function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEntry, compositions = [], declarations = [], selected, select, title, changedPaths = [], nativeActivations = {}, occurrenceBadges = {}, selectionMode = "inspect", highlightNextSteps = false, showTaskStates = false, openOnClick = false, onAttach, onInspect, onOpenComposition }: {
   cards: ViewerCard[];
   edges: ViewerEdge[];
   /** The step that receives the entry Message. */
@@ -190,7 +179,6 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   title: (card: ViewerCard) => string;
   source?: string;
   changedPaths?: string[];
-  trackedTasks?: Record<string, TrackedTask>;
   nativeActivations?: Record<string, NativeCardActivation>;
   /** Observed activations supplied by a captured run, keyed by static occurrenceId. Never sourcePath. */
   occurrenceBadges?: Readonly<Record<string, readonly WorkflowOccurrenceBadge030[]>>;
@@ -199,7 +187,6 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   showTaskStates?: boolean;
   openOnClick?: boolean;
   onAttach?: (path: string) => void;
-  onOpenTask?: (path: string) => void;
   onInspect?: (path: string) => void;
   onOpenComposition?: (path: string) => void;
 }) {
@@ -292,7 +279,6 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         unfold: card.kind === "compose" && compositions.some(graph => graph.path === card.composition?.target) ? () => toggleComposition(card.path)
           : onOpenComposition && card.kind === "Composition" && compositions.some(graph => graph.path === card.path) ? () => onOpenComposition(card.path) : undefined,
         attach: !group && onAttach ? () => onAttach(graphSourcePath(card)) : undefined,
-        openTask: !group && trackedTasks[card.path] && onOpenTask ? () => onOpenTask(card.path) : undefined,
         showTaskStates,
         openOnClick,
         dismissSignal,
@@ -301,7 +287,6 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         pending: !isFlowDocumentContract(card.details.contract) && (card.kind === "Agent" || card.kind === "invoke") && !card.mission.trim(),
         occurrences: group ? undefined : occurrenceBadges[card.static030?.occurrenceId ?? card.path],
         native: group ? groupNativeState(group.members.flatMap(member => nativeActivations[member.path] ? [nativeActivations[member.path]] : []), group.members.length) : nativeActivations[card.path],
-        task: group ? groupTaskState(group.members.flatMap(member => trackedTasks[member.path] ? [trackedTasks[member.path]] : []), group.members.length) : trackedTasks[card.path],
       },
     };
   });

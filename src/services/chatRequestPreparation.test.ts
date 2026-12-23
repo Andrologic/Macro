@@ -63,7 +63,7 @@ describe("chat request preparation", () => {
     expect(result.maxTurns).toBe(7);
     expect(fallbackRisk).not.toHaveBeenCalled();
     expect(fallbackTurns).not.toHaveBeenCalled();
-    expect(prepare).toHaveBeenCalledWith("conversation", result.allowedToolIds, null, "Chat", undefined,
+    expect(prepare).toHaveBeenCalledWith("conversation", result.allowedToolIds, null, "Chat",
       "user", f.snapshot, f.prepared.executionContext, "balanced");
     expect(feedback).toHaveBeenCalledWith("user", f.prepared.skillTurnFeedback);
     expect(skills).toHaveBeenCalledWith(result.allowedToolIds, f.snapshot);
@@ -101,32 +101,24 @@ describe("chat request preparation", () => {
     expect(result.mcpTools).toEqual(f.mcpTools);
   });
 
-  for (const restriction of ["strict", "no-native", "implement-plan"] as const) {
+  for (const restriction of ["strict", "no-native"] as const) {
     it(`excludes MCP tools for ${restriction} even when present in the base tool list`, async () => {
       const f = fixture();
       if (restriction === "strict") f.scoped.riskLevel = "strict";
       if (restriction === "no-native") f.params.providerSupportsNativeToolCalling = false;
-      if (restriction === "implement-plan") {
-        f.params.modeAtSend = "Implement";
-        f.params.agentTypeAtSend = "plan";
-      }
       const result = await f.run();
       expect(result.mcpTools).toEqual([]);
       expect(result.allowedToolIds.some(id => id.startsWith("mcp__"))).toBe(false);
     });
   }
 
-  it("reports scoped MCP failures and applies the Architect tool scope before preparing context", async () => {
+  it("reports scoped MCP failures for an Architect turn", async () => {
     const f = fixture();
     f.params.modeAtSend = "Architect";
     const failures = [{ serverId: "offline", code: "TIMEOUT", message: "Timed out" }];
     f.ports.tools.resolveScopedMcp = async () => ({ servers: [], tools: f.mcpTools, failures });
-    f.ports.tools.filterForArchitectPlan = ids => ids.filter(id => id !== "read_file");
     const report = spyOn(f.ports.tools, "reportUnavailableMcpServers");
-    const filter = spyOn(f.ports.tools, "filterForArchitectPlan");
-    const result = await f.run();
-    expect(result.allowedToolIds).not.toContain("read_file");
-    expect(filter.mock.calls[0][1]).toBe(f.prepared.executionContext);
+    await f.run();
     expect(report).toHaveBeenCalledWith(failures, "offline (TIMEOUT)");
   });
 
@@ -205,7 +197,6 @@ it("does not project feedback or launch compaction after its turn is replaced du
   expect(compact).not.toHaveBeenCalled();
   expect(persist).not.toHaveBeenCalled();
 });
-
 
 it('includes scoped MCP schemas for the native Copilot frontend relay', async () => {
   const f = fixture();

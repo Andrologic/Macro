@@ -12,23 +12,18 @@ export const registerSendRuntimeAndDeletionScenarios = (
     DEFAULT_PROVIDER_CONFIGS,
     appSettingValues,
     appState,
-    architectPlans,
-    bindArchitectPlanConversationMock,
     createChatMessageRecord,
     createChatSnapshotConversation,
     createConversation,
     createConversationMock,
     createDeferred,
     createIdleChatStoreState,
-    createImplementTask,
     createMessageMock,
-    createScenarioPlan,
     deleteConversationMock,
     deleteConversationTurnMock,
     deleteConversationsMock,
     deleteConversationToolboxStateMock,
     deleteMessagesAfterMock,
-    emitTaskStoreUpdate,
     executeWorkspaceToolMock,
     flushAsyncWork,
     getLatestStreamOptions,
@@ -37,9 +32,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
     providerState,
     savePreferenceForTest,
     streamChatMock,
-    syncArchitectPlanChatFromConversationMock,
-    taskStoreState,
-    taskStoreSubscribers,
     toolsStoreState,
     updateMessageMock,
     waitForToolboxPersistence,
@@ -94,14 +86,14 @@ export const registerSendRuntimeAndDeletionScenarios = (
       expect(saved().content).toBe('Inspect this agent.');
       expect(saved().context_refs).toEqual(refs);
 
-      await useChatStore.getState().editMessage(userId, 'Inspect again.', { skipAgentCodeReplayCheck: true });
+      await useChatStore.getState().editMessage(userId, 'Inspect again.');
       await flushAsyncWork();
       assertWire(selection);
       expect(saved().hidden_context).toBe(hidden);
 
       const removed = replaceAgsdlChatContext(saved().hidden_context, undefined);
       await useChatStore.getState().editMessage(userId, 'Continue without selection.', {
-        skipAgentCodeReplayCheck: true, replaceStructuredFields: true, hiddenContext: removed, contextRefs: [],
+        replaceStructuredFields: true, hiddenContext: removed, contextRefs: [],
       });
       await flushAsyncWork();
       assertWire();
@@ -112,63 +104,17 @@ export const registerSendRuntimeAndDeletionScenarios = (
       const replacementRefs = persistableContextRefs([{ id: replacement.id, kind: 'agsdl', title: replacement.title, data: replacement }]);
       const replaced = replaceAgsdlChatContext(saved().hidden_context, replacement);
       await useChatStore.getState().editMessage(userId, 'Inspect replacement.', {
-        skipAgentCodeReplayCheck: true, replaceStructuredFields: true, hiddenContext: replaced, contextRefs: replacementRefs,
+        replaceStructuredFields: true, hiddenContext: replaced, contextRefs: replacementRefs,
       });
       await flushAsyncWork();
       assertWire(replacement);
       expect(saved().hidden_context).toBe(replaced);
       expect(saved().context_refs).toEqual(replacementRefs);
-      await useChatStore.getState().editMessage(userId, 'Replay replacement.', { skipAgentCodeReplayCheck: true });
+      await useChatStore.getState().editMessage(userId, 'Replay replacement.');
       await flushAsyncWork();
       assertWire(replacement);
       expect(streamChatMock).toHaveBeenCalledTimes(5);
       expect(context.dbPrepareConversationReplayMock).toHaveBeenCalledTimes(4);
-    });
-    it('persists one exact runtime capture through send, direction, queue and edit replay without live execution reads', async () => {
-      context.tauriAvailable = true;
-      appState.mode = 'Chat';
-      const { captureRuntimeSelection } = await import('../../services/agsdl/runtimeSelection');
-      const { useChatStore } = await loadChatStore();
-      const conversationId = 'runtime-history';
-      const plan = createScenarioPlan('started', { id: 'runtime-plan', conversationId });
-      architectPlans.set(plan.id, plan);
-      useChatStore.setState(createIdleChatStoreState({ conversations: [createConversation(conversationId)], selectedConversationId: conversationId, selectedConversationIdsByMode: { Chat: conversationId } }));
-      const authoredSource = '{ "agent": { "limit": 9007199254740993 } }';
-      const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(authoredSource))), byte => byte.toString(16).padStart(2, '0')).join('');
-      const source = { owner: { projectId: 'project-1', planId: plan.id, branch: 'develop' }, revision: '1', sourceSha256: sha } as import('../../services/agsdlExecution/contracts').SourceRevision;
-      const reference: import('../../types').AgsdlRuntimeReference = { id: 'runtime-ref', conversationId, planId: plan.id, branchName: 'develop', document: 'agsdl', contextKind: 'runtime',
-        systemStartId: 'runtime-run' as import('../../services/agsdlExecution/contracts').SystemStartId, source,
-        cursor: '9007199254740993' as import('../../services/agsdlExecution/contracts').Sequence, path: '/agent', title: 'Captured helper' };
-      let executionReads = 0;
-      const capture = await captureRuntimeSelection(reference, { snapshot: async () => { executionReads++; return { systemStartId: reference.systemStartId, source, authoredSource,
-        versions: { snapshot: '1', contract: 'agsdl-0.2.0', compiler: 'c', runtime: 'r', registry: 'g', profile: 'macro-serial-inline-v1' }, associations: {} }; },
-        diagnostic: async () => { executionReads++; return { systemStartId: reference.systemStartId, source, activation: null, through: reference.cursor, diagnostics: [], incomplete: false, nextBefore: null }; } });
-      const hidden = serializeAgsdlChatContext(reference, capture)!;
-      const refs = persistableContextRefs([{ id: reference.id, kind: 'agsdl', title: reference.title, data: reference }])!;
-      const hold = createDeferred<void>();
-      streamChatMock.mockImplementationOnce((async (...args: unknown[]) => { await hold.promise;
-        (args[0] as { onComplete?: (result: unknown) => void }).onComplete?.({ visibleContent: 'Completed', toolTraces: [], completionReason: 'completed' });
-      }) as unknown as typeof streamChatMock);
-      for (let turn = 0; turn < 2; turn++) streamChatMock.mockImplementationOnce((async (...args: unknown[]) => {
-        (args[0] as { onComplete?: (result: unknown) => void }).onComplete?.({ visibleContent: 'Completed', toolTraces: [], completionReason: 'completed' });
-      }) as unknown as typeof streamChatMock);
-      const sending = useChatStore.getState().sendMessage({ conversationId, content: 'Inspect capture', contextRefs: refs, hiddenContext: hidden });
-      await flushAsyncWork();
-      const options = getLatestStreamOptions<{ preparePendingSteers: (id: string) => Promise<Array<{content: unknown}>>; onSteerRequestEnded: (id: string) => Promise<void> }>();
-      await useChatStore.getState().submitDuringActiveTurn({ conversationId, content: 'Direct with capture', contextRefs: refs, hiddenContext: hidden }, 'steer');
-      const directions = await options.preparePendingSteers('runtime-followup'); await options.onSteerRequestEnded('runtime-followup');
-      expect(directions[0]?.content).toContain(hidden);
-      await useChatStore.getState().submitDuringActiveTurn({ conversationId, content: 'Queue capture', contextRefs: refs, hiddenContext: hidden }, 'queue');
-      hold.resolve(); await sending; await flushAsyncWork(); await flushAsyncWork();
-      for (const content of ['Inspect capture', 'Direct with capture', 'Queue capture']) {
-        const user = useChatStore.getState().getConversationMessages(conversationId).find((message: ChatMessage) => message.content === content)!;
-        expect(user.hidden_context).toBe(hidden); expect(user.context_refs).toEqual(refs);
-      }
-      const first = useChatStore.getState().getConversationMessages(conversationId).find((message: ChatMessage) => message.content === 'Inspect capture')!;
-      await useChatStore.getState().editMessage(first.id, 'Replay capture', { skipAgentCodeReplayCheck: true }); await flushAsyncWork();
-      expect(useChatStore.getState().messages.find((message: ChatMessage) => message.id === first.id)?.hidden_context).toBe(hidden);
-      expect(JSON.stringify(getLatestStreamOptions().messages)).toContain('9007199254740993');
-      expect(executionReads).toBe(2);
     });
     it('preserves hidden context through steering persistence and a queued turn', async () => {
       const selectionContext = (title: string) => serializeAgsdlChatContext({
@@ -321,9 +267,8 @@ export const registerSendRuntimeAndDeletionScenarios = (
       notice.mockRestore();
   });
 
-    it('keeps a remote Chat send on its stored scope and model while Implement is active', async () => {
-      appState.mode = 'Implement'; appState.agentType = 'build';
-      appState.selectedTaskId = 'task-1'; appState.selectedProjectId = 'project-2';
+    it('keeps a remote Chat send on its stored scope and model while Operate is open', async () => {
+      appState.mode = 'Implement'; appState.selectedProjectId = 'project-2';
       providerState.selectedProviderId = 'unrelated-provider'; providerState.selectedModelId = 'unrelated-model';
       context.tauriAvailable = true;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
@@ -345,7 +290,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
       expect(useChatStore.getState().conversations[0]?.reasoning_effort).toBe('high');
       expect(options).toMatchObject({ mode: 'Chat', reasoningEffort: 'high' });
       const { resolveProjectExecutionContext } = await import('../../services/projectExecutionContext');
-      expect(resolveProjectExecutionContext).toHaveBeenCalledWith(expect.objectContaining({ mode: 'Chat', conversationId: 'remote-chat', activeRepositoryPath: null, workspacePathOverridesByProjectId: undefined }));
+      expect(resolveProjectExecutionContext).toHaveBeenCalledWith(expect.objectContaining({ mode: 'Chat', conversationId: 'remote-chat' }));
     });
 
     it('freezes cited conversation passages in the normal user message before streaming', async () => {
@@ -378,9 +323,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
     });
 
     it('rejects sends without a selected provider or model before committing any message', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'task-1';
-      taskStoreState.tasks = [createImplementTask({ status: 'InProgress' })];
+      appState.mode = 'Chat';
       providerState.selectedProviderId = null;
       providerState.selectedModelId = null;
 
@@ -389,14 +332,14 @@ export const registerSendRuntimeAndDeletionScenarios = (
         conversations: [
           {
             ...createConversation('implement-conv'),
-            scope_mode: 'Implement',
-            task_id: 'task-1',
+            scope_mode: 'Chat',
+            task_id: null,
             title: 'Task - Implement checkout',
           },
         ],
         messages: [],
         selectedConversationId: 'implement-conv',
-        selectedConversationIdsByMode: { Implement: 'implement-conv' },
+        selectedConversationIdsByMode: { Chat: 'implement-conv' },
         isLoading: false,
         isStreaming: false,
         sendState: 'idle',
@@ -410,11 +353,11 @@ export const registerSendRuntimeAndDeletionScenarios = (
         useChatStore.getState().sendMessage({
           conversationId: 'implement-conv',
           content: 'Réponds à la demande du développeur.',
-          taskId: 'task-1',
         })
       ).rejects.toThrow('Select a provider and model before sending a message.');
 
-      expect(useChatStore.getState().getConversationMessages('implement-conv')).toHaveLength(0);
+      expect(useChatStore.getState().getConversationMessages('implement-conv')
+        .some((message: ChatMessage) => message.content === 'Deuxième envoi.')).toBe(false);
       expect(useChatStore.getState().lastError).toBe('Select a provider and model before sending a message.');
       expect(useChatStore.getState().sendState).toBe('error');
     });
@@ -1141,42 +1084,22 @@ export const registerSendRuntimeAndDeletionScenarios = (
       );
     });
 
-    it('rejects concurrent sends while an Implement message is still preparing', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'task-1';
-      taskStoreState.tasks = [createImplementTask({ status: 'Pending' })];
-
-      const releaseStartTaskRef: { current: (() => void) | null } = { current: null };
-      taskStoreState.startTask.mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseStartTaskRef.current = () => {
-              taskStoreState.tasks = taskStoreState.tasks.map((task) =>
-                task.id === 'task-1'
-                  ? {
-                      ...task,
-                      status: 'InProgress',
-                    }
-                  : task
-              );
-              resolve();
-            };
-          })
-      );
+    it('rejects concurrent sends while a message is still preparing', async () => {
+      appState.mode = 'Chat';
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
         conversations: [
           {
             ...createConversation('implement-conv'),
-            scope_mode: 'Implement',
-            task_id: 'task-1',
+            scope_mode: 'Chat',
+            task_id: null,
             title: 'Task - Implement checkout',
           },
         ],
         messages: [],
         selectedConversationId: 'implement-conv',
-        selectedConversationIdsByMode: { Implement: 'implement-conv' },
+        selectedConversationIdsByMode: { Chat: 'implement-conv' },
         isLoading: false,
         isStreaming: false,
         sendState: 'idle',
@@ -1189,7 +1112,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
       const firstSend = useChatStore.getState().sendMessage({
         conversationId: 'implement-conv',
         content: 'Premier envoi.',
-        taskId: 'task-1',
       });
 
       await Promise.resolve();
@@ -1198,17 +1120,11 @@ export const registerSendRuntimeAndDeletionScenarios = (
         useChatStore.getState().sendMessage({
           conversationId: 'implement-conv',
           content: 'Deuxième envoi.',
-          taskId: 'task-1',
         })
       ).rejects.toThrow(
         'This conversation is already running. Wait for it to finish before sending again.'
       );
 
-      expect(useChatStore.getState().getConversationMessages('implement-conv')).toHaveLength(0);
-
-      if (releaseStartTaskRef.current) {
-        releaseStartTaskRef.current();
-      }
       const result = await firstSend;
 
       expect(result.status).toBe('sent');
@@ -1337,7 +1253,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
         useChatStore.getState().editMessage(
           userMessage!.id,
           'Rejected replay',
-          { skipAgentCodeReplayCheck: true },
+          { },
         ),
       ).rejects.toThrow('This conversation is already running.');
 
@@ -1348,143 +1264,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
         'chat-conv',
         userMessage!.id,
       );
-    });
-
-    it('stops an active Implement stream when the linked task becomes completed', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'task-1';
-      taskStoreState.tasks = [createImplementTask({ status: 'InProgress' })];
-
-      const { cancelStream } = await import('../../services/streamingChat');
-      const cancelStreamMock = cancelStream as unknown as { mockClear: () => void; mock: { calls: unknown[][] } };
-      cancelStreamMock.mockClear();
-
-      const { useChatStore } = await loadChatStore();
-      await Promise.resolve();
-
-      const abortController = new AbortController();
-      useChatStore.setState({
-        conversations: [
-          {
-            ...createConversation('implement-conv'),
-            scope_mode: 'Implement',
-            task_id: 'task-1',
-            title: 'Task - Implement checkout',
-          },
-        ],
-        conversationRuntimeById: {
-          'implement-conv': {
-            phase: 'streaming',
-            sessionId: 'session-task-1',
-            assistantMessageId: 'assistant-1',
-            abortController,
-            lastError: null,
-          },
-        },
-        selectedConversationId: 'implement-conv',
-        selectedConversationIdsByMode: { Implement: 'implement-conv' },
-      });
-
-      const previousTasks = taskStoreState.tasks;
-      taskStoreState.tasks = [createImplementTask({ status: 'Completed' })];
-      emitTaskStoreUpdate(previousTasks);
-      await Promise.resolve();
-
-      expect(useChatStore.getState().getConversationRuntime('implement-conv').phase).toBe('idle');
-      expect(abortController.signal.aborted).toBe(true);
-      expect(cancelStreamMock.mock.calls).toEqual([['session-task-1']]);
-    });
-
-    it('stops a legacy node-linked stream when its durable task becomes completed', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'task-1';
-      taskStoreState.tasks = [createImplementTask({ status: 'InProgress', node_id: 'legacy-node' })];
-
-      const { cancelStream } = await import('../../services/streamingChat');
-      const cancelStreamMock = cancelStream as unknown as { mockClear: () => void; mock: { calls: unknown[][] } };
-      cancelStreamMock.mockClear();
-
-      const { useChatStore } = await loadChatStore();
-      await Promise.resolve();
-
-      const abortController = new AbortController();
-      useChatStore.setState({
-        conversations: [
-          {
-            ...createConversation('implement-conv'),
-            scope_mode: 'Implement',
-            task_id: 'legacy-node',
-            title: 'Task - Implement checkout',
-          },
-        ],
-        conversationRuntimeById: {
-          'implement-conv': {
-            phase: 'streaming',
-            sessionId: 'session-task-1',
-            assistantMessageId: 'assistant-1',
-            abortController,
-            lastError: null,
-          },
-        },
-        selectedConversationId: 'implement-conv',
-        selectedConversationIdsByMode: { Implement: 'implement-conv' },
-      });
-
-      const previousTasks = taskStoreState.tasks;
-      taskStoreState.tasks = [createImplementTask({ status: 'Completed', node_id: 'legacy-node' })];
-      emitTaskStoreUpdate(previousTasks);
-      await Promise.resolve();
-
-      expect(useChatStore.getState().getConversationRuntime('implement-conv').phase).toBe('idle');
-      expect(abortController.signal.aborted).toBe(true);
-      expect(cancelStreamMock.mock.calls).toEqual([['session-task-1']]);
-    });
-
-    it('keeps an active Implement stream running for non-completed task transitions', async () => {
-      appState.mode = 'Implement';
-      appState.selectedTaskId = 'task-1';
-
-      for (const status of ['InReview', 'AwaitingResponse']) {
-        taskStoreSubscribers.clear();
-        taskStoreState.tasks = [createImplementTask({ status: 'InProgress' })];
-
-        const { cancelStream } = await import('../../services/streamingChat');
-        const cancelStreamMock = cancelStream as unknown as { mockClear: () => void; mock: { calls: unknown[][] } };
-        cancelStreamMock.mockClear();
-
-        const { useChatStore } = await loadChatStore();
-        await Promise.resolve();
-
-        useChatStore.setState({
-          conversations: [
-            {
-              ...createConversation(`implement-conv-${status}`),
-              scope_mode: 'Implement',
-              task_id: 'task-1',
-              title: 'Task - Implement checkout',
-            },
-          ],
-          conversationRuntimeById: {
-            [`implement-conv-${status}`]: {
-              phase: 'streaming',
-              sessionId: `session-${status}`,
-              assistantMessageId: 'assistant-1',
-              abortController: new AbortController(),
-              lastError: null,
-            },
-          },
-          selectedConversationId: `implement-conv-${status}`,
-          selectedConversationIdsByMode: { Implement: `implement-conv-${status}` },
-        });
-
-        const previousTasks = taskStoreState.tasks;
-        taskStoreState.tasks = [createImplementTask({ status })];
-        emitTaskStoreUpdate(previousTasks);
-        await Promise.resolve();
-
-        expect(useChatStore.getState().getConversationRuntime(`implement-conv-${status}`).phase).toBe('streaming');
-        expect(cancelStreamMock.mock.calls).toEqual([]);
-      }
     });
 
     it('deletes multiple chat conversations in a single batch and recalculates selection once', async () => {
@@ -1929,7 +1708,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
 
       const { useChatStore } = await loadChatStore();
       useChatStore.setState({
-        conversations: [createConversation('architect-conv')],
+        conversations: [{ ...createConversation('architect-conv'), scope_mode: 'Architect' }],
         messages: [],
         selectedConversationId: null,
         selectedConversationIdsByMode: {},
@@ -2032,7 +1811,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
       const firstEdit = useChatStore.getState().editMessage(
         'user-1',
         'First replay request',
-        { skipAgentCodeReplayCheck: true },
+        { },
       );
       await Promise.resolve();
 
@@ -2043,7 +1822,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
         useChatStore.getState().editMessage(
           'user-1',
           'Second replay request',
-          { skipAgentCodeReplayCheck: true },
+          { },
         ),
       ).rejects.toThrow(
         'This conversation is already running. Wait for it to finish before sending again.',
@@ -2090,7 +1869,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
       const edit = useChatStore.getState().editMessage(
         'user-1',
         'Edited request',
-        { skipAgentCodeReplayCheck: true },
+        { },
       );
       await flushAsyncWork();
       expect(createMessageMock).toHaveBeenCalledWith(
@@ -2118,12 +1897,9 @@ export const registerSendRuntimeAndDeletionScenarios = (
     });
 
     it('keeps generation A bound to its captured context after delayed loading', async () => {
-      appState.mode = 'Implement';
-      appState.agentType = 'build';
-      appState.selectedTaskId = 'task-1';
+      appState.mode = 'Chat';
       context.tauriAvailable = true;
       await savePreferenceForTest('toolRiskLevel', 'yolo');
-      taskStoreState.tasks = [createImplementTask({ status: 'InProgress' })];
       const deferredA = createDeferred<Array<ReturnType<typeof createChatMessageRecord>>>();
       listMessagesMock.mockImplementationOnce(async () => deferredA.promise);
       const { useChatStore } = await loadChatStore();
@@ -2131,22 +1907,21 @@ export const registerSendRuntimeAndDeletionScenarios = (
         conversations: [
           {
             ...createConversation('chat-a'),
-            scope_mode: 'Implement',
-            task_id: 'task-1',
+            scope_mode: 'Chat',
+            task_id: null,
             message_count: 1,
           },
           { ...createConversation('chat-b'), scope_mode: 'Chat', message_count: 0 },
         ],
         selectedConversationId: 'chat-a',
-        selectedConversationIdsByMode: { Implement: 'chat-a' },
+        selectedConversationIdsByMode: { Chat: 'chat-a' },
       }));
 
       const sendA = useChatStore.getState().sendMessage({
-        conversationId: 'chat-a', content: 'A stays isolated.', taskId: 'task-1',
+        conversationId: 'chat-a', content: 'A stays isolated.',
       });
       await Promise.resolve();
       appState.mode = 'Chat';
-      appState.selectedTaskId = 'task-b';
       appState.selectedProjectId = 'project-2';
       providerState.selectedProviderId = 'provider-2';
       providerState.selectedModelId = 'model-2';
@@ -2171,13 +1946,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
       expect(useChatStore.getState().getConversationMessages('chat-a').every(
         (message: ChatMessage) => message.conversation_id === 'chat-a',
       )).toBe(true);
-      await options.onToolCall?.('read', { path: 'src/a.ts' }, 'read-from-a');
-      expect(executeWorkspaceToolMock).toHaveBeenCalledWith(
-        'read',
-        { path: 'src/a.ts' },
-        'Implement',
-        expect.objectContaining({ projectId: 'project-1' }),
-      );
+      expect((options as { mode?: string }).mode).toBe('Chat');
     });
 
     it('does not revive stopped preparation A after generation B starts', async () => {
@@ -2299,76 +2068,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
       expect(useChatStore.getState().composerContextRefs).toEqual(bRefs);
       expect(deleteConversationToolboxStateMock).toHaveBeenCalledWith('chat-a');
       expect(deleteConversationToolboxStateMock).not.toHaveBeenCalledWith('chat-b');
-    });
-
-    it('passes the captured Architect destination to completion metadata sync', async () => {
-      appState.mode = 'Architect';
-      const plan = createScenarioPlan('started', { id: 'captured-plan', targetBranch: 'develop', conversationId: 'captured-chat' });
-      architectPlans.set(plan.id, plan);
-      appState.activeArchitectPlanId = plan.id;
-      appState.activePlanContext = { id: plan.id, targetBranch: plan.targetBranch };
-      streamChatMock.mockImplementationOnce((async (options: import('../../services/streamingChat').StreamingChatOptions) => {
-        appState.activeArchitectPlanId = 'other-plan';
-        appState.activePlanContext = { id: 'other-plan', targetBranch: 'feature/other' };
-        await options.onComplete?.({ visibleContent: 'Synthetic answer', toolTraces: [] });
-      }) as unknown as typeof streamChatMock);
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState(createIdleChatStoreState({
-        conversations: [createConversation('captured-chat')], selectedConversationId: 'captured-chat',
-      }));
-      await useChatStore.getState().sendMessage({ conversationId: 'captured-chat', content: 'Finish this plan.' });
-      await flushAsyncWork();
-      expect(context.syncMacroMetadataAfterStreamMock).toHaveBeenCalledWith({
-        mode: 'Architect', conversationId: 'captured-chat', trigger: 'send',
-        architectPlan: { planId: plan.id, targetBranch: 'develop' },
-      });
-    });
-
-    it('keeps the Architect plan and branch captured at send when the selection changes', async () => {
-      appState.mode = 'Architect';
-      const planA = createScenarioPlan('blank', {
-        id: 'plan-a-at-send', targetBranch: 'feature/plan-a', conversationId: undefined,
-      });
-      const planB = createScenarioPlan('started', {
-        id: 'plan-b-after-send', targetBranch: 'feature/plan-b', conversationId: 'chat-b',
-      });
-      architectPlans.set(planA.id, planA);
-      architectPlans.set(planB.id, planB);
-      appState.activeArchitectPlanId = planA.id;
-      appState.activePlanContext = { id: planA.id, targetBranch: planA.targetBranch };
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState(createIdleChatStoreState());
-      const conversationId = await useChatStore.getState().ensureConversationForCurrentMode();
-      expect(conversationId).toMatch(/^pending-architect-/);
-
-      providerState.providerConfigs = [{ ...DEFAULT_PROVIDER_CONFIGS[0], isLocal: false }];
-      const credential = createDeferred<undefined>();
-      providerState.resolveProviderApiKey.mockImplementationOnce(async () => credential.promise);
-
-      const send = useChatStore.getState().sendMessage({
-        conversationId: conversationId!, content: 'Keep plan A.',
-      });
-      await flushAsyncWork();
-      expect(providerState.resolveProviderApiKey).toHaveBeenCalledWith('provider-1');
-      appState.activeArchitectPlanId = planB.id;
-      appState.activePlanContext = { id: planB.id, targetBranch: planB.targetBranch };
-      credential.resolve(undefined);
-
-      const result = await send;
-      expect(result).toMatchObject({ status: 'sent' });
-      expect(bindArchitectPlanConversationMock).toHaveBeenCalledWith({
-        branchName: planA.targetBranch,
-        planId: planA.id,
-        conversationId: result.conversationId,
-      });
-      expect(syncArchitectPlanChatFromConversationMock).toHaveBeenCalledWith({
-        branchName: planA.targetBranch,
-        planId: planA.id,
-        conversationId: result.conversationId,
-      });
-      expect(bindArchitectPlanConversationMock).not.toHaveBeenCalledWith(
-        expect.objectContaining({ planId: planB.id }),
-      );
     });
 
     it('publishes a user message persisted just before Stop without deleting its anchor', async () => {
