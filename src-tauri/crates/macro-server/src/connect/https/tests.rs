@@ -512,7 +512,6 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     .await
     .unwrap();
     Arc::get_mut(&mut launches).unwrap().set_test_policy(policy);
-    let mut planner = launches.planner().unwrap();
     let manual =
         crate::connect::launches::SpaceLaunches::new(launches.clone(), instance_store.clone());
     let schedules = SpaceSchedules::new(launches.clone(), instance_store.clone());
@@ -585,17 +584,27 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let (answered, mut replies) = tokio::sync::mpsc::unbounded_channel();
     let mut remaining = operations.len();
-    let resident = producer.run(receiver, |outcome| {
-        if outcome == Ok(Step::Idle) {
-            return;
-        }
-        assert_eq!(outcome.unwrap(), Step::Answered);
-        answered.send(()).unwrap();
-        remaining -= 1;
-        if remaining == 0 {
-            stop.send(true).unwrap();
-        }
-    });
+    let resident = producer.run_with_launches(
+        &launches,
+        receiver,
+        |outcome| {
+            if outcome == Ok(Step::Idle) {
+                return;
+            }
+            assert_eq!(outcome.unwrap(), Step::Answered);
+            answered.send(()).unwrap();
+            remaining -= 1;
+            if remaining == 0 {
+                stop.send(true).unwrap();
+            }
+        },
+        |tick| {
+            assert!(
+                tick.failures.is_empty() && tick.settled.is_empty() && tick.refused.is_empty(),
+                "{tick:?}"
+            );
+        },
+    );
     let desktop = async {
         for operation in operations {
             if operation == "publication.begin" {
@@ -605,7 +614,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
             if operation == "inventory.read" {
                 tokio::time::timeout(std::time::Duration::from_secs(15), async {
                     loop {
-                        launches.settle_runs().await.unwrap();
+                        // Only the resident planner records the end of the run.
                         let open: i64 = sqlx::query_scalar(
                             "SELECT count(*) FROM server_runs WHERE ended_at_ms IS NULL",
                         )
@@ -667,7 +676,8 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         }
         assert_eq!(next(), binding.instance_id);
     };
-    tokio::join!(resident, desktop);
+    let (result, ()) = tokio::join!(resident, desktop);
+    result.unwrap();
     let counts: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM server_deployments WHERE state='enabled'),
                 (SELECT count(*) FROM server_runs),
@@ -690,6 +700,8 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
             .unwrap();
     assert_eq!(verdicts, ["succeeded"]);
     assert_eq!(provider.requests().len(), 2);
+    // The resident planner stopped. Reopen it before advancing to the deadline.
+    let mut planner = launches.planner().unwrap();
     drop(launches);
     let receipts: Vec<i64> = sqlx::query_scalar(
         "SELECT a.next_at_ms FROM server_operations o JOIN server_schedules s

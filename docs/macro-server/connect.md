@@ -483,14 +483,18 @@ de `run.launch`. Un seul appel à `operation.read` retrouve le même identifiant
 d’exécution. SQLite contient un seul travail lié au reçu. Argentic interroge
 un fournisseur HTTP simulé sur la boucle locale et termine avec succès.
 
-Une fois le travail terminé, un nouveau client Operate sans journal local
+Le test utilise `run_with_launches` pour faire tourner le producteur et le
+planificateur ensemble. Le planificateur enregistre lui-même la fin du
+travail dans SQLite. Le banc attend cet enregistrement avant de transmettre
+la demande d’inventaire. Un nouveau client Operate sans journal local
 lit l’inventaire et le mandat. Il vérifie la révision, le prochain départ,
 l’identifiant du travail, le verdict et le texte du rapport synthétique.
 
 Le relais enregistre la révocation, puis le banc perd la réponse. Operate retrouve
 le reçu en attente avec `operation.read`. Après reconnexion, une première
 synchronisation applique la révocation en base. La suivante confirme le reçu
-au relais, sans renouvellement. À la première échéance, le planificateur
+au relais, sans renouvellement. Le banc rouvre le planificateur avant d’avancer
+l’horloge. À la première échéance, le planificateur
 refuse le départ avec `mandate_revoked`. Un second passage ne le retente
 pas. Le lancement manuel reste la seule exécution. Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.
