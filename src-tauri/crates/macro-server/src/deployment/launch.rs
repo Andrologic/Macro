@@ -208,6 +208,10 @@ where
         Ok((Arc::new(launches), report))
     }
 
+    pub(crate) fn space_id(&self) -> &str {
+        self.store.space().context().space_id().as_str()
+    }
+
     /// Start one run, or return the one that this operation already created. A
     /// refusal before the run exists leaves no receipt: the same operation may be
     /// sent again. A caller that stops waiting does not stop the launch.

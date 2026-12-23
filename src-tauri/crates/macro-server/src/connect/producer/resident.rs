@@ -83,3 +83,60 @@ where
         result
     }
 }
+
+use crate::{
+    connect::store::SpaceInstanceStore,
+    deployment::{Launches, ModelAccess},
+};
+use macro_engine::schedule::TickReport;
+use std::sync::Arc;
+
+impl<T, H, C, P> Producer<T, SpaceInstanceStore, H, C, P>
+where
+    T: RelayTransport + Sync,
+    H: SealedSuite,
+    C: Clock,
+    P: PublicationService,
+{
+    /// Start after the engine has reconciled its previous runs. When the relay
+    /// is unreachable at startup, the planner can use unexpired local grants.
+    /// A refusal or an incomplete first sync must never count as offline.
+    pub async fn run_with_launches<M, L>(
+        &mut self,
+        launches: &Arc<Launches<M, L>>,
+        mut stop: watch::Receiver<bool>,
+        mut report: impl FnMut(Check<Step>),
+        scheduled: impl FnMut(TickReport),
+    ) -> Check
+    where
+        M: ModelAccess + 'static,
+        L: Clock + Send + Sync + 'static,
+    {
+        ensure(
+            self.store
+                .serves(&self.instance.origin, &self.instance.binding)
+                && launches.space_id() == self.instance.binding.space_id,
+            "identity_mismatch",
+        )?;
+        if *stop.borrow() || stop.has_changed().is_err() {
+            return Ok(());
+        }
+        match self.connect().await {
+            Ok(()) => {
+                self.sync_revocations().await?;
+            }
+            Err(code @ Code("unavailable")) => report(Err(code)),
+            Err(code) => return Err(code),
+        }
+        let planner = launches.planner().map_err(|_| Code("unavailable"))?;
+        let producer = self.run(stop.clone(), report);
+        let shutdown = async {
+            let _ = stop.wait_for(|done| *done).await;
+        };
+        tokio::join!(
+            producer,
+            planner.run(Duration::from_secs(5), shutdown, scheduled)
+        );
+        Ok(())
+    }
+}

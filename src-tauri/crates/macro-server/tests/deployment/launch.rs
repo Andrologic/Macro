@@ -1445,3 +1445,94 @@ async fn a_refused_schedule_leaves_nothing() {
     assert_eq!(fixture.server.count(numbers).await, 2);
     fixture.assert_nothing_started().await;
 }
+
+#[tokio::test]
+async fn the_resident_planner_runs_with_connect_offline_and_stops_after_the_pass() {
+    if !is_child("the_resident_planner_runs_with_connect_offline_and_stops_after_the_pass") {
+        return;
+    }
+    use macro_server::connect::{
+        producer::{Instance, Producer},
+        sealed::SealedSuite,
+        session::{RelayOrigin, SigningKey},
+        store::SpaceInstanceStore,
+        transport::{RelayReply, RelayRequest, RelayTransport, TransportError},
+    };
+    struct Offline;
+    impl RelayTransport for Offline {
+        async fn send(&self, _: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
+            Err(TransportError::Offline)
+        }
+    }
+    impl SealedSuite for Offline {
+        fn public_key(&self) -> &str {
+            "encryption"
+        }
+        fn seal(&self, _: &str, _: &[u8], _: &[u8]) -> Check<(String, Vec<u8>)> {
+            unreachable!()
+        }
+        fn open(&self, _: &str, _: &str, _: &[u8], _: &[u8]) -> Check<Vec<u8>> {
+            unreachable!()
+        }
+    }
+
+    let provider = Provider::working();
+    let fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let due = START + 5 * MINUTE;
+    fixture
+        .schedule("operation-offline", &deployment, due, Repeat::Daily)
+        .await;
+    let origin = RelayOrigin::parse(RELAY).unwrap();
+    let (signing_key, _) = SigningKey::generate().unwrap();
+    let mut binding = fixture.server.binding.clone();
+    binding.instance_signing_public_key = signing_key.public_key();
+    let store = SpaceInstanceStore::open(&fixture.server.store, &origin, &binding)
+        .await
+        .unwrap();
+    let mut producer = Producer::new(
+        Offline,
+        store,
+        fixture.server.clock.clone(),
+        Instance {
+            origin,
+            binding,
+            signing_key,
+            suite: Offline,
+            producer_generation: "generation-test".into(),
+            enabled: [Capability::Mandates].into(),
+        },
+    )
+    .unwrap();
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let mut passes = 0;
+    let mut failures = 0;
+    let clock = fixture.server.clock.clone();
+    let run = producer.run_with_launches(
+        fixture.launches.as_ref().unwrap(),
+        receiver,
+        |event| {
+            assert_eq!(event, Err(Code("unavailable")));
+            failures += 1;
+        },
+        |tick| {
+            assert!(tick.failures.is_empty(), "{tick:?}");
+            passes += 1;
+            if passes == 1 {
+                assert!(tick.settled.is_empty());
+                clock.0.store(due, Relaxed);
+            } else {
+                started(&tick.settled, due);
+                stop.send(true).unwrap();
+            }
+        },
+    );
+    tokio::time::timeout(Duration::from_secs(30), run)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(passes, 2);
+    assert!(failures >= 2);
+    assert_eq!(fixture.verdict().await, "succeeded");
+    assert_eq!(fixture.server.count("engine_flow030_runs").await, 1);
+}
