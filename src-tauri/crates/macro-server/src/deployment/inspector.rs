@@ -108,7 +108,7 @@ fn read_error(error: std::io::Error) -> Code {
     }
 }
 
-fn read_file(path: &Path, limit: usize) -> Check<Vec<u8>> {
+pub(super) fn read_file(path: &Path, limit: usize) -> Check<Vec<u8>> {
     let mut file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)

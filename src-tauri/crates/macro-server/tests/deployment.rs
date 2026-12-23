@@ -1,7 +1,13 @@
 //! Publication and activation on synthetic spaces, with the real SQLite and
 //! files. The relay is a double, and so is the archive reader except for
 //! `a_real_personal_archive_*`: nothing here proves a network or a real right.
+//! `launch` starts the published versions.
 #![cfg(target_os = "linux")]
+#[allow(dead_code, reason = "shared by every test target")]
+#[path = "support/installation.rs"]
+mod installation;
+#[path = "deployment/launch.rs"]
+mod launch;
 #[allow(dead_code, reason = "shared by every test target")]
 mod support;
 
@@ -24,6 +30,7 @@ use macro_server::{
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::{
+    any::Any,
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
@@ -102,7 +109,7 @@ struct Server {
     capabilities: BTreeSet<Capability>,
     qualified: Qualified,
     next: AtomicU32,
-    _spaces: Spaces,
+    _spaces: Box<dyn Any>,
 }
 
 async fn open_store(root: &Path) -> Arc<SpaceStore> {
@@ -182,6 +189,11 @@ impl Server {
     async fn new() -> Self {
         let spaces = Spaces::new();
         let root = spaces.create(A);
+        Self::at(root, spaces).await
+    }
+
+    /// Use an empty root, whose directory lives as long as `spaces`.
+    async fn at(root: PathBuf, spaces: impl Any) -> Self {
         let store = open_store(&root).await;
         sqlx::query(
             "UPDATE server_space SET hold = 'none', relay_origin = 'https://relay.example.test',
@@ -240,7 +252,7 @@ impl Server {
             ]
             .into(),
             next: AtomicU32::new(0),
-            _spaces: spaces,
+            _spaces: Box::new(spaces),
         };
         server.connect("connection-demo", 0).await;
         server.start().await;
@@ -1493,7 +1505,7 @@ async fn restore_keeps_the_revision_but_retires_access_and_discards_transfers() 
         )
         .await;
     let root = server.root.clone();
-    let backup = server._spaces.path().join("backup");
+    let backup = server.root.parent().unwrap().join("backup");
     server.service = None;
     Arc::try_unwrap(server.store).ok().unwrap().close().await;
     let lock = || {

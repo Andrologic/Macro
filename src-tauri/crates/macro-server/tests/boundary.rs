@@ -54,3 +54,16 @@ fn the_server_does_not_depend_on_a_graphical_stack() {
         );
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_archive_reader_handles_its_own_arguments_before_the_cli() {
+    // Missing reader parameters must fail in the helper, not the public CLI.
+    let output = Command::new(env!("CARGO_BIN_EXE_macro-server"))
+        .arg(argentic_runtime::content_io::file_helper::HELPER_ARGUMENT)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(output.stderr.is_empty());
+}

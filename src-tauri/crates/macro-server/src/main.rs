@@ -12,6 +12,15 @@ const UNAVAILABLE: u8 = 69;
 
 #[cfg(target_os = "linux")]
 fn main() -> ExitCode {
+    // Argentic starts this executable again to read confined archive content.
+    match argentic_runtime::content_io::file_helper::initialize() {
+        Ok(Some(code)) => std::process::exit(code),
+        Ok(None) => {}
+        Err(_) => {
+            eprintln!("macro-server: cannot initialize the archive reader.");
+            return ExitCode::FAILURE;
+        }
+    }
     #[cfg(feature = "reference")]
     if std::env::args_os().skip(1).eq(["reference"]) {
         return reference::run();

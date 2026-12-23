@@ -1,0 +1,633 @@
+//! Start of the version that a deployment has in force, from the copy kept by
+//! the library of the space.
+//!
+//! **Not connected.** No command, schedule or remote request reaches
+//! [`Launches`], and no production host supplies its [`ModelAccess`]. It covers
+//! personal spaces and the versions that `HostInspector` qualifies.
+//!
+//! The run, its operation and its links are written in the transaction of the
+//! engine, after every check of `docs/macro-server/spaces.md`. The host policy is
+//! read once more after the commit, before the engine creates any worker.
+mod host;
+mod rows;
+
+use super::{
+    plan::still_usable,
+    plan_digests,
+    staging::{ensure_directory, read_kept, KeptVersion},
+    store, Inspection, Qualified, ReceivedVersion, Requirements, VersionInspector,
+};
+use crate::{
+    connect::{
+        canonical::{configuration_digest, plan_digest},
+        identity::Usage,
+        producer::Clock,
+        Code, MANDATE_MS,
+    },
+    host::Kind,
+    policy::{AdmissionError, Policy, PolicyGate},
+    recovery::{reconcile, StartupReport},
+    schedule::Schedules,
+    store::SpaceStore,
+};
+use argentic_runtime::{
+    api::{self, StreamTasks},
+    harness::{ArgenticAdapter030, HarnessRegistry030},
+    persistence::{
+        dto::{EngineFailure, EngineSourceOwner, EngineSourceRevision},
+        failure,
+        start030::StartCapture030,
+        Result,
+    },
+    source::OpenedSource,
+    Engine,
+};
+use host::{ceiling, ConfirmedAdapter, ReadActions, ServerHost};
+use macro_engine::{
+    host_context,
+    inspection::open_version,
+    requirements,
+    schedule::{MandateRefusal, Occupancy, Refusal, ScheduleTransaction},
+    scope_for, seal_snapshot,
+    settings::{DeploymentInput, DeploymentSettings},
+    Admission, ArchiveStart, PolicyCapture, RegistryInputs, Space, VersionInput,
+};
+use serde_json::{json, Value};
+use sqlx::SqliteConnection;
+use std::{
+    fs::Permissions,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use tempfile::TempDir;
+
+/// Same owner as the archives launched by Desktop.
+const PROJECT_ID: &str = "macro:architect-archive";
+const BRANCH: &str = "versions";
+/// Kind of the operation that creates a run.
+const KIND: &str = "run.launch";
+/// Also saved by a backup of the space.
+const WORKING_FOLDERS: &str = "agsdl-working-folders";
+
+/// Model that the user approved with the plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovedModel {
+    /// Exact `model.name` of the version, such as `provider/model`.
+    pub name: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub destination: String,
+}
+
+/// Model access of the owner, supplied by the host.
+pub trait ModelAccess: Send + Sync {
+    /// Build an adapter that only calls these models, each at its destination.
+    /// An adapter does not reveal its addresses, so nothing checks them later.
+    fn adapter(&self, approved: &[ApprovedModel]) -> Result<Arc<ArgenticAdapter030>>;
+}
+
+/// Command of a local caller, which checked the right of the author to launch.
+#[derive(Debug, Clone)]
+pub struct LaunchRequest {
+    /// A repetition with the same content gives the same run.
+    pub operation_id: String,
+    pub actor_id: String,
+    pub deployment_id: String,
+    /// Revision that the author expects to start.
+    pub revision: i64,
+}
+
+/// Run created for an operation. Its state belongs to the journal of the engine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launched {
+    pub system_id: String,
+    pub replayed: bool,
+}
+
+/// Launches of one personal space.
+pub struct Launches<I, M, C> {
+    store: Arc<SpaceStore>,
+    space: Space,
+    engine: Engine,
+    tasks: StreamTasks,
+    gate: Arc<PolicyGate>,
+    inspector: I,
+    models: M,
+    clock: C,
+    qualified: Qualified,
+    /// One launch at a time, so that a repetition waits for the first answer.
+    starting: tokio::sync::Mutex<()>,
+}
+
+impl<I, M, C> Launches<I, M, C>
+where
+    I: VersionInspector + 'static,
+    M: ModelAccess + 'static,
+    C: Clock + Send + Sync + 'static,
+{
+    /// Take over the engine of the space. Runs of a previous process are
+    /// interrupted, never resumed. Call it once per process, before the scheduler.
+    ///
+    /// The `main` of the process must first call Argentic's
+    /// `content_io::file_helper::initialize`, as Desktop does. Without it, a run
+    /// whose agent uses a file of the archive fails with `CONTENT_UNAVAILABLE`.
+    pub async fn open(
+        store: Arc<SpaceStore>,
+        inspector: I,
+        models: M,
+        clock: C,
+        qualified: Qualified,
+    ) -> Result<(Arc<Self>, StartupReport)> {
+        let gate = PolicyGate::new(store.space()).map_err(admission)?;
+        let space = store
+            .space()
+            .engine_space()
+            .map_err(|_| refusal("unavailable", "space"))?;
+        api::interrupt_previous_runs(store.pool()).await?;
+        let report = reconcile(&store)
+            .await
+            .map_err(|error| refusal(error.code(), "space"))?;
+        let mut db = store.pool().acquire().await?;
+        for started in &report.started_operations {
+            rows::settle(&mut db, &started.operation_id, &started.system_id, None).await?;
+        }
+        drop(db);
+        let launches = Self {
+            store,
+            space,
+            engine: Engine::new(),
+            tasks: StreamTasks::default(),
+            gate: Arc::new(gate),
+            inspector,
+            models,
+            clock,
+            qualified,
+            starting: tokio::sync::Mutex::new(()),
+        };
+        Ok((Arc::new(launches), report))
+    }
+
+    /// Start one run, or return the one that this operation already created. A
+    /// refusal before the run exists leaves no receipt: the same operation may be
+    /// sent again. A caller that stops waiting does not stop the launch.
+    pub async fn launch(self: &Arc<Self>, request: LaunchRequest) -> Result<Launched> {
+        let this = self.clone();
+        tokio::spawn(async move { this.launch_once(&request).await })
+            .await
+            .map_err(|_| refusal("unavailable", "launch"))?
+    }
+
+    /// Record the end of finished runs. To call at regular intervals. A launch
+    /// also does it, so a finished run never prevents the next one.
+    pub async fn settle_runs(&self) -> Result<u64> {
+        let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
+        let ended = rows::end_finished(&mut tx, self.clock.now()).await?;
+        tx.commit().await?;
+        Ok(ended)
+    }
+
+    async fn launch_once(&self, request: &LaunchRequest) -> Result<Launched> {
+        let _starting = self.starting.lock().await;
+        let mut db = self.store.pool().acquire().await?;
+        if let Some(answer) = rows::replay(&mut db, request).await? {
+            return answer;
+        }
+        drop(db);
+        let result = self.start(request).await;
+        if result.is_err() {
+            // The refusal rolled back the time it was based on. Setting the
+            // clock back must not make the same departure valid.
+            let mut db = self.store.pool().acquire().await?;
+            store::advance_clock(&mut db, self.clock.now())
+                .await
+                .map_err(refused)?;
+        }
+        result
+    }
+
+    async fn start(&self, request: &LaunchRequest) -> Result<Launched> {
+        let version = self.read_version(request).await?;
+        let adapter = self.models.adapter(&version.models)?;
+        let host = ServerHost {
+            space: self.space.clone(),
+            gate: self.gate.clone(),
+            adapter: adapter.clone(),
+        };
+        let mut harnesses = HarnessRegistry030::default();
+        harnesses.register(adapter.clone())?;
+        let context = host_context(&host, PolicyCapture::default()).with_harnesses(harnesses);
+
+        let input = VersionInput {
+            archive: &version.archive,
+            source: version.source.clone(),
+        };
+        let engine_request = input.request(version.message.clone());
+        let host_lease = context.lock_agsdl_host_permissions().await?;
+        let project_lease = context.lock_execution_tools(PROJECT_ID).await?;
+        let call_permissions = json!({
+            "mode": "Implement",
+            "readOnly": project_lease.tools.read_only,
+            "allowedToolIds": [],
+            "riskLevel": "strict",
+            "agsdlHostPermissions": project_lease.agsdl_host_permissions,
+        });
+
+        let session = self.engine.begin_start().await?;
+        // Removed with this value until the run may own it.
+        let folder = self.working_folder()?;
+        let root_scope = scope_for(folder.path(), &engine_request.source.owner)?;
+        let mut scope = root_scope.clone();
+        let retained = version.archive.retain(context.root())?;
+        retained.bind_scope(&mut scope)?;
+        seal_snapshot(retained.resource_root(), folder.path())?;
+        let snapshot_id = scope["projectSnapshot"]
+            .as_str()
+            .ok_or_else(|| refusal("CORRELATION", "projectSnapshot"))?;
+        let inputs = RegistryInputs {
+            scope: &scope,
+            call_permissions: &call_permissions,
+            observed: None,
+            model_overrides: &Default::default(),
+            local_mcp_supported: false,
+        };
+        let catalogue = json!({
+            "catalogue": { "revision": "macro-server", "models": [], "unavailableProviders": [] },
+            "providers": [],
+        });
+        let host_permissions = host_lease.permissions().clone();
+        let material = input
+            .compile(
+                &self.engine,
+                &context,
+                &engine_request,
+                inputs,
+                catalogue,
+                host_permissions,
+            )
+            .await?;
+        let captured_ceiling = json!(ceiling());
+        let capture = input.capture(
+            &material,
+            &engine_request,
+            session.generation(),
+            Some(captured_ceiling.clone()),
+        )?;
+
+        let admitted = Arc::new(Mutex::new(None));
+        let mut confirmed = HarnessRegistry030::default();
+        confirmed.register(Arc::new(ConfirmedAdapter {
+            adapter,
+            gate: self.gate.clone(),
+            admitted: admitted.clone(),
+        }))?;
+        let run_context = host_context(
+            &host,
+            PolicyCapture {
+                ceiling: Some(captured_ceiling),
+                call_permissions: None,
+            },
+        )
+        .with_harnesses(confirmed);
+        let authority = ArchiveStart {
+            session: &session,
+            capture,
+            root_scope: &root_scope,
+            folder: folder.path(),
+            admission: Departure {
+                launches: self,
+                request,
+                version: &version,
+                snapshot_id,
+                folder: folder.path(),
+                admitted: &admitted,
+            },
+        };
+        let result = authority
+            .launch(
+                self.store.pool(),
+                &engine_request,
+                run_context,
+                self.tasks.clone(),
+                Arc::new(ReadActions {
+                    gate: self.gate.clone(),
+                }),
+                (host_lease, project_lease),
+            )
+            .await;
+        let system_id = authority.capture.identity.system_start_id.clone();
+        self.conclude(request, system_id, folder, result.map(|_| ()))
+            .await
+    }
+
+    /// Give the operation its receipt. SQLite decides whether the run exists,
+    /// because a failed answer may hide a commit.
+    async fn conclude(
+        &self,
+        request: &LaunchRequest,
+        system_id: String,
+        folder: TempDir,
+        result: Result<()>,
+    ) -> Result<Launched> {
+        // A run without a receipt is found again by a repetition or a restart.
+        let recorded = async {
+            let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
+            let recorded = rows::is_recorded(&mut tx, &system_id).await?;
+            if recorded {
+                let code = result.as_ref().err().map(|error| error.code.as_str());
+                rows::settle(&mut tx, &request.operation_id, &system_id, code).await?;
+                rows::end_finished(&mut tx, self.clock.now()).await?;
+            }
+            tx.commit().await?;
+            Ok::<_, EngineFailure>(recorded)
+        }
+        .await;
+        if !matches!(recorded, Ok(false)) {
+            // Also when in doubt: the run may need its folder.
+            let _ = folder.keep();
+        }
+        result.map(|()| Launched {
+            system_id,
+            replayed: false,
+        })
+    }
+
+    fn working_folder(&self) -> Result<TempDir> {
+        let uid = self.store.space().context().uid();
+        let parent = ensure_directory(self.space.root().as_path(), &[WORKING_FOLDERS], uid)
+            .map_err(refused)?;
+        tempfile::Builder::new()
+            .prefix("run-")
+            .permissions(Permissions::from_mode(0o700))
+            .tempdir_in(parent)
+            .map_err(|_| refusal("STORAGE", "workingFolder"))
+    }
+
+    /// Open the version in force and check that this host still gives exactly
+    /// what the user approved. Nothing here admits the run.
+    async fn read_version(&self, request: &LaunchRequest) -> Result<InstalledVersion> {
+        let mut db = self.store.pool().acquire().await?;
+        let deployment = in_force(&mut db, request).await?;
+        let installed = &deployment.installed;
+        let (plan, configuration) = (&installed.plan, &installed.configuration);
+        let intact = installed.format == store::INSTALLED
+            && plan["configuration_sha256"]
+                == configuration_digest(configuration).map_err(refused)?;
+        if !intact {
+            return Err(refusal("integrity_failed", "deployment"));
+        }
+        if plan["usage"] != json!(Usage::Personal) {
+            return Err(refusal("capability_unavailable", "usage"));
+        }
+        let artifact = store::kept_version(&mut db, &deployment.blueprint_id, plan)
+            .await
+            .map_err(refused)?
+            .ok_or_else(|| refusal("integrity_failed", "version"))?;
+        drop(db);
+        let KeptVersion { paths, contents } = read_kept(&self.store, &artifact, plan_digests(plan))
+            .await
+            .map_err(refused)?;
+        let found = self
+            .inspector
+            .inspect(ReceivedVersion {
+                archive: &paths[0],
+                settings: &paths[1],
+                configuration,
+                usage: Usage::Personal,
+            })
+            .await
+            .map_err(refused)?;
+        match found {
+            Inspection::Ready(needs) if matches_plan(&needs, plan) => {}
+            Inspection::Ready(_) => return Err(refusal("plan_changed", "plan")),
+            Inspection::Blocked(blockers) => {
+                let code = blockers.first().map_or("plan_changed", |found| found.code);
+                return Err(refusal(code, "plan"));
+            }
+        }
+        let owner = EngineSourceOwner {
+            project_id: PROJECT_ID.into(),
+            plan_id: deployment.blueprint_id.clone(),
+            branch: BRANCH.into(),
+        };
+        let (deployment_plan, configuration) = (plan.clone(), configuration.clone());
+        let blueprint_id = deployment.blueprint_id;
+        tokio::task::spawn_blocking(move || {
+            open_installed(
+                contents,
+                owner,
+                blueprint_id,
+                deployment_plan,
+                &configuration,
+            )
+        })
+        .await
+        .map_err(|_| refusal("unavailable", "version"))?
+    }
+}
+
+/// Everything read from the library for one launch.
+struct InstalledVersion {
+    archive: OpenedSource,
+    source: EngineSourceRevision,
+    message: Option<String>,
+    models: Vec<ApprovedModel>,
+    blueprint_id: String,
+    number: i64,
+    plan: Value,
+    plan_sha256: String,
+}
+
+fn open_installed(
+    [archive, settings]: [Vec<u8>; 2],
+    owner: EngineSourceOwner,
+    blueprint_id: String,
+    plan: Value,
+    configuration: &Value,
+) -> Result<InstalledVersion> {
+    let invalid = || refusal("integrity_failed", "version");
+    let archive = open_version(&archive).map_err(|_| invalid())?;
+    let source_sha256 = archive.source_sha256();
+    if plan["version"]["compilation_source_sha256"] != source_sha256 {
+        return Err(invalid());
+    }
+    let settings = DeploymentSettings::parse(&settings).map_err(|_| invalid())?;
+    let needs = requirements::inspect(&archive).map_err(|_| invalid())?;
+    let schema =
+        requirements::run_input_schema(&archive, &needs.contract).map_err(|_| invalid())?;
+    let inputs: Vec<DeploymentInput> = serde_json::from_value(configuration["inputs"].clone())?;
+    let message = settings.validate_entry(
+        needs.entry_point.is_some(),
+        schema.as_ref(),
+        configuration["start_message"].as_str(),
+        &inputs,
+    )?;
+    let document: Value = serde_json::from_str(archive.authored_json())?;
+    let mut models: Vec<ApprovedModel> = Vec::new();
+    for model in plan["models"].as_array().into_iter().flatten() {
+        let text = |field: &str| model[field].as_str().map(str::to_owned).ok_or_else(invalid);
+        let component = text("component")?;
+        let agent = component.strip_prefix("agents/").ok_or_else(invalid)?;
+        let approved = ApprovedModel {
+            name: document["agents"][agent]["model"]["name"]
+                .as_str()
+                .ok_or_else(invalid)?
+                .to_owned(),
+            provider_id: text("provider_id")?,
+            model_id: text("model_id")?,
+            destination: text("destination")?,
+        };
+        if !models.contains(&approved) {
+            models.push(approved);
+        }
+    }
+    let number = plan["source"]["version"].as_i64().ok_or_else(invalid)?;
+    Ok(InstalledVersion {
+        source: EngineSourceRevision {
+            owner,
+            revision: number.to_string(),
+            source_sha256,
+        },
+        archive,
+        message,
+        models,
+        blueprint_id,
+        number,
+        plan_sha256: plan_digest(&plan).map_err(refused)?,
+        plan,
+    })
+}
+
+/// The needs found now are those of the plan. Only the plan holds the approvals
+/// and the generations of the connections, which the admission checks.
+fn matches_plan(needs: &Requirements, plan: &Value) -> bool {
+    let same = |found: Value, name: &str, only_in_plan: &str| {
+        let (Some(found), Some(approved)) = (found.as_array(), plan[name].as_array()) else {
+            return false;
+        };
+        found.len() == approved.len()
+            && found.iter().zip(approved).all(|(found, approved)| {
+                let mut approved = approved.clone();
+                if let Some(approved) = approved.as_object_mut() {
+                    approved.remove(only_in_plan);
+                }
+                *found == approved
+            })
+    };
+    plan["version"]["compilation_source_sha256"] == needs.compilation_source_sha256
+        && same(json!(needs.models), "models", "")
+        && same(json!(needs.connections), "connections", "generation")
+        && same(json!(needs.permissions), "permissions", "approval_id")
+}
+
+/// Deployment that may start, at the revision expected by the author.
+async fn in_force(db: &mut SqliteConnection, request: &LaunchRequest) -> Result<store::Deployment> {
+    let deployment = store::deployment(db, &request.deployment_id)
+        .await
+        .map_err(refused)?
+        .ok_or_else(|| refusal("not_found", "deployment"))?;
+    if deployment.suspended {
+        return Err(refusal(Refusal::Suspended.code(), "deployment"));
+    }
+    if deployment.revision != request.revision {
+        return Err(refusal("stale_revision", "deployment"));
+    }
+    Ok(deployment)
+}
+
+/// Checks and rows of one departure, in the transaction of the engine.
+struct Departure<'a, I, M, C> {
+    launches: &'a Launches<I, M, C>,
+    request: &'a LaunchRequest,
+    version: &'a InstalledVersion,
+    snapshot_id: &'a str,
+    folder: &'a Path,
+    admitted: &'a Mutex<Option<Policy>>,
+}
+
+impl<I, M, C> Admission for Departure<'_, I, M, C>
+where
+    I: VersionInspector,
+    M: ModelAccess,
+    C: Clock + Send + Sync,
+{
+    async fn bind(&self, db: &mut SqliteConnection, capture: &StartCapture030) -> Result<()> {
+        let (launches, request, version) = (self.launches, self.request, self.version);
+        if capture.source != version.source {
+            return Err(refusal("CAPTURE_CHANGED", "source"));
+        }
+        // Takes the write lock, then reads the policy, the hold and the account.
+        let policy = launches
+            .gate
+            .admit(db)
+            .await
+            .map_err(admission)?
+            .policy()
+            .clone();
+        if policy.kind() != Kind::Owner {
+            return Err(refusal("capability_unavailable", "usage"));
+        }
+        let now = launches.clock.now();
+        in_force(db, request).await?;
+        rows::end_finished(db, now).await?;
+        let (scope, rights_validated) = rows::scope(db, request, &version.plan_sha256).await?;
+
+        let schedules = Schedules::new(launches.store.clone(), policy.kind());
+        let mut tx = schedules.join(db).await?;
+        let last_observed = tx.observe_clock(now).await?;
+        tx.mandate(&request.deployment_id)
+            .await?
+            .ok_or(MandateRefusal::Missing)
+            .and_then(|mandate| mandate.check_departure(&scope, now, last_observed))
+            .map_err(|refused| refusal(refused.code(), "mandate"))?;
+        let busy = match tx.occupancy(&request.deployment_id, None).await? {
+            Occupancy::Free => None,
+            Occupancy::Deployment { system_id } => Some(Refusal::DeploymentBusy { system_id }),
+            Occupancy::Space { system_id } => Some(Refusal::SpaceBusy { system_id }),
+        };
+        drop(tx);
+        if let Some(busy) = busy {
+            return Err(refusal(busy.code(), "deployment"));
+        }
+        // The rights last as long as a mandate after their own validation.
+        if now >= rights_validated.saturating_add(MANDATE_MS) {
+            return Err(refusal("rights_expired", "space"));
+        }
+        still_usable(db, &version.plan, Usage::Personal, &launches.qualified)
+            .await
+            .map_err(refused)?;
+
+        rows::NewRun {
+            request,
+            system_id: &capture.identity.system_start_id,
+            blueprint_id: &version.blueprint_id,
+            number: version.number,
+            snapshot_id: self.snapshot_id,
+            folder: self
+                .folder
+                .to_str()
+                .ok_or_else(|| refusal("STORAGE", "workingFolder"))?,
+            now,
+        }
+        .insert(db)
+        .await?;
+        *self
+            .admitted
+            .lock()
+            .map_err(|_| refusal("unavailable", "policy"))? = Some(policy);
+        Ok(())
+    }
+}
+
+/// Refusal without any private detail.
+fn refusal(code: &str, pointer: &str) -> EngineFailure {
+    failure(code, pointer, "The deployment could not be started")
+}
+
+fn refused(code: Code) -> EngineFailure {
+    refusal(code.as_str(), "deployment")
+}
+
+fn admission(error: AdmissionError) -> EngineFailure {
+    refusal(error.code(), "policy")
+}

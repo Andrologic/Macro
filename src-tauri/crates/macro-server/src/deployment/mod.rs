@@ -11,6 +11,8 @@
 //! starts no work and creates no schedule.
 mod inspector;
 pub use inspector::{ArchiveInspector, HostInspector, HostModel};
+mod launch;
+pub use launch::{ApprovedModel, LaunchRequest, Launched, Launches, ModelAccess};
 mod plan;
 mod staging;
 mod store;

@@ -70,7 +70,7 @@ pub(super) fn system_key(source: &Value) -> Check<String> {
 
 // Rights and publications share one operation namespace per instance. Check
 // again inside the write transaction, since staging can outlive a rights change.
-async fn check_connect_id(db: &mut SqliteConnection, id: &str) -> Check {
+pub(super) async fn check_connect_id(db: &mut SqliteConnection, id: &str) -> Check {
     let taken: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM server_connect_receipts
          WHERE instance_id = (SELECT instance_id FROM server_space WHERE singleton = 1)

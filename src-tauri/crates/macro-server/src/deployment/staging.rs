@@ -4,13 +4,14 @@
 //! `transfer.json` is replaced in one step after the bytes it describes are
 //! durable. It is therefore the commit of a chunk: bytes past its cursor are
 //! ignored and written again.
-use super::{check, unavailable};
+use super::{check, inspector::read_file, unavailable};
 use crate::{
-    connect::{Check, Code},
+    connect::{canonical::sha256_hex, Check, Code},
     identity::check_private_directory,
     lock::is_private_file,
     store::SpaceStore,
 };
+use macro_engine::{inspection::MAX_ARCHIVE_BYTES, settings::MAX_SETTINGS_BYTES};
 use ring::{
     digest::{Context, SHA256},
     rand::{SecureRandom, SystemRandom},
@@ -304,29 +305,17 @@ impl Staging {
     }
 
     fn version(&self, artifact: &Artifact) -> PathBuf {
-        self.library
-            .join("architect-library/blueprints")
-            .join(&artifact.blueprint_id)
-            .join("versions")
-            .join(&artifact.artifact_id)
+        version_directory(&self.library, artifact)
     }
 
     /// Check that the kept copy of a version is present, private and intact.
     pub async fn verify(&self, artifact: &Artifact, digests: [&str; 2]) -> Check {
-        let altered = |_| Code("integrity_failed");
-        let directory = self.version(artifact);
-        check_private_directory(&directory, self.uid).map_err(altered)?;
-        for (name, expected) in VERSION_FILES.into_iter().zip(digests) {
-            let path = directory.join(name);
-            match path.symlink_metadata() {
-                Ok(metadata) => check(is_private_file(&metadata, self.uid), "integrity_failed")?,
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Err(Code("integrity_failed"))
-                }
-                Err(error) => return Err(failed(error)),
-            }
-            let digest = blocking(move || copy(&path, &mut io::sink())).await?;
-            check(digest == expected, "integrity_failed")?;
+        for (path, digest) in kept_files(&self.version(artifact), self.uid)?
+            .into_iter()
+            .zip(digests)
+        {
+            let found = blocking(move || copy(&path, &mut io::sink())).await?;
+            check(found == digest, "integrity_failed")?;
         }
         Ok(())
     }
@@ -335,6 +324,63 @@ impl Staging {
     pub fn discard(&self, artifact: &Artifact) -> Check {
         remove(fs::remove_dir_all(self.version(artifact)))
     }
+}
+
+fn version_directory(library: &Path, artifact: &Artifact) -> PathBuf {
+    library
+        .join("architect-library/blueprints")
+        .join(&artifact.blueprint_id)
+        .join("versions")
+        .join(&artifact.artifact_id)
+}
+
+/// Archive and settings of a kept version, both present and private.
+fn kept_files(directory: &Path, uid: u32) -> Check<[PathBuf; 2]> {
+    check_private_directory(directory, uid).map_err(|_| Code("integrity_failed"))?;
+    let files = VERSION_FILES.map(|name| directory.join(name));
+    for path in &files {
+        match path.symlink_metadata() {
+            Ok(metadata) => check(is_private_file(&metadata, uid), "integrity_failed")?,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Err(Code("integrity_failed"))
+            }
+            Err(error) => return Err(failed(error)),
+        }
+    }
+    Ok(files)
+}
+
+/// Archive and settings of a version kept by the library.
+pub(super) struct KeptVersion {
+    pub paths: [PathBuf; 2],
+    /// Exactly the bytes whose digests were checked.
+    pub contents: [Vec<u8>; 2],
+}
+
+/// Read a kept version without the lock of the receptions, which only protects
+/// `staging/`. A version never changes once a revision refers to it.
+pub(super) async fn read_kept(
+    store: &SpaceStore,
+    artifact: &Artifact,
+    digests: [&str; 2],
+) -> Check<KeptVersion> {
+    let context = store.space().context();
+    let directory = version_directory(&context.root().join("data"), artifact);
+    let paths = kept_files(&directory, context.uid())?;
+    let sources = paths.clone();
+    let digests = digests.map(str::to_owned);
+    let contents = tokio::task::spawn_blocking(move || {
+        let limits = [MAX_ARCHIVE_BYTES, MAX_SETTINGS_BYTES];
+        let mut contents = [Vec::new(), Vec::new()];
+        for (i, source) in sources.iter().enumerate() {
+            contents[i] = read_file(source, limits[i])?;
+            check(sha256_hex(&contents[i]) == digests[i], "integrity_failed")?;
+        }
+        Ok::<_, Code>(contents)
+    })
+    .await
+    .map_err(|_| unavailable())??;
+    Ok(KeptVersion { paths, contents })
 }
 
 /// Opaque identifier with 128 random bits.
@@ -439,7 +485,7 @@ fn write_record(directory: &Path, record: &Record) -> Check {
 }
 
 /// Create the missing private directories below an existing one.
-fn ensure_directory(base: &Path, names: &[&str], uid: u32) -> Check<PathBuf> {
+pub(super) fn ensure_directory(base: &Path, names: &[&str], uid: u32) -> Check<PathBuf> {
     let mut path = base.to_owned();
     for name in names {
         let parent = path.clone();

@@ -92,6 +92,29 @@ aucun nom DNS. Le contrôle de la destination réelle revient à l’appel. L’
 ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
 **Aucun hôte du serveur ne construit encore ce catalogue.**
 
+## Démarrage personnel depuis une version publiée
+
+[`Launches`](../../src-tauri/crates/macro-server/src/deployment/launch.rs)
+relit l’archive et ses réglages dans la bibliothèque de l’espace, vérifie leurs
+empreintes et compare les besoins au plan approuvé. Le binaire Linux initialise
+le lecteur de fichiers d’Argentic avant de traiter les commandes.
+
+L’appelant doit vérifier le droit de lancement. Dans la transaction de démarrage,
+le moteur contrôle la politique, le compte, la révision, le mandat, la validité
+des droits et la disponibilité du déploiement. Une même opération retrouve son
+exécution après redémarrage. Une exécution interrompue reste interrompue.
+
+Le [test de lancement](../../src-tauri/crates/macro-server/tests/deployment/launch.rs)
+publie une version, rouvre le stockage et vérifie le verdict du moteur. Il simule
+le fournisseur HTTP et la propriété des fichiers de politique. La publication
+seule ne déclenche aucun travail.
+
+Le service ordinaire ne construit pas encore l’adaptateur `ModelAccess`.
+Aucune commande, demande distante ou échéance ne déclenche ce lancement.
+Il reste à renouveler les droits avant leur expiration à 24 heures, à appeler
+`settle_runs` régulièrement et à gérer l’arrêt et le nettoyage des copies
+d’archives retenues par le moteur.
+
 ## Planificateur
 
 Le module [`schedule`](../../src-tauri/crates/macro-engine/src/schedule/mod.rs)
