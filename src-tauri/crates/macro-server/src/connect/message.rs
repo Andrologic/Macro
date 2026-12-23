@@ -157,6 +157,17 @@ impl Message {
         &self.value["result"]
     }
 
+    /// Code of an error message.
+    pub(super) fn error_code(&self) -> Option<Code> {
+        let code = self.value["code"]
+            .as_str()
+            .filter(|_| self.kind == Kind::Error)?;
+        super::WIRE
+            .into_iter()
+            .find(|known| *known == code)
+            .map(Code)
+    }
+
     pub(super) fn request(&self) -> Check<&Value> {
         ensure(self.is_request(), "validation_failed")?;
         Ok(&self.value)

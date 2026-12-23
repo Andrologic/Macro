@@ -9,3 +9,9 @@ mod connect;
 
 #[path = "connect/examples.rs"]
 mod examples;
+
+#[path = "connect/producer.rs"]
+mod producer;
+
+#[path = "connect/session.rs"]
+mod session;

@@ -1,0 +1,620 @@
+//! Producer of one instance: polls the relay, answers sealed requests and reads
+//! revocations. It does not depend on Desktop, on an async runtime or on a
+//! window.
+//!
+//! It serves only the operations it implements **and** the host enables. The
+//! default is none, and nothing in Macro Server enables any today.
+use super::{
+    canonical::{decode_key, integer, items, millis, text, timestamp, typed, untyped},
+    ensure,
+    identity::Binding,
+    mandate::{admit_validation, Mandate},
+    message::Message,
+    operation::{Capability, Operation},
+    receipt::{inspect_retry, Attempt, Receipt},
+    rights::{authorize, Actor, Device, Rights, RightsState, Scope},
+    sealed::{open_request, seal_answer, Peers, SealedSuite},
+    session::{
+        Challenge, RelayOrigin, ServiceSession, SessionGrant, SessionSubject, SigningKey, Statement,
+    },
+    transport::{
+        decode, negotiate, Access, Authorization, Delivery, DeliveryAnswer, RelayReply,
+        RelayRequest, RelayTransport, Route,
+    },
+    Check, Code, CAPABILITIES_MS, CONTRACT,
+};
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+use std::{collections::BTreeSet, future::Future};
+
+/// Functions whose effects exist in this module. Publication and mandates need
+/// the deployments of I1 and C5.
+const IMPLEMENTED: [Capability; 2] = [Capability::Rights, Capability::Receipts];
+/// Pages of revocations read in one call.
+const SYNC_PAGES: usize = 64;
+
+/// Milliseconds since the Unix epoch.
+pub trait Clock {
+    fn now(&self) -> i64;
+}
+
+/// Durable state of a device on this instance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceRecord {
+    pub rights: Rights,
+    /// `None` once the device is revoked.
+    pub encryption_key: Option<String>,
+}
+
+/// Change of rights to commit with its receipt.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RightsCommit {
+    pub actor: Device,
+    /// Generation of the actor's rights when the request was authorized.
+    pub actor_generation: i64,
+    /// Generation of the target, 0 when it has no record.
+    pub expected_generation: i64,
+    pub target: DeviceRecord,
+    pub receipt: Receipt,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Committed {
+    Applied,
+    /// Another attempt stored a receipt first. Nothing was written.
+    Existing(Box<Receipt>),
+    /// The rights of the actor or of the target changed. Nothing was written.
+    Stale,
+}
+
+/// The state is unavailable. After a commit, its outcome is unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreError;
+
+/// One entry of the revocation sequence.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Revocation {
+    pub sequence: i64,
+    pub operation_id: String,
+    pub mandate_id: String,
+    pub mandate_revision: i64,
+    pub deployment_id: String,
+    pub revoked_at: String,
+}
+
+/// Durable state of the instance, implemented over the space database (C3).
+/// Every `commit` or `apply` is a single transaction.
+pub trait InstanceStore {
+    fn device(
+        &self,
+        device: &Device,
+    ) -> impl Future<Output = Result<Option<DeviceRecord>, StoreError>> + Send;
+
+    fn receipt(
+        &self,
+        operation_id: &str,
+    ) -> impl Future<Output = Result<Option<Receipt>, StoreError>> + Send;
+
+    /// Compare the receipt and both generations again, then write the rights,
+    /// the receipt and the pending publication together.
+    fn commit_rights(
+        &self,
+        commit: RightsCommit,
+    ) -> impl Future<Output = Result<Committed, StoreError>> + Send;
+
+    /// Rights that Connect has not confirmed yet.
+    fn unpublished_rights(&self) -> impl Future<Output = Result<Vec<Rights>, StoreError>> + Send;
+
+    /// Forget a pending publication, unless a later generation replaced it.
+    fn rights_published(
+        &self,
+        rights: &Rights,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Last revocation applied, 0 at first.
+    fn revocation_sequence(&self) -> impl Future<Output = Result<i64, StoreError>> + Send;
+
+    /// Revoke the mandates and advance the sequence from `after`, together.
+    /// Fail without writing when the stored sequence is not `after`.
+    fn apply_revocations(
+        &self,
+        after: i64,
+        revocations: Vec<Revocation>,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Replace `previous` with `renewed`. Fail without writing when the stored
+    /// mandate or the revocation sequence changed.
+    fn renew_mandate(
+        &self,
+        previous: &Mandate,
+        renewed: &Mandate,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+}
+
+impl From<StoreError> for Code {
+    fn from(_: StoreError) -> Self {
+        Self("unavailable")
+    }
+}
+
+/// Outcome of one poll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Idle,
+    /// A sealed answer was sent. It may be a refusal.
+    Answered,
+    /// The delivery was refused without opening or trusting its content.
+    Refused(Code),
+}
+
+/// Verified identity and keys of the instance.
+pub struct Instance<H> {
+    pub origin: RelayOrigin,
+    pub binding: Binding,
+    pub signing_key: SigningKey,
+    pub suite: H,
+    /// New at each start of the process.
+    pub producer_generation: String,
+    /// Functions qualified by the host. Empty until a real qualification.
+    pub enabled: BTreeSet<Capability>,
+}
+
+pub struct Producer<T, S, H, C> {
+    transport: T,
+    store: S,
+    clock: C,
+    instance: Instance<H>,
+    capabilities: BTreeSet<Capability>,
+    session: Option<ServiceSession>,
+}
+
+impl<T, S, H, C> Producer<T, S, H, C>
+where
+    T: RelayTransport,
+    S: InstanceStore,
+    H: SealedSuite,
+    C: Clock,
+{
+    /// Refuse keys that differ from those the association confirmed.
+    pub fn new(transport: T, store: S, clock: C, instance: Instance<H>) -> Check<Self> {
+        let binding = &instance.binding;
+        binding.check()?;
+        ensure(
+            instance.signing_key.public_key() == binding.instance_signing_public_key
+                && instance.suite.public_key() == binding.instance_encryption_public_key,
+            "identity_mismatch",
+        )?;
+        let capabilities = IMPLEMENTED
+            .into_iter()
+            .filter(|capability| instance.enabled.contains(capability))
+            .collect();
+        Ok(Self {
+            transport,
+            store,
+            clock,
+            instance,
+            capabilities,
+            session: None,
+        })
+    }
+
+    /// Functions announced and accepted by this producer.
+    pub fn capabilities(&self) -> &BTreeSet<Capability> {
+        &self.capabilities
+    }
+
+    /// Check the contract, then prove the key of the instance. An unsupported
+    /// relay receives no proof.
+    pub async fn connect(&mut self) -> Check {
+        self.session = None;
+        negotiate(&self.send(Route::Support, None, &[]).await?)?;
+        let binding = &self.instance.binding;
+        let instance = binding.instance_id.as_str();
+        let body = json!({ "contract": CONTRACT });
+        let challenge: Challenge = self
+            .exchange(Route::SessionChallenge { instance }, None, &body)
+            .await?;
+        let subject = SessionSubject {
+            account_id: binding.account_id.clone(),
+            instance_id: binding.instance_id.clone(),
+            space_id: binding.space_id.clone(),
+            producer_generation: self.instance.producer_generation.clone(),
+        };
+        let started = self.clock.now();
+        let signature = self.instance.signing_key.sign(
+            &Statement::Session(subject.clone()),
+            &self.instance.origin,
+            &challenge,
+            started,
+        )?;
+        let body = json!({
+            "contract": CONTRACT,
+            "challenge_id": challenge.challenge_id,
+            "subject": subject,
+            "signature": signature,
+        });
+        let grant: SessionGrant = self
+            .exchange(Route::SessionOpen { instance }, None, &body)
+            .await?;
+        let session = ServiceSession::admit(&grant, &subject, started, self.clock.now())?;
+        self.session = Some(session);
+        Ok(())
+    }
+
+    /// Handle at most one delivery. The caller paces the calls and backs off
+    /// after an error.
+    pub async fn step(&mut self) -> Check<Step> {
+        self.ensure_session().await?;
+        let result = self.poll().await;
+        self.forget_refused_session(&result);
+        result
+    }
+
+    async fn poll(&self) -> Check<Step> {
+        let instance = self.instance.binding.instance_id.as_str();
+        let body = bytes(&json!({ "contract": CONTRACT }))?;
+        let reply = self
+            .send(Route::Poll { instance }, self.session.as_ref(), &body)
+            .await?;
+        if reply.status == 204 {
+            return Ok(Step::Idle);
+        }
+        let delivery: Delivery = decode(&reply)?;
+        ensure(delivery.contract == CONTRACT, "unsupported_version")?;
+        let answered = self.answer(&delivery).await;
+        let (step, body) = match &answered {
+            Ok(envelope) => (
+                Step::Answered,
+                untyped(&DeliveryAnswer::Answered {
+                    contract: CONTRACT,
+                    message: envelope.value(),
+                })?,
+            ),
+            Err(code) => (
+                Step::Refused(*code),
+                untyped(&DeliveryAnswer::Refused {
+                    contract: CONTRACT,
+                    code: code.wire(),
+                })?,
+            ),
+        };
+        let route = Route::Result {
+            instance,
+            delivery: &delivery.delivery_id,
+        };
+        let reply = self
+            .send(route, self.session.as_ref(), &bytes(&body)?)
+            .await?;
+        if reply.status != 204 {
+            decode::<Value>(&reply)?;
+        }
+        Ok(step)
+    }
+
+    /// Open, authorize and execute one request, then seal its answer. An error
+    /// means that nothing could be sealed for a confirmed device.
+    async fn answer(&self, delivery: &Delivery) -> Check<Message> {
+        let envelope = Message::new(delivery.message.clone())?;
+        let device = &delivery.actor;
+        // An unknown device and a revoked one look the same.
+        let record = self.store.device(device).await?.ok_or(Code("forbidden"))?;
+        let key = record.encryption_key.as_deref().ok_or(Code("forbidden"))?;
+        let peers = |now| Peers {
+            device,
+            binding: &self.instance.binding,
+            device_key: key,
+            now,
+        };
+        let request = open_request(&self.instance.suite, &envelope, peers(self.clock.now()))?;
+        let answer = match self.execute(&request, delivery, &record.rights).await {
+            Ok(answer) => answer,
+            Err(code) => Message::refusal(&request, code)?,
+        };
+        seal_answer(&self.instance.suite, &answer, peers(self.clock.now()))
+    }
+
+    async fn execute(
+        &self,
+        request: &Message,
+        delivery: &Delivery,
+        rights: &Rights,
+    ) -> Check<Message> {
+        let actor = Actor::Session {
+            device: delivery.actor.clone(),
+            active: true,
+        };
+        authorize(
+            request,
+            Scope {
+                actor: &actor,
+                binding: &self.instance.binding,
+                rights: Some(rights),
+                capabilities: &self.capabilities,
+            },
+        )?;
+        match request.operation() {
+            Operation::CapabilitiesRead => Message::response(request, self.announce()?),
+            Operation::RightsRead => Message::response(request, untyped(rights)?),
+            Operation::OperationRead => {
+                let body = request.body();
+                let receipt = self
+                    .store
+                    .receipt(text(&body["operation_id"]))
+                    .await?
+                    .filter(|receipt| body["operation"] == json!(receipt.operation))
+                    .ok_or(Code("not_found"))?;
+                Message::response(request, json!({ "receipt": receipt }))
+            }
+            Operation::RightsSet => self.set_rights(request, delivery, rights).await,
+            _ => Err(Code("capability_unavailable")),
+        }
+    }
+
+    /// No agent capability is qualified on this server yet.
+    fn announce(&self) -> Check<Value> {
+        let now = self.clock.now();
+        let agents = [
+            ("models", "not_qualified"),
+            ("remote_mcp", "not_qualified"),
+            ("private_files", "not_qualified"),
+            ("custom_scripts", "not_qualified"),
+            ("local_network", "not_qualified"),
+            ("browser_automation", "deferred"),
+        ]
+        .map(|(capability, reason)| {
+            json!({ "capability": capability, "state": "unavailable", "reason": reason })
+        });
+        Ok(json!({
+            "instance_id": self.instance.binding.instance_id,
+            "usage": self.instance.binding.usage,
+            "producer_generation": self.instance.producer_generation,
+            "observed_at": timestamp(now)?,
+            "expires_at": timestamp(now + CAPABILITIES_MS)?,
+            "capabilities": self.capabilities,
+            "agent_capabilities": agents,
+        }))
+    }
+
+    async fn set_rights(
+        &self,
+        request: &Message,
+        delivery: &Delivery,
+        rights: &Rights,
+    ) -> Check<Message> {
+        let actor = &delivery.actor;
+        let body = request.body();
+        let stored = self.store.receipt(text(&body["operation_id"])).await?;
+        if inspect_retry(stored.as_ref(), request, actor)? == Attempt::Replay {
+            return replay(request, &stored);
+        }
+        let target = Device {
+            account_id: actor.account_id.clone(),
+            session_id: text(&body["session_id"]).to_owned(),
+            device_id: text(&body["device_id"]).to_owned(),
+        };
+        let expected = integer(&body["expected_generation"])?;
+        let current = self.store.device(&target).await?;
+        ensure(
+            current.map_or(0, |record| record.rights.generation) == expected,
+            "stale_revision",
+        )?;
+        let encryption_key = body["device_encryption_public_key"]
+            .as_str()
+            .map(str::to_owned);
+        if let Some(key) = &encryption_key {
+            let binding = &self.instance.binding;
+            let reused = [
+                &binding.machine_signing_public_key,
+                &binding.instance_signing_public_key,
+                &binding.instance_encryption_public_key,
+            ]
+            .contains(&key);
+            ensure(decode_key(key).is_some() && !reused, "validation_failed")?;
+        }
+        let permissions: Vec<_> = typed(&body["permissions"])?;
+        let granted = Rights {
+            account_id: target.account_id,
+            session_id: target.session_id,
+            device_id: target.device_id,
+            instance_id: self.instance.binding.instance_id.clone(),
+            generation: expected + 1,
+            state: if permissions.is_empty() {
+                RightsState::Revoked
+            } else {
+                RightsState::Granted
+            },
+            permissions,
+        };
+        let deadline = self.authorize_effect(&delivery.delivery_id).await?;
+        let now = self.clock.now();
+        ensure(now < deadline, "unavailable")?;
+        let receipt = Receipt::applied(request, actor, now, untyped(&granted)?)?;
+        let commit = RightsCommit {
+            actor: actor.clone(),
+            actor_generation: rights.generation,
+            expected_generation: expected,
+            target: DeviceRecord {
+                rights: granted,
+                encryption_key,
+            },
+            receipt: receipt.clone(),
+        };
+        match self.store.commit_rights(commit).await? {
+            Committed::Applied => {
+                Message::response(request, json!({ "receipt": receipt, "replayed": false }))
+            }
+            Committed::Existing(receipt) => {
+                let stored = Some(*receipt);
+                inspect_retry(stored.as_ref(), request, actor)?;
+                replay(request, &stored)
+            }
+            Committed::Stale => Err(Code("stale_rights")),
+        }
+    }
+
+    /// Ask the relay to check the session and the rights once more, just before
+    /// an effect. Return the latest time at which the effect may start.
+    async fn authorize_effect(&self, delivery: &str) -> Check<i64> {
+        let instance = self.instance.binding.instance_id.as_str();
+        let route = Route::Authorize { instance, delivery };
+        let body = json!({ "contract": CONTRACT });
+        let answer: Authorization = self
+            .exchange(route, self.session.as_ref(), &body)
+            .await
+            // A refused service session says nothing about the device.
+            .map_err(|code| match code {
+                Code("unauthorized") => Code("unavailable"),
+                other => other,
+            })?;
+        ensure(answer.contract == CONTRACT, "unsupported_version")?;
+        millis(&answer.execute_before).map_err(|_| Code("validation_failed"))
+    }
+
+    /// Send to Connect the rights changed since the last call.
+    pub async fn publish_rights(&mut self) -> Check<usize> {
+        let pending = self.store.unpublished_rights().await?;
+        for rights in &pending {
+            let body = json!({ "rights": rights });
+            self.request(Operation::RightsPublish, body).await?;
+            self.store.rights_published(rights).await?;
+        }
+        Ok(pending.len())
+    }
+
+    /// Read and apply every known revocation. To call on each reconnection and
+    /// every [`super::transport::REVOCATION_POLL_MS`].
+    pub async fn sync_revocations(&mut self) -> Check<i64> {
+        for _ in 0..SYNC_PAGES {
+            let after = self.store.revocation_sequence().await?;
+            let body = json!({ "after_sequence": after });
+            let (_, response) = self.request(Operation::MandateSync, body).await?;
+            let result = response.result();
+            let revocations: Vec<Revocation> = items(&result["revocations"])
+                .iter()
+                .map(typed)
+                .collect::<Check<_>>()?;
+            if !revocations.is_empty() {
+                self.store.apply_revocations(after, revocations).await?;
+            }
+            if result["complete"] == true {
+                return integer(&result["through_sequence"]);
+            }
+        }
+        Err(Code("revocations_pending"))
+    }
+
+    /// Extend a mandate, always after the known revocations are applied.
+    pub async fn renew_mandate(&mut self, mandate: &Mandate) -> Check<Mandate> {
+        let applied = self.sync_revocations().await?;
+        let started = self.clock.now();
+        let body = json!({
+            "mandate_id": mandate.mandate_id,
+            "mandate_revision": mandate.revision,
+            "deployment_id": mandate.deployment_id,
+            "deployment_revision": mandate.deployment_revision,
+            "plan_sha256": mandate.plan_sha256,
+            "applied_through_sequence": applied,
+        });
+        let (request, response) = self.request(Operation::MandateValidate, body).await?;
+        let sequence = self.store.revocation_sequence().await?;
+        let now = self.clock.now();
+        let renewed = admit_validation(mandate, &request, &response, started, now, sequence)?;
+        self.store.renew_mandate(mandate, &renewed).await?;
+        Ok(renewed)
+    }
+
+    /// Send a message readable by Connect as this instance, and match its answer.
+    async fn request(&mut self, operation: Operation, body: Value) -> Check<(Message, Message)> {
+        self.ensure_session().await?;
+        let result = self.send_message(operation, body).await;
+        self.forget_refused_session(&result);
+        result
+    }
+
+    async fn send_message(&self, operation: Operation, body: Value) -> Check<(Message, Message)> {
+        let binding = &self.instance.binding;
+        let request = Message::new(json!({
+            "contract": CONTRACT,
+            "type": "request",
+            "request_id": request_id()?,
+            "account_id": binding.account_id,
+            "instance_id": binding.instance_id,
+            "operation": operation,
+            "body": body,
+        }))?;
+        let route = Route::Message {
+            instance: &binding.instance_id,
+        };
+        let value = self
+            .exchange(route, self.session.as_ref(), request.value())
+            .await?;
+        let answer = Message::new(value)?;
+        request.validate_exchange(&answer)?;
+        if let Some(code) = answer.error_code() {
+            return Err(code);
+        }
+        Ok((request, answer))
+    }
+
+    async fn ensure_session(&mut self) -> Check {
+        let now = self.clock.now();
+        match &self.session {
+            Some(session) if !session.needs_renewal(now) => Ok(()),
+            _ => self.connect().await,
+        }
+    }
+
+    /// The next call proves the key again after the relay refused the session.
+    fn forget_refused_session<R>(&mut self, result: &Check<R>) {
+        if matches!(result, Err(Code("unauthorized" | "session_revoked"))) {
+            self.session = None;
+        }
+    }
+
+    async fn exchange<R: DeserializeOwned>(
+        &self,
+        route: Route<'_>,
+        session: Option<&ServiceSession>,
+        body: &Value,
+    ) -> Check<R> {
+        decode(&self.send(route, session, &bytes(body)?).await?)
+    }
+
+    async fn send(
+        &self,
+        route: Route<'_>,
+        session: Option<&ServiceSession>,
+        body: &[u8],
+    ) -> Check<RelayReply> {
+        ensure(
+            (route.access() == Access::Session) == session.is_some(),
+            "unauthorized",
+        )?;
+        let request = RelayRequest {
+            origin: &self.instance.origin,
+            route,
+            session,
+            body,
+        };
+        self.transport
+            .send(request)
+            .await
+            .map_err(|_| Code("unavailable"))
+    }
+}
+
+fn replay(request: &Message, stored: &Option<Receipt>) -> Check<Message> {
+    Message::response(request, json!({ "receipt": stored, "replayed": true }))
+}
+
+fn bytes(value: &Value) -> Check<Vec<u8>> {
+    super::canonical::canonical_json(value).map(String::into_bytes)
+}
+
+fn request_id() -> Check<String> {
+    Ok(format!(
+        "request-{}",
+        super::session::Secret::generate()?.expose()
+    ))
+}

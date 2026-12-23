@@ -5,16 +5,20 @@
 //! rules are those of the contract's `rules.mjs`, checked against the same
 //! examples. A valid message proves neither its author, nor a right, nor its
 //! freshness: contexts always come from verified state, never from the message.
+pub mod association;
 pub mod canonical;
 pub mod identity;
 pub mod mandate;
 pub mod message;
 pub mod operation;
 mod plan;
+pub mod producer;
 pub mod publication;
 pub mod receipt;
 pub mod rights;
 pub mod sealed;
+pub mod session;
+pub mod transport;
 
 use std::fmt;
 
