@@ -608,6 +608,16 @@ Les règles suivantes précisent le contrat.
   aucun fichier de la racine. `space.lock` est le seul fichier créé avant ce contrôle.
   Si l’index `macro.db-shm` manque, SQLite le crée pour lire le journal, puis il est
   retiré.
+- Un arrêt brutal peut laisser un journal WAL réduit à son en-tête. Le serveur
+  lit alors la base seule, sauf si l’index indique que des changements confirmés
+  manquent. Sans index, il ne peut pas distinguer ce cas d’un journal tronqué.
+- Lors de la création, le serveur accepte un journal d’annulation indiquant une
+  base initialement vide uniquement si le fichier est vide ou si sa première
+  page ne contient aucun objet. Pour une base existante, il contrôle les
+  enregistrements du journal puis laisse SQLite effectuer l’annulation sur une
+  copie privée. Il vérifie son intégrité et son appartenance à l’espace avant de
+  reprendre l’original. Si le dossier temporaire du service manque de place,
+  la commande quitte avec le code 74 et conserve les fichiers d’origine.
 - L’ouverture consomme le `LockedSpace` unique. Les appelants partagent le même
   `SpaceStore` afin de sérialiser les modifications du coffre. Une garde prolonge
   le verrou sans permettre une deuxième ouverture.
@@ -618,7 +628,7 @@ Les règles suivantes précisent le contrat.
   avant la confirmation. Si l’écriture échoue encore, l’opération reste en attente.
 - Une base absente n’est pas recréée si le coffre contient des entrées.
 - Toutes les entrées sont déchiffrées au démarrage. Un seul échec rend le coffre
-  indisponible, sans modifier SQLite.
+  indisponible. SQLite peut avoir terminé une annulation avant ce contrôle.
 - `vault/` et `connect/` sont créés s’ils manquent, car une restauration les exclut.
   `data/` et `config/` doivent déjà exister.
 - Les secrets Connect n’ont pas de ligne SQLite. Leur fichier est remplacé en une
@@ -675,11 +685,14 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
 - La machine d’essai restreint les espaces de noms avec AppArmor et possède un profil
   Bubblewrap ajouté localement. Aucun paquet Ubuntu ne le fournit à cet emplacement. C2
   doit installer une politique qualifiée, sans désactiver la restriction globale.
-- Les prototypes de coffre, de verrou et de calcul d’échéance étaient en Python. Ils
-  valident le protocole, pas le futur code Rust. Aucun test de coupure électrique
-  n’a été fait.
-- Les tests de C3 arrêtent l’écriture d’un secret entre deux étapes, puis rouvrent
-  l’espace dans le même processus. Seul le verrou est testé avec un processus tué.
+- Les [tests de redémarrage](../../src-tauri/crates/macro-server/tests/restart.rs)
+  utilisent le binaire Rust sur deux espaces temporaires et des clés distinctes.
+  Ils couvrent les interruptions par `SIGKILL`, la continuité des écritures dans
+  le second espace et la reprise après interruption de la création ou du premier
+  journal WAL. Le code 69 indique que le stockage a pu être ouvert. Les deux
+  espaces partagent un UID et les propriétaires des politiques sont simulés.
+  Ces essais ne couvrent ni une coupure électrique ni un redémarrage de la
+  machine par systemd.
 - C4 définit la session de service et le défi de signature de machine.
   I2 définit la preuve d’acceptation des invitations. C2 choisit la plage d’UID. La durée avant purge d’un espace
   retiré reste une décision produit.

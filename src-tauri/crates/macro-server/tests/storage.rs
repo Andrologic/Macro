@@ -6,9 +6,11 @@ use macro_server::{
     connections::{ConnectionClass, ConnectionRef, Operation, WriteReason},
     error::SpaceError,
     identity::{effective_uid, ServerSpaceId, SpaceContext},
+    recovery::resume_and_open,
     store::{ConnectSecret, SpaceStore},
     vault::SpaceKey,
 };
+use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions, Connection};
 use std::{
     fs,
     os::unix::fs::{symlink, PermissionsExt},
@@ -238,6 +240,188 @@ async fn a_database_left_by_a_killed_process_keeps_its_journal() {
         assert_eq!(text(&reopened, name).await, "Late");
         reopened.close().await;
     }
+}
+
+#[tokio::test]
+async fn a_journal_stopped_in_its_first_change_is_ignored_unless_it_lost_some() {
+    let spaces = Spaces::new();
+    let (a, b) = (spaces.create(A), spaces.create(B));
+    open(A, &a).await.unwrap().close().await;
+    // The index of a reader does not refer to any change.
+    let options = SqliteConnectOptions::new().filename(a.join("data/macro.db"));
+    let mut connection = options.connect().await.unwrap();
+    let count = sqlx::query("SELECT count(*) FROM server_space");
+    count.execute(&mut connection).await.unwrap();
+    let index = fs::read(a.join("data/macro.db-shm")).unwrap();
+    let database = fs::read(a.join("data/macro.db")).unwrap();
+    sqlx::raw_sql("INSERT INTO architect_projects (id, name) VALUES ('late', 'Late')")
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    let journal = fs::read(a.join("data/macro.db-wal")).unwrap();
+    let later_index = fs::read(a.join("data/macro.db-shm")).unwrap();
+    connection.close().await.unwrap();
+
+    let write = |root: &Path, index: &[u8], length: usize| {
+        for (name, content) in [
+            ("macro.db", &database[..]),
+            ("macro.db-shm", index),
+            ("macro.db-wal", &journal[..length]),
+        ] {
+            let path = root.join("data").join(name);
+            fs::write(&path, content).unwrap();
+            set_mode(&path, 0o600);
+        }
+    };
+    for length in [0, 1, 31, 32, 33, 56, 57, 4151, 4152] {
+        write(&b, &index, length);
+        assert_eq!(lock_code(B, &b), "free");
+        let before = snapshot(&b);
+        assert_eq!(refusal(B, &b).await, "SPACE_IDENTITY_MISMATCH", "{length}");
+        assert!(snapshot(&b) == before, "{length}");
+
+        write(&a, &index, length);
+        let store = open(A, &a)
+            .await
+            .unwrap_or_else(|error| panic!("{length}: {error:?}"));
+        assert_eq!(text(&store, "SELECT space_id FROM server_space").await, A);
+        store.close().await;
+    }
+    // Here the index proves that committed changes were cut off.
+    write(&a, &later_index, 32);
+    let before = snapshot(&a);
+    assert_eq!(refusal(A, &a).await, "SPACE_STORAGE_INVALID");
+    assert!(snapshot(&a) == before);
+}
+
+/// Replace the database of a space by the files of an interrupted change, as
+/// after a restoration, which leaves a database that is not in WAL mode.
+async fn interrupt_a_change(root: &Path) {
+    let data = root.join("data");
+    let path = data.join("macro.db");
+    let options = SqliteConnectOptions::new().filename(&path);
+    let mut connection = options.connect().await.unwrap();
+    // A tiny cache sends uncommitted pages to the file.
+    sqlx::raw_sql(
+        "PRAGMA journal_mode = DELETE;
+         INSERT INTO architect_projects (id, name) VALUES ('kept', 'Kept');
+         PRAGMA cache_size = 1;
+         BEGIN;
+         UPDATE architect_projects SET name = 'Lost';
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+         INSERT INTO architect_projects (id, name) SELECT 'lost-' || i, 'Lost' FROM n;",
+    )
+    .execute(&mut connection)
+    .await
+    .unwrap();
+    let files = ["macro.db", "macro.db-journal"].map(|name| {
+        let path = data.join(name);
+        (fs::read(&path).unwrap(), path)
+    });
+    drop(connection);
+    for _ in 0..500 {
+        if !files[1].1.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    for (content, path) in files {
+        fs::write(&path, content).unwrap();
+        set_mode(&path, 0o600);
+    }
+}
+
+#[tokio::test]
+async fn an_interrupted_change_is_rolled_back_only_in_a_sound_database_of_the_space() {
+    let spaces = Spaces::new();
+    let a = spaces.create(A);
+    open(A, &a).await.unwrap().close().await;
+    interrupt_a_change(&a).await;
+    let database = a.join("data/macro.db");
+    let journal = a.join("data/macro.db-journal");
+    let (pages, records) = (fs::read(&database).unwrap(), fs::read(&journal).unwrap());
+    assert_eq!(records[..4], [0xd9, 0xd5, 0x05, 0xf9]);
+    assert!(records[8..12] != [0; 4], "no page was saved");
+
+    // Another space refuses the same files.
+    let b = spaces.create(B);
+    for path in [&database, &journal] {
+        fs::copy(path, b.join("data").join(path.file_name().unwrap())).unwrap();
+    }
+    assert_eq!(lock_code(B, &b), "free");
+    let before = snapshot(&b);
+    assert_eq!(refusal(B, &b).await, "SPACE_IDENTITY_MISMATCH");
+    assert!(snapshot(&b) == before);
+
+    // Neither a damaged journal nor a lost database is repaired by guessing.
+    let mut wrong_magic = records.clone();
+    wrong_magic[1] ^= 1;
+    let mut wrong_record = records.clone();
+    // Last byte of the first record, in its checksum.
+    wrong_record[512 + 4 + 4096 + 3] ^= 1;
+    let mut empty_original = records.clone();
+    empty_original[16..20].fill(0);
+    let mut shared = records.clone();
+    shared.extend(&records[..8]);
+    let cut = records[..512 + 100].to_vec();
+    for (case, pages, records) in [
+        ("magic", &pages[..], &wrong_magic),
+        ("record", &pages, &wrong_record),
+        ("cut", &pages, &cut),
+        ("claims an empty original", &pages, &empty_original),
+        ("shared", &pages, &shared),
+        ("garbage", &pages, &b"synthetic".to_vec()),
+        ("lost database", &[], &records),
+    ] {
+        fs::write(&database, pages).unwrap();
+        fs::write(&journal, records).unwrap();
+        let before = snapshot(&a);
+        assert_eq!(refusal(A, &a).await, "SPACE_STORAGE_INVALID", "{case}");
+        assert!(snapshot(&a) == before, "{case}");
+    }
+
+    fs::write(&database, &pages).unwrap();
+    fs::write(&journal, &records).unwrap();
+    // The path of the binary, which also reads the database by itself.
+    let id = ServerSpaceId::parse(A).unwrap();
+    let context = SpaceContext::open(id, a.clone(), effective_uid()).unwrap();
+    let key = SpaceKey::from_credentials(spaces.path()).unwrap();
+    let store = resume_and_open(context.lock().unwrap(), key).await.unwrap();
+    let names = "SELECT group_concat(id || name) FROM architect_projects";
+    assert_eq!(text(&store, names).await, "keptKept");
+    assert_eq!(text(&store, "PRAGMA integrity_check").await, "ok");
+    assert_eq!(text(&store, "PRAGMA journal_mode").await, "wal");
+    store.close().await;
+}
+
+#[tokio::test]
+async fn the_journal_of_a_creation_never_empties_a_database_with_tables() {
+    let mut journal = vec![0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
+    for field in [0_u32, 7, 0, 512, 4096] {
+        journal.extend(field.to_be_bytes());
+    }
+    journal.resize(512, 0);
+    let spaces = Spaces::new();
+    let a = spaces.create(A);
+    let options = SqliteConnectOptions::new()
+        .filename(a.join("data/macro.db"))
+        .create_if_missing(true);
+    let mut connection = options.connect().await.unwrap();
+    // The schema of this foreign database fits in its only page.
+    sqlx::raw_sql("CREATE VIEW foreign_view AS SELECT 1")
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    connection.close().await.unwrap();
+    fs::write(a.join("data/macro.db-journal"), journal).unwrap();
+    for name in ["macro.db", "macro.db-journal"] {
+        set_mode(&a.join("data").join(name), 0o600);
+    }
+    assert_eq!(fs::metadata(a.join("data/macro.db")).unwrap().len(), 4096);
+    assert_eq!(lock_code(A, &a), "free");
+    let before = snapshot(&a);
+    assert_eq!(refusal(A, &a).await, "SPACE_IDENTITY_MISMATCH");
+    assert!(snapshot(&a) == before);
 }
 
 #[tokio::test]

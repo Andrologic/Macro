@@ -1,5 +1,8 @@
 //! Runs the real binary as an ordinary user, on synthetic spaces.
 #![cfg(target_os = "linux")]
+#[path = "support/installation.rs"]
+mod installation;
+use installation::*;
 mod support;
 
 use macro_server::identity::{effective_uid, ServerSpaceId, SpaceContext};
@@ -12,103 +15,11 @@ use std::{
         ffi::OsStrExt,
         fs::{symlink, MetadataExt},
     },
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
-    sync::OnceLock,
     time::{Duration, Instant},
 };
 use support::*;
-
-/// `state/spaces/<SpaceId>` and `state/policy/<SpaceId>.json`, as installed.
-///
-/// The server only trusts files of `root`, which these tests cannot create. The
-/// program under test is the ordinary one: `support/owners.c`, loaded in its
-/// process, reports the recorded owners. Every other property is real.
-struct Installation {
-    state: Spaces,
-    spaces: PathBuf,
-}
-
-impl Installation {
-    fn new() -> Self {
-        let state = Spaces::new();
-        for name in ["owners", "policy", "spaces"] {
-            fs::create_dir(state.path().join(name)).unwrap();
-        }
-        let spaces = state.path().join("spaces");
-        let installation = Self { state, spaces };
-        for path in [installation.state.path(), &installation.path("policy")] {
-            set_mode(path, 0o711);
-            installation.set_owner(path, 0, 0);
-        }
-        installation
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.state.path().join(name)
-    }
-
-    /// Directory of the roots.
-    fn spaces(&self) -> &Path {
-        &self.spaces
-    }
-
-    fn policy(&self, id: &str) -> PathBuf {
-        self.path(&format!("policy/{id}.json"))
-    }
-
-    /// Create a root and the policy that the installation gives to its owner.
-    fn create(&self, id: &str) -> PathBuf {
-        let root = self.spaces.join(id);
-        fs::rename(self.state.create(id), &root).unwrap();
-        self.write_policy(id, &closed_policy(id, "associationRequired"));
-        root
-    }
-
-    fn write_policy(&self, id: &str, contents: &str) {
-        let path = self.policy(id);
-        fs::write(&path, contents).unwrap();
-        set_mode(&path, 0o640);
-        self.set_owner(&path, 0, effective_uid());
-    }
-
-    fn set_owner(&self, path: &Path, uid: u32, gid: u32) {
-        let inode = path.symlink_metadata().unwrap().ino();
-        fs::write(
-            self.path(&format!("owners/{inode}")),
-            format!("{uid}:{gid}"),
-        )
-        .unwrap();
-    }
-}
-
-fn closed_policy(id: &str, reason: &str) -> String {
-    format!(
-        r#"{{"v":1,"spaceId":"{id}","revision":1,"kind":"owner","account":null,"admission":"closed","reason":"{reason}"}}"#
-    )
-}
-
-/// Compile `support/owners.c` once per test process.
-fn owners_library() -> &'static Path {
-    static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
-    LIBRARY.get_or_init(|| {
-        let library = Path::new(env!("CARGO_TARGET_TMPDIR")).join("macro-server-owners.so");
-        // Another test process may be loading the previous one.
-        let new = library.with_extension(std::process::id().to_string());
-        let status = Command::new("cc")
-            .args(["-shared", "-fPIC", "-Wall", "-Werror", "-o"])
-            .arg(&new)
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/support/owners.c"
-            ))
-            .status()
-            .unwrap();
-        assert!(status.success());
-        fs::rename(&new, &library).unwrap();
-        library
-    })
-}
 
 /// The real server, with neither a session nor a home directory.
 fn server(id: impl AsRef<OsStr>, root: &Path) -> Command {
@@ -120,15 +31,6 @@ fn server(id: impl AsRef<OsStr>, root: &Path) -> Command {
         .arg(root)
         .env_clear()
         .current_dir("/");
-    command
-}
-
-/// Report the owners recorded in the installation that contains `root`.
-fn with_owners(mut command: Command, root: &Path) -> Command {
-    let owners = root.ancestors().nth(2).unwrap().join("owners");
-    command
-        .env("LD_PRELOAD", owners_library())
-        .env("MACRO_SERVER_TEST_OWNERS", owners);
     command
 }
 

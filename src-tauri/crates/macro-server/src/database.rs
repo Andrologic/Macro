@@ -12,13 +12,17 @@ use sqlx::{
 use std::{
     fs::{File, OpenOptions},
     io::ErrorKind,
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{FileExt, OpenOptionsExt},
     path::Path,
     sync::Arc,
     time::Duration,
 };
 
 const DATABASE: &str = "macro.db";
+/// Size of the header of a `-wal` file, which precedes its first change.
+const WAL_HEADER: u64 = 32;
+/// First bytes of a rollback journal, once its records are synchronized.
+const JOURNAL_MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
 
 /// Database found below a locked root, whose identity was checked.
 pub(crate) struct Found {
@@ -42,7 +46,9 @@ enum Contents {
 }
 
 /// Check the files, the identity and the history. The root is left as it was, so
-/// that the database of another space can be refused without a trace.
+/// that the database of another space can be refused without a trace. The only
+/// exception is a sound database of this space with an interrupted change, which
+/// SQLite rolls back.
 pub(crate) async fn inspect(space: &Arc<LockedSpace>) -> Result<Found, SpaceError> {
     let context = space.context();
     let data = context.root().join("data");
@@ -53,48 +59,222 @@ pub(crate) async fn inspect(space: &Arc<LockedSpace>) -> Result<Found, SpaceErro
     let wal = private_size(&sidecar("-wal"), context.uid())?;
     let shm = private_size(&sidecar("-shm"), context.uid())?;
     let journal = private_size(&sidecar("-journal"), context.uid())?;
-    if size.unwrap_or(0) == 0 {
+    let rollback = match (journal, size) {
+        (None, _) => Rollback::Ignored,
         // SQLite would drop the journal, and the changes only it holds.
-        if wal.or(shm).or(journal).is_some() {
-            return Err(SpaceError::InvalidStorage);
-        }
+        (Some(_), None) => return Err(SpaceError::InvalidStorage),
+        (Some(length), Some(size)) => rollback(&sidecar("-journal"), length, size)?,
+    };
+    // Only a database that is not in WAL mode can have a journal to roll back.
+    if (size.unwrap_or(0) == 0 || rollback != Rollback::Ignored) && wal.or(shm).is_some() {
+        return Err(SpaceError::InvalidStorage);
+    }
+    if size.unwrap_or(0) == 0 {
         return Ok(Found {
             exists: size.is_some(),
             contents: Contents::Empty,
         });
     }
 
-    let options = options(&path, space).read_only(true);
-    let options = if wal.unwrap_or(0) == 0 && journal.unwrap_or(0) == 0 {
-        // The database file is complete. Without this, SQLite creates a journal
-        // and its index even for a reader.
-        options.immutable(true)
-    } else if shm.is_some() {
-        // Read the journal without updating its index.
-        options.filename(uri_without_index_writes(&path))
-    } else {
-        options
-    };
-    let contents = async {
-        let mut connection = options.connect().await?;
-        let contents = read_contents(&mut connection, context.space_id()).await;
-        connection.close().await?;
-        contents
-    }
-    .await;
-    if shm.is_none() {
-        // SQLite has to create a missing index to read the journal. It holds no data.
-        match std::fs::remove_file(sidecar("-shm")) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                return Err(sqlx::Error::Io(error).into())
+    let options = options(&path, space);
+    let contents = match rollback {
+        Rollback::Creation => {
+            // The journal says that nothing was committed. Trust it only if the
+            // page written since then holds nothing either.
+            match read(options.read_only(true).immutable(true), space).await? {
+                Contents::Empty => Contents::Empty,
+                Contents::Space { .. } => return Err(SpaceError::InvalidStorage),
             }
-            _ => {}
         }
-    }
+        Rollback::Pending => match read_rolled_back(&path, space).await? {
+            Contents::Empty => Contents::Empty,
+            // The files belong to this space and are sound. SQLite can now
+            // restore the last committed state, which every reader needs.
+            Contents::Space { .. } => read(options, space).await?,
+        },
+        Rollback::Ignored => {
+            let options = options.read_only(true);
+            let options = if wal.unwrap_or(0) <= WAL_HEADER {
+                // The database file is complete: a journal without any change is
+                // as good as none, but SQLite cannot read its header without
+                // updating the index. This also avoids creating these files.
+                if wal.unwrap_or(0) > 0 && index_has_changes(&sidecar("-shm"))? {
+                    return Err(SpaceError::InvalidStorage);
+                }
+                options.immutable(true)
+            } else if shm.is_some() {
+                // Read the journal without updating its index.
+                options.filename(uri_without_index_writes(&path))
+            } else {
+                options
+            };
+            let contents = read(options, space).await;
+            if shm.is_none() {
+                // SQLite has to create a missing index to read the journal. It
+                // holds no data.
+                match std::fs::remove_file(sidecar("-shm")) {
+                    Err(error) if error.kind() != ErrorKind::NotFound => {
+                        return Err(sqlx::Error::Io(error).into())
+                    }
+                    _ => {}
+                }
+            }
+            contents?
+        }
+    };
     Ok(Found {
         exists: true,
-        contents: contents?,
+        contents,
     })
+}
+
+/// Read the contents with one connection, closed before returning.
+async fn read(
+    options: SqliteConnectOptions,
+    space: &Arc<LockedSpace>,
+) -> Result<Contents, SpaceError> {
+    let mut connection = options.connect().await?;
+    let contents = read_contents(&mut connection, space.context().space_id()).await;
+    connection.close().await?;
+    contents
+}
+
+/// Let SQLite roll a private copy back, outside the root, then check it. The
+/// originals stay as they are until their owner is known.
+async fn read_rolled_back(path: &Path, space: &Arc<LockedSpace>) -> Result<Contents, SpaceError> {
+    let directory = tempfile::tempdir().map_err(sqlx::Error::Io)?;
+    let copy = directory.path().join(DATABASE);
+    for suffix in ["", "-journal"] {
+        let name = |path: &Path| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            name
+        };
+        std::fs::copy(name(path), name(&copy)).map_err(sqlx::Error::Io)?;
+    }
+    let mut connection = options(&copy, space).connect().await?;
+    let contents = async {
+        let contents = read_contents(&mut connection, space.context().space_id()).await?;
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check(1)")
+            .fetch_one(&mut connection)
+            .await?;
+        if integrity != "ok" {
+            return Err(SpaceError::InvalidStorage);
+        }
+        Ok(contents)
+    }
+    .await;
+    connection.close().await?;
+    contents
+}
+
+/// What SQLite would do with a `-journal` file.
+#[derive(PartialEq, Eq)]
+enum Rollback {
+    /// Nothing: no change of the database started.
+    Ignored,
+    /// Empty the database: its very first change was interrupted.
+    Creation,
+    /// Restore the pages of the last committed state.
+    Pending,
+}
+
+/// Check a rollback journal without changing it. SQLite silently stops at the
+/// first damaged record, then deletes the journal. Refuse such a journal instead.
+///
+/// SQLite synchronizes the records before it writes the start of their header,
+/// so an interruption never leaves a complete header with missing records.
+/// Format: <https://www.sqlite.org/fileformat.html#the_rollback_journal>.
+fn rollback(path: &Path, length: u64, size: u64) -> Result<Rollback, SpaceError> {
+    if length == 0 {
+        return Ok(Rollback::Ignored);
+    }
+    let file = File::open(path).map_err(sqlx::Error::Io)?;
+    let read = |buffer: &mut [u8], offset| match file.read_exact_at(buffer, offset) {
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Err(SpaceError::InvalidStorage),
+        result => result.map_err(|error| sqlx::Error::Io(error).into()),
+    };
+    let mut first = [0];
+    read(&mut first, 0)?;
+    if first == [0] && size > 0 {
+        return Ok(Rollback::Ignored);
+    }
+    let field = |bytes: &[u8], at: usize| {
+        u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+    };
+    let mut header = [0; 28];
+    read(&mut header, 0)?;
+    let original_pages = field(&header, 16);
+    // An empty database whose journal starts from pages has lost them.
+    if size == 0 && original_pages > 0 {
+        return Err(SpaceError::InvalidStorage);
+    }
+    if header[..12] == [0; 12] {
+        return Ok(Rollback::Ignored);
+    }
+    let (sector, page) = (field(&header, 20), field(&header, 24));
+    if !sector.is_power_of_two()
+        || !(32..=65536).contains(&sector)
+        || !page.is_power_of_two()
+        || !(512..=65536).contains(&page)
+    {
+        return Err(SpaceError::InvalidStorage);
+    }
+    let (sector, page_size) = (u64::from(sector), page as usize);
+    let mut record = vec![0; page_size + 8];
+    let mut offset = 0;
+    while offset == 0 || offset + sector <= length {
+        read(&mut header, offset)?;
+        if offset > 0 && header[..8] == [0; 8] {
+            // The next records were not synchronized, nor their pages changed.
+            break;
+        }
+        if header[..8] != JOURNAL_MAGIC || offset + sector > length {
+            return Err(SpaceError::InvalidStorage);
+        }
+        let (records, seed) = (field(&header, 8), field(&header, 12));
+        offset += sector;
+        for _ in 0..records {
+            read(&mut record, offset)?;
+            let content = &record[4..4 + page_size];
+            let sum = (1..page_size)
+                .rev()
+                .filter(|at| (page_size - at) % 200 == 0)
+                .fold(seed, |sum, at| sum.wrapping_add(content[at].into()));
+            if field(&record, 0) == 0 || field(&record, 4 + page_size) != sum {
+                return Err(SpaceError::InvalidStorage);
+            }
+            offset += record.len() as u64;
+        }
+        offset = offset.next_multiple_of(sector);
+    }
+    // The name of a journal shared with other databases ends with this value.
+    // This server never writes one, and SQLite could delete the file it names.
+    let mut end = [0; 8];
+    read(&mut end, length.saturating_sub(8))?;
+    if end == JOURNAL_MAGIC {
+        return Err(SpaceError::InvalidStorage);
+    }
+    match original_pages {
+        0 if size == 0 || size == u64::from(page) => Ok(Rollback::Creation),
+        0 => Err(SpaceError::InvalidStorage),
+        _ => Ok(Rollback::Pending),
+    }
+}
+
+/// Whether an index refers to changes in its journal. They were committed, so a
+/// journal without them is damaged.
+fn index_has_changes(path: &Path) -> Result<bool, SpaceError> {
+    let mut header = [0; 20];
+    match File::open(path).and_then(|file| file.read_exact_at(&mut header, 0)) {
+        // Byte 12 tells whether the header is set. The number of the last
+        // change follows, in the byte order of the machine.
+        Ok(()) => Ok(header[12] != 0 && header[16..] != [0; 4]),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::UnexpectedEof) => {
+            Ok(false)
+        }
+        Err(error) => Err(sqlx::Error::Io(error).into()),
+    }
 }
 
 /// Open the inspected database for the engine and the server, creating it on the
