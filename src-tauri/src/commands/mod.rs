@@ -21,7 +21,6 @@ pub mod speech;
 pub mod terminal;
 pub mod tool_invocations;
 pub mod web_fetch;
-pub mod workspace;
 pub mod workspace_tools;
 
 pub use crate::core::command_error::CommandError;
@@ -2409,77 +2408,6 @@ pub async fn db_compare_and_swap_app_setting(
     )
     .await
     .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_get_project_context_state(
-    pool: State<'_, DbPool>,
-    project_id: String,
-) -> CommandResult<Option<ProjectContextStateRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_project_context_state(&pool, &project_id)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_upsert_project_context_state(
-    pool: State<'_, DbPool>,
-    input: UpsertProjectContextStateInput,
-) -> CommandResult<ProjectContextStateRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_project_context_state(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_delete_project_context_state(
-    pool: State<'_, DbPool>,
-    project_id: String,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-
-    repository::delete_project_context_state(&pool, &project_id)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_get_session_context_state(
-    pool: State<'_, DbPool>,
-) -> CommandResult<Option<SessionContextStateRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_session_context_state(&pool)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_upsert_session_context_state(
-    pool: State<'_, DbPool>,
-    input: UpsertSessionContextStateInput,
-) -> CommandResult<SessionContextStateRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_session_context_state(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_reconcile_project_registry(
-    pool: State<'_, DbPool>,
-    input: ReconcileProjectRegistryInput,
-) -> CommandResult<ProjectRegistryDbRepairReport> {
-    let pool = get_pool(&pool).await?;
-
-    repository::reconcile_project_registry(&pool, input)
-        .await
-        .map_err(Into::into)
 }
 
 // ============ GIT METADATA ============

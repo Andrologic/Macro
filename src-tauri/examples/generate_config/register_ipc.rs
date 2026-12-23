@@ -128,8 +128,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::db::AppSettingRecord>("db")?;
     registry.add::<ipc_contracts::db::CompareAndSwapAppSettingResult>("db")?;
     registry.add::<ipc_contracts::db::TerminalTabRecord>("db")?;
-    registry.add::<ipc_contracts::db::ProjectContextStateRecord>("db")?;
-    registry.add::<ipc_contracts::db::SessionContextStateRecord>("db")?;
     registry.add::<ipc_contracts::db::CreateConversationInput>("db")?;
     registry.add::<ipc_contracts::db::CreateMessageInput>("db")?;
     registry.add::<ipc_contracts::db::ImportMessageInput>("db")?;
@@ -139,37 +137,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::db::ProviderModelInput>("db")?;
     registry.add::<ipc_contracts::db::UpsertConversationCompactionStateInput>("db")?;
     registry.add::<ipc_contracts::db::InsertConversationCompactionEventInput>("db")?;
-    registry.add::<ipc_contracts::db::UpsertProjectContextStateInput>("db")?;
-    registry.add::<ipc_contracts::db::UpsertSessionContextStateInput>("db")?;
-    registry.add::<ipc_contracts::db::ReconcileProjectRegistryInput>("db")?;
-    registry.add::<ipc_contracts::db::ProjectRegistryDbRepairReport>("db")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceBootstrapDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceMetadataDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceMetadataRecoveryHintDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::WorkspaceRecoverMissingMetadataRequestDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::WorkspaceReconcileProjectRegistryFromHintsRequestDto>(
-            "workspace",
-        )?;
-    registry.add::<ipc_contracts::workspace::WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceProjectRegistryReconcileSkippedDto>(
-        "workspace",
-    )?;
-    registry
-        .add::<ipc_contracts::workspace::WorkspaceProjectRegistryReconcileReportDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceMetadataRecoveryReportDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::DebugResetProjectReportDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectGroupDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectGitFlowSettingsDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectGitSetupCommitResultDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectMetadataDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::CreateProjectRequest>("workspace")?;
-    registry.add::<ipc_contracts::workspace::CreateNewProjectRepoRequest>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ImportGitRepoRequest>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectRegistryRepairReportDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectRegistryDiagnosticsDto>("workspace")?;
     registry.add::<ipc_contracts::files::FileContentDto>("files")?;
     registry.add::<ipc_contracts::files::DirEntryDto>("files")?;
     registry.add::<ipc_contracts::files::WorkspaceFileSearchRootDto>("files")?;
@@ -260,8 +227,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::updates::AppUpdateSnapshot>("updates")?;
     registry.add::<ipc_contracts::backup::BackupStatus>("backup")?;
     registry.add::<ipc_contracts::backup::BackupStatusCode>("backup")?;
-    registry.add::<ipc_contracts::icons::ProjectIconDto>("icons")?;
-    registry.add::<ipc_contracts::icons::ProjectIconResolutionDto>("icons")?;
     registry.add::<ipc_contracts::config_extra::OrphanSecretDto>("config_extra")?;
     registry.add::<ipc_contracts::config_extra::DeleteOrphanSecretRequest>("config_extra")?;
     registry.add::<ipc_contracts::errors::CommandErrorPayload<'static>>("errors")?;

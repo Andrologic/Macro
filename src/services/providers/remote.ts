@@ -1,13 +1,10 @@
 import type {
-  AppBootstrapDto,
   ChatCompletionRequestDto,
   ChatCompletionResponseDto,
   ConversationsDto,
   MCPServerSettingsDto,
   MessagesDto,
   ModelsDto,
-  ProjectDto,
-  DebugResetProjectReportDto,
   ProvidersDto,
   SkillDetailDto,
   SkillListDto,
@@ -15,10 +12,6 @@ import type {
   ToolSettingsDto,
 } from '../contracts/dtos';
 import type {
-  Project,
-  ProjectGitFlowDetection,
-  ProjectGitSetupCommitResult,
-  ProjectGroup,
   SkillScriptRunResult,
 } from '../../types';
 import type { ServiceProvider } from '../contracts/serviceProvider';
@@ -77,11 +70,6 @@ const buildRemoteToolSettingsPayload = (
   return { tools: tools as unknown as Record<string, boolean> };
 };
 
-export const getAppBootstrap = async (): Promise<AppBootstrapDto> => {
-  const config = ensureRemoteConfig();
-  return remoteRequest<AppBootstrapDto>(`${getWorkspaceBasePath(config)}/bootstrap`);
-};
-
 export const listConversations = async (): Promise<ConversationsDto> =>
   remoteUnsupported('listConversations');
 
@@ -96,93 +84,6 @@ export const listModels = async (_providerId?: string): Promise<ModelsDto> =>
 export const sendChat = async (
   _request: ChatCompletionRequestDto
 ): Promise<ChatCompletionResponseDto> => remoteUnsupported('sendChat');
-
-export const detectProjectGitFlow = async (_data: {
-  path?: string;
-}): Promise<ProjectGitFlowDetection> => remoteUnsupported('detectProjectGitFlow');
-
-export const createProject = async (_data: {
-  name: string;
-  description: string;
-  groupId: string | null;
-  groupName?: string | null;
-  path?: string;
-  gitFlowSettings?: Project['gitFlowSettings'];
-  directEdit?: boolean;
-  requestId?: string | null;
-}): Promise<ProjectDto> => remoteUnsupported('createProject');
-
-export const createNewProjectRepo = async (_data: {
-  repoName: string;
-  parentPath: string;
-  folderName: string;
-  groupId: string | null;
-  groupName?: string | null;
-  gitFlowSettings?: Project['gitFlowSettings'];
-  requestId?: string | null;
-}): Promise<ProjectGitSetupCommitResult> => remoteUnsupported('createNewProjectRepo');
-
-export const cancelProjectOperation = async (_requestId: string): Promise<boolean> =>
-  remoteUnsupported('cancelProjectOperation');
-
-export const importGitRepo = async (_data: {
-  gitUrl: string;
-  projectName: string;
-  branch: string;
-  groupId: string | null;
-  groupName?: string | null;
-  path?: string;
-  gitFlowSettings?: Project['gitFlowSettings'];
-}): Promise<ProjectDto> => remoteUnsupported('importGitRepo');
-
-export const renameProjectGroup = async (_data: {
-  groupId: string;
-  name: string;
-}): Promise<{ projectGroup: ProjectGroup }> => remoteUnsupported('renameProjectGroup');
-
-export const createProjectGroup: ServiceProvider['createProjectGroup'] = async (_data) =>
-  remoteUnsupported('createProjectGroup');
-
-export const moveProjectToGroup: ServiceProvider['moveProjectToGroup'] = async (_data) =>
-  remoteUnsupported('moveProjectToGroup');
-
-export const renameProject = async (_data: {
-  projectId: string;
-  name: string;
-}): Promise<ProjectDto> => remoteUnsupported('renameProject');
-
-export const archiveProjectGroup = async (_data: {
-  groupId: string;
-}): Promise<{ projectGroup: ProjectGroup }> => remoteUnsupported('archiveProjectGroup');
-
-export const archiveProject = async (_data: {
-  projectId: string;
-}): Promise<ProjectDto> => remoteUnsupported('archiveProject');
-
-export const restoreProjectGroup = async (_data: {
-  groupId: string;
-}): Promise<{ projectGroup: ProjectGroup }> => remoteUnsupported('restoreProjectGroup');
-
-export const restoreProject = async (_data: {
-  projectId: string;
-}): Promise<ProjectDto> => remoteUnsupported('restoreProject');
-
-export const removeProjectGroup = async (_data: {
-  groupId: string;
-}): Promise<{ projectGroups: ProjectGroup[] }> => remoteUnsupported('removeProjectGroup');
-
-export const removeProject = async (_data: {
-  projectId: string;
-}): Promise<{ projectGroups: ProjectGroup[] }> => remoteUnsupported('removeProject');
-
-export const debugResetProject = async (_data: {
-  projectId: string;
-  force: boolean;
-}): Promise<DebugResetProjectReportDto> => remoteUnsupported('debugResetProject');
-
-export const closeProject = async (_data: {
-  projectId: string;
-}): Promise<{ projectGroups: ProjectGroup[] }> => remoteUnsupported('closeProject');
 
 export const getToolSettings = async (): Promise<ToolSettingsDto> => {
   if (!resolveRemoteConfig()) return buildToolSettingsPayload();
@@ -343,28 +244,11 @@ export const runSkillScript: ServiceProvider['runSkillScript'] = async (data) =>
 };
 
 export const provider: ServiceProvider = {
-  getAppBootstrap,
   listConversations,
   listMessages,
   listProviders,
   listModels,
   sendChat,
-  createProject,
-  createNewProjectRepo,
-  cancelProjectOperation,
-  importGitRepo,
-  renameProjectGroup,
-  createProjectGroup,
-  moveProjectToGroup,
-  renameProject,
-  archiveProjectGroup,
-  archiveProject,
-  restoreProjectGroup,
-  restoreProject,
-  removeProjectGroup,
-  removeProject,
-  debugResetProject,
-  closeProject,
   getToolSettings,
   updateToolSettings,
   getMCPServerSettings,

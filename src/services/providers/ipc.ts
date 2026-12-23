@@ -1,11 +1,8 @@
 import type {
-  AppBootstrapDto,
   ConversationsDto,
   MessagesDto,
   ProvidersDto,
   ModelsDto,
-  ProjectDto,
-  DebugResetProjectReportDto,
   ToolSettingsDto,
   MCPServerSettingsDto,
   ChatCompletionRequestDto,
@@ -17,9 +14,6 @@ import type {
   AIProvider,
   ChatMessage,
   Conversation,
-  Project,
-  ProjectGitSetupCommitResult,
-  ProjectGroup,
   ReasoningEffort,
 } from '../../types';
 import * as tauriIpc from '../tauriIpc';
@@ -125,14 +119,6 @@ const toModelDto = (model: tauriIpc.DbAiModel): AIModel => ({
   db_id: model.id,
 });
 
-export const getAppBootstrap = async (): Promise<AppBootstrapDto> => {
-  const bootstrap = await tauriIpc.workspaceGetBootstrap();
-  return {
-    standaloneProjects: bootstrap.standaloneProjects ?? [],
-    projectGroups: bootstrap.projectGroups,
-  } as AppBootstrapDto;
-};
-
 export const listConversations = async (): Promise<ConversationsDto> => {
   const conversations = await tauriIpc.listConversations();
   return { conversations: conversations.map(toConversationDto) };
@@ -174,192 +160,6 @@ export const sendChat = async (
   request: ChatCompletionRequestDto
 ): Promise<ChatCompletionResponseDto> => sendChatCompletion(request);
 
-export const createProject = async (data: {
-  name: string;
-  description: string;
-  groupId: string | null;
-  groupName?: string | null;
-  path?: string;
-  gitFlowSettings?: Project['gitFlowSettings'];
-  directEdit?: boolean;
-  requestId?: string | null;
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceCreateProject({
-    name: data.name,
-    description: data.description,
-    groupId: data.groupId,
-    groupName: data.groupName,
-    path: data.path,
-    gitFlowSettings: data.gitFlowSettings,
-    directEdit: data.directEdit,
-    requestId: data.requestId ?? null,
-  });
-
-  return { project };
-};
-
-export const createNewProjectRepo = async (data: {
-  repoName: string;
-  parentPath: string;
-  folderName: string;
-  groupId: string | null;
-  groupName?: string | null;
-  gitFlowSettings?: Project['gitFlowSettings'];
-  requestId?: string | null;
-}): Promise<ProjectGitSetupCommitResult> => {
-  return tauriIpc.workspaceCreateNewProjectRepo({
-    repoName: data.repoName,
-    parentPath: data.parentPath,
-    folderName: data.folderName,
-    groupId: data.groupId,
-    groupName: data.groupName,
-    gitFlowSettings: data.gitFlowSettings,
-    requestId: data.requestId ?? null,
-  });
-};
-
-export const cancelProjectOperation = async (requestId: string): Promise<boolean> =>
-  tauriIpc.workspaceCancelProjectOperation(requestId);
-
-export const importGitRepo = async (data: {
-  gitUrl: string;
-  projectName: string;
-  branch: string;
-  groupId: string | null;
-  groupName?: string | null;
-  path?: string;
-  gitFlowSettings?: Project['gitFlowSettings'];
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceImportGitRepo({
-    gitUrl: data.gitUrl,
-    projectName: data.projectName,
-    branch: data.branch,
-    groupId: data.groupId,
-    groupName: data.groupName,
-    path: data.path,
-    gitFlowSettings: data.gitFlowSettings,
-  });
-
-  return { project };
-};
-
-export const renameProjectGroup = async (data: {
-  groupId: string;
-  name: string;
-}): Promise<{ projectGroup: ProjectGroup }> => {
-  const projectGroup = await tauriIpc.workspaceRenameProjectGroup({
-    groupId: data.groupId,
-    name: data.name,
-  });
-
-  return { projectGroup };
-};
-
-export const createProjectGroup: ServiceProvider['createProjectGroup'] = async (data) => {
-  const projectGroups = await tauriIpc.workspaceCreateProjectGroup({
-    name: data.name,
-    projectIds: data.projectIds,
-  });
-
-  return { projectGroups };
-};
-
-export const moveProjectToGroup: ServiceProvider['moveProjectToGroup'] = async (data) => {
-  const projectGroups = await tauriIpc.workspaceMoveProjectToGroup({
-    projectId: data.projectId,
-    groupId: data.groupId,
-  });
-
-  return { projectGroups };
-};
-
-export const renameProject = async (data: {
-  projectId: string;
-  name: string;
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceRenameProject({
-    projectId: data.projectId,
-    name: data.name,
-  });
-
-  return { project };
-};
-
-export const archiveProjectGroup = async (data: {
-  groupId: string;
-}): Promise<{ projectGroup: ProjectGroup }> => {
-  const projectGroup = await tauriIpc.workspaceArchiveProjectGroup({
-    groupId: data.groupId,
-  });
-
-  return { projectGroup };
-};
-
-export const archiveProject = async (data: {
-  projectId: string;
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceArchiveProject({
-    projectId: data.projectId,
-  });
-
-  return { project };
-};
-
-export const restoreProjectGroup = async (data: {
-  groupId: string;
-}): Promise<{ projectGroup: ProjectGroup }> => {
-  const projectGroup = await tauriIpc.workspaceRestoreProjectGroup({ groupId: data.groupId });
-  return { projectGroup };
-};
-
-export const restoreProject = async (data: {
-  projectId: string;
-}): Promise<ProjectDto> => {
-  const project = await tauriIpc.workspaceRestoreProject({ projectId: data.projectId });
-  return { project };
-};
-
-export const removeProjectGroup = async (data: {
-  groupId: string;
-}): Promise<{ projectGroups: ProjectGroup[] }> => {
-  const projectGroups = await tauriIpc.workspaceRemoveProjectGroup({
-    groupId: data.groupId,
-  });
-
-  return { projectGroups };
-};
-
-export const removeProject = async (data: {
-  projectId: string;
-}): Promise<{ projectGroups: ProjectGroup[] }> => {
-  const projectGroups = await tauriIpc.workspaceRemoveProject({
-    projectId: data.projectId,
-  });
-
-  return { projectGroups };
-};
-
-export const debugResetProject = async (data: {
-  projectId: string;
-  force: boolean;
-}): Promise<DebugResetProjectReportDto> => {
-  return tauriIpc.workspaceDebugResetProject({
-    projectId: data.projectId,
-    force: data.force,
-  });
-};
-
-export const closeProject = async (data: {
-  projectId: string;
-}): Promise<{ projectGroups: ProjectGroup[] }> => {
-  const projectGroups = await tauriIpc.workspaceCloseProject({
-    projectId: data.projectId,
-  });
-
-  return { projectGroups };
-};
-
-// Tools & MCP Settings
 export const getToolSettings = async (): Promise<ToolSettingsDto> => {
   const config = await getEffectiveConfigDocument<ToolsConfigDocument>('tools');
   const enabledMap = normalizeToolSettings(config.builtIn ?? {});
@@ -460,28 +260,11 @@ export const runSkillScript: ServiceProvider['runSkillScript'] = async (data) =>
   tauriIpc.skillsRunScript(data);
 
 export const provider: ServiceProvider = {
-  getAppBootstrap,
   listConversations,
   listMessages,
   listProviders,
   listModels,
   sendChat,
-  createProject,
-  createNewProjectRepo,
-  cancelProjectOperation,
-  importGitRepo,
-  renameProjectGroup,
-  createProjectGroup,
-  moveProjectToGroup,
-  renameProject,
-  archiveProjectGroup,
-  archiveProject,
-  restoreProjectGroup,
-  restoreProject,
-  removeProjectGroup,
-  removeProject,
-  debugResetProject,
-  closeProject,
   getToolSettings,
   updateToolSettings,
   getMCPServerSettings,

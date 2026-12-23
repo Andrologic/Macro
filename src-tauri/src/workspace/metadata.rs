@@ -59,98 +59,6 @@ pub struct WorkspaceBootstrapDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceMetadataDto {
-    pub workspace_path: String,
-    pub metadata_path: String,
-    pub project_count: usize,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceMetadataRecoveryHintDto {
-    #[serde(default, rename = "projectId")]
-    pub project_id: String,
-    #[serde(default, rename = "groupId")]
-    pub group_id: Option<String>,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceRecoverMissingMetadataRequestDto {
-    #[serde(default, rename = "attemptPull")]
-    pub attempt_pull: bool,
-    #[serde(default)]
-    pub projects: Vec<WorkspaceMetadataRecoveryHintDto>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceReconcileProjectRegistryFromHintsRequestDto {
-    #[serde(default)]
-    pub projects: Vec<WorkspaceMetadataRecoveryHintDto>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto {
-    #[serde(default, rename = "maxChildrenPerRoot")]
-    pub max_children_per_root: Option<usize>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceProjectRegistryReconcileSkippedDto {
-    pub project_id: Option<String>,
-    pub path: String,
-    pub reason: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceProjectRegistryReconcileReportDto {
-    pub status: String,
-    #[serde(default)]
-    pub discovered_projects: Vec<ProjectDto>,
-    pub added_projects: Vec<ProjectDto>,
-    pub skipped_projects: Vec<WorkspaceProjectRegistryReconcileSkippedDto>,
-    pub duplicate_paths: Vec<String>,
-    pub invalid_paths: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceMetadataRecoveryReportDto {
-    pub status: String,
-    #[serde(default, rename = "restoredCommit")]
-    pub restored_commit: Option<String>,
-    #[serde(default, rename = "pullAttempted")]
-    pub pull_attempted: bool,
-    #[serde(default, rename = "pullSucceeded")]
-    pub pull_succeeded: bool,
-    #[serde(default)]
-    pub message: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct DebugResetProjectReportDto {
-    #[serde(rename = "projectId")]
-    pub project_id: String,
-    #[serde(rename = "projectName")]
-    pub project_name: String,
-    #[serde(rename = "removedRegistryEntry")]
-    pub removed_registry_entry: bool,
-    #[serde(rename = "removedTaskWorktrees")]
-    pub removed_task_worktrees: usize,
-    #[serde(rename = "removedMetadataWorktree")]
-    pub removed_metadata_worktree: bool,
-    #[serde(rename = "removedMacroBranch")]
-    pub removed_macro_branch: bool,
-    #[serde(default)]
-    pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct WorkspaceTaskExecutionTargetDto {
     #[serde(rename = "projectId")]
     pub project_id: String,
@@ -401,12 +309,6 @@ pub struct ProjectGitFlowDetectionDto {
     pub recommended_action_sequence: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectGitSetupCommitResultDto {
-    pub project: ProjectDto,
-    pub detection: ProjectGitFlowDetectionDto,
-}
-
 impl Default for ProjectGitFlowSettingsDto {
     fn default() -> Self {
         Self {
@@ -605,39 +507,6 @@ pub struct PredictedBranchDto {
     pub status: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct CreateProjectRequest {
-    pub name: String,
-    pub description: String,
-    pub group_id: Option<String>,
-    pub group_name: Option<String>,
-    pub path: Option<String>,
-    pub git_flow_settings: Option<ProjectGitFlowSettingsDto>,
-    #[serde(default)]
-    pub direct_edit: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct CreateNewProjectRepoRequest {
-    pub repo_name: String,
-    pub parent_path: String,
-    pub folder_name: String,
-    pub group_id: Option<String>,
-    pub group_name: Option<String>,
-    pub git_flow_settings: Option<ProjectGitFlowSettingsDto>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct ImportGitRepoRequest {
-    pub git_url: String,
-    pub project_name: String,
-    pub branch: String,
-    pub group_id: Option<String>,
-    pub group_name: Option<String>,
-    pub path: Option<String>,
-    pub git_flow_settings: Option<ProjectGitFlowSettingsDto>,
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
 pub struct ProjectRegistryRepairReportDto {
     pub duplicate_paths_removed: usize,
@@ -684,28 +553,6 @@ fn default_project_git_setup_state() -> String {
 
 fn default_project_git_detection_setup_state() -> String {
     "not_git".to_string()
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectRegistryDiagnosticsDto {
-    #[serde(default, rename = "rawStandaloneProjects")]
-    pub raw_standalone_projects: Vec<ProjectDto>,
-    #[serde(rename = "rawProjectGroups")]
-    pub raw_project_groups: Vec<ProjectGroupDto>,
-    #[serde(default, rename = "sanitizedStandaloneProjects")]
-    pub sanitized_standalone_projects: Vec<ProjectDto>,
-    #[serde(rename = "sanitizedProjectGroups")]
-    pub sanitized_project_groups: Vec<ProjectGroupDto>,
-    #[serde(rename = "rawGroupCount")]
-    pub raw_group_count: usize,
-    #[serde(rename = "rawProjectCount")]
-    pub raw_project_count: usize,
-    #[serde(rename = "sanitizedGroupCount")]
-    pub sanitized_group_count: usize,
-    #[serde(rename = "sanitizedProjectCount")]
-    pub sanitized_project_count: usize,
-    #[serde(rename = "repairReport")]
-    pub repair_report: ProjectRegistryRepairReportDto,
 }
 
 #[cfg(test)]

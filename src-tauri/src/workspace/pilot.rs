@@ -77,13 +77,7 @@ mod tests {
         let metadata_root = temp.path().join(".macro");
         fs::create_dir_all(&metadata_root).expect("metadata root");
         let state = WorkspaceState {
-            standalone_projects: vec![super::super::build_project(
-                "Project A",
-                "",
-                Some("project-a"),
-                temp.path(),
-                None,
-            )],
+            standalone_projects: vec![super::super::tests::make_project("project-a", "project-a")],
             ..WorkspaceState::default()
         };
         let raw = write_state(&metadata_root, &state);
@@ -129,22 +123,9 @@ mod tests {
         let temp = TempDir::new().expect("temp dir");
         let metadata_root = temp.path().join(".macro");
         fs::create_dir_all(&metadata_root).expect("metadata root");
-        let mut project_a = super::super::build_project(
-            "Project A",
-            "projects/a",
-            Some("project-a"),
-            temp.path(),
-            None,
-        );
-        project_a.id = "project-a".to_string();
-        let mut project_b = super::super::build_project(
-            "Project B",
-            "projects/b",
-            Some("project-b"),
-            temp.path(),
-            None,
-        );
-        project_b.id = "project-b".to_string();
+        let project_a = super::super::tests::make_project("project-a", "project-a");
+        let mut project_b = super::super::tests::make_project("project-b", "project-b");
+        project_b.name = "Project B".to_string();
         let state = WorkspaceState {
             standalone_projects: vec![project_a, project_b],
             ..WorkspaceState::default()

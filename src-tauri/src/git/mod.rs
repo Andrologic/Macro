@@ -369,32 +369,6 @@ pub fn find_existing_macro_metadata_worktree_root(workspace_path: &Path) -> Opti
         })
 }
 
-pub(crate) fn repair_existing_macro_metadata_worktree(
-    repo: &Repository,
-) -> Result<Option<MacroMetadataWorktreeEnsureResult>> {
-    let worktree_path = repo.path().join(MACRO_WORKTREE_DIR_NAME);
-    worktree::ensure_macro_metadata_worktree_ownership(repo, &worktree_path)?;
-    if !worktree_path.join(".git").exists() {
-        return Ok(None);
-    }
-
-    let mut repaired_after_move = false;
-    if Repository::open(&worktree_path).is_err() {
-        repaired_after_move =
-            worktree::repair_gitfile_worktree_links(repo, MACRO_WORKTREE_NAME, &worktree_path)?;
-        if !repaired_after_move || Repository::open(&worktree_path).is_err() {
-            return Ok(None);
-        }
-    }
-
-    migrate_legacy_metadata_layout(&worktree_path)?;
-    ensure_metadata_gitignore_override(&worktree_path)?;
-    Ok(Some(MacroMetadataWorktreeEnsureResult {
-        worktree_path,
-        repaired_after_move,
-    }))
-}
-
 fn resolve_commit_branch_override(
     repo: &Repository,
     preferred_commit_branch: Option<&str>,

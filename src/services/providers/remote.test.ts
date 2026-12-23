@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { setRemoteAuthToken } from './remoteAuthToken';
 import {
-  getAppBootstrap,
   getMCPServerSettings,
   getToolSettings,
   getSkill,
@@ -133,7 +132,7 @@ describe('remote provider', () => {
     setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
     setEnv('VITE_REMOTE_AUTH_TOKEN', 'obsolete-token');
 
-    await getAppBootstrap();
+    await listSkills();
     expect(resolveRemoteConfig()).not.toHaveProperty('authToken');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer test-token');
   });
@@ -147,7 +146,7 @@ describe('remote provider', () => {
       value: { prompt: () => null },
     });
     try {
-      await expect(getAppBootstrap()).rejects.toMatchObject({ code: 'REMOTE_AUTH_REQUIRED' });
+      await expect(listSkills()).rejects.toMatchObject({ code: 'REMOTE_AUTH_REQUIRED' });
       expect(fetchCalls).toHaveLength(0);
     } finally {
       Object.defineProperty(globalThis, 'window', {
@@ -165,7 +164,7 @@ describe('remote provider', () => {
       'http://user:password@127.0.0.1:8787',
     ]) {
       setEnv('VITE_REMOTE_API_BASE_URL', origin);
-      await expect(getAppBootstrap()).rejects.toMatchObject({ code: 'REMOTE_INSECURE_ORIGIN' });
+      await expect(listSkills()).rejects.toMatchObject({ code: 'REMOTE_INSECURE_ORIGIN' });
     }
     expect(fetchCalls).toHaveLength(0);
   });
@@ -174,14 +173,14 @@ describe('remote provider', () => {
     setEnv('VITE_REMOTE_API_BASE_URL', 'https://remote.example.test');
     setRemoteAuthToken('agent-secret');
 
-    await getAppBootstrap();
+    await listSkills();
     expect(fetchCalls[0].init?.redirect).toBe('error');
     expect(fetchCalls[0].init?.credentials).toBe('omit');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization)
       .toBe('Bearer agent-secret');
   });
 
-  it('calls workspace bootstrap endpoint with auth header', async () => {
+  it('calls the workspace endpoint with auth header', async () => {
     setEnv('VITE_REMOTE_API_BASE_URL', 'http://localhost:3000/');
     setEnv('VITE_REMOTE_API_PREFIX', '/api/v1');
     setEnv('VITE_REMOTE_WORKSPACE_ID', 'ws_main');
@@ -191,15 +190,14 @@ describe('remote provider', () => {
     globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
       fetchCalls.push({ url: String(url), init });
       return jsonResponse({
-        plan: null,
-        projectGroups: [],
+        skills: [],
       });
     }) as unknown as typeof fetch;
 
-    const result = await getAppBootstrap();
-    expect(result.projectGroups).toEqual([]);
+    const result = await listSkills();
+    expect(result.skills).toEqual([]);
     expect(fetchCalls.length).toBe(1);
-    expect(fetchCalls[0].url).toBe('http://localhost:3000/api/v1/workspaces/ws_main/bootstrap');
+    expect(fetchCalls[0].url).toBe('http://localhost:3000/api/v1/workspaces/ws_main/skills/list');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer secret-token');
   });
 
@@ -212,7 +210,7 @@ describe('remote provider', () => {
       return jsonResponse({ error: 'boom' }, 500);
     }) as unknown as typeof fetch;
 
-    await expect(getAppBootstrap()).rejects.toMatchObject({
+    await expect(listSkills()).rejects.toMatchObject({
       code: 'REMOTE_REQUEST_FAILED',
     });
   });

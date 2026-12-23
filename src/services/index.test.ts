@@ -53,8 +53,7 @@ describe('services index', () => {
     globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
       fetchCalls.push({ url: String(url), init });
       return jsonResponse({
-        plan: null,
-        projectGroups: [],
+        skills: [],
       });
     }) as unknown as typeof fetch;
   });
@@ -68,16 +67,16 @@ describe('services index', () => {
     clearRemoteRuntimeCapabilityOverrides();
   });
 
-  it('routes bootstrap through HTTP in remote mode', async () => {
+  it('routes service calls through HTTP in remote mode', async () => {
     setEnv('VITE_BACKEND_TRANSPORT', 'remote');
     setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
     setEnv('VITE_REMOTE_API_PREFIX', '/custom');
 
     const { services } = await loadServicesModule();
-    await services.getAppBootstrap();
+    await services.listSkills();
 
     expect(fetchCalls).toHaveLength(1);
-    expect(fetchCalls[0].url).toBe('http://127.0.0.1:8787/custom/workspace/bootstrap');
+    expect(fetchCalls[0].url).toBe('http://127.0.0.1:8787/custom/workspace/skills/list');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer test-token');
   });
 
@@ -89,38 +88,13 @@ describe('services index', () => {
 
     const { getServiceRuntime, services } = await loadServicesModule();
     const runtime = getServiceRuntime();
-    await services.getAppBootstrap();
+    await services.listSkills();
 
     expect(runtime).toMatchObject({
       effectiveTransport: 'remote',
       effectiveProvider: 'remote',
     });
-    expect(fetchCalls[0].url).toBe('http://127.0.0.1:8787/custom/workspace/bootstrap');
-  });
-
-  it('records remote-declared runtime capabilities from bootstrap', async () => {
-    setEnv('VITE_BACKEND_TRANSPORT', 'remote');
-    setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
-
-    globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
-      fetchCalls.push({ url: String(url), init });
-      return jsonResponse({
-        plan: null,
-        projectGroups: [],
-        runtimeCapabilities: {
-          skills: false,
-          skillScripts: true,
-        },
-      });
-    }) as unknown as typeof fetch;
-
-    const { getServiceRuntimeCapabilities, services } = await loadServicesModule();
-    await services.getAppBootstrap();
-
-    expect(getServiceRuntimeCapabilities()).toMatchObject({
-      skills: false,
-      skillScripts: true,
-    });
+    expect(fetchCalls[0].url).toBe('http://127.0.0.1:8787/custom/workspace/skills/list');
   });
 
   it('routes persistent MCP runtime methods through providers and stays unsupported remotely', async () => {

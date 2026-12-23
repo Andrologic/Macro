@@ -5,10 +5,7 @@ import { createDemoRuntime,DemoUnsupportedCommand } from './runtime';
 describe('isolated Macro demo runtime', () => {
   test('starts with projects, blueprints and Chat conversations, and no code task', async () => {
     const demo = createDemoRuntime();
-    const { standaloneProjects } = await demo.invoke('workspace_get_bootstrap') as { standaloneProjects: Array<{ id: string }> };
-    expect(standaloneProjects.length).toBeGreaterThan(1);
-    const context = await demo.invoke('db_get_project_context_state', { projectId: standaloneProjects[0].id });
-    expect(context).toMatchObject({ last_plan_id: null, implement_conversation_id: null });
+    expect((await demo.invoke('architect_list_projects') as unknown[]).length).toBeGreaterThan(1);
     const conversations = await demo.invoke('db_list_conversations') as Array<{ scope_mode: string; task_id: string | null; project_id: string | null }>;
     expect(new Set(conversations.map(item => item.scope_mode))).toEqual(new Set(['Chat', 'Architect']));
     expect(conversations.every(item => item.task_id === null)).toBe(true);

@@ -174,7 +174,6 @@ pub mod fs;
 pub mod git;
 
 mod ai;
-mod project_icon;
 pub mod project_path;
 mod tool_host;
 pub mod workspace;
@@ -825,7 +824,6 @@ pub fn run() {
         .manage(commands::mcp::McpRuntimeManager::production())
         .manage(commands::mcp::private_call::PrivateCalls::default())
         .manage(architect_launch::private_access::OperatePrivateAccess::default())
-        .manage(commands::workspace::ProjectOperationStore::default())
         .manage(commands::terminal::TerminalSessionStore::default())
         .setup(move |app| {
             commands::pilot_secrets::setup(app.handle());
@@ -1173,32 +1171,6 @@ pub fn run() {
             commands::ai::ai_submit_tool_result,
             // Git metadata commands
             // Workspace commands
-            commands::workspace::workspace_get_bootstrap,
-            commands::workspace::workspace_resolve_project_icons,
-            commands::workspace::workspace_list_projects,
-            commands::workspace::workspace_get_metadata,
-            commands::workspace::workspace_get_project_registry_diagnostics,
-            commands::workspace::workspace_recover_missing_metadata,
-            commands::workspace::workspace_discover_recoverable_projects,
-            commands::workspace::workspace_reconcile_project_registry_from_hints,
-            commands::workspace::workspace_get_active_root,
-            commands::workspace::workspace_cancel_project_operation,
-            commands::workspace::workspace_create_project,
-            commands::workspace::workspace_create_new_project_repo,
-            commands::workspace::workspace_import_git_repo,
-            commands::workspace::workspace_rename_project_group,
-            commands::workspace::workspace_create_project_group,
-            commands::workspace::workspace_move_project_to_group,
-            commands::workspace::workspace_rename_project,
-            commands::workspace::workspace_archive_project_group,
-            commands::workspace::workspace_archive_project,
-            commands::workspace::workspace_restore_project_group,
-            commands::workspace::workspace_restore_project,
-            commands::workspace::workspace_remove_project_group,
-            commands::workspace::workspace_remove_project,
-            commands::workspace::workspace_close_project,
-            commands::workspace::workspace_debug_reset_project,
-            commands::workspace::workspace_quarantine_legacy_state_lock,
             // Tool policy validation command
             commands::tool_get_mode_policy,
             commands::tool_validate_execution,
@@ -1277,12 +1249,6 @@ pub fn run() {
             commands::db_set_app_setting,
             commands::db_delete_app_setting,
             commands::db_compare_and_swap_app_setting,
-            commands::db_get_project_context_state,
-            commands::db_upsert_project_context_state,
-            commands::db_delete_project_context_state,
-            commands::db_get_session_context_state,
-            commands::db_upsert_session_context_state,
-            commands::db_reconcile_project_registry,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -1438,18 +1404,6 @@ mod frontend_log_tests {
             sanitize_frontend_log_message("streaming_chat", "raw secret"),
             "event=invalid_diagnostic",
         );
-    }
-
-    #[test]
-    fn project_registry_sibling_reconcile_command_is_not_registered() {
-        let source = include_str!("lib.rs");
-        let removed_command = concat!(
-            "workspace_",
-            "reconcile_project_registry_from_",
-            "known_parent_dirs"
-        );
-
-        assert!(!source.contains(removed_command));
     }
 }
 

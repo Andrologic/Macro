@@ -684,22 +684,6 @@
     },
     {
       "families": [
-        "workspace"
-      ],
-      "name": "CreateNewProjectRepoRequest",
-      "origin": "macro_lib::workspace::metadata::CreateNewProjectRepoRequest",
-      "path": "CreateNewProjectRepoRequest.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "CreateProjectRequest",
-      "origin": "macro_lib::workspace::metadata::CreateProjectRequest",
-      "path": "CreateProjectRequest.ts"
-    },
-    {
-      "families": [
         "command_inputs"
       ],
       "name": "DbCreateMessageParams",
@@ -737,14 +721,6 @@
       "name": "DbUpdateProviderConfigParams",
       "origin": "macro_lib::commands::DbUpdateProviderConfigParams",
       "path": "DbUpdateProviderConfigParams.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "DebugResetProjectReportDto",
-      "origin": "macro_lib::workspace::metadata::DebugResetProjectReportDto",
-      "path": "DebugResetProjectReportDto.ts"
     },
     {
       "families": [
@@ -1276,14 +1252,6 @@
     },
     {
       "families": [
-        "workspace"
-      ],
-      "name": "ImportGitRepoRequest",
-      "origin": "macro_lib::workspace::metadata::ImportGitRepoRequest",
-      "path": "ImportGitRepoRequest.ts"
-    },
-    {
-      "families": [
         "db"
       ],
       "name": "ImportMessageInput",
@@ -1305,8 +1273,7 @@
         "db",
         "errors",
         "mcp",
-        "state",
-        "workspace"
+        "state"
       ],
       "name": "JsonValue",
       "origin": "ts_rs::serde_json::TsJsonValue",
@@ -1830,102 +1797,6 @@
     },
     {
       "families": [
-        "db"
-      ],
-      "name": "ProjectContextStateRecord",
-      "origin": "macro_lib::db::models::ProjectContextStateRecord",
-      "path": "ProjectContextStateRecord.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectDto",
-      "origin": "macro_lib::workspace::metadata::ProjectDto",
-      "path": "ProjectDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectGitFlowDetectionDto",
-      "origin": "macro_lib::workspace::metadata::ProjectGitFlowDetectionDto",
-      "path": "ProjectGitFlowDetectionDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectGitFlowSettingsDto",
-      "origin": "macro_lib::workspace::metadata::ProjectGitFlowSettingsDto",
-      "path": "ProjectGitFlowSettingsDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectGitSetupCommitResultDto",
-      "origin": "macro_lib::workspace::metadata::ProjectGitSetupCommitResultDto",
-      "path": "ProjectGitSetupCommitResultDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectGroupDto",
-      "origin": "macro_lib::workspace::metadata::ProjectGroupDto",
-      "path": "ProjectGroupDto.ts"
-    },
-    {
-      "families": [
-        "icons"
-      ],
-      "name": "ProjectIconDto",
-      "origin": "macro_lib::project_icon::ProjectIconDto",
-      "path": "ProjectIconDto.ts"
-    },
-    {
-      "families": [
-        "icons"
-      ],
-      "name": "ProjectIconResolutionDto",
-      "origin": "macro_lib::project_icon::ProjectIconResolutionDto",
-      "path": "ProjectIconResolutionDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectMetadataDto",
-      "origin": "macro_lib::workspace::metadata::ProjectMetadataDto",
-      "path": "ProjectMetadataDto.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "ProjectRegistryDbRepairReport",
-      "origin": "macro_lib::db::models::ProjectRegistryDbRepairReport",
-      "path": "ProjectRegistryDbRepairReport.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectRegistryDiagnosticsDto",
-      "origin": "macro_lib::workspace::metadata::ProjectRegistryDiagnosticsDto",
-      "path": "ProjectRegistryDiagnosticsDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectRegistryRepairReportDto",
-      "origin": "macro_lib::workspace::metadata::ProjectRegistryRepairReportDto",
-      "path": "ProjectRegistryRepairReportDto.ts"
-    },
-    {
-      "families": [
         "execution"
       ],
       "name": "ProjectionPage",
@@ -2107,14 +1978,6 @@
       "name": "PublicTaskTarget",
       "origin": "macro_lib::agsdl_host_tasks::PublicTaskTarget",
       "path": "PublicTaskTarget.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "ReconcileProjectRegistryInput",
-      "origin": "macro_lib::db::models::ReconcileProjectRegistryInput",
-      "path": "ReconcileProjectRegistryInput.ts"
     },
     {
       "families": [
@@ -2331,14 +2194,6 @@
       "name": "RuntimeProjectionScope030",
       "origin": "macro_lib::agsdl_host_projection030::ipc::RuntimeProjectionScope030",
       "path": "RuntimeProjectionScope030.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "SessionContextStateRecord",
-      "origin": "macro_lib::db::models::SessionContextStateRecord",
-      "path": "SessionContextStateRecord.ts"
     },
     {
       "families": [
@@ -2622,22 +2477,6 @@
     },
     {
       "families": [
-        "db"
-      ],
-      "name": "UpsertProjectContextStateInput",
-      "origin": "macro_lib::db::models::UpsertProjectContextStateInput",
-      "path": "UpsertProjectContextStateInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "UpsertSessionContextStateInput",
-      "origin": "macro_lib::db::models::UpsertSessionContextStateInput",
-      "path": "UpsertSessionContextStateInput.ts"
-    },
-    {
-      "families": [
         "web"
       ],
       "name": "WebFetchResourceDto",
@@ -2651,14 +2490,6 @@
       "name": "WebviewResourceRelease",
       "origin": "macro_lib::commands::http_resources::WebviewResourceRelease",
       "path": "WebviewResourceRelease.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceBootstrapDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceBootstrapDto",
-      "path": "WorkspaceBootstrapDto.ts"
     },
     {
       "families": [
@@ -2678,75 +2509,11 @@
     },
     {
       "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceMetadataDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceMetadataDto",
-      "path": "WorkspaceMetadataDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceMetadataRecoveryHintDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceMetadataRecoveryHintDto",
-      "path": "WorkspaceMetadataRecoveryHintDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceMetadataRecoveryReportDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceMetadataRecoveryReportDto",
-      "path": "WorkspaceMetadataRecoveryReportDto.ts"
-    },
-    {
-      "families": [
         "mounts"
       ],
       "name": "WorkspaceProjectMount",
       "origin": "macro_lib::core::workspace_execution::workspace_tools::WorkspaceProjectMount",
       "path": "WorkspaceProjectMount.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceProjectRegistryReconcileReportDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceProjectRegistryReconcileReportDto",
-      "path": "WorkspaceProjectRegistryReconcileReportDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceProjectRegistryReconcileSkippedDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceProjectRegistryReconcileSkippedDto",
-      "path": "WorkspaceProjectRegistryReconcileSkippedDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceReconcileProjectRegistryFromHintsRequestDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceReconcileProjectRegistryFromHintsRequestDto",
-      "path": "WorkspaceReconcileProjectRegistryFromHintsRequestDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto",
-      "path": "WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceRecoverMissingMetadataRequestDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceRecoverMissingMetadataRequestDto",
-      "path": "WorkspaceRecoverMissingMetadataRequestDto.ts"
     },
     {
       "families": [

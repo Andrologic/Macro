@@ -278,26 +278,6 @@ pub struct TerminalTabRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectContextStateRecord {
-    pub project_id: String,
-    pub group_id: Option<String>,
-    pub focus_project_id: Option<String>,
-    pub last_plan_id: Option<String>,
-    pub last_task_id: Option<String>,
-    pub architect_conversation_id: Option<String>,
-    pub implement_conversation_id: Option<String>,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct SessionContextStateRecord {
-    pub selected_group_id: Option<String>,
-    pub selected_project_id: Option<String>,
-    pub mode: Option<String>,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct CreateConversationInput {
     pub title: Option<String>,
     pub scope_mode: String,
@@ -495,40 +475,6 @@ pub struct InsertConversationCompactionEventInput {
     pub error_code: Option<String>,
     pub reason: Option<String>,
     pub metadata_json: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct UpsertProjectContextStateInput {
-    pub project_id: String,
-    pub group_id: Option<String>,
-    pub focus_project_id: Option<String>,
-    pub last_plan_id: Option<String>,
-    pub last_task_id: Option<String>,
-    pub architect_conversation_id: Option<String>,
-    pub implement_conversation_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct UpsertSessionContextStateInput {
-    pub selected_group_id: Option<String>,
-    pub selected_project_id: Option<String>,
-    pub mode: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct ReconcileProjectRegistryInput {
-    pub valid_group_ids: Vec<String>,
-    pub valid_project_ids: Vec<String>,
-    pub selected_group_id: Option<String>,
-    pub selected_project_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectRegistryDbRepairReport {
-    pub conversations_updated: usize,
-    pub project_contexts_deleted: usize,
-    pub project_contexts_updated: usize,
-    pub session_context_updated: bool,
 }
 
 // Native repository contracts only. No transport capability is advertised by these DTOs.

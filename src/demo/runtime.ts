@@ -45,11 +45,11 @@ export class DemoUnsupportedCommand extends Error {
 }
 /** In-memory backend. Unknown operations fail closed, never forwarded to Tauri. */
 export function createDemoRuntime(emit: (name: string, payload: unknown) => void = () => { }, { clock = Date.now } = {}) {
-  // Architect and Operate list the same projects; a project created in Architect becomes a launch destination.
+  // Sample folder of each Architect project.
   const projects = demoArchitectProjects.map(demoProject);
+  const [homeProject] = projects;
   const library = createDemoArchitectLibrary();
   const operate = createDemoOperateExamples(library, clock);
-  const [homeProject] = projects;
   const conversations = library.conversations;
   conversations.unshift(...structuredClone(demoConversations));
   const messages = library.messages;
@@ -62,11 +62,8 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[]; store?: boolean }>();
   // Simulated secret requests. Submitted values are dropped on arrival: never stored, logged or compared.
   const secretRequests = new Map<string, { resolve(outcome: unknown): void; choices: number; timer: ReturnType<typeof setTimeout> }>();
-  const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', lastSelectedProjectId: homeProject.id, lastOpenProjectPath: homeProject.path, isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {} };
+  const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {} };
   const settings = new Map<string, string>();
-  let sessionContext: Args = { mode: 'Architect', selected_project_id: homeProject.id, selected_group_id: null, selected_task_id: null, active_plan_id: null };
-  const projectContexts = new Map<string, Args>(projects.map(project => [project.id, { project_id: project.id, last_plan_id: null,
-    architect_conversation_id: null, implement_conversation_id: null }]));
   const files = new Map<string, string>(projects.map(project =>
     [`${project.path}/README.md`, `# ${project.name}\n\n${project.metadata.description}`]));
   const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } }, [DEMO_SECRET_SERVER]: { enabled: true, name: 'Facturation', transport: { type: 'streamable_http', url: DEMO_SECRET_URL } }, [DEMO_STORE_SERVER]: { enabled: true, name: 'Base clients', transport: { type: 'stdio', command: 'demo-clients', env: demoStoreRefs } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
@@ -204,7 +201,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'mcp_runtime_close_interaction_port': return;
       case 'mcp_runtime_get_snapshot': return { generatedAt: DEMO_DATE, servers: [] };
       case 'speech_list_provider_configs': return [];
-      case 'db_reconcile_project_registry': return { conversations_updated: 0, project_contexts_deleted: 0, project_contexts_updated: 0, session_context_updated: false };
       case 'window_is_maximized': return false;
       case 'window_outer_size': return { width: 1440, height: 900 };
       case 'window_outer_position': return { x: 0, y: 0 };
@@ -319,36 +315,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         settings.set(string(args.key), string(args.valueJson));
         return { key: args.key, value_json: args.valueJson, updated_at: DEMO_DATE };
       case 'db_delete_app_setting': return settings.delete(string(args.key));
-      case 'db_get_session_context_state': return structuredClone(sessionContext);
-      case 'db_get_project_context_state': return structuredClone(projectContexts.get(string(args.projectId)) ?? null);
-      case 'db_upsert_session_context_state':
-        sessionContext = { ...sessionContext, ...object(args.input) };
-        return structuredClone(sessionContext);
-      case 'db_upsert_project_context_state': {
-        const input = object(args.input);
-        const id = string(input.project_id);
-        const context = { ...projectContexts.get(id), ...input };
-        projectContexts.set(id, context);
-        return structuredClone(context);
-      }
-      case 'workspace_create_project': {
-        const p = { ...structuredClone(homeProject), id: crypto.randomUUID(), name: string(args.name) || 'Nouveau projet', path: string(args.path) || '/demo/new-project' };
-        p.metadata.description = string(args.description);
-        projects.push(p);
-        return p;
-      }
-      case 'workspace_remove_project': {
-        const id = string(args.projectId);
-        const i = projects.findIndex(p => p.id === id);
-        if (i >= 0)
-          projects.splice(i, 1);
-        return [];
-      }
-      case 'workspace_get_bootstrap': return { standaloneProjects: structuredClone(projects), projectGroups: [] };
-      case 'workspace_list_projects': return [];
-      case 'workspace_get_active_root': return '/demo';
-      case 'workspace_get_metadata': return { workspace_path: '/demo', metadata_path: '/demo/.macro', project_count: projects.length };
-      case 'workspace_resolve_project_icons': return [];
       case 'db_list_conversations': return conversations;
       case 'db_conversation_import_archives':
         if (Array.isArray(args.ids) && args.ids.length === 0) return;

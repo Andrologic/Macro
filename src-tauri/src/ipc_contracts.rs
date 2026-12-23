@@ -52,12 +52,10 @@ pub mod db {
         ConversationContentWindowInput, ConversationSourceSnapshot, ConversationToolboxStateRecord,
         CreateConversationInput, CreateMessageInput, ImportMessageInput,
         InsertConversationCompactionEventInput, Message, MessageSearchPage, MessageSearchResult,
-        ProjectContextStateRecord, ProjectRegistryDbRepairReport, ProviderAuthMetadata,
-        ProviderConfig, ProviderModelInput, ProviderSettings, ReconcileProjectRegistryInput,
-        SessionContextStateRecord, SpeechProviderConfig, TerminalTabRecord,
-        UpdateProviderConfigInput, UpsertConversationCitationInput,
-        UpsertConversationCompactionStateInput, UpsertConversationToolboxStateInput,
-        UpsertProjectContextStateInput, UpsertSessionContextStateInput,
+        ProviderAuthMetadata, ProviderConfig, ProviderModelInput, ProviderSettings,
+        SpeechProviderConfig, TerminalTabRecord, UpdateProviderConfigInput,
+        UpsertConversationCitationInput, UpsertConversationCompactionStateInput,
+        UpsertConversationToolboxStateInput,
     };
     pub use crate::db::pilot_reflections::{
         PilotReflectionMessage, PilotReflectionMessageRead, PilotReflectionToolAnchor,
@@ -66,20 +64,6 @@ pub mod db {
     pub use crate::db::tool_invocations::{
         CompleteToolInvocationInput, RecordToolInvocationInput, RecordToolInvocationResult,
         ToolEffectClass, ToolInvocation, ToolInvocationIdentity, ToolInvocationStatus,
-    };
-}
-
-pub mod workspace {
-    pub use crate::workspace::metadata::{
-        CreateNewProjectRepoRequest, CreateProjectRequest, DebugResetProjectReportDto,
-        ImportGitRepoRequest, ProjectDto, ProjectGitFlowDetectionDto, ProjectGitFlowSettingsDto,
-        ProjectGitSetupCommitResultDto, ProjectGroupDto, ProjectMetadataDto,
-        ProjectRegistryDiagnosticsDto, ProjectRegistryRepairReportDto, WorkspaceBootstrapDto,
-        WorkspaceMetadataDto, WorkspaceMetadataRecoveryHintDto, WorkspaceMetadataRecoveryReportDto,
-        WorkspaceProjectRegistryReconcileReportDto, WorkspaceProjectRegistryReconcileSkippedDto,
-        WorkspaceReconcileProjectRegistryFromHintsRequestDto,
-        WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto,
-        WorkspaceRecoverMissingMetadataRequestDto,
     };
 }
 
@@ -180,9 +164,7 @@ pub mod backup {
     pub use crate::local_backup::{BackupStatus, BackupStatusCode};
 }
 
-pub mod icons {
-    pub use crate::project_icon::{ProjectIconDto, ProjectIconResolutionDto};
-}
+pub mod icons {}
 
 pub mod config_extra {
     pub use crate::config::{DeleteOrphanSecretRequest, OrphanSecretDto};

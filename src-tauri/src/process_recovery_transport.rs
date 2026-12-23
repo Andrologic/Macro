@@ -103,7 +103,6 @@ fn native_transport() {
             commands::fs::fs_write_file,
             commands::fs::fs_list_dir,
             commands::fs::fs_delete,
-            commands::workspace::workspace_get_active_root,
         ])
         .build(mock_context(noop_assets()))
         .unwrap();
