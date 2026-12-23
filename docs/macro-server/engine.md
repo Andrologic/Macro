@@ -16,6 +16,9 @@ aucun système. Voir le [cahier des charges](../macro-server.md) et le
 Les trois paquets partagent `Cargo.lock` et la révision Argentic déclarée dans
 `[workspace.dependencies]`. Sans option `-p`, Cargo continue de cibler Desktop.
 
+Sous Linux, exécuter ces tests avec un compte ordinaire (UID différent de 0).
+Le serveur refuse de démarrer un espace sous root avant de vérifier ses dossiers.
+
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-engine -p macro-server
 ```
