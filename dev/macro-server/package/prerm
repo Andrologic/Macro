@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+# The spaces, their keys and their accounts are kept.
+if [ "$1" = remove ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl stop 'macro-server@*.service'
+    fi
+    for link in /etc/systemd/system/multi-user.target.wants/macro-server@*.service; do
+        if [ -L "$link" ]; then
+            systemctl disable "${link##*/}"
+        fi
+    done
+fi

@@ -1,0 +1,165 @@
+#!/usr/bin/env bun
+// Builds the unsigned Macro Server package for Ubuntu 24.04. See
+// docs/macro-server/installation.md.
+
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const sources = join(dirname(fileURLToPath(import.meta.url)), 'package');
+const repository = resolve(sources, '../../..');
+
+const HOST_ARCHITECTURES = { arm64: 'arm64', x64: 'amd64' };
+const ELF_MACHINES = { 62: 'amd64', 183: 'arm64' };
+// Ubuntu 24.04 ships glibc 2.39.
+const MAX_GLIBC = 39;
+// Packages of the libraries that the program may load. Any other is a mistake.
+const LIBRARY_PACKAGES = [
+  [/^(?:lib(?:c|m|dl|rt|pthread)\.so\.\d+|ld-linux-[a-z0-9-]+\.so\.\d+)$/, 'libc6 (>= 2.39)'],
+  [/^libgcc_s\.so\.1$/, 'libgcc-s1'],
+  [/^lib(?:ssl|crypto)\.so\.3$/, 'libssl3t64 (>= 3.0.13)'],
+];
+const REQUIRED_PACKAGES = ['apparmor', 'bubblewrap (>= 0.9.0)', 'passwd', 'systemd (>= 255)'];
+// Message of src/reference.rs, which only the `reference` feature compiles.
+const REFERENCE_MARKER = 'foreign read accepted';
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${command} failed: ${(result.stderr || '').trim()}`);
+  return result.stdout;
+}
+
+/** Debian orders `~` before the end of a version, as SemVer does for `-`. */
+export function debianVersion(version) {
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/.test(version)) throw new Error(`Unsupported version: ${version}`);
+  return version.replace('-', '~');
+}
+
+/** Refuse a program that must not be distributed. Otherwise, return its Debian
+ * architecture and the packages of its libraries. */
+export function inspectBinary(path) {
+  const bytes = readFileSync(path);
+  const isElf64 = bytes.length >= 64 && bytes.readUInt32BE(0) === 0x7f454c46 && bytes[4] === 2 && bytes[5] === 1;
+  const architecture = isElf64 && ELF_MACHINES[bytes.readUInt16LE(18)];
+  if (!architecture) throw new Error('The program must be a 64-bit Linux binary for ARM64 or x86-64.');
+  if (bytes.includes(REFERENCE_MARKER)) throw new Error('The program contains the reference simulation.');
+
+  const details = run('readelf', ['--wide', '--dynamic', '--version-info', path], {
+    env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024,
+  });
+  const libraries = [...details.matchAll(/\(NEEDED\).*\[(.+)\]/g)].map((match) => match[1]);
+  const packageOf = (library) => LIBRARY_PACKAGES.find(([pattern]) => pattern.test(library))?.[1];
+  const foreign = libraries.filter((library) => !packageOf(library));
+  if (foreign.length > 0) throw new Error(`Unexpected libraries: ${foreign.join(', ')}`);
+  for (const [, major, minor] of details.matchAll(/\bGLIBC_(\d+)\.(\d+)/g)) {
+    if (Number(major) !== 2 || Number(minor) > MAX_GLIBC) {
+      throw new Error(`The program needs glibc ${major}.${minor}, newer than Ubuntu 24.04.`);
+    }
+  }
+  return { architecture, libraryPackages: [...new Set(libraries.map(packageOf))].sort() };
+}
+
+function compile() {
+  // Do not publish the paths of the build machine in panic messages.
+  const flags = [
+    `--remap-path-prefix=${process.env.CARGO_HOME || join(homedir(), '.cargo')}=/cargo`,
+    `--remap-path-prefix=${repository}=/macro`,
+  ];
+  const target = resolve(process.env.CARGO_TARGET_DIR || join(repository, 'src-tauri/target'), 'macro-server-package');
+  run('cargo', ['build', '--locked', '--release', '--manifest-path', join(repository, 'src-tauri/Cargo.toml'), '-p', 'macro-server'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: {
+      ...process.env,
+      CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f'),
+      CARGO_PROFILE_RELEASE_STRIP: 'symbols',
+      CARGO_TARGET_DIR: target,
+    },
+  });
+  return join(target, 'release/macro-server');
+}
+
+function controlFile({ version, architecture, installedSize, depends }) {
+  return `Package: macro-server
+Version: ${version}
+Architecture: ${architecture}
+Maintainer: Andrologic
+Installed-Size: ${installedSize}
+Depends: ${depends.join(', ')}
+Section: net
+Priority: optional
+Homepage: https://github.com/Andrologic/Macro
+Description: Private host for Macro's agentic systems
+ Runs each private space as its own unprivileged systemd service.
+`;
+}
+
+/** Assemble the package. The same inputs and date give the same bytes. */
+export function buildPackage({ binary, output, version, epoch }) {
+  const { architecture, libraryPackages } = inspectBinary(binary);
+  const packageVersion = debianVersion(version);
+  const root = mkdtempSync(join(tmpdir(), 'macro-server-package-'));
+  try {
+    // Do not depend on the umask of the caller.
+    const directory = (path) => {
+      let current = root;
+      chmodSync(root, 0o755);
+      for (const part of path.split('/')) {
+        current = join(current, part);
+        mkdirSync(current, { recursive: true });
+        chmodSync(current, 0o755);
+      }
+    };
+    const install = (source, path, mode = 0o644) => {
+      directory(dirname(path));
+      copyFileSync(source, join(root, path));
+      chmodSync(join(root, path), mode);
+    };
+    const write = (content, path) => {
+      directory(dirname(path));
+      writeFileSync(join(root, path), content);
+      chmodSync(join(root, path), 0o644);
+    };
+    install(binary, 'usr/lib/macro-server/macro-server', 0o755);
+    install(join(sources, 'macro-server-setup'), 'usr/sbin/macro-server-setup', 0o755);
+    install(join(sources, 'macro-server@.service'), 'usr/lib/systemd/system/macro-server@.service');
+    install(join(sources, 'apparmor'), 'etc/apparmor.d/macro-server');
+    install(join(repository, 'LICENSE'), 'usr/share/doc/macro-server/copyright');
+    for (const script of ['postinst', 'prerm', 'postrm']) install(join(sources, script), `DEBIAN/${script}`, 0o755);
+    write('/etc/apparmor.d/macro-server\n', 'DEBIAN/conffiles');
+    const installedSize = Math.ceil(statSync(binary).size / 1024) + 64;
+    write(controlFile({
+      version: packageVersion, architecture, installedSize, depends: [...libraryPackages, ...REQUIRED_PACKAGES],
+    }), 'DEBIAN/control');
+
+    mkdirSync(output, { recursive: true });
+    const path = join(output, `macro-server_${packageVersion}_${architecture}.deb`);
+    run('dpkg-deb', ['--root-owner-group', '-Zxz', '--build', root, path], {
+      env: { ...process.env, SOURCE_DATE_EPOCH: String(epoch) },
+    });
+    return path;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  try {
+    const { values } = parseArgs({ options: { output: { type: 'string' }, binary: { type: 'string' } } });
+    if (!values.output) throw new Error('usage: build-package.mjs --output <directory> [--binary <program>]');
+    if (!values.binary && (process.platform !== 'linux' || !HOST_ARCHITECTURES[process.arch])) {
+      throw new Error('Build on Linux ARM64 or x86-64, or give a program with --binary.');
+    }
+    const { version } = JSON.parse(readFileSync(join(repository, 'package.json'), 'utf8'));
+    const epoch = process.env.SOURCE_DATE_EPOCH || run('git', ['log', '-1', '--format=%ct'], { cwd: repository }).trim();
+    const binary = values.binary ? resolve(values.binary) : compile();
+    const path = buildPackage({ binary, output: resolve(values.output), version, epoch });
+    console.log(`Unsigned package: ${path}`);
+  } catch (error) {
+    console.error(`macro-server package: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

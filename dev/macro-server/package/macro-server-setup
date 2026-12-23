@@ -1,0 +1,191 @@
+#!/bin/sh
+# Creates the owner's space and starts it. This is the installation part of the
+# host service described in docs/macro-server/spaces.md, which does not exist yet.
+set -eu
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+state=/var/lib/macro-server
+record=$state/host/owner-space
+# Above the 16-bit and systemd ranges, below the first subordinate UID (100000).
+first_uid=70000
+last_uid=79999
+
+fail() {
+    echo "macro-server-setup: $*" >&2
+    exit 1
+}
+
+# directory PATH MODE: create a root directory, or check the existing one.
+directory() {
+    if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+        mkdir -m "$2" -- "$1"
+    fi
+    require directory "$1" "0:0:$2"
+}
+
+# require TYPE PATH UID:GID:MODE: refuse a link, another type, owner or mode.
+require() {
+    [ ! -L "$2" ] || fail "$2 is a symbolic link"
+    [ "$(stat -c '%F:%u:%g:%a' -- "$2" 2>/dev/null)" = "$1:$3" ] ||
+        fail "$2 is missing, or its type, owner or mode is wrong (expected $1:$3)"
+}
+
+# replace TEMPORARY FINAL: never leave a partial file under the final name.
+replace() {
+    sync -- "$1"
+    mv -T -- "$1" "$2"
+    sync -- "$(dirname -- "$2")"
+}
+
+write_record() {
+    printf '%s %s\n' "$1" "$2" >"$record.new"
+    replace "$record.new" "$record"
+}
+
+# Read the state and identifier, recorded before anything else is created.
+read_record() {
+    require 'regular file' "$record" 0:0:600
+    read -r phase id extra <"$record" || fail "$record is not readable"
+    case $id in *[!a-z2-7]*) fail "$record is invalid" ;; esac
+    case $phase in provisioning | prepared) ;; *) fail "$record is invalid" ;; esac
+    [ "${#id}" -eq 26 ] && [ -z "$extra" ] || fail "$record is invalid"
+    account=ms-$id
+    root=$state/spaces/$id
+    key=$state/keys/$id.cred
+    policy=$state/policy/$id.json
+}
+
+next_uid() {
+    { getent passwd; getent group; } | awk -F: -v first=$first_uid -v last=$last_uid '
+        BEGIN { next_id = first }
+        $3 >= next_id && $3 <= last { next_id = $3 + 1 }
+        END { if (next_id > last) exit 1; print next_id }' ||
+        fail "no UID is left between $first_uid and $last_uid"
+}
+
+create_account() {
+    if ! getent group "$account" >/dev/null; then
+        new_gid=$(next_uid)
+        groupadd --gid "$new_gid" "$account"
+    fi
+    if ! getent passwd "$account" >/dev/null; then
+        new_uid=$(getent group "$account" | cut -d: -f3)
+        # --system avoids subordinate UIDs, but warns about the range.
+        useradd --system --uid "$new_uid" --gid "$new_uid" --no-create-home \
+            --home-dir "$root/home" --shell /usr/sbin/nologin "$account"
+    fi
+}
+
+read_account() {
+    entry=$(getent passwd "$account") || fail "the account $account is missing"
+    uid=$(printf '%s\n' "$entry" | cut -d: -f3)
+    [ "$uid" -ge "$first_uid" ] && [ "$uid" -le "$last_uid" ] &&
+        [ "$(printf '%s\n' "$entry" | cut -d: -f4,6,7)" = "$uid:$root/home:/usr/sbin/nologin" ] ||
+        fail "the account $account was not created by Macro Server"
+    [ "$(getent group "$account" | cut -d: -f3)" = "$uid" ] ||
+        fail "the group $account is missing or has the wrong GID"
+}
+
+# Build the root under a name that no space can have, then rename it. Once it
+# belongs to the space, root never creates or changes anything below it.
+create_root() {
+    [ ! -e "$root" ] && [ ! -L "$root" ] || return 0
+    new=$state/spaces/.new-$id
+    rm -rf -- "$new"
+    mkdir -- "$new"
+    for name in data config vault connect staging logs home; do
+        mkdir -- "$new/$name"
+    done
+    chown -R -- "$uid:$uid" "$new"
+    replace "$new" "$root"
+}
+
+# The clear key only goes through pipes. An existing key is never replaced: the
+# vault would become unreadable.
+create_key() {
+    [ ! -e "$key" ] && [ ! -L "$key" ] || return 0
+    new=$state/keys/.new-$id
+    rm -f -- "$new"
+    head -c 32 /dev/urandom | systemd-creds encrypt --name=space-kek - "$new"
+    [ "$(systemd-creds decrypt --name=space-kek "$new" - | wc -c)" -eq 32 ] ||
+        fail "the vault key could not be encrypted"
+    chmod 600 -- "$new"
+    replace "$new" "$key"
+}
+
+# No account is associated, so no departure is admitted.
+create_policy() {
+    [ ! -e "$policy" ] && [ ! -L "$policy" ] || return 0
+    new=$state/policy/.new-$id
+    rm -f -- "$new"
+    printf '{"v":1,"spaceId":"%s","revision":1,"kind":"owner","account":null,"admission":"closed","reason":"associationRequired"}\n' \
+        "$id" >"$new"
+    chown -- "0:$uid" "$new"
+    chmod 640 -- "$new"
+    replace "$new" "$policy"
+}
+
+prepare() {
+    directory "$state" 711
+    directory "$state/host" 700
+    exec 9<"$state/host"
+    flock -n 9 || fail "another setup is running"
+    directory "$state/keys" 700
+    directory "$state/policy" 711
+    directory "$state/spaces" 711
+
+    if [ ! -e "$record" ] && [ ! -L "$record" ]; then
+        [ -z "$(ls -A -- "$state/keys" "$state/policy" "$state/spaces" | grep -v -e '^$' -e ':$')" ] ||
+            fail "spaces exist, but $record is missing"
+        write_record provisioning "$(head -c 17 /dev/urandom | base32 | tr A-Z a-z | cut -c1-26)"
+    fi
+    read_record
+    if [ "$phase" = provisioning ]; then
+        create_account
+        read_account
+        create_root
+        create_key
+        create_policy
+    fi
+    # Once prepared, a missing part means a loss or a withdrawal. Report it.
+    read_account
+    require directory "$root" "$uid:$uid:700"
+    for name in data config home; do
+        require directory "$root/$name" "$uid:$uid:700"
+    done
+    require 'regular file' "$key" 0:0:600
+    require 'regular file' "$policy" "0:$uid:640"
+    [ "$phase" = prepared ] || write_record prepared "$id"
+    echo "The private space $id is ready."
+}
+
+start() {
+    read_record
+    [ "$phase" = prepared ] || fail "the space is not prepared"
+    unit=macro-server@$id.service
+    if systemctl start "$unit"; then
+        systemctl enable "$unit"
+        echo "$unit is running and will start with the machine."
+        echo "It is not associated with an account: this version provides no association link."
+        return 0
+    fi
+    status=$(systemctl show --property=ExecMainStatus --value "$unit")
+    systemctl stop "$unit"
+    systemctl disable "$unit"
+    if [ "$status" = 69 ]; then
+        echo "macro-server-setup: this version of Macro Server cannot serve a space yet. The space is kept, $unit is stopped and there is no association link." >&2
+        exit 69
+    fi
+    fail "$unit did not start. See: journalctl --unit=$unit"
+}
+
+[ "$(id -u)" -eq 0 ] || fail "run this command as root"
+case "$#:${1-}" in
+    1:prepare) prepare ;;
+    1:start) start ;;
+    *)
+        echo "usage: macro-server-setup prepare | start" >&2
+        exit 64
+        ;;
+esac

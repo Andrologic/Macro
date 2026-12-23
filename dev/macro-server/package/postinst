@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    if aa-enabled --quiet 2>/dev/null; then
+        apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/macro-server
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+    fi
+fi

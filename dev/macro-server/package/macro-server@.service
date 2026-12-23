@@ -1,0 +1,46 @@
+# One instance per space. The properties come from docs/macro-server/spaces.md.
+[Unit]
+Description=Macro Server space %i
+Documentation=https://github.com/Andrologic/Macro/tree/main/docs/macro-server
+After=network.target
+AssertPathExists=/var/lib/macro-server/policy/%i.json
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+User=ms-%i
+Group=ms-%i
+UMask=0077
+# Argentic needs a home directory. Each space has its own, inside its root.
+Environment=HOME=/var/lib/macro-server/spaces/%i/home
+WorkingDirectory=/var/lib/macro-server/spaces/%i
+ExecStart=/usr/lib/macro-server/macro-server space --space-id %i --root /var/lib/macro-server/spaces/%i
+LoadCredentialEncrypted=space-kek:/var/lib/macro-server/keys/%i.cred
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/macro-server/spaces/%i
+LimitCORE=0
+# Do not add RestrictNamespaces, a bare @system-service filter or an option that
+# masks part of /proc: Bubblewrap, which confines the tools, would not start.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+Delegate=cpu memory pids
+DelegateSubgroup=host
+MemoryMax=75%
+TasksMax=4096
+CPUQuota=400%
+
+KillMode=control-group
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+# 64 usage, 69 not implemented, 73 locked, 78 invalid space: a restart cannot help.
+RestartPreventExitStatus=64 69 73 78
+
+[Install]
+WantedBy=multi-user.target
