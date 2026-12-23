@@ -58,11 +58,11 @@ where
 }
 
 /// Last checks of one delivery.
-struct DeliveryGate<'a, A> {
-    authority: &'a A,
-    instance: &'a SpaceInstanceStore,
+pub(super) struct DeliveryGate<'a, A> {
+    pub authority: &'a A,
+    pub instance: &'a SpaceInstanceStore,
     /// Rights under which the request was authorized.
-    rights: &'a Rights,
+    pub rights: &'a Rights,
 }
 
 impl<A: DeliveryAuthority> Gate for DeliveryGate<'_, A> {

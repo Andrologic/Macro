@@ -4,12 +4,13 @@
 //!
 //! It serves only the operations it implements **and** the host enables. The
 //! default is none, and nothing in Macro Server enables any today. Publications
-//! also need a service, given with [`Producer::with_publications`].
+//! and schedules also need a service, given with [`Producer::with_publications`]
+//! and [`Producer::with_schedules`].
 use super::{
     association::{Associated, PendingOffer},
     canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
     ensure,
-    identity::Binding,
+    identity::{Binding, Usage},
     mandate::{admit_validation, Mandate},
     message::Message,
     operation::{Capability, Operation},
@@ -34,8 +35,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-/// Functions whose effects exist in this module. Publication needs an injected
-/// service.
+/// Functions whose effects exist in this module. Publication and schedules need
+/// an injected service.
 const IMPLEMENTED: [Capability; 3] = [
     Capability::Rights,
     Capability::Receipts,
@@ -394,6 +395,40 @@ impl PublicationService for NoPublications {
     }
 }
 
+/// Effects of `schedule.create`, supplied by the host of a personal space.
+pub trait ScheduleService {
+    /// Whether the service writes in the space of this exact association.
+    fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
+
+    /// Answer one opened request. A new schedule asks `authority` first, then
+    /// reads the instance and the rights again in the transaction that writes it.
+    fn handle(
+        &self,
+        request: &Message,
+        scope: Scope<'_>,
+        authority: &impl DeliveryAuthority,
+    ) -> impl Future<Output = Check<Message>> + Send;
+}
+
+/// Default of a producer: no schedule is created, whatever the host enables.
+#[derive(Debug, Clone, Copy)]
+pub struct NoSchedules;
+
+impl ScheduleService for NoSchedules {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        false
+    }
+
+    async fn handle(
+        &self,
+        _: &Message,
+        _: Scope<'_>,
+        _: &impl DeliveryAuthority,
+    ) -> Check<Message> {
+        Err(Code("capability_unavailable"))
+    }
+}
+
 /// Outcome of one poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -416,10 +451,11 @@ pub struct Instance<H> {
     pub enabled: BTreeSet<Capability>,
 }
 
-pub struct Producer<T, S, H, C, P = NoPublications> {
+pub struct Producer<T, S, H, C, P = NoPublications, G = NoSchedules> {
     transport: T,
     store: S,
     publications: P,
+    schedules: G,
     clock: C,
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
@@ -453,6 +489,7 @@ where
             transport,
             store,
             publications: NoPublications,
+            schedules: NoSchedules,
             clock,
             instance,
             capabilities,
@@ -461,13 +498,15 @@ where
             session_refused: AtomicBool::new(false),
         })
     }
+}
 
+impl<T, S, H, C, G> Producer<T, S, H, C, NoPublications, G> {
     /// Serve publications with this service. It is announced only if the host
     /// enabled the function too. A service of another association is refused.
     pub fn with_publications<P: PublicationService>(
         self,
         publications: P,
-    ) -> Check<Producer<T, S, H, C, P>> {
+    ) -> Check<Producer<T, S, H, C, P, G>> {
         let instance = &self.instance;
         ensure(
             publications.serves(&instance.origin, &instance.binding),
@@ -481,6 +520,7 @@ where
             transport: self.transport,
             store: self.store,
             publications,
+            schedules: self.schedules,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -491,13 +531,48 @@ where
     }
 }
 
-impl<T, S, H, C, P> Producer<T, S, H, C, P>
+impl<T, S, H, C, P> Producer<T, S, H, C, P, NoSchedules> {
+    /// Create schedules with this service. It is announced only if the host
+    /// enabled the function too, and never by a guest space: the contract refuses
+    /// that announcement. A service of another association is refused.
+    pub fn with_schedules<G: ScheduleService>(
+        self,
+        schedules: G,
+    ) -> Check<Producer<T, S, H, C, P, G>> {
+        let instance = &self.instance;
+        ensure(
+            schedules.serves(&instance.origin, &instance.binding),
+            "identity_mismatch",
+        )?;
+        let mut capabilities = self.capabilities;
+        if instance.enabled.contains(&Capability::Schedules)
+            && instance.binding.usage == Usage::Personal
+        {
+            capabilities.insert(Capability::Schedules);
+        }
+        Ok(Producer {
+            transport: self.transport,
+            store: self.store,
+            publications: self.publications,
+            schedules,
+            clock: self.clock,
+            instance: self.instance,
+            capabilities,
+            session: self.session,
+            session_synced: self.session_synced,
+            session_refused: self.session_refused,
+        })
+    }
+}
+
+impl<T, S, H, C, P, G> Producer<T, S, H, C, P, G>
 where
     T: RelayTransport + Sync,
     S: InstanceStore,
     H: SealedSuite,
     C: Clock,
     P: PublicationService,
+    G: ScheduleService,
 {
     /// Functions announced and accepted by this producer.
     pub fn capabilities(&self) -> &BTreeSet<Capability> {
@@ -666,6 +741,10 @@ where
             | Operation::PublicationAbort => {
                 let authority = self.authority(&delivery.delivery_id);
                 self.publications.handle(request, scope, &authority).await
+            }
+            Operation::ScheduleCreate => {
+                let authority = self.authority(&delivery.delivery_id);
+                self.schedules.handle(request, scope, &authority).await
             }
             _ => Err(Code("capability_unavailable")),
         }

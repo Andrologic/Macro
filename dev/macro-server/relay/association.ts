@@ -125,8 +125,9 @@ try {
         return response;
       },
     }, binding, () => true, new Map(), () => {});
-    // Noon UTC avoids the repeated hour in Paris. The local timing tests cover DST.
-    const firstAtMs = Math.floor(Date.now() / 86_400_000) * 86_400_000 + 36 * 3_600_000;
+    // Choose 06:00 or 18:00 UTC, within the grant and outside repeated hours in Paris.
+    const hour = 3_600_000;
+    const firstAtMs = (Math.ceil((Date.now() / hour + 1 - 6) / 12) * 12 + 6) * hour;
     const timeZone = 'Europe/Paris';
     const result = await schedules.createDaily(item, { firstAtMs, timeZone });
     if (submissions !== 1 || lookups !== 1 || !result?.scheduleId

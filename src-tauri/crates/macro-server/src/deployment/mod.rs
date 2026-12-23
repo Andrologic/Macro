@@ -46,7 +46,7 @@ use serde_json::{json, Value};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 use staging::{Artifact, Prepared, Record, Staging, ARCHIVE, SETTINGS};
 use std::{future::Future, sync::Arc};
-use store::{Deployment, Installed};
+use store::{Deployment, Family, Installed};
 use tokio::sync::Mutex;
 
 /// A reception without progress expires after this delay.
@@ -82,9 +82,38 @@ struct Caller<'a> {
     generation: i64,
 }
 
+/// Authorization of the relay for one effect.
 struct Permit {
     started: i64,
     deadline: i64,
+}
+
+impl Permit {
+    async fn ask(clock: &impl Clock, gate: &impl Gate) -> Check<Self> {
+        let started = clock.now();
+        let deadline = gate.authorize().await?;
+        Ok(Self { started, deadline })
+    }
+
+    /// Last checks, in the transaction of the effect when there is one. Return
+    /// the current time and the last revocation applied.
+    async fn recheck(
+        &self,
+        db: &mut SqliteConnection,
+        clock: &impl Clock,
+        caller: &Caller<'_>,
+        gate: &impl Gate,
+    ) -> Check<(i64, i64)> {
+        let floor = store::check_space(db, caller.binding).await?;
+        let sequence = gate.recheck(db, caller.device, caller.generation).await?;
+        let now = clock.now();
+        // A clock set back would move the start of the mandate.
+        check(
+            now >= floor && now >= self.started && now < self.deadline,
+            "unavailable",
+        )?;
+        Ok((now, sequence))
+    }
 }
 
 /// Publications of one space. A second instance on the same space is refused.
@@ -141,12 +170,12 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         let now = self.clock.now().max(floor);
         if let Some(id) = body["operation_id"].as_str() {
             if request.operation() == Operation::OperationRead {
-                let receipt = readable(store::receipt(&mut db, id).await)?
+                let receipt = readable(store::receipt(&mut db, Family::Publication, id).await)?
                     .filter(|receipt| json!(receipt.operation) == body["operation"])
                     .ok_or(Code("not_found"))?;
                 return Message::response(request, json!({ "receipt": receipt }));
             }
-            if let Some(answer) = replay(&mut db, request, device).await? {
+            if let Some(answer) = replay(&mut db, Family::Publication, request, device).await? {
                 return Ok(answer);
             }
         }
@@ -173,7 +202,7 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
     /// caller checks the rights first.
     pub async fn receipt(&self, operation_id: &str) -> Check<Option<Receipt>> {
         let mut db = self.store.pool().acquire().await?;
-        readable(store::receipt(&mut db, operation_id).await)
+        readable(store::receipt(&mut db, Family::Publication, operation_id).await)
     }
 
     /// Remove expired or unconfirmed receptions, the bytes of finished ones and
@@ -583,12 +612,9 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
     }
 
     async fn permit(&self, gate: &impl Gate) -> Check<Permit> {
-        let started = self.clock.now();
-        let deadline = gate.authorize().await?;
-        Ok(Permit { started, deadline })
+        Permit::ask(&self.clock, gate).await
     }
 
-    /// Last checks, in the transaction of the effect when there is one.
     async fn recheck(
         &self,
         db: &mut SqliteConnection,
@@ -596,15 +622,7 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         gate: &impl Gate,
         permit: &Permit,
     ) -> Check<(i64, i64)> {
-        let floor = store::check_space(db, caller.binding).await?;
-        let sequence = gate.recheck(db, caller.device, caller.generation).await?;
-        let now = self.clock.now();
-        // A clock set back would move the start of the mandate.
-        check(
-            now >= floor && now >= permit.started && now < permit.deadline,
-            "unavailable",
-        )?;
-        Ok((now, sequence))
+        permit.recheck(db, &self.clock, caller, gate).await
     }
 }
 
@@ -797,13 +815,14 @@ fn readable(found: Check<Option<Receipt>>) -> Check<Option<Receipt>> {
 /// Stored answer of a repeated request.
 async fn replay(
     db: &mut SqliteConnection,
+    family: Family,
     request: &Message,
     device: &Device,
 ) -> Check<Option<Message>> {
     let id = request.value()["body"]["operation_id"]
         .as_str()
         .unwrap_or_default();
-    let stored = store::receipt(db, id).await?;
+    let stored = store::receipt(db, family, id).await?;
     match inspect_retry(stored.as_ref(), request, device)? {
         Attempt::Execute => Ok(None),
         Attempt::Replay => {

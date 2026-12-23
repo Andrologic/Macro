@@ -6,19 +6,20 @@
 use crate::{
     connect::{
         canonical::*,
-        identity::Binding,
+        identity::{Binding, Usage},
         mandate::Mandate,
         message::Message,
         operation::{Capability, Permission},
         producer::*,
         receipt::Receipt,
+        rights::Scope,
         rights::{Device, Rights},
         sealed::{SealedSuite, SUITE},
         session::*,
         transport::*,
         Check, Code,
     },
-    examples::{code, device, from, valid},
+    examples::{code, device, from, schedule, valid},
     session::{challenge, now, relay},
 };
 use serde_json::{json, Value};
@@ -315,8 +316,8 @@ fn reply(status: u16, value: Value) -> RelayReply {
     RelayReply { status, body }
 }
 
-struct Bench<S = MemoryStore, P = NoPublications> {
-    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P>,
+struct Bench<S = MemoryStore, P = NoPublications, G = NoSchedules> {
+    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G>,
     relay: MemoryRelay,
     store: S,
     clock: TestClock,
@@ -399,14 +400,15 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 4] = [
+const ALL: [Capability; 5] = [
+    Capability::Schedules,
     Capability::Rights,
     Capability::Publication,
     Capability::Mandates,
     Capability::Receipts,
 ];
 
-impl<S, P> Bench<S, P> {
+impl<S, P, G> Bench<S, P, G> {
     /// Seal a request as the owner's device would, then queue it.
     fn deliver(&self, message: &Value, change: impl Fn(&mut Value)) {
         let mut envelope = json!({
@@ -504,6 +506,99 @@ fn a_function_without_an_implementation_is_never_announced() {
     let refused = bench.ask(valid("request-publication-begin").value());
     assert_eq!(refused["code"], "capability_unavailable");
     assert_eq!(refused["capability"], "macro-server-publication-1");
+}
+
+/// Service that answers with the example, once the relay authorized it.
+struct Scheduling(bool);
+
+impl ScheduleService for Scheduling {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        self.0
+    }
+    async fn handle(
+        &self,
+        request: &Message,
+        _: Scope<'_>,
+        authority: &impl DeliveryAuthority,
+    ) -> Check<Message> {
+        authority.authorize().await?;
+        let example = schedule("response-schedule-create-daily");
+        Message::response(request, example.value()["result"].clone())
+    }
+}
+
+/// Answer of a producer that has the service, and the deliveries it authorized.
+fn ask_scheduling(
+    enabled: &[Capability],
+    usage: Usage,
+    status: u16,
+    request: &Value,
+) -> (Value, Vec<String>) {
+    let (mut binding, signing_key, record) = association();
+    binding.usage = usage;
+    let owner = device(&json!(record.rights));
+    let store = MemoryStore::default();
+    store
+        .0
+        .lock()
+        .unwrap()
+        .devices
+        .insert(owner.clone(), record);
+    let bench = bench_on(store, enabled, binding, signing_key, owner);
+    bench.relay.0.lock().unwrap().authorize_status = status;
+    bench.deliver(request, |_| {});
+    let (relay, binding, owner) = (bench.relay, bench.binding, bench.owner);
+    let mut producer = bench.producer.with_schedules(Scheduling(true)).unwrap();
+    assert_eq!(run(producer.step()), Ok(Step::Answered));
+    let bench = Bench {
+        producer,
+        relay,
+        store: bench.store,
+        clock: bench.clock,
+        binding,
+        owner,
+    };
+    let authorized = bench.relay.0.lock().unwrap().authorized.clone();
+    (bench.opened(), authorized)
+}
+
+#[test]
+fn schedules_need_the_service_the_host_and_a_personal_space() {
+    let request = schedule("request-schedule-create-daily");
+    let ask = |enabled: &[Capability], usage| {
+        let (announced, _) = ask_scheduling(enabled, usage, 200, &capabilities_request());
+        let capabilities: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        let answer = ask_scheduling(enabled, usage, 200, request.value());
+        (capabilities.contains(&Capability::Schedules), answer)
+    };
+    let (announced, (answer, authorized)) = ask(&ALL, Usage::Personal);
+    assert!(announced);
+    let example = schedule("response-schedule-create-daily");
+    assert_eq!(answer["result"], example.value()["result"]);
+    assert_eq!(authorized, ["delivery-01"]);
+
+    for (enabled, usage) in [
+        (&ALL[..], Usage::Invited),
+        (&[Capability::Receipts][..], Usage::Personal),
+        (&[][..], Usage::Personal),
+    ] {
+        let (announced, (answer, authorized)) = ask(enabled, usage);
+        assert!(!announced);
+        assert_eq!(answer["code"], "capability_unavailable");
+        assert_eq!(answer["capability"], "macro-server-schedules-1");
+        assert!(authorized.is_empty());
+    }
+
+    // Enabled without a service, then with the service of another association.
+    let mut alone = bench(&ALL);
+    let refused = alone.ask(request.value());
+    assert_eq!(refused["capability"], "macro-server-schedules-1");
+    let refused = bench(&ALL).producer.with_schedules(Scheduling(false));
+    assert_eq!(code(refused), Some("identity_mismatch"));
+    assert!(!NoSchedules.serves(&relay(), &alone.binding));
+
+    let (refused, _) = ask_scheduling(&ALL, Usage::Personal, 403, request.value());
+    assert_eq!(refused["code"], "forbidden");
 }
 
 #[test]

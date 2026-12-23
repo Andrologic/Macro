@@ -275,6 +275,8 @@ fn open_policy() -> String {
     .to_string()
 }
 
+#[path = "remote.rs"]
+mod remote;
 #[path = "../support/report.rs"]
 mod report;
 use report::archive;

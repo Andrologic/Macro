@@ -29,6 +29,9 @@ pub enum Capability {
     Mandates,
     #[serde(rename = "macro-server-receipts-1")]
     Receipts,
+    /// Never served by a guest space.
+    #[serde(rename = "macro-server-schedules-1")]
+    Schedules,
 }
 
 /// Rights of a device on one instance. None implies another.
@@ -100,6 +103,8 @@ pub enum Operation {
     MandateSync,
     #[serde(rename = "mandate.validate")]
     MandateValidate,
+    #[serde(rename = "schedule.create")]
+    ScheduleCreate,
     #[serde(rename = "operation.read")]
     OperationRead,
 }
@@ -147,6 +152,7 @@ impl Operation {
             Self::MandateRead => (Instance, Some(P::DeploymentsRead), Some(C::Mandates)),
             Self::MandateRevoke => (Connect, Some(P::MandatesRevoke), Some(C::Mandates)),
             Self::MandateSync | Self::MandateValidate => (Connect, None, Some(C::Mandates)),
+            Self::ScheduleCreate => (Instance, Some(P::SchedulesManage), Some(C::Schedules)),
             Self::OperationRead => (Instance, None, Some(C::Receipts)),
         };
         let principal = match self {

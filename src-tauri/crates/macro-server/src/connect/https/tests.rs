@@ -368,8 +368,11 @@ async fn register_offer_against_bun_relay() {
         .await
         .unwrap();
     use crate::{
-        connect::publications::SpacePublications,
+        connect::{publications::SpacePublications, schedules::SpaceSchedules},
+        connections::access::PersonalModels,
+        deployment::Launches,
         deployment::{AgentCapability, HostInspector, HostModel, Publications},
+        host::Kind,
     };
     let store = Arc::new(store);
     let policy = crate::policy::PolicyGate::for_local_owner(&store, &origin, &binding.account_id);
@@ -388,6 +391,27 @@ async fn register_offer_against_bun_relay() {
         local_network: false,
     }])
     .unwrap();
+    // Advance only the planner's clock, never the relay's session or TLS clocks.
+    use std::sync::atomic::{AtomicI64, Ordering};
+    struct PlannerClock(Arc<AtomicI64>);
+    impl Clock for PlannerClock {
+        fn now(&self) -> i64 {
+            self.0.load(Ordering::Relaxed).max(Wall.now())
+        }
+    }
+    let deadline = Arc::new(AtomicI64::new(0));
+    let models = PersonalModels::new(store.clone(), Kind::Owner, vec![]).unwrap();
+    let (mut launches, _) = Launches::open(
+        store.clone(),
+        models,
+        PlannerClock(deadline.clone()),
+        [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+    )
+    .await
+    .unwrap();
+    Arc::get_mut(&mut launches).unwrap().set_test_policy(policy);
+    let mut planner = launches.planner().unwrap();
+    let schedules = SpaceSchedules::new(launches, instance_store.clone());
     let publications = Publications::open(
         store.clone(),
         inspector,
@@ -412,13 +436,18 @@ async fn register_offer_against_bun_relay() {
                 Capability::Publication,
                 Capability::Mandates,
                 Capability::Receipts,
+                Capability::Schedules,
             ]
             .into_iter()
             .collect(),
         },
     )
     .unwrap();
-    let mut producer = producer.with_publications(service).unwrap();
+    let mut producer = producer
+        .with_publications(service)
+        .unwrap()
+        .with_schedules(schedules)
+        .unwrap();
     let operations = [
         "rights.read",
         "capabilities.read",
@@ -429,6 +458,8 @@ async fn register_offer_against_bun_relay() {
         "publication.confirm",
         "operation.read",
         "mandate.read",
+        "schedule.create",
+        "operation.read",
     ];
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let (answered, mut replies) = tokio::sync::mpsc::unbounded_channel();
@@ -504,7 +535,20 @@ async fn register_offer_against_bun_relay() {
     .fetch_one(store.pool())
     .await
     .unwrap();
-    assert_eq!(counts, (1, 0, 0));
+    assert_eq!(counts, (1, 0, 1));
+    let receipts: Vec<i64> = sqlx::query_scalar(
+        "SELECT a.next_at_ms FROM server_operations o JOIN server_schedules s
+         ON json_extract(o.receipt_json, '$.result.schedule_id') = s.schedule_id
+         JOIN architect_launch_schedules a ON a.id = s.schedule_id
+         WHERE o.kind = 'schedule.create' AND o.state = 'succeeded' AND o.target_id = s.deployment_id
+           AND json_extract(o.receipt_json, '$.result.first_at_ms') = a.next_at_ms",
+    ).fetch_all(store.pool()).await.unwrap();
+    assert_eq!(receipts.len(), 1);
+    let initial = planner.tick().await;
+    assert!(
+        initial.failures.is_empty() && initial.refused.is_empty() && initial.settled.is_empty(),
+        "{initial:?}"
+    );
     // The device revoked the only mandate while the producer was stopped.
     producer.connect().await.unwrap();
     assert_eq!(producer.sync_revocations().await.unwrap(), 1);
@@ -518,6 +562,25 @@ async fn register_offer_against_bun_relay() {
     assert_eq!(producer.sync_revocations().await.unwrap(), 1);
     writeln!(pipe, "stop").unwrap();
     drop(producer);
+    deadline.store(receipts[0], Ordering::Relaxed);
+    let tick = planner.tick().await;
+    assert!(
+        tick.failures.is_empty() && tick.settled.is_empty(),
+        "{tick:?}"
+    );
+    assert_eq!(tick.refused.len(), 1, "{tick:?}");
+    assert_eq!(tick.refused[0].refusal.code(), "mandate_revoked");
+    let retry = planner.tick().await;
+    assert!(
+        retry.failures.is_empty() && retry.refused.is_empty() && retry.settled.is_empty(),
+        "{retry:?}"
+    );
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM server_runs")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    assert_eq!(runs, 0);
+    drop(planner);
     Arc::try_unwrap(store).ok().unwrap().close().await;
     assert!(child.wait().unwrap().success());
 }

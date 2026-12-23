@@ -25,6 +25,8 @@ pub mod publication;
 pub mod publications;
 pub mod receipt;
 pub mod rights;
+#[cfg(target_os = "linux")]
+pub mod schedules;
 pub mod sealed;
 pub mod session;
 #[cfg(target_os = "linux")]
@@ -46,6 +48,8 @@ pub const OFFER_MS: i64 = 15 * 60_000;
 pub const CAPABILITIES_MS: i64 = 5 * 60_000;
 /// Longest validity of a mandate after its last validation by Connect.
 pub const MANDATE_MS: i64 = 24 * 60 * 60_000;
+/// Last instant a schedule can compute, at the end of the year 262142.
+const SCHEDULE_END_MS: i64 = 8_210_266_876_799_999;
 
 /// Stable refusal code of the contract. It never carries private data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +85,11 @@ const WIRE: [&str; 22] = [
 ];
 
 impl Code {
+    /// Code of the contract with this name, or `None` for an internal reason.
+    pub(crate) fn known(name: &str) -> Option<Self> {
+        WIRE.into_iter().find(|code| *code == name).map(Self)
+    }
+
     pub fn as_str(self) -> &'static str {
         self.0
     }

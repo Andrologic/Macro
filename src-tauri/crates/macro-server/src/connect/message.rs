@@ -7,10 +7,11 @@ use super::{
     ensure,
     identity::{check_offer, Binding},
     mandate::Mandate,
-    operation::{Operation, Plane},
+    operation::{Capability, Operation, Plane},
     plan::{check_plan, check_transfer, connections_distinct, sensitive},
     rights::{Device, Rights, RightsState},
-    Check, Code, CAPABILITIES_MS, CONTRACT, MANDATE_MS, MESSAGE_BYTES, SEALED_BYTES,
+    Check, Code, CAPABILITIES_MS, CONTRACT, MANDATE_MS, MESSAGE_BYTES, SCHEDULE_END_MS,
+    SEALED_BYTES,
 };
 use jsonschema::{Registry, Validator};
 use serde_json::{json, Value};
@@ -162,10 +163,7 @@ impl Message {
         let code = self.value["code"]
             .as_str()
             .filter(|_| self.kind == Kind::Error)?;
-        super::WIRE
-            .into_iter()
-            .find(|known| *known == code)
-            .map(Code)
+        Code::known(code)
     }
 
     pub(super) fn request(&self) -> Check<&Value> {
@@ -283,18 +281,19 @@ impl Message {
                 body,
                 &["mandate_id", "mandate_revision", "deployment_id"],
             ),
+            // A repeated hour moves the departure to its first occurrence.
+            Operation::ScheduleCreate => {
+                result["deployment_id"] == body["deployment_id"]
+                    && result["deployment_revision"] == body["expected_revision"]
+                    && integer(&result["first_at_ms"])? <= integer(&body["timing"]["first_at_ms"])?
+            }
             _ => false,
         })
     }
 }
 
 fn check_error(operation: Operation, value: &Value) -> Check {
-    let code = Code(
-        super::WIRE
-            .into_iter()
-            .find(|code| value["code"] == *code)
-            .ok_or(Code("invalid_shape"))?,
-    );
+    let code = Code::known(text(&value["code"])).ok_or(Code("invalid_shape"))?;
     ensure(value["retryable"] == code.retryable(), "error_retry")?;
     ensure(
         (code.as_str() == "capability_unavailable") == value.get("capability").is_some(),
@@ -347,6 +346,15 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             ensure(body["sha256"] == sha256_hex(&bytes), "integrity_failed")
         }
         Operation::PublicationPrepare => check_configuration(&body["configuration"]),
+        Operation::ScheduleCreate => {
+            let timing = &body["timing"];
+            let longest = (SCHEDULE_END_MS - integer(&timing["first_at_ms"])?) / 3_600_000;
+            let repeat = &timing["repeat"];
+            ensure(
+                repeat["kind"] != "hourly" || integer(&repeat["hours"])? <= longest,
+                "schedule_interval",
+            )
+        }
         _ => Ok(()),
     }
 }
@@ -445,6 +453,11 @@ fn check_capabilities(value: &Value) -> Check {
     ensure(
         lifetime > 0 && lifetime <= CAPABILITIES_MS,
         "capabilities_lifetime",
+    )?;
+    ensure(
+        value["usage"] != "invited"
+            || !items(&value["capabilities"]).contains(&json!(Capability::Schedules)),
+        "capability_forbidden",
     )?;
     let agents = items(&value["agent_capabilities"]);
     ensure(
@@ -556,6 +569,10 @@ pub(super) fn check_receipt(receipt: &Value) -> Check {
             rights.check()
         }
         Operation::PublicationBegin => check_transfer(result),
+        Operation::ScheduleCreate => ensure(
+            integer(&result["first_at_ms"])? > date(&receipt["recorded_at"])?,
+            "schedule_date",
+        ),
         Operation::PublicationConfirm => {
             let mandate: Mandate = typed(&result["mandate"])?;
             let deployment = &result["deployment"];

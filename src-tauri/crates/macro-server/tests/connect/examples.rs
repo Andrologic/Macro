@@ -28,6 +28,25 @@ pub fn valid(name: &str) -> Message {
         .unwrap_or_else(|code| panic!("{name}: {code}"))
 }
 
+/// Folders replayed together, as in `test.mjs`. Schedules have their own.
+const ROOTS: [&str; 2] = ["", "schedule/"];
+
+/// Valid example of the schedule folder.
+pub fn schedule(name: &str) -> Message {
+    valid(&format!("../schedule/valid/{name}"))
+}
+
+/// Examples of every folder, without a repeated name.
+fn all(kind: &str) -> BTreeMap<String, Value> {
+    let mut found = BTreeMap::new();
+    for root in ROOTS {
+        for (name, value) in examples(&format!("v2/macro-server/fixtures/{root}{kind}")) {
+            assert!(found.insert(name.clone(), value).is_none(), "{name}");
+        }
+    }
+    found
+}
+
 fn examples(path: &str) -> BTreeMap<String, Value> {
     let files = fs::read_dir(directory().join(path)).unwrap();
     let examples: BTreeMap<_, _> = files
@@ -57,7 +76,7 @@ pub fn code<T>(check: Check<T>) -> Option<&'static str> {
 
 #[test]
 fn every_valid_example_is_accepted_with_its_answer() {
-    let messages: BTreeMap<_, _> = examples("v2/macro-server/fixtures/valid")
+    let messages: BTreeMap<_, _> = all("valid")
         .into_iter()
         .map(|(name, value)| {
             let message =
@@ -67,8 +86,10 @@ fn every_valid_example_is_accepted_with_its_answer() {
             (name, message)
         })
         .collect();
-    let manifest = fixture("manifest.json");
-    let exchanges: Vec<(String, String)> = from(&manifest["exchanges"]);
+    let exchanges: Vec<(String, String)> = ROOTS
+        .iter()
+        .flat_map(|root| -> Vec<_> { from(&fixture(&format!("{root}manifest.json"))["exchanges"]) })
+        .collect();
     for (request, _) in &exchanges {
         for (other, answer) in &exchanges {
             let (left, right) = (&messages[request], &messages[answer]);
@@ -84,8 +105,13 @@ fn every_valid_example_is_accepted_with_its_answer() {
 
 #[test]
 fn every_invalid_example_is_refused_for_the_expected_reason() {
-    let expected: BTreeMap<String, String> = from(&fixture("manifest.json")["invalid"]);
-    let invalid = examples("v2/macro-server/fixtures/invalid");
+    let expected: BTreeMap<String, String> = ROOTS
+        .iter()
+        .flat_map(|root| -> BTreeMap<_, _> {
+            from(&fixture(&format!("{root}manifest.json"))["invalid"])
+        })
+        .collect();
+    let invalid = all("invalid");
     assert!(expected.keys().eq(invalid.keys()));
     for (name, value) in invalid {
         assert_eq!(code(Message::new(value)), Some(&*expected[&name]), "{name}");
@@ -221,7 +247,10 @@ fn run(check: &str, args: &[Value]) -> Option<Check<Value>> {
 #[test]
 fn every_scenario_gives_the_expected_decision() {
     let mut skipped = BTreeSet::new();
-    for scenario in from::<Vec<Value>>(&fixture("scenarios.json")) {
+    let scenarios = ROOTS
+        .iter()
+        .flat_map(|root| -> Vec<Value> { from(&fixture(&format!("{root}scenarios.json"))) });
+    for scenario in scenarios {
         let check = scenario["check"].as_str().unwrap();
         let Some(result) = run(check, scenario["args"].as_array().unwrap()) else {
             skipped.insert(check.to_owned());
@@ -237,8 +266,9 @@ fn every_scenario_gives_the_expected_decision() {
         };
         assert_eq!(decision, scenario["expected"], "{}", scenario["name"]);
     }
-    // Connect runs this rule, never the instance.
-    let known = ["inspectMandateValidation"];
+    // Connect runs the first rule, never the instance. The second one reads the
+    // database: `tests/deployment/remote.rs` replays its scenarios.
+    let known = ["inspectMandateValidation", "inspectSchedule"];
     assert!(skipped.iter().eq(known), "{skipped:?}");
 }
 
@@ -273,10 +303,11 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Publication,
         Capability::Mandates,
         Capability::Receipts,
+        Capability::Schedules,
     ]
     .into();
     let mut checked = 0;
-    for (name, value) in examples("v2/macro-server/fixtures/valid") {
+    for (name, value) in all("valid") {
         let request = message(&value);
         let session = request.operation().policy().principal == Principal::Session;
         if !request.is_request()
@@ -329,6 +360,19 @@ fn each_permission_and_capability_is_required_alone() {
         checked += 1;
     }
     assert!(checked > 10);
+}
+
+#[test]
+fn the_longest_interval_ends_with_the_last_instant_of_the_engine() {
+    let check = |hours: i64| {
+        let mut value = schedule("request-schedule-create-daily").value().clone();
+        value["body"]["timing"]["repeat"] = json!({ "kind": "hourly", "hours": hours });
+        code(Message::new(value))
+    };
+    let first = 1_768_114_800_000;
+    let longest = (8_210_266_876_799_999 - first) / 3_600_000;
+    assert_eq!(check(longest), None);
+    assert_eq!(check(longest + 1), Some("schedule_interval"));
 }
 
 #[test]

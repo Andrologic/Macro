@@ -5,8 +5,9 @@
 //! planner of [`Launches::planner`]. [`Launches::schedule`] creates the schedules
 //! that give these deadlines.
 //!
-//! **Not connected.** No command or remote request reaches [`Launches`], nothing
-//! runs its planner, and no production host supplies its [`ModelAccess`]. It
+//! **Not connected.** No command builds [`Launches`]. The Connect producer only
+//! reaches [`Launches::handle_schedule`] through a service that no host injects,
+//! nothing runs its planner, and no production host supplies its [`ModelAccess`]. It
 //! covers personal spaces and the versions that `HostInspector` qualifies.
 //!
 //! The run, its operation and its links are written in the transaction of the
@@ -14,6 +15,7 @@
 //! read once more after the commit, before the engine creates any worker.
 mod departures;
 mod host;
+mod remote;
 mod rows;
 
 pub use departures::{ScheduleRequest, Scheduled};
@@ -206,6 +208,11 @@ where
             starting: tokio::sync::Mutex::new(()),
         };
         Ok((Arc::new(launches), report))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_test_policy(&mut self, policy: PolicyGate) {
+        self.gate = Arc::new(policy);
     }
 
     pub(crate) fn space_id(&self) -> &str {

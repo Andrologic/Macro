@@ -130,6 +130,9 @@ pub fn authorize(request: &Message, scope: Scope<'_>) -> Check {
             }
         }
     }
+    if operation == Operation::ScheduleCreate {
+        ensure(binding.usage == Usage::Personal, "capability_unavailable")?;
+    }
     let served = |capability| scope.capabilities.contains(&capability);
     ensure(
         required.capability.is_none_or(served),

@@ -391,14 +391,21 @@ lecture des réponses, le service Desktop passe à l’état en ligne.
 Le même test transmet ensuite une vraie archive AgSDL et ses réglages à
 `ArchitectPublication`. Le serveur prépare le plan et active la révision.
 Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
-instance du service Desktop relit le reçu par `operation.read`. SQLite doit
-contenir exactement un déploiement actif, aucune exécution et aucun horaire.
-Le service de mandats d’Operate lit ensuite le mandat et vérifie l’espace,
-la révision et l’empreinte du plan à partir du reçu de publication. Le relais
-enregistre la révocation, puis le banc perd la réponse. Operate retrouve
+instance du service Desktop relit le reçu par `operation.read`. Operate lit
+le mandat et vérifie l’espace, la révision et l’empreinte du plan à partir
+du reçu de publication.
+
+Le client demande ensuite un horaire quotidien dans le fuseau de Paris.
+Le banc perd la réponse à `schedule.create`. Une seule lecture du reçu
+retrouve le premier départ sans renvoyer la commande. SQLite contient un
+déploiement actif, un horaire lié au reçu et aucune exécution.
+
+Le relais enregistre la révocation, puis le banc perd la réponse. Operate retrouve
 le reçu en attente avec `operation.read`. Après reconnexion, une première
 synchronisation applique la révocation en base. La suivante confirme le reçu
-au relais, sans renouvellement. Les essais en mémoire couvrent aussi l’expiration
+au relais, sans renouvellement. À la première échéance, le planificateur
+refuse le départ avec `mandate_revoked`. Un second passage ne le retente
+pas. Aucune exécution n’est créée. Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.
 Les octets viennent du projet synthétique du test de lancement. Ce trajet
 ne couvre ni la lecture IPC réelle sur le poste, ni un appel au modèle.

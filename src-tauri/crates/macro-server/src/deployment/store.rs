@@ -82,9 +82,20 @@ pub(super) async fn check_connect_id(db: &mut SqliteConnection, id: &str) -> Che
     check(!taken, "operation_conflict")
 }
 
-/// Receipt of a publication operation. An identifier used for something else is
-/// a conflict.
-pub(super) async fn receipt(db: &mut SqliteConnection, id: &str) -> Check<Option<Receipt>> {
+/// Operations of the contract that share the rules of a receipt.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Family {
+    Publication,
+    Schedule,
+}
+
+/// Receipt of an operation of this family. An identifier used for something else
+/// is a conflict.
+pub(super) async fn receipt(
+    db: &mut SqliteConnection,
+    family: Family,
+    id: &str,
+) -> Check<Option<Receipt>> {
     check_connect_id(db, id).await?;
     let row = sqlx::query(
         "SELECT o.kind, o.receipt_json, s.account_id, s.instance_id
@@ -98,11 +109,19 @@ pub(super) async fn receipt(db: &mut SqliteConnection, id: &str) -> Check<Option
         return Ok(None);
     };
     let kind: &str = row.try_get("kind")?;
-    check(kind.starts_with("publication."), "operation_conflict")?;
+    let expected = match family {
+        Family::Publication => kind.starts_with("publication."),
+        Family::Schedule => kind == "schedule.create",
+    };
+    check(expected, "operation_conflict")?;
     let receipt: Option<&str> = row.try_get("receipt_json")?;
-    let receipt: Receipt = receipt
+    let receipt: Value = receipt
         .and_then(|text| serde_json::from_str(text).ok())
         .ok_or_else(unavailable)?;
+    // A local command creates schedules under the same kind, with its own receipt.
+    let local = family == Family::Schedule && receipt.get("instance_id").is_none();
+    check(!local, "operation_conflict")?;
+    let receipt: Receipt = serde_json::from_value(receipt).map_err(|_| unavailable())?;
     // Restoration retains history. A former operation still reserves its ID,
     // but its receipt cannot be read or replayed by the replacement instance.
     let account: Option<&str> = row.try_get("account_id")?;

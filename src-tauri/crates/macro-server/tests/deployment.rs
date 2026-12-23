@@ -109,7 +109,7 @@ struct Server {
     capabilities: BTreeSet<Capability>,
     qualified: Qualified,
     next: AtomicU32,
-    _spaces: Box<dyn Any>,
+    _spaces: Box<dyn Any + Send + Sync>,
 }
 
 async fn open_store(root: &Path) -> Arc<SpaceStore> {
@@ -193,7 +193,7 @@ impl Server {
     }
 
     /// Use an empty root, whose directory lives as long as `spaces`.
-    async fn at(root: PathBuf, spaces: impl Any) -> Self {
+    async fn at(root: PathBuf, spaces: impl Any + Send + Sync) -> Self {
         let store = open_store(&root).await;
         sqlx::query(
             "UPDATE server_space SET hold = 'none', relay_origin = 'https://relay.example.test',

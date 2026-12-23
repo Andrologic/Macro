@@ -163,7 +163,8 @@ d’archives retenues par le moteur.
 
 `Launches::schedule` crée un horaire pour la révision en vigueur d’un déploiement
 personnel. L’appelant local a déjà vérifié le droit de l’auteur à gérer les horaires,
-comme pour `LaunchRequest`. Aucune commande ni demande distante n’y accède.
+comme pour `LaunchRequest`. Aucune commande n’y accède. La
+[demande distante](#création-dun-horaire-par-connect) suit les mêmes contrôles.
 
 `ScheduleRequest` contient l’opération, l’auteur, le déploiement, la révision attendue
 et un `TimingInput` : premier départ, fuseau IANA et répétition.
@@ -194,6 +195,35 @@ et un `TimingInput` : premier départ, fuseau IANA et répétition.
 | Premier départ passé ou invalide | `INVALID_SCHEDULE_DATE` |
 | Fuseau autre qu’un nom IANA | `INVALID_SCHEDULE_TIME_ZONE` |
 | Intervalle ou jours invalides | `INVALID_SCHEDULE_INTERVAL`, `INVALID_SCHEDULE_WEEKDAYS` |
+
+### Création d’un horaire par Connect
+
+`Launches::handle_schedule` applique `schedule.create` du
+[contrat Macro Server](../../contracts/macro-pilot/v2/macro-server/contract.md#horaires).
+En production, aucun hôte n’injecte encore le service `SpaceSchedules`
+ni n’active la capacité `macro-server-schedules-1`.
+
+- **Capacité.** Le producteur l’annonce si l’hôte l’active, si `with_schedules` a
+  reçu le service de la même association et si l’espace est personnel. Un espace
+  invité répond `capability_unavailable`, même avec un service.
+- **Autorisation tardive.** Le relais confirme l’appareil juste avant l’écriture.
+  La transaction relit ensuite l’association, les droits, le rejeu et l’heure
+  limite, puis applique les contrôles d’une commande locale. Un changement pendant
+  l’attente annule la création.
+- **Reçu.** Le reçu Connect remplace celui de la commande locale dans la même
+  transaction. Une répétition le rend sans consulter le relais, même après un
+  redémarrage, le premier départ ou la suppression de l’horaire. `operation.read`
+  le retrouve aussi. Un identifiant déjà pris par une commande locale, une
+  publication ou un changement de droits donne `operation_conflict`.
+- **Refus.** Aucun reçu n’est écrit et l’opération peut resservir. Une panne de
+  stockage ou une admission fermée donne `unavailable`. Les motifs absents du
+  contrat deviennent `validation_failed`.
+
+Les tests rejouent les exemples de `fixtures/schedule` et appliquent les scénarios
+`inspectSchedule` à la base réelle. Le relais y est simulé. Le
+[test HTTPS local](connect.md#vérification) utilise aussi le client Operate,
+le producteur et le planificateur pour vérifier la perte du reçu et une
+révocation avant le premier départ.
 
 ### Départs programmés
 
@@ -294,9 +324,10 @@ cet état avec `clock_untrusted`.
 - Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
   conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
   réservation puis dans la transaction de départ. [`Launches`](#départs-programmés)
-  y admet les départs et [crée les horaires](#création-dun-horaire). La commande qui
-  appellera cette création et l’exécution du planificateur par le service restent à
-  raccorder. Desktop conserve sa boucle Tauri, son fuseau local et ses règles de rattrapage.
+  y admet les départs et [crée les horaires](#création-dun-horaire). L’hôte qui
+  injectera cette création dans le producteur et l’exécution du planificateur par
+  le service restent à raccorder. Desktop conserve sa boucle Tauri, son
+  fuseau local et ses règles de rattrapage.
 
 ## Limites et points à confirmer
 

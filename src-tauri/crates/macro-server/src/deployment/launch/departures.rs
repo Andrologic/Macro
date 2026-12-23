@@ -37,6 +37,15 @@ pub struct Scheduled {
     pub replayed: bool,
 }
 
+/// Schedule written in a transaction that is not committed yet.
+pub(super) struct Inserted {
+    pub schedule_id: String,
+    /// First departure agreed, after the choice between two repeated hours.
+    pub first_at_ms: i64,
+    /// Time of the checks.
+    pub now: i64,
+}
+
 /// The three services of the planner. They share the clock, the database and
 /// the policy of the launches, so that both sides of a departure agree.
 struct Departures<M, C> {
@@ -95,8 +104,9 @@ where
         if let Some(scheduled) = rows::replay_schedule(&mut tx, request).await? {
             return Ok(scheduled);
         }
-        let (schedule_id, now) = self.insert_schedule(&mut tx, request).await?;
-        rows::record_schedule(&mut tx, request, &schedule_id, now).await?;
+        let inserted = self.insert_schedule(&mut tx, request).await?;
+        let schedule_id = inserted.schedule_id;
+        rows::record_schedule(&mut tx, request, &schedule_id, inserted.now).await?;
         tx.commit().await?;
         Ok(Scheduled {
             schedule_id,
@@ -106,11 +116,11 @@ where
 
     /// Insert and read back the schedule within the caller's write transaction.
     /// The caller checks replay first and records its receipt before committing.
-    pub(in crate::deployment) async fn insert_schedule(
+    pub(super) async fn insert_schedule(
         &self,
         db: &mut sqlx::SqliteConnection,
         request: &ScheduleRequest,
-    ) -> Result<(String, i64)> {
+    ) -> Result<Inserted> {
         // Not confirmed after the commit, because no work starts here.
         let kind = self
             .gate
@@ -136,6 +146,9 @@ where
             .clone()
             .validate(now)
             .map_err(|error| refusal(error.code(), "timing"))?;
+        let first_at_ms = timing
+            .next_after(None)
+            .ok_or_else(|| refusal("validation_failed", "timing"))?;
 
         let schedule_id = staging::uuid().map_err(refused)?;
         rows::insert_schedule(db, request, &schedule_id, &timing).await?;
@@ -144,7 +157,11 @@ where
         if stored.is_none_or(|stored| stored.scope != scope || stored.timing != timing) {
             return Err(refusal("integrity_failed", "schedule"));
         }
-        Ok((schedule_id, now))
+        Ok(Inserted {
+            schedule_id,
+            first_at_ms,
+            now,
+        })
     }
 
     /// Planner that starts the scheduled departures of this space. Create it
