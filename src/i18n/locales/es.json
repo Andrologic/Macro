@@ -1355,6 +1355,27 @@
       "pilot": "Conectar este ordenador a Macro Connect y gestionar el acceso de los dispositivos",
       "configuration": "Editar, validar e inspeccionar la configuración JSON estricta de Macro"
     },
+    "server": {
+      "ready": "Hay un enlace de asociación pendiente de revisión.",
+      "reading": "Leyendo la oferta…",
+      "expired": "Este enlace ha caducado. Obtén uno nuevo del servidor.",
+      "invalid": "No se pudo verificar la asociación. Comprueba el enlace y la cuenta.",
+      "unavailable": "Macro Connect no está disponible. Inténtalo de nuevo.",
+      "review": "Comprueba el equipo y la huella de la oferta antes de asociarlo a esta cuenta.",
+      "confirming": "Asociando…",
+      "recover": "Resultado desconocido. Recupera el recibo de esta solicitud.",
+      "refreshing": "Comprobando el acceso y el estado del servicio…",
+      "offline": "No se pudo contactar con el servidor.",
+      "denied": "Este dispositivo no puede consultar el servidor.",
+      "stale": "El estado del servidor está desactualizado.",
+      "online": "En línea · Capacidades anunciadas",
+      "fingerprint": "SHA-256 de la oferta",
+      "until": "Válida hasta",
+      "confirm": "Asociar este servidor",
+      "open": "Verificar servidor",
+      "retry": "Recuperar recibo",
+      "refresh": "Actualizar"
+    },
     "pilot": {
       "sessionVerification": {
         "pending": "Comprobando tu sesión de Macro Connect antes de volver a conectar este ordenador. Tus proyectos y conversaciones locales siguen disponibles.",

@@ -1356,6 +1356,27 @@
       "pilot": "Connect this computer to Macro Connect and manage device access",
       "configuration": "Edit, validate, and inspect Macro's strict JSON configuration"
     },
+    "server": {
+      "ready": "A server link is ready to review.",
+      "reading": "Reading the offer…",
+      "expired": "This link has expired. Get a new link from the server.",
+      "invalid": "Could not verify this association. Check the link and account.",
+      "unavailable": "Macro Connect is unavailable. Try again.",
+      "review": "Check the machine and offer fingerprint before pairing with this account.",
+      "confirming": "Pairing…",
+      "recover": "The outcome is unknown. Retrieve the receipt for this request.",
+      "refreshing": "Checking access and service status…",
+      "offline": "Could not reach the server.",
+      "denied": "This device cannot view the server.",
+      "stale": "Server status is out of date.",
+      "online": "Online · Advertised capabilities",
+      "fingerprint": "Offer SHA-256",
+      "until": "Valid until",
+      "confirm": "Pair this server",
+      "open": "Review server",
+      "retry": "Retrieve receipt",
+      "refresh": "Refresh"
+    },
     "pilot": {
       "sessionVerification": {
         "pending": "Checking your Macro Connect session before reconnecting this computer. Your local projects and conversations remain available.",

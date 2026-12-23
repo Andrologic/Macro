@@ -1,0 +1,52 @@
+import { createContext, useEffect, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { ServerAssociation } from '../../../services/macroPilot/serverAssociation';
+import { Button } from '../../ui/Button';
+
+export const ServerAssociationContext = createContext<ServerAssociation | null>(null);
+
+export function ServerAssociationSection({ service }: { service: ServerAssociation }) {
+  const { t, i18n } = useTranslation();
+  const state = useSyncExternalStore(service.subscribe, service.snapshot);
+  const deadline = state.phase === 'review' ? state.offer.expires_at : state.phase === 'online' ? state.expires : null;
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setTimeout(service.expire, service.remaining(deadline));
+    return () => clearTimeout(timer);
+  }, [deadline, service]);
+
+  if (state.phase === 'cancelled') return null;
+  const { phase } = state;
+  const machine = 'offer' in state ? state.offer.machine : null;
+  return (
+    <section aria-label="Macro Server" className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
+      <h3 className="text-sm font-medium">Macro Server</h3>
+      {machine && (
+        <div className="space-y-1 break-all">
+          <strong><bdi>{machine.label}</bdi></strong>
+          <p>{machine.machine_id} · {machine.platform} · {machine.architecture}</p>
+          {'instance' in state && <p>{state.offer.space.space_id} · {state.instance}</p>}
+        </div>
+      )}
+      <p role="status" className="text-muted-foreground">{t(`settings.server.${phase}`)}</p>
+      {phase === 'review' && (
+        <>
+          <p>{t('settings.server.fingerprint')}
+            <code className="block break-all" dir="ltr">{service.fingerprint}</code>
+          </p>
+          <p>{t('settings.server.until')} {new Date(state.offer.expires_at).toLocaleString(i18n.language)}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={service.confirm}>{t('settings.server.confirm')}</Button>
+            <Button size="sm" variant="ghost" onClick={service.cancel}>{t('common.cancel')}</Button>
+          </div>
+        </>
+      )}
+      {(phase === 'ready' || phase === 'unavailable') && <Button size="sm" onClick={service.open}>{t('settings.server.open')}</Button>}
+      {phase === 'recover' && <Button size="sm" onClick={service.confirm}>{t('settings.server.retry')}</Button>}
+      {phase === 'online' && <ul className="break-all font-mono">{state.capabilities.map(id => <li key={id}>{id}</li>)}</ul>}
+      {'instance' in state && <Button size="sm" variant="secondary" disabled={phase === 'refreshing'} onClick={service.refresh}>
+        {t('settings.server.refresh')}
+      </Button>}
+    </section>
+  );
+}

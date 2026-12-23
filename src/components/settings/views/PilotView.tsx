@@ -3,6 +3,7 @@ import { Monitor, Smartphone, RefreshCw, ChevronRight } from 'lucide-react';
 import { ConnectConsumerLauncher } from '../../connect/ConnectConsumerLauncher';
 import { macroConnectReaderPorts } from '../../../composition/macroConnectReader';
 import { macroPilotNativeClient } from '../../../services/macroPilot/nativeClient';
+import { ServerAssociationContext, ServerAssociationSection } from './ServerAssociationSection';
 import { PilotActions } from './PilotActions';
 import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { useTranslation } from 'react-i18next';
@@ -51,6 +52,7 @@ const errorFallbacks: Record<string, string> = {
 export const PilotView: React.FC = () => {
   const { t, i18n } = useTranslation();
   const store = usePilotStore();
+  const server = React.useContext(ServerAssociationContext);
   const initialize = store.initialize;
   const pollAuth = store.pollAuth;
   const authStatus = store.status;
@@ -456,6 +458,12 @@ export const PilotView: React.FC = () => {
           </div>
         </section>
       )}
+
+      {store.status === 'connected' && store.relayOrigin && store.account && deviceSession?.state === 'active'
+        && !store.sessionVerification && store.vaultStatus === 'ready' && server?.matches({
+          relayOrigin: store.relayOrigin, account_id: store.account.account_id,
+          session_id: deviceSession.ref.session_id, device_id: deviceSession.device_id,
+        }) && <ServerAssociationSection service={server} />}
 
       {store.account && store.deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && (
         <ConnectConsumerLauncher enabled={!store.busy || store.reading} createPorts={() => macroConnectReaderPorts(macroPilotNativeClient)} />

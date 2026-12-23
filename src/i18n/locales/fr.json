@@ -1355,6 +1355,27 @@
       "pilot": "Connecter cet ordinateur à Macro Connect et gérer les accès des appareils",
       "configuration": "Modifier, valider et inspecter la configuration JSON stricte de Macro"
     },
+    "server": {
+      "ready": "Un lien d’association est prêt à être vérifié.",
+      "reading": "Lecture de l’offre…",
+      "expired": "Ce lien a expiré. Obtenez un nouveau lien sur le serveur.",
+      "invalid": "Impossible de vérifier l’association. Vérifiez le lien et le compte.",
+      "unavailable": "Macro Connect est indisponible. Réessayez.",
+      "review": "Vérifiez la machine et l’empreinte de l’offre avant de l’associer à ce compte.",
+      "confirming": "Association en cours…",
+      "recover": "Résultat inconnu. Récupérez le reçu de cette demande.",
+      "refreshing": "Vérification des droits et de l’état du service…",
+      "offline": "Serveur injoignable.",
+      "denied": "Cet appareil ne peut pas consulter le serveur.",
+      "stale": "L’état du serveur n’est plus à jour.",
+      "online": "En ligne · Capacités annoncées",
+      "fingerprint": "Empreinte SHA-256 de l’offre",
+      "until": "Valable jusqu’au",
+      "confirm": "Associer ce serveur",
+      "open": "Vérifier le serveur",
+      "retry": "Récupérer le reçu",
+      "refresh": "Actualiser"
+    },
     "pilot": {
       "sessionVerification": {
         "pending": "Vérification de votre session Macro Connect avant de reconnecter cet ordinateur. Vos projets et conversations locaux restent disponibles.",
