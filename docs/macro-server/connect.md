@@ -17,7 +17,7 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu passent par des tubes locaux dans ce test. |
-| Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
+| Chiffrement HPKE | Implémentation AWS-LC réservée au test Linux. Le service ordinaire ne dispose pas encore de cette capacité. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
 
@@ -272,8 +272,11 @@ tout changement d’instance.
 
 - **Association (C2).** Fournir l’identité de la machine pour l’offre et raccorder
   `space.bind` à `Host::replace_instance` pour les demandes de remplacement.
-- **F1.** Choisir une bibliothèque HPKE auditée. Aucune n’est verrouillée. `ring`
-  fournit les primitives, mais pas HPKE, et ne conserve pas de clé X25519.
+- **F1.** Qualifier une bibliothèque HPKE auditée pour le service et Desktop.
+  Le [raccord de test](../../src-tauri/crates/macro-server/src/connect/https/tests/hpke.rs)
+  appelle directement les opérations Auth de la bibliothèque AWS-LC. La
+  dépendance `aws-lc-sys` est verrouillée uniquement pour les essais Linux.
+  La qualification de cette version pour la production reste ouverte.
 - **C2.** Brancher le gestionnaire Unix de `machine.sign` au service d’écoute et au client de l’espace.
 
 ## À décider avec le relais
@@ -298,13 +301,21 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -
 Pour tester l’association entre Rust et Bun sous Linux, installer les dépendances
 avec `bun install --frozen-lockfile` et disposer de `openssl`. Le test démarre un
 relais local temporaire et ne fait confiance qu’à son certificat. Il emploie
-deux clés de signature éphémères et des clés de chiffrement fictives.
+des paires de clés de signature et de chiffrement éphémères.
 Le service Desktop `ServerAssociation` lit l’offre, vérifie le reçu et retrouve
 la même instance que Rust. La préparation du HMAC et la transmission de la
 confirmation sont propres au test. Le fragment passe par l’entrée standard
 du processus qui simule l’appareil, hors des routes HTTP du relais. Rust ouvre
-ensuite une session HTTPS signée. Desktop reste hors ligne tant qu’il ne peut
-pas lire les droits par une enveloppe HPKE.
+ensuite une session HTTPS signée, synchronise les révocations et traite
+`rights.read` et `capabilities.read` depuis une vraie base SQLite. Après
+lecture des réponses, le service Desktop passe à l’état en ligne.
+
+Le banc Rust joue les deux extrémités HPKE. Le processus Bun réunit le
+service Desktop et le relais. Les demandes de Desktop passent par un tube
+jusqu’au chiffrement, puis seules les enveloppes arrivent à `TestRelay.submit`.
+Cela vérifie le contrat des messages et leur transport, sans démontrer
+l’isolation entre deux machines ni l’intégration des clés dans Desktop.
+La politique d’association de l’hôte reste simulée.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib register_offer_against_bun_relay -- --ignored

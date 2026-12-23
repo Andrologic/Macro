@@ -20,6 +20,11 @@ bun test ./dev/macro-server/relay/relay.test.ts
 
 Chaque test démarre puis arrête son relais. Aucun serveur ne reste actif.
 
+Le [test croisé sous Linux](../../../docs/macro-server/connect.md#vérification)
+démarre `association.ts` comme processus enfant. Il vérifie l’offre, la session
+HTTPS et les lectures scellées des droits et des capacités jusqu’à l’état en
+ligne de `ServerAssociation`.
+
 ## Utilisation
 
 ```ts
@@ -67,13 +72,12 @@ Ces méthodes ne sont donc pas accessibles par le réseau.
 
 ## Limites
 
-- **HPKE.** Aucun chiffrement n'est exécuté. Les tests transportent des octets aléatoires.
+- **HPKE.** Les tests Bun seuls utilisent des octets aléatoires. Le test croisé emploie AWS-LC aux deux extrémités.
 - **Mandats.** Le relais ne connaît pas les mandats créés dans une publication scellée.
   `mandate.validate` accepte donc tout mandat non révoqué de l'instance.
 - **Reçu de révocation.** Il ne devient `applied` qu'avec le `applied_through_sequence`
   d'un `mandate.validate`, selon F3. Si l'instance n'a plus aucun mandat à valider,
   il reste `pending`.
-- **Producteur Rust.** Il n'a pas encore de client HTTPS. Les tests du dépôt utilisent
-  un client TypeScript.
+- **Producteur Rust.** Le test croisé utilise le client HTTPS Rust. Le canal de confirmation de l’appareil passe par des tubes locaux.
 - Les invitations, le remplacement d'une instance, la persistance et la charge ne sont
   pas couverts.

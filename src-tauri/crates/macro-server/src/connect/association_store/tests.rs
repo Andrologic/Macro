@@ -65,6 +65,24 @@ async fn new_space() -> (Spaces, PathBuf, SpaceStore) {
     (spaces, root, store)
 }
 
+/// Persist a real receipt from the local TLS relay under a synthetic host policy.
+pub(crate) async fn confirmed_owner(
+    origin: &RelayOrigin,
+    associated: &Associated,
+    now: i64,
+) -> (Spaces, SpaceStore, SpaceInstanceStore) {
+    let (spaces, _, store) = new_space().await;
+    record(&store, origin, associated, now, || {
+        Ok(waiting(Kind::Owner, None))
+    })
+    .await
+    .unwrap();
+    let instance = SpaceInstanceStore::open(&store, origin, associated.binding())
+        .await
+        .unwrap();
+    (spaces, store, instance)
+}
+
 /// What the synthetic Connect answers to a valid confirmation.
 struct Case {
     space_id: &'static str,

@@ -1,3 +1,4 @@
+mod hpke;
 use super::*;
 use crate::connect::{
     session::{Secret, ServiceSession, SessionGrant, SessionSubject},
@@ -257,12 +258,22 @@ async fn register_offer_against_bun_relay() {
     let (machine, _) = SigningKey::generate().unwrap();
     let (space, _) = SigningKey::generate().unwrap();
     let now = Wall.now();
+    use crate::connect::{
+        association_store::tests::confirmed_owner,
+        canonical::{decode_base64, encode_base64, sealed_associated_data, text},
+        message::Message,
+        operation::Capability,
+        producer::{Instance, Producer, Step},
+        sealed::{check_envelope, check_opened, Peers, SealedSuite, SUITE},
+    };
+    let device = hpke::Suite::generate().unwrap();
+    let server = hpke::Suite::generate().unwrap();
     let mut offer = PendingOffer::new(json!({
         "association_id": "association-local",
         "machine": {"machine_id": "machine-local", "label": "Synthetic server",
             "signing_public_key": machine.public_key(), "platform": "ubuntu-24.04", "architecture": "aarch64"},
-        "space": {"space_id": "space-local", "usage": "personal",
-            "signing_public_key": space.public_key(), "encryption_public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"},
+        "space": {"space_id": crate::support::A, "usage": "personal",
+            "signing_public_key": space.public_key(), "encryption_public_key": server.public_key()},
         "issued_at": timestamp(now).unwrap(), "expires_at": timestamp(now + 600_000).unwrap()
     }), Secret::generate().unwrap()).unwrap();
     let wrong_key = register_offer(&client, &origin, &Wall, &offer, &machine, |_, _| {
@@ -304,27 +315,81 @@ async fn register_offer_against_bun_relay() {
     )
     .await;
     result.unwrap();
-    use crate::connect::{message::Message, producer::open_session};
     let pipe = child.stdin.as_mut().unwrap();
     writeln!(pipe, "{}", offer.fragment()).unwrap();
+    writeln!(pipe, "{}", device.public_key()).unwrap();
     let request = Message::parse(next().as_bytes()).unwrap();
     offer.confirm(&request, Wall.now()).unwrap();
     writeln!(pipe, "accepted").unwrap();
     let response = Message::parse(next().as_bytes()).unwrap();
     let associated = offer.complete(&response, Wall.now()).unwrap();
-    assert_eq!(next(), associated.binding().instance_id);
-    let session = open_session(
-        &client,
-        &origin,
-        &Wall,
-        associated.binding(),
-        &space,
-        "generation-local",
+    let binding = associated.binding();
+    let actor = &associated.receipt().actor;
+    let (_spaces, store, instance_store) = confirmed_owner(&origin, &associated, Wall.now()).await;
+    let mut producer = Producer::new(
+        client,
+        instance_store,
+        Wall,
+        Instance {
+            origin,
+            binding: binding.clone(),
+            signing_key: space,
+            suite: server,
+            producer_generation: "generation-local".into(),
+            enabled: [Capability::Rights].into_iter().collect(),
+        },
     )
-    .await
     .unwrap();
-    assert!(!session.needs_renewal(Wall.now()));
+    producer.connect().await.unwrap();
+    assert_eq!(producer.sync_revocations().await.unwrap(), 0);
+    for operation in ["rights.read", "capabilities.read"] {
+        let request = Message::parse(next().as_bytes()).unwrap();
+        assert_eq!(request.value()["operation"], operation);
+        let mut envelope = json!({
+            "contract": CONTRACT, "type":"sealed", "direction":"request",
+            "request_id":request.value()["request_id"], "account_id":actor.account_id,
+            "session_id":actor.session_id, "device_id":actor.device_id,
+            "instance_id":binding.instance_id, "operation":operation,
+            "expires_at":timestamp(Wall.now()+60_000).unwrap(), "suite":SUITE,
+            "sender_public_key":device.public_key(),
+            "recipient_public_key":binding.instance_encryption_public_key,
+        });
+        let (enc, body) = device
+            .seal(
+                &binding.instance_encryption_public_key,
+                &sealed_associated_data(&envelope).unwrap(),
+                &request.to_bytes().unwrap(),
+            )
+            .unwrap();
+        envelope["encapsulated_key"] = enc.into();
+        envelope["ciphertext"] = encode_base64(&body).into();
+        writeln!(pipe, "{envelope}").unwrap();
+        assert_eq!(producer.step().await.unwrap(), Step::Answered);
+        let reply = Message::parse(next().as_bytes()).unwrap();
+        let peers = Peers {
+            device: actor,
+            binding,
+            device_key: device.public_key(),
+            now: Wall.now(),
+        };
+        check_envelope(&reply, peers).unwrap();
+        let fields = reply.value();
+        let clear = device
+            .open(
+                &binding.instance_encryption_public_key,
+                text(&fields["encapsulated_key"]),
+                &sealed_associated_data(fields).unwrap(),
+                &decode_base64(text(&fields["ciphertext"])).unwrap(),
+            )
+            .unwrap();
+        let answer = Message::parse(&clear).unwrap();
+        check_opened(&reply, &answer, peers).unwrap();
+        request.validate_exchange(&answer).unwrap();
+        writeln!(pipe, "{}", answer.value()).unwrap();
+    }
+    assert_eq!(next(), binding.instance_id);
     writeln!(pipe, "stop").unwrap();
-    drop(client);
+    drop(producer);
+    store.close().await;
     assert!(child.wait().unwrap().success());
 }

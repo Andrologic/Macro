@@ -36,6 +36,7 @@ tokio = { version = "1", features = ["rt", "sync", "time", "net", "io-util"] }
 zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+aws-lc-sys = "=0.47.0"
 tokio = { version = "1", features = ["macros", "time"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
