@@ -3483,6 +3483,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "macro-engine"
+version = "0.0.0"
+dependencies = [
+ "argentic-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.20",
+ "tokio",
+]
+
+[[package]]
+name = "macro-server"
+version = "0.0.0"
+dependencies = [
+ "macro-engine",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.39.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

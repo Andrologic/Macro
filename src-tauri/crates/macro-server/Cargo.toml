@@ -1,0 +1,12 @@
+[package]
+name = "macro-server"
+# C2 decides how the server package is versioned before its first release.
+version = "0.0.0"
+description = "Headless host for Macro's AgSDL engine."
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/Andrologic/Macro"
+edition = "2021"
+publish = false
+
+[dependencies]
+macro-engine = { path = "../macro-engine" }

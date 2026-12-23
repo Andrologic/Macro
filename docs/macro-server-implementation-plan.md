@@ -28,7 +28,7 @@ Les quatre analyses peuvent commencer ensemble sur la même révision.
 
 | Mission | Responsable | Livrable attendu |
 | --- | --- | --- |
-| F1 | Opus | Frontière du moteur commun, dépendances Tauri à isoler, types Rust de l’hôte et découpage Cargo (0B, 0C). |
+| F1 | Opus | Frontière du moteur commun, dépendances Tauri à isoler, types Rust de l’hôte et découpage Cargo (0B, 0C). [Contrat](macro-server/engine.md). |
 | F2 | Opus | Cycle de vie d’un espace, identité Linux, limites entre processus, schéma de stockage et contrat du coffre. |
 | F3 | Opus | Contrats Connect pour l’association, les capacités, les droits, les reçus et la publication (1B, 2A). Exemples utilisables par Desktop. |
 | F4 | Astra | Cartographie des appelants locaux et scénario AgSDL reproductible avec résultats de référence (0A). |
