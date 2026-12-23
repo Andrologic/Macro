@@ -416,6 +416,21 @@ impl Server {
         self.call("publication.confirm", body).await
     }
 
+    async fn recover_confirmation(&self, body: &Value, receipt: &Value) {
+        let read = json!({
+            "operation_id": body["operation_id"],
+            "operation": "publication.confirm",
+        });
+        let found = self.call("operation.read", read).await.unwrap();
+        assert_eq!(found["receipt"], *receipt);
+        let retry = self
+            .call("publication.confirm", body.clone())
+            .await
+            .unwrap();
+        assert_eq!(retry["replayed"], true);
+        assert_eq!(retry["receipt"], *receipt);
+    }
+
     /// Publish and activate version 3. Return the applied result.
     async fn deploy(&self) -> Value {
         let new = json!({ "kind": "new" });
@@ -1126,8 +1141,13 @@ async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
     .await
     .unwrap();
     assert_eq!(schedule, (4, 5));
-    let result = server.confirm("operation-confirm-3", &late).await.unwrap();
-    assert_eq!(result["receipt"]["failure"], "stale_revision");
+    let stale = server.confirm_body("operation-confirm-3", &late);
+    let refused = server
+        .call("publication.confirm", stale.clone())
+        .await
+        .unwrap();
+    assert_eq!(refused["receipt"]["state"], "rejected");
+    assert_eq!(refused["receipt"]["failure"], "stale_revision");
     assert_eq!(server.prepare(&concurrent).await, Err("stale_revision"));
 
     // Back to version 3, whose copy is reused. A revoked mandate is replaced.
@@ -1138,7 +1158,13 @@ async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
         .receive("operation-begin-5", update(updated), 3, ARCHIVE)
         .await;
     let prepared = server.prepare(&publication).await.unwrap();
-    let third = applied(server.confirm("operation-confirm-4", &prepared).await);
+    let confirmation = server.confirm_body("operation-confirm-4", &prepared);
+    let accepted = server
+        .call("publication.confirm", confirmation.clone())
+        .await
+        .unwrap();
+    assert_eq!(accepted["receipt"]["state"], "applied");
+    let third = &accepted["receipt"]["result"];
     assert_eq!(third["deployment"]["version"], 3);
     assert_eq!(
         server
@@ -1201,6 +1227,26 @@ async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
             .await,
         1
     );
+    drop(connect);
+    // A lost reply describes the original agreement. Recovering it must
+    // never undo a revocation that arrived before the client reconnected.
+    server.restart().await;
+    server
+        .recover_confirmation(&confirmation, &accepted["receipt"])
+        .await;
+    assert_eq!(
+        server
+            .count("server_deployments WHERE active_revision = 3 AND mandate = 'revoked'")
+            .await,
+        1
+    );
+    assert_eq!(
+        server
+            .count("server_mandates WHERE revoked_at IS NULL")
+            .await,
+        0
+    );
+
     server.advance(2 * MINUTE);
     server.gate.sequence = 1;
     let publication = server
@@ -1224,6 +1270,48 @@ async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
             .await,
         1
     );
+
+    // Both replies stay historical even after a new revision and mandate.
+    server.advance(PLAN_MS);
+    server.restart().await;
+    server
+        .recover_confirmation(&confirmation, &accepted["receipt"])
+        .await;
+    server
+        .recover_confirmation(&stale, &refused["receipt"])
+        .await;
+    let current: (String, String, String) = sqlx::query_as(
+        "SELECT m.mandate_id, m.plan_sha256, m.expires_at
+         FROM server_deployments d JOIN server_mandates m USING (deployment_id)
+         WHERE d.active_revision = 4 AND d.mandate = 'active' AND d.state = 'suspended'
+           AND m.deployment_revision = d.active_revision AND m.revoked_at IS NULL",
+    )
+    .fetch_one(server.store.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        current,
+        (
+            id(&fourth["mandate"]["mandate_id"]),
+            id(&fourth["plan_sha256"]),
+            id(&fourth["mandate"]["expires_at"])
+        )
+    );
+    assert_eq!(server.count("server_deployment_revisions").await, 4);
+    assert_eq!(
+        server
+            .count("server_mandates WHERE revoked_at IS NULL")
+            .await,
+        1
+    );
+    assert_eq!(
+        server
+            .count("architect_launch_schedules WHERE number = 4 AND next_at_ms = 5")
+            .await,
+        1
+    );
+    assert_eq!(server.copies().len(), 2);
+    assert_eq!(server.count("server_runs").await, 0);
 }
 
 #[tokio::test]
