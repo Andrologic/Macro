@@ -725,3 +725,77 @@ async fn only_reachable_references_to_external_resources_block_a_plan() {
         [blocker("source_dependency", None, None)]
     );
 }
+
+#[tokio::test]
+async fn the_default_only_serves_an_agent_that_names_no_model() {
+    let other = HostModel {
+        name: "other/model".into(),
+        provider_id: "provider-other".into(),
+        model_id: "model-other".into(),
+        destination: "https://other.example.test/v1".into(),
+        efforts: vec!["high".into()],
+        local_network: false,
+    };
+    let variant = HostModel {
+        name: "other/model#fast".into(),
+        ..other.clone()
+    };
+    let host = HostInspector::new(vec![model(), other.clone(), variant]).unwrap();
+    let with_default = |name| host.clone().with_default_model(Some(name));
+    let refused = [blocker(
+        "model_unavailable",
+        Some(AgentCapability::Models),
+        Some("agents/analyst"),
+    )];
+
+    // Without a model, then with an effort alone, as the schema allows.
+    for requested in [None, Some(json!({})), Some(json!({ "effort": "high" }))] {
+        let mut unnamed = project();
+        let agent = unnamed["agents"]["analyst"].as_object_mut().unwrap();
+        agent.remove("model");
+        if let Some(requested) = requested {
+            agent.insert("model".into(), requested);
+        }
+        let inspector = with_default("other/model");
+        let Inspection::Ready(needs) =
+            inspect_with(&inspector, &unnamed, &settings(), Usage::Personal)
+                .await
+                .unwrap()
+        else {
+            panic!("the default resolves {unnamed}");
+        };
+        assert_eq!(needs.default_model.as_deref(), Some("other/model"));
+        assert_eq!(needs.models.len(), 1);
+        assert_eq!(needs.models[0].provider_id, other.provider_id);
+        assert_eq!(needs.models[0].model_id, other.model_id);
+        assert_eq!(needs.models[0].destination, other.destination);
+        assert_eq!(
+            needs.permissions[0].destination.as_ref(),
+            Some(&other.destination)
+        );
+        // No choice, an unknown one, and a variant that the plan cannot show.
+        assert_eq!(blockers(&host, &unnamed).await, refused);
+        for name in ["absent/model", "other/model#fast"] {
+            assert_eq!(blockers(&with_default(name), &unnamed).await, refused);
+        }
+    }
+
+    // The effort must be one of the default.
+    let mut effort = project();
+    effort["agents"]["analyst"]["model"] = json!({ "effort": "low" });
+    assert_eq!(
+        blockers(&with_default("other/model"), &effort).await,
+        refused
+    );
+    // A named model keeps its own answer, whatever the default is.
+    let inspector = with_default("other/model");
+    let found = inspect_with(&inspector, &project(), &settings(), Usage::Personal).await;
+    let Inspection::Ready(needs) = found.unwrap() else {
+        panic!("the named model is available");
+    };
+    assert_eq!(needs.models[0].model_id, "model-demo");
+    assert_eq!(needs.default_model, None);
+    let mut unknown = project();
+    unknown["agents"]["analyst"]["model"] = json!({ "name": "demo/absent" });
+    assert_eq!(blockers(&inspector, &unknown).await, refused);
+}

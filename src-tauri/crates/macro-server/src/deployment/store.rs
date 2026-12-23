@@ -33,6 +33,10 @@ pub(super) struct Installed {
     pub plan: Value,
     /// Mandate as issued with this revision. Later renewals are not here.
     pub mandate: Value,
+    /// Exact name of the approved default model, when an agent uses it. The plan
+    /// has no field for it and only shows the provider, the model and the address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
 }
 
 pub(super) const INSTALLED: &str = "macro-server-deployment/1";

@@ -86,6 +86,9 @@ pub struct Requirements {
     /// `source_sha256()` of the opened archive. It differs from its byte digest.
     pub compilation_source_sha256: String,
     pub models: Vec<ModelUse>,
+    /// Name given to Argentic for the agents whose version names no model. `None`
+    /// when every agent names its own. `models` shows what it stands for.
+    pub default_model: Option<String>,
     pub connections: Vec<ConnectionUse>,
     /// Destinations are classified by the target, never by the archive.
     pub permissions: Vec<PermissionUse>,
@@ -124,7 +127,10 @@ pub trait VersionInspector: Send + Sync {
 pub type Qualified = BTreeSet<AgentCapability>;
 
 pub(super) enum Outcome {
-    Ready(Value),
+    Ready {
+        plan: Value,
+        default_model: Option<String>,
+    },
     Blocked(Vec<Blocker>),
 }
 
@@ -195,7 +201,10 @@ impl Draft<'_> {
         if let Some(current) = self.current {
             plan["changes"] = json!(self.changes(current, &plan));
         }
-        Ok(Outcome::Ready(plan))
+        Ok(Outcome::Ready {
+            plan,
+            default_model: needs.default_model,
+        })
     }
 
     fn policy_blockers(&self, needs: &Requirements) -> Vec<Blocker> {

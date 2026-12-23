@@ -1,7 +1,7 @@
 //! Host-approved declarations of one space. The keys stay in the vault.
 use super::{check, Kind, PersonalModels, PersonalProvider, ProviderError, SpaceError, SpaceStore};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 const KEY: &str = "macro-server:personal-models:v1";
 
@@ -114,6 +114,18 @@ impl PersonalModels {
     ) -> Result<(Self, PersonalSettings), ProviderError> {
         let settings = PersonalSettings::load(&store, kind).await?;
         let models = Self::new(store, kind, settings.providers.clone())?;
+        models.apply(&settings);
         Ok((models, settings))
+    }
+
+    /// Use saved settings without a restart. A deployment approved with another
+    /// default is then refused until the user approves a new plan.
+    pub fn apply(&self, settings: &PersonalSettings) {
+        let mut declared = self
+            .declared
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        declared.providers = settings.providers.clone();
+        declared.default_model = settings.default_model.clone();
     }
 }

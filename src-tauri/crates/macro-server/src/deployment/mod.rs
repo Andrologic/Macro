@@ -409,13 +409,16 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
                 expires_at: expiry(&record)?.min(now + PLAN_MS),
             };
             let outcome = draft.build(&mut db, found).await?;
-            if let Outcome::Ready(plan) = &outcome {
+            if let Outcome::Ready { plan, .. } = &outcome {
                 check_version(&mut db, &record, plan).await?;
             }
             outcome
         };
-        let plan = match outcome {
-            Outcome::Ready(plan) => plan,
+        let (plan, default_model) = match outcome {
+            Outcome::Ready {
+                plan,
+                default_model,
+            } => (plan, default_model),
             Outcome::Blocked(blockers) => {
                 let result = json!({
                     "outcome": "blocked",
@@ -442,6 +445,7 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         record.prepared = Some(Prepared {
             configuration: configuration.clone(),
             plan,
+            default_model,
         });
         staging.write(&record)?;
         Ok(response)
@@ -703,6 +707,7 @@ async fn activate(
     let Prepared {
         configuration,
         plan,
+        default_model,
     } = record.prepared.as_ref().ok_or(Code("plan_changed"))?;
     let current = store::deployment(db, &record.deployment_id).await?;
     let mut blueprint = store::blueprint(db, &record.source).await?;
@@ -755,6 +760,7 @@ async fn activate(
         configuration: configuration.clone(),
         plan: plan.clone(),
         mandate: mandate.clone(),
+        default_model: default_model.clone(),
     };
     let system = store::system_key(&record.source)?;
     store::activate(db, &system, &blueprint, &plan_sha256, &installed).await?;

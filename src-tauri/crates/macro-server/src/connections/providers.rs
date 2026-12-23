@@ -166,6 +166,13 @@ impl ProviderCatalog {
         self.inspector.clone()
     }
 
+    /// Default of the space for the agents that name no model. It stays without
+    /// effect while its provider is not connected. No other model replaces it.
+    pub fn with_default_model(mut self, name: Option<&str>) -> Self {
+        self.inspector = self.inspector.with_default_model(name);
+        self
+    }
+
     /// Check one approved model in the transaction that records a departure.
     /// `declared` is what the host declares now, not when the catalogue opened.
     ///

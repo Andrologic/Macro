@@ -91,9 +91,12 @@ const WORKING_FOLDERS: &str = "agsdl-working-folders";
 /// Model that the user approved with the plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovedModel {
-    /// Exact `model.name` of the version, such as `provider/model`.
+    /// Exact `model.name` of the version, or the approved default when the
+    /// version names none, such as `provider/model`.
     pub name: String,
     pub effort: Option<String>,
+    /// The version names no model. Argentic then calls its default.
+    pub host_default: bool,
     pub approved: ModelUse,
 }
 
@@ -102,7 +105,11 @@ pub trait ModelAccess: Send + Sync {
     /// Current host declarations, without secrets. Called again at admission.
     fn declarations(&self) -> Result<Vec<ProviderDeclaration>>;
 
+    /// Current default of the space, by its full name. Called again at admission.
+    fn default_model(&self) -> Result<Option<String>>;
+
     /// Build an adapter that only calls these models, each at its destination.
+    /// Its default must be the model marked `host_default`, or none.
     /// An adapter does not reveal its addresses, so nothing checks them later.
     fn adapter(&self, approved: &[ApprovedModel]) -> Result<Arc<ArgenticAdapter030>>;
 }
@@ -291,7 +298,8 @@ where
         let catalog =
             ProviderCatalog::open(&self.store, policy.kind(), &self.models.declarations()?)
                 .await
-                .map_err(|error| refusal(error.code(), "providers"))?;
+                .map_err(|error| refusal(error.code(), "providers"))?
+                .with_default_model(self.models.default_model()?.as_deref());
         let version = self.read_version(cause, &catalog).await?;
         let adapter = self.models.adapter(&version.models)?;
         let host = ServerHost {
@@ -489,8 +497,13 @@ where
             })
             .await
             .map_err(refused)?;
-        let approved = match found {
-            Inspection::Ready(needs) if matches_plan(&needs, plan) => needs.models,
+        let (approved, default_model) = match found {
+            // The plan cannot tell two names of the same model apart.
+            Inspection::Ready(needs)
+                if matches_plan(&needs, plan) && needs.default_model == installed.default_model =>
+            {
+                (needs.models, needs.default_model)
+            }
             Inspection::Ready(_) => return Err(refusal("plan_changed", "plan")),
             Inspection::Blocked(blockers) => {
                 let code = blockers.first().map_or("plan_changed", |found| found.code);
@@ -511,6 +524,7 @@ where
                 blueprint_id,
                 deployment_plan,
                 approved,
+                default_model,
                 &configuration,
             )
         })
@@ -537,6 +551,7 @@ fn open_installed(
     blueprint_id: String,
     plan: Value,
     approved: Vec<ModelUse>,
+    default_model: Option<String>,
     configuration: &Value,
 ) -> Result<InstalledVersion> {
     let invalid = || refusal("integrity_failed", "version");
@@ -564,8 +579,13 @@ fn open_installed(
             .strip_prefix("agents/")
             .ok_or_else(invalid)?;
         let requested = &document["agents"][agent]["model"];
+        let named = requested["name"].as_str();
         models.push(ApprovedModel {
-            name: requested["name"].as_str().ok_or_else(invalid)?.to_owned(),
+            name: named
+                .or(default_model.as_deref())
+                .ok_or_else(invalid)?
+                .to_owned(),
+            host_default: named.is_none(),
             effort: requested["effort"].as_str().map(str::to_owned),
             approved: model,
         });
@@ -701,7 +721,11 @@ where
             .map_err(refused)?;
 
         let declared = launches.models.declarations()?;
+        let default_model = launches.models.default_model()?;
         for model in &version.models {
+            if model.host_default && default_model.as_ref() != Some(&model.name) {
+                return Err(refusal("plan_changed", "providers"));
+            }
             let planned = PlannedModel {
                 name: &model.name,
                 effort: model.effort.as_deref(),

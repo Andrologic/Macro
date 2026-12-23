@@ -60,7 +60,13 @@ pub struct PersonalProvider {
 #[derive(Clone)]
 pub struct PersonalModels {
     store: Arc<SpaceStore>,
-    providers: Arc<RwLock<Vec<PersonalProvider>>>,
+    declared: Arc<RwLock<Declared>>,
+}
+
+/// What the host declares now. Both change together with [`PersonalModels::apply`].
+struct Declared {
+    providers: Vec<PersonalProvider>,
+    default_model: Option<String>,
 }
 
 impl PersonalModels {
@@ -76,18 +82,22 @@ impl PersonalModels {
         check(&providers)?;
         Ok(Self {
             store,
-            providers: Arc::new(RwLock::new(providers)),
+            declared: Arc::new(RwLock::new(Declared {
+                providers,
+                default_model: None,
+            })),
         })
     }
 
-    /// Replace what the host declares. A refusal keeps the previous declarations.
+    /// Replace the providers that the host declares, not the default model. A
+    /// refusal keeps the previous declarations.
     /// A departure being prepared compares them again at its admission.
     pub fn declare(&self, providers: Vec<PersonalProvider>) -> Result<(), ProviderError> {
         check(&providers)?;
-        *self
-            .providers
+        self.declared
             .write()
-            .unwrap_or_else(PoisonError::into_inner) = providers;
+            .unwrap_or_else(PoisonError::into_inner)
+            .providers = providers;
         Ok(())
     }
 
@@ -126,9 +136,10 @@ impl PersonalModels {
     }
 
     fn current(&self) -> Vec<PersonalProvider> {
-        self.providers
+        self.declared
             .read()
             .unwrap_or_else(PoisonError::into_inner)
+            .providers
             .clone()
     }
 }
@@ -137,6 +148,12 @@ impl ModelAccess for PersonalModels {
     fn declarations(&self) -> EngineResult<Vec<ProviderDeclaration>> {
         let current = self.current().into_iter();
         Ok(current.map(|provider| provider.declaration).collect())
+    }
+
+    fn default_model(&self) -> EngineResult<Option<String>> {
+        let declared = self.declared.read();
+        let declared = declared.unwrap_or_else(PoisonError::into_inner);
+        Ok(declared.default_model.clone())
     }
 
     fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
@@ -232,7 +249,18 @@ fn approved_configuration(
     for model in approved {
         models.push((provider_of(providers, model)?, model.name.as_str()));
     }
-    configuration(models)
+    let mut configuration = configuration(models)?;
+    let mut defaults = approved
+        .iter()
+        .filter(|model| model.host_default)
+        .map(|model| &model.name);
+    if let Some(name) = defaults.next() {
+        if defaults.any(|other| other != name) {
+            return Err(ProviderError::PlanChanged);
+        }
+        configuration["defaultModel"] = json!(name);
+    }
+    Ok(configuration)
 }
 
 fn configuration<'a>(

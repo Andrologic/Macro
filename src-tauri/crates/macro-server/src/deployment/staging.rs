@@ -54,6 +54,9 @@ pub(super) struct Record {
 pub(super) struct Prepared {
     pub configuration: Value,
     pub plan: Value,
+    /// Name of the default that the plan resolved, when an agent uses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

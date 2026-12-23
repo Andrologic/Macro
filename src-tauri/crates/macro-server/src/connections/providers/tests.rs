@@ -86,15 +86,24 @@ async fn catalog(store: &SpaceStore, declared: &[ProviderDeclaration]) -> Provid
 
 /// Inspect a real archive with one agent for each provider.
 async fn inspect(catalog: &ProviderCatalog, usage: Usage) -> Inspection {
-    let agent = |name: &str| {
-        json!({ "harness": "argentic", "permissions": "read-only",
-                "model": { "name": format!("{name}/model"), "effort": "low" } })
-    };
+    let second = json!({ "name": "second/model", "effort": "low" });
+    inspect_with(catalog, usage, second).await
+}
+
+/// The same with the `model` of the second agent.
+async fn inspect_with(
+    catalog: &ProviderCatalog,
+    usage: Usage,
+    second: serde_json::Value,
+) -> Inspection {
+    let agent =
+        |model| json!({ "harness": "argentic", "permissions": "read-only", "model": model });
+    let first = json!({ "name": "first/model", "effort": "low" });
     let project = json!({
         "projectFormat": "agsdl-project-2",
         "contract": "agsdl-0.5.0",
         "id": "daily-summary",
-        "agents": { "first": agent("first"), "second": agent("second") },
+        "agents": { "first": agent(first), "second": agent(second) },
         "flow": { "entry": "count", "steps": {
             "count": { "type": "agent", "agent": "first", "prompt": "Count.", "next": "report" },
             "report": { "type": "agent", "agent": "second", "prompt": "Report." }
@@ -401,4 +410,32 @@ async fn ambiguous_declarations_and_checks_without_a_transaction_are_refused() {
         .await
         .unwrap_err();
     assert_eq!(error.code(), "INVALID_REQUEST");
+}
+
+#[tokio::test]
+async fn a_revoked_default_is_not_replaced_by_another_provider() {
+    let spaces = Spaces::new();
+    let root = spaces.create(A);
+    let store = connected(&root).await;
+    let unnamed = json!({ "effort": "low" });
+    let open = || async {
+        catalog(&store, &declared())
+            .await
+            .with_default_model(Some("second/model"))
+    };
+    let found = inspect_with(&open().await, Usage::Personal, unnamed.clone()).await;
+    let Inspection::Ready(needs) = found else {
+        panic!("the default is connected");
+    };
+    assert_eq!(needs.default_model.as_deref(), Some("second/model"));
+    assert_eq!(needs.models[1].provider_id, "provider-second");
+
+    revoke(&store, "conn_second").await;
+    let found = inspect_with(&open().await, Usage::Personal, unnamed).await;
+    let Inspection::Blocked(blockers) = found else {
+        panic!("no other model may be used");
+    };
+    assert_eq!(blockers.len(), 1);
+    assert_eq!(blockers[0].code, "model_unavailable");
+    assert_eq!(blockers[0].component.as_deref(), Some("agents/second"));
 }

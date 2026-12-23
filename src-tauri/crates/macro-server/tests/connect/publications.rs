@@ -22,6 +22,7 @@ impl VersionInspector for Inspector {
                 model_id: "model-demo".into(),
                 destination: MODEL.into(),
             }],
+            default_model: None,
             connections: vec![],
             permissions: vec![PermissionUse {
                 component: "agents/main".into(),

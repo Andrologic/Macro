@@ -298,6 +298,15 @@ async fn configure_owner_models(store: &crate::store::SpaceStore) {
 #[tokio::test]
 #[ignore = "requires Bun, openssl and frontend dependencies"]
 async fn register_offer_against_bun_relay() {
+    assert_eq!(
+        argentic_runtime::content_io::file_helper::initialize().unwrap(),
+        None
+    );
+    exercise_publication(report::archive(), false).await;
+    exercise_publication(report::archive_for(json!({})), true).await;
+}
+
+async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     use crate::connect::{
         association::PendingOffer,
         canonical::timestamp,
@@ -457,6 +466,7 @@ async fn register_offer_against_bun_relay() {
     let inspector = ProviderCatalog::open(&store, Kind::Owner, &declarations)
         .await
         .unwrap()
+        .with_default_model(settings.default_model())
         .inspector();
     // Advance only the planner's clock, never the relay's session or TLS clocks.
     use std::sync::atomic::{AtomicI64, Ordering};
@@ -471,28 +481,31 @@ async fn register_offer_against_bun_relay() {
     // is replaced, so no request can reach an external provider.
     use crate::{connections::providers::ProviderDeclaration, deployment::ApprovedModel};
     use argentic_runtime::{harness::ArgenticAdapter030, persistence::Result as EngineResult};
-    struct LocalModels(PersonalModels, String);
+    struct LocalModels(PersonalModels, String, bool);
     impl ModelAccess for LocalModels {
         fn declarations(&self) -> EngineResult<Vec<ProviderDeclaration>> {
             self.0.declarations()
+        }
+        fn default_model(&self) -> EngineResult<Option<String>> {
+            self.0.default_model()
         }
         fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
             self.0.adapter(approved)?;
             assert_eq!(approved.len(), 1);
             assert_eq!(approved[0].name, "demo/model");
-            let config = json!({"providers":{"demo":{"protocol":"chat-completions",
+            assert_eq!(approved[0].host_default, self.2);
+            let mut config = json!({"providers":{"demo":{"protocol":"chat-completions",
                 "baseUrl":self.1,"models":["model"]}}});
+            if approved[0].host_default {
+                config["defaultModel"] = json!(approved[0].name);
+            }
             ArgenticAdapter030::new(serde_json::from_value(config).unwrap()).map(Arc::new)
         }
     }
-    assert_eq!(
-        argentic_runtime::content_io::file_helper::initialize().unwrap(),
-        None
-    );
     let provider = provider::Provider::working();
     let (mut launches, _) = Launches::open(
         store.clone(),
-        LocalModels(models, provider.base_url.clone()),
+        LocalModels(models, provider.base_url.clone(), expects_default),
         PlannerClock(deadline.clone()),
         [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
     )
@@ -574,7 +587,7 @@ async fn register_offer_against_bun_relay() {
     let desktop = async {
         for operation in operations {
             if operation == "publication.begin" {
-                writeln!(pipe, "{}", encode_base64(&report::archive())).unwrap();
+                writeln!(pipe, "{}", encode_base64(&archive)).unwrap();
             }
             let request = Message::parse(next().as_bytes()).unwrap();
             assert_eq!(request.value()["operation"], operation);

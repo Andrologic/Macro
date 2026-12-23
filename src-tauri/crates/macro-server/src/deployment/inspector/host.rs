@@ -1,7 +1,8 @@
 //! First personal subset that a host can qualify without guessing anything.
 //!
 //! It covers unattended AgSDL 0.5.0 flows whose reachable agents use Argentic,
-//! name a model of the host and only read the private folder of the run. Scripts,
+//! use a model of the host and only read the private folder of the run. An agent
+//! that names no model gets the default of the space, if there is one. Scripts,
 //! tools, connections, approvals and external content are refused, because no
 //! server service supplies them yet. The plan still needs the capabilities that
 //! the host qualified, so an inspection never grants one.
@@ -66,6 +67,7 @@ pub struct HostModel {
 #[derive(Debug, Clone, Default)]
 pub struct HostInspector {
     models: Arc<BTreeMap<String, HostModel>>,
+    default_model: Option<String>,
 }
 
 impl HostInspector {
@@ -83,14 +85,29 @@ impl HostInspector {
         }
         Ok(Self {
             models: Arc::new(known),
+            default_model: None,
         })
+    }
+
+    /// Give the default chosen by the owner to the agents that name no model. A
+    /// name outside the catalogue resolves nothing: those agents stay blocked.
+    pub fn with_default_model(mut self, name: Option<&str>) -> Self {
+        self.default_model = name.map(str::to_owned);
+        self
+    }
+
+    /// Default that a plan can show. The contract has no field for a variant, so
+    /// the user could not see which one they approve.
+    fn default_model(&self) -> Option<&HostModel> {
+        let name = self.default_model.as_deref()?;
+        self.models.get(name).filter(|_| !name.contains('#'))
     }
 }
 
 impl VersionInspector for HostInspector {
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
-        let (models, usage) = (self.models.clone(), version.usage);
-        read_version(version, move |opened| qualify(&opened, &models, usage)).await
+        let (host, usage) = (self.clone(), version.usage);
+        read_version(version, move |opened| qualify(&opened, &host, usage)).await
     }
 }
 
@@ -99,6 +116,7 @@ impl VersionInspector for HostInspector {
 struct Findings {
     blockers: Vec<Blocker>,
     models: Vec<ModelUse>,
+    default_model: Option<String>,
     permissions: Vec<PermissionUse>,
 }
 
@@ -122,11 +140,7 @@ impl Findings {
     }
 }
 
-fn qualify(
-    opened: &OpenedVersion,
-    models: &BTreeMap<String, HostModel>,
-    usage: Usage,
-) -> Check<Inspection> {
+fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<Inspection> {
     // Exhaustive, so that a need added to the inventory must be handled here.
     let SourceRequirements {
         title: _,
@@ -176,7 +190,7 @@ fn qualify(
     }
     for (id, agent) in agents {
         if agent.usage != SourceUsage::DeclaredOnly {
-            check_agent(id, agent, &document["agents"][id], models, &mut found);
+            check_agent(id, agent, &document["agents"][id], host, &mut found);
         }
     }
 
@@ -192,6 +206,7 @@ fn qualify(
     Ok(Inspection::Ready(Requirements {
         compilation_source_sha256: opened.source.source_sha256(),
         models: found.models,
+        default_model: found.default_model,
         connections: Vec::new(),
         permissions: found.permissions,
     }))
@@ -215,7 +230,7 @@ fn check_agent(
     id: &str,
     agent: &AgentRequirement,
     authored: &Value,
-    models: &BTreeMap<String, HostModel>,
+    host: &HostInspector,
     found: &mut Findings,
 ) {
     let component = format!("agents/{id}");
@@ -238,19 +253,22 @@ fn check_agent(
     check_permissions(&agent.permissions, at, found);
 
     let requested = agent.model.as_ref();
-    let model = requested
-        .and_then(|model| model.name.as_ref())
-        .and_then(|name| models.get(name))
+    let named = requested.and_then(|model| model.name.as_ref());
+    // A named model that is unavailable never falls back to the default.
+    let model = named
+        .map_or_else(|| host.default_model(), |name| host.models.get(name))
         .filter(|model| {
             requested
                 .and_then(|requested| requested.effort.as_ref())
                 .is_none_or(|effort| model.efforts.contains(effort))
         });
-    // An unnamed model is refused too: the host must not choose for the author.
     let Some(model) = model else {
         found.block("model_unavailable", Some(AgentCapability::Models), at);
         return;
     };
+    if named.is_none() {
+        found.default_model = Some(model.name.clone());
+    }
     if model.local_network {
         found.unavailable(Some(AgentCapability::LocalNetwork), at);
     }

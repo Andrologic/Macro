@@ -32,6 +32,7 @@ fn approved(provider: &PersonalProvider, index: usize) -> ApprovedModel {
     ApprovedModel {
         name: model.name.clone(),
         effort: None,
+        host_default: false,
         approved: ModelUse {
             component: "agents/main".into(),
             provider: Provider::OwnerProvider,
@@ -80,6 +81,31 @@ fn argentic_only_knows_the_approved_models_at_their_destinations() {
             "MODEL_UNAVAILABLE"
         );
     }
+}
+
+#[test]
+fn argentic_gets_a_default_only_when_the_plan_uses_one() {
+    let providers = [
+        provider("first", Protocol::ChatCompletions, &["one"]),
+        provider("second", Protocol::OpenAiResponses, &["two"]),
+    ];
+    let unnamed = json!({ "permissions": "read-only" });
+    let mut plan = [approved(&providers[0], 0), approved(&providers[1], 0)];
+    let named = argentic(approved_configuration(&providers, &plan).unwrap()).unwrap();
+    let refusal = named.qualify_agent(&unnamed, "/agents/main").unwrap_err();
+    assert_eq!(refusal.code, "MODEL_UNAVAILABLE");
+
+    plan[1].host_default = true;
+    let configuration = approved_configuration(&providers, &plan).unwrap();
+    assert_eq!(configuration["defaultModel"], "second/two");
+    let adapter = argentic(configuration).unwrap();
+    adapter.qualify_agent(&unnamed, "/agents/main").unwrap();
+
+    plan[0].host_default = true;
+    assert!(matches!(
+        approved_configuration(&providers, &plan),
+        Err(ProviderError::PlanChanged)
+    ));
 }
 
 #[tokio::test]

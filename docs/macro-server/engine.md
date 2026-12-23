@@ -75,7 +75,7 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Espace | Personnel | Invité |
 | Version | AgSDL 0.5.0 avec un flux et un dossier par exécution | Autre édition, système sans flux, dossier choisi au lancement |
 | Agent accessible | Harnais `argentic` | Autre harnais, version ou réglages du harnais imposés, plan, délégation |
-| Modèle | Nom exact et, si précisé, effort pris en charge par le modèle | Nom absent ou inconnu, effort non déclaré, destination locale |
+| Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale |
 | Permissions | `read-only`, sans règle ni dossier supplémentaire | `workspace`, `full`, règles, relecteur, permissions sans préréglage |
 | Contenu | Texte intégré ou fichier de l’archive | URI externe, skill |
 | Étapes | Agent, composition, jonction | Commande, appel MCP, approbation |
@@ -116,7 +116,7 @@ déclarés par l’hôte (`ProviderDeclaration`) et lit les connexions de classe
 
 | Changement pendant la préparation du départ | Refus |
 | --- | --- |
-| Fournisseur, destination, modèle ou effort | `plan_changed` |
+| Fournisseur, destination, modèle, effort ou modèle par défaut utilisé | `plan_changed` |
 | Connexion révoquée, absente ou sans secret | `CONNECTION_REAUTH_REQUIRED` |
 | Clé remplacée depuis l’ouverture du catalogue | `GENERATION_CONFLICT`. Rouvrir le catalogue. |
 

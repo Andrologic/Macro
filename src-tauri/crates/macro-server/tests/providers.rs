@@ -58,6 +58,7 @@ fn approved(provider: &PersonalProvider) -> ApprovedModel {
     ApprovedModel {
         name: declaration.models[0].name.clone(),
         effort: Some("low".into()),
+        host_default: false,
         approved: ModelUse {
             component: "agents/main".into(),
             provider: Provider::OwnerProvider,
@@ -193,6 +194,15 @@ async fn each_approved_model_gets_only_the_key_of_its_provider() {
         .unwrap();
     assert_eq!(settings, saved);
     assert_eq!(settings.default_model(), Some("second/gpt-5.4"));
+    let default = || access.default_model().unwrap();
+    assert_eq!(default().as_deref(), Some("second/gpt-5.4"));
+    // New declarations keep the choice. Only saved settings replace it.
+    access.declare(declared()).unwrap();
+    assert_eq!(default().as_deref(), Some("second/gpt-5.4"));
+    let name = Some("first/gpt-5.4".into());
+    let changed = PersonalSettings::save(&store, Kind::Owner, 1, declared(), name).await;
+    access.apply(&changed.unwrap());
+    assert_eq!(default().as_deref(), Some("first/gpt-5.4"));
     assert_eq!(key(&access, &plan[1]).await.unwrap(), SECOND_KEY);
 
     assert_eq!(key(&access, &plan[0]).await.unwrap(), FIRST_KEY);

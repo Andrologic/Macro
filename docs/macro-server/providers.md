@@ -21,6 +21,8 @@ dans [`connections::access`](../../src-tauri/crates/macro-server/src/connections
 | `declare(providers)` | Remplace les déclarations. Un refus conserve les précédentes. |
 | `key(approved)` | Lit dans le coffre la clé d’un modèle approuvé, pour sa seule destination. |
 | `declarations()` | Déclarations actuelles, relues par `Launches` à l’admission. |
+| `default_model()` | Nom complet du modèle par défaut actuel, relu de la même façon. |
+| `apply(settings)` | Remplace ensemble les déclarations et le modèle par défaut par des réglages enregistrés, sans redémarrage. |
 | `adapter(approved)` | Vérifie les modèles approuvés et crée un adaptateur limité à ces modèles, sans lire les clés. |
 
 ### Déclaration
@@ -86,11 +88,38 @@ Une configuration illisible provoque un refus. Le choix du propriétaire
 reste enregistré si la connexion est révoquée. Aucun autre modèle ne prend
 sa place. Les invités ne peuvent ni lire ni modifier ces réglages.
 
+## Modèle par défaut
+
+AgSDL 0.5.0 permet d’omettre `model` ou `model.name`. Argentic utilise alors le
+`defaultModel` de sa configuration. L’archive publiée n’est jamais modifiée.
+
+1. **Plan.** `ProviderCatalog::with_default_model` transmet le choix du
+   propriétaire à l’inspecteur. Le plan montre le fournisseur, le modèle et la
+   destination retenus pour chaque agent sans nom de modèle. L’utilisateur
+   les approuve comme ceux d’un modèle explicite.
+2. **Révision.** Le nom complet approuvé est conservé avec la révision, hors du
+   plan, car le contrat n’a pas de champ pour lui.
+3. **Départ.** Le lanceur compare ce nom au choix actuel avant la préparation,
+   puis dans la transaction du départ. Argentic ne reçoit ce modèle comme
+   valeur par défaut que si un agent en a besoin.
+
+| Situation | Effet |
+| --- | --- |
+| Modèle explicite indisponible | `model_unavailable`. Le choix par défaut ne le remplace pas. |
+| Aucun choix, connexion révoquée ou effort non pris en charge | `model_unavailable` |
+| Choix modifié après l’approbation, même vers un autre nom du même modèle | `plan_changed`. Préparer et confirmer un nouveau plan. |
+| Choix portant une `#variante` | `model_unavailable`. Le plan ne peut pas montrer la variante. |
+
+Les versions dont tous les agents nomment leur modèle ne dépendent pas de ce choix.
+Une exécution déjà admise garde le modèle approuvé.
+
 ## Limites
 
-- Le choix par défaut est conservé. L’[inspecteur](engine.md) exige encore
-  un nom de modèle explicite dans la version. Une version qui laisse ce
-  choix à l’hôte reste bloquée avant la publication.
+- `Publications` garde l’inspecteur reçu à son ouverture. Après `apply`, l’hôte
+  doit le rouvrir avec un nouveau catalogue. Sinon, un plan peut encore
+  montrer l’ancien choix. Son lancement est alors refusé.
+- Le plan ne signale pas qu’un modèle vient du choix par défaut, ni l’effort
+  qu’Argentic applique quand la version n’en précise aucun.
 - Aucun parcours ne crée encore la connexion d’un fournisseur, et le service
   n’appelle pas encore `PersonalModels::restore`.
 - Argentic ne suit pas les redirections, mais ne contrôle pas l’adresse IP obtenue

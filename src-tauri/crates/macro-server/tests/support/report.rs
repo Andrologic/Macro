@@ -3,6 +3,11 @@ use serde_json::json;
 use std::fs;
 
 pub fn archive() -> Vec<u8> {
+    archive_for(json!({ "name": "demo/model" }))
+}
+
+/// The same report with another `model`, possibly without a name.
+pub fn archive_for(model: serde_json::Value) -> Vec<u8> {
     let folder = tempfile::tempdir().unwrap();
     let project = json!({
         "projectFormat": "agsdl-project-2",
@@ -10,7 +15,7 @@ pub fn archive() -> Vec<u8> {
         "id": "daily-summary",
         "agents": { "analyst": {
             "harness": "argentic",
-            "model": { "name": "demo/model" },
+            "model": model,
             "instructions": [{ "uri": "guide.md" }],
             "permissions": "read-only",
             "results": { "report": { "required": true, "schema": { "type": "string" } } }

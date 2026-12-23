@@ -114,13 +114,21 @@ fn call(hook: &Hook) {
 /// Simulated provider behind the destination that the user approved.
 struct Models {
     declared: ProviderDeclaration,
+    default_model: DefaultModel,
     base_url: String,
     prepared: Hook,
 }
 
+/// Choice of the owner, which a test may change at any time.
+type DefaultModel = Arc<Mutex<Option<&'static str>>>;
+
 impl ModelAccess for Models {
     fn declarations(&self) -> argentic_runtime::persistence::Result<Vec<ProviderDeclaration>> {
         Ok(vec![self.declared.clone()])
+    }
+
+    fn default_model(&self) -> argentic_runtime::persistence::Result<Option<String>> {
+        Ok(self.default_model.lock().unwrap().map(str::to_owned))
     }
 
     fn adapter(
@@ -132,6 +140,7 @@ impl ModelAccess for Models {
             [ApprovedModel {
                 name: "demo/model".into(),
                 effort: None,
+                host_default: approved[0].host_default,
                 approved: ModelUse {
                     component: "agents/analyst".into(),
                     provider: macro_server::deployment::Provider::OwnerProvider,
@@ -143,9 +152,12 @@ impl ModelAccess for Models {
         );
         // The version is read. Its admission has not begun.
         call(&self.prepared);
-        let config = json!({ "providers": { "demo": {
+        let mut config = json!({ "providers": { "demo": {
             "protocol": "chat-completions", "baseUrl": self.base_url, "models": ["model"],
         }}});
+        if approved[0].host_default {
+            config["defaultModel"] = json!("demo/model");
+        }
         ArgenticAdapter030::new(serde_json::from_value(config).unwrap()).map(Arc::new)
     }
 }
@@ -167,6 +179,7 @@ struct Fixture {
     server: Server,
     installation: Arc<Installation>,
     launches: Option<TestLaunches>,
+    default_model: DefaultModel,
     prepared: Hook,
     admitted: Hook,
 }
@@ -199,7 +212,7 @@ mod manual;
 mod remote;
 #[path = "../support/report.rs"]
 mod report;
-use report::archive;
+use report::{archive, archive_for};
 
 impl Fixture {
     async fn new(provider: &Provider) -> Self {
@@ -249,6 +262,7 @@ impl Fixture {
             server,
             installation,
             launches: None,
+            default_model: DefaultModel::default(),
             prepared: Hook::default(),
             admitted: Hook::default(),
         };
@@ -268,6 +282,7 @@ impl Fixture {
     ) -> StartupReport {
         let models = Models {
             declared,
+            default_model: self.default_model.clone(),
             base_url: provider.base_url.clone(),
             prepared: self.prepared.clone(),
         };
@@ -285,9 +300,13 @@ impl Fixture {
 
     /// Publish and activate a version. Return its deployment.
     async fn publish(&self, target: Value, version: i64) -> Value {
+        self.publish_archive(target, version, archive()).await
+    }
+
+    async fn publish_archive(&self, target: Value, version: i64, archive: Vec<u8>) -> Value {
         const SETTINGS: &[u8] =
             br#"{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}"#;
-        let (server, archive) = (&self.server, archive());
+        let server = &self.server;
         let begin = format!("operation-begin-{version}");
         let mut body = server.begin_body(&begin, target, version, &archive);
         body["settings"] = json!({ "bytes": SETTINGS.len(), "sha256": sha256_hex(SETTINGS) });
@@ -727,6 +746,83 @@ async fn a_change_during_the_preparation_refuses_the_departure() {
     let refused = fixture.launch("operation-run-2", &updated).await;
     assert_eq!(refused.unwrap_err(), "integrity_failed");
     assert_eq!(fixture.server.count("server_runs").await, 1);
+}
+
+#[tokio::test]
+async fn a_version_without_a_model_only_starts_with_the_approved_default() {
+    if !is_child("a_version_without_a_model_only_starts_with_the_approved_default") {
+        return;
+    }
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    // Both names stand for the same model, so the plan cannot tell them apart.
+    let mut declared = declaration("demo/model");
+    let mut other = declared.models[0].clone();
+    other.name = "demo/other".into();
+    declared.models.push(other);
+    let catalog =
+        ProviderCatalog::open(&fixture.server.store, Kind::Owner, &[declared.clone()]).await;
+    let catalog = catalog.unwrap().with_default_model(Some("demo/model"));
+    fixture.server.inspector.1 = Some(catalog.inspector());
+    fixture.server.start().await;
+    fixture.open_with(&provider, declared).await;
+
+    let archive = archive_for(json!({}));
+    let deployment = fixture.publish_archive(new(), 3, archive.clone()).await;
+    let stored: String =
+        sqlx::query_scalar("SELECT configuration_json FROM server_deployment_revisions")
+            .fetch_one(fixture.server.store.pool())
+            .await
+            .unwrap();
+    let stored: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(stored["default_model"], "demo/model");
+    assert_eq!(
+        stored["plan"]["models"],
+        json!([{ "component": "agents/analyst", "provider": "owner_provider",
+            "provider_id": "provider-demo", "model_id": "model-demo", "destination": DESTINATION }])
+    );
+
+    // Another default, or none, never starts what was approved with the first.
+    for (now, code) in [
+        (Some("demo/other"), "plan_changed"),
+        (Some("demo/absent"), "model_unavailable"),
+        (None, "model_unavailable"),
+    ] {
+        *fixture.default_model.lock().unwrap() = now;
+        let refused = fixture.launch("operation-run-1", &deployment).await;
+        assert_eq!(refused.unwrap_err(), code, "{now:?}");
+        fixture.assert_nothing_started().await;
+    }
+    // The same change between the preparation and the admission.
+    *fixture.default_model.lock().unwrap() = Some("demo/model");
+    let default_model = fixture.default_model.clone();
+    *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+        *default_model.lock().unwrap() = Some("demo/other");
+    }));
+    let refused = fixture.launch("operation-run-1", &deployment).await;
+    assert_eq!(refused.unwrap_err(), "plan_changed");
+    assert!(fixture.prepared.lock().unwrap().is_none());
+    fixture.assert_nothing_started().await;
+    assert_eq!(provider.requests().len(), 0);
+
+    *fixture.default_model.lock().unwrap() = Some("demo/model");
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    assert!(!launched.unwrap().replayed);
+    fixture.finish().await;
+    assert_eq!(fixture.state().await["verdict"], "succeeded");
+    assert_eq!(provider.requests()[0]["model"], "model");
+    // The published archive is kept byte for byte.
+    let copies = fixture.server.copies();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(fs::read(copies[0].join("version.agsdl")).unwrap(), archive);
+
+    // A version that names its model does not depend on the default.
+    let named = fixture.publish(update(&deployment), 4).await;
+    *fixture.default_model.lock().unwrap() = Some("demo/other");
+    let launched = fixture.launch("operation-run-2", &named).await;
+    assert!(!launched.unwrap().replayed);
+    fixture.finish().await;
+    assert_eq!(fixture.state().await["verdict"], "succeeded");
 }
 
 #[tokio::test]

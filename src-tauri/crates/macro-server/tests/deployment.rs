@@ -146,6 +146,7 @@ fn requirements() -> Requirements {
             model_id: "model-demo".into(),
             destination: model.into(),
         }],
+        default_model: None,
         connections: vec![ConnectionUse {
             component: "agents/main".into(),
             connection_id: "connection-demo".into(),
