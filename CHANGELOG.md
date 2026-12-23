@@ -30,6 +30,8 @@ the previous workflow.
 ### Removed
 
 - Removed code tasks and development plans, with their file review, merges, worktrees, GitFlow settings and task agents. Macro keeps their data: database rows, conversations, workspace files, branches and worktrees stay as they are.
+- Removed the file and Git tools of agents, which only worked on the former code projects, together with the local tool server Macro started for Copilot. Saved conversations still show past calls.
+- Removed the File explorer setting, which nothing used anymore.
 - Removed Chat goals (`/goal`), their banner, their automatic reviews and the goal auditor prompt. Goals saved by earlier versions stay in the database.
 - Removed the project settings for Git and read-only access. Adding a folder no longer asks anything about Git.
 - Removed the Chrome tab connector and the sharing of a local page with a task's agent. Page excerpts can be copied.

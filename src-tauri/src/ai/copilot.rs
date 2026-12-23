@@ -23,7 +23,6 @@ use crate::core::process::{
 };
 use crate::db::models::{AiModel, ProviderAuthMetadata, ProviderModelInput};
 use crate::db::repository;
-use crate::tool_host::ToolHostConfig;
 use flate2::read::GzDecoder;
 use futures::StreamExt;
 use regex::Regex;
@@ -396,17 +395,11 @@ fn managed_runtime_path(
     Ok(managed_runtime_dir(app_handle, platform_key, asset)?.join(&asset.binary_name))
 }
 
-fn bridge_envs(app_handle: &AppHandle, runtime: &ResolvedRuntime) -> Vec<(String, String)> {
-    let tool_host = app_handle.state::<ToolHostConfig>().inner().clone();
+fn bridge_envs(runtime: &ResolvedRuntime) -> Vec<(String, String)> {
     vec![
         (
             "MACRO_COPILOT_CLI_PATH".to_string(),
             runtime.path.to_string_lossy().to_string(),
-        ),
-        ("MACRO_TOOL_HOST_URL".to_string(), tool_host.base_url),
-        (
-            "MACRO_TOOL_HOST_BEARER_TOKEN".to_string(),
-            tool_host.bearer_token,
         ),
         (
             COPILOT_AUTO_UPDATE_ENV.0.to_string(),
@@ -997,13 +990,7 @@ async fn read_bridge_health(
     app_handle: &AppHandle,
     runtime: &ResolvedRuntime,
 ) -> Result<BridgeHealthResult, String> {
-    run_bridge_json_command(
-        app_handle,
-        &["health"],
-        &bridge_envs(app_handle, runtime),
-        None,
-    )
-    .await
+    run_bridge_json_command(app_handle, &["health"], &bridge_envs(runtime), None).await
 }
 
 async fn get_status_inner(
@@ -1993,13 +1980,8 @@ pub async fn sync_models(
     let (runtime, _asset) = resolve_runtime(app_handle)
         .await
         .map_err(|issue| issue.error_message)?;
-    let response: BridgeModelsResponse = run_bridge_json_command(
-        app_handle,
-        &["models"],
-        &bridge_envs(app_handle, &runtime),
-        None,
-    )
-    .await?;
+    let response: BridgeModelsResponse =
+        run_bridge_json_command(app_handle, &["models"], &bridge_envs(&runtime), None).await?;
     let models = models_to_inputs(&response.models);
 
     repository::upsert_provider_models(pool, provider_id, &models)
@@ -2151,7 +2133,7 @@ async fn stream_chat_inner(
     let mut child = ContainedBackgroundProcess::spawn(bridge_command(
         &app_handle,
         &["send"],
-        &bridge_envs(&app_handle, &runtime),
+        &bridge_envs(&runtime),
     )?)
     .map_err(|error| format!("Failed to start Macro AI runtime: {error}"))?;
 

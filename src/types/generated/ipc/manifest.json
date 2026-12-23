@@ -1140,22 +1140,6 @@
     },
     {
       "families": [
-        "external"
-      ],
-      "name": "ExternalAppCatalogDto",
-      "origin": "macro_lib::commands::external_apps::ExternalAppCatalogDto",
-      "path": "ExternalAppCatalogDto.ts"
-    },
-    {
-      "families": [
-        "external"
-      ],
-      "name": "ExternalAppOptionDto",
-      "origin": "macro_lib::commands::external_apps::ExternalAppOptionDto",
-      "path": "ExternalAppOptionDto.ts"
-    },
-    {
-      "families": [
         "files"
       ],
       "name": "FileContentDto",

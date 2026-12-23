@@ -18,7 +18,7 @@ Les règles structurantes sont les suivantes :
   une validation explicite de l’utilisateur ;
 - une erreur dans un fichier ne remplace jamais le dernier snapshot valide ;
 - les secrets ne font jamais partie d’un document, d’un snapshot ou du scope
-  agent `@config`.
+  exposé aux agents.
 
 ## 2. Emplacements
 
@@ -53,7 +53,7 @@ installations portables.
 Le sous-dossier `.runtime` est interne à Macro. Il conserve, par document et
 par scope, la dernière version approuvée ainsi que les propositions sensibles
 en attente. Macro peut ainsi redémarrer sans rendre une proposition sensible
-effective par accident. Ce dossier n’est jamais exposé sous `@config` et ne
+effective par accident. Ce dossier n’est jamais exposé aux agents et ne
 doit pas être édité manuellement.
 
 `MACRO_CONFIG` reste accepté comme alias déprécié du bootstrap headless. Toute
@@ -280,17 +280,8 @@ Les agents disposent des outils structurés :
 `config_patch` exige l’ETag renvoyé par `config_get`. Il utilise le même moteur
 de validation et d’approbation que l’interface.
 
-Les outils de fichiers peuvent aussi parcourir le scope virtuel :
-
-```text
-@config/user/<document>.json
-```
-
-`read`, `list`, `write`, `edit`, `delete` et `apply_patch` sont interceptés et
-routés vers `ConfigManager`. Aucun chemin physique vers le fichier de secrets
-n’est exposé. Un `apply_patch` visant `@config` doit modifier un seul document et
-ne peut pas mélanger configuration et fichiers de workspace dans la même
-opération.
+Ces outils sont le seul accès des agents à la configuration. Aucun chemin
+physique vers le fichier de secrets n’est exposé.
 
 ## 10. Headless
 

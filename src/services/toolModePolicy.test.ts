@@ -1,9 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import {
-  getToolModePolicy,
-  isMacroScopedPath,
-  isMetadataRelativePath,
-} from "./toolModePolicy";
+import { getToolModePolicy } from "./toolModePolicy";
 
 const CHAT_ALLOWED_TOOL_IDS = [
   "question",
@@ -59,11 +55,6 @@ describe("toolModePolicy", () => {
     expect(policy.allowedToolIds.includes("mark_source_passage")).toBe(false);
     expect(policy.allowedToolIds.includes("read_sources")).toBe(false);
     expect(policy.allowedToolIds.includes("edit_source_passage")).toBe(false);
-    expect(policy.allowedToolIds.includes("write")).toBe(true);
-    expect(policy.allowedToolIds.includes("edit")).toBe(true);
-    expect(policy.allowedToolIds.includes("delete")).toBe(true);
-    expect(policy.allowedToolIds.includes("apply_patch")).toBe(true);
-    expect(policy.allowedToolIds.includes("git_status")).toBe(true);
     expect(policy.allowedToolIds.includes("plan_create")).toBe(false);
     expect(policy.allowedToolIds.includes("plan_list")).toBe(false);
     expect(policy.allowedToolIds.includes("plan_update")).toBe(false);
@@ -88,60 +79,24 @@ describe("toolModePolicy", () => {
     expect(policy.allowedToolIds.includes("agsdl_update")).toBe(true);
   });
 
-  it("allows write/edit/delete in implement mode", () => {
+  it("keeps skills and terminal tools in implement mode", () => {
     const policy = getToolModePolicy("Implement");
     expect(policy.allowedToolIds.includes("mark_source_passage")).toBe(false);
     expect(policy.allowedToolIds.includes("read_sources")).toBe(false);
     expect(policy.allowedToolIds.includes("edit_source_passage")).toBe(false);
-    expect(policy.allowedToolIds.includes("write")).toBe(true);
-    expect(policy.allowedToolIds.includes("edit")).toBe(true);
-    expect(policy.allowedToolIds.includes("delete")).toBe(true);
-    expect(policy.allowedToolIds.includes("apply_patch")).toBe(true);
     expect(policy.allowedToolIds.includes("skill_activate")).toBe(true);
     expect(policy.allowedToolIds.includes("skill_read_resource")).toBe(true);
     expect(policy.allowedToolIds.includes("skill_run_script")).toBe(true);
-    expect(policy.allowedToolIds.includes("git_status")).toBe(true);
-    expect(policy.allowedToolIds.includes("git_commit")).toBe(true);
     expect(policy.enforceMacroOnlyWrites).toBe(false);
   });
 
-  it("detects virtual .macro scoped paths", () => {
-    expect(isMacroScopedPath(".macro")).toBe(true);
-    expect(isMacroScopedPath(".macro/branches/main/plan.md")).toBe(true);
-    expect(isMacroScopedPath("./.macro/branches/main/plan.md")).toBe(true);
-    expect(isMacroScopedPath(".macro/../src/App.tsx")).toBe(false);
-    expect(isMacroScopedPath(".macro/../../etc/passwd")).toBe(false);
-    expect(isMacroScopedPath("/.macro/branches/main/plan.md")).toBe(false);
-    expect(isMacroScopedPath("C:/repo/.macro/branches/main/plan.md")).toBe(
-      false,
-    );
-    expect(isMacroScopedPath("src/App.tsx")).toBe(false);
-  });
-
-  it.each([
-    "workspace.json",
-    "./workspace.json",
-    "branches/main/plans/index.json",
-    "./branches/main/plans/plan-1/plan.md",
-    "branches/main/../develop/plans/index.json",
-  ])("accepts metadata-root relative architect write path %s", (path) => {
-    expect(isMetadataRelativePath(path)).toBe(true);
-  });
-
-  it.each([
-    ".macro/workspace.json",
-    ".macro/branches/main/plan.md",
-    "workspace.json/neighbor",
-    "workspace.json.bak",
-    "branch/main/plan.md",
-    "branches/../../src/App.tsx",
-    "branches/main/../../../src/App.tsx",
-    ".git/config",
-    "../src/App.tsx",
-    "/branches/main/plan.md",
-    "C:/repo/branches/main/plan.md",
-    "src/App.tsx",
-  ])("rejects non-metadata-root architect write path %s", (path) => {
-    expect(isMetadataRelativePath(path)).toBe(false);
+  it("never offers file or Git tools, which only worked on the former code projects", () => {
+    for (const mode of ["Chat", "Architect", "Implement"] as const) {
+      const allowed = getToolModePolicy(mode).allowedToolIds;
+      for (const id of ["list", "read", "glob", "grep", "ast_grep", "write", "edit", "delete", "apply_patch"]) {
+        expect(allowed).not.toContain(id);
+      }
+      expect(allowed.some(id => id.startsWith("git_"))).toBe(false);
+    }
   });
 });

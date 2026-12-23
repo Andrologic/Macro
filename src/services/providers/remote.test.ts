@@ -222,10 +222,10 @@ describe('remote provider', () => {
       { status: string; config?: { enabled?: boolean } }
     >;
 
-    expect(initialTools.read?.status).toBe('enabled');
+    expect(initialTools.web_fetch?.status).toBe('enabled');
     await updateToolSettings({
       tools: {
-        read: false,
+        web_fetch: false,
       },
     });
 
@@ -235,8 +235,8 @@ describe('remote provider', () => {
       { status: string; config?: { enabled?: boolean } }
     >;
 
-    expect(updatedTools.read?.status).toBe('disabled');
-    expect(updatedTools.read?.config?.enabled).toBe(false);
+    expect(updatedTools.web_fetch?.status).toBe('disabled');
+    expect(updatedTools.web_fetch?.config?.enabled).toBe(false);
     expect(localStorageMock.getItem('macro_tool_settings')).toBeNull();
   });
 

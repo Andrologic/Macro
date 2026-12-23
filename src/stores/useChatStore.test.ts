@@ -1255,19 +1255,6 @@ const registerUseChatStoreMocks = async () => {
     extractDomain: (url: string) => new URL(url).hostname,
   }));
 
-  mock.module('../services/workspaceToolExecutor', () => ({
-    executeWorkspaceTool: executeWorkspaceToolMock,
-    resolveMutatingToolApprovalScope: mock((_toolName: string, args: Record<string, unknown>) =>
-      typeof args.project_id === 'string' ? `project:${args.project_id}` : 'project:project-1'
-    ),
-    resolveExplicitMutatingToolProjectTargets: mock((_toolName: string, args: Record<string, unknown>) => {
-      if (typeof args.project_id === 'string') {
-        return [args.project_id];
-      }
-      return [];
-    }),
-  }));
-
   mock.module('../services/preferences', () => ({
     ...actualPreferences,
   }));

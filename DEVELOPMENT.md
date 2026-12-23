@@ -125,9 +125,8 @@ If port 1422 is occupied, set `build.devUrl` in the merged QA config to another
 `http://127.0.0.1:<port>` origin. The launcher uses that port for Vite and the
 bridge origin check. Set `MACRO_TAURI_BROWSER_BRIDGE_PORT` to choose a separate
 authenticated WebSocket port; it defaults to `1430`.
-Before creating fixtures, inspect the native process's open SQLite files and call
-`workspace_get_bootstrap`; continue only when both point to the intended isolated
-profile and synthetic workspace.
+Before creating fixtures, inspect the native process's open SQLite files;
+continue only when they belong to the intended isolated profile.
 
 A QA identifier isolates the database and app data, not the workspace. In debug
 builds the default workspace is the launch directory: from a Macro checkout or

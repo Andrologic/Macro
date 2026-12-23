@@ -2781,7 +2781,7 @@ describe('streamingChat tool rendering helpers', () => {
               const path = requestCount === 1 ? 'README.md' : 'package.json';
               controller.enqueue(
                 encoder.encode(
-                  `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_read_${requestCount}","type":"function","function":{"name":"read","arguments":"{\\"path\\":\\"${path}\\"}"}}]}}]}\n\n`
+                  `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_read_${requestCount}","type":"function","function":{"name":"read_file","arguments":"{\\"file\\":\\"${path}\\"}"}}]}}]}\n\n`
                 )
               );
               controller.enqueue(encoder.encode('data: [DONE]\n\n'));
@@ -2817,7 +2817,7 @@ describe('streamingChat tool rendering helpers', () => {
       baseUrl: 'https://example.com',
       modelId: 'gpt-4.1',
       messages: [{ role: 'user', content: 'Inspect files.' }],
-      allowedToolIds: ['read'],
+      allowedToolIds: ['read_file'],
       maxTurns: 3,
       enableWebFetch: false,
       onToken: () => undefined,
@@ -2826,7 +2826,7 @@ describe('streamingChat tool rendering helpers', () => {
         throw error;
       },
       onToolCall: async (_toolName: string, args: Record<string, unknown>) =>
-        `FILE: ${args.path}\n\nok`,
+        `FILE: ${args.file}\n\nok`,
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -2912,7 +2912,7 @@ describe('streamingChat tool rendering helpers', () => {
             start(controller) {
               controller.enqueue(
                 encoder.encode(
-                  `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_read_${requestCount}","type":"function","function":{"name":"read","arguments":"{\\"path\\":\\"file-${requestCount}.md\\"}"}}]}}]}\n\n`
+                  `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_read_${requestCount}","type":"function","function":{"name":"read_file","arguments":"{\\"file\\":\\"file-${requestCount}.md\\"}"}}]}}]}\n\n`
                 )
               );
               controller.enqueue(encoder.encode('data: [DONE]\n\n'));
@@ -2952,7 +2952,7 @@ describe('streamingChat tool rendering helpers', () => {
       baseUrl: 'https://example.com',
       modelId: 'gpt-4.1',
       messages: [{ role: 'user', content: 'Inspect files.' }],
-      allowedToolIds: ['read'],
+      allowedToolIds: ['read_file'],
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete,
@@ -3518,7 +3518,7 @@ describe('streamingChat tool rendering helpers', () => {
             if (firstRequest) {
               controller.enqueue(
                 encoder.encode(
-                  `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_truncated', type: 'function', function: { name: 'read', arguments: '{"path":"README.md"}' } }] } }] })}\n\n`,
+                  `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_truncated', type: 'function', function: { name: 'read_file', arguments: '{"file":"README.md"}' } }] } }] })}\n\n`,
                 ),
               );
             }
@@ -3546,7 +3546,7 @@ describe('streamingChat tool rendering helpers', () => {
       apiKey: 'test-key',
       modelId: 'gpt-test',
       messages: [{ role: 'user', content: 'Write a long answer.' }],
-      allowedToolIds: ['read'],
+      allowedToolIds: ['read_file'],
       enableWebFetch: false,
       onToken: (token: string) => streamed.push(token),
       onGenerationAttemptsUpdate: () => { attemptSnapshots.push(streamed.join('')); },
@@ -3848,7 +3848,7 @@ describe('streamingChat tool rendering helpers', () => {
       });
   });
 
-  it.each(['copilot', 'chatgpt'])('sends workspace schemas through native %s with provider-specific overrides', async (providerType) => {
+  it.each(['copilot', 'chatgpt'])('sends tool schemas through native %s with provider-specific overrides', async (providerType) => {
     const listeners = new Map<string, (event: { payload: Record<string, unknown> }) => void>();
     const listenMock = mock(async (eventName: string, handler: (event: { payload: Record<string, unknown> }) => void) => {
       listeners.set(eventName, handler);
@@ -3884,8 +3884,8 @@ describe('streamingChat tool rendering helpers', () => {
       providerType,
       baseUrl: 'copilot://cli',
       modelId: 'gpt-5',
-      messages: [{ role: 'user', content: 'Search and inspect git status.' }],
-      allowedToolIds: ['grep', 'web_fetch', 'git_status', 'apply_patch', 'ast_grep'],
+      messages: [{ role: 'user', content: 'Read the attached file.' }],
+      allowedToolIds: ['read_file', 'web_fetch', 'question', 'terminal_run'],
       enableWebFetch: true,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -3903,21 +3903,15 @@ describe('streamingChat tool rendering helpers', () => {
       };
     };
     const tools = invokePayload.request?.tools ?? [];
-    const grepTool = tools.find((tool) => tool.function?.name === 'grep');
+    const readTool = tools.find((tool) => tool.function?.name === 'read_file');
     const webFetchTool = tools.find((tool) => tool.function?.name === 'web_fetch');
-    const gitStatusTool = tools.find((tool) => tool.function?.name === 'git_status');
+    const questionTool = tools.find((tool) => tool.function?.name === 'question');
 
-    expect(grepTool?.overridesBuiltInTool).toBe(providerType === 'copilot' ? true : undefined);
+    expect(readTool?.overridesBuiltInTool).toBe(providerType === 'copilot' ? true : undefined);
     expect(webFetchTool?.overridesBuiltInTool).toBe(providerType === 'copilot' ? true : undefined);
-    expect(gitStatusTool?.overridesBuiltInTool).toBeUndefined();
-    const patch = tools.find(tool => tool.function?.name === 'apply_patch');
-    const ast = tools.find(tool => tool.function?.name === 'ast_grep');
-    expect(patch?.function?.parameters?.required).toEqual(['patch_text']);
-    expect(ast?.function?.parameters?.required).toEqual(['pattern']);
-    expect(patch?.overridesBuiltInTool).toBe(providerType === 'copilot' ? true : undefined);
-    expect(ast?.overridesBuiltInTool).toBeUndefined();
+    expect(questionTool?.overridesBuiltInTool).toBeUndefined();
+    expect(readTool?.function?.parameters?.required).toEqual(['file']);
     expect(tools.map(tool => tool.function?.name)).not.toContain('write');
-    expect(tools.map(tool => tool.function?.name)).not.toContain('edit');
   });
 
   it('does not leak Copilot override metadata into OpenAI-compatible payloads', async () => {
@@ -3952,8 +3946,8 @@ describe('streamingChat tool rendering helpers', () => {
       providerType: 'openai',
       baseUrl: 'https://example.com',
       modelId: 'gpt-4.1',
-      messages: [{ role: 'user', content: 'Search workspace.' }],
-      allowedToolIds: ['grep'],
+      messages: [{ role: 'user', content: 'Read the attached file.' }],
+      allowedToolIds: ['read_file'],
       enableWebFetch: false,
       onToken: () => undefined,
       onComplete: () => undefined,
@@ -3962,10 +3956,10 @@ describe('streamingChat tool rendering helpers', () => {
       },
     });
 
-    const grepTool = requestBodies[0]?.tools?.find((tool) => tool.function?.name === 'grep');
+    const readTool = requestBodies[0]?.tools?.find((tool) => tool.function?.name === 'read_file');
 
-    expect(grepTool).toBeDefined();
-    expect(grepTool?.overridesBuiltInTool).toBeUndefined();
+    expect(readTool).toBeDefined();
+    expect(readTool?.overridesBuiltInTool).toBeUndefined();
   });
 
   it('streams and persists Copilot tool traces from native events', async () => {

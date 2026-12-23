@@ -469,47 +469,6 @@ export const prepareChatMessages = async (
       'Use the question tool only for blocking structured clarifications. If the user explicitly asks you to use the question tool, you must call it instead of asking in plain text. Do not use it for open brainstorming. Make at most one question tool call per assistant turn, with 1 to 5 sequential questions total, and exactly 3 suggested choices per question. If you use it, stop after the tool call and wait for the user questionnaire response.',
     );
   }
-  if (
-    allowedToolIds.includes("git_add") ||
-    allowedToolIds.includes("git_commit")
-  ) {
-    systemInstructions.push(
-      "Never stage or commit on your own initiative. Use git_add or git_commit only after an explicit user request.",
-    );
-  }
-  if (
-    allowedToolIds.includes("read") &&
-    ["write", "edit", "delete", "apply_patch"].some((toolId) =>
-      allowedToolIds.includes(toolId),
-    )
-  ) {
-    systemInstructions.push(
-      "Workspace read results include a REVISION value. When a later write, edit, or delete depends on content you read, pass that value as expected_revision. For apply_patch, pass expected_revisions keyed by the exact patch paths. If Macro reports stale content, re-read before retrying instead of bypassing the guard.",
-    );
-  }
-  if (["list", "read", "glob", "grep", "ast_grep", "git_status", "git_log"].some((toolId) => allowedToolIds.includes(toolId))) {
-    systemInstructions.push(
-      "Workspace list, read, glob, grep, ast_grep, git_status, and git_log outputs are bounded. When TRUNCATED/truncated is true and NEXT_CURSOR/next_cursor is present, continue with that cursor and otherwise keep the same request options; do not assume the first page is complete. Read and git_status cursors are bound to the underlying revision, so restart without a cursor if Macro rejects a stale cursor. Use grep for plain text and ast_grep for syntax-aware patterns. If a workspace search times out, narrow its path, glob, query, pattern, or language before retrying instead of repeating the same broad scan.",
-    );
-  }
-  if (allowedToolIds.includes("git_diff")) {
-    systemInstructions.push(
-      "Git diff output is byte-bounded. For broad changes, inspect mode=stat or mode=name_only first, narrow paths when possible, and use require_complete=true only when an incomplete patch would be unsafe.",
-    );
-  }
-  if (allowedToolIds.includes("apply_patch")) {
-    systemInstructions.push(
-      "For coordinated file edits, use apply_patch instead of write/edit. Macro patch format is: *** Begin Patch, then one or more sections using *** Add File:, *** Update File:, or *** Delete File:, and finally *** End Patch. In update hunks, prefix context lines with a space, removals with -, additions with +, and separate hunks with @@ when needed. Use delete for a direct single-file removal when that is simpler than crafting a patch.",
-    );
-  } else if (
-    allowedToolIds.includes("write") ||
-    allowedToolIds.includes("edit") ||
-    allowedToolIds.includes("delete")
-  ) {
-    systemInstructions.push(
-      "For file edits in this session, use write/edit/delete tools and do not emit apply_patch. The delete tool only supports files, not directories.",
-    );
-  }
   if (allowedToolIds.includes("skill_activate")) {
     const skillsState = ports.skills();
     const catalogInstruction = buildSkillCatalogInstruction(

@@ -1,4 +1,4 @@
-import { canonicalizeWorkspacePath, relativePathWithinRoot } from "./workspacePathIdentity";
+import { relativePathWithinRoot } from "./workspacePathIdentity";
 import type {
   AppMode,
   ConversationApprovalGrant,
@@ -10,17 +10,9 @@ import type {
 import { isMCPToolId, parseMCPToolId } from "./mcpToolNames";
 import { getToolModePolicy } from "./toolModePolicy";
 
-type RememberStrategy =
-  | "tool"
-  | "path"
-  | "web_domain"
-  | "terminal_prefix"
-  | "apply_patch_targets";
+type RememberStrategy = "tool" | "web_domain" | "terminal_prefix";
 
-type DestructiveStrategy =
-  | "never"
-  | "always"
-  | "apply_patch_delete";
+type DestructiveStrategy = "never" | "always";
 
 type ToolSecurityDefinition = {
   actionGroup: ToolSecurityActionGroup;
@@ -113,133 +105,11 @@ const TOOL_SECURITY_DEFINITIONS: Record<string, ToolSecurityDefinition> = {
     destructiveStrategy: "always",
     summary: "Run a skill script",
   },
-  list: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "List workspace files",
-  },
-  read: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Read a workspace file",
-  },
-  glob: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Search for matching files",
-  },
-  grep: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Search text in the workspace",
-  },
-  ast_grep: {
-    actionGroup: "observe",
-    rememberStrategy: "tool",
-    destructiveStrategy: "never",
-    summary: "Search code structurally in the workspace",
-  },
-  git_status: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Inspect git status",
-  },
-  git_log: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Read git history",
-  },
-  git_branch_list: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "List git branches",
-  },
-  git_diff: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Inspect git diff",
-  },
-  git_get_tree: {
-    actionGroup: "observe",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Inspect the repository tree",
-  },
-  write: {
-    actionGroup: "change",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Write a workspace file",
-  },
-  edit: {
-    actionGroup: "change",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Edit a workspace file",
-  },
-  apply_patch: {
-    actionGroup: "change",
-    rememberStrategy: "apply_patch_targets",
-    destructiveStrategy: "apply_patch_delete",
-    summary: "Apply a multi-file patch",
-  },
-  git_add: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Stage Git changes. Repository filters may run commands.",
-    alwaysAsk: true,
-  },
-  git_commit: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "never",
-    summary: "Create a Git commit. Staging may run filters; committing may run hooks.",
-    alwaysAsk: true,
-  },
-  delete: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "always",
-    summary: "Delete a workspace file",
-  },
   web_fetch: {
     actionGroup: "escape",
     rememberStrategy: "web_domain",
     destructiveStrategy: "never",
     summary: "Fetch a web page",
-  },
-  git_checkout: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "always",
-    summary: "Change the git checkout",
-  },
-  git_merge: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "always",
-    summary: "Merge a git branch",
-  },
-  git_reset: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "always",
-    summary: "Reset git state",
-  },
-  git_stash: {
-    actionGroup: "escape",
-    rememberStrategy: "path",
-    destructiveStrategy: "always",
-    summary: "Stash git changes",
   },
   terminal_create_session: {
     actionGroup: "observe",
@@ -274,7 +144,6 @@ export interface EvaluateToolSecurityOptions {
   workspacePath?: string | null;
   defaultWorkspacePath?: string | null;
   projectMounts?: ProjectMount[];
-  approvalScope?: string | null;
   grants?: ConversationApprovalGrant[];
 }
 
@@ -305,8 +174,6 @@ const isAbsolutePath = (value: string): boolean =>
   /^[a-zA-Z]:[\\/]/.test(value) ||
   value.replace(/\\/g, "/").startsWith("/") ||
   /^\\\\wsl(?:\.localhost|\$)\\/i.test(value);
-
-const normalizePathForComparison = (value: string): string => canonicalizeWorkspacePath(value).comparisonKey;
 
 const isRelativePathOutsideWorkspace = (value: string): boolean => {
   const normalized = value.replace(/\\/g, "/").trim();
@@ -352,39 +219,6 @@ const getStringArray = (value: unknown): string[] =>
         .filter((item): item is string => Boolean(item))
     : [];
 
-const parseApplyPatchTargets = (
-  patchText: string | null | undefined,
-): { targets: string[]; hasDelete: boolean } => {
-  if (!patchText) {
-    return { targets: [], hasDelete: false };
-  }
-
-  const lines = patchText.split(/\r?\n/);
-  const targets: string[] = [];
-  let hasDelete = false;
-
-  for (const line of lines) {
-    if (line.startsWith("*** Add File: ")) {
-      targets.push(line.slice("*** Add File: ".length).trim());
-      continue;
-    }
-    if (line.startsWith("*** Update File: ")) {
-      targets.push(line.slice("*** Update File: ".length).trim());
-      continue;
-    }
-    if (line.startsWith("*** Move to: ")) {
-      targets.push(line.slice("*** Move to: ".length).trim());
-      continue;
-    }
-    if (line.startsWith("*** Delete File: ")) {
-      hasDelete = true;
-      targets.push(line.slice("*** Delete File: ".length).trim());
-    }
-  }
-
-  return { targets, hasDelete };
-};
-
 const getTerminalRememberPrefix = (command: string | null): string | null => {
   if (!command) return null;
 
@@ -408,14 +242,7 @@ const extractDomain = (urlValue: string | null): string | null => {
   }
 };
 
-const getPathCandidates = (
-  toolId: string,
-  args: Record<string, unknown>,
-): string[] => {
-  if (toolId === "apply_patch") {
-    return parseApplyPatchTargets(cleanString(args.patch_text)).targets;
-  }
-
+const getPathCandidates = (args: Record<string, unknown>): string[] => {
   const candidates = [
     cleanString(args.path),
     cleanString(args.repo_path),
@@ -455,17 +282,6 @@ const getPrimaryDetail = (
   if (toolId === "skill_run_script") {
     return cleanString(args.script_path) ?? cleanString(args.skill_id) ?? undefined;
   }
-  if (toolId === "git_add") {
-    const repoPath = cleanString(args.repo_path) ?? ".";
-    const paths = getStringArray(args.paths);
-    return `${repoPath}: ${(paths.length > 0 ? paths : ["."]).join(", ")}`;
-  }
-  if (toolId === "git_commit") {
-    const repoPath = cleanString(args.repo_path) ?? ".";
-    const staging = args.stage_all === false ? "commit staged changes" : "stage all changes and commit";
-    const message = cleanString(args.message);
-    return `${repoPath}: ${staging}${message ? `; ${message}` : ""}`;
-  }
   if (pathCandidates.length === 1) {
     return pathCandidates[0];
   }
@@ -489,7 +305,7 @@ const isCallExternalToWorkspace = (
     return false;
   }
 
-  const pathCandidates = getPathCandidates(toolId, args);
+  const pathCandidates = getPathCandidates(args);
   if (pathCandidates.length === 0) {
     return false;
   }
@@ -508,27 +324,9 @@ const isCallExternalToWorkspace = (
   });
 };
 
-const isCallDestructive = (
-  toolId: string,
-  args: Record<string, unknown>,
-): boolean => {
-  const definition = TOOL_SECURITY_DEFINITIONS[toolId];
-  if (!definition) return false;
-
-  switch (definition.destructiveStrategy) {
-    case "always":
-      return true;
-    case "apply_patch_delete":
-      return parseApplyPatchTargets(cleanString(args.patch_text)).hasDelete;
-    default:
-      return false;
-  }
-};
-
 export const getRememberKey = (
   toolId: string,
   args: Record<string, unknown>,
-  approvalScope?: string | null,
 ): string => {
   const definition = TOOL_SECURITY_DEFINITIONS[toolId];
   if (!definition) {
@@ -539,50 +337,18 @@ export const getRememberKey = (
     return `tool:${toolId}`;
   }
 
-  const pathCandidates = getPathCandidates(toolId, args).map(
-    normalizePathForComparison,
-  );
-
-  let rememberKey: string;
   switch (definition.rememberStrategy) {
     case "tool":
-      rememberKey = `tool:${toolId}`;
-      break;
-    case "path":
-      if (pathCandidates.length === 0) {
-        rememberKey = `tool:${toolId}`;
-      } else if (pathCandidates.length === 1) {
-        rememberKey = `path:${pathCandidates[0]}`;
-      } else {
-        rememberKey = `paths:${[...pathCandidates].sort().join("|")}`;
-      }
-      break;
+      return `tool:${toolId}`;
     case "web_domain": {
       const domain = extractDomain(cleanString(args.url));
-      rememberKey = domain ? `domain:${domain}` : `tool:${toolId}`;
-      break;
+      return domain ? `domain:${domain}` : `tool:${toolId}`;
     }
     case "terminal_prefix": {
       const prefix = getTerminalRememberPrefix(cleanString(args.command));
-      rememberKey = prefix ? `terminal:${prefix}` : `terminal:${toolId}`;
-      break;
-    }
-    case "apply_patch_targets": {
-      if (pathCandidates.length === 0) {
-        rememberKey = `tool:${toolId}`;
-      } else if (pathCandidates.length === 1) {
-        rememberKey = `path:${pathCandidates[0]}`;
-      } else {
-        rememberKey = `paths:${[...pathCandidates].sort().join("|")}`;
-      }
-      break;
+      return prefix ? `terminal:${prefix}` : `terminal:${toolId}`;
     }
   }
-
-  const normalizedApprovalScope = cleanString(approvalScope);
-  return normalizedApprovalScope
-    ? `scope:${normalizedApprovalScope}|${rememberKey}`
-    : rememberKey;
 };
 
 const normalizeToolSecurityCall = (
@@ -607,14 +373,14 @@ const normalizeToolSecurityCall = (
           summary: `Use ${toolId}`,
         });
 
-  const pathCandidates = getPathCandidates(toolId, args);
+  const pathCandidates = getPathCandidates(args);
   return {
     toolId,
     actionGroup: definition.actionGroup,
     summary: definition.summary,
     detail: getPrimaryDetail(toolId, args, pathCandidates),
-    rememberKey: getRememberKey(toolId, args, options.approvalScope),
-    isDestructive: isCallDestructive(toolId, args),
+    rememberKey: getRememberKey(toolId, args),
+    isDestructive: definition.destructiveStrategy === "always",
     isExternalToWorkspace: isCallExternalToWorkspace(toolId, args, options),
     canApproveForConversation: !definition.alwaysAsk,
   };
@@ -741,17 +507,13 @@ export const buildToolRiskLevelSystemInstruction = (
     mode && getToolModePolicy(mode).allowedToolIds.includes("terminal_run")
       ? " The workspace constraint does not apply to the agent terminal, which is independent from every workspace. Every terminal command requires explicit user approval, and approvals cannot be remembered."
       : "";
-  const gitMutationInstruction =
-    mode && getToolModePolicy(mode).allowedToolIds.includes("git_add")
-      ? " Git staging and committing are reviewed exceptions: repository filters and hooks may run commands, so every git_add and git_commit call requires explicit user approval, and approvals cannot be remembered."
-      : "";
   if (riskLevel === "strict") {
-    return `Tool risk level is STRICT. Stay inside the current workspace. Observe tools are allowed. Change tools require user approval. Escape tools, destructive actions, web access, and outside-workspace access are blocked except for separately reviewed tools.${terminalInstruction}${gitMutationInstruction}`;
+    return `Tool risk level is STRICT. Stay inside the current workspace. Observe tools are allowed. Change tools require user approval. Escape tools, destructive actions, web access, and outside-workspace access are blocked except for separately reviewed tools.${terminalInstruction}`;
   }
 
   if (riskLevel === "yolo") {
-    return `Tool risk level is YOLO. Macro will not add extra approval prompts for other tools, but you must still respect tool-native safeguards and stay aligned with the user's request.${terminalInstruction}${gitMutationInstruction}`;
+    return `Tool risk level is YOLO. Macro will not add extra approval prompts for other tools, but you must still respect tool-native safeguards and stay aligned with the user's request.${terminalInstruction}`;
   }
 
-  return `Tool risk level is BALANCED. Stay inside the current workspace. Observe tools are allowed. Most change tools are allowed automatically. Escape tools and destructive actions require user approval.${terminalInstruction}${gitMutationInstruction}`;
+  return `Tool risk level is BALANCED. Stay inside the current workspace. Observe tools are allowed. Most change tools are allowed automatically. Escape tools and destructive actions require user approval.${terminalInstruction}`;
 };

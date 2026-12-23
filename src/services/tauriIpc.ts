@@ -39,11 +39,6 @@ DbAppSetting,
 DbCompareAndSwapAppSettingResult
 } from "./ipc/settings.types";
 
-export type {
-ExternalAppCatalogDto,ExternalAppKind,
-ExternalAppOptionDto,ExternalOpenAction
-} from "./ipc/externalApps.types";
-
 export {
 aiCancelChatGptAuth,aiCancelCopilotAuth,aiCancelCopilotRuntimeDownload,aiCancelStream,aiDisconnectProviderAuth,aiDownloadCopilotRuntime,aiGetCopilotStatus,aiGetDevProviderOverrides,aiProvisionMacroAi,aiStartChatGptAuth,aiStartCopilotAuth,aiStreamChat,aiSubmitToolResult,aiSyncProviderModels,parseProviderInputItemsJson,
 parseProviderTurnStateJson,
@@ -51,8 +46,7 @@ parseToolTracesJson
 } from "./ipc/ai";
 
 export type {
-FsDirEntryDto,FsFileContentDto,FsFileStatsDto,
-FsWriteResultDto,WorkspaceFileSearchResultDto,WorkspaceFileSearchRootDto
+FsFileContentDto
 } from "./ipc/filesystem.types";
 
 export type {
@@ -62,7 +56,7 @@ RepositoryInstructionSourceDto
 } from "./ipc/repositoryInstructions.types";
 
 export type {
-ToolModePolicyDto,ToolValidationResultDto,WorkspaceScope
+ToolModePolicyDto,WorkspaceScope
 } from "./ipc/workspaceTools.types";
 
 export type {
@@ -104,9 +98,7 @@ deleteConversationCitations,deleteConversationToolboxState,deleteConversationTur
 } from "./ipc/conversations";
 
 export {
-fsDelete,fsExists,fsListDir,
-fsReadFileWithOptions,fsSearchFiles,
-fsStat,fsWriteFile
+fsReadFileWithOptions
 } from "./ipc/filesystem";
 
 export {
@@ -126,11 +118,7 @@ dbCompareAndSwapAppSetting,dbDeleteAppSetting,dbGetAppSetting,dbGetSetting,dbSet
 } from "./ipc/settings";
 
 export {
-listExternalApps,openExternalTarget
-} from "./ipc/externalApps";
-
-export {
-cancelWorkspaceTool,executeWorkspaceTool,getToolModePolicy,validateToolExecution
+getToolModePolicy
 } from "./ipc/workspaceTools";
 
 export {

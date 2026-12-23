@@ -13,7 +13,6 @@ import {
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
   filterCopilotSupportedToolIds,
@@ -37,13 +36,6 @@ import { toSdkToolResult } from './sdkToolResult';
 
 const MIN_CLI_VERSION = '1.0.12';
 const CLI_NAME = 'copilot';
-const TOOL_HOST_URL_ENV = 'MACRO_TOOL_HOST_URL';
-const TOOL_HOST_BEARER_TOKEN_ENV = 'MACRO_TOOL_HOST_BEARER_TOKEN';
-
-interface ToolHostClient {
-  baseUrl: string;
-  bearerToken: string;
-}
 
 interface CliProbe {
   cliPath: string;
@@ -66,20 +58,6 @@ interface BridgeHealthResult {
   status_message?: string;
   error_code?: string;
   error_message?: string;
-}
-
-interface WorkspaceCandidate {
-  id: string;
-  mountName: string;
-  displayName: string;
-  workspacePath: string;
-}
-
-interface WorkspaceContext {
-  defaultWorkspacePath: string | null;
-  focusedProjectId: string | null;
-  virtualRootEnabled: boolean;
-  candidates: WorkspaceCandidate[];
 }
 
 interface CopilotSessionEventState {
@@ -195,10 +173,9 @@ const handleCopilotSessionEvent = (params: {
   toolTraces: Map<string, ToolTraceSnapshot>;
   hiddenContextBlocks: string[];
   acceptedRelayToolCallIds?: ReadonlySet<string>;
-  hasFrontendRelay?: boolean;
   emit: (payload: JsonRecord) => void;
 }): void => {
-  const { event, state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, hasFrontendRelay = false, emit } = params;
+  const { event, state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, emit } = params;
   const data = (event.data || {}) as Record<string, unknown>;
 
   if (event.type === 'assistant.usage') {
@@ -304,7 +281,7 @@ const handleCopilotSessionEvent = (params: {
       trace.detail,
       resultText
     );
-    if (block && existing && (!isFrontendRelayToolId(existing.tool_name, hasFrontendRelay) || acceptedRelayToolCallIds?.has(toolCallId))) {
+    if (block && existing && (!isFrontendRelayToolId(existing.tool_name) || acceptedRelayToolCallIds?.has(toolCallId))) {
       hiddenContextBlocks.push(block);
     }
     return;
@@ -328,15 +305,6 @@ const normalizePath = (value?: string | null): string | null => {
   const trimmed = (value || '').trim();
   if (!trimmed) return null;
   return path.resolve(trimmed);
-};
-
-const sanitizeRelativePath = (value?: string | null): string => {
-  return (value || '.')
-    .trim()
-    .replace(/^['"`]+/, '')
-    .replace(/['"`]+$/, '')
-    .replace(/\\/g, '/')
-    .replace(/^\.\//, '') || '.';
 };
 
 const escapeToolContextAttribute = (value: string): string =>
@@ -380,88 +348,6 @@ const contentToText = (content: BridgeChatMessage['content']): string => {
     })
     .filter((value) => value.trim().length > 0)
     .join('\n');
-};
-
-const requireToolHostClient = (): ToolHostClient => {
-  const baseUrl = process.env[TOOL_HOST_URL_ENV]?.trim();
-  const bearerToken = process.env[TOOL_HOST_BEARER_TOKEN_ENV]?.trim();
-  if (!baseUrl || !bearerToken) {
-    throw new BridgeError(
-      'tool_host_missing',
-      'Macro tool host is unavailable for GitHub Copilot tool execution.'
-    );
-  }
-  return { baseUrl, bearerToken };
-};
-
-const toolHostRequest = async <T>(client: ToolHostClient, pathValue: string, init?: RequestInit): Promise<T> => {
-  const response = await fetch(`${client.baseUrl}${pathValue}`, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      Authorization: `Bearer ${client.bearerToken}`,
-      ...(init?.headers || {}),
-    },
-  });
-
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message =
-      (payload && typeof payload === 'object' && 'message' in payload && typeof payload.message === 'string'
-        ? payload.message
-        : `Tool host request failed (${response.status})`);
-    throw new BridgeError('tool_host_request_failed', message);
-  }
-
-  return payload as T;
-};
-
-const executeToolHost = async (params: {
-  mode: string;
-  toolId: string;
-  args: JsonRecord;
-  workspacePath?: string | null;
-  workspaceScope?: string | null;
-}): Promise<string> => {
-  const client = requireToolHostClient();
-  const payload = await toolHostRequest<{ result: string }>(client, '/api/v1/tools/execute', {
-    method: 'POST',
-    body: JSON.stringify({
-      mode: params.mode,
-      tool_id: params.toolId,
-      args: params.args,
-      workspace_path: params.workspacePath ?? null,
-      workspace_scope: params.workspaceScope ?? null,
-    }),
-  });
-  return payload.result;
-};
-
-const validateToolViaHost = async (params: {
-  mode: string;
-  toolId: string;
-  path?: string | null;
-}): Promise<void> => {
-  const client = requireToolHostClient();
-  const payload = await toolHostRequest<{
-    allowed: boolean;
-    reason?: string | null;
-  }>(client, '/api/v1/tools/validate', {
-    method: 'POST',
-    body: JSON.stringify({
-      mode: params.mode,
-      tool_id: params.toolId,
-      path: params.path ?? null,
-    }),
-  });
-
-  if (!payload.allowed) {
-    throw new BridgeError(
-      'tool_not_allowed',
-      payload.reason || `Tool ${params.toolId} is not allowed in this mode.`
-    );
-  }
 };
 
 const serializeConversationPrompt = (messages: BridgeChatMessage[]): { system: string; prompt: string } => {
@@ -513,18 +399,6 @@ const formatToolTraceDetail = (toolName: string, args: JsonRecord): string | und
     const file = typeof args.file === 'string' ? args.file.trim() : '';
     const extractText = args.extract_text === true ? 'extract_text=true' : '';
     return [file, extractText].filter(Boolean).join(', ') || undefined;
-  }
-
-  if (toolName === 'list' || toolName === 'read' || toolName === 'write' || toolName === 'edit') {
-    return typeof args.path === 'string' ? args.path.trim() : undefined;
-  }
-
-  if (toolName === 'glob') {
-    return typeof args.pattern === 'string' ? args.pattern.trim() : undefined;
-  }
-
-  if (toolName === 'grep') {
-    return typeof args.query === 'string' ? args.query.trim() : undefined;
   }
 
   return undefined;
@@ -817,365 +691,31 @@ const withClient = async <T>(
   }
 };
 
-const buildWorkspaceContext = (request: BridgeSendRequest): WorkspaceContext => {
-  const defaultWorkspacePath =
-    normalizePath(request.default_workspace_path) || normalizePath(request.workspace_path);
-
-  const candidates = (request.project_mounts || [])
-    .map((mount) => {
-      const workspacePath = normalizePath(mount.workspace_path);
-      if (!workspacePath) {
-        return null;
-      }
-      return {
-        id: mount.project_id,
-        mountName: mount.mount_name,
-        displayName: mount.display_name || mount.mount_name || mount.project_id,
-        workspacePath,
-      } satisfies WorkspaceCandidate;
-    })
-    .filter((candidate): candidate is WorkspaceCandidate => Boolean(candidate));
-
-  return {
-    defaultWorkspacePath,
-    focusedProjectId: request.focused_project_id || null,
-    virtualRootEnabled: Boolean(request.virtual_root_enabled && candidates.length > 0),
-    candidates,
-  };
-};
-
-const slugifyAlias = (value: string): string =>
-  value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-const getCandidateAliases = (candidate: WorkspaceCandidate): string[] => {
-  const tail = candidate.workspacePath.split(path.sep).filter(Boolean).pop() || '';
-  return Array.from(
-    new Set(
-      [
-        candidate.id,
-        candidate.mountName,
-        candidate.displayName,
-        slugifyAlias(candidate.displayName),
-        tail,
-        slugifyAlias(tail),
-      ]
-        .map((value) => value.trim().toLowerCase())
-        .filter(Boolean)
-    )
-  );
-};
-
-const findCandidateByProject = (
-  projectId: string | null | undefined,
-  context: WorkspaceContext
-): WorkspaceCandidate | null => {
-  if (!projectId) return null;
-  const normalized = projectId.trim().toLowerCase();
-  return (
-    context.candidates.find((candidate) => getCandidateAliases(candidate).includes(normalized)) ||
-    null
-  );
-};
-
-const stripCandidatePrefix = (
-  inputPath: string,
-  context: WorkspaceContext
-): { candidate: WorkspaceCandidate; relativePath: string } | null => {
-  const normalizedInput = sanitizeRelativePath(inputPath);
-  if (!normalizedInput || normalizedInput === '.') return null;
-
-  for (const candidate of context.candidates) {
-    for (const alias of getCandidateAliases(candidate)) {
-      if (normalizedInput === alias) {
-        return { candidate, relativePath: '.' };
-      }
-
-      if (normalizedInput.startsWith(`${alias}/`)) {
-        return {
-          candidate,
-          relativePath: normalizedInput.slice(alias.length + 1) || '.',
-        };
-      }
-    }
-  }
-
-  return null;
-};
-
-const isAbsolutePath = (value: string): boolean => path.isAbsolute(value) || /^[a-zA-Z]:[\\/]/.test(value);
-
-const ensureWithinWorkspace = (workspacePath: string, inputPath: string): string => {
-  const resolved = path.resolve(workspacePath, inputPath || '.');
-  const relative = path.relative(workspacePath, resolved);
-
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new BridgeError('path_outside_workspace', `Path escapes the workspace: ${inputPath}`);
-  }
-
-  return resolved;
-};
-
-const isWithinCanonicalWorkspace = (canonicalWorkspacePath: string, canonicalPath: string): boolean => {
-  const relative = path.relative(canonicalWorkspacePath, canonicalPath);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-};
-
-const resolveCanonicalWorkspacePath = async (
-  workspacePath: string,
-  inputPath: string,
-  knownCanonicalWorkspacePath?: string
-): Promise<{ canonicalWorkspacePath: string; canonicalPath: string }> => {
-  const lexicalPath = ensureWithinWorkspace(workspacePath, inputPath);
-  const canonicalWorkspacePath = knownCanonicalWorkspacePath || await fs.realpath(workspacePath);
-  const canonicalPath = await fs.realpath(lexicalPath);
-  if (!isWithinCanonicalWorkspace(canonicalWorkspacePath, canonicalPath)) {
-    throw new BridgeError(
-      'path_outside_workspace',
-      `Path resolves outside the workspace, possibly through a symbolic link: ${inputPath}`
-    );
-  }
-  return { canonicalWorkspacePath, canonicalPath };
-};
-
-const pathExists = async (value: string): Promise<boolean> => {
-  try {
-    await fs.access(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const resolveWorkspaceTarget = async (params: {
-  rawPath?: string | null;
-  projectId?: string | null;
-  context: WorkspaceContext;
-  preferFocusedProject?: boolean;
-  searchExistingPath?: boolean;
-}): Promise<{ candidate: WorkspaceCandidate | null; relativePath: string; virtualRoot: boolean }> => {
-  const relativeInput = sanitizeRelativePath(params.rawPath || '.');
-  const explicitCandidate = findCandidateByProject(params.projectId, params.context);
-  if (explicitCandidate) {
-    return {
-      candidate: explicitCandidate,
-      relativePath: stripCandidatePrefix(relativeInput, params.context)?.relativePath || relativeInput,
-      virtualRoot: false,
-    };
-  }
-
-  const prefixed = stripCandidatePrefix(relativeInput, params.context);
-  if (prefixed) {
-    return {
-      candidate: prefixed.candidate,
-      relativePath: prefixed.relativePath,
-      virtualRoot: false,
-    };
-  }
-
-  if (isAbsolutePath(relativeInput)) {
-    for (const candidate of params.context.candidates) {
-      const normalizedRoot = path.resolve(candidate.workspacePath);
-      const normalizedInput = path.resolve(relativeInput);
-      if (normalizedInput === normalizedRoot || normalizedInput.startsWith(`${normalizedRoot}${path.sep}`)) {
-        return {
-          candidate,
-          relativePath: path.relative(normalizedRoot, normalizedInput) || '.',
-          virtualRoot: false,
-        };
-      }
-    }
-
-    if (params.context.defaultWorkspacePath) {
-      return {
-        candidate: null,
-        relativePath: path.relative(params.context.defaultWorkspacePath, path.resolve(relativeInput)) || '.',
-        virtualRoot: false,
-      };
-    }
-  }
-
-  if (params.context.virtualRootEnabled && (!relativeInput || relativeInput === '.')) {
-    return {
-      candidate: null,
-      relativePath: '.',
-      virtualRoot: true,
-    };
-  }
-
-  const focusedCandidate =
-    findCandidateByProject(params.context.focusedProjectId, params.context) ||
-    params.context.candidates[0] ||
-    null;
-
-  if (params.preferFocusedProject && focusedCandidate) {
-    return {
-      candidate: focusedCandidate,
-      relativePath: relativeInput,
-      virtualRoot: false,
-    };
-  }
-
-  if (params.searchExistingPath && relativeInput !== '.' && params.context.candidates.length > 0) {
-    const matches: WorkspaceCandidate[] = [];
-    for (const candidate of params.context.candidates) {
-      try {
-        const absolutePath = ensureWithinWorkspace(candidate.workspacePath, relativeInput);
-        if (await pathExists(absolutePath)) {
-          matches.push(candidate);
-          if (matches.length > 1) {
-            break;
-          }
-        }
-      } catch {
-        // Ignore invalid candidate/path combinations.
-      }
-    }
-
-    if (matches.length === 1) {
-      return {
-        candidate: matches[0],
-        relativePath: relativeInput,
-        virtualRoot: false,
-      };
-    }
-
-    if (matches.length > 1) {
-      throw new BridgeError(
-        'ambiguous_path',
-        `Path "${relativeInput}" is ambiguous across multiple subprojects. Prefix it with a mount name or pass project_id.`
-      );
-    }
-  }
-
-  if (focusedCandidate) {
-    return {
-      candidate: focusedCandidate,
-      relativePath: relativeInput,
-      virtualRoot: false,
-    };
-  }
-
-  return {
-    candidate: null,
-    relativePath: relativeInput,
-    virtualRoot: false,
-  };
-};
-
-const CHAT_SAFE_TOOL_IDS = new Set([
-  'question',
-  'request_secret',
-  'skill_activate',
-  'skill_read_resource',
-  'skill_run_script',
-  'read_file',
-  'web_fetch',
-  'terminal_create_session',
-  'terminal_run',
-  'terminal_read',
-  'terminal_kill',
-]);
-const FRONTEND_RELAY_WORKSPACE_TOOL_IDS = new Set([
-  'list',
-  'read',
-  'glob',
-  'grep',
-  'ast_grep',
-  'write',
-  'edit',
-  'delete',
-  'apply_patch',
-]);
-const FRONTEND_RELAY_GIT_MUTATION_IDS = new Set([
-  'git_add',
-  'git_commit',
-  'git_checkout',
-  'git_merge',
-  'git_reset',
-  'git_stash',
-]);
-const FRONTEND_RELAY_PAGED_GIT_READ_IDS = new Set([
-  'git_branch_list',
-  'git_get_tree',
-]);
 const FRONTEND_RELAY_AGSDL_IDS = new Set([
   'agsdl_get',
   'agsdl_update',
   'agsdl_save_version',
   'agsdl_download',
 ]);
-const TOOL_HOST_GIT_READ_IDS = new Set([
-  'git_status',
-  'git_log',
-  'git_diff',
-]);
 
-const isFrontendRelayToolId = (toolId: string, hasFrontendRelay = false): boolean =>
+const isFrontendRelayToolId = (toolId: string): boolean =>
   isMCPToolId(toolId) || isMcpDiscoveryToolId(toolId) ||
   toolId === 'question' ||
   toolId === 'request_secret' ||
   toolId === 'read_file' ||
   toolId === 'web_fetch' ||
-  FRONTEND_RELAY_WORKSPACE_TOOL_IDS.has(toolId) ||
-  FRONTEND_RELAY_GIT_MUTATION_IDS.has(toolId) ||
-  FRONTEND_RELAY_PAGED_GIT_READ_IDS.has(toolId) ||
   FRONTEND_RELAY_AGSDL_IDS.has(toolId) ||
-  (hasFrontendRelay && TOOL_HOST_GIT_READ_IDS.has(toolId)) ||
   toolId.startsWith('terminal_');
-
-const inferMacroMode = (allowedToolIds: string[]): string => {
-  const supportedToolIds = filterCopilotSupportedToolIds(allowedToolIds);
-  if (supportedToolIds.some((toolId) => FRONTEND_RELAY_AGSDL_IDS.has(toolId))) {
-    return 'Architect';
-  }
-  if (supportedToolIds.every((toolId) => CHAT_SAFE_TOOL_IDS.has(toolId))) {
-    return 'Chat';
-  }
-  return 'Implement';
-};
-
-const routeToolHostTarget = async (params: {
-  context: WorkspaceContext;
-  rawPath?: string | null;
-  projectId?: string | null;
-  preferFocusedProject?: boolean;
-  searchExistingPath?: boolean;
-}): Promise<{ workspacePath: string; relativePath: string }> => {
-  const target = await resolveWorkspaceTarget({
-    rawPath: params.rawPath,
-    projectId: params.projectId,
-    context: params.context,
-    preferFocusedProject: params.preferFocusedProject,
-    searchExistingPath: params.searchExistingPath,
-  });
-
-  const workspacePath = target.candidate?.workspacePath || params.context.defaultWorkspacePath;
-  if (!workspacePath) {
-    throw new BridgeError('missing_workspace', 'No workspace is configured for this Copilot request.');
-  }
-
-  return {
-    workspacePath,
-    relativePath: target.relativePath || '.',
-  };
-};
 
 const executeCopilotMacroTool = async (
   request: BridgeSendRequest,
-  context: WorkspaceContext,
   toolId: string,
   args: JsonRecord,
   invocation?: ToolInvocation,
   controlChannel?: BridgeControlChannel,
   recordRelayResult?: (toolCallId: string, result: RelayToolResult) => void
 ): Promise<string | ToolResultObject> => {
-  const mode = inferMacroMode(request.allowed_tool_ids || []);
-
-  if (isFrontendRelayToolId(toolId, Boolean(controlChannel))) {
+  if (isFrontendRelayToolId(toolId)) {
     if (!controlChannel) {
       throw new BridgeError(
         'frontend_tool_relay_unavailable',
@@ -1193,27 +733,6 @@ const executeCopilotMacroTool = async (
     });
     recordRelayResult?.(toolCallId, result);
     return toSdkToolResult(result);
-  }
-
-  if (TOOL_HOST_GIT_READ_IDS.has(toolId)) {
-    const rawRepoPath = typeof args.repo_path === 'string' ? args.repo_path : '.';
-    const routed = await routeToolHostTarget({
-      context,
-      rawPath: rawRepoPath,
-      projectId: typeof args.project_id === 'string' ? args.project_id : null,
-      preferFocusedProject: true,
-      searchExistingPath: rawRepoPath !== '.',
-    });
-
-    const nextArgs: JsonRecord = { ...args, repo_path: routed.relativePath || '.' };
-    delete nextArgs.project_id;
-
-    return executeToolHost({
-      mode,
-      toolId,
-      args: nextArgs,
-      workspacePath: routed.workspacePath,
-    });
   }
 
   throw new BridgeError(
@@ -1247,7 +766,6 @@ const buildMacroTools = (
     beforeTool?: (name: string, args: JsonRecord) => void;
   }
 ): Tool[] => {
-  const context = buildWorkspaceContext(request);
   const allowedToolIds = filterCopilotSupportedToolIds(request.allowed_tool_ids || []);
 
   // The frontend catalogue already applies availability and schema restrictions.
@@ -1283,7 +801,7 @@ const buildMacroTools = (
       handler: async (args: unknown, invocation: ToolInvocation) => {
         if (!isToolArgumentObject(args)) throw new BridgeError('invalid_tool_arguments', 'Tool arguments must be an object.');
         options?.beforeTool?.(name, args);
-        return executeCopilotMacroTool(request, context, name, args, invocation, options?.controlChannel, options?.recordRelayResult);
+        return executeCopilotMacroTool(request, name, args, invocation, options?.controlChannel, options?.recordRelayResult);
       },
     }));
   }
@@ -1307,8 +825,7 @@ const buildMacroTools = (
             options?.beforeTool?.(entry.id, args);
             return await executeCopilotMacroTool(
               request,
-              context,
-              entry.id,
+                    entry.id,
               args,
               invocation,
               options?.controlChannel,
@@ -1527,7 +1044,6 @@ const handleSend = async (): Promise<void> => {
             toolTraces,
             hiddenContextBlocks,
             acceptedRelayToolCallIds,
-            hasFrontendRelay: Boolean(controlChannel),
             emit: emitJson,
           });
         });
@@ -1608,7 +1124,6 @@ export const __testables = {
   frontendToolTimeoutMs,
   handleCopilotSessionEvent,
   normalizeCopilotSendTimeoutMs,
-  inferMacroMode,
   isFrontendRelayToolId,
   serializeConversationPrompt,
 };

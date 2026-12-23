@@ -36,7 +36,7 @@ const terminalSession: TerminalSessionDto = {
   timed_out: false, output_truncated: false, updated_at: "2026-01-01T00:00:00Z",
 };
 
-function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: Parameters<typeof createChatToolExecution>[1]) {
+function setup(tool = "read_file", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: Parameters<typeof createChatToolExecution>[1]) {
   const abort = new AbortController();
   const operation: FrozenToolCallContext = {
     providerAdmission: { kind: 'conversation' },
@@ -62,11 +62,6 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
   const pending = new Map<string, PendingToolApproval>();
   const grants = new Map<string, ConversationApprovalGrant[]>();
   let epoch = 0;
-  const executor = {
-    resolveMutatingToolApprovalScope: mock(() => null),
-    resolveExplicitMutatingToolProjectTargets: mock(() => [] as string[]),
-    executeWorkspaceTool: mock<Awaited<ReturnType<ChatToolExecutionPorts["workspace"]["executor"]>>["executeWorkspaceTool"]>(async () => "workspace result"),
-  };
   const ports: ChatToolExecutionPorts = {
     runtime: {
       read: () => runtime,
@@ -76,7 +71,7 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
     },
     approvals: {
       get epoch() { return epoch; },
-      resolvers: new Map(), mutationVersions: new Map(), challenges: new Set(),
+      resolvers: new Map(), mutationVersions: new Map(),
       serialize: async (_id, run) => run(),
       pending: (id) => pending.get(id),
       publish: (id, value, expected) => {
@@ -100,16 +95,13 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
       addCitation: mock(() => "citation"),
     },
     handlers: {
-      configVirtualScope: mock(async () => undefined), skill: mock(async () => undefined),
+      skill: mock(async () => undefined),
       mcp: mock(async () => "mcp result"), architect: mock(async () => undefined),
     },
     terminal: {
       cachedSession: () => terminalSession,
       createSession: mock(async () => terminalSession), readSession: mock(async () => terminalSession),
       runCommand: mock(async () => ({ ...terminalSession, status: "completed" as const })), killSession: mock(async () => terminalSession),
-    },
-    workspace: {
-      executor: async () => executor,
     },
   };
   saveRecovery.mockImplementation(async (_id, approval) => { events.push(approval ? "marker:open" : "marker:closed"); });
@@ -121,7 +113,7 @@ function setup(tool = "read", riskLevel: ToolRiskLevel = "yolo", loadRuntime?: P
     resolver!(decision);
   };
   return {
-    ports, operation, runtime, abort, pending, grants, events, executor, execute, run, resolve,
+    ports, operation, runtime, abort, pending, grants, events, execute, run, resolve,
     resetEpoch: () => { epoch += 1; }
   };
 }
@@ -172,48 +164,28 @@ describe("chat tool execution policy and frozen ownership", () => {
     f.runtime.turnId = "new-turn";
     enabled.resolve(true);
     expect(await running).toMatchObject({ errorKind: "aborted" });
-    expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
+    expect(f.ports.sources.readFile).not.toHaveBeenCalled();
   });
 
   test("enforces the frozen allowlist and project restriction", async () => {
-    const f = setup("write");
+    const f = setup("read_file");
     f.operation.allowedToolIds = [];
     expect(await f.run()).toMatchObject({ errorKind: "permission" });
-    f.operation.allowedToolIds = ["write"];
+    f.operation.allowedToolIds = ["read_file"];
     f.operation.scopedTurnConfiguration = {
       projectIds: ["project"], focusProjectId: "project", riskLevel: "yolo",
-      maxTurns: null, models: {}, builtInTools: { write: false }, modeTools: {}, allowedMcpServerIds: [], mcpServers: {}
+      maxTurns: null, models: {}, builtInTools: { read_file: false }, modeTools: {}, allowedMcpServerIds: [], mcpServers: {}
     };
     expect(await f.run()).toMatchObject({ errorKind: "permission" });
     f.operation.scopedTurnConfiguration = null;
-    expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
+    expect(f.ports.sources.readFile).not.toHaveBeenCalled();
   });
 
-  test("keeps the Git challenge per turn and requires approval before staging", async () => {
-    const f = setup("git_add");
-    expect(await f.run({ path: "src" })).toMatchObject({ errorKind: "permission", result: expect.stringContaining("explicitly asked") });
-    const staging = f.run({ repo_path: "/workspace", paths: ["src"] });
-    await checkpoint();
-    expect(f.pending.get("conversation")).toMatchObject({
-      toolId: "git_add",
-      canApproveForConversation: false,
-      summary: expect.stringContaining("filters may run commands"),
-    });
-    expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
-    f.resolve({ kind: "allow_conversation" });
-    expect(await staging).toBe("workspace result");
-    expect(f.grants.size).toBe(0);
-    f.operation.turnId = f.runtime.turnId = "next-turn";
-    expect(await f.run({ path: "src" })).toMatchObject({ errorKind: "permission" });
-
-  });
-
-  test("checks cancellation between legacy handlers", async () => {
-    const g = setup();
-    g.ports.handlers.configVirtualScope = async () => { g.abort.abort(); return undefined; };
+  test("checks cancellation between handlers", async () => {
+    const g = setup("skill_run_script");
+    g.ports.handlers.skill = async () => { g.abort.abort(); return undefined; };
     expect(await g.run()).toMatchObject({ errorKind: "aborted" });
-    expect(g.ports.handlers.skill).not.toHaveBeenCalled();
-    expect(g.executor.executeWorkspaceTool).not.toHaveBeenCalled();
+    expect(g.ports.handlers.mcp).not.toHaveBeenCalled();
   });
 });
 
@@ -410,7 +382,7 @@ describe("Architect authoring dispatch", () => {
 });
 
 test("a tool suspended in an old attempt cannot execute after the same turn is reclaimed", async () => {
-  const f = setup("write");
+  const f = setup("read_file");
   let state: ConversationRuntimeState = { ...f.runtime, phase: "preparing", abortController: f.abort };
   const owner = createChatTurnRuntime({ state: {
     read: () => state, project: (_id, next) => { state = next ?? EMPTY_CONVERSATION_RUNTIME; }, isDeleted: () => false,
@@ -426,34 +398,34 @@ test("a tool suspended in an old attempt cannot execute after the same turn is r
     execute: f.execute, preserve: async (_op, _name, _id, value) => value,
     boundError: async (_op, _name, _id, error) => error,
   }, acceptsOld, () => {});
-  const pending = dispatch("write", { path: "file.txt", content: "stale" }, "call");
+  const pending = dispatch("read_file", { file: "file.txt" }, "call");
   state = { ...state, phase: "preparing" };
   const acceptsNew = owner.claimStream(identity, f.abort)!;
   expect(acceptsOld()).toBe(false);
   expect(acceptsNew()).toBe(true);
   gate.resolve(true);
   expect(await pending).toMatchObject({ errorKind: "aborted" });
-  expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
+  expect(f.ports.sources.readFile).not.toHaveBeenCalled();
 });
 
 test("deferred tool code rechecks the real owner before acquiring IO", async () => {
   const gate = deferred<typeof import("./chatToolExecutionRuntime")>();
-  const f = setup("read", "yolo", () => gate.promise);
+  const f = setup("read_file", "yolo", () => gate.promise);
   const pending = f.run();
   expect(f.ports.policy.isSourceToolEnabled).not.toHaveBeenCalled();
   f.runtime.sessionId = "successor";
   gate.resolve(await import("./chatToolExecutionRuntime"));
   expect(await pending).toMatchObject({ errorKind: "aborted" });
   expect(f.events).toEqual([]);
-  expect(f.executor.executeWorkspaceTool).not.toHaveBeenCalled();
+  expect(f.ports.sources.readFile).not.toHaveBeenCalled();
 });
 
 test("deferred tool code preserves approval ports and original execution context", async () => {
   const gate = deferred<typeof import("./chatToolExecutionRuntime")>();
-  const f = setup("read", "yolo", () => gate.promise);
-  const pending = f.run({ path: "synthetic.txt" });
+  const f = setup("read_file", "yolo", () => gate.promise);
+  const pending = f.run({ file: "synthetic.txt" });
   gate.resolve(await import("./chatToolExecutionRuntime"));
-  expect(await pending).toBe("workspace result");
-  expect(f.executor.executeWorkspaceTool).toHaveBeenCalledTimes(1);
+  expect(await pending).toBe("file");
+  expect(f.ports.sources.readFile).toHaveBeenCalledTimes(1);
   expect(f.ports.policy.isSourceToolEnabled).toHaveBeenCalled();
 });

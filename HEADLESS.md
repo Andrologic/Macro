@@ -4,12 +4,8 @@ This document describes internal foundations for remote and no-GUI development.
 None of them is exposed as a Macro 0.1 product feature or belongs to the
 supported release surface. They may change without compatibility guarantees.
 
-Three separate surfaces coexist in the repository:
+Two separate surfaces coexist in the repository:
 
-- The desktop **tool host** is an internal HTTP server started automatically by
-  the Tauri runtime for trusted local integrations such as the Copilot bridge.
-  It binds only to an ephemeral `127.0.0.1` port and uses an automatically
-  generated bearer token. It is not the headless kernel or a remote API.
 - The **headless kernel** is the experimental `macro-headless` executable
   documented below. It owns the prototype HTTP API and can bind beyond loopback
   only when explicitly configured with a bearer token.
@@ -113,11 +109,6 @@ bearer before starting the kernel. The same gate checks `Host` and `Origin`
 before HTTP, streaming, or WebSocket handlers can run. Browser CORS preflight
 requests do not carry a bearer; accepted origins still need a bearer on the
 actual request. Keep the bearer out of shell history, logs, and tracked files.
-
-The separate desktop tool host also leaves its non-sensitive `/health` response
-unauthenticated. This is intentional and acceptable only because that server is
-hard-coded to an ephemeral `127.0.0.1` listener; all tool endpoints still
-require its generated bearer token.
 
 Routes containing `{workspace_id}` accept only the effective identifier
 returned by `/health`. An unknown identifier returns

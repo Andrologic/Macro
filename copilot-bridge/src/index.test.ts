@@ -1,7 +1,4 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ModelInfo, ToolInvocation, ToolResultObject } from '@github/copilot-sdk';
 import nativeToolResults from '../../src-tauri/src/ai/copilot/fixtures/tool-results.json';
@@ -32,8 +29,6 @@ const loadBridge = async () => {
 
 afterEach(() => {
   defineToolMock.mockClear();
-  delete process.env.MACRO_TOOL_HOST_URL;
-  delete process.env.MACRO_TOOL_HOST_BEARER_TOKEN;
 });
 
 describe('Copilot model catalogue', () => {
@@ -80,50 +75,29 @@ describe('copilot bridge tool registration', () => {
     const state = __testables.createCopilotSessionEventState();
     const toolTraces = new Map();
     const hiddenContextBlocks: string[] = [];
-    const acceptedRelayToolCallIds = new Set(['accepted', 'git-accepted']);
+    const acceptedRelayToolCallIds = new Set(['accepted', 'terminal-accepted']);
     const emit = () => undefined;
     for (const [toolCallId, toolName] of [
       ['rejected', 'read_file'], ['accepted', 'read_file'],
-      ['git-rejected', 'git_status'], ['git-accepted', 'git_status'],
+      ['terminal-rejected', 'terminal_run'], ['terminal-accepted', 'terminal_run'],
       ['native', 'view'],
     ]) {
       __testables.handleCopilotSessionEvent({
         event: { type: 'tool.execution_start', data: { toolCallId, toolName, arguments: {} } },
-        state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, hasFrontendRelay: true, emit,
+        state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, emit,
       });
       __testables.handleCopilotSessionEvent({
         event: { type: 'tool.execution_complete', data: {
           toolCallId, result: { content: `${toolCallId} result` },
         } },
-        state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, hasFrontendRelay: true, emit,
+        state, toolTraces, hiddenContextBlocks, acceptedRelayToolCallIds, emit,
       });
     }
 
     expect(hiddenContextBlocks).toHaveLength(3);
     expect(hiddenContextBlocks[0]).toContain('tool_call_id="accepted"');
-    expect(hiddenContextBlocks[1]).toContain('tool_call_id="git-accepted"');
+    expect(hiddenContextBlocks[1]).toContain('tool_call_id="terminal-accepted"');
     expect(hiddenContextBlocks[2]).toContain('tool_call_id="native"');
-  });
-
-  it('keeps a built-in Git read in hidden context when no frontend relay exists', async () => {
-    const { __testables } = await loadBridge();
-    const state = __testables.createCopilotSessionEventState();
-    const toolTraces = new Map();
-    const hiddenContextBlocks: string[] = [];
-    const emit = () => undefined;
-    __testables.handleCopilotSessionEvent({
-      event: { type: 'tool.execution_start', data: {
-        toolCallId: 'host-git', toolName: 'git_status', arguments: {},
-      } },
-      state, toolTraces, hiddenContextBlocks, hasFrontendRelay: false, emit,
-    });
-    __testables.handleCopilotSessionEvent({
-      event: { type: 'tool.execution_complete', data: {
-        toolCallId: 'host-git', result: { content: 'host status' },
-      } },
-      state, toolTraces, hiddenContextBlocks, hasFrontendRelay: false, emit,
-    });
-    expect(hiddenContextBlocks.join('\n')).toContain('host status');
   });
 
   it('carries Rust error metadata through the concrete channel to the SDK handler', async () => {
@@ -246,15 +220,15 @@ describe('copilot bridge tool registration', () => {
       request_id: 'req-1',
       model_id: 'gpt-5',
       messages: [],
-      tools: suppliedTools(['web_fetch', 'git_status']),
-      allowed_tool_ids: ['web_fetch', 'git_status'],
+      tools: suppliedTools(['web_fetch', 'question']),
+      allowed_tool_ids: ['web_fetch', 'question'],
     }) as Array<{ name: string; options: { overridesBuiltInTool?: true } }>;
 
     const webFetchTool = tools.find((tool) => tool.name === 'web_fetch');
-    const gitStatusTool = tools.find((tool) => tool.name === 'git_status');
+    const questionTool = tools.find((tool) => tool.name === 'question');
 
     expect(webFetchTool?.options.overridesBuiltInTool).toBe(true);
-    expect(gitStatusTool?.options.overridesBuiltInTool).toBeUndefined();
+    expect(questionTool?.options.overridesBuiltInTool).toBeUndefined();
   });
 
   it('never executes web_fetch without the frontend approval relay', async () => {
@@ -286,21 +260,6 @@ describe('copilot bridge tool registration', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
-  });
-
-  it('classifies supported Chat terminal tools without being confused by MCP ids', async () => {
-    const { __testables } = await loadBridge();
-
-    expect(
-      __testables.inferMacroMode([
-        'read_file',
-        'terminal_create_session',
-        'terminal_run',
-        'mcp__github__list_issues',
-      ]),
-    ).toBe('Chat');
-    expect(__testables.inferMacroMode(['read_file', 'write'])).toBe('Implement');
-    expect(__testables.inferMacroMode(['read_file', 'agsdl_get'])).toBe('Architect');
   });
 
   it('relays every terminal tool to the frontend permission handler', async () => {
@@ -392,136 +351,6 @@ describe('copilot bridge tool registration', () => {
     }));
   });
 
-  it('relays workspace and Git tools through the frontend when connected', async () => {
-    const { __testables } = await loadBridge();
-    const requestTool = mock(async (params: Record<string, unknown>) => ({
-      result: `frontend:${String(params.toolName)}`,
-      hiddenContext: null,
-      visibleContent: null,
-      interrupt: false,
-    }));
-    const relayedToolIds = [
-      'web_fetch',
-      'list',
-      'read',
-      'glob',
-      'grep',
-      'ast_grep',
-      'write',
-      'edit',
-      'delete',
-      'apply_patch',
-      'git_add',
-      'git_commit',
-      'git_checkout',
-      'git_merge',
-      'git_reset',
-      'git_stash',
-      'git_branch_list',
-      'git_get_tree',
-      'git_status',
-      'git_log',
-      'git_diff',
-    ];
-    const tools = __testables.buildMacroTools(
-      {
-        request_id: 'req-relay',
-        model_id: 'gpt-5',
-        messages: [],
-        default_workspace_path: '/tmp/default-project',
-        virtual_root_enabled: true,
-        project_mounts: [
-          {
-            project_id: 'web-project',
-            mount_name: 'web',
-            workspace_path: '/tmp/web-project',
-            is_read_only: false,
-          },
-          {
-            project_id: 'api-project',
-            mount_name: 'api',
-            workspace_path: '/tmp/api-project',
-            is_read_only: false,
-          },
-        ],
-        tools: suppliedTools(relayedToolIds),
-        allowed_tool_ids: relayedToolIds,
-      },
-      { controlChannel: { requestTool } } as never,
-    ) as Array<{
-      name: string;
-      options: {
-        handler: (
-          args: Record<string, unknown>,
-          invocation: { sessionId: string; toolCallId: string; toolName: string },
-        ) => Promise<string>;
-      };
-    }>;
-
-    for (const toolId of relayedToolIds) {
-      expect(__testables.isFrontendRelayToolId(toolId, true)).toBe(true);
-      const args = {
-        path: 'web/src/index.ts',
-        repo_path: 'web',
-        project_id: 'web-project',
-        patch_text: '*** Begin Patch\n*** Delete File: web/old.txt\n*** End Patch',
-      };
-      await expect(
-        tools.find((tool) => tool.name === toolId)?.options.handler(args, {
-          sessionId: 'session-relay',
-          toolCallId: `call-${toolId}`,
-          toolName: toolId,
-        }),
-      ).resolves.toBe(`frontend:${toolId}`);
-      expect(requestTool).toHaveBeenLastCalledWith(
-        expect.objectContaining({ toolName: toolId, args }),
-      );
-    }
-
-    expect(requestTool).toHaveBeenCalledTimes(relayedToolIds.length);
-  });
-
-  it('keeps read-only Git inspection on the confined tool host without a frontend relay', async () => {
-    const fetchCalls: Array<Record<string, unknown>> = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async (_url: string, init?: RequestInit) => {
-      fetchCalls.push(JSON.parse(String(init?.body ?? '{}')));
-      return {
-        ok: true,
-        json: async () => ({ result: 'host ok' }),
-      } as Response;
-    }) as unknown as typeof fetch;
-    process.env.MACRO_TOOL_HOST_URL = 'http://127.0.0.1:1456';
-    process.env.MACRO_TOOL_HOST_BEARER_TOKEN = 'token-1';
-
-    try {
-      const { __testables } = await loadBridge();
-      const tools = __testables.buildMacroTools({
-        request_id: 'req-git-read',
-        model_id: 'gpt-5',
-        messages: [],
-        default_workspace_path: '/tmp/macro-source',
-        tools: suppliedTools(['git_status']),
-        allowed_tool_ids: ['git_status'],
-      }) as Array<{
-        name: string;
-        options: { handler: (args: Record<string, unknown>) => Promise<string> };
-      }>;
-
-      await expect(
-        tools.find((tool) => tool.name === 'git_status')?.options.handler({ repo_path: '.' }),
-      ).resolves.toBe('host ok');
-      expect(fetchCalls).toEqual([
-        expect.objectContaining({
-          mode: 'Implement',
-          tool_id: 'git_status',
-          workspace_path: path.resolve('/tmp/macro-source'),
-        }),
-      ]);
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-  });
 });
 
 describe('copilot bridge reasoning events', () => {

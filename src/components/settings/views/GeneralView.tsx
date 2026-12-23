@@ -4,11 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { changeLanguage, resolveSupportedLanguage } from '../../../i18n';
 import { SUPPORTED_LANGUAGE_METADATA } from '../../../i18n/languages';
 import {
-    loadProjectOpenSettings,
-    saveProjectOpenAppPreference,
-    type ProjectOpenAppOption,
-} from '../../../services/projectOpeners';
-import {
     CHAT_MAX_TURNS_DEFAULT,
     CHAT_MAX_TURNS_DISABLED,
     CHAT_MAX_TURNS_MAX,
@@ -29,18 +24,12 @@ import { LaunchFolderSettings } from './LaunchFolderSettings';
 export const GeneralView: React.FC = () => {
     const { t, i18n } = useTranslation();
     const selectedLanguage = resolveSupportedLanguage(i18n.resolvedLanguage || i18n.language);
-    const [fileExplorerApps, setFileExplorerApps] = useState<ProjectOpenAppOption[]>([]);
-    const [fileExplorerApp, setFileExplorerApp] = useState('none');
-    const [isLoadingProjectOpenApps, setIsLoadingProjectOpenApps] = useState(true);
     const [chatMaxTurns, setChatMaxTurns] = useState(CHAT_MAX_TURNS_DEFAULT);
     const [chatMaxTurnsDraft, setChatMaxTurnsDraft] = useState(
         String(CHAT_MAX_TURNS_DEFAULT)
     );
     const chatMaxTurnsTouchedRef = useRef(false);
     const chatMaxTurnsSaveRevisionRef = useRef(0);
-    const fileExplorerSaveRevisionRef = useRef(0);
-    const savedFileExplorerAppRef = useRef(fileExplorerApp);
-    const fileExplorerSaveQueueRef = useRef(Promise.resolve());
     const [isChatMaxTurnsEnabled, setIsChatMaxTurnsEnabled] = useState(true);
 
     const reportSaveFailure = (error: unknown) => {
@@ -65,49 +54,6 @@ export const GeneralView: React.FC = () => {
             reportSaveFailure(error);
         }
     };
-
-    const changeFileExplorerApp = (nextValue: string) => {
-        const revision = ++fileExplorerSaveRevisionRef.current;
-        setFileExplorerApp(nextValue);
-        fileExplorerSaveQueueRef.current = fileExplorerSaveQueueRef.current.then(async () => {
-            try {
-                await saveProjectOpenAppPreference('files', nextValue);
-                savedFileExplorerAppRef.current = nextValue;
-            } catch (error) {
-                if (fileExplorerSaveRevisionRef.current === revision) {
-                    setFileExplorerApp(savedFileExplorerAppRef.current);
-                }
-                reportSaveFailure(error);
-            }
-        });
-    };
-
-    useEffect(() => {
-        let cancelled = false;
-
-        const loadApps = async () => {
-            try {
-                const settings = await loadProjectOpenSettings();
-                if (cancelled) {
-                    return;
-                }
-
-                setFileExplorerApps(settings.appsByAction.files);
-                savedFileExplorerAppRef.current = settings.selectedAppIdsByAction.files;
-                setFileExplorerApp(settings.selectedAppIdsByAction.files);
-            } finally {
-                if (!cancelled) {
-                    setIsLoadingProjectOpenApps(false);
-                }
-            }
-        };
-
-        void loadApps();
-
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -202,40 +148,6 @@ export const GeneralView: React.FC = () => {
         commitChatMaxTurnsDraft();
     };
 
-    const renderProjectOpenOptions = (apps: ProjectOpenAppOption[]) => {
-        const noneOption = apps.find((app) => app.kind === 'none');
-        const builtinOptions = apps.filter((app) => app.kind === 'builtin');
-        const detectedOptions = apps.filter((app) => app.kind === 'detected');
-
-        return (
-            <>
-                {noneOption && (
-                    <option key={noneOption.id} value={noneOption.id}>
-                        {t('settings.projectOpenNone', 'Do nothing')}
-                    </option>
-                )}
-                {detectedOptions.length > 0 && (
-                    <optgroup label={t('settings.projectOpenDetectedGroup', 'Detected apps')}>
-                        {detectedOptions.map((app) => (
-                            <option key={app.id} value={app.id}>
-                                {app.label}
-                            </option>
-                        ))}
-                    </optgroup>
-                )}
-                {builtinOptions.length > 0 && (
-                    <optgroup label={t('settings.projectOpenBuiltinGroup', 'Built-in options')}>
-                        {builtinOptions.map((app) => (
-                            <option key={app.id} value={app.id}>
-                                {app.id === 'xdg-open' ? t('settings.systemFileBrowser', 'System default') : app.label}
-                            </option>
-                        ))}
-                    </optgroup>
-                )}
-            </>
-        );
-    };
-
     return (
         <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <section className="space-y-4">
@@ -256,22 +168,6 @@ export const GeneralView: React.FC = () => {
                                     {language.nativeName}
                                 </option>
                             ))}
-                        </Select>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-card/40 p-4">
-                    <label htmlFor="file-explorer-app" className="text-sm font-medium text-foreground">
-                        {t('settings.fileExplorerApp', 'File explorer')}
-                    </label>
-                    <div className="w-[220px] max-w-full">
-                        <Select
-                            id="file-explorer-app"
-                            value={fileExplorerApp}
-                            disabled={isLoadingProjectOpenApps}
-                            onChange={(event) => void changeFileExplorerApp(event.target.value)}
-                        >
-                            {renderProjectOpenOptions(fileExplorerApps)}
                         </Select>
                     </div>
                 </div>

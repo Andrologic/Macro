@@ -4,13 +4,9 @@ import {
   filterCopilotSupportedToolIds,
   MACRO_TOOL_REGISTRY,
   requireMacroToolRegistryEntry,
-  type JsonSchema,
   toCopilotFunctionToolShape,
   toFunctionToolShape,
 } from './macroToolRegistry';
-
-const schemaType = (schema: JsonSchema | undefined): string | undefined =>
-  schema && 'type' in schema ? schema.type : undefined;
 
 const requireObjectParameters = (toolId: string) => {
   const parameters = requireMacroToolRegistryEntry(toolId).parameters;
@@ -42,14 +38,6 @@ describe('macroToolRegistry', () => {
   const copilotBuiltInOverrideToolIds = [
     'web_fetch',
     'read_file',
-    'list',
-    'read',
-    'write',
-    'edit',
-    'delete',
-    'apply_patch',
-    'glob',
-    'grep',
   ];
 
   it('exposes revision-guarded AgSDL authoring only in Architect across providers', () => {
@@ -106,68 +94,33 @@ describe('macroToolRegistry', () => {
       expect(requireMacroToolRegistryEntry(toolId).copilot?.overridesBuiltInTool).toBe(true);
     }
 
-    for (const toolId of ['ast_grep', 'git_status', 'terminal_run', 'question']) {
+    for (const toolId of ['agsdl_get', 'terminal_run', 'question']) {
       expect(requireMacroToolRegistryEntry(toolId).copilot?.overridesBuiltInTool).toBeUndefined();
     }
   });
 
   it('keeps default function tool shapes provider-neutral', () => {
-    const shape = toFunctionToolShape(requireMacroToolRegistryEntry('grep'));
+    const shape = toFunctionToolShape(requireMacroToolRegistryEntry('read_file'));
 
-    expect(shape.function.name).toBe('grep');
+    expect(shape.function.name).toBe('read_file');
     expect(shape.overridesBuiltInTool).toBeUndefined();
   });
 
   it('does not expose internal empty-string validation metadata to providers', () => {
-    const shape = toFunctionToolShape(requireMacroToolRegistryEntry('write'));
+    const shape = toFunctionToolShape({ id: 'fixture', description: 'Fixture', parameters: {
+      type: 'object', properties: { content: { type: 'string', allowEmpty: true } },
+    } });
     expect(JSON.stringify(shape.function.parameters)).not.toContain('allowEmpty');
   });
 
   it('adds Copilot override metadata only for marked tool shapes', () => {
-    const grepShape = toCopilotFunctionToolShape(requireMacroToolRegistryEntry('grep'));
+    const readShape = toCopilotFunctionToolShape(requireMacroToolRegistryEntry('read_file'));
     const webFetchShape = toCopilotFunctionToolShape(requireMacroToolRegistryEntry('web_fetch'));
-    const gitShape = toCopilotFunctionToolShape(requireMacroToolRegistryEntry('git_status'));
+    const questionShape = toCopilotFunctionToolShape(requireMacroToolRegistryEntry('question'));
 
-    expect(grepShape.overridesBuiltInTool).toBe(true);
+    expect(readShape.overridesBuiltInTool).toBe(true);
     expect(webFetchShape.overridesBuiltInTool).toBe(true);
-    expect(gitShape.overridesBuiltInTool).toBeUndefined();
-  });
-
-  it('registers the delete workspace tool', () => {
-    expect(() => requireMacroToolRegistryEntry('delete')).not.toThrow();
-  });
-
-  it('publishes optimistic revision guards for every workspace mutation', () => {
-    for (const toolId of ['write', 'edit', 'delete']) {
-      const parameters = requireObjectParameters(toolId);
-      expect(schemaType(parameters.properties?.expected_revision)).toBe('string');
-    }
-
-    const patchParameters = requireObjectParameters('apply_patch');
-    const revisions = patchParameters.properties?.expected_revisions;
-    expect(schemaType(revisions)).toBe('object');
-    if (revisions && 'type' in revisions && revisions.type === 'object') {
-      expect(revisions.additionalProperties).toMatchObject({ type: 'string' });
-    }
-  });
-
-  it('publishes bounded, resumable arguments for workspace read tools', () => {
-    for (const toolId of ['list', 'glob', 'grep', 'ast_grep', 'git_status', 'git_log'] as const) {
-      const parameters = requireObjectParameters(toolId);
-      expect(schemaType(parameters.properties?.limit)).toBe('number');
-      expect(schemaType(parameters.properties?.cursor)).toBe('string');
-    }
-
-    const read = requireObjectParameters('read');
-    expect(schemaType(read.properties?.max_lines)).toBe('number');
-    expect(schemaType(read.properties?.cursor)).toBe('string');
-
-    const diff = requireObjectParameters('git_diff');
-    expect(diff.properties?.mode).toMatchObject({
-      type: 'string',
-      enum: ['patch', 'stat', 'name_only'],
-    });
-    expect(schemaType(diff.properties?.require_complete)).toBe('boolean');
+    expect(questionShape.overridesBuiltInTool).toBeUndefined();
   });
 
   it('keeps project identity out of the agent terminal contract', () => {
@@ -189,19 +142,16 @@ describe('macroToolRegistry', () => {
       filterCopilotSupportedToolIds([
         'read_file',
         'retired_tool',
-        'ast_grep',
         'git_status',
         'terminal_run',
       ])
     ).toEqual([
       'read_file',
-      'ast_grep',
-      'git_status',
       'terminal_run',
     ]);
   });
 
-  it('keeps the Rust tool policy aligned with the frontend fallback policy', async () => {
+  it('keeps the Rust tool policy aligned, apart from the file and Git tools of the headless kernel', async () => {
     const rustPolicySource = await Bun.file(
       new URL('../../src-tauri/src/core/tool_policy.rs', import.meta.url),
     ).text();
@@ -218,9 +168,10 @@ describe('macroToolRegistry', () => {
     } as const;
 
     for (const mode of ['Chat', 'Architect', 'Implement'] as const) {
-      expect(rustPolicies[mode].sort()).toEqual(
-        [...getToolModePolicy(mode).allowedToolIds].sort(),
-      );
+      const allowed: string[] = getToolModePolicy(mode).allowedToolIds;
+      const nativeOnly = rustPolicies[mode].filter(id => !allowed.includes(id));
+      expect(allowed.filter(id => !rustPolicies[mode].includes(id))).toEqual([]);
+      expect(nativeOnly.filter(id => !/^(?:list|read|glob|grep|ast_grep|write|edit|delete|apply_patch|git_\w+)$/.test(id))).toEqual([]);
     }
   });
 });

@@ -46,41 +46,41 @@ describe('installed Copilot SDK contract', () => {
   });
 
   it('keeps the frontend web exclusion and schema at the SDK builder boundary', () => {
-    const tools = collectAllowedTools({ allowedTools: new Set(['web_fetch', 'ast_grep']), enableWebFetch: false }) as ReturnType<typeof definitions>;
+    const tools = collectAllowedTools({ allowedTools: new Set(['web_fetch', 'terminal_run']), enableWebFetch: false }) as ReturnType<typeof definitions>;
     tools[0].function.parameters = { type: 'object', properties: { pattern: { type: 'string', enum: ['fixture'] } }, required: ['pattern'] };
-    const sdkTools = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ['web_fetch', 'ast_grep'], tools });
-    expect(sdkTools.map(tool => tool.name)).toEqual(['ast_grep']);
+    const sdkTools = __testables.buildMacroTools({ model_id: 'model', messages: [], allowed_tool_ids: ['web_fetch', 'terminal_run'], tools });
+    expect(sdkTools.map(tool => tool.name)).toEqual(['terminal_run']);
     expect(sdkTools[0].parameters).toEqual(tools[0].function.parameters);
   });
 
   it.each([false, true])('preserves web availability %s and scoped schemas through the session configuration and handler', async enabled => {
-    const allowed = ['web_fetch', 'skill_activate', 'skill_read_resource', 'skill_run_script', 'apply_patch', 'ast_grep'];
+    const allowed = ['web_fetch', 'skill_activate', 'skill_read_resource', 'skill_run_script', 'terminal_read', 'terminal_run'];
     const tools = collectAllowedTools({
       allowedTools: new Set(allowed), enableWebFetch: enabled,
       skillToolIds: ['approved-skill'], runnableSkillToolIds: ['trusted-skill'],
     }) as ReturnType<typeof definitions>;
     // Exercise a narrowed schema on an executable route. Skills are unsupported,
     // so their narrowed definitions must stay absent rather than reappear unfiltered.
-    const ast = tools.find(tool => tool.function.name === 'ast_grep')!;
-    ast.function.parameters = { type: 'object', properties: {
-      pattern: { type: 'string', enum: ['console.log($$$ARGS)'] },
-    }, required: ['pattern'] };
-    ast.function.description = 'Scoped structural search';
+    const run = tools.find(tool => tool.function.name === 'terminal_run')!;
+    run.function.parameters = { type: 'object', properties: {
+      command: { type: 'string', enum: ['pwd'] },
+    }, required: ['command'] };
+    run.function.description = 'Scoped terminal command';
     const requestTool = mock(async (request: { toolName: string }) => request.toolName === 'web_fetch'
       ? { result: 'Web request denied by Macro', isError: true, errorKind: 'permission', interrupt: false }
       : { result: 'frontend-result', interrupt: false });
     const config = __testables.buildSessionToolConfig({
       request_id: 'request', model_id: 'model', messages: [], allowed_tool_ids: allowed, tools,
     }, { controlChannel: { requestTool } as unknown as BridgeControlChannel });
-    const expected = ['apply_patch', 'ast_grep', ...(enabled ? ['web_fetch'] : [])].sort();
+    const expected = ['terminal_read', 'terminal_run', ...(enabled ? ['web_fetch'] : [])].sort();
     expect(config.tools!.map(tool => tool.name).sort()).toEqual(expected);
     expect([...config.availableTools!].sort()).toEqual(expected);
-    const sdkAst = config.tools!.find(tool => tool.name === 'ast_grep')!;
-    expect(sdkAst.parameters).toEqual(ast.function.parameters);
-    expect(sdkAst.description).toBe(ast.function.description);
-    const args = { pattern: 'console.log($$$ARGS)' };
-    await expect(sdkAst.handler(args, invocation('ast_grep', args))).resolves.toBe('frontend-result');
-    expect(requestTool).toHaveBeenLastCalledWith(expect.objectContaining({ toolName: 'ast_grep', args }));
+    const sdkRun = config.tools!.find(tool => tool.name === 'terminal_run')!;
+    expect(sdkRun.parameters).toEqual(run.function.parameters);
+    expect(sdkRun.description).toBe(run.function.description);
+    const args = { command: 'pwd' };
+    await expect(sdkRun.handler(args, invocation('terminal_run', args))).resolves.toBe('frontend-result');
+    expect(requestTool).toHaveBeenLastCalledWith(expect.objectContaining({ toolName: 'terminal_run', args }));
     if (enabled) {
       const web = config.tools!.find(tool => tool.name === 'web_fetch')!;
       await expect(web.handler({ url: 'https://example.invalid' }, invocation('web_fetch'))).resolves.toMatchObject({
@@ -91,7 +91,7 @@ describe('installed Copilot SDK contract', () => {
     expect(skill.function.parameters).toMatchObject({ properties: { skill_id: { enum: ['approved-skill'] } } });
     const permission = (name: string) => config.onPermissionRequest!({ kind: 'custom-tool', toolName: name } as PermissionRequest, { sessionId: 'session' });
     expect(await permission('web_fetch')).toEqual({ kind: enabled ? 'approved' : 'denied-no-approval-rule-and-could-not-request-from-user' });
-    expect(await permission('ast_grep')).toEqual({ kind: 'approved' });
+    expect(await permission('terminal_run')).toEqual({ kind: 'approved' });
     for (const id of ['skill_activate', 'skill_read_resource', 'skill_run_script', 'write', 'edit']) {
       expect(await permission(id)).toEqual({ kind: 'denied-no-approval-rule-and-could-not-request-from-user' });
     }
@@ -188,7 +188,7 @@ describe('installed Copilot SDK contract', () => {
     for (const tool of tools) {
       requestTool.mockClear();
       const result = await tool.handler({}, invocation(tool.name));
-      if (__testables.isFrontendRelayToolId(tool.name, true)) {
+      if (__testables.isFrontendRelayToolId(tool.name)) {
         expect(result).toBe('relayed');
         expect(requestTool).toHaveBeenCalledTimes(1);
         expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: tool.name, args: {} }));
@@ -210,7 +210,6 @@ describe('installed Copilot SDK contract', () => {
       fields: [{ name: 'API_KEY', label: 'Catalogue API key' }],
       destination: { kind: 'mcp_call', server_id: 'catalogue', tool_name: 'read_status', arguments: {} },
     };
-    expect(__testables.inferMacroMode(ids)).toBe('Chat');
     await expect(tool.handler(args, invocation(tool.name, args))).resolves.toBe('The authenticated MCP call completed.');
     expect(requestTool).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'request_secret', args }));
   });

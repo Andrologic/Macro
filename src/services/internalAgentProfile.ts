@@ -17,16 +17,6 @@ interface ResolveInternalAgentProfileParams {
 const PLAN_EXPLORER_TOOL_IDS = new Set([
   "read_file",
   "web_fetch",
-  "list",
-  "read",
-  "glob",
-  "grep",
-  "ast_grep",
-  "git_status",
-  "git_log",
-  "git_branch_list",
-  "git_diff",
-  "git_get_tree",
   ...getArchitectChatActionToolIds(),
 ]);
 

@@ -242,7 +242,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           terminalTabs.splice(i, 1);
         return;
       }
-      case 'list_external_apps': return [];
       case 'app_update_status':
       case 'app_update_check_and_stage': return { currentVersion: '0.1.8', update: null };
       case 'updater_target': return 'darwin-aarch64';

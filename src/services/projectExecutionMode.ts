@@ -70,11 +70,3 @@ export const resolveProjectExecutionMode = (params: {
   }
   return { mode: 'blocked', reason: 'git_not_initialized', source: 'observed_project' };
 };
-
-export const projectExecutionUsesGit = (
-  result: ResolvedProjectExecutionMode,
-): boolean => result.mode === 'git';
-
-export const projectExecutionUsesDirectEditing = (
-  result: ResolvedProjectExecutionMode,
-): boolean => result.mode === 'direct';

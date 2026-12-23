@@ -2,7 +2,7 @@
 export const TRANSFER_RESOURCES = [
   {
     "path": "bun.lock",
-    "sha256": "77be95e833e2047dcaaf8d948a077185a9d4aebc9154ba199265efc3436ba60e"
+    "sha256": "c7bac11cf39fc256ca7775f2c764cd4d0f567e896b28b64e1826fe427df4c3d7"
   },
   {
     "path": "contracts/macro-pilot/v2/portable-chat-history/provider-validator.generated.mjs",
@@ -66,7 +66,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "package.json",
-    "sha256": "41281b0890ea77652b48e1573e899f361b086b2f863dfc8dffc98ff6275705c3"
+    "sha256": "d7b8f216e3b7bf354a82d0e165490e3df71a0072cb497c47824df452795fce5c"
   },
   {
     "path": "src/demoMode.ts",
@@ -166,7 +166,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/chatMessagePreparation.ts",
-    "sha256": "77aa182f3fdcbf19783f183c114f98db4b3fae514fd4e7b5dd659f82f86ae89c"
+    "sha256": "dde4af2ac35c68a4c5bdfd5ae8d09ae24907b2c4a20499eef0fc331ae6e106b4"
   },
   {
     "path": "src/services/chatQuestionnaires.ts",
@@ -302,11 +302,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/toolModePolicy.ts",
-    "sha256": "96707159f072b3cf89ad96c14b9d05a6bdc92d0b2195af4633a7918fc0ac4d90"
+    "sha256": "2bf7d81cf128e3aa24d7d800c5d6f4ff5de2a4299e39202b40b58f9cf2aabcb1"
   },
   {
     "path": "src/services/toolSecurityPolicy.ts",
-    "sha256": "e3bd4590d0127a6fa3f3b752e3716ba68e4d160a081a18ea32daa0de9458c4b0"
+    "sha256": "7059bd8a89036726e4fcd8a89ebf47b25feb1960d306fc2d6319f8792af61124"
   },
   {
     "path": "src/services/toolTraceState.ts",
@@ -330,7 +330,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/shared/macroToolRegistry.ts",
-    "sha256": "6ce8b991d10343cd8c687c95f63022fadfb66f653478717558f9da6d77fc5193"
+    "sha256": "86c1dfacc826bba0f5fddcf899b73e181a239f58e9a7c6575f6cb444f640290a"
   },
   {
     "path": "src/shared/toolOutputLimits.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "2b67489906423a412ea108fa91f91440936395c7a5171645201a25291cbbfb32"
+  "preparation_set_sha256": "f385c0071f606b8a6ad6e2c9f36c60773010b2143d3e7db1b6cc3fb4e93ac50a"
 } as const;

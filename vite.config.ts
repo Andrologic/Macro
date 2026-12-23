@@ -236,10 +236,6 @@ const manualVendorChunk = (moduleId: string): string | undefined => {
     return "dnd-vendor";
   }
 
-  if (hasNodePackage(moduleId, "@codemirror/merge")) {
-    return "editor-merge";
-  }
-
   if (
     hasNodePackage(moduleId, "codemirror") ||
     hasNodePackage(moduleId, "@codemirror/autocomplete") ||

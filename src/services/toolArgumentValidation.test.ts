@@ -34,18 +34,13 @@ describe('tool argument validation', () => {
     ]);
   });
 
-  it('allows empty required file content and replacement text', () => {
-    const writeIssues = validateToolArguments(
-      { path: 'empty.txt', content: '' },
-      requireMacroToolRegistryEntry('write').parameters,
-    );
-    const editIssues = validateToolArguments(
-      { path: 'file.txt', old_text: 'remove me', new_text: '' },
-      requireMacroToolRegistryEntry('edit').parameters,
-    );
+  it('allows an empty required value only where the schema says so', () => {
+    const schema = { type: 'object' as const, required: ['path', 'content'], properties: {
+      path: { type: 'string' as const }, content: { type: 'string' as const, allowEmpty: true },
+    } };
 
-    expect(writeIssues).toEqual([]);
-    expect(editIssues).toEqual([]);
+    expect(validateToolArguments({ path: 'empty.txt', content: '' }, schema)).toEqual([]);
+    expect(validateToolArguments({ path: '', content: '' }, schema)).not.toEqual([]);
   });
 
   it('reports an empty required identifier once', () => {
@@ -57,14 +52,11 @@ describe('tool argument validation', () => {
     expect(issues).toEqual([{ path: '$.url', message: 'required value is missing' }]);
   });
 
-  it('rejects empty required queries, URLs, paths, and search patterns', () => {
+  it('rejects empty required URLs, files, and identifiers', () => {
     for (const [toolName, args] of [
       ['web_fetch', { url: '' }],
-      ['read', { path: '' }],
-      ['write', { path: '', content: '' }],
-      ['edit', { path: '', old_text: '', new_text: '' }],
-      ['glob', { pattern: '' }],
-      ['grep', { query: '' }],
+      ['read_file', { file: '' }],
+      ['skill_activate', { skill_id: '' }],
     ] as const) {
       expect(
         validateToolArguments(args, requireMacroToolRegistryEntry(toolName).parameters),
@@ -74,8 +66,7 @@ describe('tool argument validation', () => {
 
   it('rejects whitespace-only required identifiers and commands by default', () => {
     for (const [toolName, args] of [
-      ['git_checkout', { branch_or_commit: '   ' }],
-      ['git_merge', { branch_name: ' ', into_branch: 'develop' }],
+      ['skill_activate', { skill_id: '   ' }],
       ['terminal_run', { session_id: 'session', command: '\t' }],
     ] as const) {
       expect(

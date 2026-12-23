@@ -27,9 +27,6 @@ const AGENT_TERMINAL_TOOL_IDS = new Set([
   "terminal_read",
   "terminal_kill",
 ]);
-const GIT_STAGE_COMMIT_CHALLENGE_TOOL_IDS = new Set(["git_add", "git_commit"]);
-const GIT_STAGE_COMMIT_CHALLENGE_MESSAGE =
-  "Do not stage or commit unless the user explicitly asked for it in this task. Re-read the latest user instruction. If the user did explicitly ask to stage/commit, call this tool again; otherwise stop and ask for confirmation.";
 const TOOL_EXECUTION_ABORTED_RESULT: ToolCallResolution = {
   kind: "result",
   result: "Tool execution aborted",
@@ -48,27 +45,6 @@ const toolFailure = (
   errorKind,
   toString: () => result,
 });
-
-const shouldChallengeGitStageCommitToolCall = (
-  challenges: Set<string>,
-  conversationId: string,
-  assistantTurnId: string | null,
-  assistantMessageId: string,
-  toolName: string,
-): boolean => {
-  if (!GIT_STAGE_COMMIT_CHALLENGE_TOOL_IDS.has(toolName)) {
-    return false;
-  }
-
-  const turnKey = assistantTurnId || assistantMessageId;
-  const challengeKey = `${conversationId}::${turnKey}::${toolName}`;
-  if (challenges.has(challengeKey)) {
-    return false;
-  }
-
-  challenges.add(challengeKey);
-  return true;
-};
 
 export function createChatToolExecution(ports: ChatToolExecutionPorts) {
   return async (
@@ -100,7 +76,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       return TOOL_EXECUTION_ABORTED_RESULT;
     }
     const normalizedToolName = normalizeArchitectToolId(toolName);
-    const assistantTurnId = operation.turnId;
 
     if (isRetiredArchitectToolId(normalizedToolName) || !operation.allowedToolIds.includes(normalizedToolName)) {
       return toolFailure(
@@ -246,43 +221,12 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       }
     }
 
-    let approvalScope: string | null = null;
-    if (
-      normalizedToolName === "write" ||
-      normalizedToolName === "edit" ||
-      normalizedToolName === "delete" ||
-      normalizedToolName === "apply_patch" ||
-      normalizedToolName === "git_add" ||
-      normalizedToolName === "git_commit" ||
-      normalizedToolName === "git_checkout" ||
-      normalizedToolName === "git_merge" ||
-      normalizedToolName === "git_reset" ||
-      normalizedToolName === "git_stash"
-    ) {
-      const workspaceToolExecutor = await ports.workspace.executor();
-      if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-      approvalScope = workspaceToolExecutor.resolveMutatingToolApprovalScope(
-        normalizedToolName,
-        args,
-        {
-          workspacePath: executionContext.workspacePath,
-          defaultWorkspacePath: executionContext.defaultWorkspacePath,
-          projectId: executionContext.projectId,
-          focusedProjectId: executionContext.focusedProjectId,
-          groupId: executionContext.groupId,
-          projectMounts: executionContext.projectMounts,
-          virtualRootEnabled: executionContext.virtualRootEnabled,
-          workspacePathsByProjectId: executionContext.workspacePathsByProjectId,
-        },
-      );
-    }
     const securityEvaluation = evaluateToolSecurity(normalizedToolName, args, {
       mode: modeAtSend,
       riskLevel,
       workspacePath: executionContext.workspacePath,
       defaultWorkspacePath: executionContext.defaultWorkspacePath,
       projectMounts: executionContext.projectMounts,
-      approvalScope,
       grants:
         ports.approvals.grants(conversationId),
     });
@@ -299,24 +243,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         securityEvaluation.denialReason ?? `Tool ${normalizedToolName} was denied by policy.`,
         "permission",
       );
-    }
-
-    if (
-      shouldChallengeGitStageCommitToolCall(ports.approvals.challenges,
-        conversationId,
-        assistantTurnId,
-        assistantMessageId,
-        normalizedToolName,
-      )
-    ) {
-      if (toolCallId) {
-        ports.runtime.updateTrace(
-          assistantMessageId,
-          toolCallId,
-          "denied",
-        );
-      }
-      return toolFailure(GIT_STAGE_COMMIT_CHALLENGE_MESSAGE, "permission");
     }
 
     if (securityEvaluation.decision === "ask") {
@@ -477,16 +403,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       return configToolResult;
     }
 
-    const configVirtualScopeResult = await ports.handlers.configVirtualScope(
-      normalizedToolName,
-      args,
-      chatAdmission,
-    );
-    if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-    if (configVirtualScopeResult !== undefined) {
-      return configVirtualScopeResult;
-    }
-
     const skillToolResult = await ports.handlers.skill(
       normalizedToolName,
       args,
@@ -531,47 +447,6 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
     if (AGENT_TERMINAL_TOOL_IDS.has(normalizedToolName)) {
       return executeChatAgentTerminal(ports.terminal, normalizedToolName, args, signal, isCurrentOperation,
         chatAdmission);
-    }
-
-    if (
-      normalizedToolName === "list" ||
-      normalizedToolName === "read" ||
-      normalizedToolName === "write" ||
-      normalizedToolName === "edit" ||
-      normalizedToolName === "delete" ||
-      normalizedToolName === "apply_patch" ||
-      normalizedToolName === "glob" ||
-      normalizedToolName === "grep" ||
-      normalizedToolName === "ast_grep" ||
-      normalizedToolName.startsWith("git_")
-    ) {
-      const workspaceToolExecutor = await ports.workspace.executor();
-      if (!isCurrentOperation()) return TOOL_EXECUTION_ABORTED_RESULT;
-      const mode = modeAtSend;
-      const result = await workspaceToolExecutor.executeWorkspaceTool(
-        normalizedToolName,
-        args,
-        mode,
-        {
-          chatAdmission: chatAdmission,
-          signal,
-          workspacePath: executionContext.workspacePath,
-          defaultWorkspacePath: executionContext.defaultWorkspacePath,
-          projectId: executionContext.projectId,
-          focusedProjectId: executionContext.focusedProjectId,
-          groupId: executionContext.groupId,
-          projectMounts: executionContext.projectMounts,
-          virtualRootEnabled: executionContext.virtualRootEnabled,
-          workspacePathsByProjectId: executionContext.workspacePathsByProjectId,
-          invocationId: toolCallId
-            ? `${conversationId}:${assistantTurnId}:${toolCallId}`
-            : undefined,
-        },
-      );
-      if (!isCurrentOperation()) {
-        return TOOL_EXECUTION_ABORTED_RESULT;
-      }
-      return result;
     }
   };
 

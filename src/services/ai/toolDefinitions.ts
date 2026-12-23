@@ -13,26 +13,6 @@ export const CONFIG_VALIDATE_TOOL = toFunctionToolShape(requireMacroToolRegistry
 export const CONFIG_PATCH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('config_patch'));
 export const MAX_SKILL_TOOL_ENUM_IDS = 120;
 export const READ_FILE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('read_file'));
-export const LIST_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('list'));
-export const READ_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('read'));
-export const WRITE_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('write'));
-export const EDIT_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('edit'));
-export const APPLY_PATCH_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('apply_patch'));
-export const AST_GREP_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('ast_grep'));
-export const DELETE_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('delete'));
-export const GLOB_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('glob'));
-export const GREP_WORKSPACE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('grep'));
-export const GIT_STATUS_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_status'));
-export const GIT_LOG_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_log'));
-export const GIT_BRANCH_LIST_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_branch_list'));
-export const GIT_DIFF_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_diff'));
-export const GIT_GET_TREE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_get_tree'));
-export const GIT_ADD_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_add'));
-export const GIT_COMMIT_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_commit'));
-export const GIT_CHECKOUT_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_checkout'));
-export const GIT_MERGE_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_merge'));
-export const GIT_RESET_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_reset'));
-export const GIT_STASH_TOOL = toFunctionToolShape(requireMacroToolRegistryEntry('git_stash'));
 export const TERMINAL_CREATE_SESSION_TOOL = toFunctionToolShape(
   requireMacroToolRegistryEntry('terminal_create_session')
 );
@@ -121,15 +101,6 @@ export const collectAllowedTools = (params: {
   } = params;
   const tools: unknown[] = [];
 
-  if (allowedTools.has('list')) tools.push(LIST_TOOL);
-  if (allowedTools.has('read')) tools.push(READ_WORKSPACE_TOOL);
-  if (allowedTools.has('write')) tools.push(WRITE_WORKSPACE_TOOL);
-  if (allowedTools.has('edit')) tools.push(EDIT_WORKSPACE_TOOL);
-  if (allowedTools.has('apply_patch')) tools.push(APPLY_PATCH_WORKSPACE_TOOL);
-  if (allowedTools.has('ast_grep')) tools.push(AST_GREP_WORKSPACE_TOOL);
-  if (allowedTools.has('delete')) tools.push(DELETE_WORKSPACE_TOOL);
-  if (allowedTools.has('glob')) tools.push(GLOB_WORKSPACE_TOOL);
-  if (allowedTools.has('grep')) tools.push(GREP_WORKSPACE_TOOL);
   if (allowedTools.has('question')) tools.push(QUESTION_TOOL);
   if (allowedTools.has('request_secret')) tools.push(REQUEST_SECRET_TOOL);
   if (allowedTools.has('config_list')) tools.push(CONFIG_LIST_TOOL);
@@ -146,17 +117,6 @@ export const collectAllowedTools = (params: {
     tools.push(buildSkillToolShape('skill_run_script', runnableSkillToolIds));
   }
   if (allowedTools.has('read_file')) tools.push(READ_FILE_TOOL);
-  if (allowedTools.has('git_status')) tools.push(GIT_STATUS_TOOL);
-  if (allowedTools.has('git_diff')) tools.push(GIT_DIFF_TOOL);
-  if (allowedTools.has('git_log')) tools.push(GIT_LOG_TOOL);
-  if (allowedTools.has('git_branch_list')) tools.push(GIT_BRANCH_LIST_TOOL);
-  if (allowedTools.has('git_checkout')) tools.push(GIT_CHECKOUT_TOOL);
-  if (allowedTools.has('git_commit')) tools.push(GIT_COMMIT_TOOL);
-  if (allowedTools.has('git_add')) tools.push(GIT_ADD_TOOL);
-  if (allowedTools.has('git_reset')) tools.push(GIT_RESET_TOOL);
-  if (allowedTools.has('git_merge')) tools.push(GIT_MERGE_TOOL);
-  if (allowedTools.has('git_stash')) tools.push(GIT_STASH_TOOL);
-  if (allowedTools.has('git_get_tree')) tools.push(GIT_GET_TREE_TOOL);
   if (allowedTools.has('terminal_create_session')) tools.push(TERMINAL_CREATE_SESSION_TOOL);
   if (allowedTools.has('terminal_run')) tools.push(TERMINAL_RUN_TOOL);
   if (allowedTools.has('terminal_read')) tools.push(TERMINAL_READ_TOOL);

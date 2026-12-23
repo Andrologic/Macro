@@ -77,11 +77,6 @@ export interface ProjectGitFlowDetection {
   recommendedActionSequence: ProjectGitSetupAction[];
 }
 
-export interface ProjectGitSetupCommitResult {
-  project: Project;
-  detection: ProjectGitFlowDetection;
-}
-
 // Plan Block for interactive messages
 
 export interface WorkspaceFileReference {
@@ -538,11 +533,6 @@ export interface ProjectGroup {
   projects: Project[];
 }
 
-export interface ProjectRegistry {
-  standaloneProjects: Project[];
-  projectGroups: ProjectGroup[];
-}
-
 export interface GlobalProject {
   groupId: string;
   name: string;
@@ -608,32 +598,6 @@ export interface PendingToolApproval {
   args?: Record<string, unknown>;
   rememberKey: string;
   canApproveForConversation?: boolean;
-}
-
-export interface AgentCodeCheckpointFileSnapshot {
-  exists: boolean;
-  content: string | null;
-  revision?: string | null;
-  isBinary?: boolean;
-  size?: number;
-  encoding?: string | null;
-  language?: string | null;
-  unixMode?: number | null;
-}
-
-export type AgentCodeCheckpointFileStatus = 'created' | 'modified' | 'deleted';
-
-export interface AgentCodeCheckpointFile {
-  path: string;
-  realPath: string;
-  projectId?: string | null;
-  mountName?: string | null;
-  workspacePath?: string | null;
-  workspaceScope?: string | null;
-  allowOutsideWorkspace?: boolean;
-  status: AgentCodeCheckpointFileStatus;
-  before: AgentCodeCheckpointFileSnapshot;
-  after: AgentCodeCheckpointFileSnapshot;
 }
 
 export interface ConversationApprovalGrant {
@@ -1083,17 +1047,4 @@ export interface SpeechTranscriptionResult {
   text: string;
   language?: string | null;
   durationSeconds?: number | null;
-}
-
-export interface GitCommit {
-  id: string;
-  hash: string;
-  message: string;
-  author: string;
-  date: string;
-  status: CommitStatus;
-  parent_ids?: string[];
-  graph_depth?: number;
-  is_branch_point?: boolean;
-  task_id?: string;
 }

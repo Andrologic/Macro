@@ -216,8 +216,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::instructions::RepositoryInstructionSource>("instructions")?;
     registry.add::<ipc_contracts::instructions::RepositoryInstructionIssue>("instructions")?;
     registry.add::<ipc_contracts::instructions::RepositoryInstructionLoadResult>("instructions")?;
-    registry.add::<ipc_contracts::external::ExternalAppOptionDto>("external")?;
-    registry.add::<ipc_contracts::external::ExternalAppCatalogDto>("external")?;
     registry.add::<ipc_contracts::development::DevProviderOverrideConfig>("development")?;
     registry.add::<ipc_contracts::development::DevProviderOverridesFile>("development")?;
     registry.add::<ipc_contracts::speech_result::TranscriptionResult>("speech_result")?;

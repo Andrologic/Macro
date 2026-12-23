@@ -345,7 +345,7 @@ Le backend desktop utilise principalement :
 - SQLx avec SQLite
 - git2
 - notify
-- axum pour le kernel headless expérimental et le tool host interne
+- axum pour le kernel headless expérimental
 - reqwest pour les providers IA distants
 
 ### 4.3 Transports
@@ -811,7 +811,6 @@ Exemples principaux :
 - `architectPlanService`
 - `macroSyncService`
 - `streamingChat`
-- `workspaceToolExecutor`
 - `remoteKernelApi`
 - `toolModePolicy`
 - `projectExecutionContext`
@@ -1206,8 +1205,7 @@ sont définis dans `core::mcp_ids`, accessibles au registre de configuration
 sans importer son adaptateur de commandes.
 
 Les adaptateurs gardent leur autorité propre. Tauri conserve les décisions du
-frontend et la validation native ; le tool host vérifie son bearer local et
-refuse les outils terminal ; le headless vérifie le registre serveur, les
+frontend et la validation native ; le headless vérifie le registre serveur, les
 politiques de tous les projets affectés et son journal durable. Partager
 l'exécuteur ne remplace aucun de ces contrôles. Les options internes de racine
 et de capture des checkpoints ne deviennent pas des paramètres client.
@@ -1396,12 +1394,9 @@ natif : une requête hors de la racine est refusée.
 
 | Commande | Appelants | Racine autorisée |
 | --- | --- | --- |
-| `fs_read_file` | outils de l'assistant Architect/Chat (`workspaceToolExecutor`), références de fichiers du chat, services de plans Architect, checkpoints de code, vue Git (`getFileContent`) | projet de la conversation ou de la tâche, worktree de métadonnées, ou workspace courant |
-| `fs_write_file` | outils de l'assistant, persistance et réplicas des plans Architect, métadonnées de fonctionnalités, restauration de checkpoints | idem |
-| `fs_delete` | outils de l'assistant, persistance des plans, métadonnées de fonctionnalités, checkpoints | idem |
-| `fs_list_dir` | outils `list`/`glob` de l'assistant, lecture des plans, résolution de portée de projet, sonde d'accès du dossier choisi dans le dialogue natif de création de projet (profondeur 0) | idem ; pour la sonde, le dossier choisi lui-même |
-| `fs_stat`, `fs_exists` | outils de l'assistant, artefacts et réplicas de plans, checkpoints | idem |
-| `fs_search_files` | recherche de fichiers dans un dossier de travail | chaque projet ouvert transmis comme racine |
+| `fs_read_file` | références de fichiers du chat | projet de la conversation ou de la tâche, worktree de métadonnées, ou workspace courant |
+
+L'interface n'a pas de commande pour écrire, supprimer, lister ou rechercher des fichiers.
 
 Les mêmes opérations servent en interne l'exécution des outils de workspace
 (`core::workspace_execution`), les écritures Architect et la lecture de
@@ -1618,17 +1613,11 @@ Avant exécution d'un outil, Macro peut valider :
 - si le chemin cible est autorisé
 - si les restrictions metadata doivent s'appliquer
 
-Seuls les outils intégrés explicitement classés comme lectures du workspace ou de Git peuvent s'exécuter ensemble. `runToolBatch` et le transport natif/Copilot partagent ce contrat : trois lectures actives au maximum, résultats et contexte fournisseur publiés dans l'ordre initial, puis passage aux appels suivants. Le pont Copilot relaie aussi ses inspections Git au frontend lorsqu'il dispose de ce canal, afin qu'elles traversent le même planificateur ; sans canal frontend, ses inspections Git seules peuvent encore passer par le tool host confiné. Les autres appels gardent leur ordre séquentiel et séparent les groupes ; les outils MCP restent hors de cette liste tant que leurs effets ne sont pas déclarés et vérifiés. Une annulation empêche la publication tardive d'un résultat, sans supposer qu'un transport puisse arrêter instantanément une opération de lecture déjà partie. Les résultats déjà confirmés restent dans l'historique du tour ; une soumission native encore sans accusé de réception au moment de l'annulation n'y est pas présentée comme un succès.
+Les appels d'un tour s'exécutent dans leur ordre. `runToolBatch` peut regrouper jusqu'à trois lectures déclarées sans effet, mais aucun outil proposé aujourd'hui n'est dans cette liste. Une annulation empêche la publication tardive d'un résultat, sans supposer qu'un transport puisse arrêter instantanément une opération déjà partie.
 
 ### 13.3 Exécution de workspace tools
 
-La couche d'exécution d'outils encapsule :
-
-- la résolution du bon workspace
-- la différence entre scope normal et scope metadata
-- le fallback entre transport Tauri et transport distant
-
-Cette couche unifie l'exécution des outils côté produit.
+Les agents de l'application n'ont plus d'outils de fichiers ni de Git : `toolModePolicy` n'en propose aucun, et les commandes Tauri correspondantes ont été retirées. Le moteur natif `core::workspace_execution` reste dans le dépôt pour le kernel headless expérimental (section 16). Les règles des sections 13.4 et 13.5 qui portent sur ces outils décrivent ce moteur et son API HTTP.
 
 ### 13.4 Révisions de contenu et mutations sûres
 
@@ -1638,7 +1627,7 @@ Les patchs multi-fichiers vérifient toutes les préconditions avant la premièr
 
 L'historique durable des checkpoints conserve une frontière de compaction `oldestCompleteSequence`. Un replay qui élague des checkpoints sérialise toujours le document versionné complet et ne peut donc pas remettre cette frontière à `null`. Les fichiers sont indexés pendant la préparation du replay par l'identité composite projet, scope, workspace et chemin réel ; deux montages qui utilisent le même chemin relatif restent des cibles distinctes.
 
-Dans un processus Macro, chaque mutation acquiert un verrou associé à la cible canonique avant de valider la révision et le conserve jusqu'à la fin de l'écriture, de la suppression ou du rollback. Les lots multi-fichiers trient et dédupliquent leurs verrous avant acquisition afin d'éviter les interblocages. Les écritures et suppressions natives confinées ouvrent la racine du workspace comme une capacité puis admettent le dossier parent : lecture de révision, création du temporaire et renommage restent relatifs à ce handle admis, de sorte qu'un parent remplacé simultanément par un symlink ne peut pas rediriger l'effet hors du dossier contrôlé. Les checkpoints refusent aussi les lots de plus de 64 fichiers ou dont les contenus avant/après dépassent 64 Mio. Lorsqu'un agent omet la révision pour `edit`, `delete` ou une mise à jour/suppression par patch, le fallback frontend réutilise automatiquement la révision observée pendant la préparation afin de conserver la protection optimiste. Le headless lie chaque mutation à un `execution_id` et à l'empreinte exacte de sa requête. Il synchronise un enregistrement `pending` avant de détacher l'effet du cycle HTTP, puis écrit et synchronise un enregistrement `completed` avant de publier le résultat. Le client persiste l'identifiant dans le stockage du webview sous l'identité de l'invocation logique avant l'envoi, borne chaque attente et consulte `/tools/executions/{execution_id}` après une perte de transport ; un second envoi de la même invocation réutilise exactement le même identifiant et le même corps, tandis que deux invocations distinctes au contenu identique restent séparées. Un `pending` retrouvé après redémarrage n'est jamais rejoué : le serveur renvoie un état indéterminé jusqu'à résolution explicite. Le journal réserve au plus quatre résultats simultanés de 80 Mio, reste sous 512 Mio et n'évince que des résultats terminés. Si la persistance du checkpoint côté client échoue, Macro restaure chaque cible en ordre inverse avec la révision après mutation comme garde. La relecture nécessaire aux checkpoints passe par la route authentifiée `/tools/checkpoint-snapshot`, mais la restauration de code lors du replay d'un ancien message reste désactivée hors Tauri tant que son marqueur de reprise n'est pas transportable.
+Dans un processus Macro, chaque mutation acquiert un verrou associé à la cible canonique avant de valider la révision et le conserve jusqu'à la fin de l'écriture, de la suppression ou du rollback. Les lots multi-fichiers trient et dédupliquent leurs verrous avant acquisition afin d'éviter les interblocages. Les écritures et suppressions natives confinées ouvrent la racine du workspace comme une capacité puis admettent le dossier parent : lecture de révision, création du temporaire et renommage restent relatifs à ce handle admis, de sorte qu'un parent remplacé simultanément par un symlink ne peut pas rediriger l'effet hors du dossier contrôlé. Les checkpoints refusent aussi les lots de plus de 64 fichiers ou dont les contenus avant/après dépassent 64 Mio. Le headless lie chaque mutation à un `execution_id` et à l'empreinte exacte de sa requête. Il synchronise un enregistrement `pending` avant de détacher l'effet du cycle HTTP, puis écrit et synchronise un enregistrement `completed` avant de publier le résultat. Le client persiste l'identifiant dans le stockage du webview sous l'identité de l'invocation logique avant l'envoi, borne chaque attente et consulte `/tools/executions/{execution_id}` après une perte de transport ; un second envoi de la même invocation réutilise exactement le même identifiant et le même corps, tandis que deux invocations distinctes au contenu identique restent séparées. Un `pending` retrouvé après redémarrage n'est jamais rejoué : le serveur renvoie un état indéterminé jusqu'à résolution explicite. Le journal réserve au plus quatre résultats simultanés de 80 Mio, reste sous 512 Mio et n'évince que des résultats terminés. Si la persistance du checkpoint côté client échoue, Macro restaure chaque cible en ordre inverse avec la révision après mutation comme garde. La relecture nécessaire aux checkpoints passe par la route authentifiée `/tools/checkpoint-snapshot`, mais la restauration de code lors du replay d'un ancien message reste désactivée hors Tauri tant que son marqueur de reprise n'est pas transportable.
 
 Les remplacements atomiques conservent les bits de permission Unix de la cible. Un nouveau fichier commençant par un shebang reçoit les bits exécutables, conformément au comportement de l'outil `write` d'Oh My Pi. Les checkpoints enregistrent également le mode Unix et le réappliquent lors d'un replay ou d'une compensation ; une restauration ne doit donc pas transformer silencieusement un script exécutable en fichier ordinaire. Sous WSL, cette garantie est appliquée au fichier temporaire avant la dernière validation de révision et le renommage.
 
@@ -1646,7 +1635,7 @@ Les chemins d'une racine virtuelle multi-projets sont toujours relatifs à un mo
 
 L'état d'une mutation headless est interrogeable par `execution_id` via
 `/tools/executions/{execution_id}` dans ce protocole. Cette capacité existe
-pour l'invocation distante suivie par `remoteKernelApi` ; l'identifiant n'est
+pour un client de l'API headless ; l'identifiant n'est
 pas relié au `ToolTrace` SQLite et aucune interrogation générale des outils
 desktop, MCP ou terminaux n'est déduite de `recovery_state`. Une intention
 distante encore `pending` après redémarrage reste indéterminée.
@@ -1665,15 +1654,15 @@ Les limites partagées sont les suivantes :
 - `git_log` : 50 commits par défaut, 200 au maximum ;
 - `git_diff` : 256 Kio de patch au maximum et 64 lignes de contexte par hunk.
 
-Les lectures ont aussi une durée maximale : 5 secondes pour `list`, `read` et `glob`, 30 secondes pour `grep` et `ast_grep`. Le frontend associe un identifiant opaque à chaque exécution interruptible. Sur desktop, l'annulation d'une génération déclenche une commande Tauri dédiée qui réveille le travail enregistré et l'abandonne avec le code stable `TOOL_EXECUTION_CANCELLED`; une tombstone courte et bornée conserve aussi une annulation arrivée juste avant l'enregistrement de l'exécution. L'expiration utilise `TOOL_EXECUTION_TIMEOUT`. La recherche structurelle propage en plus un jeton coopératif jusque dans son worker bloquant et vérifie ce jeton entre les étapes de parcours ; un parse individuel reste borné par la limite de 4 Mio par fichier. Le transport distant combine le même `AbortSignal` avec une échéance propre à l'outil, et le fallback TypeScript vérifie l'annulation et l'échéance entre ses opérations asynchrones et pendant ses boucles longues.
+Les lectures ont aussi une durée maximale : 5 secondes pour `list`, `read` et `glob`, 30 secondes pour `grep` et `ast_grep`. Le client associe un identifiant opaque à chaque exécution interruptible. Une annulation réveille le travail enregistré et l'abandonne avec le code stable `TOOL_EXECUTION_CANCELLED`; une tombstone courte et bornée conserve aussi une annulation arrivée juste avant l'enregistrement de l'exécution. L'expiration utilise `TOOL_EXECUTION_TIMEOUT`. La recherche structurelle propage en plus un jeton coopératif jusque dans son worker bloquant et vérifie ce jeton entre les étapes de parcours ; un parse individuel reste borné par la limite de 4 Mio par fichier.
 
 L'annulation active reste volontairement limitée aux outils de lecture `list`, `read`, `glob`, `grep` et `ast_grep`. Macro n'interrompt pas une mutation de fichier ou de dépôt au milieu de son application : leur cohérence repose sur les préconditions de révision, les écritures atomiques et les rollbacks décrits plus haut.
 
 `git_diff` accepte les modes `patch`, `stat` et `name_only`. Le mode patch utilise un collecteur tête-fin borné : une troncature conserve les premiers 75 % et les derniers 25 % de la capacité, insère un marqueur avec le nombre exact d'octets omis et devient une erreur si `require_complete=true`. Sous WSL, stdout et stderr sont drainés en continu dans des collecteurs bornés ; la limite s'applique donc à la mémoire capturée pendant l'exécution et pas seulement à la chaîne renvoyée. Les vues de synthèse doivent être privilégiées avant un patch portant sur une modification large.
 
-`grep` ignore les fichiers binaires et les fichiers de plus de 4 Mio, puis rend ces omissions visibles dans `skipped_files`. Le pont Copilot relaie `list`, `read`, `glob`, `grep`, `ast_grep`, `write`, `edit`, `delete` et `apply_patch` au frontend. Ce relais transmet les arguments originaux à l'exécuteur commun afin de conserver les montages de la racine virtuelle, le projet focalisé, l'annulation, les checkpoints et la politique d'approbation. Les mutations Git suivent le même relais ; seules les inspections Git en lecture seule utilisent directement le tool host natif confiné. L'approbation technique du custom tool par le SDK Copilot autorise uniquement l'appel du handler : toute décision utilisateur nécessaire reste prise par la frontière frontend avant l'exécution. `read_file` est également relayé afin de pouvoir relire les pièces jointes et les sorties `tool-output://` avec leurs arguments de pagination brute.
+`grep` ignore les fichiers binaires et les fichiers de plus de 4 Mio, puis rend ces omissions visibles dans `skipped_files`.
 
-`web_fetch` suit la même frontière frontend afin que la politique de sécurité Macro décide avant toute requête. Sur desktop, la récupération passe ensuite par une commande Rust dédiée : chaque hôte est résolu avant connexion, toutes ses adresses doivent être publiques, l'adresse retenue est épinglée dans le client HTTP, les redirections automatiques sont désactivées et chaque destination est résolue puis revalidée. Les hôtes locaux, privés, réservés et link-local, les URL avec identifiants, les types de contenu inattendus, les réponses trop volumineuses et plus de cinq redirections sont refusés. Le service échoue fermé hors du transport desktop sécurisé au lieu d'utiliser un fetch direct incapable de garantir ces propriétés. Les favicons traversent la même commande avec une limite plus faible.
+Le pont Copilot relaie tous les outils de Macro au frontend : l'approbation technique du SDK autorise uniquement l'appel du handler, et toute décision utilisateur reste prise par le frontend avant l'exécution. `web_fetch` suit cette frontière afin que la politique de sécurité Macro décide avant toute requête. Sur desktop, la récupération passe ensuite par une commande Rust dédiée : chaque hôte est résolu avant connexion, toutes ses adresses doivent être publiques, l'adresse retenue est épinglée dans le client HTTP, les redirections automatiques sont désactivées et chaque destination est résolue puis revalidée. Les hôtes locaux, privés, réservés et link-local, les URL avec identifiants, les types de contenu inattendus, les réponses trop volumineuses et plus de cinq redirections sont refusés. Le service échoue fermé hors du transport desktop sécurisé au lieu d'utiliser un fetch direct incapable de garantir ces propriétés. Les favicons traversent la même commande avec une limite plus faible.
 
 Sous WSL, l'énumération récursive utilise une profondeur de 8 par défaut, borne toute profondeur explicite à 32 et s'arrête avant d'accumuler plus de 20 000 entrées. Si une arborescence dépasse cette limite de sécurité, l'opération échoue explicitement et demande de réduire le chemin ou la profondeur au lieu d'annoncer un total ou un scan complet erroné. Les enregistrements utilisent des champs séparés par NUL pour conserver les tabulations et retours à la ligne des noms. Le filtrage des fichiers cachés exclut aussi leurs descendants. Le champ `is_readonly` suit le contrat des permissions Unix natives : il vaut vrai lorsqu'aucun bit d'écriture propriétaire, groupe ou autres n'est présent ; il ne représente pas une évaluation des ACL.
 
@@ -1681,7 +1670,7 @@ La recherche de noms classe les candidats de chaque montage avant de limiter les
 
 Le curseur opaque suit actuellement le format interne `v1:<empreinte>:<offset>`. L'empreinte FNV-1a lie le curseur aux paramètres sémantiques de la requête ; elle sert à détecter une réutilisation accidentelle et n'est pas une primitive de sécurité. Un curseur de `read` inclut aussi la révision SHA-256 du fichier, celui de `git_status` une révision de l'ensemble ordonné des changements, celui de `git_log` le commit de tête résolu avec les indicateurs staged/unstaged qui déterminent ses pseudo-commits, et celui de `git_branch_list` une empreinte stable des références locales et distantes ainsi que de la branche courante. Si l'une de ces sources change entre deux pages, la reprise échoue et l'agent doit recommencer sans curseur. Les arbres de fichiers peuvent encore changer entre deux pages de `list`, `glob` ou `grep`; leur pagination reste déterministe pour un instantané logique inchangé, sans verrouiller le système de fichiers ni le dépôt.
 
-Le backend Tauri, le fallback TypeScript et les racines virtuelles multi-projets appliquent ce contrat Git ; le pont Copilot conserve son périmètre d'outils pris en charge. Un noyau distant doit annoncer `bounded_tool_output_v1` pour `list`, `read`, `glob` et `grep`, puis `bounded_git_output_v1` pour `git_status`, `git_log`, `git_branch_list`, `git_diff` et `git_get_tree`. Macro refuse l'exécution distante si la capacité propre à la famille d'outils manque, avant qu'une sortie non bornée puisse atteindre le contexte.
+Un noyau distant doit annoncer `bounded_tool_output_v1` pour `list`, `read`, `glob` et `grep`, puis `bounded_git_output_v1` pour `git_status`, `git_log`, `git_branch_list`, `git_diff` et `git_get_tree`.
 
 Les commandes agent `terminal_run` conservent au maximum 1 Mio de sortie dans un collecteur partagé par stdout et stderr, dans l'ordre d'arrivée des blocs. Après dépassement, le résultat garde une tête de 64 Kio et la fin la plus récente, avec le nombre exact d'octets omis entre les deux. Après la fin ou l'arrêt du processus, le drainage des pipes est limité à 2 secondes ; une sortie résiduelle est abandonnée avec un marqueur explicite plutôt que de bloquer la génération indéfiniment.
 
@@ -1691,7 +1680,7 @@ La frontière frontend qui remet les résultats d'outils au flux applique une d�
 
 `read_file` utilise le même contrat de pagination que `read` pour les contenus joints : empreinte de contenu liée au curseur, lignes numérotées, limite de 500 lignes par défaut, plafond de 3 000 lignes et 256 Kio de contenu avant l'enveloppe commune de spill. Son mode `raw=true` pagine au maximum 40 Kio d'octets UTF-8 sans couper de point de code afin que chaque réponse complète reste sous le seuil commun de 50 Kio ; il sert notamment à relire exactement une sortie `tool-output://` composée d'une seule ligne longue.
 
-`ast_grep` s'appuie directement sur `ast-grep-core` et `ast-grep-language` dans le backend Rust, sans dépendre d'un binaire installé sur la machine. Les 28 parseurs intégrés couvrent les principaux langages de Macro. Une recherche est en lecture seule, limitée à 30 secondes, 16 Kio par motif, 4 Mio par fichier, 2 Kio par extrait, 512 octets par capture, 32 captures et 4 Kio de captures cumulées par correspondance, puis 200 correspondances par page. Toute capture tronquée le signale dans la correspondance. Le curseur est lié au motif, à la portée, au langage et aux options ; les kernels distants doivent annoncer `structural_search_v1`. Le frontend conserve la même politique d'observation, d'annulation et de racine virtuelle que `grep`. En mode Architect, cette lecture reste volontairement attachée aux sources du projet ; la portée metadata est réservée aux mutations `Macro/...`, afin que l'architecte puisse analyser le code qu'il planifie sans confondre les deux arbres.
+`ast_grep` s'appuie directement sur `ast-grep-core` et `ast-grep-language` dans le backend Rust, sans dépendre d'un binaire installé sur la machine. Les 28 parseurs intégrés couvrent les principaux langages de Macro. Une recherche est en lecture seule, limitée à 30 secondes, 16 Kio par motif, 4 Mio par fichier, 2 Kio par extrait, 512 octets par capture, 32 captures et 4 Kio de captures cumulées par correspondance, puis 200 correspondances par page. Toute capture tronquée le signale dans la correspondance. Le curseur est lié au motif, à la portée, au langage et aux options ; les kernels distants doivent annoncer `structural_search_v1`.
 
 `terminal_create_run_tab` ouvre un PTY pour une exécution AgSDL. La commande reçoit l’identifiant de l’exécution et lit elle-même le dossier dans `architect_launch_runs`. Elle refuse avec `RUN_FOLDER_UNAVAILABLE` si le dossier est inconnu ou absent. L’onglet porte l’identifiant de tâche réservé `agsdl-run:<systemStartId>`. `execution_delete030` ferme ces onglets une fois l’exécution supprimée.
 
@@ -1703,7 +1692,7 @@ Les exécutions lancées depuis un projet, avant la bibliothèque de blueprints,
 
 Les quatre appels techniques `terminal_create_session`, `terminal_run`, `terminal_read` et `terminal_kill` forment l'outil terminal agentique et partagent un seul interrupteur visible. Ce terminal ne passe pas par l'exécuteur de workspace et son schéma n'expose aucun `project_id`. Le frontend crée toujours ses sessions avec `project_id: null`; son répertoire initial est le dossier personnel ou tout répertoire existant demandé. L’outil agentique refuse les sessions rattachées à un projet.
 
-Dans chaque mode qui expose l'outil, `toolSecurityPolicy` force chaque `terminal_run` à demander une approbation avant l'exécution, quel que soit le niveau de risque, y compris YOLO et Strict. Cette décision précède l'évaluation habituelle du niveau de risque, ignore les autorisations mémorisées et désactive l'action qui autorise des appels similaires pour toute la conversation. La création, la lecture et l'arrêt d'une session agentique restent des opérations d'observation. Le bridge Copilot relaie les quatre appels au frontend afin qu'ils traversent le même contrôle. Le tool host natif refuse explicitement les appels terminal directs, car ce chemin ne possède pas de mécanisme de review utilisateur.
+Dans chaque mode qui expose l'outil, `toolSecurityPolicy` force chaque `terminal_run` à demander une approbation avant l'exécution, quel que soit le niveau de risque, y compris YOLO et Strict. Cette décision précède l'évaluation habituelle du niveau de risque, ignore les autorisations mémorisées et désactive l'action qui autorise des appels similaires pour toute la conversation. La création, la lecture et l'arrêt d'une session agentique restent des opérations d'observation. Le bridge Copilot relaie les quatre appels au frontend afin qu'ils traversent le même contrôle.
 
 Les commandes projet et la préparation des worktrees utilisent leurs propres sessions PTY. Le store Terminal peut encore lire les onglets persistés par les versions précédentes.
 
@@ -1883,19 +1872,8 @@ il ne prouve pas l’acceptation par le fournisseur Copilot. La trace UI reste
 transport ou un traitement de résultat non confirmé laisse l’intention locale
 `unknown`, sans rejeu automatique. Le mode frontend-only
 distant conserve son chemin d'exécution sans écrire dans le journal SQLite
-`tool_invocations`. Pour `write`, `edit`, `delete`, `apply_patch` et les mutations
-Git prises en charge, `remoteKernelApi` utilise déjà l'`invocationId` composé
-de la conversation, du tour et de l'appel, une intention conservée dans le
-stockage du navigateur, un `execution_id` et le journal du noyau distant pour
-retrouver un résultat perdu. Cette identité ne contient pas l'identifiant du
-message et l'intention navigateur est effacée après une réponse confirmée :
-un second dispatch du même appel peut obtenir un nouvel `execution_id` et
-répéter l'effet. Ce défaut préexistant n'est pas couvert par le journal local.
-Les lectures et les autres outils distants ne bénéficient pas non plus du
-journal SQLite du Chat. Le raccordement de l'`execution_id` au journal de
-conversation exige un contrat distant de réservation préalable et de reçu,
-ainsi qu'une politique de rétention ; aucune correspondance
-n'est déduite de l'identifiant d'appel local. L'UI des invocations inconnues
+`tool_invocations`.
+L'UI des invocations inconnues
 relève d'un lot séparé.
 La validation d'une sauvegarde compare d'abord son schéma à la version déclarée
 avant de migrer sa copie temporaire, ce qui accepte les archives antérieures à
@@ -2111,13 +2089,10 @@ Ces documents ne modifient pas les contrats v1 et v2 en vigueur.
 
 Cette section documente du code exploratoire interne. Ce code n'est pas exposé comme mode produit, n'est pas supporté en 0.1 et ne constitue pas un engagement de compatibilité.
 
-Trois surfaces doivent rester distinguées :
+Deux surfaces doivent rester distinguées :
 
-- le **tool host desktop**, démarré par `lib.rs`, sert uniquement des intégrations locales de confiance comme le pont Copilot sur un port éphémère de `127.0.0.1` ;
 - le **kernel headless expérimental**, démarré par l'exemple `macro-headless`, porte le prototype d'API HTTP décrit ci-dessous ;
 - le **transport frontend remote** est un adaptateur interne et incomplet vers une API headless compatible. Sa sélection par variable Vite ne l'intègre pas au contrat produit.
-
-Le tool host et le kernel headless partagent le contrat de validation du bearer token afin d'éviter une dérive de leur authentification, mais restent deux serveurs, deux cycles de vie et deux surfaces HTTP distincts.
 
 Les builds de débogage peuvent aussi démarrer le bridge navigateur vendored `tauri-remote-ui`. Ce bridge reste local et interne. Son arrêt signale les connexions déjà acceptées, envoie une fermeture WebSocket, puis attend leurs tâches dans un délai borné. Un démarrage qui échoue après l'ouverture du listener compense les ressources déjà créées avant de renvoyer l'erreur.
 
@@ -2167,8 +2142,6 @@ Les capabilities runtime séparent les skills en deux niveaux : `skills` pour la
 Le kernel headless exige un bearer token sur toute adresse, y compris loopback. Il protège également `/health`. Un contrôle global vérifie le `Host`, l'`Origin` présent et le bearer avant le routage, y compris pour les flux et les connexions WebSocket. Le jeton du client remote est saisi à l'exécution et conservé uniquement en mémoire ; `VITE_REMOTE_AUTH_TOKEN` est abandonné car Vite exposait sa valeur dans le bundle. Sa politique n'est évaluée que pour les projets réellement touchés après routage : une cible explicite utilise son projet, un patch utilise l'union de ses cibles et une recherche globale conserve l'intersection de tous les montages parcourus. Le registre serveur conserve le chemin canonique et l'état de lecture seule de chaque projet ; un client ne peut pas déclarer un montage plus permissif et toute mutation d'un projet autoritairement en lecture seule est refusée. `web_fetch` et les outils terminal restent retirés de la politique tant que le transport headless ne possède pas leurs exécuteurs confinés, approuvables et annulables.
 
 Les patches de configuration headless sont toujours attribués à une source agent. L’acceptation ou le rejet d’un changement sensible exige un second bearer défini par `MACRO_HEADLESS_APPROVAL_TOKEN`, différent de `MACRO_HEADLESS_BEARER_TOKEN`. Ce second secret représente une décision utilisateur ponctuelle et n’est jamais remplacé par le bearer agent. Les décisions de politique d’outils sont fermées par défaut : elles exigent un projet chargé et une exécution multi-projet doit être autorisée par chaque projet affecté.
-
-Le tool host desktop est toujours limité à `127.0.0.1`, génère un token éphémère et exige ce token pour tous ses endpoints d'outils. Son endpoint `/health` reste volontairement public : il n'expose qu'un état de vie non sensible et ne doit pas devenir accessible hors localhost.
 
 Ces bearer tokens protègent uniquement leurs surfaces HTTP internes. Ils n'impliquent aucun compte applicatif, aucune session utilisateur Macro et aucun abonnement.
 

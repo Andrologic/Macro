@@ -175,7 +175,6 @@ pub mod git;
 
 mod ai;
 pub mod project_path;
-mod tool_host;
 pub mod workspace;
 
 use ai::AiState;
@@ -711,19 +710,11 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::Prof
     let workspace_metadata_root =
         WorkspaceMetadataRoot(Arc::new(RwLock::new(workspace_path.clone())));
     let workspace_runtime_root: WorkspaceRoot = Arc::new(RwLock::new(workspace_path));
-    let tool_host_config = ProfileRecovery::startup_step(
-        "Failed to start Macro tool host",
-        tool_host::start(
-            workspace_metadata_root.clone(),
-            app.state::<GitState>().inner().clone(),
-        ),
-    )?;
     app.manage(state_manager);
     app.manage(config_manager);
     app.manage(config_watcher);
     app.manage(workspace_metadata_root);
     app.manage(workspace_runtime_root);
-    app.manage(tool_host_config);
 
     // No frontend consumer subscribes to fs:change. Keep the watcher
     // dormant until a consumer and workspace-root retargeting exist.
@@ -1173,9 +1164,6 @@ pub fn run() {
             // Workspace commands
             // Tool policy validation command
             commands::tool_get_mode_policy,
-            commands::tool_validate_execution,
-            commands::tool_execute_workspace,
-            commands::tool_cancel_workspace,
             commands::mcp::mcp_store_env_secret,
             commands::mcp::mcp_delete_env_secret,
             commands::mcp::mcp_store_oauth_client_secret,
@@ -1208,8 +1196,6 @@ pub fn run() {
             commands::skills::skills_read_resource,
             commands::skills::skills_run_script,
             commands::repository_instructions::repository_instructions_load,
-            commands::list_external_apps,
-            commands::open_external_target,
             commands::terminal::terminal_list_tabs,
             commands::terminal::terminal_create_run_tab,
             commands::terminal::terminal_reconnect_tab,
@@ -1223,12 +1209,6 @@ pub fn run() {
             commands::terminal::terminal_kill,
             // File System commands
             commands::fs::fs_read_file,
-            commands::fs::fs_write_file,
-            commands::fs::fs_list_dir,
-            commands::fs::fs_search_files,
-            commands::fs::fs_stat,
-            commands::fs::fs_exists,
-            commands::fs::fs_delete,
             // Git commands
             commands::db_list_provider_models,
             commands::db_upsert_provider_models,

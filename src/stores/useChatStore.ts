@@ -111,14 +111,12 @@ import {
   shouldSpillToolResult,
 } from "../services/toolResultArtifacts";
 
-import { handleConfigVirtualScopeToolCall } from "../services/configVirtualScope";
 
 import { useToolsStore } from "./useToolsStore";
 import { useSkillsStore } from "./useSkillsStore";
 import { useAppStore } from "./useAppStore";
 import {
   getToolModePolicy as getLocalToolModePolicy,
-  isRepositoryToolId,
 } from "../services/toolModePolicy";
 import {
   MODE_PROMPT_KEYS_BY_MODE,
@@ -212,7 +210,6 @@ import {
   startLinkedConversationDeletionSaga,
   type LinkedConversationDeletionSaga,
 } from "../services/linkedTaskDeletionSaga";
-import { applyEditingStrategyToToolIds } from "../services/aiEditingStrategy";
 import {
   filterToolIdsForInternalAgentProfile,
   getInternalAgentProfilePromptPreferenceKey,
@@ -320,7 +317,6 @@ const conversationCompactionStateCache = new Map<
   ConversationCompactionState | null
 >();
 const conversationCompactionInProgress = new Set<string>();
-const gitStageCommitChallengesByAssistantTurn = new Set<string>();
 const LOCKED_AGENT_TOOL_IDS = [
   "config_list",
   "config_get",
@@ -408,20 +404,6 @@ const getCompactionSummaryAttemptPlan = (
     toolDigestLimit: 8,
   },
 ];
-
-const clearGitStageCommitChallengesForConversations = (
-  conversationIds: string[],
-) => {
-  if (conversationIds.length === 0) {
-    return;
-  }
-  const prefixes = conversationIds.map((conversationId) => `${conversationId}::`);
-  Array.from(gitStageCommitChallengesByAssistantTurn).forEach((key) => {
-    if (prefixes.some((prefix) => key.startsWith(prefix))) {
-      gitStageCommitChallengesByAssistantTurn.delete(key);
-    }
-  });
-};
 
 const clearAssistantTurnContextsForConversations = (
   conversationIds: string[],
@@ -3738,7 +3720,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const mode = modeOverride ?? useAppStore.getState().mode;
     const adjustAllowedToolIds = (allowedToolIds: string[]): string[] =>
       mode === "Architect"
-        ? getArchitectProfileAdjustedToolIds(allowedToolIds.filter(id => !isRepositoryToolId(id)))
+        ? getArchitectProfileAdjustedToolIds(allowedToolIds)
         : allowedToolIds;
 
     if (tauriIpc.isTauriAvailable()) {
@@ -4025,7 +4007,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       settlements: pendingToolApprovalSettlements,
       beforeEffects: pendingToolApprovalBeforeEffects,
       mutationVersions: approvalMutationVersions,
-      challenges: gitStageCommitChallengesByAssistantTurn,
       serialize: serializeToolApproval,
       pending: (id) => get().pendingToolApprovalByConversationId[id],
       publish: (id, value, expected) => set((state) => {
@@ -4058,7 +4039,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       addCitation: (citation) => useCitationsStore.getState().addCitation(citation),
     },
     handlers: {
-      configVirtualScope: handleConfigVirtualScopeToolCall,
       // Resolve on invocation: Skills can import this store during module initialization.
       skill: (...args) => handleSkillToolCall(...args),
       mcp: callScopedMcpTool,
@@ -4095,9 +4075,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       readSession: (id) => useTerminalStore.getState().readSession(id),
       runCommand: (params) => useTerminalStore.getState().runCommand(params),
       killSession: (id, executionId) => useTerminalStore.getState().killSession(id, executionId),
-    },
-    workspace: {
-      executor: () => import("../services/workspaceToolExecutor"),
     },
   });
 
@@ -5205,7 +5182,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     for (const copy of readUnsavedAssistantResponsesFromStorage().filter(message => conversationIds.includes(message.conversation_id))) {
       await discardChatResponseCopy(copy, () => removeUnsavedAssistantResponseFromStorage(copy.id));
     }
-    clearGitStageCommitChallengesForConversations(conversationIds);
     clearAssistantTurnContextsForConversations(conversationIds);
     conversationIds.forEach((conversationId) => {
       clearConversationSecurityState(conversationId);
@@ -5263,20 +5239,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
       providerState.providerConfigs.find(
         (provider) => provider.id === providerState.selectedProviderId,
       );
-    const selectedModelId =
-      providerSnapshot?.modelId ?? providerState.selectedModelId;
-    const strategyFilterForSelectedProvider = (toolIds: string[]): string[] =>
-      applyEditingStrategyToToolIds(
-        toolIds,
-        selectedProvider?.providerType,
-        selectedModelId,
-      );
     const filterForSelectedProvider = (toolIds: string[]): string[] =>
       selectedProvider?.providerType === "copilot"
-        ? selectCopilotToolIds(
-            strategyFilterForSelectedProvider(toolIds),
-          )
-        : strategyFilterForSelectedProvider(toolIds);
+        ? selectCopilotToolIds(toolIds)
+        : toolIds;
     const appState = useAppStore.getState();
     const mode = modeOverride ?? appState.mode;
     const finalizeAllowedToolIds = (toolIds: string[]): string[] => {

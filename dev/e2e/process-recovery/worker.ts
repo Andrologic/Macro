@@ -78,7 +78,7 @@ async function fileScenario() {
     execute: async () => {
       executions++;
       const previous = existsSync(path.join(root, 'effect.txt')) ? readFileSync(path.join(root, 'effect.txt'), 'utf8') : '';
-      await ipc.fsWriteFile({ path: 'effect.txt', content: `${previous}effect\n` });
+      await invoke('fs_write_file', { path: 'effect.txt', content: `${previous}effect\n` });
       return 'saved';
     },
     preserve: async (_operation, _name, _id, result) => result,

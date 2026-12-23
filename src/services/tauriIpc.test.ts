@@ -159,61 +159,10 @@ describe("tauriIpc tool invocation journal notifications", () => {
   });
 });
 
-describe("tauriIpc executeWorkspaceTool", () => {
+describe("tauriIpc commands", () => {
   beforeEach(() => {
     invokeCalls.length = 0;
     invokeMock.mockClear();
-  });
-
-  it("passes workspacePath to tool_execute_workspace", async () => {
-    const tauriIpc = await loadTauriIpc();
-
-    await tauriIpc.executeWorkspaceTool({
-      mode: "Architect",
-      toolId: "read",
-      args: { path: "src/App.tsx" },
-      workspacePath: "C:/dev/Smartcards",
-    });
-
-    expect(invokeCalls).toEqual([
-      {
-        command: "tool_execute_workspace",
-        payload: {
-          mode: "Architect",
-          toolId: "read",
-          args: { path: "src/App.tsx" },
-          workspacePath: "C:/dev/Smartcards",
-          workspaceScope: null,
-          projectMounts: [],
-          virtualRootEnabled: null,
-          focusedProjectId: null,
-          executionId: null,
-        },
-      },
-    ]);
-  });
-
-  it("passes the execution id to workspace execution and cancellation commands", async () => {
-    const tauriIpc = await loadTauriIpc();
-
-    await tauriIpc.executeWorkspaceTool({
-      mode: "Implement",
-      toolId: "grep",
-      args: { query: "needle" },
-      executionId: "execution-123",
-    });
-    await tauriIpc.cancelWorkspaceTool("execution-123");
-
-    expect(invokeCalls).toEqual([
-      expect.objectContaining({
-        command: "tool_execute_workspace",
-        payload: expect.objectContaining({ executionId: "execution-123" }),
-      }),
-      {
-        command: "tool_cancel_workspace",
-        payload: { executionId: "execution-123" },
-      },
-    ]);
   });
 
   it("calls ai_get_dev_provider_overrides without payload", async () => {

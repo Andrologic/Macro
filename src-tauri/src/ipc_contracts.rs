@@ -140,10 +140,6 @@ pub mod instructions {
     };
 }
 
-pub mod external {
-    pub use crate::commands::{ExternalAppCatalogDto, ExternalAppOptionDto};
-}
-
 pub mod development {
     pub use crate::dev_overrides::{DevProviderOverrideConfig, DevProviderOverridesFile};
 }

@@ -67,12 +67,6 @@ export const assignMountNamesToProjects = <T extends Pick<Project, 'id' | 'name'
   });
 };
 
-export const assignMountNamesToProjectGroups = (groups: ProjectGroup[]): ProjectGroup[] =>
-  groups.map((group) => ({
-    ...group,
-    projects: assignMountNamesToProjects(group.projects),
-  }));
-
 export const buildProjectMounts = (params: {
   projectGroups: ProjectGroup[];
   standaloneProjects?: Project[];

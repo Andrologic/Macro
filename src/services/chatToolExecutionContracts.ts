@@ -1,4 +1,3 @@
-import type { handleConfigVirtualScopeToolCall } from "./configVirtualScope";
 import type { handleSkillToolCall } from "./skills/chatIntegration";
 import type { callScopedMcpTool, resolveScopedMcpRuntime } from "./scopedMcpRuntime";
 import type { ChatQueries } from "../domains/contracts";
@@ -33,7 +32,6 @@ export interface ChatToolExecutionPorts {
     settlements?: Map<string, Promise<PendingToolApprovalResolution>>;
     beforeEffects?: Map<string, () => Promise<void>>;
     mutationVersions: Map<string, number>;
-    challenges: Set<string>;
     serialize<T>(conversationId: string, run: () => Promise<T>): Promise<T>;
     pending(conversationId: string): PendingToolApproval | undefined;
     /** With expected, replace only if the same pending object is still published. */
@@ -53,7 +51,6 @@ export interface ChatToolExecutionPorts {
     addCitation(citation: Omit<Citation, "id" | "timestamp">): string;
   };
   handlers: {
-    configVirtualScope: typeof handleConfigVirtualScopeToolCall;
     skill: typeof handleSkillToolCall;
     mcp: typeof callScopedMcpTool;
     architect(params: {
@@ -71,9 +68,5 @@ export interface ChatToolExecutionPorts {
     readSession(id: string): Promise<TerminalSessionDto>;
     runCommand(params: { chatAdmission?: import('./ipc/chatAdmission').ChatToolAdmission; sessionId: string; command: string; timeoutMs?: number | null; executionId?: string | null }): Promise<TerminalSessionDto>;
     killSession(id: string, executionId?: string | null, chatAdmission?: import('./ipc/chatAdmission').ChatToolAdmission): Promise<TerminalSessionDto>;
-  };
-  workspace: {
-    executor(): Promise<Pick<typeof import("./workspaceToolExecutor"),
-      "resolveMutatingToolApprovalScope" | "resolveExplicitMutatingToolProjectTargets" | "executeWorkspaceTool">>;
   };
 }

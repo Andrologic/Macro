@@ -32,10 +32,6 @@ describe("internalAgentProfile", () => {
     );
 
     expect(filtered).toEqual([
-      "list",
-      "read",
-      "ast_grep",
-      "git_status",
       "agsdl_get",
     ]);
   });

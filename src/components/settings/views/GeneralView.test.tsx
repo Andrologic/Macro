@@ -93,12 +93,6 @@ const loadGeneralView = async () => {
       selector ? selector(appState) : appState,
   }));
 
-  mock.module('../../../services/projectOpeners', () => ({
-    loadProjectOpenSettings: () => loadProjectOpenSettingsMock(),
-    saveProjectOpenAppPreference: (action: string, value: string) =>
-      saveProjectOpenAppPreferenceMock(action, value),
-  }));
-
   const actualPreferences = await import(
     `../../../services/preferences.ts?general-view-test=${importCounter + 1}`
   );
@@ -464,57 +458,6 @@ describe('GeneralView', () => {
 
     expect(input?.value).toBe('11');
     expect(notifyErrorMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps only the file explorer setting and restores the last saved value after consecutive failures', async () => {
-    loadProjectOpenSettingsMock.mockImplementationOnce(async () => ({
-      appsByAction: {
-        editor: [
-          { id: 'none', label: 'Do nothing', kind: 'none' as const },
-          { id: 'vscode', label: 'VS Code', kind: 'detected' as const },
-        ],
-        terminal: [{ id: 'none', label: 'Do nothing', kind: 'none' as const }],
-        files: [
-          { id: 'none', label: 'Do nothing', kind: 'none' as const },
-          { id: 'finder', label: 'Finder', kind: 'detected' as const },
-          { id: 'explorer', label: 'Explorer', kind: 'detected' as const },
-        ],
-      },
-      selectedAppIdsByAction: { editor: 'none', terminal: 'none', files: 'none' },
-    }));
-    let rejectFirst!: (error: Error) => void;
-    saveProjectOpenAppPreferenceMock.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => {
-      rejectFirst = reject;
-    })).mockImplementationOnce(async () => {
-      throw new Error('write rejected');
-    });
-    const { GeneralView } = await loadGeneralView();
-
-    await act(async () => {
-      root?.render(<GeneralView />);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(container?.textContent).not.toContain('Code editor');
-    expect(container?.textContent).not.toContain('Terminal');
-    const fileExplorerSelect = container!.querySelector<HTMLSelectElement>('#file-explorer-app')!;
-    await act(async () => {
-      fileExplorerSelect.value = 'finder';
-      fileExplorerSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await act(async () => {
-      fileExplorerSelect.value = 'explorer';
-      fileExplorerSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-    });
-    expect(fileExplorerSelect.value).toBe('explorer');
-    expect(saveProjectOpenAppPreferenceMock.mock.calls).toEqual([['files', 'finder']]);
-    await act(async () => rejectFirst(new Error('first write rejected')));
-    expect(saveProjectOpenAppPreferenceMock.mock.calls).toEqual([['files', 'finder'], ['files', 'explorer']]);
-    expect(fileExplorerSelect.value).toBe('none');
-    expect(notifyErrorMock).toHaveBeenCalledTimes(2);
   });
 
   it('clamps max agent turns on blur and restores empty drafts without saving', async () => {

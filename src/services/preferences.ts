@@ -16,7 +16,6 @@ import { MACRO_AI_SPEECH_PROVIDER_ID } from "../config/macroAi";
 import { DEFAULT_NOTIFICATION_CHANNEL_MODES } from './notificationChannels';
 import { mutateConfigDocument } from './configDocuments';
 import { isPreferenceValueValid } from './preferenceValidation';
-import { getDefaultProjectOpenCommand } from './projectOpenDefaults';
 import {
   CHAT_MAX_TURNS_DISABLED,
 } from './chatTurnLimits';
@@ -319,9 +318,10 @@ export const PREF_DEFAULTS: Record<PrefKey, unknown> = {
   [PREF_KEYS.PROJECT_OPEN_EDITOR_APP]: null,
   [PREF_KEYS.PROJECT_OPEN_TERMINAL_APP]: null,
   [PREF_KEYS.PROJECT_OPEN_FILES_APP]: null,
-  [PREF_KEYS.PROJECT_OPEN_EDITOR_COMMAND]: getDefaultProjectOpenCommand('editor'),
-  [PREF_KEYS.PROJECT_OPEN_TERMINAL_COMMAND]: getDefaultProjectOpenCommand('terminal'),
-  [PREF_KEYS.PROJECT_OPEN_FILES_COMMAND]: getDefaultProjectOpenCommand('files'),
+  // Applications for the former code projects: a saved choice stays stored, nothing reads it.
+  [PREF_KEYS.PROJECT_OPEN_EDITOR_COMMAND]: '',
+  [PREF_KEYS.PROJECT_OPEN_TERMINAL_COMMAND]: '',
+  [PREF_KEYS.PROJECT_OPEN_FILES_COMMAND]: '',
   [PREF_KEYS.ONBOARDING_STATE]: {
     version: 1,
     completedAt: null,
