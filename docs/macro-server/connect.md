@@ -485,13 +485,17 @@ réseau, écarte la réponse et se termine avec `forbidden`. L’hôte doit rouv
 l’espace pour reprendre. Ce contrôle ne remplace ni la vérification à chaque
 départ ni l’arrêt du processus par l’hôte.
 
+Une fois la boucle et le planificateur arrêtés, l’espace demande à Argentic
+d’arrêter les travaux de cette instance et attend la fin de ses appels. Il
+rapproche les réponses et les arrêts du journal du moteur. Si cette étape
+échoue, l’espace signale `unavailable`. La reprise traite alors les opérations
+restées incertaines.
+
 **Limites.**
 
 - Sans mandat actif ou sans relais capable de fournir la preuve, les droits de
   l’espace expirent après 24 heures. Le relais de test propose cette extension
   sur demande. Son déploiement dans Connect reste à vérifier.
-- `run` n’interrompt pas les exécutions en cours. Elles gardent l’espace verrouillé
-  jusqu’à leur fin ou celle du processus. Le démarrage suivant les marque interrompues.
 - Un changement de modèle ou de connexion exige une nouvelle reprise, car le
   catalogue des publications n’est lu qu’une fois.
 - Les réceptions expirées sont purgées à la reprise et à chaque nouvelle

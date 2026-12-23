@@ -167,8 +167,13 @@ démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la 
 encore. La boucle renouvelle les mandats. Le contrôle distinct des droits de
 l’espace bloque encore les départs après 24 heures sans nouvelle validation.
 Le relais de test fournit cette preuve sur demande. Il reste à la vérifier avec
-Connect et à gérer l’arrêt et le nettoyage des copies
-d’archives retenues par le moteur.
+Connect et à nettoyer les copies d’archives retenues par le moteur.
+
+À l’arrêt de la boucle, `Launches::shutdown` attend que les départs admis
+soient enregistrés puis appelle `prepare_shutdown` sur les exécutions de
+cette instance. Le test arrête un appel HTTP en cours auprès du fournisseur
+simulé, vérifie le verdict `cancelled` et relit le même reçu avant et après
+redémarrage sans nouvel appel.
 
 ### Reprise d’un arrêt
 

@@ -1600,3 +1600,46 @@ async fn run_resident(refused: bool) {
     assert_eq!(fixture.verdict().await, "succeeded");
     assert_eq!(fixture.server.count("engine_flow030_runs").await, 1);
 }
+
+#[tokio::test]
+async fn service_shutdown_joins_the_live_call_and_never_restarts_it() {
+    if !is_child("service_shutdown_joins_the_live_call_and_never_restarts_it") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let mut fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let first = fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
+    wait_for_requests(&provider, 1).await;
+    let launches = fixture.launches.as_ref().unwrap();
+    tokio::time::timeout(Duration::from_secs(15), launches.shutdown())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(fixture.verdict().await, "cancelled");
+    assert_eq!(launches.settle_runs().await.unwrap(), 0);
+    assert_eq!(
+        fixture
+            .launch("operation-run-2", &deployment)
+            .await
+            .unwrap_err(),
+        "unavailable"
+    );
+    let replay = fixture.launch("operation-run-1", &deployment).await.unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.system_id, first.system_id);
+    fixture.launches = None;
+    fixture.server.restart().await;
+    assert_eq!(fixture.open(&provider).await, StartupReport::default());
+    let replay = fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.system_id, first.system_id);
+    assert_eq!(provider.requests().len(), 1);
+    assert_eq!(fixture.server.count("engine_flow030_runs").await, 1);
+}

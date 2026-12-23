@@ -284,6 +284,22 @@ where
             .map_err(|_| refusal("unavailable", "launch"))?
     }
 
+    /// Stop this incarnation after the producer and planner have stopped.
+    /// Wait for admitted starts, then let Argentic join workers and record
+    /// their outcomes before releasing ownership. Leave uncertain work for
+    /// startup reconciliation if shutdown cannot complete.
+    pub async fn shutdown(&self) -> Result<()> {
+        let _starting = self.starting.lock().await;
+        let pool = self.store.pool();
+        let owned = self.engine.shutdown_active_runs(pool).await?;
+        self.engine
+            .prepare_shutdown(pool, &self.tasks, &owned)
+            .await?;
+        self.settle_runs().await?;
+        self.settle_controls().await.map_err(refused)?;
+        Ok(())
+    }
+
     /// Record the end of finished runs. To call at regular intervals. A launch
     /// also does it, so a finished run never prevents the next one.
     pub async fn settle_runs(&self) -> Result<u64> {
@@ -315,6 +331,9 @@ where
     }
 
     async fn start(&self, cause: &Cause) -> Result<Launched> {
+        if self.engine.shutdown_started() {
+            return Err(refusal("unavailable", "launch"));
+        }
         let policy = self.gate.storage().map_err(admission)?;
         if policy.kind() != Kind::Owner {
             return Err(refusal("provider_forbidden", "usage"));

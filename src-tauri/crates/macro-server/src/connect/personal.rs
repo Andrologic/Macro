@@ -7,8 +7,6 @@
 //! What this module does not do:
 //! - refresh space rights without an active mandate and a relay offering
 //!   the separate space proof. Without it, rights expire after 24 hours;
-//! - interrupt the runs of the engine when it stops. They go on until they end or
-//!   until the process does. The next start then marks them as interrupted;
 //! - follow a change of the models or of their connections. The catalogue of the
 //!   publications is read once, so such a change needs another start.
 use super::{
@@ -306,7 +304,8 @@ where
     }
 
     /// Answer the relay and start the scheduled departures until `stop` is true
-    /// or its sender disappears. A delivery or a pass already started ends first.
+    /// or its sender disappears. Finish the current delivery and planner pass,
+    /// then stop the engine and wait for its workers.
     ///
     /// See [`Producer::run_with_launches`] for the start without the relay. An
     /// initial refusal or failed sync prevents startup. A later policy change
@@ -340,6 +339,12 @@ where
             shutdown.send_replace(true);
             break running.await;
         };
+        // The producer and planner can no longer admit starts. Never turn
+        // incomplete cleanup into a successful stop.
+        self.launches
+            .shutdown()
+            .await
+            .map_err(|_| Code("unavailable"))?;
         ensure(!*self.admission.closed.borrow(), "forbidden")?;
         result
     }
