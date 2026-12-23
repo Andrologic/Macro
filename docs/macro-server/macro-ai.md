@@ -128,8 +128,23 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml -p macro-server --test 
 Le [service temporaire](../../dev/macro-server/relay/macroAi.ts) écoute sur
 `127.0.0.1` avec un certificat éphémère. Deux invités envoient le même
 identifiant d’appel. Chacun reçoit la réponse de son espace. Le premier
-rejoue sa demande puis perd son accès. Le second continue jusqu’au plafond.
-Les unités sont fictives. Ce test ne vérifie ni la facturation, ni la preuve
+rejoue sa demande.
+
+Le service retient ensuite un appel de chaque compte. Une fois les deux arrivés,
+le test retire l’accès du premier, puis libère les réponses une par une avec des
+mesures différentes.
+
+| Invité | Résultat de l’appel en vol | Décompte |
+| --- | --- | --- |
+| Retiré | `MACRO_AI_WITHDRAWN`, réponse non transmise | Sa mesure remplace sa réservation. |
+| Autre | Sa propre réponse, après la fin de l’appel retiré | Réservation intacte jusqu’à sa mesure. |
+
+Le premier ne peut plus envoyer d’appel. Le second continue jusqu’au plafond.
+L’ordre dépend des signaux du test, sans délai d’attente fixe. Les routes `/held` et
+`/release` servent seulement à ce pilotage.
+
+Les unités sont fictives. Le service simulé laisse finir un appel déjà admis après
+la fermeture de l’accès. Le comportement du service réel reste à définir. Ce test ne vérifie ni la facturation, ni la preuve
 d’autorisation de la machine, ni la journalisation du service réel.
 
 ## Limites
