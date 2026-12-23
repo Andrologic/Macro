@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { validAnswerText, visiblePrompt } from '../../services/operateControls';
 import { localDailyTiming } from '../../services/operateSchedules';
 import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
 import { Input } from '../ui/Input';
@@ -6,7 +7,8 @@ import type { OperateServerRow } from '../../services/operateServerInbox';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
 type Stream = ReturnType<ReturnType<typeof createOperateServerInboxStore>['connect']>;
-export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt' | 'revoke' | 'receipt'>;
+export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt' | 'revoke' | 'receipt'>
+  & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt'>>;
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
 function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
@@ -115,6 +117,47 @@ function ManualLaunch({ row, actions, focusRun }: { row: DeploymentRow; actions:
   </div>;
 }
 
+function RunControl({ row, actions }: { row: Exclude<OperateServerRow, DeploymentRow>; actions: ServerActions }) {
+  const { t } = useAgsdlTranslation();
+  const [text, setText] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const link = 'underline underline-offset-2 disabled:opacity-50';
+  const status = row.control;
+  const message = status?.state === 'applied'
+    ? (status.operation === 'run.stop' ? 'stopped' : 'answered') : status?.state;
+  const canStop = row.kind === 'run' && row.canStop && actions.stop;
+  const respond = row.kind === 'request' && (row.canApprove || row.canRespond) && actions.answer;
+  if (!status && !canStop && !respond) return null;
+  return <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+    {message && <span role="status">{t(`agsdl.inbox.server.control.${message}`)}</span>}
+    {row.canReadControl && actions.controlReceipt && <button type="button" className={link}
+      onClick={() => void actions.controlReceipt?.(row)}>{t('agsdl.inbox.server.checkReceipt')}</button>}
+    {row.kind === 'run' && canStop && (confirm ? <>
+      <span>{t('agsdl.inbox.server.control.stopEffect')}</span>
+      <button type="button" className={link} onClick={() => setConfirm(false)}>{t('agsdl.cancel')}</button>
+      <button type="button" className={link + ' text-destructive'} onClick={() => void canStop(row)}>
+        {t('agsdl.inbox.server.control.confirmStop')}
+      </button>
+    </> : <button type="button" className={link} onClick={() => setConfirm(true)}>
+      {t('agsdl.inbox.server.control.stop')}
+    </button>)}
+    {row.kind === 'request' && respond && <>
+      {visiblePrompt(row.title) ? row.canRespond ? <>
+        <Input autoComplete="off" aria-label={t('agsdl.inbox.server.control.reply')} value={text}
+          className="h-7 min-w-24 flex-1 px-1.5 text-xs" onChange={event => setText(event.target.value)} />
+        <button type="button" className={link} disabled={!validAnswerText(text)}
+          onClick={() => void respond(row, { kind: 'text', text })}>{t('agsdl.inbox.server.control.send')}</button>
+        {text.trim() && !validAnswerText(text) && <span role="alert">{t('agsdl.inbox.server.control.limit')}</span>}
+      </> : <button type="button" className={link} onClick={() => void respond(row, { kind: 'accept' })}>
+        {t('agsdl.inbox.server.control.accept')}
+      </button> : <span>{t('agsdl.inbox.server.control.incomplete')}</span>}
+      <button type="button" className={link} onClick={() => void respond(row, { kind: row.canRespond ? 'decline' : 'refuse' })}>
+        {t(row.canRespond ? 'agsdl.inbox.server.control.decline' : 'agsdl.inbox.server.control.refuse')}
+      </button>
+    </>}
+  </div>;
+}
+
 export function OperateServerRowView({ row, actions, focusRun }: {
   row: OperateServerRow; actions?: ServerActions; focusRun?: () => void;
 }) {
@@ -139,7 +182,7 @@ export function OperateServerRowView({ row, actions, focusRun }: {
   } else if (row.kind === 'request') {
     if (row.title === null) detail.push(t(`agsdl.inbox.untitled.${row.reason}`));
     else detail.push(t(`agsdl.inbox.reason.${row.reason}`), row.title);
-  } else {
+  } else if (row.kind === 'run') {
     detail.push(t(`agsdl.inbox.status.${row.status}`), row.reportSummary);
   }
   const context = [row.serverLabel, row.offline && t('agsdl.inbox.server.offline'), stamp(row.observedAtMs)];
@@ -147,11 +190,14 @@ export function OperateServerRowView({ row, actions, focusRun }: {
     tabIndex={row.kind === 'run' ? -1 : undefined} className="min-w-0 px-3 py-1.5 text-xs">
     <div className="truncate font-medium">{row.label}{row.kind === 'deployment' && ` · v${row.version}`}</div>
     <div className="flex flex-wrap gap-x-2 break-words">
-      <span className="min-w-0" role={row.kind === 'deployment' ? 'status' : undefined}>{detail.filter(Boolean).join(' · ')}</span>
+      <span className="min-w-0 whitespace-pre-wrap" role={row.kind === 'deployment' ? 'status' : undefined}>{detail.filter(Boolean).join(' · ')}</span>
       {actions && row.kind === 'deployment' && (row.canRevoke || row.canReadRevocationReceipt) &&
         <MandateControl row={row} actions={actions} />}
     </div>
     <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>
+    {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions}
+      key={JSON.stringify([row.key, row.binding.session_id, row.binding.generation, row.control?.operation_id,
+        row.kind === 'request' && row.title, row.offline])} />}
     {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
       <ManualLaunch row={row} actions={actions} focusRun={focusRun} />}
     {actions && row.kind === 'deployment' && (row.canSchedule || row.canReadScheduleReceipt) &&

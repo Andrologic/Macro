@@ -1,3 +1,5 @@
+import { operationPolicy } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { freshControls, unresolved, type Controls, type ControlStatus } from './operateControls';
 import type { LaunchStatus } from './operateLaunches';
 import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
 import { isFinishedOperateRun, searchKey } from './operateInboxModel';
@@ -60,6 +62,7 @@ export interface OperateServerInbox {
 
 export interface OperateServerRead {
   online: boolean;
+  controls?: Controls;
   relayCanRevoke?: boolean;
   relayCanReadRevocation?: boolean;
   instanceCanLaunch?: boolean;
@@ -111,8 +114,9 @@ export type OperateServerRow = Summary & (
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
       canReadRevocationReceipt: boolean }
-  | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
-  | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
+  | { kind: 'receipt'; control: ControlStatus; canReadControl: boolean }
+  | { kind: 'run'; control?: ControlStatus; canReadControl: boolean; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
+  | { kind: 'request'; control?: ControlStatus; canReadControl: boolean; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
       canRespond: boolean; canApprove: boolean }
 );
 
@@ -147,7 +151,7 @@ export function selectOperateServerRows(
   if (filter.systemId || filter.runKey) return [];
   const rows = new Map<string, OperateServerRow>();
   const query = searchKey(filter.query?.trim() ?? '');
-  for (const [current, { online, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
+  for (const [current, { online, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -177,18 +181,45 @@ export function selectOperateServerRows(
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;
+    const fresh = online && freshControls(observedAtMs, now);
+    const permitted = (operation: ControlStatus['operation']) => {
+      const { permission } = operationPolicy({ operation });
+      return !!permission && has(permission);
+    };
+    const statuses = new Map(controls?.statuses.filter(item => permitted(item.operation)).map(item =>
+      [key(item.operation, item.run_id, item.request_id ?? ''), item]));
+    const remaining = new Set(statuses.values());
+    function controlFor(operation: ControlStatus['operation'], runId: string, requestId = '') {
+      const control = statuses.get(key(operation, runId, requestId));
+      if (control) remaining.delete(control);
+      const canReadControl = fresh && !!control && unresolved(control.state);
+      const available = fresh && !!controls?.available.includes(operation) && permitted(operation)
+        && (!control || control.state === 'unsupported' || control.state === 'refused');
+      return { status: { control, canReadControl }, available };
+    }
     for (const run of snapshot.runs) {
       const terminal = isFinishedOperateRun(run.status);
-      const live = online && !terminal && run.status !== 'stopping';
+      const live = !terminal && run.status !== 'stopping';
+      const stop = controlFor('run.stop', run.id);
       add({ ...base, kind: 'run', key: key('run', run.id), runId: run.id, label: run.label, status: run.status,
-        reportSummary: run.reportSummary, canStop: live && has('runs.stop') });
+        reportSummary: run.reportSummary, ...stop.status, canStop: live && stop.available });
       if (terminal) continue;
       for (const request of run.requests) {
-        add({ ...base, kind: 'request', key: key('request', run.id, request.threadId, request.id),
+        const response = controlFor(request.kind === 'question' ? 'question.answer' : 'approval.resolve', run.id, request.id);
+        const available = live && response.available && stop.status.control?.state !== 'applied';
+        add({ ...base, kind: 'request', key: key('request', run.id, request.threadId, request.id), ...response.status,
           runId: run.id, requestId: request.id, label: run.label, reason: request.kind, title: request.title, threadId: request.threadId,
-          canRespond: live && request.kind === 'question' && has('decisions.respond'),
-          canApprove: live && request.kind === 'approval' && has('tools.approve') });
+          canRespond: available && request.kind === 'question', canApprove: available && request.kind === 'approval' });
       }
+    }
+    // A resolved request can disappear from inventory before its receipt arrives.
+    for (const control of remaining) {
+      if (!unresolved(control.state) && control.state !== 'sending'
+        && (!['applied', 'rejected', 'stale'].includes(control.state)
+          || !snapshot.runs.some(run => run.id === control.run_id))) continue;
+      add({ ...base, kind: 'receipt', key: key('receipt', control.operation_id), control,
+        label: [control.run_id, control.request_id].filter(Boolean).join(' · '),
+        canReadControl: fresh && unresolved(control.state) });
     }
   }
   return [...rows.values()];

@@ -792,3 +792,43 @@ it('confirms relay revocation offline and only checks the receipt after a lost r
   expect(button(receipt)).toBeUndefined();
   expect(button(revoke)).toBeUndefined();
 });
+
+it('requires explicit server actions and withholds positive answers for incomplete prompts', async () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const calls: unknown[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => false, receipt: async () => false,
+    stop: async () => { calls.push('stop'); return false; },
+    answer: async (_row: unknown, answer: unknown) => { calls.push(answer); return true; },
+    controlReceipt: async () => { calls.push('receipt'); return true; },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = () => act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />));
+  const button = (key: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-server] button')]
+    .find(element => element.textContent === text('server.' + key));
+  await render();
+  expect(button('control.send')?.disabled).toBe(true);
+  await click(button('control.stop'));
+  expect(calls).toEqual([]);
+  await click(button('control.confirmStop'));
+  await click(button('control.accept'));
+  const [q, a] = read.snapshot.runs[1].requests;
+  q.title = 'x'.repeat(200);
+  a.title = null;
+  await render();
+  expect(button('control.accept')).toBeUndefined();
+  expect(button('control.send')).toBeUndefined();
+  await click(button('control.decline'));
+  await click(button('control.refuse'));
+  read.controls!.statuses.push({ operation: 'run.stop', operation_id: 'stop-0001', run_id: 'two', state: 'pending' });
+  await render();
+  expect(host.textContent).not.toContain(text('server.control.stopped'));
+  await click(button('checkReceipt'));
+  expect(calls).toEqual(['stop', { kind: 'accept' }, { kind: 'decline' }, { kind: 'refuse' }, 'receipt']);
+});

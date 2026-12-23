@@ -48,7 +48,7 @@ export function persistentRevocations(storage: RevocationStorage, binding: Bindi
   return { journal, ...persistence };
 }
 
-export function persistOperateJournal(storage: RevocationStorage, binding: Binding, name: 'revocations' | 'schedules' | 'launches',
+export function persistOperateJournal(storage: RevocationStorage, binding: Binding, name: 'revocations' | 'schedules' | 'launches' | 'controls',
   serialize: (scope: string) => string, restore: (entries: Wire[]) => void) {
   const { origin, account_id, instance_id, space_id } = binding;
   const scope = JSON.stringify([origin, account_id, instance_id, space_id]);

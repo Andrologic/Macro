@@ -1,3 +1,4 @@
+import { freshControls, operateControls, persistentControls, type Answer, type ControlJournal, type ControlRow } from '../services/operateControls';
 import { operateLaunches, type LaunchJournal } from '../services/operateLaunches';
 import { persistentLaunches } from '../services/operateLaunchJournal';
 import { operateSchedules, type DailyTiming, type ScheduleJournal } from '../services/operateSchedules';
@@ -50,6 +51,7 @@ export function createOperateServerInboxStore(now = Date.now,
   const memory: RevocationJournal = new Map();
   const scheduleMemory: ScheduleJournal = new Map();
   const launchMemory: LaunchJournal = new Map();
+  const controlMemory = new Map<string, ControlJournal>();
   let epoch = 0;
   const writes = new Set<Promise<void>>();
 
@@ -75,6 +77,10 @@ export function createOperateServerInboxStore(now = Date.now,
     const durable = storage && persistentRevocations(storage, binding, adapter?.contract);
     const journal = durable ? durable.journal : memory;
     const scheduleStorage = storage && adapter && persistentSchedules(storage, binding, adapter);
+    const controlStorage = storage && adapter && persistentControls(storage, binding);
+    const scope = JSON.stringify([binding.origin, binding.account_id, binding.instance_id, binding.space_id]);
+    const controlJournal = controlStorage?.journal ?? controlMemory.get(scope) ?? new Map();
+    if (!storage) controlMemory.set(scope, controlJournal);
     const launchStorage = storage && adapter && persistentLaunches(storage, binding, adapter);
     function save(target: { save(): Promise<void> } | null | undefined) {
       if (!target) return;
@@ -91,6 +97,7 @@ export function createOperateServerInboxStore(now = Date.now,
         }
       };
     }
+    const controls = adapter && operateControls(adapter, binding, controlJournal, project, save(controlStorage));
     const mandates = adapter && operateMandates(adapter, binding, active, journal, project, save(durable));
     const schedules = adapter && operateSchedules(adapter, binding, active, scheduleStorage?.journal ?? scheduleMemory,
       project, now, save(scheduleStorage), item => {
@@ -102,7 +109,7 @@ export function createOperateServerInboxStore(now = Date.now,
     const launches = adapter && operateLaunches(adapter, binding, active, launchStorage?.journal ?? launchMemory,
       project, now, save(launchStorage));
     function projected(snapshot: Snapshot, online: boolean): OperateServerRead {
-      return { online, instanceCanLaunch: launches?.available(), canReadLaunchReceipt: launches?.readable(),
+      return { online, controls: controls?.project(snapshot.rights.permissions), instanceCanLaunch: launches?.available(), canReadLaunchReceipt: launches?.readable(),
         relayCanRevoke: mandates?.canRevoke() ?? false, relayCanReadRevocation: mandates?.canReadReceipt(),
         instanceCanSchedule: schedules?.available(), snapshot: { ...snapshot,
         deployments: snapshot.deployments.map(item => {
@@ -145,6 +152,7 @@ export function createOperateServerInboxStore(now = Date.now,
           await durable.restore();
           await scheduleStorage?.restore();
           await launchStorage?.restore();
+          await controlStorage?.restore();
           if (!active() || request !== epoch) return false;
         }
         if (mandates) {
@@ -190,6 +198,11 @@ export function createOperateServerInboxStore(now = Date.now,
         const prior = inbox.getState().reads[0]?.snapshot;
         if (!matchesServerSnapshot(binding, snapshot) || !Number.isFinite(snapshot.observedAtMs)
           || (prior && snapshot.rights.state !== 'revoked' && regresses(prior, snapshot))) return false;
+        if (controls && snapshot.rights.state === 'granted') {
+          await controls.resume(snapshot.rights.permissions, () => active() && request === epoch
+            && freshControls(snapshot.observedAtMs, now()));
+          if (!active() || request !== epoch) return false;
+        }
         const next = projected(snapshot, true);
         if (!active() || request !== epoch) return false;
         inbox.setState({ reads: [next] });
@@ -244,12 +257,40 @@ export function createOperateServerInboxStore(now = Date.now,
       });
     }
 
+    async function control(row: Exclude<OperateServerRow, DeploymentRow>, action: Answer | 'stop' | 'receipt') {
+      if (!controls || !active() || row.binding !== binding) return false;
+      const state = inbox.getState();
+      const current = selectOperateServerRows(state, {}, now()).find(item => item.key === row.key);
+      if (!current || current.kind === 'deployment' || current.kind !== row.kind
+        || current.observedAtMs !== row.observedAtMs || current.control?.operation_id !== row.control?.operation_id) return false;
+      const request = epoch;
+      const live = () => active() && request === epoch && freshControls(current.observedAtMs, now());
+      const permissions = state.reads[0].snapshot.rights.permissions;
+      if (action === 'receipt') return current.canReadControl && !!current.control
+        && controls.resume(permissions, live, current.control.operation_id);
+      if (current.kind === 'receipt') return false;
+      if (current.kind === 'run') {
+        if (action !== 'stop' || !current.canStop) return false;
+      } else if (action === 'stop' || row.kind !== 'request' || current.title !== row.title
+        || current.reason !== row.reason || !(current.canApprove || current.canRespond)) return false;
+      const applied = await controls.submit(current, action === 'stop' ? undefined : action, permissions, live);
+      if (live()) {
+        const status = controls.project(permissions).statuses.find(item => item.run_id === current.runId
+          && item.request_id === (current.kind === 'request' ? current.requestId : undefined));
+        if (status?.state === 'stale' || status?.state === 'rejected') await refresh();
+      }
+      return applied;
+    }
+
     function close() {
       if (inbox.getState().current[0] !== binding) return;
       ++epoch;
       inbox.setState({ current: [], reads: [] });
     }
     return { lost, refresh: () => refresh(), close,
+      stop: (row: Extract<ControlRow, { kind: 'run' }>) => control(row, 'stop'),
+      answer: (row: Extract<ControlRow, { kind: 'request' }>, answer: Answer) => control(row, answer),
+      controlReceipt: (row: Exclude<OperateServerRow, DeploymentRow>) => control(row, 'receipt'),
       launch: (row: DeploymentRow) => launch(row),
       launchReceipt: (row: DeploymentRow) => launch(row, true),
       createDaily: (row: DeploymentRow, timing: DailyTiming) => schedule(row, timing),
