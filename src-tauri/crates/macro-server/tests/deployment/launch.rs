@@ -1451,19 +1451,47 @@ async fn the_resident_planner_runs_with_connect_offline_and_stops_after_the_pass
     if !is_child("the_resident_planner_runs_with_connect_offline_and_stops_after_the_pass") {
         return;
     }
+    run_resident(false).await;
+}
+
+#[tokio::test]
+async fn the_resident_planner_never_starts_after_a_session_refusal() {
+    if is_child("the_resident_planner_never_starts_after_a_session_refusal") {
+        run_resident(true).await;
+    }
+}
+
+async fn run_resident(refused: bool) {
     use macro_server::connect::{
         producer::{Instance, Producer},
         sealed::SealedSuite,
         session::{RelayOrigin, SigningKey},
         store::SpaceInstanceStore,
-        transport::{RelayReply, RelayRequest, RelayTransport, TransportError},
+        transport::{RelayReply, RelayRequest, RelayTransport, Route, TransportError},
     };
-    struct Offline;
-    impl RelayTransport for Offline {
-        async fn send(&self, _: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
-            Err(TransportError::Offline)
+
+    struct Relay {
+        refused: bool,
+    }
+    impl RelayTransport for Relay {
+        async fn send(&self, request: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
+            if !self.refused {
+                return Err(TransportError::Offline);
+            }
+            match request.route {
+                Route::Support => Ok(RelayReply {
+                    status: 200,
+                    body: br#"{"contracts":["macro-server-1"]}"#.to_vec(),
+                }),
+                Route::SessionChallenge { .. } => Ok(RelayReply {
+                    status: 403,
+                    body: Vec::new(),
+                }),
+                _ => panic!("a refused session must not receive requests"),
+            }
         }
     }
+    struct Offline;
     impl SealedSuite for Offline {
         fn public_key(&self) -> &str {
             "encryption"
@@ -1491,7 +1519,7 @@ async fn the_resident_planner_runs_with_connect_offline_and_stops_after_the_pass
         .await
         .unwrap();
     let mut producer = Producer::new(
-        Offline,
+        Relay { refused },
         store,
         fixture.server.clock.clone(),
         Instance {
@@ -1505,6 +1533,20 @@ async fn the_resident_planner_runs_with_connect_offline_and_stops_after_the_pass
     )
     .unwrap();
     let (stop, receiver) = tokio::sync::watch::channel(false);
+    if refused {
+        let refusal = producer
+            .run_with_launches(
+                fixture.launches.as_ref().unwrap(),
+                receiver,
+                |_| panic!("unexpected resident step after refusal"),
+                |_| panic!("unexpected scheduler tick after refusal"),
+            )
+            .await;
+        assert_eq!(refusal, Err(Code("forbidden")));
+        fixture.assert_nothing_started().await;
+        return;
+    }
+
     let mut passes = 0;
     let mut failures = 0;
     let clock = fixture.server.clock.clone();
