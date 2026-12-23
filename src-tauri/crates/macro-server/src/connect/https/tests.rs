@@ -258,18 +258,26 @@ async fn register_offer_against_bun_relay() {
         .add_root_certificate(reqwest::Certificate::from_pem(pem.as_bytes()).unwrap());
     let client = HttpsRelay::build(origin.clone(), builder).unwrap();
     let (machine, _) = SigningKey::generate().unwrap();
-    let (space, _) = SigningKey::generate().unwrap();
     let now = Wall.now();
     use crate::connect::{
-        association_store::tests::confirmed_owner,
+        association_store::tests::{new_space, restart_owner},
         canonical::{decode_base64, encode_base64, sealed_associated_data, text},
+        keys,
         message::Message,
         operation::Capability,
         producer::{Instance, Producer, Step},
         sealed::{check_envelope, check_opened, Peers, SealedSuite, SUITE},
+        store::SpaceInstanceStore,
     };
     let device = hpke::Suite::generate().unwrap();
     let server = hpke::Suite::generate().unwrap();
+    let (_spaces, _, store) = new_space().await;
+    let space = keys::initialize(&store, &server.export().unwrap())
+        .await
+        .unwrap();
+    assert!(keys::initialize(&store, &server.export().unwrap())
+        .await
+        .is_err());
     let mut offer = PendingOffer::new(json!({
         "association_id": "association-local",
         "machine": {"machine_id": "machine-local", "label": "Synthetic server",
@@ -325,9 +333,23 @@ async fn register_offer_against_bun_relay() {
     writeln!(pipe, "accepted").unwrap();
     let response = Message::parse(next().as_bytes()).unwrap();
     let associated = offer.complete(&response, Wall.now()).unwrap();
-    let binding = associated.binding();
-    let actor = &associated.receipt().actor;
-    let (_spaces, store, instance_store) = confirmed_owner(&origin, &associated, Wall.now()).await;
+    let instance_id = associated.binding().instance_id.clone();
+    let actor = associated.receipt().actor.clone();
+    drop((offer, space, server));
+    let store = restart_owner(store, &origin, &associated, Wall.now()).await;
+    drop(associated);
+    let (instance_store, recovered) = SpaceInstanceStore::resume(&store, &origin, &instance_id)
+        .await
+        .unwrap();
+    let binding = &recovered;
+    let mut wrong = recovered.clone();
+    wrong.instance_encryption_public_key = device.public_key().to_owned();
+    assert!(keys::load(&store, Some(&wrong), hpke::Suite::import)
+        .await
+        .is_err());
+    let (space, server) = keys::load(&store, Some(binding), hpke::Suite::import)
+        .await
+        .unwrap();
     use crate::{
         connect::publications::SpacePublications,
         deployment::{AgentCapability, HostInspector, HostModel, Publications},
@@ -425,7 +447,7 @@ async fn register_offer_against_bun_relay() {
             replies.recv().await.unwrap();
             let reply = Message::parse(next().as_bytes()).unwrap();
             let peers = Peers {
-                device: actor,
+                device: &actor,
                 binding,
                 device_key: device.public_key(),
                 now: Wall.now(),
@@ -461,4 +483,33 @@ async fn register_offer_against_bun_relay() {
     assert_eq!(counts, (1, 0, 0));
     Arc::try_unwrap(store).ok().unwrap().close().await;
     assert!(child.wait().unwrap().success());
+}
+
+#[tokio::test]
+async fn pending_offer_reuses_both_keys_and_never_replaces_an_unreadable_pair() {
+    use crate::{
+        connect::{association_store::tests::new_space, keys, sealed::SealedSuite},
+        store::ConnectSecret,
+    };
+    let (_spaces, _, store) = new_space().await;
+    let suite = hpke::Suite::generate().unwrap();
+    let signing = keys::initialize(&store, &suite.export().unwrap())
+        .await
+        .unwrap();
+    let other = hpke::Suite::generate().unwrap();
+    assert!(keys::initialize(&store, &other.export().unwrap())
+        .await
+        .is_err());
+    let (recovered, encryption) = keys::load(&store, None, hpke::Suite::import).await.unwrap();
+    assert_eq!(signing.public_key(), recovered.public_key());
+    assert_eq!(suite.public_key(), encryption.public_key());
+    store
+        .set_connect_secret(ConnectSecret::InstanceKey, Some(b"bad format"))
+        .await
+        .unwrap();
+    assert!(keys::load(&store, None, hpke::Suite::import).await.is_err());
+    assert!(keys::initialize(&store, &suite.export().unwrap())
+        .await
+        .is_err());
+    store.close().await;
 }

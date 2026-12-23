@@ -322,8 +322,16 @@ des paires de clés de signature et de chiffrement éphémères.
 Le service Desktop `ServerAssociation` lit l’offre, vérifie le reçu et retrouve
 la même instance que Rust. La préparation du HMAC et la transmission de la
 confirmation sont propres au test. Le fragment passe par l’entrée standard
-du processus qui simule l’appareil, hors des routes HTTP du relais. Rust ouvre
-ensuite une session HTTPS signée, synchronise les révocations et traite
+du processus qui simule l’appareil, hors des routes HTTP du relais.
+
+Après confirmation, le test ferme SQLite et le coffre, libère le verrou et
+abandonne les clés en mémoire. Il rouvre le même espace dans le même processus.
+`SpaceInstanceStore::resume` recherche un unique reçu de confirmation appliqué
+pour cette origine, cet espace et cette instance. Il en extrait la liaison
+publique sans rétablir les permissions initiales. Le [coffre](spaces.md)
+conserve les deux clés privées de l’instance dans une seule entrée chiffrée
+`instance-key`. La reprise vérifie leurs clés publiques contre la liaison et
+refuse une autre identité. Le test ouvre alors une session HTTPS signée, synchronise les révocations et traite
 `rights.read` et `capabilities.read` depuis une vraie base SQLite. Après
 lecture des réponses, le service Desktop passe à l’état en ligne.
 

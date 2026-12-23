@@ -13,6 +13,8 @@ pub mod canonical;
 pub mod host_client;
 pub mod https;
 pub mod identity;
+#[cfg(target_os = "linux")]
+pub mod keys;
 pub mod mandate;
 pub mod message;
 pub mod operation;

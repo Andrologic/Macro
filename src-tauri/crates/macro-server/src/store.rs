@@ -129,6 +129,16 @@ impl SpaceStore {
         connections::revoke(&self.pool, &vault, operation, connection_id).await
     }
 
+    /// First association only. Never replace keys behind a pending offer.
+    pub(crate) async fn install_instance_keys(&self, bytes: &[u8]) -> Result<(), SpaceError> {
+        let vault = self.vault.lock().await;
+        let key = ConnectSecret::InstanceKey;
+        if connect_generation(&vault, key)?.is_some() {
+            return Err(SpaceError::GenerationConflict);
+        }
+        vault.put(Class::Connect, key.id(), 1, bytes, |_, _| true)
+    }
+
     /// Read a secret of the Connect instance.
     pub async fn connect_secret(
         &self,

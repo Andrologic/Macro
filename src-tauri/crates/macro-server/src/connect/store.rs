@@ -30,6 +30,51 @@ pub struct SpaceInstanceStore {
 }
 
 impl SpaceInstanceStore {
+    /// Recover only the public binding of the current instance. The caller
+    /// obtains the origin and instance from the host, never from a delivery.
+    /// The original grant in the receipt must not replace today's rights.
+    pub async fn resume(
+        space: &SpaceStore,
+        origin: &RelayOrigin,
+        instance: &str,
+    ) -> Result<(Self, Binding), SpaceError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT s.account_id, r.receipt_json FROM server_space s
+             JOIN server_connect_receipts r ON r.instance_id = s.instance_id
+             WHERE s.space_id = ? AND s.relay_origin = ? AND s.instance_id = ?
+               AND s.hold <> 'restore'
+               AND json_extract(r.receipt_json, '$.operation') = 'association.confirm'
+               AND json_extract(r.receipt_json, '$.state') = 'applied' LIMIT 2",
+        )
+        .bind(space.space().context().space_id().as_str())
+        .bind(origin.as_str())
+        .bind(instance)
+        .fetch_all(space.pool())
+        .await?;
+        let [(account, raw)] = rows.as_slice() else {
+            return Err(SpaceError::InvalidStorage);
+        };
+        let receipt: serde_json::Value =
+            serde_json::from_str(raw).map_err(|_| SpaceError::InvalidStorage)?;
+        let message = super::message::Message::new(serde_json::json!({
+            "contract":super::CONTRACT, "type":"response", "operation":"association.confirm",
+            "account_id":account, "request_id":"request-resume",
+            "result":{"receipt":receipt,"replayed":true}
+        }))
+        .map_err(|_| SpaceError::InvalidStorage)?;
+        let binding: Binding =
+            super::canonical::typed(&message.result()["receipt"]["result"]["binding"])
+                .map_err(|_| SpaceError::InvalidStorage)?;
+        if binding.account_id != *account
+            || binding.instance_id != instance
+            || binding.space_id != space.space().context().space_id().as_str()
+        {
+            return Err(SpaceError::ForeignDatabase);
+        }
+        let store = Self::open(space, origin, &binding).await?;
+        Ok((store, binding))
+    }
+
     /// Refuse a binding that is not the association recorded in the space, and a
     /// space held after a restoration. This records no association.
     pub async fn open(

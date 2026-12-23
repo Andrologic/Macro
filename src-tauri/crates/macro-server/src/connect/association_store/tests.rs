@@ -58,7 +58,7 @@ fn key(root: &Path) -> SpaceKey {
     SpaceKey::from_credentials(credentials).unwrap()
 }
 
-async fn new_space() -> (Spaces, PathBuf, SpaceStore) {
+pub(crate) async fn new_space() -> (Spaces, PathBuf, SpaceStore) {
     let spaces = Spaces::new();
     let root = spaces.create(A);
     let store = SpaceStore::open(lock(A, &root), key(&root)).await.unwrap();
@@ -66,21 +66,21 @@ async fn new_space() -> (Spaces, PathBuf, SpaceStore) {
 }
 
 /// Persist a real receipt from the local TLS relay under a synthetic host policy.
-pub(crate) async fn confirmed_owner(
+pub(crate) async fn restart_owner(
+    store: SpaceStore,
     origin: &RelayOrigin,
     associated: &Associated,
     now: i64,
-) -> (Spaces, SpaceStore, SpaceInstanceStore) {
-    let (spaces, _, store) = new_space().await;
+) -> SpaceStore {
+    let root = store.space().context().root().to_owned();
     record(&store, origin, associated, now, || {
         Ok(waiting(Kind::Owner, None))
     })
     .await
     .unwrap();
-    let instance = SpaceInstanceStore::open(&store, origin, associated.binding())
-        .await
-        .unwrap();
-    (spaces, store, instance)
+    store.close().await;
+    let credentials = SpaceKey::from_credentials(root.parent().unwrap()).unwrap();
+    SpaceStore::open(lock(A, &root), credentials).await.unwrap()
 }
 
 /// What the synthetic Connect answers to a valid confirmation.
@@ -249,9 +249,22 @@ async fn the_first_association_is_recorded_whole_and_survives_a_restart() {
         ("none", 1, recorded, now())
     );
 
-    let store = SpaceInstanceStore::open(&space, &relay(), associated.binding())
-        .await
-        .unwrap();
+    let (store, binding) =
+        SpaceInstanceStore::resume(&space, &relay(), &associated.binding().instance_id)
+            .await
+            .unwrap();
+    assert_eq!(&binding, associated.binding());
+    assert!(
+        SpaceInstanceStore::resume(&space, &relay(), "instance-other")
+            .await
+            .is_err()
+    );
+    let other = RelayOrigin::parse("https://other.example").unwrap();
+    assert!(
+        SpaceInstanceStore::resume(&space, &other, &binding.instance_id)
+            .await
+            .is_err()
+    );
     let rights = associated.rights();
     let device = Device {
         account_id: rights.account_id.clone(),

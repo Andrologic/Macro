@@ -47,24 +47,62 @@ pub(super) struct Suite {
 }
 impl Suite {
     pub(super) fn generate() -> Check<Self> {
-        let mut public = [0; 32];
-        let mut len = 0;
-        // SAFETY: the fresh key is owned by Key. AWS-LC fills the supplied
-        // buffer up to its passed capacity and reports the initialized length.
-        let key = unsafe {
+        // SAFETY: fresh allocation, owned by Key on every return path.
+        unsafe {
             let key = Key(NonNull::new(lc::EVP_HPKE_KEY_new()).ok_or(FAILED)?);
             success(lc::EVP_HPKE_KEY_generate(
                 key.0.as_ptr(),
                 lc::EVP_hpke_x25519_hkdf_sha256(),
             ))?;
+            Self::from_key(key)
+        }
+    }
+
+    pub(super) fn export(&self) -> Check<zeroize::Zeroizing<[u8; 32]>> {
+        let mut private = zeroize::Zeroizing::new([0; 32]);
+        let mut len = 0;
+        // SAFETY: the live key writes at most the supplied buffer size.
+        unsafe {
+            success(lc::EVP_HPKE_KEY_private_key(
+                self.key.0.as_ptr(),
+                private.as_mut_ptr(),
+                &mut len,
+                private.len(),
+            ))?;
+        }
+        if len != private.len() {
+            return Err(FAILED);
+        }
+        Ok(private)
+    }
+
+    pub(super) fn import(private: &[u8; 32]) -> Check<Self> {
+        // SAFETY: AWS-LC copies the supplied bytes into the owned allocation.
+        unsafe {
+            let key = Key(NonNull::new(lc::EVP_HPKE_KEY_new()).ok_or(FAILED)?);
+            success(lc::EVP_HPKE_KEY_init(
+                key.0.as_ptr(),
+                lc::EVP_hpke_x25519_hkdf_sha256(),
+                private.as_ptr(),
+                private.len(),
+            ))?;
+            Self::from_key(key)
+        }
+    }
+
+    fn from_key(key: Key) -> Check<Self> {
+        let mut public = [0; 32];
+        let mut len = 0;
+        // SAFETY: the fresh key is owned by Key. AWS-LC fills the supplied
+        // buffer up to its passed capacity and reports the initialized length.
+        unsafe {
             success(lc::EVP_HPKE_KEY_public_key(
                 key.0.as_ptr(),
                 public.as_mut_ptr(),
                 &mut len,
                 public.len(),
             ))?;
-            key
-        };
+        }
         if len != public.len() {
             return Err(FAILED);
         }
