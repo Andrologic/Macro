@@ -9,7 +9,7 @@ use crate::{
         identity::{Binding, Usage},
         mandate::Mandate,
         message::Message,
-        operation::{Capability, Permission},
+        operation::{Capability, Operation, Permission},
         producer::*,
         receipt::Receipt,
         rights::Scope,
@@ -19,7 +19,7 @@ use crate::{
         transport::*,
         Check, Code,
     },
-    examples::{code, device, from, schedule, valid},
+    examples::{code, device, from, launch, schedule, valid},
     session::{challenge, now, relay},
 };
 use serde_json::{json, Value};
@@ -316,8 +316,8 @@ fn reply(status: u16, value: Value) -> RelayReply {
     RelayReply { status, body }
 }
 
-struct Bench<S = MemoryStore, P = NoPublications, G = NoSchedules> {
-    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G>,
+struct Bench<S = MemoryStore, P = NoPublications, G = NoSchedules, L = NoLaunches> {
+    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G, L>,
     relay: MemoryRelay,
     store: S,
     clock: TestClock,
@@ -400,7 +400,8 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 5] = [
+const ALL: [Capability; 6] = [
+    Capability::Launch,
     Capability::Schedules,
     Capability::Rights,
     Capability::Publication,
@@ -408,7 +409,7 @@ const ALL: [Capability; 5] = [
     Capability::Receipts,
 ];
 
-impl<S, P, G> Bench<S, P, G> {
+impl<S, P, G, L> Bench<S, P, G, L> {
     /// Seal a request as the owner's device would, then queue it.
     fn deliver(&self, message: &Value, change: impl Fn(&mut Value)) {
         let mut envelope = json!({
@@ -598,6 +599,109 @@ fn schedules_need_the_service_the_host_and_a_personal_space() {
     assert!(!NoSchedules.serves(&relay(), &alone.binding));
 
     let (refused, _) = ask_scheduling(&ALL, Usage::Personal, 403, request.value());
+    assert_eq!(refused["code"], "forbidden");
+}
+
+/// Service that answers with the examples, once the relay authorized a launch.
+struct Launching(bool);
+
+impl LaunchService for Launching {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        self.0
+    }
+    async fn handle(
+        &self,
+        request: &Message,
+        _: Scope<'_>,
+        authority: &impl DeliveryAuthority,
+    ) -> Check<Message> {
+        let example = if request.operation() == Operation::RunLaunch {
+            authority.authorize().await?;
+            launch("response-run-launch")
+        } else {
+            launch("response-operation-read-launch")
+        };
+        Message::response(request, example.value()["result"].clone())
+    }
+}
+
+fn ask_launching(
+    enabled: &[Capability],
+    usage: Usage,
+    status: u16,
+    request: &Value,
+) -> (Value, Vec<String>) {
+    let (mut binding, signing_key, record) = association();
+    binding.usage = usage;
+    let owner = device(&json!(record.rights));
+    let store = MemoryStore::default();
+    let mut state = store.0.lock().unwrap();
+    state.devices.insert(owner.clone(), record);
+    drop(state);
+    let bench = bench_on(store, enabled, binding, signing_key, owner);
+    bench.relay.0.lock().unwrap().authorize_status = status;
+    bench.deliver(request, |_| {});
+    // The order of the services does not matter, and none replaces another.
+    let producer = bench.producer.with_launches(Launching(true)).unwrap();
+    let mut producer = producer.with_schedules(Scheduling(true)).unwrap();
+    assert_eq!(run(producer.step()), Ok(Step::Answered));
+    let bench = Bench {
+        producer,
+        relay: bench.relay,
+        store: bench.store,
+        clock: bench.clock,
+        binding: bench.binding,
+        owner: bench.owner,
+    };
+    let authorized = bench.relay.0.lock().unwrap().authorized.clone();
+    (bench.opened(), authorized)
+}
+
+#[test]
+fn launches_need_the_service_the_host_and_a_personal_space() {
+    let request = launch("request-run-launch");
+    let read = launch("request-operation-read-launch");
+    let announces = |enabled: &[Capability], usage| {
+        let (announced, _) = ask_launching(enabled, usage, 200, &capabilities_request());
+        let found: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        found.contains(&Capability::Launch)
+    };
+    assert!(announces(&ALL, Usage::Personal));
+    let (answer, authorized) = ask_launching(&ALL, Usage::Personal, 200, request.value());
+    let example = launch("response-run-launch");
+    assert_eq!(answer["result"], example.value()["result"]);
+    assert_eq!(authorized, ["delivery-01"]);
+    // The service answers the reads too. They have no effect to authorize.
+    let (answer, authorized) = ask_launching(&ALL, Usage::Personal, 200, read.value());
+    let example = launch("response-operation-read-launch");
+    assert_eq!(answer["result"], example.value()["result"]);
+    assert!(authorized.is_empty());
+
+    for (enabled, usage) in [
+        (&ALL[..], Usage::Invited),
+        (&[Capability::Receipts][..], Usage::Personal),
+        (&[][..], Usage::Personal),
+    ] {
+        assert!(!announces(enabled, usage));
+        let (answer, authorized) = ask_launching(enabled, usage, 200, request.value());
+        assert_eq!(answer["code"], "capability_unavailable");
+        assert_eq!(answer["capability"], "macro-server-launch-1");
+        assert!(authorized.is_empty());
+    }
+    // Without the function, the receipts come from the store.
+    let receipts = [Capability::Receipts];
+    let (answer, _) = ask_launching(&receipts, Usage::Personal, 200, read.value());
+    assert_eq!(answer["code"], "not_found");
+
+    // Enabled without a service, then with the service of another association.
+    let mut alone = bench(&ALL);
+    let refused = alone.ask(request.value());
+    assert_eq!(refused["capability"], "macro-server-launch-1");
+    let refused = bench(&ALL).producer.with_launches(Launching(false));
+    assert_eq!(code(refused), Some("identity_mismatch"));
+    assert!(!NoLaunches.serves(&relay(), &alone.binding));
+
+    let (refused, _) = ask_launching(&ALL, Usage::Personal, 403, request.value());
     assert_eq!(refused["code"], "forbidden");
 }
 

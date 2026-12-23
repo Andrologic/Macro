@@ -28,12 +28,17 @@ pub fn valid(name: &str) -> Message {
         .unwrap_or_else(|code| panic!("{name}: {code}"))
 }
 
-/// Folders replayed together, as in `test.mjs`. Schedules have their own.
-const ROOTS: [&str; 2] = ["", "schedule/"];
+/// Folders replayed together, as in `test.mjs`. Schedules and launches have their own.
+const ROOTS: [&str; 3] = ["", "schedule/", "launch/"];
 
 /// Valid example of the schedule folder.
 pub fn schedule(name: &str) -> Message {
     valid(&format!("../schedule/valid/{name}"))
+}
+
+/// Valid example of the launch folder.
+pub fn launch(name: &str) -> Message {
+    valid(&format!("../launch/valid/{name}"))
 }
 
 /// Examples of every folder, without a repeated name.
@@ -266,9 +271,15 @@ fn every_scenario_gives_the_expected_decision() {
         };
         assert_eq!(decision, scenario["expected"], "{}", scenario["name"]);
     }
-    // Connect runs the first rule, never the instance. The second one reads the
-    // database: `tests/deployment/remote.rs` replays its scenarios.
-    let known = ["inspectMandateValidation", "inspectSchedule"];
+    // Connect runs `inspectMandateValidation` and the client `inspectRelaunch`,
+    // never the instance. The two others read the database: `remote.rs` and
+    // `manual.rs` in `tests/deployment` replay their scenarios.
+    let known = [
+        "inspectLaunch",
+        "inspectMandateValidation",
+        "inspectRelaunch",
+        "inspectSchedule",
+    ];
     assert!(skipped.iter().eq(known), "{skipped:?}");
 }
 
@@ -304,6 +315,7 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Mandates,
         Capability::Receipts,
         Capability::Schedules,
+        Capability::Launch,
     ]
     .into();
     let mut checked = 0;

@@ -143,6 +143,14 @@ le moteur contrôle la politique, le compte, la révision, le mandat, la validit
 des droits et la disponibilité du déploiement. Une même opération retrouve son
 exécution après redémarrage. Une exécution interrompue reste interrompue.
 
+Pour [le lancement par Connect](../../contracts/macro-pilot/v2/macro-server/contract.md#lancement-manuel),
+`SpaceLaunches` partage le moteur des horaires. Le relais autorise le départ
+après la préparation. La transaction contrôle à nouveau les droits et la
+validité de cette autorisation. Un déploiement occupé renvoie
+`deployment_busy` avec l’identifiant du travail en cours s’il est connu.
+Les démarrages sont sérialisés dans un espace. Un relais lent peut donc
+retarder une échéance. Le service ordinaire n’annonce pas encore cette capacité.
+
 Le [test de lancement](../../src-tauri/crates/macro-server/tests/deployment/launch.rs)
 publie une version, rouvre le stockage et vérifie le verdict du moteur. Il simule
 le fournisseur HTTP et la propriété des fichiers de politique. La publication

@@ -15,6 +15,8 @@ pub mod https;
 pub mod identity;
 #[cfg(target_os = "linux")]
 pub mod keys;
+#[cfg(target_os = "linux")]
+pub mod launches;
 pub mod mandate;
 pub mod message;
 pub mod operation;
@@ -58,7 +60,11 @@ pub struct Code(pub &'static str);
 /// Result of a contract check.
 pub type Check<T = ()> = Result<T, Code>;
 
-/// Codes that the `error` message accepts.
+/// Another run occupies the deployment. Only an `error` for `run.launch` carries
+/// it, so it is not in [`WIRE`].
+pub(crate) const DEPLOYMENT_BUSY: Code = Code("deployment_busy");
+
+/// Codes that the `error` message of any operation and a receipt accept.
 const WIRE: [&str; 22] = [
     "unsupported_version",
     "unauthorized",

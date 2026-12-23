@@ -32,6 +32,9 @@ pub enum Capability {
     /// Never served by a guest space.
     #[serde(rename = "macro-server-schedules-1")]
     Schedules,
+    /// Never served by a guest space.
+    #[serde(rename = "macro-server-launch-1")]
+    Launch,
 }
 
 /// Rights of a device on one instance. None implies another.
@@ -105,6 +108,8 @@ pub enum Operation {
     MandateValidate,
     #[serde(rename = "schedule.create")]
     ScheduleCreate,
+    #[serde(rename = "run.launch")]
+    RunLaunch,
     #[serde(rename = "operation.read")]
     OperationRead,
 }
@@ -153,6 +158,7 @@ impl Operation {
             Self::MandateRevoke => (Connect, Some(P::MandatesRevoke), Some(C::Mandates)),
             Self::MandateSync | Self::MandateValidate => (Connect, None, Some(C::Mandates)),
             Self::ScheduleCreate => (Instance, Some(P::SchedulesManage), Some(C::Schedules)),
+            Self::RunLaunch => (Instance, Some(P::RunsLaunch), Some(C::Launch)),
             Self::OperationRead => (Instance, None, Some(C::Receipts)),
         };
         let principal = match self {

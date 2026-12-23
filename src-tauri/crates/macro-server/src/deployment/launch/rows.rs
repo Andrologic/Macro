@@ -1,10 +1,18 @@
 //! Rows of a launch. The caller owns every transaction.
-use super::{refusal, refused, Cause, LaunchRequest, Launched, ScheduleRequest, Scheduled, KIND};
+use super::{
+    manual::final_failure,
+    receipt::{recorded_launch, RecordedLaunch},
+    refusal, refused, Cause, LaunchRequest, Launched, ScheduleRequest, Scheduled, KIND,
+};
 use crate::{
-    connect::canonical::{canonical_json, sha256_hex},
+    connect::{
+        canonical::{canonical_json, millis, sha256_hex, timestamp},
+        receipt::{Receipt, ReceiptState},
+        Check, Code,
+    },
     deployment::store,
 };
-use argentic_runtime::persistence::Result;
+use argentic_runtime::persistence::{dto::EngineFailure, Result};
 use macro_engine::schedule::{MandateScope, Timing};
 use serde_json::{json, Value};
 use sqlx::{sqlite::SqliteRow, Row, SqliteConnection};
@@ -97,6 +105,20 @@ impl LaunchRequest {
                 "deployment_id": self.deployment_id,
                 "revision": self.revision,
             }))?,
+        })
+    }
+}
+
+impl Cause {
+    /// Operation to record with the run, if an author asked for it.
+    fn operation(&self) -> Result<Option<Operation<'_>>> {
+        let operation = self.request().map(LaunchRequest::operation).transpose()?;
+        Ok(match (operation, self) {
+            (Some(operation), Self::Remote(remote)) => Some(Operation {
+                params_sha256: remote.params_sha256.clone(),
+                ..operation
+            }),
+            (operation, _) => operation,
         })
     }
 }
@@ -237,13 +259,10 @@ pub struct NewRun<'a> {
 
 impl NewRun<'_> {
     pub async fn insert(&self, db: &mut SqliteConnection) -> Result<()> {
-        let operation_id = match self.cause {
-            Cause::Request(request) => {
-                request.operation()?.insert(db, None, self.now).await?;
-                Some(&request.operation_id)
-            }
-            Cause::Deadline { .. } => None,
-        };
+        let operation = self.cause.operation()?;
+        if let Some(operation) = &operation {
+            operation.insert(db, None, self.now).await?;
+        }
         sqlx::query(
             "INSERT INTO architect_launch_runs
              (system_id, blueprint_id, number, retained_snapshot_id, working_folder,
@@ -274,7 +293,7 @@ impl NewRun<'_> {
         .bind(self.system_id)
         .bind(self.cause.deployment_id())
         .bind(self.cause.revision()?)
-        .bind(operation_id)
+        .bind(operation.map(|operation| operation.id))
         .bind(self.now)
         .execute(db)
         .await?;
@@ -291,19 +310,43 @@ pub async fn is_recorded(db: &mut SqliteConnection, system_id: &str) -> Result<b
     )
 }
 
-/// Give an accepted operation its final receipt.
+pub async fn has_ended(db: &mut SqliteConnection, system_id: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM server_runs
+         WHERE system_id = ? AND ended_at_ms IS NOT NULL)",
+    )
+    .bind(system_id)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Give an accepted operation its final receipt: the one of the contract for a
+/// remote author, a short one for a local command. `failed` gives the reason and
+/// the time of a start that failed after the run was recorded.
 pub async fn settle(
     db: &mut SqliteConnection,
     operation_id: &str,
     system_id: &str,
-    code: Option<&str>,
+    failed: Option<(&EngineFailure, i64)>,
 ) -> Result<()> {
-    let receipt: Value = json!({ "system_id": system_id, "code": code });
+    let receipt = match recorded_launch(db, operation_id).await {
+        Ok(Some(RecordedLaunch::Started { applied, .. })) => match failed {
+            None => json!(applied),
+            Some((error, now)) => json!(rejected(applied, error, now).map_err(refused)?),
+        },
+        Err(Code("operation_conflict")) => {
+            let code = failed.map(|(error, _)| error.code.as_str());
+            json!({ "system_id": system_id, "code": code })
+        }
+        // Already settled, or never recorded.
+        Ok(_) => return Ok(()),
+        Err(code) => return Err(refused(code)),
+    };
     sqlx::query(
         "UPDATE server_operations SET state = ?, receipt_json = ?
          WHERE operation_id = ? AND kind = ? AND state = 'accepted'",
     )
-    .bind(if code.is_none() {
+    .bind(if failed.is_none() {
         "succeeded"
     } else {
         "failed"
@@ -314,6 +357,19 @@ pub async fn settle(
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// Receipt of a run that was recorded and closed without starting its work.
+fn rejected(applied: Receipt, error: &EngineFailure, now: i64) -> Check<Receipt> {
+    // A clock set back must not end the operation before it was recorded.
+    let end = now.max(millis(&applied.recorded_at)?);
+    Ok(Receipt {
+        state: ReceiptState::Rejected,
+        completed_at: Some(timestamp(end)?),
+        result: Value::Null,
+        failure: Some(final_failure(error).wire().to_owned()),
+        ..applied
+    })
 }
 
 /// Record the end of the runs that the engine finished or no longer owns. A run

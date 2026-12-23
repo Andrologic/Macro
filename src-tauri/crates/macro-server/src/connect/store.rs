@@ -10,8 +10,13 @@ use super::{
     receipt::{Receipt, ReceiptState},
     rights::{Device, Rights, RightsState},
     session::RelayOrigin,
+    Check, Code,
 };
-use crate::{error::SpaceError, store::SpaceStore};
+use crate::{
+    deployment::{recorded_launch, RecordedLaunch},
+    error::SpaceError,
+    store::SpaceStore,
+};
 use sqlx::{Row, Sqlite, SqliteConnection, SqlitePool, Transaction};
 
 /// The rows and the scope are read from the same snapshot.
@@ -132,7 +137,7 @@ impl SpaceInstanceStore {
     /// Read the association, the device and the revocations again on the
     /// connection of an effect, so in its transaction when it has one. Return
     /// the device and the last revocation applied.
-    pub(super) async fn reread(
+    async fn reread(
         &self,
         connection: &mut SqliteConnection,
         device: &Device,
@@ -140,6 +145,21 @@ impl SpaceInstanceStore {
         self.check_scope(connection).await?;
         let record = self.find_device(connection, device).await?;
         Ok((record, self.sequence(connection).await?))
+    }
+
+    /// Check that the device still has exactly these rights: the generation, the
+    /// state and the permissions. Return the last revocation applied.
+    pub(crate) async fn recheck_rights(
+        &self,
+        connection: &mut SqliteConnection,
+        device: &Device,
+        rights: &Rights,
+    ) -> Check<i64> {
+        let (record, sequence) = self.reread(connection, device).await?;
+        let unchanged = record
+            .is_some_and(|record| record.encryption_key.is_some() && record.rights == *rights);
+        super::ensure(unchanged, "stale_rights")?;
+        Ok(sequence)
     }
 
     fn owns(&self, rights: &Rights) -> bool {
@@ -223,11 +243,18 @@ impl SpaceInstanceStore {
         )
         .bind(&self.instance_id)
         .bind(operation_id)
-        .fetch_optional(connection)
+        .fetch_optional(&mut *connection)
         .await?;
-        Ok(receipt
-            .map(|receipt| serde_json::from_str(&receipt))
-            .transpose()?)
+        if let Some(receipt) = receipt {
+            return Ok(Some(serde_json::from_str(&receipt)?));
+        }
+        match recorded_launch(connection, operation_id).await {
+            Ok(None) | Err(Code("operation_conflict")) => Ok(None),
+            Ok(Some(RecordedLaunch::Settled(receipt))) => Ok(Some(receipt)),
+            // Only the service of the launches knows whether the start is over.
+            Ok(Some(RecordedLaunch::Started { pending, .. })) => Ok(Some(pending)),
+            Err(_) => Err(StoreError),
+        }
     }
 
     async fn sequence(&self, connection: &mut SqliteConnection) -> Result<i64, StoreError> {

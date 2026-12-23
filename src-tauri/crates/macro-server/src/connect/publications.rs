@@ -76,13 +76,7 @@ impl<A: DeliveryAuthority> Gate for DeliveryGate<'_, A> {
         device: &Device,
         rights_generation: i64,
     ) -> Check<i64> {
-        let (record, sequence) = self.instance.reread(db, device).await?;
-        // The generation, the state and the permissions: nothing may differ.
-        let unchanged = self.rights.generation == rights_generation
-            && record.is_some_and(|record| {
-                record.encryption_key.is_some() && record.rights == *self.rights
-            });
-        ensure(unchanged, "stale_rights")?;
-        Ok(sequence)
+        ensure(self.rights.generation == rights_generation, "stale_rights")?;
+        self.instance.recheck_rights(db, device, self.rights).await
     }
 }

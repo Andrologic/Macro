@@ -10,8 +10,8 @@ use super::{
     operation::{Capability, Operation, Plane},
     plan::{check_plan, check_transfer, connections_distinct, sensitive},
     rights::{Device, Rights, RightsState},
-    Check, Code, CAPABILITIES_MS, CONTRACT, MANDATE_MS, MESSAGE_BYTES, SCHEDULE_END_MS,
-    SEALED_BYTES,
+    Check, Code, CAPABILITIES_MS, CONTRACT, DEPLOYMENT_BUSY, MANDATE_MS, MESSAGE_BYTES,
+    SCHEDULE_END_MS, SEALED_BYTES,
 };
 use jsonschema::{Registry, Validator};
 use serde_json::{json, Value};
@@ -98,9 +98,22 @@ impl Message {
 
     /// Refusal of `request`. Internal reasons become `validation_failed`.
     pub fn refusal(request: &Self, code: Code) -> Check<Self> {
+        Self::refuse(request, Code(code.wire()), None)
+    }
+
+    /// Refusal of a launch whose deployment is occupied, by this run if it is
+    /// known. A reserved deadline has none yet.
+    pub(crate) fn deployment_busy(request: &Self, active_run: Option<&str>) -> Check<Self> {
+        Self::refuse(request, DEPLOYMENT_BUSY, active_run)
+    }
+
+    fn refuse(request: &Self, code: Code, active_run: Option<&str>) -> Check<Self> {
         let mut value = request.answer("error")?;
-        value["code"] = code.wire().into();
-        value["retryable"] = Code(code.wire()).retryable().into();
+        value["code"] = code.as_str().into();
+        value["retryable"] = code.retryable().into();
+        if let Some(run) = active_run {
+            value["active_run_id"] = run.into();
+        }
         if code.as_str() == "capability_unavailable" {
             value["capability"] = json!(request.operation.policy().capability);
         }
@@ -163,7 +176,7 @@ impl Message {
         let code = self.value["code"]
             .as_str()
             .filter(|_| self.kind == Kind::Error)?;
-        Code::known(code)
+        error_code(code)
     }
 
     pub(super) fn request(&self) -> Check<&Value> {
@@ -287,13 +300,21 @@ impl Message {
                     && result["deployment_revision"] == body["expected_revision"]
                     && integer(&result["first_at_ms"])? <= integer(&body["timing"]["first_at_ms"])?
             }
+            Operation::RunLaunch => {
+                result["deployment_id"] == body["deployment_id"]
+                    && result["deployment_revision"] == body["expected_revision"]
+            }
             _ => false,
         })
     }
 }
 
+fn error_code(code: &str) -> Option<Code> {
+    Code::known(code).or((code == DEPLOYMENT_BUSY.as_str()).then_some(DEPLOYMENT_BUSY))
+}
+
 fn check_error(operation: Operation, value: &Value) -> Check {
-    let code = Code::known(text(&value["code"])).ok_or(Code("invalid_shape"))?;
+    let code = error_code(text(&value["code"])).ok_or(Code("invalid_shape"))?;
     ensure(value["retryable"] == code.retryable(), "error_retry")?;
     ensure(
         (code.as_str() == "capability_unavailable") == value.get("capability").is_some(),
@@ -302,6 +323,14 @@ fn check_error(operation: Operation, value: &Value) -> Check {
     ensure(
         operation.is_association() != value.get("instance_id").is_some(),
         "error_scope",
+    )?;
+    ensure(
+        if code == DEPLOYMENT_BUSY {
+            operation == Operation::RunLaunch
+        } else {
+            value.get("active_run_id").is_none()
+        },
+        "error_busy",
     )
 }
 
@@ -456,7 +485,9 @@ fn check_capabilities(value: &Value) -> Check {
     )?;
     ensure(
         value["usage"] != "invited"
-            || !items(&value["capabilities"]).contains(&json!(Capability::Schedules)),
+            || ![Capability::Schedules, Capability::Launch]
+                .iter()
+                .any(|personal| items(&value["capabilities"]).contains(&json!(personal))),
         "capability_forbidden",
     )?;
     let agents = items(&value["agent_capabilities"]);

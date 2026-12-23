@@ -422,15 +422,20 @@ Le banc perd la réponse à `schedule.create`. Une seule lecture du reçu
 retrouve le premier départ sans renvoyer la commande. SQLite contient un
 déploiement actif, un horaire lié au reçu et aucune exécution.
 
+Operate lance ensuite la révision manuellement. Le banc perd la réponse
+de `run.launch`. Un seul appel à `operation.read` retrouve le même identifiant
+d’exécution. SQLite contient un seul travail lié au reçu. Argentic interroge
+un fournisseur HTTP simulé sur la boucle locale et termine avec succès.
+
 Le relais enregistre la révocation, puis le banc perd la réponse. Operate retrouve
 le reçu en attente avec `operation.read`. Après reconnexion, une première
 synchronisation applique la révocation en base. La suivante confirme le reçu
 au relais, sans renouvellement. À la première échéance, le planificateur
 refuse le départ avec `mandate_revoked`. Un second passage ne le retente
-pas. Aucune exécution n’est créée. Les essais en mémoire couvrent aussi l’expiration
+pas. Le lancement manuel reste la seule exécution. Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.
 Les octets viennent du projet synthétique du test de lancement. Ce trajet
-ne couvre ni la lecture IPC réelle sur le poste, ni un appel au modèle.
+ne couvre ni la lecture IPC réelle sur le poste, ni un appel à un fournisseur externe.
 
 Le banc Rust joue les deux extrémités HPKE. Le processus Bun réunit le
 service Desktop et le relais. Les demandes de Desktop passent par un tube

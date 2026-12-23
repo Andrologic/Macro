@@ -10,7 +10,7 @@ const RETRY: Duration = Duration::from_secs(1);
 const PERIOD: Duration = Duration::from_millis(REVOCATION_POLL_MS as u64);
 const LONG_POLL: Duration = Duration::from_millis(POLL_MS as u64);
 
-impl<T, S, H, C, P, G> Producer<T, S, H, C, P, G>
+impl<T, S, H, C, P, G, W> Producer<T, S, H, C, P, G, W>
 where
     T: RelayTransport + Sync,
     S: InstanceStore,
@@ -18,6 +18,7 @@ where
     C: Clock,
     P: PublicationService,
     G: ScheduleService,
+    W: LaunchService,
 {
     /// Stop on true or when the sender disappears. Neither a session nor a
     /// successful sync extends a mandate. Report only public outcome codes.
@@ -92,13 +93,14 @@ use crate::{
 use macro_engine::schedule::TickReport;
 use std::sync::Arc;
 
-impl<T, H, C, P, G> Producer<T, SpaceInstanceStore, H, C, P, G>
+impl<T, H, C, P, G, W> Producer<T, SpaceInstanceStore, H, C, P, G, W>
 where
     T: RelayTransport + Sync,
     H: SealedSuite,
     C: Clock,
     P: PublicationService,
     G: ScheduleService,
+    W: LaunchService,
 {
     /// Start after the engine has reconciled its previous runs. When the relay
     /// is unreachable at startup, the planner can use unexpired local grants.

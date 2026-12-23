@@ -252,20 +252,18 @@ vérifier les exécutions. Aucun nouveau lancement ne part automatiquement.
 
 ### Raccordement à `Launches`
 
-[`Launches::launch`](../../../../src-tauri/crates/macro-server/src/deployment/launch.rs)
-évite déjà les doublons pour un même `operation_id`. Il reste à traiter ces écarts :
+[`Launches::handle_launch`](../../../../src-tauri/crates/macro-server/src/deployment/launch/manual.rs)
+traite le lancement distant et la lecture de son reçu. Il conserve l’acteur
+authentifié et l’empreinte des paramètres du contrat. Après une coupure, la
+[relecture](../../../../src-tauri/crates/macro-server/src/deployment/launch/receipt.rs)
+s’appuie sur l’opération et l’exécution dans SQLite. Le champ `run_id`
+correspond à `server_runs.system_id`.
 
-| Donnée | À faire |
-| --- | --- |
-| `actor_id` | Fournir le JSON canonique de l’acteur authentifié, comme pour une publication. Une autre session donne alors `operation_conflict`. |
-| `params_sha256` | Conserver l’empreinte `parametersDigest`. L’empreinte locale porte sur d’autres champs. |
-| Reçu local `{system_id, code}` | Construire le reçu du contrat. `run_id` vaut `server_runs.system_id`, `recorded_at` vaut `created_at_ms`. Pour `applied`, `completed_at` vaut `started_at_ms`. Pour `rejected`, la date de fin reste à enregistrer. |
-| `succeeded`, `failed`, `unknown` | Rendre `applied`, `rejected`, `unknown`. |
-| `accepted` | Rendre `pending` pendant le démarrage. Ensuite, si l’exécution existe dans `server_runs`, rendre `applied`. |
-| Lecture pendant la préparation | Rien n’est encore écrit. Répondre `unavailable`, pas `not_found`. |
-| Échec après le commit | Rendre le reçu `rejected`, pas `error`. `Launches` renvoie aujourd’hui la même erreur avant et après le commit. |
-| Commit incertain | Répondre `unavailable`, jamais une erreur définitive. |
-| `deployment_busy` | Transmettre l’exécution active, que `Launches` connaît mais ne renvoie pas. |
+Pendant la préparation, avant toute écriture, une lecture répond
+`unavailable`. Après enregistrement, le reçu reste `pending` pendant le
+démarrage. Un échec enregistré donne `rejected`. Si le résultat de la
+transaction est incertain, le serveur relit les lignes sous verrou d’écriture.
+Une erreur de lecture laisse le résultat incertain pour le client.
 
 ## Mandats
 

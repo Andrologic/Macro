@@ -1,4 +1,22 @@
 mod hpke;
+#[path = "../../../tests/support/provider.rs"]
+mod provider;
+
+// The test harness owns main. Handle only Argentic's confined reader child here.
+#[used]
+#[link_section = ".init_array"]
+static READ_CONTENT: extern "C" fn() = {
+    extern "C" fn dispatch() {
+        use argentic_runtime::content_io::file_helper;
+        if std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == file_helper::HELPER_ARGUMENT)
+        {
+            std::process::exit(file_helper::initialize().ok().flatten().unwrap_or(1));
+        }
+    }
+    dispatch
+};
 #[path = "../../../tests/support/report.rs"]
 mod report;
 use super::*;
@@ -449,9 +467,32 @@ async fn register_offer_against_bun_relay() {
         }
     }
     let deadline = Arc::new(AtomicI64::new(0));
+    // Keep the host declarations and admission checks. Only the model transport
+    // is replaced, so no request can reach an external provider.
+    use crate::{connections::providers::ProviderDeclaration, deployment::ApprovedModel};
+    use argentic_runtime::{harness::ArgenticAdapter030, persistence::Result as EngineResult};
+    struct LocalModels(PersonalModels, String);
+    impl ModelAccess for LocalModels {
+        fn declarations(&self) -> EngineResult<Vec<ProviderDeclaration>> {
+            self.0.declarations()
+        }
+        fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
+            self.0.adapter(approved)?;
+            assert_eq!(approved.len(), 1);
+            assert_eq!(approved[0].name, "demo/model");
+            let config = json!({"providers":{"demo":{"protocol":"chat-completions",
+                "baseUrl":self.1,"models":["model"]}}});
+            ArgenticAdapter030::new(serde_json::from_value(config).unwrap()).map(Arc::new)
+        }
+    }
+    assert_eq!(
+        argentic_runtime::content_io::file_helper::initialize().unwrap(),
+        None
+    );
+    let provider = provider::Provider::working();
     let (mut launches, _) = Launches::open(
         store.clone(),
-        models,
+        LocalModels(models, provider.base_url.clone()),
         PlannerClock(deadline.clone()),
         [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
     )
@@ -459,7 +500,9 @@ async fn register_offer_against_bun_relay() {
     .unwrap();
     Arc::get_mut(&mut launches).unwrap().set_test_policy(policy);
     let mut planner = launches.planner().unwrap();
-    let schedules = SpaceSchedules::new(launches, instance_store.clone());
+    let manual =
+        crate::connect::launches::SpaceLaunches::new(launches.clone(), instance_store.clone());
+    let schedules = SpaceSchedules::new(launches.clone(), instance_store.clone());
     let publications = Publications::open(
         store.clone(),
         inspector,
@@ -485,6 +528,7 @@ async fn register_offer_against_bun_relay() {
                 Capability::Mandates,
                 Capability::Receipts,
                 Capability::Schedules,
+                Capability::Launch,
             ]
             .into_iter()
             .collect(),
@@ -493,6 +537,8 @@ async fn register_offer_against_bun_relay() {
     .unwrap();
     let mut producer = producer
         .with_publications(service)
+        .unwrap()
+        .with_launches(manual)
         .unwrap()
         .with_schedules(schedules)
         .unwrap();
@@ -507,6 +553,8 @@ async fn register_offer_against_bun_relay() {
         "operation.read",
         "mandate.read",
         "schedule.create",
+        "operation.read",
+        "run.launch",
         "operation.read",
     ];
     let (stop, receiver) = tokio::sync::watch::channel(false);
@@ -583,7 +631,37 @@ async fn register_offer_against_bun_relay() {
     .fetch_one(store.pool())
     .await
     .unwrap();
-    assert_eq!(counts, (1, 0, 1));
+    assert_eq!(counts, (1, 1, 1));
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            launches.settle_runs().await.unwrap();
+            let open: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM server_runs WHERE ended_at_ms IS NULL")
+                    .fetch_one(store.pool())
+                    .await
+                    .unwrap();
+            if open == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let applied: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM server_operations o JOIN server_runs r
+         ON r.operation_id = o.operation_id AND r.system_id = json_extract(o.receipt_json, '$.result.run_id')
+         WHERE o.kind = 'run.launch' AND o.state = 'succeeded' AND r.ended_at_ms IS NOT NULL",
+    ).fetch_one(store.pool()).await.unwrap();
+    assert_eq!(applied, 1);
+    let verdicts: Vec<String> =
+        sqlx::query_scalar("SELECT json_extract(state_json, '$.verdict') FROM engine_flow030_runs")
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
+    assert_eq!(verdicts, ["succeeded"]);
+    assert_eq!(provider.requests().len(), 2);
+    drop(launches);
     let receipts: Vec<i64> = sqlx::query_scalar(
         "SELECT a.next_at_ms FROM server_operations o JOIN server_schedules s
          ON json_extract(o.receipt_json, '$.result.schedule_id') = s.schedule_id
@@ -627,7 +705,7 @@ async fn register_offer_against_bun_relay() {
         .fetch_one(store.pool())
         .await
         .unwrap();
-    assert_eq!(runs, 0);
+    assert_eq!(runs, 1);
     drop(planner);
     Arc::try_unwrap(store).ok().unwrap().close().await;
     assert!(child.wait().unwrap().success());

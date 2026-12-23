@@ -12,6 +12,7 @@
 mod inspector;
 pub use inspector::{ArchiveInspector, HostInspector, HostModel};
 mod launch;
+pub(crate) use launch::{recorded_launch, RecordedLaunch};
 pub use launch::{
     ApprovedModel, LaunchRequest, Launched, Launches, ModelAccess, ScheduleRequest, Scheduled,
 };

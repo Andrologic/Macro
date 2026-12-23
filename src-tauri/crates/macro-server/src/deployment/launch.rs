@@ -6,19 +6,23 @@
 //! that give these deadlines.
 //!
 //! **Not connected.** No command builds [`Launches`]. The Connect producer only
-//! reaches [`Launches::handle_schedule`] through a service that no host injects,
-//! nothing runs its planner, and no production host supplies its [`ModelAccess`]. It
-//! covers personal spaces and the versions that `HostInspector` qualifies.
+//! reaches [`Launches::handle_schedule`] and [`Launches::handle_launch`] through
+//! services that no host injects, nothing runs its planner, and no production host
+//! supplies its [`ModelAccess`]. It covers personal spaces and the versions that
+//! `HostInspector` qualifies.
 //!
 //! The run, its operation and its links are written in the transaction of the
 //! engine, after every check of `docs/macro-server/spaces.md`. The host policy is
 //! read once more after the commit, before the engine creates any worker.
 mod departures;
 mod host;
+mod manual;
+mod receipt;
 mod remote;
 mod rows;
 
 pub use departures::{ScheduleRequest, Scheduled};
+pub(crate) use receipt::{recorded_launch, RecordedLaunch};
 
 use super::{
     plan::still_usable,
@@ -65,6 +69,7 @@ use macro_engine::{
     settings::{DeploymentInput, DeploymentSettings},
     Admission, ArchiveStart, PolicyCapture, RegistryInputs, Space, VersionInput,
 };
+use manual::{Launching, Remote};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::{
@@ -124,6 +129,8 @@ pub struct Launched {
 enum Cause {
     /// The author gets a receipt.
     Request(LaunchRequest),
+    /// As above, with the receipt of the contract and the last checks of Connect.
+    Remote(Arc<Remote>),
     /// The planner settles the reservation, which is the only record.
     Deadline {
         occurrence: Occurrence,
@@ -132,9 +139,19 @@ enum Cause {
 }
 
 impl Cause {
+    /// Request of an author, who gets a receipt.
+    fn request(&self) -> Option<&LaunchRequest> {
+        match self {
+            Self::Request(request) => Some(request),
+            Self::Remote(remote) => Some(&remote.request),
+            Self::Deadline { .. } => None,
+        }
+    }
+
     fn deployment_id(&self) -> &str {
         match self {
             Self::Request(request) => &request.deployment_id,
+            Self::Remote(remote) => &remote.request.deployment_id,
             Self::Deadline { occurrence, .. } => &occurrence.scope.deployment_id,
         }
     }
@@ -143,6 +160,7 @@ impl Cause {
     fn revision(&self) -> Result<i64> {
         match self {
             Self::Request(request) => Ok(request.revision),
+            Self::Remote(remote) => Ok(remote.request.revision),
             Self::Deadline { occurrence, .. } => {
                 i64::try_from(occurrence.scope.deployment_revision)
                     .map_err(|_| refusal("validation_failed", "revision"))
@@ -163,6 +181,7 @@ pub struct Launches<M, C> {
     qualified: Qualified,
     /// One launch at a time, so that a repetition waits for the first answer.
     starting: tokio::sync::Mutex<()>,
+    launching: Launching,
 }
 
 impl<M, C> Launches<M, C>
@@ -206,6 +225,7 @@ where
             clock,
             qualified,
             starting: tokio::sync::Mutex::new(()),
+            launching: Launching::default(),
         };
         Ok((Arc::new(launches), report))
     }
@@ -339,6 +359,9 @@ where
             Some(captured_ceiling.clone()),
         )?;
 
+        if let Cause::Remote(remote) = cause {
+            remote.ask().await?;
+        }
         let admitted = Arc::new(Mutex::new(None));
         let mut confirmed = HarnessRegistry030::default();
         confirmed.register(Arc::new(ConfirmedAdapter {
@@ -400,11 +423,16 @@ where
             let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
             let recorded = rows::is_recorded(&mut tx, &system_id).await?;
             if recorded {
-                if let Cause::Request(request) = cause {
-                    let code = result.as_ref().err().map(|error| error.code.as_str());
-                    rows::settle(&mut tx, &request.operation_id, &system_id, code).await?;
+                let now = self.clock.now();
+                rows::end_finished(&mut tx, now).await?;
+                if let Some(request) = cause.request() {
+                    let failed = result.as_ref().err().map(|error| (error, now));
+                    // A final refusal promises that the run is closed. Without
+                    // it, the operation only tells that the run exists.
+                    if failed.is_none() || rows::has_ended(&mut tx, &system_id).await? {
+                        rows::settle(&mut tx, &request.operation_id, &system_id, failed).await?;
+                    }
                 }
-                rows::end_finished(&mut tx, self.clock.now()).await?;
             }
             tx.commit().await?;
             Ok::<_, EngineFailure>(recorded)
@@ -645,6 +673,9 @@ where
             return Err(refusal("capability_unavailable", "usage"));
         }
         let now = launches.clock.now();
+        if let Cause::Remote(remote) = cause {
+            remote.recheck(db, now).await?;
+        }
         let (deployment_id, revision) = (cause.deployment_id(), cause.revision()?);
         in_force(db, deployment_id, revision).await?;
         rows::end_finished(db, now).await?;
@@ -654,7 +685,8 @@ where
         let schedules = Schedules::new(launches.store.clone(), policy.kind());
         let mut tx = schedules.join(db).await?;
         match cause {
-            Cause::Request(_) => check_request(&mut tx, &scope, now).await?,
+            Cause::Request(_) => check_request(&mut tx, &scope, now, None).await?,
+            Cause::Remote(remote) => check_request(&mut tx, &scope, now, Some(remote)).await?,
             Cause::Deadline { occurrence, clock } => {
                 if scope != occurrence.scope {
                     return Err(refusal("SCHEDULE_CHANGED", "schedule"));
@@ -704,6 +736,9 @@ where
             .admitted
             .lock()
             .map_err(|_| refusal("unavailable", "policy"))? = Some(policy);
+        if let Cause::Remote(remote) = cause {
+            remote.check_permit(launches.clock.now())?;
+        }
         Ok(())
     }
 }
@@ -735,11 +770,17 @@ async fn check_request(
     tx: &mut SqliteTransaction<'_>,
     scope: &MandateScope,
     now: i64,
+    remote: Option<&Arc<Remote>>,
 ) -> Result<()> {
     check_mandate(tx, scope, now).await?;
     let busy = match tx.occupancy(&scope.deployment_id, None).await? {
         Occupancy::Free => return Ok(()),
-        Occupancy::Deployment { system_id } => Refusal::DeploymentBusy { system_id },
+        Occupancy::Deployment { system_id } => {
+            if let Some(remote) = remote {
+                remote.occupied_by(system_id.clone());
+            }
+            Refusal::DeploymentBusy { system_id }
+        }
         Occupancy::Space { system_id } => Refusal::SpaceBusy { system_id },
     };
     Err(refusal(busy.code(), "deployment"))

@@ -9,19 +9,19 @@ use macro_server::connect::{
     store::SpaceInstanceStore,
 };
 
-const NOTHING: &str = "SELECT 1";
+pub(super) const NOTHING: &str = "SELECT 1";
 const FIRST: i64 = START + HOUR;
 
 /// Relay asked once more before each effect.
-struct Relay {
+pub(super) struct Relay {
     answer: Check<i64>,
-    asked: AtomicU32,
+    pub asked: AtomicU32,
     /// What happens in the space while the relay answers.
-    meanwhile: Hook,
+    pub meanwhile: Hook,
 }
 
 impl Relay {
-    fn new(answer: Check<i64>) -> Self {
+    pub fn new(answer: Check<i64>) -> Self {
         Self {
             answer,
             asked: AtomicU32::new(0),
@@ -29,7 +29,7 @@ impl Relay {
         }
     }
 
-    fn open() -> Self {
+    pub fn open() -> Self {
         Self::new(Ok(i64::MAX))
     }
 }
@@ -56,11 +56,20 @@ impl DeliveryAuthority for Overtaken<'_> {
 impl Fixture {
     /// Space with a deployment and a device that may only manage schedules.
     async fn remote(provider: &Provider) -> (Self, Value) {
+        Self::remote_for(provider, Capability::Schedules, Permission::SchedulesManage).await
+    }
+
+    /// Space with a deployment and a device that has a single right.
+    pub(super) async fn remote_for(
+        provider: &Provider,
+        capability: Capability,
+        permission: Permission,
+    ) -> (Self, Value) {
         let mut fixture = Self::new(provider).await;
         let deployment = fixture.publish(new(), 3).await;
         let server = &mut fixture.server;
-        server.capabilities.insert(Capability::Schedules);
-        server.rights.permissions = vec![Permission::SchedulesManage];
+        server.capabilities.insert(capability);
+        server.rights.permissions = vec![permission];
         sqlx::query(
             "INSERT INTO server_devices (instance_id, session_id, device_id, generation,
                  published_generation, permissions_json, encryption_key)
@@ -77,7 +86,7 @@ impl Fixture {
         (fixture, deployment)
     }
 
-    async fn instance(&self) -> SpaceInstanceStore {
+    pub(super) async fn instance(&self) -> SpaceInstanceStore {
         let origin = RelayOrigin::parse(RELAY).unwrap();
         SpaceInstanceStore::open(&self.server.store, &origin, &self.server.binding)
             .await
