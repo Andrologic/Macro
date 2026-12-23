@@ -4,6 +4,7 @@ use macro_engine::{PrivateRoot, Space};
 use std::{
     fs::{File, Metadata, OpenOptions, TryLockError},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
+    sync::Arc,
 };
 
 /// Never removed or replaced: a new inode would allow a second owner.
@@ -18,7 +19,7 @@ pub struct LockedSpace {
     context: SpaceContext,
     /// The kernel releases the lock with this descriptor, even after a kill.
     /// The standard library opens it with `O_CLOEXEC`, so no tool inherits it.
-    _lock: File,
+    lock: Arc<File>,
 }
 
 impl SpaceContext {
@@ -56,12 +57,18 @@ impl SpaceContext {
         }
         Ok(LockedSpace {
             context: self,
-            _lock: file,
+            lock: Arc::new(file),
         })
     }
 }
 
 impl LockedSpace {
+    /// Extend the lock lifetime without granting another right to open a store.
+    #[must_use]
+    pub fn retain_lock(&self) -> impl Send + Sync + 'static {
+        Arc::clone(&self.lock)
+    }
+
     /// Identity and root covered by the lock.
     pub fn context(&self) -> &SpaceContext {
         &self.context

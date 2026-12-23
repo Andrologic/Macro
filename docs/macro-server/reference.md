@@ -62,7 +62,8 @@ L’unité Linux devra fournir un répertoire personnel privé par espace,
 indépendant du profil de l’administrateur.
 
 La commande accepte uniquement le scénario embarqué. Elle prépare deux racines
-jetables, vérifie le refus d’une identité A associée à la racine B, exécute le
+jetables, ouvre pour chacune un coffre avec une clé temporaire distincte et
+utilise directement sa base migrée `data/macro.db`. Elle vérifie le refus d’une identité A associée à la racine B, exécute le
 scénario une seule fois dans A et contrôle le refus de lire son résultat ou
 son projet depuis B. Le test compare la sortie JSON au scénario Desktop.
 La fonctionnalité Cargo `reference` active les outils de simulation Argentic.
@@ -71,7 +72,8 @@ Elle est désactivée par défaut et doit rester absente des paquets distribués
 Cette démonstration vérifie le lancement partagé après préparation synthétique.
 Les deux espaces utilisent le même UID. Elle ne qualifie ni l’association
 Connect, ni la séparation entre comptes Linux, ni le démarrage du service
-ordinaire avec verrou et coffre.
+ordinaire sous systemd. La simulation ne passe pas par la politique
+d’admission du service associé.
 
 ## Résultat du lot 0D sur Ubuntu 24.04 LTS ARM64
 

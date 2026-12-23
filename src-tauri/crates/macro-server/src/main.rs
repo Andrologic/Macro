@@ -1,4 +1,4 @@
-//! The ordinary service validates and locks the space before opening engine directories.
+//! The ordinary service validates its locked storage before exiting without launching the engine.
 #[cfg(target_os = "linux")]
 mod cli;
 

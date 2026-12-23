@@ -202,3 +202,12 @@ activity counter. Older runs remain readable with unknown start and finish dates
 
 Version 55 installs the pinned Argentic recovery tables for call termination,
 Stop quarantine and resolution, and idempotent human answers.
+
+Version 56 installs the `server_*` tables of a Macro Server space, described in
+[the space contract](../../../../docs/macro-server/spaces.md). Desktop keeps them
+empty. Backup comparison removes them for archives that predate version 56.
+
+Macro Server creates its databases from
+[its own ordered list](../../../crates/macro-server/src/migrations.rs) of these
+same files. `server_schema_tests.rs` checks that both paths give the same schema.
+Add every new migration to that list.

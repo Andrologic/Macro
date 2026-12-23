@@ -9,6 +9,12 @@ use std::{
 pub const A: &str = "k3v7q2mzt5xw4hbn6rjc2ydfap";
 pub const B: &str = "b7c2d3e4f5g6h7j2k3m4n5p6q7";
 
+/// Synthetic key, where systemd would deliver it.
+#[allow(dead_code, reason = "not every test target opens a vault")]
+pub fn create_key(directory: &Path) {
+    fs::write(directory.join("space-kek"), [7; 32]).unwrap();
+}
+
 pub struct Spaces(PathBuf);
 
 impl Spaces {

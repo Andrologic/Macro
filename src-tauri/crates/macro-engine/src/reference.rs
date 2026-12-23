@@ -18,7 +18,7 @@ use argentic_runtime::{
         Result,
     },
     source::OpenedSource,
-    sqlite, Engine,
+    Engine,
 };
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -72,7 +72,7 @@ impl EventSink for ReadOnly {
     fn publish(&self, _: HostEvent) {}
 }
 
-/// Single-space engine and fresh, engine-only SQLite journal. No Desktop schema.
+/// Single-space engine using a disposable SQLite journal.
 pub struct ReferenceHost {
     space: Space,
     pool: SqlitePool,
@@ -124,10 +124,21 @@ fn storage(_: std::io::Error) -> argentic_runtime::persistence::dto::EngineFailu
 
 impl ReferenceHost {
     /// Initialize once per disposable space. Refuse reuse, including existing links.
-    pub async fn create(space: Space) -> Result<Self> {
+    #[cfg(test)]
+    async fn create(space: Space) -> Result<Self> {
         let dir = space.root().as_path().join("reference");
         fs::create_dir(&dir).map_err(storage)?;
-        let pool = sqlite::create_file(&dir.join("journal.db")).await?;
+        let pool = argentic_runtime::sqlite::create_file(&dir.join("journal.db")).await?;
+        Self::attach(space, pool).await
+    }
+
+    /// Use the already migrated database of a fresh, disposable server space.
+    pub async fn with_database(space: Space, pool: SqlitePool) -> Result<Self> {
+        fs::create_dir(space.root().as_path().join("reference")).map_err(storage)?;
+        Self::attach(space, pool).await
+    }
+
+    async fn attach(space: Space, pool: SqlitePool) -> Result<Self> {
         api::interrupt_previous_runs(&pool).await?;
         Ok(Self {
             space,

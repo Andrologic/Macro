@@ -917,6 +917,7 @@ async fn check_database(path: &Path) -> Result<()> {
             || table.starts_with("connect_")
             || table.starts_with("chat_admission_")
             || table == "restored_copy_images"
+            || table.starts_with("server_")
             || table.starts_with("e_inactive_")
             || table.starts_with("e_source_")
             || table == "conversation_catalog_version"
@@ -3149,7 +3150,7 @@ mod tests {
                 .fetch_one(&mut restored)
                 .await
                 .unwrap(),
-            crate::db::ARGENTIC_SCHEMA_VERSION
+            crate::db::LATEST_SCHEMA_VERSION
         );
         restored.close().await.unwrap();
 
@@ -3160,7 +3161,7 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
-            crate::db::ARGENTIC_SCHEMA_VERSION
+            crate::db::LATEST_SCHEMA_VERSION
         );
         assert_eq!(
             sqlx::query_scalar::<_, String>(
@@ -3259,7 +3260,7 @@ mod tests {
             .fetch_one(&mut db)
             .await
             .unwrap();
-        assert_eq!(version, crate::db::ARGENTIC_SCHEMA_VERSION);
+        assert_eq!(version, crate::db::LATEST_SCHEMA_VERSION);
         sqlx::query("INSERT INTO schema_migrations VALUES (99, 'future', 'synthetic')")
             .execute(&mut db)
             .await
@@ -4802,6 +4803,9 @@ mod tests {
         crate::db::architect_library::remove_reference_schema(&mut db)
             .await
             .unwrap();
+        crate::db::migration_history::remove_server_space_reference_schema(&mut db)
+            .await
+            .unwrap();
         crate::db::migration_history::remove_argentic_reference_schema(&mut db)
             .await
             .unwrap();
@@ -5534,7 +5538,7 @@ mod content_backup_tests {
                 .fetch_one(&mut db)
                 .await
                 .unwrap(),
-            crate::db::ARGENTIC_SCHEMA_VERSION
+            crate::db::LATEST_SCHEMA_VERSION
         );
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM conversation_content_versions")
@@ -5729,7 +5733,7 @@ mod content_legacy_backup_tests {
                     .fetch_one(&pool)
                     .await
                     .unwrap(),
-                crate::db::ARGENTIC_SCHEMA_VERSION
+                crate::db::LATEST_SCHEMA_VERSION
             );
             assert_eq!(
                 sqlx::query_scalar::<_, String>(
@@ -5914,7 +5918,7 @@ mod catalog_backup_tests {
                 .fetch_one(&mut connection(&copy).await.unwrap())
                 .await
                 .unwrap(),
-            crate::db::ARGENTIC_SCHEMA_VERSION
+            crate::db::LATEST_SCHEMA_VERSION
         );
         assert_eq!(fs::read(&original).unwrap(), before);
     }
@@ -6041,7 +6045,7 @@ mod catalog_backup_tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
-            crate::db::ARGENTIC_SCHEMA_VERSION
+            crate::db::LATEST_SCHEMA_VERSION
         );
         sqlx::query("DROP TRIGGER connect_preparation_metadata")
             .execute(&pool)

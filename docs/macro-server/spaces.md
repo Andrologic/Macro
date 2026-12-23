@@ -2,12 +2,14 @@
 
 **Livrable F2, version 1.** Ce contrat précise pour F1, C2 et C3 le
 [cahier des charges](../macro-server.md) et le
-[plan de réalisation](../macro-server-implementation-plan.md). Le stockage reste à implémenter. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+[plan de réalisation](../macro-server-implementation-plan.md). Le verrou, la base et le coffre d’un
+espace sont [réalisés par C3](#réalisation-c3). `host.db`, la politique et l’admission
+restent à implémenter. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
 [Identités](#identités) · [Processus](#processus-et-privilèges) ·
 [Racine privée](#racine-privée) · [Cycle de vie](#cycle-de-vie) ·
-[Stockage](#stockage) · [Coffre](#coffre) · [Interfaces](#interfaces-par-mission) ·
+[Stockage](#stockage) · [Coffre](#coffre) · [Interfaces](#interfaces-par-mission) · [Réalisation](#réalisation-c3) ·
 [Scénarios](#scénarios-vérifiables) · [Preuves et limites](#preuves-et-limites)
 
 ## Décisions
@@ -141,7 +143,8 @@ WantedBy=multi-user.target
   Un espace propriétaire applique les destinations autorisées dans l’application,
   car ce filtre bloquerait aussi le relais local d’Argentic.
 - Sortie `73` : racine déjà verrouillée. Sortie `78` : identité, racine, clé ou base
-  invalide. Ces codes ne provoquent aucun redémarrage automatique.
+  invalide. Ces codes ne provoquent aucun redémarrage automatique. Sortie `74` : échec
+  de SQLite, peut-être passager. Le redémarrage est permis.
 
 ## Racine privée
 
@@ -176,8 +179,8 @@ Au démarrage, dans cet ordre :
    **non bloquant**, puis vérifier que le chemin désigne toujours l’inode verrouillé.
    Garder le descripteur jusqu’à la fin du processus. Rien n’est ouvert avant.
 3. Lire la politique et la clé du coffre.
-4. Ouvrir SQLite, appliquer les migrations, puis comparer `server_space` à l’identité
-   reçue. Une différence arrête le processus sans rien réécrire.
+4. Ouvrir SQLite en lecture seule et comparer `server_space` à l’identité reçue. Une
+   différence arrête le processus sans rien réécrire. Appliquer ensuite les migrations.
 5. Rapprocher le coffre, les reçus et le moteur. Traiter les révocations connues.
 6. Démarrer Connect, puis le planificateur.
 
@@ -260,8 +263,8 @@ base, car l’exécution et son reçu doivent être validés ensemble. Une secon
 attachée en mode WAL ne garantirait pas cette atomicité après une panne.
 
 Le lanceur de migrations refuse toute version inconnue. Les tables ci-dessous
-forment donc une migration commune, vide et inactive dans Desktop. La version 56
-est la prochaine disponible sur la révision étudiée. C3 confirme ce numéro.
+forment donc une migration commune, vide et inactive dans Desktop. C’est la
+[version 56](../../src-tauri/src/db/migrations/056_server_space.sql).
 
 ### `host.db`
 
@@ -521,7 +524,7 @@ pub trait SecretSource {
 | --- | --- | --- |
 | F1 | `Space` et `EngineHost` | Types sans Tauri. Desktop fournit ses chemins historiques et un `SpaceId` local non publié. Le moteur ne lit ni `MACRO_CONFIG_DIR` ni `HOME`. |
 | C2 | Processus, unité, arborescence, codes de sortie | Installation, service de l’hôte, comptes Linux et `host.db`. Le binaire minimal de 0D accepte `--space-id` et `--root`. |
-| C3 | Verrou, tables de l’espace, coffre et reprise | `SpaceStore::open(context)` qui garde le verrou, la base et le coffre ensemble. |
+| C3 | Verrou, tables de l’espace, coffre et reprise | `SpaceStore::open(espace verrouillé, clé)` qui garde le verrou, la base et le coffre ensemble. |
 
 La cryptographie peut s’appuyer sur `ring`, déjà présent dans `Cargo.lock` comme
 dépendance indirecte, pour AES-256-GCM et Ed25519. L’ajout direct revient à F1.
@@ -531,11 +534,47 @@ dépendance indirecte, pour AES-256-GCM et Ed25519. L’ajout direct revient à 
 | `SPACE_LOCKED` | Un autre processus possède la racine. |
 | `SPACE_IDENTITY_MISMATCH` | La racine, la base, la politique ou le compte ne correspond pas. |
 | `SPACE_ROOT_INVALID` | Chemin, propriétaire, mode ou type incorrect. |
+| `SPACE_STORAGE_INVALID` | Base endommagée, partagée, perdue ou d’une version inconnue. |
+| `SPACE_STORAGE_FAILED` | Échec de lecture ou d’écriture de SQLite. |
 | `SPACE_ADMISSION_CLOSED` | Politique, retenue ou droits expirés. |
 | `VAULT_UNAVAILABLE` | Clé absente, fichier illisible ou authentification échouée. |
 | `CONNECTION_REAUTH_REQUIRED` | Connexion absente, révoquée ou à renouveler. |
 | `GENERATION_CONFLICT` | La connexion a changé depuis la lecture du client. |
+| `OPERATION_CONFLICT` | Identifiant d’opération déjà utilisé pour une autre demande. |
+| `INVALID_REQUEST` | Demande mal formée ou trop grande. |
 | `RESOURCE_NOT_FOUND` | Ressource absente **ou** appartenant à un autre espace, sans distinction. |
+
+## Réalisation C3
+
+Le code est dans [`macro-server`](../../src-tauri/crates/macro-server/src/store.rs).
+Les règles suivantes précisent le contrat.
+
+- Le serveur crée sa base à partir de
+  [sa propre liste](../../src-tauri/crates/macro-server/src/migrations.rs) des
+  fichiers SQL de Desktop. Un test Desktop compare les deux schémas. Une base sans
+  ligne `server_space`, comme un profil Desktop, est refusée.
+- SQLite utilise `synchronous=FULL`, contrairement à Desktop. Sinon, une coupure de
+  courant pourrait annuler une révocation ou un reçu déjà confirmés.
+- La base est contrôlée avant le coffre. Une base étrangère est refusée sans modifier
+  aucun fichier de la racine. `space.lock` est le seul fichier créé avant ce contrôle.
+  Si l’index `macro.db-shm` manque, SQLite le crée pour lire le journal, puis il est
+  retiré.
+- L’ouverture consomme le `LockedSpace` unique. Les appelants partagent le même
+  `SpaceStore` afin de sérialiser les modifications du coffre. Une garde prolonge
+  le verrou sans permettre une deuxième ouverture.
+- Chaque connexion SQLite garde le verrou jusqu’à sa fermeture réelle, même si elle
+  survit à `SpaceStore`. Le binaire le garde jusqu’à la fin du processus.
+- Une valeur visible dans le coffre n’est confirmée qu’après la synchronisation du
+  fichier et de son dossier. Au démarrage ou après un échec, le fichier est réécrit
+  avant la confirmation. Si l’écriture échoue encore, l’opération reste en attente.
+- Une base absente n’est pas recréée si le coffre contient des entrées.
+- Toutes les entrées sont déchiffrées au démarrage. Un seul échec rend le coffre
+  indisponible, sans modifier SQLite.
+- `vault/` et `connect/` sont créés s’ils manquent, car une restauration les exclut.
+  `data/` et `config/` doivent déjà exister.
+- Les secrets Connect n’ont pas de ligne SQLite. Leur fichier est remplacé en une
+  seule étape.
+- Une valeur est limitée à 64 Kio et un fichier du coffre à 16 Mio.
 
 ## Scénarios vérifiables
 
@@ -590,8 +629,8 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
 - Les prototypes de coffre, de verrou et de calcul d’échéance étaient en Python. Ils
   valident le protocole, pas le futur code Rust. Aucun test de coupure électrique
   n’a été fait.
-- C3 essaie la migration complète, y compris une base Desktop existante et les
-  [sauvegardes](../local-profile-backup.md), qui comparent le schéma.
+- Les tests de C3 arrêtent l’écriture d’un secret entre deux étapes, puis rouvrent
+  l’espace dans le même processus. Seul le verrou est testé avec un processus tué.
 - C4 définit la session de service et le défi de signature de machine.
   I2 définit la preuve d’acceptation des invitations. C2 choisit la plage d’UID. La durée avant purge d’un espace
   retiré reste une décision produit.
