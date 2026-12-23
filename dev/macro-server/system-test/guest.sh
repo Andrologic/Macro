@@ -267,6 +267,9 @@ service)
     for _ in 1 2; do is "binding" "$a instance-q4" "$(ask "$owner" space.bind accountId=account-q4 instanceId=instance-q4)"; done
     is "admission" open "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["admission"])' $state/policy/$a.json)"
     is "another instance" SPACE_IDENTITY_MISMATCH "$(ask "$owner" space.bind accountId=account-q4 instanceId=instance-other)"
+    is "replacement requires proof" INVALID_REQUEST "$(ask "$owner" space.replace accountId=account-q4 instanceId=instance-other)"
+    is "unverified replacement" PROOF_REFUSED "$(ask "$owner" space.replace accountId=account-q4 instanceId=instance-other proof=cTQ)"
+    is "binding unchanged" "$a active instance-q4" "$(ask "$owner" space.self)"
     silent=(); for _ in 1 2 3; do setpriv --reuid "$owner" --regid "$owner" --clear-groups -- python3 -I ask.py silent & silent+=($!); done
     sleep 0.5; started=$(date +%s%N)
     is "answer beside silent clients" "$a active instance-q4" "$(ask "$owner" space.self)"

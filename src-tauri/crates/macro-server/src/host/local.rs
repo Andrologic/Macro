@@ -4,12 +4,13 @@
 //!
 //! Reading and answering do not borrow the host, so that a slow client of
 //! [`Host::serve_requests`] only delays itself.
-use super::{is_opaque_id, Account, Host, HostError, Peer, RelayVerifier, System};
+use super::{is_opaque_id, Account, Host, HostError, HostedSpace, Peer, RelayVerifier, System};
 use crate::connect::{
+    canonical::decode_key,
     producer::Clock,
     session::{Challenge, OfferSubject, RelayOrigin},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::{io, time::Duration};
 use tokio::{
@@ -40,6 +41,25 @@ enum Request {
         account_id: String,
         instance_id: String,
     },
+    /// Separate from `space.bind`: a missing proof is an invalid request, never
+    /// a first association, and a binding cannot carry a proof that is ignored.
+    /// The former instance comes from `host.db` only.
+    #[serde(rename = "space.replace")]
+    Replace {
+        v: u8,
+        operation_id: String,
+        account_id: String,
+        instance_id: String,
+        #[serde(deserialize_with = "proof")]
+        proof: Vec<u8>,
+    },
+}
+
+/// Unpadded base64url. Only the [`RelayVerifier`] gives these bytes a meaning.
+fn proof<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    decode_key(&String::deserialize(deserializer)?)
+        .filter(|proof| !proof.is_empty())
+        .ok_or_else(|| serde::de::Error::custom("invalid proof"))
 }
 
 fn parse(line: &[u8]) -> Result<Request, HostError> {
@@ -53,6 +73,9 @@ fn parse(line: &[u8]) -> Result<Request, HostError> {
             v: 1, operation_id, ..
         }
         | Request::Bind {
+            v: 1, operation_id, ..
+        }
+        | Request::Replace {
             v: 1, operation_id, ..
         } if is_opaque_id(operation_id) => Ok(request),
         _ => Err(HostError::InvalidRequest),
@@ -90,6 +113,18 @@ pub(super) async fn respond(stream: &mut UnixStream, response: &Value) -> io::Re
 
 pub(super) fn refusal(code: &str) -> Value {
     json!({"v":1, "code":code})
+}
+
+/// The relay is the one of the configuration, whatever the caller believes.
+fn configured_account(origin: &RelayOrigin, account_id: String) -> Account {
+    Account {
+        relay_origin: origin.as_str().to_owned(),
+        account_id,
+    }
+}
+
+fn bound(space: &HostedSpace) -> Value {
+    json!({"spaceId":space.space_id.as_str(), "instanceId":space.instance_id})
 }
 
 impl<S: System, V: RelayVerifier> Host<S, V> {
@@ -159,15 +194,22 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
                 instance_id,
                 ..
             } => {
-                let account = Account {
-                    relay_origin: origin.as_str().to_owned(),
-                    account_id,
-                };
+                let account = configured_account(origin, account_id);
                 let space = self.bind_space(peer, &account, &instance_id, now).await?;
-                (
-                    operation_id,
-                    json!({"spaceId":space.space_id.as_str(), "instanceId":space.instance_id}),
-                )
+                (operation_id, bound(&space))
+            }
+            Request::Replace {
+                operation_id,
+                account_id,
+                instance_id,
+                proof,
+                ..
+            } => {
+                let account = configured_account(origin, account_id);
+                let space = self
+                    .replace_instance(peer, &account, &instance_id, &proof, now)
+                    .await?;
+                (operation_id, bound(&space))
             }
         };
         Ok(json!({"v":1, "operationId":id, "result":result}))
@@ -197,5 +239,42 @@ mod tests {
         let mut large = vec![b' '; MAX_LINE as usize];
         large.extend(line(&request));
         assert!(parse(&large).is_err());
+    }
+
+    #[test]
+    fn a_proof_belongs_to_a_replacement_and_is_never_optional() {
+        let line = |value: &Value| format!("{value}\n").into_bytes();
+        let bind = json!({"v":1,"op":"space.bind","operationId":"operation-local",
+            "accountId":"account-local","instanceId":"instance-local"});
+        assert!(matches!(parse(&line(&bind)), Ok(Request::Bind { .. })));
+        let mut replace = bind.clone();
+        replace["op"] = json!("space.replace");
+        assert!(parse(&line(&replace)).is_err());
+        replace["proof"] = json!("_-8");
+        assert!(matches!(
+            parse(&line(&replace)),
+            Ok(Request::Replace { proof, .. }) if proof == [0xff, 0xef]
+        ));
+        // Not even ignored: the caller would believe that it was checked.
+        let mut proven = bind;
+        proven["proof"] = json!("_-8");
+        assert!(parse(&line(&proven)).is_err());
+        for (field, value) in [
+            ("proof", Value::Null),
+            ("proof", json!("")),
+            ("proof", json!(true)),
+            ("proof", json!([255, 239])),
+            ("proof", json!("_-8=")),
+            ("proof", json!("/+8")),
+            ("proof", json!("_-9")),
+            ("v", json!(2)),
+            ("revokedInstanceId", json!("instance-former")),
+            ("relayOrigin", json!("https://example.test")),
+            ("spaceId", json!("another-space")),
+        ] {
+            let mut changed = replace.clone();
+            changed[field] = value;
+            assert!(parse(&line(&changed)).is_err(), "{changed}");
+        }
     }
 }

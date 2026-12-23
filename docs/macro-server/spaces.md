@@ -92,14 +92,15 @@ n’accepte de chemin, d’UID, d’unité ou de commande.
 
 | Opération | Espace propriétaire | Espace invité | `root` local |
 | --- | --- | --- | --- |
-| `space.self`, `space.bind` | Oui, pour lui-même | Oui, pour lui-même | Non |
+| `space.self`, `space.bind`, `space.replace` | Oui, pour lui-même | Oui, pour lui-même | Non |
 | `invitation.create`, `.cancel`, `.accept`, `.list` | Oui, si la machine est autorisée | Non | `.cancel`, `.list` |
 | `space.retire` | Invités et lui-même | Lui-même | Oui |
 | `space.suspend`, `space.resume` | Invités | Non | Oui |
 | `machine.sign` | Oui, défi typé et borné de C4 | Non | Non |
 
-Le gestionnaire accepte actuellement `space.self`, `machine.sign` et la première
-liaison `space.bind`. L’origine du relais vient de la configuration de l’hôte.
+Le gestionnaire accepte actuellement `space.self`, `machine.sign`, la première
+liaison `space.bind` et le remplacement `space.replace`. L’origine du relais vient
+de la configuration de l’hôte.
 Une connexion transporte une demande et une réponse. Le délai de trois secondes
 sur chaque lecture et écriture ne s’applique pas à la transaction de liaison.
 Une réussite renvoie `v`, `operationId` et `result`, un refus renvoie `v` et
@@ -108,8 +109,25 @@ Une réussite renvoie `v`, `operationId` et `result`, un refus renvoie `v` et
 et ajoute le refus `HOST_BUSY`. Un espace doit s’être déclaré prêt auprès de systemd
 avant sa première demande.
 
-Pour remplacer une instance révoquée, `space.bind` devra transmettre aussi une
-[preuve du relais](#remplacer-une-instance-révoquée).
+`space.replace` remplace une [instance révoquée](#remplacer-une-instance-révoquée) :
+
+```json
+{"v":1,"op":"space.replace","operationId":"…","accountId":"…","instanceId":"…","proof":"…"}
+```
+
+- `instanceId` est la nouvelle instance. `proof` contient les octets de la preuve du
+  relais, en base64url sans remplissage. L’hôte les remet tels quels à
+  `RelayVerifier`. Le résultat est celui de `space.bind`.
+- La demande est distincte de `space.bind`, dont les champs ne changent pas. Une preuve
+  absente, vide ou mal encodée donne `INVALID_REQUEST`, sans devenir une liaison
+  ordinaire. `space.bind` refuse aussi un champ `proof`, au lieu de l’ignorer.
+- Aucun champ ne nomme l’ancienne instance, l’espace ou la machine : l’hôte les
+  prend dans `host.db`. Une preuve qui ne les atteste pas donne `PROOF_REFUSED`.
+- Un espace jamais associé, un autre compte ou une instance déjà utilisée sur la
+  machine donnent `SPACE_IDENTITY_MISMATCH`.
+- Répéter la demande après une réponse perdue renvoie le même résultat. L’instance est
+  déjà enregistrée : la preuve n’est pas revérifiée et rien ne change. Une réussite
+  indique donc l’instance enregistrée, pas la validité de la preuve renvoyée.
 
 `invitation.accept` transmet l’acceptation vérifiée par le relais. Sa preuve est
 à définir en I2. L’hôte revérifie dans `host.db` le compte, l’échéance et
@@ -313,8 +331,10 @@ refuse toujours une autre instance que celle enregistrée.
 
 L’hôte vérifie que la preuve porte sur la machine, l’espace, le compte,
 l’instance enregistrée désormais révoquée et la nouvelle instance active. La preuve d’un ancien
-remplacement ne permet donc pas de revenir en arrière. **Son format reste à définir
-avec le relais.** `NoRelayProof` refuse tout remplacement en attendant.
+remplacement ne permet donc pas de revenir en arrière. L’espace la transmet avec
+[`space.replace`](#commandes-locales-vers-lhôte). **Son format reste à définir
+avec le relais.** Le service utilise `NoRelayProof`, qui refuse tout remplacement
+en attendant. Les essais du socket emploient un vérificateur simulé.
 
 1. Vérifier l’appelant, le compte, l’état `active` ou `suspended`, puis la preuve.
 2. Dans une transaction, enregistrer la nouvelle instance et augmenter la révision.

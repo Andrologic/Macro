@@ -568,8 +568,13 @@ ou le refuse avec `78`.
 
 ## Demandes aux autres missions
 
-- **Association (C2).** Raccorder
-  `space.bind` à `Host::replace_instance` pour les demandes de remplacement.
+- **Association (C2).** Le socket de l’hôte réserve `space.bind` à la première
+  association et transmet `space.replace` à `Host::replace_instance`. La preuve du
+  relais est obligatoire. Le client `ActiveOwner::replace` effectue un seul envoi
+  et vérifie l’espace et l’instance de la réponse. Il reste à l’appeler avant la
+  levée de la retenue, puis à relire l’identité auprès de l’hôte.
+  Le vérificateur de production reste à raccorder avant
+  de pouvoir autoriser un nouveau remplacement sur une installation.
 - **F1.** Qualifier une bibliothèque HPKE auditée pour le service et Desktop.
   Le [raccord de test](../../src-tauri/crates/macro-server/src/connect/https/tests/hpke.rs)
   appelle directement les opérations Auth de la bibliothèque AWS-LC. La

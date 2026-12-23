@@ -5,8 +5,10 @@
 mod machine;
 use super::{is_known, Connections, CONNECTIONS_PER_UID};
 use crate::{
-    connect::{producer::Clock, session::RelayOrigin},
-    host::{database, HostError, Kind, Peer, State},
+    connect::{canonical::encode_key, producer::Clock, session::RelayOrigin},
+    host::{
+        database, Host, HostError, HostedSpace, Kind, NoRelayProof, Peer, RelayVerifier, State,
+    },
     identity::effective_uid,
     support,
 };
@@ -63,8 +65,8 @@ fn listen(machine: &Machine) -> (UnixListener, PathBuf) {
 }
 
 /// Serve while `client` runs, then stop.
-async fn serving<T>(
-    host: &mut TestHost,
+async fn serving<V: RelayVerifier, T>(
+    host: &mut Host<FakeSystem, V>,
     listener: &UnixListener,
     client: impl Future<Output = T>,
 ) -> T {
@@ -212,6 +214,190 @@ async fn a_binding_survives_a_lost_client_and_a_restart() {
         json!({"v":1,"operationId":"operation-bind",
                "result":{"spaceId":support::B,"instanceId":"instance-bob"}})
     );
+}
+
+fn bind_request(instance: &str) -> String {
+    let request = json!({"v":1, "op":"space.bind", "operationId":"operation-bind",
+        "accountId":BOB, "instanceId":instance});
+    format!("{request}\n")
+}
+
+fn replace_request(account_id: &str, instance: &str, proof: &[u8]) -> String {
+    let request = json!({"v":1, "op":"space.replace", "operationId":"operation-replace",
+        "accountId":account_id, "instanceId":instance, "proof":encode_key(proof)});
+    format!("{request}\n")
+}
+
+fn replaced_by(instance: &str) -> Value {
+    json!({"v":1, "operationId":"operation-replace",
+           "result":{"spaceId":support::B, "instanceId":instance}})
+}
+
+fn refused(code: &str) -> Value {
+    json!({"v":1, "code":code})
+}
+
+/// Associate the space of the test through its socket.
+async fn associated(host: &mut TestHost, listener: &UnixListener, path: &PathBuf) -> HostedSpace {
+    let request = bind_request("instance-bob");
+    let answer = serving(host, listener, ask(path, &request)).await;
+    assert_eq!(answer["result"]["instanceId"], "instance-bob");
+    host.own_space(Peer(effective_uid())).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_replacement_needs_its_proof_and_only_changes_the_calling_space() {
+    let machine = Machine::new();
+    let mut host = host_with_guest(&machine).await;
+    let (listener, path) = listen(&machine);
+    let (former, new) = ("instance-bob", "instance-bob-2");
+
+    // Even with its proof, a replacement is not a first association.
+    let unbound = host.own_space(Peer(effective_uid())).await.unwrap();
+    let early = replacement_proof(&host, &unbound, former, new);
+    let request = replace_request(BOB, new, &early);
+    let answer = serving(&mut host, &listener, ask(&path, &request)).await;
+    assert_eq!(answer, refused("SPACE_IDENTITY_MISMATCH"));
+
+    let bob = associated(&mut host, &listener, &path).await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let others = machine.snapshot_without(&bob);
+    let before = machine.snapshot();
+    let valid = replacement_proof(&host, &bob, former, new);
+    let mut refusals = vec![
+        // Without a proof, another instance is refused as before.
+        (bind_request(new), "SPACE_IDENTITY_MISMATCH"),
+        (
+            replace_request(ALICE, new, &valid),
+            "SPACE_IDENTITY_MISMATCH",
+        ),
+        (replace_request(BOB, "short", &valid), "INVALID_REQUEST"),
+        (replace_request(BOB, new, b""), "INVALID_REQUEST"),
+        // Attested, but already the instance of another space.
+        (
+            replace_request(
+                BOB,
+                "instance-alice",
+                &replacement_proof(&host, &bob, former, "instance-alice"),
+            ),
+            "SPACE_IDENTITY_MISMATCH",
+        ),
+    ];
+    for proof in [
+        b"revoked".to_vec(),
+        replacement_proof(&host, &bob, former, "instance-bob-3"),
+        replacement_proof(&host, &bob, "instance-old", new),
+        replacement_proof(&host, &alice, former, new),
+    ] {
+        refusals.push((replace_request(BOB, new, &proof), "PROOF_REFUSED"));
+    }
+    serving(&mut host, &listener, async {
+        for (request, code) in &refusals {
+            assert_eq!(ask(&path, request).await, refused(code), "{request}");
+        }
+    })
+    .await;
+    assert_same(&machine.snapshot(), &before);
+    assert_eq!(host.own_space(Peer(bob.uid)).await.unwrap(), bob);
+
+    let request = replace_request(BOB, new, &valid);
+    let answer = serving(&mut host, &listener, ask(&path, &request)).await;
+    assert_eq!(answer, replaced_by(new));
+    let replaced = host.own_space(Peer(bob.uid)).await.unwrap();
+    assert_eq!(replaced.revision, bob.revision + 1);
+    machine.assert_live(&replaced, "open", None);
+
+    // The former instance does not come back, even with the proof it had.
+    serving(&mut host, &listener, async {
+        let late = ask(&path, &bind_request(former)).await;
+        assert_eq!(late, refused("SPACE_IDENTITY_MISMATCH"));
+        let late = ask(&path, &replace_request(BOB, former, &valid)).await;
+        assert_eq!(late, refused("PROOF_REFUSED"));
+    })
+    .await;
+    assert_eq!(host.own_space(Peer(bob.uid)).await.unwrap(), replaced);
+    assert_eq!(host.own_space(Peer(alice.uid)).await.unwrap(), alice);
+    assert_same(&machine.snapshot_without(&bob), &others);
+}
+
+#[tokio::test]
+async fn a_replacement_survives_a_failure_a_lost_client_and_a_restart() {
+    let machine = Machine::new();
+    let mut host = host_with_guest(&machine).await;
+    let (listener, path) = listen(&machine);
+    let bob = associated(&mut host, &listener, &path).await;
+    let new = "instance-bob-2";
+    let proof = replacement_proof(&host, &bob, "instance-bob", new);
+    let request = replace_request(BOB, new, &proof);
+
+    // The machine fails before the commit: the same request is sent again.
+    machine.fail_at(0, false);
+    let answer = serving(&mut host, &listener, ask(&path, &request)).await;
+    assert!(machine.failed());
+    assert_eq!(answer, refused("HOST_SYSTEM_FAILED"));
+    assert_eq!(host.own_space(Peer(bob.uid)).await.unwrap(), bob);
+
+    serving(&mut host, &listener, async {
+        let mut lost = UnixStream::connect(&path).await.unwrap();
+        lost.write_all(request.as_bytes()).await.unwrap();
+        drop(lost);
+        let started = Instant::now();
+        while ask(&path, SELF).await["result"]["instanceId"] != new {
+            assert!(started.elapsed() < PROMPT, "the replacement was cancelled");
+        }
+    })
+    .await;
+    let replaced = host.own_space(Peer(bob.uid)).await.unwrap();
+    assert_eq!(replaced.revision, bob.revision + 1);
+    host.close().await.unwrap();
+
+    // Sent again while no host runs, then as a plain binding.
+    let mut waiting = UnixStream::connect(&path).await.unwrap();
+    waiting.write_all(request.as_bytes()).await.unwrap();
+    let mut host = restarted(&machine, 2).await;
+    let answer = serving(&mut host, &listener, read(&mut waiting)).await;
+    assert_eq!(answer, replaced_by(new));
+    let answer = serving(&mut host, &listener, ask(&path, &bind_request(new))).await;
+    assert_eq!(answer["result"]["instanceId"], new);
+    assert_eq!(host.own_space(Peer(bob.uid)).await.unwrap(), replaced);
+}
+
+/// Verifier of the real service.
+#[tokio::test]
+async fn without_a_relay_verifier_the_socket_replaces_nothing() {
+    let machine = Machine::new();
+    let mut host = host_with_guest(&machine).await;
+    let (listener, path) = listen(&machine);
+    let bob = associated(&mut host, &listener, &path).await;
+    let new = "instance-bob-2";
+    let proof = replacement_proof(&host, &bob, "instance-bob", new);
+    host.close().await.unwrap();
+
+    let started = Instant::now();
+    let mut host = loop {
+        let opened = Host::open(machine.base(), machine.system(), NoRelayProof, RETENTION, 2);
+        match opened.await {
+            Err(HostError::Locked) if started.elapsed() < PROMPT => {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            opened => break opened.unwrap(),
+        }
+    };
+    let before = machine.snapshot();
+    serving(&mut host, &listener, async {
+        for proof in [&proof[..], b"active", b"{\"revoked\":true}"] {
+            let answer = ask(&path, &replace_request(BOB, new, proof)).await;
+            assert_eq!(answer, refused("PROOF_REFUSED"));
+        }
+        // The association itself keeps working.
+        let answer = ask(&path, &bind_request("instance-bob")).await;
+        assert_eq!(answer["result"]["instanceId"], "instance-bob");
+    })
+    .await;
+    assert_eq!(host.own_space(Peer(bob.uid)).await.unwrap(), bob);
+    let policy = machine.policy(support::B);
+    assert_eq!(policy["revision"], bob.revision);
+    assert_same(&machine.snapshot(), &before);
 }
 
 #[tokio::test]

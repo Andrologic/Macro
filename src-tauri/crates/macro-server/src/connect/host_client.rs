@@ -3,7 +3,9 @@
 use super::{
     association::{Associated, PendingOffer},
     association_store::{record_association, AssociationError, Outcome},
+    canonical::encode_key,
     ensure,
+    identity::{Binding, Usage},
     producer::{register_offer, Clock, OfferSession},
     session::{is_32_bytes, is_opaque_id, RelayOrigin, Secret, SigningKey},
     transport::RelayTransport,
@@ -20,6 +22,7 @@ use tokio::{
 };
 
 const LIMIT: u64 = 64 * 1024;
+const SOCKET: &str = "/run/macro-server/host.sock";
 const INVALID: Code = Code("exchange_correlation");
 const OFFLINE: Code = Code("unavailable");
 
@@ -61,6 +64,7 @@ async fn exchange(socket: &Path, uid: u32, mut request: Value) -> Check<Value> {
             match error["code"].as_str() {
                 Some("FORBIDDEN") => Code("forbidden"),
                 Some("SPACE_IDENTITY_MISMATCH") => Code("identity_mismatch"),
+                Some("PROOF_REFUSED") => Code("proof_refused"),
                 Some("HOST_BUSY" | "HOST_SYSTEM_FAILED" | "HOST_STORAGE_FAILED") => OFFLINE,
                 _ => INVALID,
             }
@@ -76,7 +80,19 @@ async fn exchange(socket: &Path, uid: u32, mut request: Value) -> Check<Value> {
 }
 
 async fn call(request: Value) -> Check<Value> {
-    exchange(Path::new("/run/macro-server/host.sock"), 0, request).await
+    exchange(Path::new(SOCKET), 0, request).await
+}
+
+fn bind_request(binding: &Binding) -> Value {
+    json!({"op":"space.bind", "instanceId":binding.instance_id, "accountId":binding.account_id})
+}
+
+/// The host must name the space and the instance of the request that it accepted.
+fn check_bound(result: &Value, binding: &Binding) -> Check {
+    ensure(
+        *result == json!({"spaceId":binding.space_id,"instanceId":binding.instance_id}),
+        "identity_mismatch",
+    )
 }
 
 /// Identity supplied by the host for one already associated personal space.
@@ -108,6 +124,37 @@ impl ActiveOwner {
 
     pub fn origin(&self) -> &RelayOrigin {
         &self.origin
+    }
+
+    /// Ask the host to replace the revoked instance of this space, after
+    /// authenticating the confirmation of the new one from this relay. `proof`
+    /// holds the bytes of the relay, which only the host interprets.
+    ///
+    /// The host answers `proof_refused` if they do not attest this replacement.
+    /// This never falls back to [`Owner::bind`] and writes nothing in the space:
+    /// a restored space stays on hold until `release_hold`, to call afterwards.
+    ///
+    /// The request is sent once. After `unavailable` or `exchange_correlation`,
+    /// the host may have replaced the instance: the caller decides whether to
+    /// repeat the same call, which then changes nothing. After a success, this
+    /// identity is outdated: discover it again.
+    pub async fn replace(&self, associated: &Associated, proof: &[u8]) -> Check {
+        self.replace_at(Path::new(SOCKET), 0, associated.binding(), proof)
+            .await
+    }
+
+    async fn replace_at(&self, socket: &Path, uid: u32, binding: &Binding, proof: &[u8]) -> Check {
+        ensure(
+            binding.machine_id == self.machine_id
+                && binding.space_id == self.space_id.as_str()
+                && binding.machine_signing_public_key == self.public_key
+                && binding.usage == Usage::Personal,
+            "identity_mismatch",
+        )?;
+        ensure(!proof.is_empty(), "validation_failed")?;
+        let request = json!({"op":"space.replace", "instanceId":binding.instance_id,
+            "accountId":binding.account_id, "proof":encode_key(proof)});
+        check_bound(&exchange(socket, uid, request).await?, binding)
     }
 
     pub(super) fn from_host(space: &ServerSpaceId, result: Value) -> Check<Self> {
@@ -226,11 +273,7 @@ impl Owner {
             "identity_mismatch",
         )?;
         let outcome = record_association(store, &self.origin, associated, clock.now()).await?;
-        let result = call(json!({"op":"space.bind", "instanceId":binding.instance_id, "accountId":binding.account_id})).await?;
-        ensure(
-            result == json!({"spaceId":binding.space_id,"instanceId":binding.instance_id}),
-            "identity_mismatch",
-        )?;
+        check_bound(&call(bind_request(binding)).await?, binding)?;
         Ok(outcome)
     }
 }
@@ -238,7 +281,9 @@ impl Owner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{identity::effective_uid, support::A};
+    use crate::{
+        connect::association_store::tests::confirm_owner, identity::effective_uid, support::A,
+    };
     use tokio::net::UnixListener;
 
     #[test]
@@ -332,5 +377,202 @@ mod tests {
             let (result, ()) = tokio::join!(exchange(&path, uid, request()), serve);
             assert_eq!(result, expected);
         }
+    }
+
+    const PROOF: &[u8] = b"\xff\xefsynthetic-proof";
+
+    fn confirmed() -> Binding {
+        let keys = [encode_key(&[7; 32]), encode_key(&[8; 32])];
+        confirm_owner(keys, [4; 32]).binding().clone()
+    }
+
+    /// The host still knows the former instance of the space.
+    fn former_owner(binding: &Binding) -> ActiveOwner {
+        ActiveOwner {
+            origin: RelayOrigin::parse("https://relay.example").unwrap(),
+            space_id: ServerSpaceId::parse(&binding.space_id).unwrap(),
+            instance_id: "instance-former".into(),
+            machine_id: binding.machine_id.clone(),
+            public_key: binding.machine_signing_public_key.clone(),
+        }
+    }
+
+    /// Serve one connection. `answer` returns the whole line, or nothing to hang
+    /// up. The returned request is the only one that the client wrote.
+    async fn serve(listener: &UnixListener, answer: impl FnOnce(&Value) -> String) -> Value {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).await.unwrap();
+        let request = serde_json::from_str(&line).unwrap();
+        let response = answer(&request);
+        reader
+            .get_mut()
+            .write_all(response.as_bytes())
+            .await
+            .unwrap();
+        reader.get_mut().shutdown().await.unwrap();
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest).await.unwrap();
+        assert!(rest.is_empty());
+        request
+    }
+
+    fn success(request: &Value, result: Value) -> String {
+        let id = &request["operationId"];
+        format!("{}\n", json!({"v":1,"operationId":id,"result":result}))
+    }
+
+    /// The client ended its call, so another attempt would already be waiting.
+    async fn assert_no_other_connection(listener: &UnixListener) {
+        let another = timeout(Duration::from_millis(50), listener.accept()).await;
+        assert!(another.is_err(), "the request was sent again");
+    }
+
+    #[tokio::test]
+    async fn a_replacement_carries_its_proof_and_a_binding_never_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("host.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (uid, binding) = (effective_uid(), confirmed());
+        let owner = former_owner(&binding);
+        let bound = json!({"spaceId":binding.space_id, "instanceId":binding.instance_id});
+
+        let (result, request) = tokio::join!(
+            owner.replace_at(&path, uid, &binding, PROOF),
+            serve(&listener, |request| success(request, bound.clone())),
+        );
+        assert_eq!(result, Ok(()));
+        let id = request["operationId"].as_str().unwrap();
+        assert!(is_opaque_id(id));
+        assert_eq!(
+            request,
+            json!({"v":1, "op":"space.replace", "operationId":id,
+                "accountId":binding.account_id, "instanceId":binding.instance_id,
+                "proof":"_-9zeW50aGV0aWMtcHJvb2Y"})
+        );
+
+        let (result, request) = tokio::join!(
+            exchange(&path, uid, bind_request(&binding)),
+            serve(&listener, |request| success(request, bound.clone())),
+        );
+        assert_eq!(check_bound(&result.unwrap(), &binding), Ok(()));
+        assert_eq!(
+            request,
+            json!({"v":1, "op":"space.bind", "operationId":request["operationId"],
+                "accountId":binding.account_id, "instanceId":binding.instance_id})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_replacement_that_cannot_be_valid_never_reaches_the_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("host.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (uid, binding) = (effective_uid(), confirmed());
+        let owner = former_owner(&binding);
+        let changes: [fn(&mut Binding); 4] = [
+            |binding| binding.machine_id = "machine-other".into(),
+            |binding| binding.space_id = "another-space".into(),
+            |binding| binding.machine_signing_public_key = encode_key(&[9; 32]),
+            |binding| binding.usage = Usage::Invited,
+        ];
+        for change in changes {
+            let mut other = binding.clone();
+            change(&mut other);
+            assert_eq!(
+                owner.replace_at(&path, uid, &other, PROOF).await,
+                Err(Code("identity_mismatch"))
+            );
+        }
+        for (proof, code) in [
+            (vec![], "validation_failed"),
+            (vec![1; LIMIT as usize], "resource_limit"),
+        ] {
+            assert_eq!(
+                owner.replace_at(&path, uid, &binding, &proof).await,
+                Err(Code(code))
+            );
+        }
+        assert_no_other_connection(&listener).await;
+
+        // Another user holds the socket: it does not receive the proof.
+        assert_eq!(
+            owner.replace_at(&path, uid ^ 1, &binding, PROOF).await,
+            Err(Code("unauthorized"))
+        );
+        let (mut stream, _) = listener.accept().await.unwrap();
+        assert_eq!(stream.read(&mut [0]).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_replacement_is_translated_and_never_sent_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("host.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (uid, binding) = (effective_uid(), confirmed());
+        let owner = former_owner(&binding);
+        let mismatch = Code("identity_mismatch");
+        let refused = Code("proof_refused");
+        // Neither retried by a service, nor detailed to a client.
+        assert!(!refused.retryable());
+        assert_eq!(refused.wire(), "validation_failed");
+
+        let refusal = |code: &str| format!("{}\n", json!({"v":1,"code":code}));
+        let mut answers = vec![
+            (refusal("PROOF_REFUSED"), refused),
+            (refusal("SPACE_IDENTITY_MISMATCH"), mismatch),
+            (refusal("FORBIDDEN"), Code("forbidden")),
+            (refusal("HOST_BUSY"), OFFLINE),
+            (refusal("HOST_SYSTEM_FAILED"), OFFLINE),
+            (refusal("HOST_STORAGE_FAILED"), OFFLINE),
+            // As a host that does not know this request yet.
+            (refusal("INVALID_REQUEST"), INVALID),
+            (refusal("proof_refused"), INVALID),
+            // The answer is lost, whole or in part.
+            (String::new(), INVALID),
+            (refusal("PROOF_REFUSED").trim_end().into(), INVALID),
+        ];
+        for malformed in [
+            json!({"v":2, "code":"PROOF_REFUSED"}),
+            json!({"code":"PROOF_REFUSED"}),
+            json!({"v":1, "code":"PROOF_REFUSED", "proof":encode_key(PROOF)}),
+            json!({"v":1, "operationId":"operation-other", "result":
+                {"spaceId":binding.space_id, "instanceId":binding.instance_id}}),
+        ] {
+            answers.push((format!("{malformed}\n"), INVALID));
+        }
+        for (answer, code) in answers {
+            let (result, request) = tokio::join!(
+                owner.replace_at(&path, uid, &binding, PROOF),
+                serve(&listener, |_| answer.clone()),
+            );
+            assert_eq!(result, Err(code), "{answer}");
+            assert_eq!(request["op"], "space.replace");
+            assert_no_other_connection(&listener).await;
+        }
+
+        // An accepted request must name this space and the new instance only.
+        for result in [
+            json!({"spaceId":binding.space_id, "instanceId":owner.instance_id}),
+            json!({"spaceId":"another-space", "instanceId":binding.instance_id}),
+            json!({"spaceId":binding.space_id}),
+            json!({"spaceId":binding.space_id, "instanceId":binding.instance_id,
+                "proof":encode_key(PROOF)}),
+            Value::Null,
+        ] {
+            let (outcome, _) = tokio::join!(
+                owner.replace_at(&path, uid, &binding, PROOF),
+                serve(&listener, |request| success(request, result.clone())),
+            );
+            assert_eq!(outcome, Err(mismatch), "{result}");
+            assert_no_other_connection(&listener).await;
+        }
+
+        drop(listener);
+        assert_eq!(
+            owner.replace_at(&path, uid, &binding, PROOF).await,
+            Err(OFFLINE)
+        );
     }
 }
