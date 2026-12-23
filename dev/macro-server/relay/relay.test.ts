@@ -51,8 +51,7 @@ function prove(key: KeyObject, domain: Proof, challenge: Wire, subject: Wire, or
   return sign(null, proofBytes(domain, origin, challenge, subject), key).toString('base64url');
 }
 
-function newOffer(change: (offer: Wire) => void = () => {}) {
-  const machine = signingKey();
+function newOffer(change: (offer: Wire) => void = () => {}, machine = signingKey()) {
   const space = signingKey();
   const now = Date.now() + skew;
   const offer: Wire = {
@@ -89,8 +88,7 @@ function confirmation(device: Device, { subject, secret }: NewOffer, change: Wir
 const spaceProof = (secret: string) => (request: Wire) => timingSafeEqual(
   Buffer.from(request.body.confirmation_hmac, 'hex'), createHmac('sha256', secret).update(associationTranscript(request)).digest());
 
-async function associate(account = id('account')) {
-  const created = newOffer();
+async function associate(account = id('account'), created = newOffer()) {
   expect((await send('/offers', registration(created, await offerChallenge()))).status).toBe(200);
   const device = relay.openDevice(account);
   const request = confirmation(device, created);
@@ -528,4 +526,231 @@ test('the signed offer has its own temporary channel and a lost decision returns
   expect((await send(path + '/decision', decision, token)).body).toEqual(answer.body);
   skew += HOUR;
   expect((await send(path + '/poll', { contract }, token)).status).toBe(401);
+});
+
+/** Association of the same space on the same machine, with new keys. */
+const reassociate = ({ offer, machine, binding }: Associated) => associate(binding.account_id, newOffer(next => {
+  next.machine = offer.machine;
+  next.space.space_id = offer.space.space_id;
+}, machine));
+
+const stateChallenge = async (machineId: string) => (await send(`/machines/${machineId}/state/challenges`, { contract })).body;
+const stateProof = (challenge: Wire, subject: Wire, key: KeyObject, domain: Proof = 'machine-state-proof', origin?: string) => ({
+  contract, challenge_id: challenge.challenge_id, subject, signature: prove(key, domain, challenge, subject, origin),
+});
+/** Ask like the verifier of the host: one challenge for one question. */
+async function ask({ binding, machine }: Associated, kind: string, claim: Wire = {}) {
+  const subject: Wire = { kind, machine_id: binding.machine_id, ...claim };
+  const challenge = await stateChallenge(binding.machine_id);
+  const reply = await send(`/machines/${binding.machine_id}/state`, stateProof(challenge, subject, machine.privateKey));
+  if (reply.status === 200) {
+    expect(reply.body).toEqual({
+      contract, challenge_id: challenge.challenge_id, subject, observed_at: expect.any(String), result: expect.any(Object),
+    });
+  }
+  return reply;
+}
+const replacement = (former: Associated, next: Associated, change: Wire = {}) => ask(former, 'instance.replacement', {
+  space_id: former.binding.space_id, account_id: former.binding.account_id,
+  revoked_instance_id: former.binding.instance_id, instance_id: next.binding.instance_id, ...change,
+});
+async function revocation({ binding, path, space }: Associated, applied: boolean, key = space.privateKey, change: Wire = {}) {
+  const challenge = (await send(`${path}/revocation/challenges`, { contract })).body;
+  const subject = { account_id: binding.account_id, instance_id: binding.instance_id, space_id: binding.space_id, applied, ...change };
+  return send(`${path}/revocation`, stateProof(challenge, subject, key, 'instance-revocation-proof'));
+}
+const recovery = (target: Associated, token: string, ...former: unknown[]) =>
+  send(`${target.path}/recovery`, { contract, former_instance_ids: former }, token);
+
+test('a machine proves its key on a fresh challenge for each question', async () => {
+  const alice = await associate();
+  const bruno = await associate();
+  const machineId = alice.binding.machine_id;
+  const subject = { kind: 'guest.authorization', machine_id: machineId };
+  const attempt = async (build: (challenge: Wire) => Wire, from = machineId) =>
+    (await send(`/machines/${machineId}/state`, build(await stateChallenge(from)))).status;
+  const key = alice.machine.privateKey;
+  expect(await attempt(c => stateProof(c, subject, bruno.machine.privateKey))).toBe(401);
+  expect(await attempt(c => stateProof(c, subject, alice.space.privateKey))).toBe(401);
+  expect(await attempt(c => stateProof(c, subject, key, 'machine-offer-proof'))).toBe(401);
+  expect(await attempt(c => stateProof(c, subject, key, 'machine-state-proof', 'https://relay.example'))).toBe(401);
+  expect(await attempt(c => stateProof(c, { ...subject, machine_id: bruno.binding.machine_id }, key))).toBe(401);
+  expect(await attempt(c => ({ ...stateProof(c, subject, key), subject: { ...subject, kind: 'instance.replacement' } }))).toBe(400);
+  expect(await attempt(c => stateProof(c, { ...subject, note: 'sign me' }, key))).toBe(400);
+  expect(await attempt(c => stateProof(c, { ...subject, kind: 'constructor' }, key))).toBe(400);
+  expect(await attempt(c => stateProof(c, null as never, key))).toBe(400);
+  // A challenge of another machine, then of an instance.
+  expect(await attempt(c => stateProof(c, subject, key), bruno.binding.machine_id)).toBe(401);
+  expect((await send(`/machines/${machineId}/state`, stateProof(await sessionChallenge(alice), subject, key))).status).toBe(401);
+
+  const valid = stateProof(await stateChallenge(machineId), subject, key);
+  expect((await send(`/machines/${machineId}/state`, valid)).status).toBe(200);
+  expect((await send(`/machines/${machineId}/state`, valid)).status).toBe(401);
+  const late = stateProof(await stateChallenge(machineId), subject, key);
+  skew = 2 * 60_000;
+  expect((await send(`/machines/${machineId}/state`, late)).status).toBe(401);
+  // An unknown machine gets a challenge, then the same refusal.
+  const unknown = id('machine');
+  const proof = stateProof(await stateChallenge(unknown), { ...subject, machine_id: unknown }, key);
+  expect((await send(`/machines/${unknown}/state`, proof)).status).toBe(401);
+});
+
+test('a replacement is attested only from a revoked instance to the active one', async () => {
+  const first = await associate();
+  expect(await rejection(reassociate(first))).toBe('identity_reused');
+  relay.revokeInstance(first.binding.instance_id);
+  const copied = newOffer(offer => { offer.space.signing_public_key = first.space.publicKey; });
+  copied.space = first.space;
+  expect(await rejection(associate(first.binding.account_id, copied))).toBe('key_reused');
+  const second = await reassociate(first);
+  const attested = await replacement(first, second);
+  expect(attested.status).toBe(200);
+  const { revoked_at } = attested.body.result;
+  expect(Date.parse(revoked_at)).toBeLessThanOrEqual(Date.parse(attested.body.observed_at));
+
+  // Every field of the claim counts.
+  for (const field of ['space_id', 'account_id', 'revoked_instance_id', 'instance_id']) {
+    expect((await replacement(first, second, { [field]: id('other') })).status).toBe(404);
+  }
+  const bruno = await associate();
+  expect((await replacement(first, bruno)).status).toBe(404);
+  // Another machine, with its own valid key, asks the same question.
+  const { kind, machine_id: _, ...claim } = attested.body.subject;
+  expect((await ask(bruno, kind, claim)).status).toBe(404);
+  // No way back, and no replacement of an instance by itself.
+  expect((await replacement(second, first)).status).toBe(409);
+  expect((await replacement(first, first)).status).toBe(409);
+  expect((await replacement(second, second)).status).toBe(409);
+
+  // The new instance is revoked in turn: the same question is now refused.
+  relay.revokeInstance(second.binding.instance_id);
+  expect((await replacement(first, second)).status).toBe(409);
+  skew = HOUR;
+  const third = await reassociate(first);
+  relay.revokeInstance(first.binding.instance_id);
+  expect((await replacement(first, third)).body.result).toEqual({ revoked_at });
+  expect((await replacement(second, third)).status).toBe(200);
+  // The machine keeps its key, even without an active instance.
+  relay.revokeInstance(third.binding.instance_id);
+  const usurped = newOffer(offer => { offer.machine.machine_id = first.binding.machine_id; });
+  expect(await rejection(associate(first.binding.account_id, usurped))).toBe('identity_mismatch');
+});
+
+test('a restored space reads the stop of its former instances, then its own association', async () => {
+  const former = await associate();
+  const { account_id, instance_id } = former.binding;
+  const formerToken = await open(former);
+  // Another machine and another space of the same account.
+  const restored = await associate(account_id);
+  let token = await open(restored);
+  const state = (change: Wire) => ({ instance_id, state: 'revoked', revoked_at: null, acknowledged_at: null, ...change });
+  const read = async () => (await recovery(restored, token, instance_id)).body;
+  expect((await read()).former).toEqual([state({ state: 'active' })]);
+  expect((await revocation(former, false)).body).toMatchObject(state({ state: 'active' }));
+  expect((await revocation(former, true)).status).toBe(409);
+
+  relay.revokeInstance(instance_id);
+  expect((await recovery(former, formerToken)).status).toBe(401);
+  const revoked = await read();
+  expect(revoked).toEqual({
+    contract, observed_at: expect.any(String), former: [state({ revoked_at: expect.any(String) })],
+    association: {
+      account_id, instance_id: restored.binding.instance_id,
+      rights_generation: restored.rights.generation, rights_validated_at: restored.receipt.recorded_at,
+    },
+  });
+  const { revoked_at } = revoked.former[0];
+
+  // Silent former server: both dates of the relay give the elapsed time.
+  skew = 24 * HOUR;
+  token = await open(restored);
+  const waited = await read();
+  expect(waited.former).toEqual(revoked.former);
+  expect(Date.parse(waited.observed_at) - Date.parse(revoked_at)).toBeGreaterThanOrEqual(24 * HOUR);
+  skew = 0;
+  token = await open(restored);
+
+  // Reading the revocation is not a confirmation. Only the former key confirms.
+  expect((await revocation(former, false)).body).toMatchObject(state({ revoked_at }));
+  expect((await revocation(former, true, restored.space.privateKey)).status).toBe(401);
+  expect((await revocation(former, true, former.machine.privateKey)).status).toBe(401);
+  expect((await revocation(former, true, undefined, { space_id: restored.binding.space_id })).status).toBe(401);
+  expect((await revocation(former, 'yes' as never)).status).toBe(400);
+  expect((await read()).former).toEqual([state({ revoked_at })]);
+  const { acknowledged_at } = (await revocation(former, true)).body;
+  expect(acknowledged_at).toEqual(expect.any(String));
+  skew = 1_000;
+  expect((await revocation(former, true)).body.acknowledged_at).toBe(acknowledged_at);
+  expect((await read()).former).toEqual([state({ revoked_at, acknowledged_at })]);
+});
+
+test('a recovery reading needs the new session and never crosses an account', async () => {
+  const alice = await associate();
+  const bruno = await associate();
+  const token = await open(alice);
+  const own = alice.binding.instance_id;
+  expect((await recovery(alice, token)).body.former).toEqual([]);
+  expect((await recovery(alice, random())).status).toBe(401);
+  expect((await recovery(bruno, token)).status).toBe(401);
+  expect((await recovery(alice, token, own)).status).toBe(404);
+  expect((await recovery(alice, token, id('instance'))).status).toBe(404);
+  expect((await recovery(alice, token, bruno.binding.instance_id)).status).toBe(404);
+  relay.revokeInstance(bruno.binding.instance_id);
+  expect((await recovery(alice, token, bruno.binding.instance_id)).status).toBe(404);
+  expect((await recovery(alice, token, own, own)).status).toBe(400);
+  expect((await recovery(alice, token, ...Array.from({ length: 33 }, () => id('instance')))).status).toBe(400);
+  expect((await send(`${alice.path}/recovery`, { contract, former_instance_ids: 'all' }, token)).status).toBe(400);
+  relay.revokeInstance(own);
+  expect((await recovery(alice, token)).status).toBe(401);
+});
+
+test('an acceptance is attested for its machine, its invitation and its account', async () => {
+  const owner = await associate();
+  const other = await associate();
+  const machineId = owner.binding.machine_id;
+  const guest = relay.openDevice(id('account'));
+  const invitation = id('invitation');
+  const expires = Date.now() + HOUR;
+  const invite = (account = guest.account_id, instance = owner.binding.instance_id) => refusal(() => relay.invite(instance, invitation, account, expires));
+  const accept = (session = guest.session_id) => refusal(() => relay.acceptInvitation(session, invitation));
+  const claim = { invitation_id: invitation, account_id: guest.account_id };
+  const acceptance = (change: Wire = {}, from = owner) => ask(from, 'invitation.acceptance', { ...claim, ...change });
+
+  expect(invite()).toBe('forbidden');
+  relay.authorizeGuests(machineId, true);
+  relay.authorizeGuests(other.binding.machine_id, true);
+  expect([invite(), invite()]).toEqual([null, null]);
+  expect(invite(id('account'))).toBe('operation_conflict');
+  expect(invite(guest.account_id, other.binding.instance_id)).toBe('operation_conflict');
+  expect((await acceptance()).status).toBe(409);
+  expect(accept(owner.device.session_id)).toBe('not_found');
+  relay.authorizeGuests(machineId, false);
+  expect(accept()).toBe('forbidden');
+  relay.authorizeGuests(machineId, true);
+  skew = HOUR;
+  expect(accept()).toBe('association_expired');
+  skew = 0;
+  expect(accept()).toBeNull();
+
+  const { status, body } = await acceptance();
+  expect(status).toBe(200);
+  skew = HOUR;
+  expect(accept()).toBeNull();
+  expect((await acceptance()).body.result).toEqual(body.result);
+  expect((await acceptance({ account_id: owner.binding.account_id })).status).toBe(404);
+  expect((await acceptance({ invitation_id: id('invitation') })).status).toBe(404);
+  expect((await acceptance({}, other)).status).toBe(404);
+});
+
+test('the authorization of a machine is its current one', async () => {
+  const target = await associate();
+  const other = await associate();
+  const current = async (from = target) => (await ask(from, 'guest.authorization')).body.result;
+  expect(await current()).toEqual({ authorization: 'withdrawn' });
+  relay.authorizeGuests(target.binding.machine_id, true);
+  expect(await current()).toEqual({ authorization: 'active' });
+  expect(await current(other)).toEqual({ authorization: 'withdrawn' });
+  relay.authorizeGuests(target.binding.machine_id, false);
+  expect(await current()).toEqual({ authorization: 'withdrawn' });
+  expect(refusal(() => relay.authorizeGuests(id('machine'), true))).toBe('not_found');
 });

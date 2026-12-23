@@ -1,0 +1,135 @@
+# Attestations d’état du relais de recette
+
+Ce protocole de test fournit au futur client Rust les réponses que demandent
+[`RelayVerifier`](../../../src-tauri/crates/macro-server/src/host/system.rs) et
+[`release_hold`](../../../src-tauri/crates/macro-server/src/recovery/hold.rs).
+**Ce n’est pas un format convenu avec Macro Connect.**
+
+Une attestation est une réponse HTTPS lue au moment de la décision. Le relais ne la
+signe pas : seul le client qui a ouvert la connexion TLS peut s’y fier. Une copie
+transmise par un espace ne prouve rien.
+
+## Routes
+
+Toutes sont en `POST` sous `/pilot/v2/macro-server`, avec des corps à champs fermés
+et `contract: "macro-server-1"`. Les défis suivent
+[`connect.md`](../../../docs/macro-server/connect.md#défi-et-preuves-de-possession) :
+deux minutes, un seul usage, même après un échec. La signature Ed25519 couvre
+`canonicalJson({domain, value: {relay_origin, challenge, subject}})`.
+
+| Route | Accès |
+| --- | --- |
+| `/machines/{id}/state/challenges`, `/instances/{id}/revocation/challenges` | Libre. Corps `{contract}`. |
+| `/machines/{id}/state` | Clé de la machine, domaine `macro-server-1/machine-state-proof` |
+| `/instances/{id}/revocation` | Clé de signature de l’instance, même révoquée, domaine `macro-server-1/instance-revocation-proof` |
+| `/instances/{id}/recovery` | Session de service de la nouvelle instance |
+
+Les deux routes signées reçoivent `{contract, challenge_id, subject, signature}`.
+
+### État pour l’hôte
+
+La clé de la machine est celle de sa première association confirmée. Elle reste
+imposée après la révocation de toutes ses instances. Une nouvelle instance ne peut
+pas reprendre les clés d’une instance révoquée. Réponse :
+`{contract, challenge_id, subject, observed_at, result}`.
+
+| Méthode Rust | `subject`, avec `kind` et `machine_id` | `result` |
+| --- | --- | --- |
+| `replacement` | `instance.replacement`, `space_id`, `account_id`, `revoked_instance_id`, `instance_id` | `{revoked_at}` |
+| `acceptance` | `invitation.acceptance`, `invitation_id`, `account_id` | `{accepted_at}` |
+| `guest_authorization` | `guest.authorization` | `{authorization: "active" \| "withdrawn"}` |
+
+- **Remplacement.** L’ancienne instance est révoquée et la nouvelle est active, pour
+  la même machine, le même espace et le même compte, lors d’une seule lecture.
+- **Acceptation.** Elle est définitive et reste attestée après un retrait de la
+  machine. L’hôte contrôle l’autorisation à part.
+- **Autorisation.** Une machine jamais autorisée reçoit `withdrawn`.
+
+### Levée de la retenue
+
+L’espace restauré envoie `{contract, former_instance_ids}` à `/recovery`, avec
+32 identifiants distincts au plus :
+
+```json
+{
+  "contract": "macro-server-1",
+  "observed_at": "2026-12-23T12:00:00.000Z",
+  "association": {
+    "account_id": "account-demo", "instance_id": "instance-new",
+    "rights_generation": 1, "rights_validated_at": "2026-12-23T11:59:00.000Z"
+  },
+  "former": [{
+    "instance_id": "instance-old", "state": "revoked",
+    "revoked_at": "2026-12-22T11:00:00.000Z", "acknowledged_at": null
+  }]
+}
+```
+
+| Réponse | Valeur Rust |
+| --- | --- |
+| `association` et origine configurée du client | `Reassociation`. La génération et la date sont celles du reçu, que `record_association` compare ensuite. |
+| `acknowledged_at` renseigné | `StopProof::Acknowledged` |
+| `state: "revoked"` sans accusé | `StopProof::Revoked` avec `revoked_at` et `observed_at`. `release_hold` contrôle les 24 heures. |
+| `state: "active"` | Aucun `FormerStop`. Révoquer d’abord. |
+
+L’ancien serveur utilise `/revocation` avec le sujet
+`{account_id, instance_id, space_id, applied}`. `applied: false` lit l’état.
+`applied: true` confirme l’arrêt, uniquement après l’avoir enregistré localement et
+avoir empêché tout nouveau départ. Réponse : `{contract, challenge_id, observed_at}`
+et les quatre champs d’un élément de `former`. Répéter l’accusé conserve sa date.
+
+## Refus
+
+Un refus vaut `{contract, code}` et n’est jamais une preuve.
+
+| Statut | Cause |
+| --- | --- |
+| 400 | Forme invalide |
+| 401 | Clé, défi, session ou identité refusés, y compris une machine ou instance inconnue |
+| 404 | Ressource absente ou appartenant à un autre compte, espace ou machine |
+| 409 | État non atteint : ancienne instance active, nouvelle révoquée, invitation en attente, accusé sans révocation |
+| 429 | Trop de défis en attente |
+
+## Règles pour le client Rust
+
+1. Accepter uniquement le certificat du relais et l’origine de la demande, sans
+   redirection ni proxy.
+2. Demander un défi et l’état **pendant** l’appel du vérificateur. Ne conserver
+   aucune réponse pour une décision ultérieure.
+3. Exiger l’égalité de `challenge_id` et de tout le `subject`, puis refuser tout champ
+   inconnu. Une erreur réseau ou un refus donne `ProofRefused`.
+4. Remplacer l’instance chez l’hôte, lire `/recovery`, appeler `release_hold`, puis
+   `record_association`.
+
+## Scénario de test
+
+Ces appels Bun simulent l’administration et les appareils. Ils n’ont pas de route.
+
+| Méthode | Effet |
+| --- | --- |
+| `revokeInstance(instance)` | Révocation définitive. L’identifiant et la première date restent au registre jusqu’à l’arrêt du relais. |
+| `authorizeGuests(machine, actif)` | Décision de l’opérateur du relais |
+| `invite(instance, invitation, compte, échéance en ms)` | Invitation depuis une instance personnelle |
+| `acceptInvitation(session, invitation)` | Acceptation par une session du compte invité |
+
+Pour simuler 24 heures sans fausser la date des droits, l’option `now` peut renvoyer
+une heure passée pendant le seul appel à `revokeInstance`.
+
+```bash
+bun test ./dev/macro-server/relay/relay.test.ts
+```
+
+## Limites
+
+- **Hôte installé sans réseau.** Son unité impose `PrivateNetwork=yes`. Il ne peut pas
+  interroger ces routes, et `proof: &[u8]` ne transporte pas l’authenticité de TLS. Le
+  vérificateur de test devra donc interroger le relais lui-même et ignorer `proof`.
+  Le service réel exige une décision, par exemple une attestation signée par le relais
+  sur un défi créé par l’hôte.
+- **Signature de la machine.** `machine.sign` ne connaît pas encore le domaine
+  `machine-state-proof`. Le test Rust devra signer avec une clé synthétique.
+- **Accusé.** Le relais prouve qui a confirmé l’arrêt, pas que l’arrêt a eu lieu.
+- **Invitations.** Ni leur annulation, ni leur lien avec l’association de l’espace
+  invité ne sont simulés.
+- **Raccord.** Aucun client Rust n’utilise encore ces routes et `association.ts` ne les
+  appelle pas. L’état disparaît avec le relais.

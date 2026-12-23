@@ -20,6 +20,7 @@ const DELIVERY_MS = 60_000;
 const EXECUTE_MS = 5_000;
 const MAX_CHALLENGES = 256;
 const MAX_DELIVERIES = 32;
+const MAX_FORMER = 32;
 const CAPABILITIES = ['macro-server-rights-1', 'macro-server-mandates-1', 'macro-server-receipts-1'];
 
 const ERROR_CODES: string[] = schema.$defs.errorCode.enum;
@@ -30,7 +31,8 @@ const STATUS: Record<string, number> = {
   message_too_large: 413, resource_limit: 429, unavailable: 503,
 };
 
-export type Proof = 'machine-offer-proof' | 'space-offer-proof' | 'service-session-proof';
+export type Proof = 'machine-offer-proof' | 'space-offer-proof' | 'service-session-proof'
+  | 'machine-state-proof' | 'instance-revocation-proof';
 export type Device = Pick<SessionActor, 'account_id' | 'session_id' | 'device_id'>;
 /** Only an `answered` message can be authenticated, by opening it. */
 export type Outcome =
@@ -51,6 +53,8 @@ interface Delivery {
 }
 interface Instance {
   binding: Wire;
+  /** Generation and date of the receipt that created the instance. */
+  association: { rights_generation: number; rights_validated_at: string };
   sessions: Map<string, Session>;
   rights: Map<string, Wire>;
   deliveries: Map<string, Delivery>;
@@ -58,6 +62,17 @@ interface Instance {
   revocations: Wire[];
   waiters: Set<() => void>;
 }
+/** What remains of an instance revoked for good. */
+interface Retired { binding: Wire; revokedAt: string; acknowledgedAt: string | null }
+/** `key` is the one confirmed with the first instance of the machine. */
+interface Machine { key: string; guests: boolean }
+interface Invitation { machineId: string; accountId: string; expires: number; acceptedAt: string | null }
+/** Fields of each question that a machine may ask, besides `kind` and `machine_id`. */
+const MACHINE_QUERIES = new Map([
+  ['instance.replacement', ['space_id', 'account_id', 'revoked_instance_id', 'instance_id']],
+  ['invitation.acceptance', ['invitation_id', 'account_id']],
+  ['guest.authorization', []],
+]);
 interface Confirmation {
   id: string;
   request: Wire;
@@ -133,6 +148,10 @@ export class TestRelay {
   private readonly challenges = new Map<string, { purpose: string; challenge: Wire }>();
   private readonly offers = new Map<string, Offer>();
   private readonly instances = new Map<string, Instance>();
+  /** Never emptied: a revoked identifier stays revoked. */
+  private readonly retired = new Map<string, Retired>();
+  private readonly machines = new Map<string, Machine>();
+  private readonly invitations = new Map<string, Invitation>();
   private readonly devices = new Map<string, Device>();
 
   constructor({ now = Date.now, pollMs = POLL_MS, syncPage = 128 }: RelayOptions = {}) {
@@ -186,6 +205,16 @@ export class TestRelay {
     if (path === '/offers') return this.registerOffer(await this.body(request, ['contract', 'challenge_id', 'offer', 'offer_sha256', 'machine_signature', 'space_signature']));
     const offerRoute = /^\/offers\/([^/]+)\/(poll|decision)$/.exec(path);
     if (offerRoute) return this.offerExchange(offerRoute[1], offerRoute[2], request);
+    const [, machineId, step] = /^\/machines\/([^/]+)\/state(\/challenges)?$/.exec(path) ?? [];
+    if (machineId) {
+      ensure(ID.test(machineId), 'not_found');
+      // Like an instance, an unknown machine also gets a challenge.
+      if (step) {
+        await this.body(request, ['contract']);
+        return this.challenge(`machine/${machineId}`);
+      }
+      return this.machineState(machineId, await this.body(request, ['contract', 'challenge_id', 'subject', 'signature']));
+    }
     const [, id, action] = /^\/instances\/([^/]+)\/(.+)$/.exec(path) ?? [];
     ensure(id && ID.test(id), 'not_found');
     // An unknown instance also gets a challenge, so this route reveals nothing.
@@ -194,6 +223,13 @@ export class TestRelay {
       return this.challenge(id);
     }
     if (action === 'sessions') return this.openSession(id, await this.body(request, ['contract', 'challenge_id', 'subject', 'signature']));
+
+    // A revoked instance has no session left, but its key still proves who it is.
+    if (action === 'revocation/challenges') {
+      await this.body(request, ['contract']);
+      return this.challenge(`revocation/${id}`);
+    }
+    if (action === 'revocation') return this.revocation(id, await this.body(request, ['contract', 'challenge_id', 'subject', 'signature']));
 
     // The session is checked before the body is read, then again after it.
     const token = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
@@ -205,6 +241,10 @@ export class TestRelay {
     if (action === 'deliveries/poll') {
       await this.body(request, ['contract']);
       return this.poll(id, token, request.signal);
+    }
+    if (action === 'recovery') {
+      const { former_instance_ids } = await this.body(request, ['contract', 'former_instance_ids']);
+      return this.recovery(this.session(id, token).instance, former_instance_ids);
     }
     const [, deliveryId, effect] = /^deliveries\/([^/]+)\/(authorize|result)$/.exec(action) ?? [];
     ensure(deliveryId, 'not_found');
@@ -301,6 +341,87 @@ export class TestRelay {
     const session = instance?.sessions.get(token);
     ensure(instance && session && this.now() < session.expires, 'unauthorized');
     return { instance, session };
+  }
+
+  // Current state, read at the time of the answer. TLS authenticates it. Nothing
+  // here is signed by the relay, so a copied answer proves nothing.
+
+  /** Answer a machine about itself, or refuse. A refusal is never a proof. */
+  private machineState(id: string, body: Wire): Wire {
+    const challenge = this.takeChallenge(`machine/${id}`, body.challenge_id);
+    const fields = MACHINE_QUERIES.get(body.subject?.kind);
+    ensure(fields, 'validation_failed');
+    const subject = closed(body.subject, ['kind', 'machine_id', ...fields]);
+    ensure(['machine_id', ...fields].every(field => typeof subject[field] === 'string' && ID.test(subject[field])), 'validation_failed');
+    const machine = this.machines.get(id);
+    ensure(machine && subject.machine_id === id, 'unauthorized');
+    verifyProof(machine.key, proofBytes('machine-state-proof', this.origin, challenge, subject), body.signature);
+    return {
+      contract: CONTRACT, challenge_id: challenge.challenge_id, subject,
+      observed_at: iso(this.now()), result: this.machineResult(machine, subject),
+    };
+  }
+
+  private machineResult(machine: Machine, subject: Wire): Wire {
+    if (subject.kind === 'guest.authorization') return { authorization: machine.guests ? 'active' : 'withdrawn' };
+    if (subject.kind === 'invitation.acceptance') {
+      const invitation = this.invitations.get(subject.invitation_id);
+      ensure(invitation && invitation.machineId === subject.machine_id && invitation.accountId === subject.account_id, 'not_found');
+      ensure(invitation.acceptedAt, 'operation_conflict');
+      return { accepted_at: invitation.acceptedAt };
+    }
+    // Same machine, space and account on both sides. Then only the states differ.
+    const known = (instanceId: string) => {
+      const binding = this.instances.get(instanceId)?.binding ?? this.retired.get(instanceId)?.binding;
+      ensure(binding && ['machine_id', 'space_id', 'account_id'].every(field => binding[field] === subject[field]), 'not_found');
+    };
+    known(subject.revoked_instance_id);
+    known(subject.instance_id);
+    const former = this.retired.get(subject.revoked_instance_id);
+    ensure(former && this.instances.has(subject.instance_id), 'operation_conflict');
+    return { revoked_at: former.revokedAt };
+  }
+
+  /** Read by the instance itself, or its confirmation that it has stopped. */
+  private revocation(id: string, body: Wire): Wire {
+    const challenge = this.takeChallenge(`revocation/${id}`, body.challenge_id);
+    const subject = closed(body.subject, ['account_id', 'instance_id', 'space_id', 'applied']);
+    ensure(typeof subject.applied === 'boolean', 'validation_failed');
+    const retired = this.retired.get(id);
+    const binding = retired?.binding ?? this.instances.get(id)?.binding;
+    ensure(binding, 'unauthorized');
+    const { account_id, instance_id, space_id } = binding;
+    ensure(same(subject, { account_id, instance_id, space_id, applied: subject.applied }), 'unauthorized');
+    verifyProof(binding.instance_signing_public_key, proofBytes('instance-revocation-proof', this.origin, challenge, subject), body.signature);
+    if (subject.applied) {
+      ensure(retired, 'operation_conflict');
+      retired.acknowledgedAt ??= iso(this.now());
+    }
+    return { contract: CONTRACT, challenge_id: challenge.challenge_id, observed_at: iso(this.now()), ...this.instanceState(id) };
+  }
+
+  /** What a restored space needs to end its hold, through its new instance. */
+  private recovery(instance: Instance, former: unknown): Wire {
+    const { account_id, instance_id } = instance.binding;
+    ensure(Array.isArray(former) && former.length <= MAX_FORMER && new Set(former).size === former.length, 'validation_failed');
+    const states = former.map(id => {
+      const binding = this.instances.get(id)?.binding ?? this.retired.get(id)?.binding;
+      // Another account looks like a missing instance.
+      ensure(binding?.account_id === account_id && id !== instance_id, 'not_found');
+      return this.instanceState(id);
+    });
+    return {
+      contract: CONTRACT, observed_at: iso(this.now()),
+      association: { account_id, instance_id, ...instance.association }, former: states,
+    };
+  }
+
+  private instanceState(id: string): Wire {
+    const retired = this.retired.get(id);
+    return {
+      instance_id: id, state: retired ? 'revoked' : 'active',
+      revoked_at: retired?.revokedAt ?? null, acknowledged_at: retired?.acknowledgedAt ?? null,
+    };
   }
 
   private instanceMessage(instance: Instance, request: Wire): Wire {
@@ -555,6 +676,12 @@ export class TestRelay {
       machine_signing_public_key: machine.signing_public_key, instance_signing_public_key: space.signing_public_key,
       instance_encryption_public_key: space.encryption_public_key,
     };
+    // The key of a machine outlives its revoked instances.
+    const known = this.machines.get(machine.machine_id);
+    ensure(!known || known.key === machine.signing_public_key, 'identity_mismatch');
+    // With the same key, a revoked server could open a session on the new instance.
+    const retiredKeys = [...this.retired.values()].flatMap(({ binding: item }) => [item.instance_signing_public_key, item.instance_encryption_public_key]);
+    ensure(![space.signing_public_key, space.encryption_public_key].some(item => retiredKeys.includes(item)), 'key_reused');
     check(rules.validateBindings([...this.instances.values()].map(item => item.binding).concat(binding)));
     const rights = { ...device, instance_id: instanceId, generation: 1, state: 'granted', permissions: FIRST_PERMISSIONS };
     const created = {
@@ -564,8 +691,10 @@ export class TestRelay {
     };
     const message = answer(created, false);
     pending.receipt = created;
+    if (!known) this.machines.set(machine.machine_id, { key: machine.signing_public_key, guests: false });
     this.instances.set(instanceId, {
-      binding, sessions: new Map(), rights: new Map([[deviceKey(device), rights]]), deliveries: new Map(),
+      binding, association: { rights_generation: rights.generation, rights_validated_at: created.recorded_at },
+      sessions: new Map(), rights: new Map([[deviceKey(device), rights]]), deliveries: new Map(),
       receipts: new Map(), revocations: [], waiters: new Set(),
     });
     return message;
@@ -656,11 +785,47 @@ export class TestRelay {
     });
   }
 
-  /** Revoke an instance for good. Its identifier is random and never reused. */
+  /** Decision of the relay's operator. A machine starts without it. */
+  authorizeGuests(machineId: string, active: boolean) {
+    const machine = this.machines.get(machineId);
+    ensure(machine, 'not_found');
+    machine.guests = active;
+  }
+
+  /** Invite an account on the machine of a personal instance. Repeating it does nothing. */
+  invite(instanceId: string, invitationId: string, accountId: string, expires: number) {
+    const binding = this.instances.get(instanceId)?.binding;
+    ensure(binding?.usage === 'personal', 'not_found');
+    ensure(ID.test(invitationId) && ID.test(accountId), 'validation_failed');
+    const machineId: string = binding.machine_id;
+    const known = this.invitations.get(invitationId);
+    if (known) {
+      ensure(known.machineId === machineId && known.accountId === accountId && known.expires === expires, 'operation_conflict');
+      return;
+    }
+    ensure(this.machines.get(machineId)!.guests, 'forbidden');
+    ensure(this.now() < expires, 'validation_failed');
+    this.invitations.set(invitationId, { machineId, accountId, expires, acceptedAt: null });
+  }
+
+  /** Accept with the session of the invited account. The first acceptance is final. */
+  acceptInvitation(sessionId: string, invitationId: string) {
+    const device = this.device(sessionId);
+    const invitation = this.invitations.get(invitationId);
+    ensure(invitation?.accountId === device.account_id, 'not_found');
+    if (invitation.acceptedAt) return;
+    ensure(this.machines.get(invitation.machineId)!.guests, 'forbidden');
+    ensure(this.now() < invitation.expires, 'association_expired');
+    invitation.acceptedAt = iso(this.now());
+  }
+
+  /** Revoke an instance for good. Its identifier is random and never reused.
+   * A trace stays for the attestations, with the date of the first call. */
   revokeInstance(id: string) {
     const instance = this.instances.get(id);
     if (!instance) return;
     this.instances.delete(id);
+    this.retired.set(id, { binding: instance.binding, revokedAt: iso(this.now()), acknowledgedAt: null });
     for (const delivery of [...instance.deliveries.values()]) delivery.settle({ outcome: 'refused', code: 'not_found', source: 'relay' });
     this.wake(instance);
   }
