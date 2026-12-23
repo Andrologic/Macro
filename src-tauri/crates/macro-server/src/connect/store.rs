@@ -378,6 +378,19 @@ impl InstanceStore for SpaceInstanceStore {
         Ok(())
     }
 
+    async fn mandate_revoked(&self, id: &str) -> Result<bool, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM server_revocations WHERE instance_id = ?1 AND mandate_id = ?2)
+                 OR EXISTS(SELECT 1 FROM server_mandates WHERE instance_id = ?1 AND mandate_id = ?2
+                           AND revoked_at IS NOT NULL)",
+        )
+        .bind(&self.instance_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?)
+    }
+
     async fn renew_mandate(&self, previous: &Mandate, renewed: &Mandate) -> Result<(), StoreError> {
         // Only the validation may differ.
         let expected = Mandate {

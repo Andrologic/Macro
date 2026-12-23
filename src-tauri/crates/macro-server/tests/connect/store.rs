@@ -458,6 +458,13 @@ async fn a_page_of_revocations_is_applied_entirely_or_not_at_all() {
     assert_eq!(it.deployment("deployment-01").await, "revoked");
     assert_eq!(it.deployment("deployment-02").await, "active");
     assert_eq!(it.deployment("deployment-03").await, "revoked");
+    assert!(it.store.mandate_revoked(&first.mandate_id).await.unwrap());
+    assert!(it.store.mandate_revoked("mandate-unknown").await.unwrap());
+    assert!(!it
+        .store
+        .mandate_revoked(&replacement.mandate_id)
+        .await
+        .unwrap());
     let refused = it.store.renew_mandate(&first, &renewed(&first, 3)).await;
     assert_eq!(refused, Err(StoreError));
     let next = renewed(&replacement, 3);
@@ -630,7 +637,21 @@ async fn the_producer_applies_every_page_before_a_renewal() {
     let mut last = page(3, 1, true);
     last["result"]["revocations"][0]["mandate_id"] = "mandate-0001".into();
     bench.relay.0.lock().unwrap().messages.push_back(last);
-    assert_eq!(bench.producer.sync_revocations().await.unwrap(), 4);
+    // Neither the reconnect nor a later empty page may trigger validation
+    // of a stale in-memory copy.
+    for _ in 0..2 {
+        assert_eq!(
+            code(bench.producer.renew_mandate(&renewed).await),
+            Some("mandate_revoked")
+        );
+        let mut relay = bench.relay.0.lock().unwrap();
+        assert_eq!(
+            relay.received.last().unwrap().value()["operation"],
+            "mandate.sync"
+        );
+        relay.messages.push_back(page(4, 0, true));
+    }
+    assert_eq!(it.store.revocation_sequence().await.unwrap(), 4);
     let revoked = "SELECT revoked_at FROM server_mandates";
     assert_eq!(text(&it.space, revoked).await, "2026-01-10T07:00:10Z");
 }

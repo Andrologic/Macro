@@ -128,6 +128,9 @@ pub trait InstanceStore {
         revocations: Vec<Revocation>,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
+    /// Read the durable revocation history, including previous connections.
+    fn mandate_revoked(&self, id: &str) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
     /// Replace `previous` with `renewed`. Fail without writing when the stored
     /// mandate or the revocation sequence changed.
     fn renew_mandate(
@@ -610,7 +613,13 @@ where
                 && mandate.space_id == binding.space_id,
             "mandate_scope",
         )?;
+        mandate.check()?;
+        ensure(!mandate.is_revoked(), "mandate_revoked")?;
         let applied = self.sync_revocations().await?;
+        ensure(
+            !self.store.mandate_revoked(&mandate.mandate_id).await?,
+            "mandate_revoked",
+        )?;
         let started = self.clock.now();
         let body = json!({
             "mandate_id": mandate.mandate_id,

@@ -172,6 +172,9 @@ impl InstanceStore for MemoryStore {
         }
         Ok(())
     }
+    async fn mandate_revoked(&self, id: &str) -> Result<bool, StoreError> {
+        Ok(self.0.lock().unwrap().revoked.iter().any(|item| item == id))
+    }
     async fn renew_mandate(&self, _: &Mandate, renewed: &Mandate) -> Result<(), StoreError> {
         self.0.lock().unwrap().renewed.push(renewed.clone());
         Ok(())

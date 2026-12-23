@@ -154,7 +154,9 @@ incorrectes. Elle reste en mémoire : un redémarrage impose d’en créer une a
 ## Rythme
 
 Lire les révocations à chaque reconnexion, puis toutes les 30 secondes. Un
-mandat n’est renouvelé qu’après une lecture complète. L’appelant espace les
+mandat n’est renouvelé qu’après une lecture complète. Avant de demander une
+validation, le producteur vérifie les révocations locales et celles déjà reçues,
+même si la dernière page est vide. L’appelant espace les
 nouvelles tentatives après une erreur.
 
 ## Stockage
