@@ -9,6 +9,8 @@ import TaskQueue, { type WorkflowQueueRow } from '../tasks/TaskQueue';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
 import type { VersionKey } from '../../services/ipc/architectLibrary';
+import { selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
+import { OperateServerRowView } from './OperateServerRow';
 import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
@@ -40,13 +42,14 @@ export interface OperateColumnProps {
   readFailed: boolean;
   setFilter: (filter: OperateInboxFilter) => void;
   schedules?: readonly ScheduledLaunch[];
+  serverInbox?: OperateServerInbox;
   onSchedule?: () => void;
   onEditSchedule?: (schedule: ScheduledLaunch, number: number) => void;
   onRefreshSchedules?: () => void;
 }
 
 /** The column itself: classification comes from `selectOperateInbox`, never from here. */
-export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
+export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, serverInbox, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
   const { t, i18n } = useAgsdlTranslation();
   const projectId = useViewFilterStore(state => state.implement.projectId);
   const status = useViewFilterStore(state => state.implement.status);
@@ -85,6 +88,14 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
   const { followedRun } = useOperateSelection();
   const rows: WorkflowQueueRow[] = [];
+  if (allProjects && serverInbox) {
+    for (const row of selectOperateServerRows(serverInbox, filter, nowMs)) {
+      const done = row.kind === 'run' && isFinishedOperateRun(row.status);
+      rows.push({ id: 'server:' + row.key, activityAt: row.observedAtMs,
+        priority: row.kind === 'request' ? 0 : row.kind === 'deployment' ? 6 : done ? 5 : 3,
+        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView row={row} /> });
+    }
+  }
   const completed = new Set(sections.finished.map(run => run.key));
   // Identical titles across executions need an equally visible run name.
   const ownerByTitle = new Map<string, string>();

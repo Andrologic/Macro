@@ -1,0 +1,160 @@
+import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
+import { isFinishedOperateRun, searchKey } from './operateInboxModel';
+
+// Internal summaries for an injected reader. No Pilot task, wire operation or local run target.
+interface Binding {
+  origin: string;
+  account_id: string;
+  instance_id: string;
+  space_id: string;
+  session_id: string;
+  device_id: string;
+  generation: number;
+}
+
+interface Deployment {
+  deployment_id: string;
+  revision: number;
+  version: number;
+  state: 'active' | 'suspended';
+  label: string;
+  plan_sha256: string;
+  mandate_id: string;
+  mandateRead: {
+    observed_at: string;
+    departures: 'allowed' | 'expired' | 'revoked';
+    mandate: Pick<Binding, 'account_id' | 'instance_id' | 'space_id'> & {
+      mandate_id: string;
+      deployment_id: string;
+      deployment_revision: number;
+      plan_sha256: string;
+      state: 'active' | 'revoked';
+      expires_at: string;
+    };
+  };
+  revocation?: 'pending' | 'applied';
+  schedule?: { nextAtMs: number; timeZone: string };
+  lastResult?: OperateRunStatus;
+  activeRunId?: string;
+}
+
+interface Run {
+  id: string;
+  label: string;
+  status: OperateRunStatus;
+  reportSummary?: string;
+  requests: readonly { id: string; threadId: string; kind: 'question' | 'approval'; title: string }[];
+}
+
+export interface OperateServerInbox {
+  // Active bindings are replaced together on account change, independently of retained reads.
+  current: readonly Binding[];
+  reads: readonly OperateServerRead[];
+}
+
+export interface OperateServerRead {
+  online: boolean;
+  snapshot: {
+    origin: string;
+    space_id: string;
+    serverLabel: string;
+    observedAtMs: number;
+    rights: Omit<Binding, 'origin' | 'space_id'> & {
+      state: 'granted' | 'revoked';
+      permissions: readonly string[];
+    };
+    deployments: readonly Deployment[];
+    runs: readonly Run[];
+  };
+}
+
+type MandateStatus = 'allowed' | 'expired' | 'revoked' | 'pending' | 'unknown';
+function mandateStatus(item: Deployment, binding: Binding, now: number): MandateStatus {
+  const { mandate: m, departures, observed_at } = item.mandateRead;
+  if (m.account_id !== binding.account_id || m.instance_id !== binding.instance_id || m.space_id !== binding.space_id
+    || m.mandate_id !== item.mandate_id || m.deployment_id !== item.deployment_id
+    || m.deployment_revision !== item.revision || m.plan_sha256 !== item.plan_sha256) return 'unknown';
+  if (m.state === 'revoked' || item.revocation === 'applied' || departures === 'revoked') return 'revoked';
+  if (item.revocation === 'pending') return 'pending';
+  if (departures === 'expired' || !(Math.max(now, Date.parse(observed_at)) < Date.parse(m.expires_at))) return 'expired';
+  return departures;
+}
+
+interface Summary {
+  key: string;
+  binding: Binding;
+  serverLabel: string;
+  observedAtMs: number;
+  offline: boolean;
+  label: string;
+}
+export type OperateServerRow = Summary & (
+  | { kind: 'deployment'; deploymentId: string; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
+      schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
+      canLaunch: boolean; canSchedule: boolean; canRevoke: boolean }
+  | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
+  | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string;
+      canRespond: boolean; canApprove: boolean }
+);
+
+export function selectOperateServerRows(
+  inbox: OperateServerInbox, filter: OperateInboxFilter, now: number,
+): OperateServerRow[] {
+  // Local plan and execution filters cannot address an instance resource.
+  if (filter.systemId || filter.runKey) return [];
+  const rows = new Map<string, OperateServerRow>();
+  const query = searchKey(filter.query?.trim() ?? '');
+  // A read replaces the entire scoped snapshot. Filter only after replacement
+  // so a removed item cannot reappear in search results or after revocation.
+  const latest = new Map<Binding, OperateServerRead>();
+  for (const read of inbox.reads) {
+    const { origin, space_id, rights, observedAtMs } = read.snapshot;
+    const current = inbox.current.find(binding => binding.origin === origin && binding.account_id === rights.account_id
+      && binding.instance_id === rights.instance_id && binding.space_id === space_id
+      && binding.session_id === rights.session_id && binding.device_id === rights.device_id
+      && binding.generation === rights.generation);
+    if (!current || !Number.isFinite(observedAtMs)) continue;
+    const prior = latest.get(current);
+    if (!prior || observedAtMs > prior.snapshot.observedAtMs
+      || (observedAtMs === prior.snapshot.observedAtMs && prior.snapshot.rights.state !== 'revoked')) {
+      latest.set(current, read);
+    }
+  }
+  for (const [current, { online, snapshot }] of latest) {
+    const { origin, rights, observedAtMs, serverLabel } = snapshot;
+    if (rights.state !== 'granted') continue;
+    const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, ...parts]);
+    const base = { binding: current, serverLabel, observedAtMs, offline: !online };
+    const has = (permission: string) => rights.permissions.includes(permission);
+    const add = (row: OperateServerRow) => {
+      const detail = row.kind === 'request' ? row.title : row.kind === 'run' ? row.reportSummary : '';
+      if (!query || searchKey([serverLabel, row.label, detail].join(' ')).includes(query)) rows.set(row.key, row);
+    };
+    if (has('deployments.read')) for (const item of snapshot.deployments) {
+      const mandate = mandateStatus(item, current, Math.max(now, observedAtMs));
+      const ready = online && mandate === 'allowed' && item.state === 'active';
+      add({ ...base, kind: 'deployment', key: key('deployment', item.deployment_id), label: item.label,
+        deploymentId: item.deployment_id, revision: item.revision,
+        version: item.version, state: item.state, mandate, schedule: item.schedule,
+        lastResult: has('runs.read') ? item.lastResult : undefined,
+        canLaunch: ready && !item.activeRunId && has('runs.launch'),
+        canSchedule: ready && has('schedules.manage'),
+        canRevoke: online && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
+    }
+    if (!has('runs.read')) continue;
+    for (const run of snapshot.runs) {
+      const terminal = isFinishedOperateRun(run.status);
+      const live = online && !terminal && run.status !== 'stopping';
+      add({ ...base, kind: 'run', key: key('run', run.id), runId: run.id, label: run.label, status: run.status,
+        reportSummary: run.reportSummary, canStop: live && has('runs.stop') });
+      if (terminal) continue;
+      for (const request of run.requests) {
+        add({ ...base, kind: 'request', key: key('request', run.id, request.threadId, request.id),
+          runId: run.id, requestId: request.id, label: run.label, reason: request.kind, title: request.title, threadId: request.threadId,
+          canRespond: live && request.kind === 'question' && has('decisions.respond'),
+          canApprove: live && request.kind === 'approval' && has('tools.approve') });
+      }
+    }
+  }
+  return [...rows.values()];
+}

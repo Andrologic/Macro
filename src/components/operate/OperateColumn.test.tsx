@@ -11,6 +11,7 @@ import type { OperateRunFacts } from '../../types/generated/ipc';
 import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
+import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
 import { OperateColumn } from './OperateNavigator';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 
@@ -679,4 +680,31 @@ it('keeps two runs of the same system distinct, and long names whole in their to
   expect(titles[0].className).toContain('truncate');
   expect(titles[0].title).toContain(`Articles · ${long.trim()}`);
   expect(titles[1].title).toContain('Articles · Short');
+});
+
+it('renders dated server summaries and clears them when the account changes', async () => {
+  const inbox = serverExample();
+  inbox.reads[0].online = false;
+  inbox.reads[0].snapshot.deployments[0].schedule = { nextAtMs: observed + HOUR, timeZone: 'Europe/Paris' };
+  const render = (serverInbox: typeof inbox) => <OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={serverInbox} />;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(render(inbox)));
+  const deployment = host.querySelector('[data-operate-server="deployment"]');
+  expect(deployment?.textContent).toContain('daily-summary · v3');
+  expect(deployment?.textContent).toContain('Europe/Paris');
+  expect(deployment?.textContent).toContain(text('server.offline'));
+  expect(deployment?.textContent).toContain('2026');
+  expect(host.textContent).toContain('Orders today: 3.');
+  expect(host.textContent).toContain('Which day?');
+  expect(host.querySelector('[data-operate-server] button')).toBeNull();
+  inbox.reads[0].snapshot.deployments[0].schedule = { nextAtMs: observed + HOUR, timeZone: 'Unknown/Zone' };
+  await act(async () => root!.render(render(inbox)));
+  expect(host.textContent).toContain('UTC (Unknown/Zone)');
+  expect(host.textContent).toContain('Orders today: 3.');
+  await act(async () => root!.render(render({ ...inbox, current: [{ ...inbox.current[0], account_id: 'other' }] })));
+  expect(host.querySelector('[data-operate-server]')).toBeNull();
+  expect(host.textContent).not.toContain('Server A');
 });

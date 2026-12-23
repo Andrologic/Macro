@@ -1373,6 +1373,16 @@
     "stopDescription": "실행이 영구적으로 종료됩니다. 실행 기록은 계속 볼 수 있습니다."
   },
   "inbox": {
+    "server": {
+      "offline": "오프라인",
+      "allowed": "유효한 위임",
+      "expired": "만료된 위임",
+      "revoked": "취소된 위임",
+      "pending": "취소 대기 중",
+      "unknown": "확인되지 않은 위임",
+      "suspended": "일시 중지됨",
+      "next": "다음 실행"
+    },
     "attention": "처리 필요",
     "active": "진행 중",
     "snoozedTasks": "미룬 작업",

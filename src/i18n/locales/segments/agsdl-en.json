@@ -1373,6 +1373,16 @@
     "stopDescription": "This will stop the run permanently. Its history will remain available."
   },
   "inbox": {
+    "server": {
+      "offline": "Offline",
+      "allowed": "Mandate valid",
+      "expired": "Mandate expired",
+      "revoked": "Mandate revoked",
+      "pending": "Revocation pending",
+      "unknown": "Mandate unverified",
+      "suspended": "Suspended",
+      "next": "Next run"
+    },
     "attention": "Needs attention",
     "active": "In progress",
     "snoozedTasks": "Snoozed",

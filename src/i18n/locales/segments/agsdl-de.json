@@ -1373,6 +1373,16 @@
     "stopDescription": "Die Ausführung wird endgültig beendet. Ihr Verlauf bleibt verfügbar."
   },
   "inbox": {
+    "server": {
+      "offline": "Nicht verbunden",
+      "allowed": "Mandat gültig",
+      "expired": "Mandat abgelaufen",
+      "revoked": "Mandat widerrufen",
+      "pending": "Widerruf ausstehend",
+      "unknown": "Mandat ungeprüft",
+      "suspended": "Ausgesetzt",
+      "next": "Nächster Start"
+    },
     "attention": "Handlungsbedarf",
     "active": "In Bearbeitung",
     "snoozedTasks": "Zurückgestellt",

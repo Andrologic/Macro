@@ -1373,6 +1373,16 @@
     "stopDescription": "La ejecución terminará de forma definitiva. Su historial seguirá disponible."
   },
   "inbox": {
+    "server": {
+      "offline": "Sin conexión",
+      "allowed": "Mandato válido",
+      "expired": "Mandato caducado",
+      "revoked": "Mandato revocado",
+      "pending": "Revocación pendiente",
+      "unknown": "Mandato sin verificar",
+      "suspended": "Suspendido",
+      "next": "Próxima ejecución"
+    },
     "attention": "Pendientes",
     "active": "En curso",
     "snoozedTasks": "Pospuestas",

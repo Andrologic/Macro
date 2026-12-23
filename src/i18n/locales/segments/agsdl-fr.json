@@ -1373,6 +1373,16 @@
     "stopDescription": "L’exécution s’arrêtera définitivement. Son historique restera consultable."
   },
   "inbox": {
+    "server": {
+      "offline": "Hors ligne",
+      "allowed": "Mandat valide",
+      "expired": "Mandat expiré",
+      "revoked": "Mandat révoqué",
+      "pending": "Révocation en attente",
+      "unknown": "Mandat non vérifié",
+      "suspended": "Suspendu",
+      "next": "Prochain départ"
+    },
     "attention": "À traiter",
     "active": "En cours",
     "snoozedTasks": "Reportées",

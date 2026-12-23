@@ -1373,6 +1373,16 @@
     "stopDescription": "実行は完全に停止します。履歴は引き続き確認できます。"
   },
   "inbox": {
+    "server": {
+      "offline": "オフライン",
+      "allowed": "委任は有効です",
+      "expired": "委任の有効期限切れ",
+      "revoked": "委任は取り消されました",
+      "pending": "取り消し待ち",
+      "unknown": "委任は未確認です",
+      "suspended": "一時停止中",
+      "next": "次回の実行"
+    },
     "attention": "対応が必要",
     "active": "実行中",
     "snoozedTasks": "保留中",
