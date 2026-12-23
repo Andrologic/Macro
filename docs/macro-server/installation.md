@@ -407,22 +407,30 @@ instance et le départ unique sont testés [séparément avec le relais local](.
 
 ### Recette de la mise à jour en activité
 
-Le 23 décembre 2026, **199 contrôles ont réussi** dans une VM Ubuntu 24.04.5
+Le 23 décembre 2026, **211 contrôles ont réussi** dans une VM Ubuntu 24.04.5
 ARM64, dont les 11 contrôles du diagnostic avant association et les contrôles
 réseau des invités. Le paquet inclut le filtrage des adresses de l’hôte,
-avec un binaire compilé en mode debug puis allégé de ses symboles. La mise à
+avec un binaire optimisé. La recette a duré 304 secondes. La mise à
 jour utilise le même programme sous un numéro supérieur. L’hôte est le vrai programme. Le
 propriétaire actif et l’invité suspendu sont des témoins, et l’invité est inscrit à la main
 dans `host.db`.
 
 - Les deux témoins confirment que systemd retire les huit variables de proxy
   injectées pour le test et conserve la variable de contrôle.
-- Dans la VM seulement, la recette installe `libnss-resolve` puis ajoute
+- Dans la VM seulement, la recette installe `libnss-resolve` et `nftables` puis ajoute
   `192.0.2.7/32` à l’interface locale avant de lancer les espaces. Cette adresse
   de documentation est hors des plages privées. L’envoi local réussit sous le
   compte propriétaire et échoue sous le compte invité. Le témoin invité résout
   `_localdnsstub` sans exception IP. Le redémarrage suivant retire cette adresse.
-  Les [limites du filtrage](spaces.md) restent applicables.
+  Après la mise à jour, la VM ajoute à chaud `192.0.2.8` et `2001:db8::8`.
+  Un envoi UDP sous l’UID de l’invité, hors du groupe de contrôle, échoue pour
+  les deux adresses. Le propriétaire réussit les deux envois. Après suppression
+  de la table de l’invité et arrêt forcé du témoin, systemd rétablit le filtre
+  sans supprimer une table indépendante. Les [limites du filtrage](spaces.md)
+  restent applicables.
+- Une exécution séparée des phases initiales vérifie trois contrôles de plus
+  sur le socket de l’hôte. Sans preuve, le remplacement est invalide. Avec une
+  preuve non vérifiée, il est refusé. L’instance initiale reste active.
 - `dpkg` seul, une version antérieure, un travail en cours et un espace inconnu de
   l’hôte sont refusés. Les processus, les politiques et `host.db` restent identiques.
 - Un travail ajouté après l’arrêt de l’hôte annule la mise à jour sans arrêter les espaces.

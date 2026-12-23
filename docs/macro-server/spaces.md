@@ -207,21 +207,41 @@ intermédiaire et avec un environnement vidé. Chaque opération se répète apr
   Une fois par processus hôte, une autre unité teste sous le compte invité
   le refus des envois locaux et la résolution du nom synthétique
   `_localdnsstub`. Tout échec entraîne l’arrêt et la désactivation de l’unité invitée.
-- **Prérequis des invités sur Ubuntu 24.04.** Il faut `iproute2`, `systemd-resolved`
+- **Adresses ajoutées à chaud.** Le même fichier charge avec `ExecStartPre=+` une
+  table nftables `inet macro_server_<SpaceId>` propre à l’invité. Pour son UID
+  seulement, elle rejette les paquets routés vers `lo` et ceux dont la destination
+  est de type `local`, `broadcast`, `anycast` ou `multicast` (`fib daddr type`). Le
+  noyau cherche ce type dans ses routes à chaque paquet, donc une adresse ajoutée
+  est couverte sans relire l’inventaire. Deux chaînes de sortie contrôlent la
+  destination avant et après une éventuelle traduction d’adresse.
+  - systemd recharge la table avant chaque départ, y compris ses propres
+    redémarrages. Si `nft` manque ou échoue, l’invité ne démarre pas.
+  - L’hôte vérifie que systemd a chargé cette commande. Une fois par processus
+    hôte, il teste les règles sous le compte invité, sans `IPAddressDeny`.
+  - `PartOf=nftables.service` arrête ou redémarre l’invité avec ce service, qui
+    vide toutes les règles en s’arrêtant.
+  - Le retrait du compte supprime la table. Les autres tables, la résolution de
+    noms et l’espace du propriétaire ne changent pas.
+- **Prérequis des invités sur Ubuntu 24.04.** Il faut `iproute2`, `nftables`, `systemd-resolved`
   actif et [libnss-resolve](https://manpages.ubuntu.com/manpages/noble/en/man8/nss-resolve.8.html)
   avec `resolve` dans la ligne `hosts` de `/etc/nsswitch.conf`. Le paquet Macro
   ne change pas la résolution de noms de l’hôte. L’usage personnel ne dépend
-  pas de ce réglage.
+  ni de ce réglage ni de `nftables`, dont le service peut rester désactivé.
 - **Arrêt.** L’unité est désactivée et arrêtée. Les processus restants sont tués.
   L’opération réussit seulement si le groupe de contrôle est vide.
 
 **Limites**
 
-- Le filtre utilise les adresses présentes au contrôle. Une nouvelle adresse
-  ajoutée pendant le fonctionnement, une redirection externe ou une modification
-  ultérieure des règles par un administrateur ne sont pas couvertes. Un redémarrage
-  automatique de l’unité par systemd conserve le dernier filtre. Avant la bêta,
-  il reste à assurer la protection pendant ces changements.
+- `root` peut retirer la table pendant le fonctionnement, par exemple avec
+  `nft flush ruleset`, ou en démarrant ou en rechargeant `nftables.service`, dont
+  la configuration par défaut vide les règles. Il reste alors `IPAddressDeny` avec
+  les adresses relevées au départ, jusqu’au prochain départ de l’unité. Une adresse
+  ajoutée à chaud n’est plus couverte pendant ce temps.
+- Une adresse publique redirigée vers la machine par un équipement externe n’est
+  pas reconnue comme locale.
+- La [recette en VM](installation.md#recette-de-la-mise-à-jour-en-activité)
+  couvre l’ajout à chaud d’adresses IPv4 et IPv6 sur l’interface locale,
+  puis la réinstallation des règles lors d’un redémarrage automatique.
 - L’unité de `macro-server host` peut écrire dans tout `/etc`, car `useradd` y
   remplace des fichiers et l’hôte y pose les limites des invités.
 

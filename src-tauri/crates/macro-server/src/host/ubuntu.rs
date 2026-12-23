@@ -34,6 +34,7 @@ const USERDEL: &str = "/usr/sbin/userdel";
 const SYSTEMCTL: &str = "/usr/bin/systemctl";
 const SYSTEMD_CREDS: &str = "/usr/bin/systemd-creds";
 const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
+const NFT: &str = "/usr/sbin/nft";
 
 /// Fixed by the unit, so the home of an account cannot be elsewhere.
 const SPACES: &str = "/var/lib/macro-server/spaces";
@@ -60,6 +61,13 @@ const DENIED: [&str; 13] = [
     "ff00::/8",
 ];
 const PROBE: &str = include_str!("../../../../../dev/macro-server/package/guest-network-check.sh");
+/// Run without `IPAddressDeny`: only the firewall can refuse these.
+const FIREWALL_PROBE: &str = "\
+printf x >/dev/udp/127.0.0.1/9 && exit 3
+printf x >/dev/udp/::1/9 && exit 3
+exit 0";
+/// A guest can still be removed once nftables is not installed any more.
+const REMOVE_TABLE: &str = "test ! -x \"$0\" || exec \"$0\" \"$1\"";
 
 const KILL_ATTEMPTS: u32 = 50;
 const KILL_PAUSE: Duration = Duration::from_millis(100);
@@ -186,18 +194,24 @@ impl UbuntuSystem {
     fn show(&mut self, unit: &str) -> io::Result<BTreeMap<String, String>> {
         let arguments = [
             "show",
-            "--property=LoadState,NeedDaemonReload,ActiveState,ControlGroup,IPAddressDeny,IPAddressAllow,Slice",
+            "--property=LoadState,NeedDaemonReload,ActiveState,ControlGroup,IPAddressDeny,IPAddressAllow,Slice,ExecStartPreEx",
             "--",
             unit,
         ];
         let output = self.run(SYSTEMCTL, &arguments, &[])?;
-        text(&output)?
-            .lines()
-            .map(|line| {
-                let (name, value) = line.split_once('=').ok_or_else(unreadable)?;
-                Ok((name.to_owned(), value.to_owned()))
-            })
-            .collect()
+        let mut shown = BTreeMap::<String, String>::new();
+        for line in text(&output)?.lines() {
+            let (name, value) = line.split_once('=').ok_or_else(unreadable)?;
+            // systemd prints one line per command.
+            shown
+                .entry(name.to_owned())
+                .and_modify(|all| {
+                    all.push('\n');
+                    all.push_str(value);
+                })
+                .or_insert_with(|| value.to_owned());
+        }
+        Ok(shown)
     }
 
     /// Control group of a unit, if it has one now.
@@ -224,6 +238,8 @@ impl UbuntuSystem {
     fn isolate(&mut self, space: &ServerSpaceId) -> io::Result<()> {
         let unit = unit(space);
         let path = self.drop_in(space);
+        let uid = self.account(space)?.ok_or(ErrorKind::NotFound)?;
+        let rules = firewall(space, uid);
         // The host itself has PrivateNetwork. Ask systemd for an unprivileged,
         // short-lived reader in the network namespace used by the spaces.
         let addresses = self.run(
@@ -245,7 +261,7 @@ impl UbuntuSystem {
             &[],
         )?;
         let local = local_addresses(&addresses)?;
-        let wanted = guest_network(&local);
+        let wanted = guest_network(&local, &rules);
         let current = match fs::read(&path) {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             other => Some(other?),
@@ -260,11 +276,11 @@ impl UbuntuSystem {
             self.systemctl(&["disable", &unit])?;
         }
         let mut shown = self.show(&unit)?;
-        if !is_isolated(&shown, &local)? {
+        if !is_isolated(&shown, &local, &rules)? {
             // systemd may not have read the drop-in yet.
             self.systemctl(&["daemon-reload"])?;
             shown = self.show(&unit)?;
-            if !is_isolated(&shown, &local)? {
+            if !is_isolated(&shown, &local, &rules)? {
                 return Err(io::Error::other(
                     "the unit of a guest does not deny the local networks",
                 ));
@@ -309,6 +325,22 @@ impl UbuntuSystem {
                 "/usr/bin/bash",
                 "-c",
                 PROBE,
+            ];
+            self.run(SYSTEMD_RUN, &arguments, &[])?;
+            // The rules use the type of an address, so a refused loopback also
+            // proves the case of an address that the machine gets later.
+            let load = format!("--property=ExecStartPre={}", load_firewall(&rules));
+            let arguments = [
+                "--quiet",
+                "--collect",
+                "--wait",
+                "--pipe",
+                "--property=RuntimeMaxSec=10",
+                &load,
+                &user,
+                "/usr/bin/bash",
+                "-c",
+                FIREWALL_PROBE,
             ];
             self.run(SYSTEMD_RUN, &arguments, &[])?;
             self.filters = true;
@@ -416,6 +448,25 @@ impl System for UbuntuSystem {
                 return Err(foreign_account());
             }
             self.run(GROUPDEL, &[&name], &[])?;
+        }
+        // No process of this account is left. The host has its own network
+        // namespace, so systemd removes the rules from the one of the machine.
+        if exists(&self.drop_in(space))? {
+            let arguments = [
+                "--quiet",
+                "--collect",
+                "--wait",
+                "--pipe",
+                "--property=RuntimeMaxSec=10",
+                "--property=CapabilityBoundingSet=CAP_NET_ADMIN",
+                "--property=NoNewPrivileges=yes",
+                "/usr/bin/bash",
+                "-c",
+                REMOVE_TABLE,
+                NFT,
+                &no_firewall(space),
+            ];
+            self.run(SYSTEMD_RUN, &arguments, &[])?;
         }
         // Last: until now, the unit could still be started by hand.
         if remove_drop_in(&self.drop_in(space))? {
@@ -591,13 +642,54 @@ fn local_addresses(bytes: &[u8]) -> io::Result<BTreeSet<String>> {
     loopback.then_some(found).ok_or_else(unreadable)
 }
 
-fn guest_network(local: &BTreeSet<String>) -> String {
+/// Remove the table of a guest, whether it exists or not.
+fn no_firewall(space: &ServerSpaceId) -> String {
+    let table = format!("table inet macro_server_{}", space.as_str());
+    format!("add {table}; delete {table}")
+}
+
+/// Replace the table of a guest in one transaction. It refuses what the kernel
+/// would deliver to the machine itself, by looking up each packet in the current
+/// routes. The second chain sees the destinations rewritten by NAT.
+///
+/// Only packets of this UID match. The rest of the firewall is unchanged.
+fn firewall(space: &ServerSpaceId, uid: u32) -> String {
+    let chain = |name: &str, priority: &str| {
+        format!(
+            "chain {name} {{ type filter hook output priority {priority}; \
+             meta skuid {uid} oifname lo drop; \
+             meta skuid {uid} fib daddr type {{ local, broadcast, anycast, multicast }} drop; }};"
+        )
+    };
+    format!(
+        "{}; table inet macro_server_{} {{ {} {} }}",
+        no_firewall(space),
+        space.as_str(),
+        chain("before_nat", "raw"),
+        chain("after_nat", "security"),
+    )
+}
+
+/// Value of `ExecStartPre`. `+` keeps root and the network of the machine.
+fn load_firewall(rules: &str) -> String {
+    format!("+{NFT} '{rules}'")
+}
+
+/// systemd loads the rules itself before each start, including its own restarts,
+/// and does not start the guest if that fails. Stopping or restarting
+/// `nftables.service` flushes every rule, so it does the same to the guest.
+fn guest_network(local: &BTreeSet<String>, rules: &str) -> String {
     format!(
         "# Written by the Macro Server host, which checks it before each start.\n\
+         [Unit]\n\
+         After=nftables.service\n\
+         PartOf=nftables.service\n\
          [Service]\n\
+         ExecStartPre={}\n\
          IPAddressDeny=\n\
          IPAddressAllow=\n\
          IPAddressDeny={}\n",
+        load_firewall(rules),
         DENIED
             .into_iter()
             .chain(local.iter().map(String::as_str))
@@ -650,7 +742,16 @@ fn remove_drop_in(path: &Path) -> io::Result<bool> {
 
 /// Whether the loaded unit has the limits of a guest. Another drop-in may deny
 /// more, but not allow more.
-fn is_isolated(shown: &BTreeMap<String, String>, local: &BTreeSet<String>) -> io::Result<bool> {
+fn is_isolated(
+    shown: &BTreeMap<String, String>,
+    local: &BTreeSet<String>,
+    rules: &str,
+) -> io::Result<bool> {
+    // With these flags only, a failure is not ignored. Absent without a command.
+    let load = format!("{{ path={NFT} ; argv[]={NFT} {rules} ; flags=privileged ; ");
+    let loads = shown
+        .get("ExecStartPreEx")
+        .is_some_and(|commands| commands.lines().any(|command| command.starts_with(&load)));
     let denied: BTreeSet<_> = property(shown, "IPAddressDeny")?
         .split_whitespace()
         .collect();
@@ -658,7 +759,8 @@ fn is_isolated(shown: &BTreeMap<String, String>, local: &BTreeSet<String>) -> io
         && property(shown, "NeedDaemonReload")? == "no"
         && DENIED.iter().all(|range| denied.contains(range))
         && local.iter().all(|ip| denied.contains(ip.as_str()))
-        && property(shown, "IPAddressAllow")?.is_empty())
+        && property(shown, "IPAddressAllow")?.is_empty()
+        && loads)
 }
 
 /// Whether a process is left in a control group or below it.

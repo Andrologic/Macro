@@ -286,7 +286,7 @@ service)
     is "network of the host" "" "$(nsenter --net="/proc/$host/ns/net" ip -oneline link show up | grep -v ' lo:')"
 
     echo "-- tools for guests, inside the limits of the host unit"
-    is "guest DNS over Unix socket" 0 "$(code env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libnss-resolve)"
+    is "guest DNS and nftables" 0 "$(code env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libnss-resolve nftables)"
     sed -e 's/^Type=.*/Type=oneshot/' -e 's/^Restart=.*//' -e '/^Requires=/d' -e '/^After=/d' -e '/^WantedBy=/d' -e '/^\[Install\]/d' \
         -e 's#^ExecStart=.*#ExecStart=/bin/bash /opt/q4/guest.sh tools#' /usr/lib/systemd/system/macro-server-host.service \
         >/run/systemd/system/macro-q4-tools.service
@@ -403,6 +403,34 @@ update-cut)
     is "next update" 0 "$(code update)"; sed 's/^/     | /' last.log | tail -n 1
     is "identities, keys, policies and host.db" "$(cat kept)" "$(kept)"
     for id in "$a" "$b"; do is "one process" 1 "$(pgrep -c -U "ms-$id")"; done
+    # New addresses after startup, even for a process outside the guest cgroup.
+    pid=$(prop "$b" MainPID)
+    is "late IPv4" 0 "$(code ip addr add 192.0.2.8/32 dev lo)"
+    is "late IPv6" 0 "$(code ip -6 addr add 2001:db8::8/128 dev lo nodad)"
+    send_local() {
+        as "$1" python3 -I - "$2" <<'PYTHON'
+import socket, sys
+ip = sys.argv[1]
+with socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    try:
+        sock.sendto(b"x", (ip, 9))
+        print("sent")
+    except PermissionError:
+        print("denied")
+PYTHON
+    }
+    for ip in 192.0.2.8 2001:db8::8; do
+        is "owner $ip" sent "$(send_local "$a" "$ip")"
+        is "guest $ip" denied "$(send_local "$b" "$ip")"
+    done
+    is "same guest process" "$pid" "$(prop "$b" MainPID)"
+    is "control table" 0 "$(code nft add table inet q4_control)"
+    is "remove guest table" 0 "$(code nft delete table inet "macro_server_$b")"
+    systemctl kill -s SIGKILL "macro-server@$b"
+    restored() { systemctl is-active --quiet "macro-server@$b" && [ "$(prop "$b" MainPID)" != "$pid" ]; }
+    is "guest restarted" 0 "$(code wait_for 20 restored)"
+    is "control table preserved" 0 "$(code nft list table inet q4_control)"
+    is "guest rules restored" denied "$(send_local "$b" 192.0.2.8)"
     use_server
     ;;
 removal)

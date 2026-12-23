@@ -33,6 +33,9 @@ struct World {
     keeps_group: bool,
     global_address: Option<&'static str>,
     probe_failure: Option<i32>,
+    firewall_failure: Option<i32>,
+    /// Spaces whose rules were removed from the firewall.
+    unfiltered: Vec<String>,
     /// A parent with an IP exception.
     allowed_slice: Option<&'static str>,
     also_allowed: &'static str,
@@ -152,6 +155,13 @@ impl World {
                 )
             }
             ("systemd-run", [.., "-c", PROBE]) => (self.probe_failure.unwrap_or(0), vec![]),
+            ("systemd-run", [.., "-c", FIREWALL_PROBE]) => {
+                (self.firewall_failure.unwrap_or(0), vec![])
+            }
+            ("systemd-run", [.., "-c", REMOVE_TABLE, NFT, rules]) => {
+                self.unfiltered.push((*rules).to_owned());
+                (0, vec![])
+            }
             ("systemctl", ["daemon-reload"]) => {
                 self.loaded.clear();
                 for entry in fs::read_dir(&self.units).unwrap() {
@@ -204,11 +214,19 @@ impl World {
                 })
                 .unwrap_or_default()
         };
+        let load = last("ExecStartPre");
+        let load = match load.strip_prefix('+') {
+            Some(command) => format!(
+                "ExecStartPreEx={{ path={NFT} ; argv[]={} ; flags=privileged ; pid=0 }}\n",
+                command.replace('\'', "")
+            ),
+            None => String::new(),
+        };
         let active = self.state.active.contains(unit);
         let group = self.group(unit).exists();
         format!(
             "LoadState=loaded\nNeedDaemonReload=no\nActiveState={}\nControlGroup={}\n\
-             IPAddressDeny={}\nIPAddressAllow={}{}\nSlice={}\n",
+             IPAddressDeny={}\nIPAddressAllow={}{}\nSlice={}\n{load}",
             if active { "active" } else { "inactive" },
             if group {
                 format!("/macro.slice/{unit}")
@@ -525,6 +543,7 @@ fn removing_an_account_leaves_the_others() {
 #[test]
 fn removing_an_account_keeps_the_files_of_the_administrator() {
     let machine = Machine::new();
+    with_account(&machine, A, UID);
     machine.system().start_unit(&space(A), Kind::Guest).unwrap();
     let other = machine.drop_in(A).with_file_name("override.conf");
     fs::write(&other, "[Service]\n").unwrap();
@@ -621,6 +640,7 @@ fn the_unit_of_the_owner_is_started_then_enabled() {
 #[test]
 fn a_guest_starts_only_after_its_networks_are_denied() {
     let machine = Machine::new();
+    with_account(&machine, A, UID);
     let name = unit(&space(A));
     machine.world().state.enabled.insert(name.clone());
     let mut system = machine.system();
@@ -637,6 +657,7 @@ fn a_guest_starts_only_after_its_networks_are_denied() {
             "systemctl stop",
             "systemctl daemon-reload",
             "systemd-run --quiet",
+            "systemd-run --quiet",
             "systemctl start",
         ]
     );
@@ -646,6 +667,13 @@ fn a_guest_starts_only_after_its_networks_are_denied() {
         let value = contents.lines().rev().find(|line| line.starts_with(name));
         assert!(changes[3].contains(&format!("--property={} ", value.unwrap())));
     }
+    let load = contents
+        .lines()
+        .find(|line| line.starts_with("ExecStartPre="))
+        .unwrap();
+    assert!(changes[4].contains(&format!("--property={load} ")));
+    // Otherwise the static filter would hide a firewall that does nothing.
+    assert!(!changes[4].contains("IPAddressDeny"));
     assert!(machine.state().active.contains(&name));
     assert!(!machine.state().enabled.contains(&name));
 
@@ -667,13 +695,16 @@ fn a_guest_starts_only_after_its_networks_are_denied() {
     assert_eq!(machine.changes()[1], format!("systemctl stop {name}"));
     assert_eq!(fs::read_to_string(machine.drop_in(A)).unwrap(), contents);
 
-    Machine::survives_stops(|_| (), |system| system.start_unit(&space(A), Kind::Guest));
+    Machine::survives_stops(
+        |machine| with_account(machine, A, UID),
+        |system| system.start_unit(&space(A), Kind::Guest),
+    );
 }
 
 #[test]
 fn a_guest_without_proven_limits_is_stopped() {
     type Fault = fn(&mut World);
-    let faults: [(&str, Fault); 8] = [
+    let faults: [(&str, Fault); 10] = [
         ("system slice exception", |world| {
             world.allowed_slice = Some("system.slice")
         }),
@@ -681,6 +712,8 @@ fn a_guest_without_proven_limits_is_stopped() {
             world.allowed_slice = Some("-.slice")
         }),
         ("no filter", |world| world.probe_failure = Some(3)),
+        ("no firewall", |world| world.firewall_failure = Some(1)),
+        ("no account", |world| world.state.passwd.clear()),
         ("no resolver", |world| world.probe_failure = Some(2)),
         ("no address inventory", |world| {
             world.failing = vec![("systemd-run", 1)]
@@ -703,6 +736,7 @@ fn a_guest_without_proven_limits_is_stopped() {
     ];
     for (name, fault) in faults {
         let machine = Machine::new();
+        with_account(&machine, A, UID);
         // Both were started before the machine changed.
         machine.system().start_unit(&space(A), Kind::Guest).unwrap();
         machine.system().start_unit(&space(B), Kind::Owner).unwrap();
@@ -732,12 +766,15 @@ fn the_loaded_limits_may_only_be_stricter() {
                 ("NeedDaemonReload", reload),
                 ("IPAddressDeny", deny),
                 ("IPAddressAllow", allow),
+                ("ExecStartPreEx", LOAD),
             ]
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
         )
     };
+    const LOAD: &str =
+        "{ path=/usr/sbin/nft ; argv[]=/usr/sbin/nft rules ; flags=privileged ; pid=0 }";
     let is_isolated =
-        |shown: &BTreeMap<String, String>| super::is_isolated(shown, &BTreeSet::new());
+        |shown: &BTreeMap<String, String>| super::is_isolated(shown, &BTreeSet::new(), "rules");
     let all = DENIED.join(" ");
     let more = format!("203.0.113.0/24 {all}");
     assert!(is_isolated(&shown(&all, "", "no")).unwrap());
@@ -747,6 +784,25 @@ fn the_loaded_limits_may_only_be_stricter() {
     assert!(!is_isolated(&shown(&all, "127.0.0.0/8", "no")).unwrap());
     assert!(!is_isolated(&shown(&DENIED[1..].join(" "), "", "no")).unwrap());
     assert!(is_isolated(&BTreeMap::new()).is_err());
+
+    // The rules must be loaded as root, and a failure must prevent the start.
+    let mut unit = shown(&all, "", "no");
+    let other = "{ path=/usr/bin/true ; argv[]=/usr/bin/true ; flags= ; pid=0 }";
+    for (commands, expected) in [
+        (format!("{other}\n{LOAD}\n{other}"), true),
+        (other.into(), false),
+        (LOAD.replace("nft rules", "nft other"), false),
+        (LOAD.replace("flags=privileged", "flags="), false),
+        (
+            LOAD.replace("flags=privileged", "flags=ignore-failure privileged"),
+            false,
+        ),
+    ] {
+        unit.insert("ExecStartPreEx".into(), commands.clone());
+        assert_eq!(is_isolated(&unit).unwrap(), expected, "{commands}");
+    }
+    unit.remove("ExecStartPreEx");
+    assert!(!is_isolated(&unit).unwrap());
 }
 
 #[test]
@@ -842,9 +898,18 @@ fn tools_get_their_input_and_a_clean_environment() {
         .entry(Database::Group, "ms-missing")
         .unwrap()
         .is_none());
-    // Without a filter, the probe must not succeed.
-    let output = Processes.run("/usr/bin/bash", &["-c", PROBE], &[]).unwrap();
-    assert_eq!(output.code, Some(3));
+    // Without a filter, the probes must not succeed.
+    for probe in [PROBE, FIREWALL_PROBE] {
+        let output = Processes.run("/usr/bin/bash", &["-c", probe], &[]).unwrap();
+        assert_eq!(output.code, Some(3));
+    }
+    // Removing the rules is not an error once nftables is gone, and only then.
+    for (tool, code) in [("/usr/bin/macro-missing-tool", 0), ("/usr/bin/false", 1)] {
+        let output = Processes
+            .run("/usr/bin/bash", &["-c", REMOVE_TABLE, tool, "rules"], &[])
+            .unwrap();
+        assert_eq!(output.code, Some(code));
+    }
 }
 
 /// The package prepares the owner's space with the same names and limits.
@@ -897,8 +962,11 @@ fn the_guest_filter_covers_the_machines_own_global_addresses() {
     );
     let mut world = World::default();
     let name = unit(&space(A));
+    let rules = firewall(&space(A), UID);
     for (addresses, expected) in [(BTreeSet::new(), false), (local.clone(), true)] {
-        world.loaded.insert(name.clone(), guest_network(&addresses));
+        world
+            .loaded
+            .insert(name.clone(), guest_network(&addresses, &rules));
         let shown = world
             .show(&name)
             .lines()
@@ -907,7 +975,7 @@ fn the_guest_filter_covers_the_machines_own_global_addresses() {
                 (k.to_string(), v.to_string())
             })
             .collect();
-        assert_eq!(is_isolated(&shown, &local).unwrap(), expected);
+        assert_eq!(is_isolated(&shown, &local, &rules).unwrap(), expected);
     }
     for bad in [
         "[]",
@@ -921,6 +989,7 @@ fn the_guest_filter_covers_the_machines_own_global_addresses() {
 #[test]
 fn the_next_guest_start_replaces_an_outdated_network_filter() {
     let machine = Machine::new();
+    with_account(&machine, A, UID);
     let mut system = machine.system();
     machine.world().global_address = Some("192.0.2.7");
     system.start_unit(&space(A), Kind::Guest).unwrap();
@@ -935,4 +1004,49 @@ fn the_next_guest_start_replaces_an_outdated_network_filter() {
     );
     assert!(contents().contains("2001:db8::4/128"));
     assert!(!contents().contains("192.0.2.7/32"));
+}
+
+#[test]
+fn the_firewall_only_concerns_one_guest() {
+    let rules = firewall(&space(A), UID);
+    let table = format!("table inet macro_server_{A}");
+    // One transaction: the previous rules apply until the new ones do.
+    assert!(rules.starts_with(&format!("add {table}; delete {table}; {table} {{ ")));
+    assert_eq!(rules.matches("table ").count(), 3);
+    assert!(!rules.contains("flush"));
+    // Every rule names the account. Nothing else is dropped.
+    let drops: Vec<_> = rules.split("; ").filter(|r| r.ends_with("drop")).collect();
+    assert_eq!(drops.len(), 4);
+    assert!(drops
+        .iter()
+        .all(|rule| rule.starts_with(&format!("meta skuid {UID} "))));
+    // It is one quoted argument, without any specifier or variable of systemd.
+    assert!(!rules.contains(['\'', '"', '\\', '%', '$', '\n']));
+}
+
+#[test]
+fn removing_a_guest_removes_its_rules_after_its_account() {
+    let machine = Machine::new();
+    with_account(&machine, A, UID);
+    with_account(&machine, B, UID + 1);
+    let mut system = machine.system();
+    system.start_unit(&space(A), Kind::Guest).unwrap();
+    system.stop_unit(&space(A)).unwrap();
+    machine.calls();
+    // A failure keeps the drop-in, so the next attempt removes the rules.
+    machine.world().failing = vec![("systemd-run", 1)];
+    assert!(system.remove_account(&space(A)).is_err());
+    assert!(machine.drop_in(A).exists());
+    machine.world().failing.clear();
+    system.remove_account(&space(A)).unwrap();
+    assert!(!machine.drop_in(A).exists());
+    assert_eq!(machine.world().unfiltered, [no_firewall(&space(A))]);
+    let changes = machine.changes();
+    assert!(changes[0].starts_with("userdel "));
+    // The owner needs neither the rules nor nftables.
+    system.remove_account(&space(B)).unwrap();
+    assert!(!machine
+        .calls()
+        .iter()
+        .any(|call| call.starts_with("systemd-run")));
 }
