@@ -165,7 +165,6 @@ mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
 mod macos_window_menu;
 mod operate_browser;
-pub use operate_browser::chrome::host::run_operate_chrome_host;
 mod secrets;
 mod speech;
 mod state_manager;
@@ -810,7 +809,6 @@ pub fn run() {
             operate_browser::on_page_load(webview, payload.event());
         })
         .manage(AppQuitState::default())
-        .manage(operate_browser::chrome::ChromeLink::default())
         .manage(operate_browser::preview::Previews::default())
         .manage(operate_browser::preview::recording::Review::default())
         .manage(operate_browser::profiles::Profiles::default())
@@ -1042,9 +1040,6 @@ pub fn run() {
             operate_browser::navigation::operate_browser_navigate,
             operate_browser::navigation::operate_browser_find,
             operate_browser::navigation::operate_browser_open_chrome,
-            operate_browser::chrome::install::operate_chrome_setup,
-            operate_browser::chrome::operate_chrome_pair,
-            operate_browser::chrome::operate_chrome_control,
             operate_browser::preview::operate_browser_capture,
             operate_browser::preview::diagnostics::operate_browser_diagnostics,
             operate_browser::preview::recording::operate_browser_record,

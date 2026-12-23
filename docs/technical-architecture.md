@@ -1118,17 +1118,9 @@ survit au masquage par le dialogue de relecture. Le sélecteur de fichier
 natif exporte les octets relus. La fermeture du dialogue ou le rechargement
 de la vue principale libère la séquence.
 
-Le connecteur facultatif utilise [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
-L’application embarque les fichiers de l’extension Manifest V3. L’installation
-explicite écrit le manifeste hôte de Google Chrome pour l’utilisateur courant.
-L’exécutable reconnaît l’origine de l’extension avant le démarrage de Tauri.
-Le processus auxiliaire transmet des trames de 8 Kio au maximum via un socket
-Unix privé ou un canal nommé Windows local. Un code temporaire désigne le
-canal. La confirmation est liée à une tentative, une tâche et un onglet Macro.
-L’extension demande [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)
-et injecte le sélecteur uniquement sur demande. Le protocole sépare l’origine,
-le retour au premier plan et les extraits relus. Aucune commande ne pilote les
-formulaires Chrome. Le chat reçoit un extrait uniquement sur action explicite.
+Un ancien connecteur Chrome peut rester enregistré dans le navigateur. Si Chrome
+lance Macro avec l’origine de cette extension, le processus se termine avant le
+démarrage de Tauri.
 
 Les anciennes commandes `mcp_discover_tools` et `mcp_call_tool`, qui acceptaient
 une définition de serveur fournie par l'appelant, ne sont plus enregistrées.
