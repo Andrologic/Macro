@@ -1,6 +1,7 @@
 //! Replays the examples and scenarios that `contracts/…/test.mjs` replays.
 use crate::connect::{
-    canonical::*, identity::*, message::Message, operation::*, rights::*, Check, Code, *,
+    canonical::*, identity::*, mandate::*, message::Message, operation::*, publication::*,
+    receipt::*, rights::*, sealed::*, Check, Code, *,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -132,7 +133,7 @@ fn message(value: &Value) -> Message {
     Message::new(value.clone()).unwrap()
 }
 
-/// Run one scenario, or return `None` when its rule belongs to another mission.
+/// Run one scenario, or return `None` when the instance does not own its rule.
 fn run(check: &str, args: &[Value]) -> Option<Check<Value>> {
     let done = |check: Check| check.map(|()| json!({}));
     Some(match check {
@@ -162,6 +163,57 @@ fn run(check: &str, args: &[Value]) -> Option<Check<Value>> {
             ))
         }
         "validateExchange" => done(message(&args[0]).validate_exchange(&message(&args[1]))),
+        "inspectRetry" => {
+            let stored: Option<Receipt> = from(&args[0]);
+            inspect_retry(stored.as_ref(), &message(&args[1]), &device(&args[2])).map(|attempt| {
+                json!({ "action": if attempt == Attempt::Replay { "replay" } else { "execute" } })
+            })
+        }
+        "inspectChunk" => inspect_chunk(&args[0], &message(&args[1]), args[2].as_i64().unwrap())
+            .map(|attempt| {
+                json!({ "action": if attempt == Attempt::Replay { "replay" } else { "append" } })
+            }),
+        "inspectConfirmation" => {
+            let state = &args[1];
+            let (current, now) = (state["currentRevision"].as_i64(), &state["now"]);
+            done(inspect_confirmation(
+                &message(&args[0]),
+                &state["plan"],
+                current,
+                now.as_i64().unwrap(),
+            ))
+        }
+        "evaluateDeparture" => done(evaluate_departure(
+            &from(&args[0]),
+            &from(&args[1]["scope"]),
+            args[1]["now"].as_i64().unwrap(),
+            args[1]["lastObservedAt"].as_i64().unwrap(),
+        )),
+        "admitMandateValidation" => {
+            let at = |name: &str| args[3][name].as_i64().unwrap();
+            admit_validation(
+                &from(&args[0]),
+                &message(&args[1]),
+                &message(&args[2]),
+                at("requestStartedAt"),
+                at("now"),
+                at("appliedThroughSequence"),
+            )
+            .map(|mandate| json!({ "mandate": mandate }))
+        }
+        "validateOpened" => {
+            let context = &args[2];
+            done(check_opened(
+                &message(&args[0]),
+                &message(&args[1]),
+                Peers {
+                    device: &device(&context["actor"]),
+                    binding: &from(&context["binding"]),
+                    device_key: context["deviceEncryptionPublicKey"].as_str().unwrap(),
+                    now: context["now"].as_i64().unwrap(),
+                },
+            ))
+        }
         _ => return None,
     })
 }
@@ -185,15 +237,8 @@ fn every_scenario_gives_the_expected_decision() {
         };
         assert_eq!(decision, scenario["expected"], "{}", scenario["name"]);
     }
-    let known = [
-        "admitMandateValidation",
-        "evaluateDeparture",
-        "inspectChunk",
-        "inspectConfirmation",
-        "inspectMandateValidation",
-        "inspectRetry",
-        "validateOpened",
-    ];
+    // Connect runs this rule, never the instance.
+    let known = ["inspectMandateValidation"];
     assert!(skipped.iter().eq(known), "{skipped:?}");
 }
 

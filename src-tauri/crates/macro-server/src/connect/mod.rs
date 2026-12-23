@@ -11,7 +11,10 @@ pub mod mandate;
 pub mod message;
 pub mod operation;
 mod plan;
+pub mod publication;
+pub mod receipt;
 pub mod rights;
+pub mod sealed;
 
 use std::fmt;
 
