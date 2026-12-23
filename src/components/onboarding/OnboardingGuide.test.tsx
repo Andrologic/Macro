@@ -103,6 +103,16 @@ describe('OnboardingGuide', () => {
     expect((await saved())?.completedAt).toBeTruthy();
   });
 
+  it('jumps to a step from the list and marks the earlier ones as done', async () => {
+    await render();
+    await start();
+    act(() => dialog()!.querySelectorAll<HTMLButtonElement>('nav li button')[3].click());
+    await settle();
+    expect(dialog()?.querySelector('h3')?.textContent).toBe(texts.steps.operate.title);
+    expect(dialog()?.querySelector('[aria-current="step"]')?.textContent).toContain(texts.steps.operate.label);
+    expect((await saved())?.lastStepId).toBe('operate');
+  });
+
   it('opens on the first launch, resumes an interrupted setup and remembers a dismissal', async () => {
     await clearPreferences();
     await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'operate' });
@@ -150,7 +160,7 @@ describe('OnboardingGuide', () => {
     });
     await render();
     await goToStep(1);
-    const rows = () => [...dialog()!.querySelectorAll('li')].map((row) => row.textContent);
+    const rows = () => [...dialog()!.querySelectorAll('ul > li')].map((row) => row.textContent);
     expect(rows()).toEqual([`ChatGPT${texts.ai.connected}`, `OpenAI${texts.ai.addKey}`]);
     await click(texts.ai.addKey);
     type('input[type="password"]', ' secret ');

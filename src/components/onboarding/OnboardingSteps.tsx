@@ -41,6 +41,34 @@ const ErrorText: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <p role="alert" className="text-xs text-destructive">{children}</p>
 );
 
+// Static miniatures of the two bundled themes: they must not follow the active theme.
+const THEME_PREVIEWS: Record<string, { background: string; sidebar: string; border: string; text: string; primary: string }> = {
+  'macro-dark': { background: '#09090b', sidebar: '#27272a', border: '#27272a', text: '#a1a1aa', primary: '#6366f1' },
+  'macro-light': { background: '#ffffff', sidebar: '#f4f4f5', border: '#e4e4e7', text: '#71717a', primary: '#4f46e5' },
+};
+
+const ThemeMiniature: React.FC<{ themeId: string }> = ({ themeId }) => {
+  const colors = THEME_PREVIEWS[themeId];
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-16 w-full overflow-hidden rounded-md border"
+      style={{ backgroundColor: colors.background, borderColor: colors.border }}
+    >
+      <span className="flex w-1/4 flex-col gap-1.5 border-r p-2" style={{ backgroundColor: colors.sidebar, borderColor: colors.border }}>
+        <span className="h-1.5 w-full rounded-sm" style={{ backgroundColor: colors.primary }} />
+        <span className="h-1.5 w-3/4 rounded-sm opacity-60" style={{ backgroundColor: colors.text }} />
+        <span className="h-1.5 w-2/3 rounded-sm opacity-60" style={{ backgroundColor: colors.text }} />
+      </span>
+      <span className="flex flex-1 flex-col gap-1.5 p-2.5">
+        <span className="h-1.5 w-1/3 rounded-sm opacity-80" style={{ backgroundColor: colors.text }} />
+        <span className="h-1.5 w-2/3 rounded-sm opacity-40" style={{ backgroundColor: colors.text }} />
+        <span className="mt-auto h-3 w-1/4 rounded-sm" style={{ backgroundColor: colors.primary }} />
+      </span>
+    </span>
+  );
+};
+
 export const WelcomeStep: React.FC = () => {
   const { t, i18n } = useTranslation();
   const activeThemeId = useAppStore((state) => state.activeThemeId);
@@ -49,10 +77,13 @@ export const WelcomeStep: React.FC = () => {
   const [error, setError] = useState('');
 
   return (
-    <div className="space-y-4">
-      <Field label={t('onboarding.welcome.language')} htmlFor={languageId}>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/50 px-4 py-3">
+        <label htmlFor={languageId} className="text-sm font-medium text-foreground">{t('onboarding.welcome.language')}</label>
         <Select
           id={languageId}
+          fullWidth={false}
+          className="w-48 max-w-full"
           value={resolveSupportedLanguage(i18n.resolvedLanguage || i18n.language)}
           onChange={(event) => {
             setError('');
@@ -63,10 +94,10 @@ export const WelcomeStep: React.FC = () => {
             <option key={language.code} value={language.code}>{language.nativeName}</option>
           ))}
         </Select>
-      </Field>
-      <div className="space-y-1.5">
-        <p className="text-xs font-medium text-foreground">{t('onboarding.welcome.theme')}</p>
-        <div className="grid grid-cols-2 gap-2">
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-foreground">{t('onboarding.welcome.theme')}</p>
+        <div className="grid grid-cols-2 gap-3">
           {([
             ['macro-dark', 'moon', t('onboarding.welcome.dark')],
             ['macro-light', 'sun', t('onboarding.welcome.light')],
@@ -77,14 +108,17 @@ export const WelcomeStep: React.FC = () => {
               aria-pressed={activeThemeId === id}
               onClick={() => setTheme(id)}
               className={cn(
-                'flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
+                'flex flex-col gap-2.5 rounded-lg border p-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
                 activeThemeId === id
-                  ? 'border-primary/40 bg-primary/10 text-primary'
+                  ? 'border-primary bg-primary/10 text-primary'
                   : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
             >
-              <Icon name={icon} size={14} />
-              {label}
+              <ThemeMiniature themeId={id} />
+              <span className="flex items-center justify-center gap-2">
+                <Icon name={icon} size={14} />
+                {label}
+              </span>
             </button>
           ))}
         </div>
@@ -133,7 +167,7 @@ const ProviderRow: React.FC<{ provider: ProviderConfig; onConfigure: () => void 
   let action: React.ReactNode;
   if (connected) {
     action = (
-      <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+      <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
         <Icon name="check" size={13} />
         {t('onboarding.ai.connected')}
       </span>
@@ -145,13 +179,13 @@ const ProviderRow: React.FC<{ provider: ProviderConfig; onConfigure: () => void 
       </Button>
     );
   } else if (isLinkedProviderType(provider.providerType)) {
-    action = <Button size="sm" variant="ghost" onClick={onConfigure}>{t('onboarding.ai.configure')}</Button>;
+    action = <Button size="sm" variant="ghost" className="-mr-3 shrink-0" onClick={onConfigure}>{t('onboarding.ai.configure')}</Button>;
   } else if (!editing) {
-    action = <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>{t('onboarding.ai.addKey')}</Button>;
+    action = <Button size="sm" variant="ghost" className="-mr-3 shrink-0" onClick={() => setEditing(true)}>{t('onboarding.ai.addKey')}</Button>;
   }
 
   return (
-    <li className="space-y-2 px-3 py-2">
+    <li className="space-y-2 px-4 py-2">
       <div className="flex min-h-8 items-center justify-between gap-3">
         <span className="min-w-0 truncate text-sm text-foreground">{provider.name}</span>
         {action}
@@ -187,15 +221,21 @@ export const AiStep: React.FC = () => {
     .sort((a, b) => Number(isLinkedProviderType(b.providerType)) - Number(isLinkedProviderType(a.providerType)));
 
   return (
-    <div className="space-y-2">
+    <div className="overflow-hidden rounded-lg border border-border bg-background/50">
       {listed.length > 0 && (
-        <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+        <ul className="max-h-[13.5rem] divide-y divide-border overflow-y-auto border-b border-border">
           {listed.map((provider) => <ProviderRow key={provider.id} provider={provider} onConfigure={configure} />)}
         </ul>
       )}
-      <Button size="sm" variant="ghost" className="-ml-3" onClick={configure} rightIcon={<Icon name="chevron-right" size={12} />}>
-        {t('onboarding.ai.more')}
-      </Button>
+      <button
+        type="button"
+        onClick={configure}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      >
+        <Icon name="settings" size={14} className="shrink-0" />
+        <span className="min-w-0 flex-1">{t('onboarding.ai.more')}</span>
+        <Icon name="chevron-right" size={12} className="shrink-0" />
+      </button>
     </div>
   );
 };
@@ -204,6 +244,29 @@ export interface CreatedBlueprint {
   name: string;
   hasGoal: boolean;
 }
+
+const MiniNode: React.FC<{ icon: IconName }> = ({ icon }) => (
+  <span className="flex w-24 items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5 shadow-sm">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+      <Icon name={icon} size={13} />
+    </span>
+    <span className="flex-1 space-y-1">
+      <span className="block h-1.5 w-full rounded-sm bg-muted-foreground/40" />
+      <span className="block h-1.5 w-2/3 rounded-sm bg-muted-foreground/20" />
+    </span>
+  </span>
+);
+
+// A still sketch of a blueprint: a request goes to an agent, then to a review.
+const BlueprintMiniature: React.FC = () => (
+  <div aria-hidden="true" className="flex items-center justify-center border-b border-border bg-muted/30 px-4 py-5">
+    <MiniNode icon="user" />
+    <span className="h-px w-8 bg-border" />
+    <MiniNode icon="sparkles" />
+    <span className="h-px w-8 bg-border" />
+    <MiniNode icon="check-circle" />
+  </div>
+);
 
 export const ArchitectStep: React.FC<{
   created: CreatedBlueprint | null;
@@ -265,13 +328,16 @@ export const ArchitectStep: React.FC<{
 
   if (created) {
     return (
-      <div role="status" className="flex gap-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">
-        <Icon name="check-circle" size={16} className="mt-0.5 shrink-0 text-emerald-600" />
-        <div className="min-w-0 space-y-1">
-          <p className="break-words font-medium text-foreground">{t('onboarding.architect.created', { name: created.name })}</p>
-          <p className="text-muted-foreground">
-            {t(created.hasGoal ? 'onboarding.architect.createdWithGoal' : 'onboarding.architect.createdWithoutGoal')}
-          </p>
+      <div role="status" className="overflow-hidden rounded-lg border border-border bg-background/50 text-sm">
+        <BlueprintMiniature />
+        <div className="flex gap-3 p-4">
+          <Icon name="check-circle" size={16} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div className="min-w-0 space-y-1">
+            <p className="break-words font-medium text-foreground">{t('onboarding.architect.created', { name: created.name })}</p>
+            <p className="text-muted-foreground">
+              {t(created.hasGoal ? 'onboarding.architect.createdWithGoal' : 'onboarding.architect.createdWithoutGoal')}
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -306,6 +372,22 @@ export const ArchitectStep: React.FC<{
   );
 };
 
+const SampleRun: React.FC<{ icon: IconName; tone: 'amber' | 'emerald'; name: string; state: string }> = ({ icon, tone, name, state }) => (
+  <div className="flex items-center gap-3 px-4 py-2.5">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <Icon name={icon} size={14} />
+    </span>
+    <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
+    <span className={cn(
+      'flex shrink-0 items-center gap-1.5 text-xs font-medium',
+      tone === 'amber' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400',
+    )}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {state}
+    </span>
+  </div>
+);
+
 export const OperateStep: React.FC = () => {
   const { t } = useTranslation();
   const mode = useAppStore((state) => state.notificationChannelModes.task_attention_required);
@@ -315,8 +397,12 @@ export const OperateStep: React.FC = () => {
   const enabled = mode === 'both' || mode === 'desktop';
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+    <div className="space-y-3">
+      <div aria-hidden="true" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-background/50">
+        <SampleRun icon="user" tone="amber" name={t('onboarding.operate.sample.writer')} state={t('onboarding.operate.sample.waiting')} />
+        <SampleRun icon="sparkles" tone="emerald" name={t('onboarding.operate.sample.watcher')} state={t('onboarding.operate.sample.running')} />
+      </div>
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/50 px-4 py-3">
         <div className="min-w-0 space-y-0.5">
           <label htmlFor={switchId} className="text-sm font-medium text-foreground">{t('onboarding.operate.notify')}</label>
           <p className="text-xs text-muted-foreground">{t('onboarding.operate.notifyHint')}</p>
@@ -331,7 +417,7 @@ export const OperateStep: React.FC = () => {
         />
       </div>
       {enabled && status === 'denied' && (
-        <p role="status" className="text-xs text-amber-600">{t('onboarding.operate.denied')}</p>
+        <p role="status" className="text-xs text-amber-600 dark:text-amber-400">{t('onboarding.operate.denied')}</p>
       )}
     </div>
   );
@@ -352,15 +438,17 @@ export const ChatStep: React.FC<{
   ];
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium text-foreground">{t('onboarding.chat.start')}</p>
+      <p className="text-sm font-medium text-foreground">{t('onboarding.chat.start')}</p>
       {choices.map((choice) => (
         <button
           key={choice.mode}
           type="button"
           onClick={() => onOpen(choice.mode)}
-          className="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-left text-sm text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          className="flex w-full items-center gap-3 rounded-lg border border-border bg-background/50 px-3 py-2.5 text-left text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
         >
-          <Icon name={choice.icon} size={16} className="shrink-0 text-primary" />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <Icon name={choice.icon} size={16} />
+          </span>
           <span className="min-w-0 flex-1 truncate">{choice.label}</span>
           <Icon name="chevron-right" size={14} className="shrink-0 text-muted-foreground" />
         </button>

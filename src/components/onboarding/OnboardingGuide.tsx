@@ -4,7 +4,9 @@ import { loadPreference, PREF_KEYS, savePreference } from '../../services/prefer
 import { useAppStore } from '../../stores/useAppStore';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
+import { Logo } from '../ui/Logo';
+import { cn } from '../../utils/cn';
 import {
   AiStep,
   ArchitectStep,
@@ -19,13 +21,9 @@ import {
   type OnboardingPreferenceState,
 } from './onboardingPreference';
 
-const STEPS: Array<{ id: 'welcome' | 'ai' | 'architect' | 'operate' | 'chat'; icon: IconName }> = [
-  { id: 'welcome', icon: 'sparkles' },
-  { id: 'ai', icon: 'cpu' },
-  { id: 'architect', icon: 'compass' },
-  { id: 'operate', icon: 'workflow' },
-  { id: 'chat', icon: 'message-circle' },
-];
+const STEPS = [
+  { id: 'welcome' }, { id: 'ai' }, { id: 'architect' }, { id: 'operate' }, { id: 'chat' },
+] as const;
 
 const saveProgress = (state: Pick<OnboardingPreferenceState, 'lastStepId'> & Partial<OnboardingPreferenceState>) =>
   savePreference(PREF_KEYS.ONBOARDING_STATE, {
@@ -93,47 +91,94 @@ export const OnboardingGuide: React.FC = () => {
       onClose={dismiss}
       initialFocusRef={nextRef}
     >
-      <div className="flex h-[min(30rem,calc(100vh-2rem))] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-2xl">
-        <header className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5">
-          <span className="text-xs text-muted-foreground">
-            {t('onboarding.progress', { current: stepIndex + 1, total: STEPS.length })}
-          </span>
-          <button
-            type="button"
-            onClick={dismiss}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-            aria-label={t('common.close')}
-            title={t('common.close')}
-          >
-            <Icon name="x" size={14} />
-          </button>
-        </header>
-
-        <div key={step.id} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
-          <div className="space-y-2" aria-live="polite">
-            <h3 className="flex items-center gap-2.5 text-lg font-semibold">
-              <Icon name={step.icon} size={18} className="shrink-0 text-primary" />
-              {t(`onboarding.steps.${step.id}.title`)}
-            </h3>
-            <p className="text-sm leading-relaxed text-muted-foreground">{t(`onboarding.steps.${step.id}.body`)}</p>
+      <div className="flex h-[min(30rem,calc(100vh-2rem))] w-full max-w-[46rem] overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-2xl ring-1 ring-white/5">
+        <nav
+          aria-label={t('onboarding.dialogLabel')}
+          className="hidden w-52 shrink-0 flex-col border-r border-border bg-muted/30 px-3 py-5 sm:flex"
+        >
+          <div className="mb-6 flex items-center gap-2 px-2">
+            <Logo size={22} />
+            <span className="text-base font-semibold tracking-tight">Macro</span>
           </div>
-          {step.id === 'welcome' && <WelcomeStep />}
-          {step.id === 'ai' && <AiStep />}
-          {step.id === 'architect' && <ArchitectStep created={created} onCreated={setCreated} />}
-          {step.id === 'operate' && <OperateStep />}
-          {step.id === 'chat' && (
-            <ChatStep created={created} onOpen={(mode) => { setMode(mode); complete(); }} />
-          )}
-        </div>
+          <ol className="space-y-1">
+            {STEPS.map((item, index) => {
+              const state = index < stepIndex ? 'done' : index === stepIndex ? 'current' : 'upcoming';
+              return (
+                <li key={item.id} className="relative">
+                  {index < STEPS.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className={cn('absolute left-[1.1875rem] top-[2.125rem] h-3 w-px', index < stepIndex ? 'bg-primary/50' : 'bg-border')}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    aria-current={state === 'current' ? 'step' : undefined}
+                    onClick={() => goTo(index)}
+                    className={cn(
+                      'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
+                      state === 'current' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold',
+                        state === 'done' && 'border-primary bg-primary text-primary-foreground',
+                        state === 'current' && 'border-primary text-primary',
+                        state === 'upcoming' && 'border-border text-muted-foreground',
+                      )}
+                    >
+                      {state === 'done' ? <Icon name="check" size={12} /> : index + 1}
+                    </span>
+                    <span className="min-w-0 truncate">{t(`onboarding.steps.${item.id}.label`)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
 
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-6 py-4">
-          <Button size="sm" variant="ghost" className={stepIndex === 0 ? 'invisible' : '-ml-3'} onClick={() => goTo(stepIndex - 1)}>
-            {t('common.previous')}
-          </Button>
-          <Button ref={nextRef} size="sm" onClick={() => (isLast ? complete() : goTo(stepIndex + 1))}>
-            {isLast ? t('common.finish') : t('common.next')}
-          </Button>
-        </footer>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex shrink-0 items-start justify-between gap-3 px-7 pt-5">
+            <div className="min-w-0 space-y-1" aria-live="polite">
+              {/* The step list already shows the progress on wider windows. */}
+              <p className="text-xs font-medium text-muted-foreground sm:sr-only">
+                {t('onboarding.progress', { current: stepIndex + 1, total: STEPS.length })}
+              </p>
+              <h3 className="text-xl font-semibold tracking-tight">{t(`onboarding.steps.${step.id}.title`)}</h3>
+            </div>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="-mr-2 -mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+              aria-label={t('common.close')}
+              title={t('common.close')}
+            >
+              <Icon name="x" size={14} />
+            </button>
+          </header>
+
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-7 pb-4 pt-1">
+            <p className="text-sm leading-relaxed text-muted-foreground">{t(`onboarding.steps.${step.id}.body`)}</p>
+            {step.id === 'welcome' && <WelcomeStep />}
+            {step.id === 'ai' && <AiStep />}
+            {step.id === 'architect' && <ArchitectStep created={created} onCreated={setCreated} />}
+            {step.id === 'operate' && <OperateStep />}
+            {step.id === 'chat' && (
+              <ChatStep created={created} onOpen={(mode) => { setMode(mode); complete(); }} />
+            )}
+          </div>
+
+          <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-7 py-3.5">
+            <Button size="sm" variant="ghost" className={stepIndex === 0 ? 'invisible' : '-ml-3'} onClick={() => goTo(stepIndex - 1)}>
+              {t('common.previous')}
+            </Button>
+            <Button ref={nextRef} size="sm" onClick={() => (isLast ? complete() : goTo(stepIndex + 1))}>
+              {isLast ? t('common.finish') : t('common.next')}
+            </Button>
+          </footer>
+        </div>
       </div>
     </Dialog>
   );

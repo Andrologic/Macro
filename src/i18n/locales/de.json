@@ -317,22 +317,27 @@
     "progress": "Schritt {{current}} von {{total}}",
     "steps": {
       "welcome": {
+        "label": "Willkommen",
         "title": "Willkommen bei Macro",
         "body": "Mit Macro erstellen Sie Teams aus KI-Agenten und lassen sie arbeiten. Sie beschreiben, was Sie möchten, und Macro baut das System mit Ihnen."
       },
       "ai": {
+        "label": "KI",
         "title": "KI verbinden",
         "body": "Macro arbeitet mit der KI Ihrer Wahl. Nur das müssen Sie vor dem Start einrichten."
       },
       "architect": {
+        "label": "Architect",
         "title": "In Architect entwerfen",
         "body": "Ein Blueprint ist der Plan Ihres Agententeams. Beschreiben Sie das gewünschte Ergebnis in seiner Unterhaltung: Das Schema entsteht rechts."
       },
       "operate": {
+        "label": "Operate",
         "title": "In Operate starten und verfolgen",
         "body": "Starten Sie einen Blueprint und verfolgen Sie die Arbeit der Agenten. Braucht einer von ihnen Sie, rückt seine Frage an den Anfang der Liste."
       },
       "chat": {
+        "label": "Chat",
         "title": "In Chat unterhalten",
         "body": "Für eine schnelle Frage, ohne Blueprint. Sie können Dateien anhängen. Über das Buch oben rechts öffnen Sie diese Einrichtung erneut."
       }
@@ -370,7 +375,13 @@
     "operate": {
       "notify": "Benachrichtigen, wenn ein Agent mich braucht",
       "notifyHint": "Eine Benachrichtigung erscheint auch, wenn Macro im Hintergrund läuft.",
-      "denied": "Benachrichtigungen von Macro sind in den Systemeinstellungen blockiert."
+      "denied": "Benachrichtigungen von Macro sind in den Systemeinstellungen blockiert.",
+      "sample": {
+        "writer": "Redakteur",
+        "watcher": "Beobachter",
+        "waiting": "Wartet auf Ihre Antwort",
+        "running": "Läuft"
+      }
     },
     "chat": {
       "start": "Womit möchten Sie beginnen?",

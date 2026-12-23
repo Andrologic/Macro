@@ -317,22 +317,27 @@
     "progress": "Paso {{current}} de {{total}}",
     "steps": {
       "welcome": {
+        "label": "Bienvenida",
         "title": "Bienvenido a Macro",
         "body": "Macro le ayuda a crear equipos de agentes de IA y a ponerlos a trabajar. Usted describe lo que quiere y Macro construye el sistema con usted."
       },
       "ai": {
+        "label": "IA",
         "title": "Conecte una IA",
         "body": "Macro trabaja con la IA que elija. Es lo único que debe configurar antes de empezar."
       },
       "architect": {
+        "label": "Architect",
         "title": "Diseñe en Architect",
         "body": "Un blueprint es el plan de su equipo de agentes. Describa el resultado esperado en su conversación: el esquema se dibuja a la derecha."
       },
       "operate": {
+        "label": "Operate",
         "title": "Inicie y siga en Operate",
         "body": "Inicie un blueprint y siga el trabajo de los agentes. Cuando uno de ellos le necesita, su pregunta sube al principio de la lista."
       },
       "chat": {
+        "label": "Chat",
         "title": "Converse en Chat",
         "body": "Para una pregunta rápida, sin blueprint. Puede adjuntar archivos. Para volver a ver esta configuración, haga clic en el libro de arriba a la derecha."
       }
@@ -370,7 +375,13 @@
     "operate": {
       "notify": "Avisarme cuando un agente me necesite",
       "notifyHint": "Aparece una notificación aunque Macro esté en segundo plano.",
-      "denied": "Las notificaciones de Macro están bloqueadas en los ajustes de su sistema."
+      "denied": "Las notificaciones de Macro están bloqueadas en los ajustes de su sistema.",
+      "sample": {
+        "writer": "Redactor",
+        "watcher": "Vigilante",
+        "waiting": "Espera su respuesta",
+        "running": "En curso"
+      }
     },
     "chat": {
       "start": "¿Por dónde quiere empezar?",

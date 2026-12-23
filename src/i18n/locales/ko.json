@@ -317,22 +317,27 @@
     "progress": "{{total}}단계 중 {{current}}단계",
     "steps": {
       "welcome": {
+        "label": "시작",
         "title": "Macro에 오신 것을 환영합니다",
         "body": "Macro는 AI 에이전트 팀을 만들고 일을 맡길 수 있게 도와줍니다. 원하는 것을 설명하면 Macro가 함께 시스템을 만듭니다."
       },
       "ai": {
+        "label": "AI",
         "title": "AI 연결",
         "body": "Macro는 원하는 AI와 함께 작동합니다. 시작하기 전에 설정할 것은 이것뿐입니다."
       },
       "architect": {
+        "label": "Architect",
         "title": "Architect에서 설계",
         "body": "블루프린트는 에이전트 팀의 설계도입니다. 대화에서 원하는 결과를 설명하면 오른쪽에 도식이 그려집니다."
       },
       "operate": {
+        "label": "Operate",
         "title": "Operate에서 실행하고 확인",
         "body": "블루프린트를 실행하고 에이전트의 작업을 확인하세요. 에이전트가 사용자를 필요로 하면 해당 질문이 목록 맨 위로 올라옵니다."
       },
       "chat": {
+        "label": "Chat",
         "title": "Chat에서 대화",
         "body": "블루프린트 없이 간단한 질문을 할 때 사용합니다. 파일도 첨부할 수 있습니다. 이 설정을 다시 보려면 오른쪽 위의 책 버튼을 클릭하세요."
       }
@@ -370,7 +375,13 @@
     "operate": {
       "notify": "에이전트가 나를 필요로 할 때 알림",
       "notifyHint": "Macro가 백그라운드에 있어도 알림이 표시됩니다.",
-      "denied": "시스템 설정에서 Macro 알림이 차단되어 있습니다."
+      "denied": "시스템 설정에서 Macro 알림이 차단되어 있습니다.",
+      "sample": {
+        "writer": "작성 담당",
+        "watcher": "모니터링 담당",
+        "waiting": "답변을 기다리는 중",
+        "running": "실행 중"
+      }
     },
     "chat": {
       "start": "어디서 시작할까요?",

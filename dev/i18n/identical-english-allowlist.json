@@ -188,7 +188,10 @@
     "agsdl.library.title": "Blueprints",
     "agsdl.system": "Blueprint",
     "agsdl.chatSystem": "Blueprint",
-    "agsdl.architect.tree.title": "Blueprints"
+    "agsdl.architect.tree.title": "Blueprints",
+    "onboarding.steps.architect.label": "Architect",
+    "onboarding.steps.operate.label": "Operate",
+    "onboarding.steps.chat.label": "Chat"
   },
   "de": {
     "agsdl.launch.fields.types.text": "Text",
@@ -327,7 +330,10 @@
     "agsdl.architect.views.transport.remote": "remote",
     "agsdl.launch.system": "Blueprint",
     "agsdl.library.title": "Blueprints",
-    "agsdl.architect.tree.title": "Blueprints"
+    "agsdl.architect.tree.title": "Blueprints",
+    "onboarding.steps.architect.label": "Architect",
+    "onboarding.steps.operate.label": "Operate",
+    "onboarding.steps.chat.label": "Chat"
   },
   "es": {
     "settings.zoom_override": "Manual",
@@ -414,7 +420,10 @@
     "agsdl.system": "Blueprint",
     "agsdl.chatSystem": "Blueprint",
     "agsdl.inbox.chipSystem": "Blueprint: {{name}}",
-    "agsdl.architect.tree.title": "Blueprints"
+    "agsdl.architect.tree.title": "Blueprints",
+    "onboarding.steps.architect.label": "Architect",
+    "onboarding.steps.operate.label": "Operate",
+    "onboarding.steps.chat.label": "Chat"
   },
   "ja": {
     "header.architect": "Architect",
@@ -465,7 +474,11 @@
     "implement.taskTodoProgressCompact": "{{done}}/{{total}}",
     "settings.pilot.label": "Macro Connect",
     "settings.pilot.title": "Macro Connect",
-    "agsdl.architect.tree.versionShort": "v{{number}}"
+    "agsdl.architect.tree.versionShort": "v{{number}}",
+    "onboarding.steps.ai.label": "AI",
+    "onboarding.steps.architect.label": "Architect",
+    "onboarding.steps.operate.label": "Operate",
+    "onboarding.steps.chat.label": "Chat"
   },
   "ko": {
     "header.architect": "Architect",
@@ -517,6 +530,10 @@
     "settings.pilot.label": "Macro Connect",
     "settings.pilot.title": "Macro Connect",
     "agsdl.architect.saveVersion.convertDetails": "AgSDL 0.3.0 → 0.4.0.",
-    "agsdl.architect.tree.versionShort": "v{{number}}"
+    "agsdl.architect.tree.versionShort": "v{{number}}",
+    "onboarding.steps.ai.label": "AI",
+    "onboarding.steps.architect.label": "Architect",
+    "onboarding.steps.operate.label": "Operate",
+    "onboarding.steps.chat.label": "Chat"
   }
 }
