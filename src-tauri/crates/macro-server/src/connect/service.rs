@@ -1,0 +1,382 @@
+//! Life of the process of an associated personal space, between systemd and
+//! [`PersonalSpace`]: local readiness, identity from the host, restart, stop.
+//!
+//! **No qualified [`Composition`] exists**, so [`qualified`] returns `None` and the
+//! ordinary command still ends with code 69, without any notification.
+//!
+//! `READY=1` only means that the storage is open and locked, that the policy
+//! admits this owner and that a stop signal is now handled. The host waits for
+//! it before it answers any space, so it cannot depend on the host. **It never
+//! means that the relay or the producer works**: the status line and [`Event`]
+//! say that separately.
+use super::{
+    ensure,
+    host_client::ActiveOwner,
+    https::HttpsRelay,
+    personal::{admitted_policy, HostSettings, PersonalSpace, ReopenError},
+    producer::{Clock, Step},
+    sealed::SealedSuite,
+    session::RelayOrigin,
+    transport::RelayTransport,
+    Check, Code,
+};
+use crate::{
+    connections::providers::ProviderError,
+    error::SpaceError,
+    host::Kind,
+    identity::ServerSpaceId,
+    policy::{AdmissionError, PolicyGate},
+    recovery::StartupReport,
+    store::SpaceStore,
+};
+use macro_engine::schedule::TickReport;
+use std::{
+    cell::Cell,
+    env, fmt,
+    future::Future,
+    io,
+    os::{
+        linux::net::SocketAddrExt,
+        unix::{
+            ffi::OsStrExt,
+            net::{SocketAddr, UnixDatagram},
+        },
+    },
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::{
+    signal::unix::{signal, SignalKind},
+    sync::watch,
+};
+
+const RETRY: Duration = Duration::from_secs(1);
+const LONGEST_RETRY: Duration = Duration::from_secs(30);
+
+/// What this machine must provide to serve a space. Nothing has a default value,
+/// except the identity, which only comes from the host.
+pub trait Composition {
+    type Relay: RelayTransport + Sync;
+    type Suite: SealedSuite;
+
+    /// Called after `READY=1`, and again while the host is unavailable.
+    fn discover(&self, space: &ServerSpaceId) -> impl Future<Output = Check<ActiveOwner>> {
+        ActiveOwner::discover(space)
+    }
+    /// Name and functions qualified on this machine.
+    fn settings(&self, owner: ActiveOwner) -> HostSettings;
+    /// Client bound to the origin that the host gave.
+    fn relay(&self, origin: &RelayOrigin) -> Check<Self::Relay>;
+    /// Must not keep a copy of the private encryption key.
+    fn import(&self, private: &[u8; 32]) -> Check<Self::Suite>;
+}
+
+/// Composition of the installed server. `None` until an HPKE library and the
+/// functions of the space are qualified.
+pub fn qualified() -> Option<impl Composition> {
+    None::<Unqualified>
+}
+
+/// Has no value, so it can neither seal a message nor serve a space.
+enum Unqualified {}
+
+impl Composition for Unqualified {
+    type Relay = HttpsRelay;
+    type Suite = Self;
+
+    fn settings(&self, _: ActiveOwner) -> HostSettings {
+        match *self {}
+    }
+    fn relay(&self, _: &RelayOrigin) -> Check<HttpsRelay> {
+        match *self {}
+    }
+    fn import(&self, _: &[u8; 32]) -> Check<Self> {
+        match *self {}
+    }
+}
+
+impl SealedSuite for Unqualified {
+    fn public_key(&self) -> &str {
+        match *self {}
+    }
+    fn seal(&self, _: &str, _: &[u8], _: &[u8]) -> Check<(String, Vec<u8>)> {
+        match *self {}
+    }
+    fn open(&self, _: &str, _: &str, _: &[u8], _: &[u8]) -> Check<Vec<u8>> {
+        match *self {}
+    }
+}
+
+/// Clock of the machine.
+#[derive(Debug, Clone, Copy)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> i64 {
+        // A clock before 1970 is behind every recorded instant, so it is refused.
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|elapsed| elapsed.as_millis().try_into().ok())
+            .unwrap_or(0)
+    }
+}
+
+/// What the journal of the service should show. No event carries private data.
+#[derive(Debug)]
+pub enum Event {
+    /// The host does not answer yet. Only the first failure is reported.
+    HostUnavailable,
+    /// The previous runs are reconciled. The relay was not contacted yet.
+    Resumed(StartupReport),
+    /// The relay answers, or no longer does. Only the changes are reported.
+    Relay(Check),
+    /// A mandate keeps its current expiry.
+    NotRenewed(Code),
+    /// Pass of the planner that refused a departure or failed.
+    Departures(TickReport),
+}
+
+/// Why the service ended without being asked to.
+#[derive(Debug)]
+pub enum ServiceError {
+    /// The space, its policy or the identity given by the host.
+    Refused(ReopenError),
+    /// The running space ended: withdrawn policy, relay or interrupted cleanup.
+    Interrupted(Code),
+    /// systemd or the signals.
+    System(&'static str, io::Error),
+}
+
+/// What the service manager can expect from another start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outlook {
+    /// This version cannot serve the space.
+    Unsupported,
+    /// Another start may succeed, or will tell why the space stays closed.
+    Temporary,
+    /// Someone must act first.
+    Permanent,
+}
+
+impl ServiceError {
+    /// Stable code, from the contract of the part that refused.
+    pub fn code(&self) -> &str {
+        match self {
+            Self::Refused(error) => error.code(),
+            Self::Interrupted(code) => code.as_str(),
+            Self::System(..) => "SPACE_SYSTEM_FAILED",
+        }
+    }
+
+    pub fn outlook(&self) -> Outlook {
+        let code = match self {
+            Self::System(..)
+            | Self::Refused(
+                ReopenError::Engine(_)
+                | ReopenError::Space(AdmissionError::Space(SpaceError::Database(_)))
+                | ReopenError::Models(ProviderError::Space(SpaceError::Database(_))),
+            )
+            // The policy changed while the space was running. A new start reads
+            // it again: it serves the space, or refuses it for good.
+            | Self::Interrupted(Code("forbidden")) => return Outlook::Temporary,
+            Self::Refused(ReopenError::Refused(code)) | Self::Interrupted(code) => *code,
+            Self::Refused(_) => return Outlook::Permanent,
+        };
+        match code.as_str() {
+            "capability_unavailable" => Outlook::Unsupported,
+            "revocations_pending" | "clock_untrusted" => Outlook::Temporary,
+            _ if code.retryable() => Outlook::Temporary,
+            _ => Outlook::Permanent,
+        }
+    }
+}
+
+impl fmt::Display for ServiceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(error) => error.fmt(f),
+            Self::Interrupted(code) => write!(f, "the running space ended: {code}"),
+            Self::System(step, error) => write!(f, "{step}: {}", error.kind()),
+        }
+    }
+}
+
+impl std::error::Error for ServiceError {}
+
+impl<E: Into<ReopenError>> From<E> for ServiceError {
+    fn from(error: E) -> Self {
+        Self::Refused(error.into())
+    }
+}
+
+/// Serve an open space until `SIGTERM` or `SIGINT`, then close its storage. A
+/// delivery already received is finished first.
+///
+/// Call it once per process, inside its runtime, with the constraints of
+/// [`PersonalSpace::reopen`].
+pub async fn serve<P: Composition, C>(
+    store: SpaceStore,
+    clock: C,
+    composition: P,
+    observe: impl Fn(Event),
+) -> Result<(), ServiceError>
+where
+    C: Clock + Clone + Send + Sync + 'static,
+{
+    let policy = PolicyGate::new(store.space());
+    serve_under(policy, store, clock, composition, observe).await
+}
+
+/// Only the tests give another policy than that of the installation.
+async fn serve_under<P: Composition, C>(
+    policy: Result<PolicyGate, AdmissionError>,
+    store: SpaceStore,
+    clock: C,
+    composition: P,
+    observe: impl Fn(Event),
+) -> Result<(), ServiceError>
+where
+    C: Clock + Clone + Send + Sync + 'static,
+{
+    let store = Arc::new(store);
+    let result = match policy {
+        Ok(policy) => supervise(policy, &store, clock, composition, observe).await,
+        Err(error) => Err(error.into()),
+    };
+    // Also after a refusal. Nothing depends on this message.
+    let _ = notify("STOPPING=1");
+    store.pool().close().await;
+    result
+}
+
+async fn supervise<P: Composition, C>(
+    policy: PolicyGate,
+    store: &Arc<SpaceStore>,
+    clock: C,
+    composition: P,
+    observe: impl Fn(Event),
+) -> Result<(), ServiceError>
+where
+    C: Clock + Clone + Send + Sync + 'static,
+{
+    // A space that cannot run must never look ready.
+    let admitted = admitted_policy(&policy, store).await?;
+    ensure(admitted.kind() == Kind::Owner, "capability_unavailable")?;
+
+    // Before `READY=1`, `SIGTERM` stops the process at once, as a crash would.
+    // From here on, it is only a request.
+    let mut stop =
+        stop_signals().map_err(|error| ServiceError::System("watching the stop signals", error))?;
+    // systemd and the host wait for this message, so failing to send it is a failure.
+    notify("READY=1\nSTATUS=Local storage open. Not connected to the relay.")
+        .map_err(|error| ServiceError::System("notifying systemd", error))?;
+
+    let space_id = store.space().context().space_id();
+    let Some(owner) = discover(&composition, space_id, &mut stop, &observe).await? else {
+        return Ok(());
+    };
+    let relay = composition.relay(owner.origin())?;
+    let settings = composition.settings(owner);
+    let import = |private: &[u8; 32]| composition.import(private);
+    let (space, report) =
+        PersonalSpace::reopen_under(policy, store.clone(), settings, relay, clock, import).await?;
+    observe(Event::Resumed(report));
+
+    // `None` until the first outcome, so nothing claims a connection before it.
+    let reachable = Cell::new(None);
+    let relay_event = |outcome: Check| {
+        if reachable.replace(Some(outcome)) != Some(outcome) {
+            let _ = notify(match outcome {
+                Ok(()) => "STATUS=Connected to the relay.",
+                Err(_) => "STATUS=The relay does not answer. Trying again.",
+            });
+            observe(Event::Relay(outcome));
+        }
+    };
+    space
+        .run(
+            stop,
+            |outcome| match outcome {
+                Ok(Step::NotRenewed(code)) => observe(Event::NotRenewed(code)),
+                other => relay_event(other.map(drop)),
+            },
+            |tick| {
+                if tick.clock_untrusted || !tick.refused.is_empty() || !tick.failures.is_empty() {
+                    observe(Event::Departures(tick));
+                }
+            },
+        )
+        .await
+        .map_err(ServiceError::Interrupted)
+}
+
+/// Ask the host until it answers. It may still be starting the other spaces.
+/// Return `None` if the stop comes first: this request changes nothing.
+async fn discover(
+    composition: &impl Composition,
+    space: &ServerSpaceId,
+    stop: &mut watch::Receiver<bool>,
+    observe: &impl Fn(Event),
+) -> Check<Option<ActiveOwner>> {
+    let mut delay = RETRY;
+    loop {
+        let attempt = async {
+            match composition.discover(space).await {
+                Err(Code("unavailable")) => {
+                    if delay == RETRY {
+                        observe(Event::HostUnavailable);
+                    }
+                    tokio::time::sleep(delay).await;
+                    None
+                }
+                answer => Some(answer),
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = stop.wait_for(|done| *done) => return Ok(None),
+            answer = attempt => if let Some(answer) = answer {
+                return answer.map(Some);
+            },
+        }
+        delay = (delay * 2).min(LONGEST_RETRY);
+    }
+}
+
+/// True once `SIGTERM` or `SIGINT` was received. systemd is told at once, because
+/// the current delivery may take a while. A second signal changes nothing:
+/// `TimeoutStopSec` bounds the stop.
+fn stop_signals() -> io::Result<watch::Receiver<bool>> {
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let (stop, receiver) = watch::channel(false);
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = interrupt.recv() => {}
+        }
+        let _ = notify("STOPPING=1\nSTATUS=Finishing the current work.");
+        stop.send_replace(true);
+    });
+    Ok(receiver)
+}
+
+/// Tell systemd about a state. Without `NOTIFY_SOCKET`, nobody waits for it.
+fn notify(state: &str) -> io::Result<()> {
+    let Some(path) = env::var_os("NOTIFY_SOCKET") else {
+        return Ok(());
+    };
+    let address = match path.as_bytes().strip_prefix(b"@") {
+        Some(name) => SocketAddr::from_abstract_name(name)?,
+        None => SocketAddr::from_pathname(&path)?,
+    };
+    // A full notification queue must not block the runtime or delay SIGTERM.
+    // Readiness errors are fatal. Later status changes are best effort.
+    let socket = UnixDatagram::unbound()?;
+    socket.set_nonblocking(true)?;
+    socket.send_to_addr(state.as_bytes(), &address).map(drop)
+}
+
+#[cfg(test)]
+mod tests;

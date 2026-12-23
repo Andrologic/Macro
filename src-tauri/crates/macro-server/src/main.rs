@@ -1,4 +1,5 @@
-//! The ordinary service validates its locked storage before exiting without launching the engine.
+//! The ordinary service validates its locked storage. It then exits, because this
+//! build has no qualified composition to serve the space.
 //! `host` is the resident service of the machine.
 #[cfg(target_os = "linux")]
 mod cli;

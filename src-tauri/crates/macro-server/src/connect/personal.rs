@@ -1,8 +1,9 @@
 //! Restart of an associated personal space: the durable identity, the models of
 //! the owner and every service of the producer, over one open [`SpaceStore`].
 //!
-//! **No command calls this module yet.** The host supplies the transport and the
-//! import of the [`SealedSuite`]. No encryption is chosen here.
+//! Only [`super::service`] calls this module, and no installed command can reach it
+//! yet. The caller supplies the transport and the import of the [`SealedSuite`]. No
+//! encryption is chosen here.
 //!
 //! What this module does not do:
 //! - refresh space rights without an active mandate and a relay offering
@@ -371,7 +372,7 @@ where
 
 /// Apply the rules of a departure without starting one: the database, its hold,
 /// the policy and the account that both must name.
-async fn admitted_policy(
+pub(super) async fn admitted_policy(
     policy: &PolicyGate,
     store: &SpaceStore,
 ) -> Result<Policy, AdmissionError> {
@@ -388,4 +389,4 @@ async fn admitted_policy(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -53,12 +53,12 @@ const MODEL: &str = "demo/model";
 const SETTINGS: &[u8] =
     br#"{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}"#;
 
-fn origin() -> RelayOrigin {
+pub(in crate::connect) fn origin() -> RelayOrigin {
     RelayOrigin::parse("https://relay.example").unwrap()
 }
 
 #[derive(Clone)]
-struct TestClock(Arc<AtomicI64>);
+pub(in crate::connect) struct TestClock(pub(in crate::connect) Arc<AtomicI64>);
 
 impl Clock for TestClock {
     fn now(&self) -> i64 {
@@ -68,16 +68,30 @@ impl Clock for TestClock {
 
 /// Relay in memory. It gives each queued delivery once.
 #[derive(Clone)]
-struct Relay {
+pub(in crate::connect) struct Relay {
     clock: TestClock,
-    deliveries: Arc<Mutex<VecDeque<Value>>>,
+    pub(in crate::connect) deliveries: Arc<Mutex<VecDeque<Value>>>,
     /// Revocations that the instance has not acknowledged.
     revocations: Arc<Mutex<Vec<Value>>>,
-    generations: Arc<Mutex<Vec<String>>>,
+    pub(in crate::connect) generations: Arc<Mutex<Vec<String>>>,
     /// Time of each validation, by the relay's clock.
     validated: Arc<Mutex<Vec<i64>>>,
     waiting: Option<Arc<tokio::sync::Notify>>,
-    answers: mpsc::UnboundedSender<Value>,
+    pub(in crate::connect) answers: mpsc::UnboundedSender<Value>,
+}
+
+impl Relay {
+    pub(in crate::connect) fn new(clock: TestClock, answers: mpsc::UnboundedSender<Value>) -> Self {
+        Self {
+            clock,
+            deliveries: Default::default(),
+            revocations: Default::default(),
+            generations: Default::default(),
+            validated: Default::default(),
+            waiting: None,
+            answers,
+        }
+    }
 }
 
 impl RelayTransport for Relay {
@@ -166,18 +180,22 @@ fn reply(status: u16, value: &Value) -> RelayReply {
 }
 
 /// Owner of the space, who only knows the confirmed binding.
-struct Desktop {
+pub(in crate::connect) struct Desktop {
     suite: hpke::Suite,
-    binding: Binding,
+    pub(in crate::connect) binding: Binding,
     device: Device,
-    relay: Relay,
+    pub(in crate::connect) relay: Relay,
     answers: mpsc::UnboundedReceiver<Value>,
     sent: usize,
 }
 
 impl Desktop {
     /// Result of a sealed request, or the code of its sealed refusal.
-    async fn call(&mut self, operation: &str, body: Value) -> Result<Value, String> {
+    pub(in crate::connect) async fn call(
+        &mut self,
+        operation: &str,
+        body: Value,
+    ) -> Result<Value, String> {
         self.sent += 1;
         let (binding, device) = (&self.binding, &self.device);
         let now = self.relay.clock.now();
@@ -278,16 +296,37 @@ impl Desktop {
     }
 }
 
-struct Site {
-    spaces: Spaces,
-    store: Arc<SpaceStore>,
-    clock: TestClock,
-    desktop: Desktop,
+/// Every function, as qualified by a synthetic host.
+pub(in crate::connect) fn settings(owner: ActiveOwner) -> HostSettings {
+    HostSettings {
+        owner,
+        server_label: LABEL.into(),
+        enabled: [
+            Capability::Rights,
+            Capability::Publication,
+            Capability::Mandates,
+            Capability::Receipts,
+            Capability::Schedules,
+            Capability::Launch,
+            Capability::Inventory,
+            Capability::Stop,
+            Capability::Decisions,
+        ]
+        .into(),
+        qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+    }
+}
+
+pub(in crate::connect) struct Site {
+    pub(in crate::connect) spaces: Spaces,
+    pub(in crate::connect) store: Arc<SpaceStore>,
+    pub(in crate::connect) clock: TestClock,
+    pub(in crate::connect) desktop: Desktop,
 }
 
 impl Site {
     /// Space associated by a previous process, with one connected model.
-    async fn new() -> Self {
+    pub(in crate::connect) async fn new() -> Self {
         let now = millis("2026-01-10T07:01:00Z").unwrap();
         let clock = TestClock(Arc::new(AtomicI64::new(now)));
         let (spaces, store) = installed_space().await;
@@ -301,15 +340,7 @@ impl Site {
         configure_model(&store).await;
         let store = restart_owner(store, &origin(), &associated, now).await;
         let (answer, answers) = mpsc::unbounded_channel();
-        let relay = Relay {
-            clock: clock.clone(),
-            deliveries: Default::default(),
-            revocations: Default::default(),
-            generations: Default::default(),
-            validated: Default::default(),
-            waiting: None,
-            answers: answer,
-        };
+        let relay = Relay::new(clock.clone(), answer);
         let desktop = Desktop {
             suite,
             binding: associated.binding().clone(),
@@ -327,33 +358,17 @@ impl Site {
     }
 
     fn host(&self) -> HostSettings {
-        HostSettings {
-            owner: ActiveOwner {
-                origin: origin(),
-                space_id: self.store.space().context().space_id().clone(),
-                instance_id: self.desktop.binding.instance_id.clone(),
-                machine_id: self.desktop.binding.machine_id.clone(),
-                public_key: self.desktop.binding.machine_signing_public_key.clone(),
-            },
-            server_label: LABEL.into(),
-            enabled: [
-                Capability::Rights,
-                Capability::Publication,
-                Capability::Mandates,
-                Capability::Receipts,
-                Capability::Schedules,
-                Capability::Launch,
-                Capability::Inventory,
-                Capability::Stop,
-                Capability::Decisions,
-            ]
-            .into(),
-            qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
-        }
+        settings(ActiveOwner {
+            origin: origin(),
+            space_id: self.store.space().context().space_id().clone(),
+            instance_id: self.desktop.binding.instance_id.clone(),
+            machine_id: self.desktop.binding.machine_id.clone(),
+            public_key: self.desktop.binding.machine_signing_public_key.clone(),
+        })
     }
 
     /// Open policy of this owner, whose files belong to the user of the test.
-    fn policy(&self) -> PolicyGate {
+    pub(in crate::connect) fn policy(&self) -> PolicyGate {
         let account = &self.desktop.binding.account_id;
         PolicyGate::for_local_owner(&self.store, &origin(), account)
     }

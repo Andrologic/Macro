@@ -5,7 +5,9 @@
 échanges à valider avec le relais. Le [contrat F3](../../contracts/macro-pilot/v2/macro-server/contract.md)
 reste la référence des messages et des droits.
 
-Aucune commande de `macro-server` ne démarre le producteur. Le binaire
+Aucune commande de `macro-server` ne démarre le producteur. `space` contient
+l’appel au [service de l’espace](#service-de-lespace), mais aucune composition
+qualifiée ne lui est fournie et la commande quitte avec le code 69. Le binaire
 n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, les preuves et les durées restent à valider avec Macro Connect.**
 
 ## État
@@ -19,6 +21,7 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu empruntent une session HTTPS limitée à l’offre. |
 | Chiffrement HPKE | Implémentation AWS-LC réservée au test Linux. Le service ordinaire ne dispose pas encore de cette capacité. |
+| Service de l’espace | [`service`](../../src-tauri/crates/macro-server/src/connect/service.rs) relie systemd, l’hôte et `PersonalSpace`. Testé dans un processus séparé avec des doubles. Inaccessible depuis le binaire installé. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
 | Reprise d’un espace personnel | [`PersonalSpace`](#reprise-dun-espace-personnel) réunit les services réels. Aucune commande ne l’appelle. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
@@ -356,7 +359,7 @@ manque, aucune date ne change. Les droits des appareils restent indépendants.
 Après une erreur de transport, la boucle attend une seconde et double le
 délai à chaque échec consécutif, jusqu’à 30 secondes. Un arrêt interrompt ce délai et laisse
 une livraison en cours se terminer. La boucle est exercée avec le relais
-de test. Son raccordement au démarrage de l’espace reste à faire.
+de test. Le [service de l’espace](#service-de-lespace) la démarre et l’arrête.
 
 ## Stockage
 
@@ -511,7 +514,57 @@ restées incertaines.
   catalogue des publications n’est lu qu’une fois.
 - Les réceptions expirées sont purgées à la reprise et à chaque nouvelle
   publication, sans passage périodique.
-- Aucun signal de disponibilité n’est émis.
+
+## Service de l’espace
+
+[`service::serve`](../../src-tauri/crates/macro-server/src/connect/service.rs)
+conduit un processus depuis le stockage ouvert jusqu’à sa fermeture.
+
+1. Vérifier la politique et la retenue, puis exiger un espace `owner`. Un espace
+   refusé ici n’envoie jamais `READY=1`.
+2. Prendre en charge `SIGTERM` et `SIGINT`. Avant cette étape, un signal arrête
+   le processus immédiatement.
+3. Envoyer `READY=1`. **Ce message signale seulement que le stockage local est
+   ouvert.** L’hôte l’attend avant de répondre à un espace. Il ne peut donc pas
+   dépendre de l’hôte, ni du relais. La ligne `STATUS` précise que le relais
+   n’est pas connecté. En cas d’échec de la notification, le processus ferme
+   sa base avant tout contact avec l’hôte ou le relais. Les notifications
+   suivantes sont facultatives et ne bloquent pas le traitement des signaux.
+4. Appeler `ActiveOwner::discover`. Si l’hôte est occupé ou absent, réessayer après
+   une seconde, puis en doublant le délai jusqu’à 30 secondes. Tout autre refus
+   termine le service.
+5. Appeler `PersonalSpace::reopen`, puis `run`. `STATUS` n’annonce la connexion au
+   relais qu’après un premier échange réussi.
+6. Au signal, envoyer aussitôt `STOPPING=1`. Laisser finir la livraison et le
+   passage du planificateur, arrêter le moteur, puis fermer SQLite. Le verrou
+   est libéré avec le processus.
+
+`Composition` fournit le transport, l’importateur HPKE et les capacités qualifiées.
+`service::qualified()` renvoie `None` car aucune bibliothèque HPKE n’est qualifiée et
+l’implémentation des tests n’est pas liée au binaire. La commande `space` ferme alors
+le stockage et quitte avec le code 69, sans notification. Quand une composition
+existera, `service::qualified()` sera le seul point à changer dans le démarrage.
+
+| Fin du service | Code | Redémarrage par systemd |
+| --- | --- | --- |
+| Arrêt demandé | `0` | Non |
+| Capacité absente, dont un espace invité | `69` | Non |
+| Panne passagère, ou politique changée pendant le service | `74` | Oui, 5 démarrages en 300 secondes au plus |
+| Politique fermée, identité ou stockage refusés | `78` | Non |
+
+Une politique changée pendant le service donne `74`, car l’hôte ne relance pas une
+unité encore active. Le démarrage suivant relit la politique et reprend l’espace
+ou le refuse avec `78`.
+
+**Limites.**
+
+- L’arrêt n’interrompt pas l’attente d’une livraison. Elle dure 25 secondes et le
+  client HTTPS la coupe après 35 secondes. `TimeoutStopSec=60` laisse le reste au
+  moteur. Cette durée n’a pas été mesurée avec un travail réel.
+- Un espace propriétaire à associer, suspendu ou retenu après une restauration
+  s’arrête avec `78`. L’hôte démarre pourtant aussi l’unité dans ces états. Le
+  service ne conduit pas l’association.
+- Aucun essai n’a eu lieu sous systemd, avec l’hôte réel ou avec Connect.
 
 ## Demandes aux autres missions
 
@@ -522,9 +575,9 @@ restées incertaines.
   appelle directement les opérations Auth de la bibliothèque AWS-LC. La
   dépendance `aws-lc-sys` est verrouillée uniquement pour les essais Linux.
   La qualification de cette version pour la production reste ouverte.
-- **C2.** Appeler le client Unix au démarrage de l’espace. L’[hôte](installation.md#service-de-lhôte)
-  reçoit déjà les demandes sur le socket systemd. L’espace doit signaler
-  sa disponibilité locale avant de lui adresser sa première demande.
+- **C2.** Rejouer le [service de l’espace](#service-de-lespace) sous systemd avec
+  l’[hôte](installation.md#service-de-lhôte) réel dès qu’une composition est
+  qualifiée. Décider du comportement de l’unité pour un espace à associer ou suspendu.
 
 ## À décider avec le relais
 
@@ -543,7 +596,19 @@ restées incertaines.
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test connect
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store personal policy::tests
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- connect::service
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test space_service
 ```
+
+Les essais de `connect::service` relancent le binaire de test comme un processus
+distinct, avec un vrai `SIGTERM`, un vrai socket de notification et un vrai socket
+Unix pour l’hôte simulé. Le premier essai retient la réponse à `inventory.read`,
+envoie `SIGTERM`, vérifie que le processus attend, puis déchiffre la réponse livrée.
+Un second processus reprend le même espace et s’arrête pendant que l’hôte se tait,
+sans contacter le relais. Le deuxième essai change la politique pendant le service
+et vérifie qu’un espace suspendu ou invité n’envoie jamais `READY=1`. Le relais,
+HPKE, l’horloge et le propriétaire du fichier de politique sont des doubles.
+`space_service` lance le vrai binaire et vérifie le code 69 sans notification.
 
 Pour tester l’association entre Rust et Bun sous Linux, installer les dépendances
 avec `bun install --frozen-lockfile` et disposer de `openssl`. Le test démarre un

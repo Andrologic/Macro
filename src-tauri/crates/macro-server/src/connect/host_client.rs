@@ -96,6 +96,16 @@ impl ActiveOwner {
         Self::from_host(space, call(json!({"op":"space.self"})).await?)
     }
 
+    /// The same request to a host simulated by the user of the tests.
+    #[cfg(test)]
+    pub(super) async fn discover_at(space: &ServerSpaceId, socket: &Path) -> Check<Self> {
+        let uid = crate::identity::effective_uid();
+        Self::from_host(
+            space,
+            exchange(socket, uid, json!({"op":"space.self"})).await?,
+        )
+    }
+
     pub fn origin(&self) -> &RelayOrigin {
         &self.origin
     }

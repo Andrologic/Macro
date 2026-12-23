@@ -1,7 +1,8 @@
 //! Connect side of a space, following the **inactive** `macro-server-1` contract
 //! (`contracts/macro-pilot/v2/macro-server/contract.md`).
 //!
-//! No command uses this module yet. Only the HTTPS transport opens a connection. The
+//! No command serves a space yet: `service` has no qualified composition. Only the
+//! HTTPS transport opens a connection. The
 //! rules are those of the contract's `rules.mjs`, checked against the same
 //! examples. A valid message proves neither its author, nor a right, nor its
 //! freshness: contexts always come from verified state, never from the message.
@@ -37,6 +38,8 @@ pub mod rights;
 #[cfg(target_os = "linux")]
 pub mod schedules;
 pub mod sealed;
+#[cfg(target_os = "linux")]
+pub mod service;
 pub mod session;
 #[cfg(target_os = "linux")]
 pub mod store;

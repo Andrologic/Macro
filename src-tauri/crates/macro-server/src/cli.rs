@@ -2,6 +2,7 @@
 //! systemd delivers. The identity and the root are always given explicitly.
 use crate::UNAVAILABLE;
 use macro_server::{
+    connect::service::{self, Event, Outlook, ServiceError, SystemClock},
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
     policy::{AdmissionError, PolicyGate},
@@ -96,6 +97,8 @@ enum StartError {
     /// The policy of the host does not let this space open its storage.
     Policy(AdmissionError),
     Space(RecoveryError),
+    /// The space was opened, then its service refused or ended.
+    Service(Box<ServiceError>),
 }
 
 impl<E: Into<RecoveryError>> From<E> for StartError {
@@ -105,10 +108,11 @@ impl<E: Into<RecoveryError>> From<E> for StartError {
 }
 
 impl StartError {
-    fn code(&self) -> &'static str {
+    fn code(&self) -> &str {
         match self {
             Self::Policy(error) => error.code(),
             Self::Space(error) => error.code(),
+            Self::Service(error) => error.code(),
         }
     }
 
@@ -120,6 +124,11 @@ impl StartError {
             Self::Space(RecoveryError::Space(SpaceError::Database(_)) | RecoveryError::Io(_)) => {
                 STORAGE_FAILED
             }
+            Self::Service(error) => match error.outlook() {
+                Outlook::Unsupported => UNAVAILABLE,
+                Outlook::Temporary => STORAGE_FAILED,
+                Outlook::Permanent => INVALID_SPACE,
+            },
             // Only the host can lift a refusal of its policy.
             Self::Policy(_) | Self::Space(_) => INVALID_SPACE,
         }
@@ -131,6 +140,7 @@ impl fmt::Display for StartError {
         match self {
             Self::Policy(error) => error.fmt(f),
             Self::Space(error) => error.fmt(f),
+            Self::Service(error) => error.fmt(f),
         }
     }
 }
@@ -139,6 +149,8 @@ enum Done {
     /// Exit code of the report.
     Diagnosed(u8),
     Offline,
+    /// Stopped by a signal, after its current work.
+    Served,
     Opened(ServerSpaceId),
 }
 
@@ -172,8 +184,15 @@ fn execute(action: LockedAction, context: SpaceContext) -> Result<Done, StartErr
                     let credentials = std::env::var_os("CREDENTIALS_DIRECTORY")
                         .ok_or(SpaceError::VaultUnavailable)?;
                     let key = SpaceKey::from_credentials(credentials.as_ref())?;
-                    resume_and_open(space, key).await?.close().await;
-                    Ok(Done::Opened(space_id))
+                    let store = resume_and_open(space, key).await?;
+                    let Some(composition) = service::qualified() else {
+                        store.close().await;
+                        return Ok(Done::Opened(space_id));
+                    };
+                    service::serve(store, SystemClock, composition, report)
+                        .await
+                        .map_err(|error| StartError::Service(Box::new(error)))?;
+                    Ok(Done::Served)
                 }
                 LockedAction::Backup(destination) => {
                     let report = back_up(space, &destination).await?;
@@ -190,6 +209,31 @@ fn execute(action: LockedAction, context: SpaceContext) -> Result<Done, StartErr
                 }
             }
         })
+}
+
+/// Lines of the journal. Identifiers of runs and operations stay in the database.
+fn report(event: Event) {
+    match event {
+        Event::HostUnavailable => {
+            eprintln!("macro-server: the host does not answer yet, trying again");
+        }
+        Event::Resumed(report) => eprintln!(
+            "macro-server: space resumed, {} interrupted runs, {} uncertain operations",
+            report.interrupted_runs.len(),
+            report.uncertain_operations.len()
+        ),
+        Event::Relay(Ok(())) => eprintln!("macro-server: connected to the relay"),
+        Event::Relay(Err(code)) => {
+            eprintln!("macro-server: the relay exchange failed, trying again: {code}");
+        }
+        Event::NotRenewed(code) => eprintln!("macro-server: a mandate was not renewed: {code}"),
+        Event::Departures(tick) => eprintln!(
+            "macro-server: departures: {} schedules refused, {} failures, clock behind: {}",
+            tick.refused.len(),
+            tick.failures.len(),
+            tick.clock_untrusted
+        ),
+    }
 }
 
 /// Keep the key out of core dumps and away from other processes of this user.
@@ -215,7 +259,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
         });
     match result {
         Ok(Done::Diagnosed(code)) => ExitCode::from(code),
-        Ok(Done::Offline) => ExitCode::SUCCESS,
+        Ok(Done::Offline | Done::Served) => ExitCode::SUCCESS,
         Ok(Done::Opened(space_id)) => {
             eprintln!(
                 "macro-server: the storage of space {} is valid, but the engine launch is not implemented.",
