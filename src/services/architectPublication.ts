@@ -57,7 +57,12 @@ export interface PublicationTransport {
   exchange(request: Wire): Promise<Wire>;
 }
 
-type Pending = { request: Wire; version: number; actor: { account_id: string; device_id: string; session_id: string }; missing?: boolean };
+type Pending = {
+  request: Wire;
+  version: number;
+  actor: { account_id: string; device_id: string; session_id: string };
+  receipt: "unverified" | "missing" | "observed";
+};
 export type PublicationJournal = Map<string, Map<string, Pending>>;
 
 export class ArchitectPublication {
@@ -158,12 +163,12 @@ export class ArchitectPublication {
     const request = this.request("publication.confirm", {
       operation_id: t.id(), publication_id: plan.publication_id, plan_id: plan.plan_id, plan_sha256,
       deployment_id: plan.deployment.deployment_id, expected_revision: plan.deployment.base_revision,
-      approvals, confirmation: "activate_deployment",
+      approvals: [...approvals], confirmation: "activate_deployment",
     });
     const check = t.contract.inspectConfirmation(request, { plan, currentRevision: target?.revision ?? null, now: t.now() });
     if (!check.valid) return { kind: "rejected", code: check.code };
     const { account_id, session_id, device_id } = t;
-    this.unresolved.set(key.blueprintId, { request, version: key.number, actor: { account_id, session_id, device_id } });
+    this.unresolved.set(key.blueprintId, { request, version: key.number, receipt: "unverified", actor: { account_id, session_id, device_id } });
     return this.resolveReceipt(key, true);
   }
 
@@ -180,8 +185,7 @@ export class ArchitectPublication {
 
   async resend(key: VersionKey): Promise<PublicationState> {
     const original = this.unresolved.get(key.blueprintId);
-    if (!original?.missing || !this.canResend(original)) return { kind: "unknown" };
-    original.missing = false;
+    if (original?.receipt !== "missing" || !this.canResend(original)) return { kind: "unknown" };
     original.request = { ...original.request, request_id: this.transport.id() };
     return this.resolveReceipt(key, true);
   }
@@ -189,7 +193,7 @@ export class ArchitectPublication {
   private async resolveReceipt(key: VersionKey, initial: boolean): Promise<PublicationState> {
     const original = this.unresolved.get(key.blueprintId);
     if (!original) return { kind: "unknown" };
-    original.missing = false;
+    if (original.receipt === "missing") original.receipt = "unverified";
     const { request, version } = original;
     try {
       const response = await this.send(initial ? request : this.request("operation.read", {
@@ -200,8 +204,10 @@ export class ArchitectPublication {
         return { kind: "unknown" };
       }
       if (response.type === "error") {
+        // A correlated receipt proves registration, even if an older lookup arrives late.
+        if (original.receipt === "observed") return { kind: "unknown" };
         if (!initial && response.code === "not_found" && this.canResend(original)) {
-          original.missing = true;
+          original.receipt = "missing";
           return { kind: "resend" };
         }
         if (!initial || response.retryable) return { kind: "unknown" };
@@ -213,6 +219,7 @@ export class ArchitectPublication {
       const reply = { ...response, request_id: request.request_id, operation: request.operation, result: { receipt, replayed: true } };
       if (!this.transport.contract.validateExchange(request, reply).valid
         || !this.transport.contract.inspectRetry(receipt, request, original.actor).valid) return { kind: "unknown" };
+      original.receipt = "observed";
       if (receipt.state === "pending" || receipt.state === "unknown") return { kind: receipt.state };
       if (receipt.state === "rejected") {
         this.unresolved.delete(key.blueprintId);
