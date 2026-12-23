@@ -1,0 +1,597 @@
+# Contrat des espaces de Macro Server
+
+**Livrable F2, version 1.** Ce contrat précise pour F1, C2 et C3 le
+[cahier des charges](../macro-server.md) et le
+[plan de réalisation](../macro-server-implementation-plan.md). Le stockage reste à implémenter. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+données synthétiques. Les messages échangés avec Connect relèvent de F3.
+
+[Identités](#identités) · [Processus](#processus-et-privilèges) ·
+[Racine privée](#racine-privée) · [Cycle de vie](#cycle-de-vie) ·
+[Stockage](#stockage) · [Coffre](#coffre) · [Interfaces](#interfaces-par-mission) ·
+[Scénarios](#scénarios-vérifiables) · [Preuves et limites](#preuves-et-limites)
+
+## Décisions
+
+1. Un espace correspond à un processus, un compte Linux, une racine, une base
+   `macro.db`, un coffre et une instance Connect. Aucun de ces éléments n’est
+   partagé, même entre les espaces d’une même machine.
+2. Un service racine sans réseau crée et retire les espaces. Il ne lit pas leur
+   contenu. Lui seul détient l’identité de la machine.
+3. L’identité et la racine sont fournies explicitement au processus. Elles ne
+   sont jamais déduites de `HOME`, du répertoire courant ou de l’environnement.
+4. L’état d’autorisation d’un espace vit hors de sa racine. Restaurer un espace
+   ne peut donc pas annuler son retrait.
+5. Une valeur secrète n’entre jamais dans SQLite. En cas de doute entre SQLite
+   et le coffre, la connexion est bloquée.
+
+Le processus par espace découle aussi du code. Le
+[coffre](../../src-tauri/src/secrets/store.rs), sa
+[politique](../../src-tauri/src/secrets/policy.rs), la
+[configuration](../../src-tauri/src/config/mod.rs) et la
+[garde du profil privé](../../src-tauri/src/fs/private_profile.rs) reposent sur
+des singletons de processus. La garde refuse déjà une seconde installation.
+
+## Identités
+
+| Identité | Forme et origine | Portée |
+| --- | --- | --- |
+| `SpaceId` | 26 caractères `[a-z2-7]` tirés indépendamment d’une source cryptographique (130 bits) | Créé par le service de l’hôte, stable jusqu’à la purge, jamais réutilisé. |
+| `MachineId` | UUID v4 et clé de signature Ed25519 | Une installation. Sert à l’autorisation d’inviter, jamais à accéder à un espace. |
+| Instance Connect | `instance_id` attribué par le relais et `instance_key` générée dans l’espace | Un seul espace et un seul compte. |
+| Compte | Couple `(relay_origin, account_id)` | Jamais un nom affiché. |
+| Compte Linux | `ms-<SpaceId>` (29 caractères) et UID enregistré | Un espace. L’UID n’est pas réattribué par Macro Server. |
+
+`SpaceId` est **opaque** : ne pas le décoder, ne pas y chercher un compte, une
+date ou un rôle. Exemple : `k3v7q2mzt5xw4hbn6rjc2ydfap`. Sa connaissance n’accorde
+aucun droit. Il peut figurer dans un journal commun, un nom d’unité ou `/etc/passwd`.
+Dans ce document, le `SpaceId` du serveur est le type strict `ServerSpaceId`.
+C2 valide ses 26 caractères avant toute utilisation par Linux et fournit une
+conversion vers le [`SpaceId` du moteur](engine.md). Le format plus large du
+moteur ne suffit jamais pour nommer un dossier ou un compte. Le serveur
+distingue `ServerSpaceId`, `MachineId` et l’identifiant attribué par Connect.
+
+Le fichier `.agsdl-machine-id` lu par
+[`machine_id`](../../src-tauri/src/architect_launch.rs) lie aujourd’hui les accords
+de lancement à une racine de configuration. **Ce n’est pas un `MachineId`.**
+Chaque espace garde le sien. Il n’est ni publié ni restauré, ce qui invalide les
+accords locaux après une restauration.
+
+L’association au relais suit le [transport existant](../macro-pilot/native-transport.md#instance-desktop-et-association-explicite).
+Le compte est immuable. Si la clé d’instance est perdue, l’ancienne instance est
+révoquée avant d’en associer une nouvelle au même espace. Deux instances ne sont
+jamais actives ensemble.
+
+## Processus et privilèges
+
+| Processus | Identité et réseau | Peut | Ne peut pas |
+| --- | --- | --- | --- |
+| `macro-server host` | `root`, `PrivateNetwork=yes`, une instance | Créer, activer, suspendre, retirer et purger. Signer une preuve de machine. | Ouvrir la base d’un espace, exécuter un agent, joindre Connect ou un fournisseur. |
+| `macro-server space` | `ms-<SpaceId>`, réseau sortant, une instance par espace | Exécuter le moteur, le planificateur et Connect pour son espace. | Gérer un compte Linux, démarrer une unité, lire un autre espace. |
+| Outil ou script | Même UID, dans le bac à sable Argentic | Accéder au dossier d’exécution et aux montages accordés. | Voir la racine de l’espace, `/run`, les identifiants systemd ou les autres processus. |
+
+L’UID isole les espaces entre eux. **Il n’isole pas un outil de son propre
+espace** : cette frontière repose sur Bubblewrap, seccomp et Landlock dans Argentic.
+Sans qualification au démarrage, les outils qui exigent ce confinement sont refusés.
+Les outils de fichiers exécutés dans le processus gardent en plus la garde du
+profil privé. Le processus se déclare non traçable (`PR_SET_DUMPABLE=0`).
+
+### Commandes locales vers l’hôte
+
+Le service écoute sur `/run/macro-server/host.sock`. Il identifie l’appelant par
+`SO_PEERCRED`, puis retrouve l’espace par UID. Un message est une ligne JSON de
+64 Kio au plus, à champs fermés : `{"v":1,"op":…,"operationId":…,…}`. Aucun champ
+n’accepte de chemin, d’UID, d’unité ou de commande.
+
+| Opération | Espace propriétaire | Espace invité | `root` local |
+| --- | --- | --- | --- |
+| `space.self`, `space.bind` | Oui, pour lui-même | Oui, pour lui-même | Non |
+| `invitation.create`, `.cancel`, `.accept`, `.list` | Oui, si la machine est autorisée | Non | `.cancel`, `.list` |
+| `space.retire` | Invités et lui-même | Lui-même | Oui |
+| `space.suspend`, `space.resume` | Invités | Non | Oui |
+| `machine.sign` | Oui, défi typé et borné de F3 | Non | Non |
+
+`invitation.accept` transmet l’acceptation vérifiée par le relais. Sa preuve est
+définie par F3. L’hôte revérifie dans `host.db` le compte, l’échéance et
+l’autorisation de la machine. Une réponse ne contient jamais de titre, d’entrée,
+de résultat ou de secret d’un espace.
+
+### Unité systemd
+
+C2 possède l’unité définitive. Elle doit conserver ces propriétés :
+
+```ini
+[Unit]
+AssertPathExists=/var/lib/macro-server/policy/%i.json
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+User=ms-%i
+Group=ms-%i
+UMask=0077
+ExecStart=/usr/lib/macro-server/macro-server space --space-id %i --root /var/lib/macro-server/spaces/%i
+LoadCredentialEncrypted=space-kek:/var/lib/macro-server/keys/%i.cred
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/macro-server/spaces/%i
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+Delegate=cpu memory pids
+DelegateSubgroup=host
+KillMode=control-group
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=73 78
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- `RestrictNamespaces=yes` empêche Bubblewrap de démarrer. `AF_NETLINK` lui est
+  nécessaire. Un filtre limité à `@system-service` le bloque également.
+- `Delegate` et `DelegateSubgroup` servent aux limites par travail d’Argentic. C2
+  fixe aussi `MemoryMax`, `TasksMax` et `CPUQuota` par espace.
+- Un espace invité interdit en plus la boucle locale, les réseaux privés, partagés
+  et de lien local, en IPv4 et IPv6, avec `IPAddressDeny`. Le résolveur DNS est
+  l’unique exception. L’application contrôle aussi l’adresse résolue à chaque appel.
+  Un espace propriétaire applique les destinations autorisées dans l’application,
+  car ce filtre bloquerait aussi le relais local d’Argentic.
+- Sortie `73` : racine déjà verrouillée. Sortie `78` : identité, racine, clé ou base
+  invalide. Ces codes ne provoquent aucun redémarrage automatique.
+
+## Racine privée
+
+```text
+/var/lib/macro-server/            root  0711
+├── host/                         root  0700  host.db, clé de machine
+├── keys/<SpaceId>.cred           root  0600  clé du coffre chiffrée par systemd
+├── policy/<SpaceId>.json         root:ms-<SpaceId>  0640, dossier 0711
+└── spaces/                       root  0711
+    └── <SpaceId>/                ms-<SpaceId>  0700
+        ├── space.lock            verrou, jamais supprimé ni remplacé
+        ├── data/                 macro.db, versions, dossiers d’exécution
+        ├── config/               configuration et copies AgSDL retenues
+        ├── vault/                model.json, mcp.json
+        ├── connect/              identity.json
+        ├── staging/              réceptions temporaires
+        └── logs/
+```
+
+Les dossiers sont en `0700` et les fichiers en `0600`, avec les primitives de
+[`fs::profile`](../../src-tauri/src/fs/profile.rs). `data/` et `config/`
+correspondent aux deux racines déjà attendues par le moteur. Les clés de propriété
+des [ressources de lancement](../../src-tauri/src/architect_launch/resources.rs)
+dépendent du chemin de la base. Le chemin d’un espace ne change donc pas.
+
+Au démarrage, dans cet ordre :
+
+1. Valider `--space-id` et `--root`. La racine est absolue, canonique, sans lien
+   symbolique, nommée d’après l’espace, possédée par l’UID effectif et en `0700`.
+   Refuser l’UID 0.
+2. Ouvrir `space.lock` avec `O_NOFOLLOW` et `O_CLOEXEC`, prendre un `flock` exclusif
+   **non bloquant**, puis vérifier que le chemin désigne toujours l’inode verrouillé.
+   Garder le descripteur jusqu’à la fin du processus. Rien n’est ouvert avant.
+3. Lire la politique et la clé du coffre.
+4. Ouvrir SQLite, appliquer les migrations, puis comparer `server_space` à l’identité
+   reçue. Une différence arrête le processus sans rien réécrire.
+5. Rapprocher le coffre, les reçus et le moteur. Traiter les révocations connues.
+6. Démarrer Connect, puis le planificateur.
+
+### Politique posée par l’hôte
+
+Le fichier est remplacé atomiquement par l’hôte. Le processus le relit avant chaque
+admission. S’il est absent, invalide ou destiné à un autre espace, l’admission est
+fermée.
+
+```json
+{
+  "v": 1,
+  "spaceId": "k3v7q2mzt5xw4hbn6rjc2ydfap",
+  "revision": 4,
+  "kind": "guest",
+  "account": { "relayOrigin": "https://relay.example", "accountId": "acct_demo_0001" },
+  "admission": "closed",
+  "reason": "machineAuthorizationWithdrawn"
+}
+```
+
+`account` vaut `null` pour un propriétaire non associé. Sinon, le compte annoncé
+par le relais doit être identique. `admission: "closed"` bloque les nouveaux
+départs et laisse finir les travaux en cours.
+
+## Cycle de vie
+
+L’hôte enregistre chaque transition dans `host.db` avant son effet. Au redémarrage,
+il reprend l’étape inachevée. Chaque étape supporte la répétition.
+
+| État | Unité et admission | Suites possibles |
+| --- | --- | --- |
+| `provisioning` | Arrêtée, fermée | `associating`, `retiring` |
+| `associating` | Active, fermée | `active`, `retiring` |
+| `active` | Active, ouverte | `suspended`, `retiring` |
+| `suspended` | Active, fermée | `active`, `retiring` |
+| `retiring` | En cours d’arrêt, fermée | `retired` |
+| `retired` | Désactivée, données inaccessibles | `purged` |
+| `purged` | Aucune ressource, trace minimale | Aucune |
+
+- **Créer.** L’installation crée l’espace propriétaire. Une acceptation consomme
+  l’invitation et réserve l’espace dans une même transaction. Ensuite viennent le
+  compte Linux, la racine, la clé du coffre, la politique fermée et l’unité. Répéter
+  l’acceptation renvoie le même `SpaceId`.
+- **Associer.** L’espace génère sa clé et son `creation_id` dans `connect/` avant
+  tout appel au relais. `space.bind` transmet le compte et l’instance confirmés.
+  L’hôte vérifie leur unicité avant d’ouvrir l’admission.
+- **Retirer.** Fermer l’admission et passer à `retiring`, prévenir le processus,
+  puis arrêter tout le groupe de contrôle à l’échéance. Supprimer ensuite la
+  politique et la clé du coffre, désactiver l’unité et réattribuer la racine à
+  `root`. La purge supprime les données à l’échéance annoncée, puis le compte Linux.
+- **Réinviter.** Une nouvelle invitation crée un nouvel espace, vide.
+- **Restaurer.** Sur la même machine, un espace non retiré est rouvert avec
+  `hold='restore'`. Sur une autre machine, les données entrent dans un **nouvel**
+  espace, avec un nouveau `SpaceId` et une nouvelle instance. Dans les deux cas, les
+  connexions passent à `reauth_required` et les mandats à `revoked`. La sauvegarde
+  exclut `vault/`, `connect/`, `keys/`, `space.lock`, `staging/`, `logs/` et
+  `config/.agsdl-machine-id`. Lever la retenue exige une réassociation et la preuve
+  que l’ancien serveur ne démarrera plus le même travail.
+- **Restaurer `host.db`.** Suspendre tous les espaces. Ne recréer aucune politique ni
+  aucune clé manquante avant une nouvelle décision du propriétaire.
+
+### Admission d’un départ
+
+Dans une même transaction `BEGIN IMMEDIATE`, vérifier la retenue, la validité des
+droits, le mandat, la révision, les connexions et l’absence de travail actif.
+La politique est relue juste avant. Un invité n’a qu’un travail actif dans tout
+son espace. Un déploiement n’en a jamais plus d’un.
+
+Les droits expirent 24 heures après `rights_validated_at_ms`. L’heure utilisée est
+`max(horloge, clock_floor_ms)`. Reculer l’horloge ou redémarrer ne prolonge donc
+rien. Une nouvelle validation intervient après la lecture des révocations.
+
+## Stockage
+
+`host.db` appartient à l’hôte et contient uniquement l’administration. L’espace
+utilise `data/macro.db`, avec les options WAL, clés étrangères et verrouillage de
+[`open_pool`](../../src-tauri/src/db/mod.rs). Les tables du serveur partagent cette
+base, car l’exécution et son reçu doivent être validés ensemble. Une seconde base
+attachée en mode WAL ne garantirait pas cette atomicité après une panne.
+
+Le lanceur de migrations refuse toute version inconnue. Les tables ci-dessous
+forment donc une migration commune, vide et inactive dans Desktop. La version 56
+est la prochaine disponible sur la révision étudiée. C3 confirme ce numéro.
+
+### `host.db`
+
+```sql host
+CREATE TABLE host_machine (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    machine_id TEXT NOT NULL CHECK (length(machine_id) = 36),
+    public_key TEXT NOT NULL,
+    guest_authorization TEXT NOT NULL DEFAULT 'absent'
+        CHECK (guest_authorization IN ('absent', 'active', 'withdrawn'))
+);
+CREATE TABLE host_spaces (
+    space_id TEXT PRIMARY KEY NOT NULL
+        CHECK (length(space_id) = 26 AND space_id NOT GLOB '*[^a-z2-7]*'),
+    kind TEXT NOT NULL CHECK (kind IN ('owner', 'guest')),
+    state TEXT NOT NULL DEFAULT 'provisioning' CHECK (state IN
+        ('provisioning', 'associating', 'active', 'suspended', 'retiring', 'retired', 'purged')),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    uid INTEGER NOT NULL UNIQUE CHECK (uid > 0),
+    relay_origin TEXT,
+    account_id TEXT,
+    instance_id TEXT,
+    created_at_ms INTEGER NOT NULL,
+    purge_after_ms INTEGER,
+    CHECK ((relay_origin IS NULL) = (account_id IS NULL)),
+    CHECK (instance_id IS NULL OR account_id IS NOT NULL OR state = 'purged'),
+    CHECK (kind = 'owner' OR account_id IS NOT NULL OR state = 'purged'),
+    CHECK (state NOT IN ('active', 'suspended') OR instance_id IS NOT NULL),
+    CHECK (state <> 'retired' OR purge_after_ms IS NOT NULL)
+);
+CREATE UNIQUE INDEX host_one_owner ON host_spaces(kind)
+    WHERE kind = 'owner' AND state NOT IN ('retired', 'purged');
+CREATE UNIQUE INDEX host_one_space_per_account ON host_spaces(relay_origin, account_id)
+    WHERE state NOT IN ('retired', 'purged');
+CREATE UNIQUE INDEX host_one_space_per_instance ON host_spaces(relay_origin, instance_id)
+    WHERE instance_id IS NOT NULL;
+CREATE TRIGGER host_space_identity BEFORE UPDATE ON host_spaces
+WHEN NEW.space_id <> OLD.space_id OR NEW.kind <> OLD.kind OR NEW.uid <> OLD.uid
+  OR (OLD.account_id IS NOT NULL AND NEW.state <> 'purged' AND
+      (NEW.account_id IS NOT OLD.account_id OR NEW.relay_origin IS NOT OLD.relay_origin))
+BEGIN SELECT RAISE(ABORT, 'immutable_space_identity'); END;
+CREATE TRIGGER host_space_transition BEFORE UPDATE OF state ON host_spaces
+WHEN NEW.state <> OLD.state AND (OLD.state || '>' || NEW.state) NOT IN (
+    'provisioning>associating', 'provisioning>retiring',
+    'associating>active', 'associating>retiring',
+    'active>suspended', 'active>retiring',
+    'suspended>active', 'suspended>retiring',
+    'retiring>retired', 'retired>purged')
+BEGIN SELECT RAISE(ABORT, 'invalid_space_transition'); END;
+CREATE TRIGGER host_space_initial BEFORE INSERT ON host_spaces
+WHEN NEW.state <> 'provisioning'
+BEGIN SELECT RAISE(ABORT, 'invalid_space_transition'); END;
+CREATE TRIGGER host_space_retained BEFORE DELETE ON host_spaces
+BEGIN SELECT RAISE(ABORT, 'retained_space_identity'); END;
+CREATE TABLE host_invitations (
+    invitation_id TEXT PRIMARY KEY NOT NULL,
+    relay_origin TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'accepted', 'cancelled')),
+    expires_at_ms INTEGER NOT NULL,
+    space_id TEXT UNIQUE REFERENCES host_spaces(space_id),
+    CHECK ((state = 'accepted') = (space_id IS NOT NULL))
+);
+CREATE TRIGGER host_invitation_final BEFORE UPDATE ON host_invitations
+WHEN OLD.state <> 'pending'
+BEGIN SELECT RAISE(ABORT, 'invitation_already_resolved'); END;
+```
+
+À la purge, effacer le compte et l’instance de `host_spaces`. Garder le `SpaceId`,
+l’UID et l’état. Les invitations résolues sont supprimées avec leur espace.
+
+### Tables ajoutées à `macro.db`
+
+```sql space
+CREATE TABLE server_space (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    space_id TEXT NOT NULL CHECK (length(space_id) = 26 AND space_id NOT GLOB '*[^a-z2-7]*'),
+    hold TEXT NOT NULL DEFAULT 'association' CHECK (hold IN ('none', 'association', 'restore')),
+    relay_origin TEXT,
+    account_id TEXT,
+    instance_id TEXT,
+    rights_generation INTEGER NOT NULL DEFAULT 0 CHECK (rights_generation >= 0),
+    rights_validated_at_ms INTEGER,
+    clock_floor_ms INTEGER NOT NULL DEFAULT 0,
+    CHECK (hold <> 'none' OR (relay_origin IS NOT NULL AND account_id IS NOT NULL
+        AND instance_id IS NOT NULL AND rights_validated_at_ms IS NOT NULL))
+);
+CREATE TABLE server_operations (
+    operation_id TEXT PRIMARY KEY NOT NULL,
+    actor_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    params_sha256 TEXT NOT NULL CHECK (length(params_sha256) = 64),
+    state TEXT NOT NULL DEFAULT 'accepted'
+        CHECK (state IN ('accepted', 'succeeded', 'failed', 'unknown')),
+    receipt_json TEXT CHECK (receipt_json IS NULL OR json_type(receipt_json) = 'object'),
+    created_at_ms INTEGER NOT NULL,
+    CHECK ((state = 'accepted') = (receipt_json IS NULL))
+);
+CREATE TRIGGER server_operation_identity BEFORE UPDATE ON server_operations
+WHEN NEW.operation_id <> OLD.operation_id OR NEW.actor_id <> OLD.actor_id
+  OR NEW.kind <> OLD.kind OR NEW.target_id <> OLD.target_id
+  OR NEW.params_sha256 <> OLD.params_sha256 OR OLD.state IN ('succeeded', 'failed')
+BEGIN SELECT RAISE(ABORT, 'immutable_operation'); END;
+CREATE TABLE server_connections (
+    connection_id TEXT PRIMARY KEY NOT NULL,
+    class TEXT NOT NULL CHECK (class IN ('model', 'mcp')),
+    binding_sha256 TEXT NOT NULL CHECK (length(binding_sha256) = 64),
+    state TEXT NOT NULL DEFAULT 'reauth_required'
+        CHECK (state IN ('active', 'reauth_required', 'revoked')),
+    generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0),
+    pending_generation INTEGER,
+    pending_operation_id TEXT REFERENCES server_operations(operation_id),
+    CHECK (state <> 'active' OR generation > 0),
+    CHECK (pending_generation IS NULL OR pending_generation = generation + 1),
+    CHECK ((pending_generation IS NULL) = (pending_operation_id IS NULL))
+);
+CREATE TRIGGER server_connection_identity BEFORE UPDATE ON server_connections
+WHEN NEW.connection_id <> OLD.connection_id OR NEW.class <> OLD.class
+  OR NEW.binding_sha256 <> OLD.binding_sha256 OR NEW.generation < OLD.generation
+BEGIN SELECT RAISE(ABORT, 'immutable_connection'); END;
+CREATE TABLE server_deployments (
+    deployment_id TEXT PRIMARY KEY NOT NULL,
+    system_key TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'enabled' CHECK (state IN ('enabled', 'suspended', 'removed')),
+    mandate TEXT NOT NULL DEFAULT 'none' CHECK (mandate IN ('none', 'active', 'revoked')),
+    active_revision INTEGER NOT NULL CHECK (active_revision > 0),
+    CHECK (state <> 'removed' OR mandate <> 'active'),
+    FOREIGN KEY (deployment_id, active_revision)
+        REFERENCES server_deployment_revisions(deployment_id, revision) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE UNIQUE INDEX server_one_deployment_per_system ON server_deployments(system_key)
+    WHERE state <> 'removed';
+CREATE TABLE server_deployment_revisions (
+    deployment_id TEXT NOT NULL REFERENCES server_deployments(deployment_id),
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    blueprint_id TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    plan_sha256 TEXT NOT NULL CHECK (length(plan_sha256) = 64),
+    configuration_json TEXT NOT NULL CHECK (json_type(configuration_json) = 'object'),
+    PRIMARY KEY (deployment_id, revision),
+    FOREIGN KEY (blueprint_id, number) REFERENCES architect_versions(blueprint_id, number) ON DELETE RESTRICT
+);
+CREATE TRIGGER server_revision_immutable BEFORE UPDATE ON server_deployment_revisions
+BEGIN SELECT RAISE(ABORT, 'immutable_revision'); END;
+CREATE TABLE server_revision_connections (
+    deployment_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    slot TEXT NOT NULL,
+    connection_id TEXT NOT NULL REFERENCES server_connections(connection_id),
+    PRIMARY KEY (deployment_id, revision, slot),
+    FOREIGN KEY (deployment_id, revision)
+        REFERENCES server_deployment_revisions(deployment_id, revision) ON DELETE CASCADE
+);
+CREATE TABLE server_runs (
+    system_id TEXT PRIMARY KEY NOT NULL REFERENCES architect_launch_runs(system_id),
+    deployment_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    operation_id TEXT UNIQUE REFERENCES server_operations(operation_id),
+    started_at_ms INTEGER NOT NULL,
+    ended_at_ms INTEGER,
+    FOREIGN KEY (deployment_id, revision)
+        REFERENCES server_deployment_revisions(deployment_id, revision)
+);
+CREATE UNIQUE INDEX server_one_active_run ON server_runs(deployment_id) WHERE ended_at_ms IS NULL;
+```
+
+- `system_key` désigne l’origine approuvée, jamais un simple nom importé.
+- Une même opération renvoie son reçu si l’acteur, le type, la cible et l’empreinte
+  sont identiques. Sinon, elle est refusée. L’empreinte exclut les secrets.
+- L’échéance d’un départ reste dans
+  [`architect_launch_schedule_runs`](../../src-tauri/src/db/migrations/053_architect_launch_schedules.sql),
+  dont l’unicité convient déjà. C5 ajoute le fuseau IANA et les motifs de refus.
+- Les limites des invités et leurs compteurs relèvent d’I3. L’existence d’un seul
+  travail actif par espace invité se contrôle dans la transaction d’admission.
+- Si `server_space` est vide, les chemins du serveur restent inactifs. Desktop ne
+  crée jamais cette ligne.
+
+## Coffre
+
+L’API native `keyring` de l’[association Desktop](../../src-tauri/src/commands/pilot_secrets/native.rs)
+dépend sous Linux d’une session graphique. Le serveur utilise donc trois fichiers
+chiffrés, séparés par classe : `vault/model.json`, `vault/mcp.json` et
+`connect/identity.json`.
+
+L’hôte crée une clé de 256 bits par espace et la chiffre avec
+`systemd-creds encrypt --name=space-kek`. systemd la fournit au seul processus dans
+`$CREDENTIALS_DIRECTORY`. Une copie de la racine sans cette clé ne révèle donc aucun
+secret. L’administrateur `root` de la machine peut toujours les lire.
+
+```json
+{
+  "format": "macro-space-vault/1",
+  "spaceId": "k3v7q2mzt5xw4hbn6rjc2ydfap",
+  "class": "mcp",
+  "entries": {
+    "conn_demo_catalogue@3": { "nonce": "<96 bits, base64url>", "ciphertext": "<base64url>" }
+  }
+}
+```
+
+Chaque valeur est chiffrée en AES-256-GCM avec un nonce aléatoire. Les données
+associées sont le tableau JSON compact
+`["macro-space-vault/1", spaceId, class, connectionId, generation]`. Déplacer une
+entrée vers un autre espace, une autre classe ou une autre génération rend sa
+lecture impossible. Dans `connect`, l’identifiant est `instance-key`,
+`creation-id` ou `service-session`.
+
+**Lecture.** Exiger une connexion `active`, une liaison identique et la génération
+exacte. La liaison réutilise les éléments de
+[`secret_id`](../../src-tauri/src/architect_launch.rs) : origine, serveur, nom et
+destination. Une nouvelle destination demande une nouvelle connexion. La valeur
+n’est transmise qu’à l’adaptateur autorisé. Elle n’a ni `Debug` ni sérialisation.
+
+**Écriture**, avec la génération attendue `n` :
+
+1. SQLite réserve `pending_generation = n + 1` si la génération vaut toujours `n`.
+2. Le coffre ajoute l’entrée `n + 1` par remplacement atomique et synchronisé.
+3. SQLite active `n + 1`, efface la réservation et enregistre le reçu.
+4. Le coffre supprime l’entrée `n`.
+
+**Révocation.** SQLite passe à `revoked` avec
+`coalesce(pending_generation, generation) + 1` et efface la réservation. Le coffre
+supprime ensuite les entrées. Un renouvellement en retard ne peut plus activer sa
+valeur. Un renouvellement automatique exige l’état `active`. Une reconnexion
+demandée par l’utilisateur peut partir de `revoked`, avec la génération courante.
+
+**Reprise au démarrage.** Si l’entrée réservée existe et se déchiffre, terminer
+l’étape 3. Cela préserve un jeton de renouvellement à usage unique. Sinon, effacer la
+réservation et conclure l’opération en échec. Supprimer les entrées qui ne
+correspondent à aucune génération active. Si une entrée active manque, passer à
+`reauth_required`.
+
+Un fichier illisible ou une clé incorrecte rend le coffre indisponible, **sans
+quarantaine ni remplacement**. Le magasin Desktop actuel recrée un coffre vide après
+une corruption. Le serveur ne reprend pas ce comportement. Aucune valeur n’apparaît
+dans les erreurs, journaux, arguments, variables d’environnement ou sauvegardes.
+
+## Interfaces par mission
+
+Interfaces proposées côté serveur. Le moteur reçoit le type partagé `Space` de F1.
+
+```rust
+pub struct ServerSpaceId(/* privé */);      // parse() et generate(), sans valeur par défaut
+pub struct MachineId(/* privé */);    // aucun From entre les deux types
+
+pub struct SpacePaths { pub data: PathBuf, pub config: PathBuf, pub logs: PathBuf }
+pub struct SpaceContext { pub space_id: ServerSpaceId, pub paths: SpacePaths }
+
+pub trait AdmissionPolicy { fn check(&self) -> Result<(), SpaceError>; }
+pub trait SecretSource {
+    fn read(&self, connection: &ConnectionRef) -> Result<SecretValue, SpaceError>;
+}
+```
+
+| Mission | Consomme | Fournit |
+| --- | --- | --- |
+| F1 | `Space` et `EngineHost` | Types sans Tauri. Desktop fournit ses chemins historiques et un `SpaceId` local non publié. Le moteur ne lit ni `MACRO_CONFIG_DIR` ni `HOME`. |
+| C2 | Processus, unité, arborescence, codes de sortie | Installation, service de l’hôte, comptes Linux et `host.db`. Le binaire minimal de 0D accepte `--space-id` et `--root`. |
+| C3 | Verrou, tables de l’espace, coffre et reprise | `SpaceStore::open(context)` qui garde le verrou, la base et le coffre ensemble. |
+
+La cryptographie peut s’appuyer sur `ring`, déjà présent dans `Cargo.lock` comme
+dépendance indirecte, pour AES-256-GCM et Ed25519. L’ajout direct revient à F1.
+
+| Code | Sens |
+| --- | --- |
+| `SPACE_LOCKED` | Un autre processus possède la racine. |
+| `SPACE_IDENTITY_MISMATCH` | La racine, la base, la politique ou le compte ne correspond pas. |
+| `SPACE_ROOT_INVALID` | Chemin, propriétaire, mode ou type incorrect. |
+| `SPACE_ADMISSION_CLOSED` | Politique, retenue ou droits expirés. |
+| `VAULT_UNAVAILABLE` | Clé absente, fichier illisible ou authentification échouée. |
+| `CONNECTION_REAUTH_REQUIRED` | Connexion absente, révoquée ou à renouveler. |
+| `GENERATION_CONFLICT` | La connexion a changé depuis la lecture du client. |
+| `RESOURCE_NOT_FOUND` | Ressource absente **ou** appartenant à un autre espace, sans distinction. |
+
+## Scénarios vérifiables
+
+`Schéma` signifie que la règle SQL a été essayée ici. Les autres scénarios
+restent à exécuter par la mission indiquée.
+
+| N° | Situation | Résultat attendu | Preuve |
+| --- | --- | --- | --- |
+| S1 | Accepter deux fois une invitation | Un espace, même `SpaceId` | Schéma, C2 |
+| S2 | Associer un compte ou une instance déjà utilisés | Refus, premier espace inchangé | Schéma, C2 |
+| S3 | Démarrer deux processus sur une racine, puis tuer le premier | Le second sort en `73`. Un nouveau démarrage réussit après la mort du premier. | Prototype, C3 |
+| S4 | Lancer A avec la racine de B, un lien symbolique ou une base copiée de B | Refus avant toute écriture | C3 |
+| S5 | Lire B depuis le compte Linux de A, puis depuis un outil de A | Refus sans révéler l’existence de la ressource | 0D, Q4 |
+| S6 | Lire la base ou le coffre de A depuis un outil de A | Refus par le bac à sable | Q4 |
+| S7 | Couper entre chaque étape d’une écriture de secret | Ancienne ou nouvelle valeur complète, jamais une valeur orpheline utilisée | Prototype, C3 |
+| S8 | Révoquer pendant un renouvellement | État `revoked`, ancienne et nouvelle valeurs inutilisables | Prototype, C3 |
+| S9 | Déplacer une entrée du coffre entre espaces, classes ou générations | Déchiffrement refusé | Prototype, C3 |
+| S10 | Répéter une opération, puis changer ses paramètres | Même reçu, puis refus | Schéma, C4 |
+| S11 | Tester à 24 heures moins 1 ms, à 24 heures, puis reculer l’horloge | Autorisé, refusé, toujours refusé | Prototype, C5 |
+| S12 | Admettre deux travaux du même déploiement | Un seul actif | Schéma, C5 |
+| S13 | Interrompre l’enregistrement d’une exécution | Ni exécution ni reçu | Schéma, I1 |
+| S14 | Retirer A pendant un travail, redémarrer, restaurer A | A reste arrêté. B continue. | Schéma pour l’état terminal, I2 |
+| S15 | Réinviter le compte de A | Nouvel espace vide et nouvel UID | Schéma, I2 |
+| S16 | Restaurer sur une seconde machine | Nouvelle identité, connexions et mandats à autoriser | I4 |
+| S17 | Redémarrer sans session graphique | Coffre, base et planificateur rouverts | C2, C3, Q4 |
+
+## Preuves et limites
+
+**Essayé le 23 décembre 2026** sur Ubuntu 24.04 ARM64, avec SQLite 3.45.1,
+systemd 255 et Bubblewrap 0.9.0. Un script temporaire a extrait les blocs SQL de
+ce document et créé des bases avec des données fictives. Il a été supprimé ensuite.
+
+- 48 contrôles réussis : contraintes, transitions, atomicité, reprise du coffre
+  après un arrêt forcé à chaque étape intermédiaire, chiffrement lié à l’identité
+  et verrou.
+- Les tables de l’espace s’ajoutent aux migrations réelles 046, 049, 050, 051 et
+  053. Seule la table parente `engine_start030_requests` était simulée.
+- `systemd-analyze verify` accepte l’unité, avec un exécutable de remplacement.
+- Dans une unité utilisateur, Bubblewrap démarre avec `NoNewPrivileges`, les
+  familles d’adresses indiquées et la délégation. Il échoue avec
+  `RestrictNamespaces=yes`, sans `AF_NETLINK` ou avec le seul filtre
+  `@system-service`.
+
+**Reste à vérifier**
+
+- Aucun droit `root` n’était disponible. Les comptes Linux, `LoadCredentialEncrypted`,
+  `ProtectSystem`, `IPAddressDeny` et l’isolation entre deux UID ne sont pas prouvés.
+  C2 et Q4 les testent dans l’unité système finale, sur ARM64 et x86-64.
+- La machine d’essai restreint les espaces de noms avec AppArmor et possède un profil
+  Bubblewrap ajouté localement. Aucun paquet Ubuntu ne le fournit à cet emplacement. C2
+  doit installer une politique qualifiée, sans désactiver la restriction globale.
+- Les prototypes de coffre, de verrou et de calcul d’échéance étaient en Python. Ils
+  valident le protocole, pas le futur code Rust. Aucun test de coupure électrique
+  n’a été fait.
+- C3 essaie la migration complète, y compris une base Desktop existante et les
+  [sauvegardes](../local-profile-backup.md), qui comparent le schéma.
+- F3 définit la preuve d’acceptation, la session de service de l’instance et la
+  signature de machine. C2 choisit la plage d’UID. La durée avant purge d’un espace
+  retiré reste une décision produit.

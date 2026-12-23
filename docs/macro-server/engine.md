@@ -27,7 +27,8 @@ courante et refuse Tauri, WebView, GTK et le paquet Desktop.
 
 - **`SpaceId`** est l’identité opaque d’un espace, associé à une seule instance
   Connect. Elle suit le format `opaqueId` de Connect (8 à 128 caractères).
-  Elle ne donne aucun droit et ne sert jamais de nom de dossier.
+  Elle ne donne aucun droit. Seul le [type strict du serveur](spaces.md#identités)
+  peut servir à nommer un dossier Linux.
 - **`PrivateRoot`** ouvre un dossier existant désigné par un chemin absolu,
   sans emplacement par défaut ni création. `resolve_existing` refuse les chemins
   et les liens symboliques qui en sortent. Une ressource absente et une ressource
@@ -68,13 +69,11 @@ moteur Argentic, sans dépendance à Tauri.
 
 ## Limites et points à confirmer
 
-- **Avec F2 :** la création et la persistance de `SpaceId`, son lien avec
-  l’identifiant d’instance attribué par Connect et l’identité de l’espace
-  Desktop non associé. Les propriétaires, permissions, verrou, organisation
-  des dossiers et coffre relèvent aussi de ce contrat.
+- Le [contrat des espaces](spaces.md) définit les identités serveur, les
+  permissions, le verrou et le coffre. C1 choisit l’identité locale non publiée
+  du Desktop non associé.
 - `PrivateRoot` contrôle un chemin à un instant donné. Il ne confine ni les
   agents ni les sous-processus et ne remplace pas l’isolation Linux.
 - `EngineHost` ne couvre pas encore les secrets MCP, le catalogue de versions
   ni l’horloge. C1 peut l’étendre avec F1 si l’extraction révèle un autre besoin.
-- La CI ne lance pas encore les tests de ces deux paquets. Son profil natif
-  cible uniquement Desktop.
+- La CI native teste les deux paquets séparément de Desktop.
