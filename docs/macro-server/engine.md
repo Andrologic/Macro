@@ -164,8 +164,9 @@ démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la 
 
 [`PersonalSpace`](connect.md#reprise-dun-espace-personnel) construit l’adaptateur
 `ModelAccess` et appelle cette boucle, mais le service ordinaire ne l’utilise pas
-encore. Il reste à renouveler les droits avant
-leur expiration à 24 heures et à gérer l’arrêt et le nettoyage des copies
+encore. La boucle renouvelle les mandats. Le contrôle distinct des droits de
+l’espace bloque encore les départs après 24 heures sans nouvelle validation.
+Il reste à raccorder cette preuve et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
 
 ### Reprise d’un arrêt

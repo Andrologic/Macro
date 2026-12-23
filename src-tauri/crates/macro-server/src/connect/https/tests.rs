@@ -813,6 +813,28 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         assert_eq!(verdicts, ["succeeded"]);
         assert_eq!(provider.requests().len(), 2);
     }
+    // A new HTTPS session renews the active mandate only through validation.
+    // The legacy response gives no evidence about the rights of the space.
+    let validation = async || {
+        sqlx::query_as::<_, (String, i64)>(
+            "SELECT validated_at, rights_validated_at_ms FROM server_mandates CROSS JOIN server_space",
+        ).fetch_one(store.pool()).await.unwrap()
+    };
+    let before = validation().await;
+    producer.connect().await.unwrap();
+    assert_eq!(validation().await, before);
+    let (end, receiver) = tokio::sync::watch::channel(false);
+    let renewal = producer.run(receiver, |outcome| {
+        assert_eq!(outcome, Ok(Step::Idle));
+        end.send(true).unwrap();
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(30), renewal)
+        .await
+        .unwrap();
+    let after_renewal = validation().await;
+    assert!(after_renewal.0 > before.0);
+    assert_eq!(after_renewal.1, before.1);
+
     // The resident planner stopped. Reopen it before advancing to the deadline.
     let mut planner = launches.planner().unwrap();
     drop(launches);
@@ -888,6 +910,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         .await
         .unwrap();
     assert_eq!(status, "revoked");
+    assert_eq!(validation().await, after_renewal);
     writeln!(pipe, "read").unwrap();
     assert_eq!(next(), "pending");
     drop(producer);

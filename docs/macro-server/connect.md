@@ -334,8 +334,16 @@ en cours peut retarder la lecture. La boucle publie aussi les changements de
 droits en attente. Si cette publication ouvre une nouvelle session, elle
 synchronise cette session avant d’accepter une commande.
 
-Après une erreur, la boucle attend une seconde et double le délai à chaque
-échec consécutif, jusqu’à 30 secondes. Un arrêt interrompt ce délai et laisse
+Une fois les révocations synchronisées et les droits en attente publiés,
+la boucle vérifie les mandats actifs au début de chaque session, puis toutes
+les 30 minutes. Elle relit les révocations avant chaque `mandate.validate`.
+Un refus individuel reporte la validation de ce mandat de cinq minutes.
+Une panne commune reporte toutes les validations de cinq minutes.
+Le producteur signale `Step::NotRenewed` et poursuit les livraisons.
+Une validation en cours peut retarder la prochaine livraison.
+
+Après une erreur de transport, la boucle attend une seconde et double le
+délai à chaque échec consécutif, jusqu’à 30 secondes. Un arrêt interrompt ce délai et laisse
 une livraison en cours se terminer. La boucle est exercée avec le relais
 de test. Son raccordement au démarrage de l’espace reste à faire.
 
@@ -466,8 +474,10 @@ d’une bibliothèque HPKE de production reste ouvert.
 
 **Limites.**
 
-- Les droits et les mandats ne sont pas renouvelés. Les départs cessent 24 heures
-  après leur dernière validation.
+- Le renouvellement d’un mandat ne modifie pas la date de validation des
+  droits de l’espace. Faute de nouvelle preuve de Connect, les départs restent
+  bloqués 24 heures après la validation de ces droits, même avec un mandat
+  renouvelé.
 - `run` n’interrompt pas les exécutions en cours. Elles gardent l’espace verrouillé
   jusqu’à leur fin ou celle du processus. Le démarrage suivant les marque interrompues.
 - Un changement de modèle ou de connexion exige une nouvelle reprise, car le
@@ -578,7 +588,10 @@ la réponse. Le banc attend que le planificateur constate la fin avant de
 transmettre `operation.read`. Il vérifie le reçu, le verdict `cancelled` et
 la présence d’une seule demande d’arrêt dans le journal du moteur.
 
-Le banc signale ensuite la perte du flux de l’instance au store Operate.
+Quand Operate perd le flux de l’instance, le banc rouvre une session HTTPS
+du producteur avant la révocation. Il vérifie dans SQLite que la session
+seule ne prolonge rien, puis que `mandate.validate` renouvelle le mandat
+sans modifier la date des droits de l’espace.
 Le client ne propose plus de lancer ou de programmer le travail, mais il
 peut encore révoquer le mandat auprès du relais. Le producteur s’arrête.
 Avec le modèle explicite, le client révoque le mandat avant le premier départ.
