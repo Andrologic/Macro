@@ -11,7 +11,7 @@ use installation::{with_owners, Installation};
 use macro_server::{
     connect::producer::Clock,
     connections::{
-        access::{PersonalModels, PersonalProvider, Protocol},
+        access::{PersonalModels, PersonalProvider, PersonalSettings, Protocol},
         providers::{ModelDeclaration, ProviderDeclaration},
         ConnectionClass, ConnectionRef, Operation, WriteReason,
     },
@@ -156,7 +156,19 @@ async fn each_approved_model_gets_only_the_key_of_its_provider() {
     let spaces = Spaces::new();
     let root = spaces.create(A);
     let store = connected(&root).await;
-    let access = models(&store);
+    let saved = PersonalSettings::save(
+        &store,
+        Kind::Owner,
+        0,
+        declared(),
+        Some("second/gpt-5.4".into()),
+    )
+    .await
+    .unwrap();
+    let (access, _) = PersonalModels::restore(store.clone(), Kind::Owner)
+        .await
+        .unwrap();
+
     let plan = [approved(&provider("first")), approved(&provider("second"))];
     assert_eq!(key(&access, &plan[0]).await.unwrap(), FIRST_KEY);
     assert_eq!(key(&access, &plan[1]).await.unwrap(), SECOND_KEY);
@@ -176,7 +188,13 @@ async fn each_approved_model_gets_only_the_key_of_its_provider() {
     Arc::into_inner(store).unwrap().close().await;
     assert!(assert_sealed(&root) > 1);
     let store = open(&root).await;
-    let access = models(&store);
+    let (access, settings) = PersonalModels::restore(store.clone(), Kind::Owner)
+        .await
+        .unwrap();
+    assert_eq!(settings, saved);
+    assert_eq!(settings.default_model(), Some("second/gpt-5.4"));
+    assert_eq!(key(&access, &plan[1]).await.unwrap(), SECOND_KEY);
+
     assert_eq!(key(&access, &plan[0]).await.unwrap(), FIRST_KEY);
     write(&store, &provider("first"), 1, RENEWED_KEY).await;
     assert_eq!(key(&access, &plan[0]).await.unwrap(), RENEWED_KEY);
@@ -340,4 +358,76 @@ async fn launches_open_the_catalogue_of_the_personal_models() {
     // Refused before the vault is read.
     installation.write_policy(A, &policy("guest"));
     assert_eq!(refusal().await, "provider_forbidden");
+}
+
+#[tokio::test]
+async fn only_the_owner_can_replace_a_current_and_unambiguous_default() {
+    let spaces = Spaces::new();
+    let root = spaces.create(A);
+    let store = connected(&root).await;
+    let save = |kind, generation, name: &'static str| {
+        PersonalSettings::save(&store, kind, generation, declared(), Some(name.into()))
+    };
+    let empty = PersonalSettings::load(&store, Kind::Owner).await.unwrap();
+    assert_eq!(empty.generation(), 0);
+    assert_eq!(empty.default_model(), None);
+    assert_eq!(
+        save(Kind::Guest, 0, "first/gpt-5.4")
+            .await
+            .unwrap_err()
+            .code(),
+        "provider_forbidden"
+    );
+    let first = save(Kind::Owner, 0, "first/gpt-5.4").await.unwrap();
+    assert_eq!(
+        PersonalSettings::load(&store, Kind::Guest)
+            .await
+            .unwrap_err()
+            .code(),
+        "provider_forbidden"
+    );
+    assert_eq!(
+        save(Kind::Owner, 0, "second/gpt-5.4")
+            .await
+            .unwrap_err()
+            .code(),
+        "GENERATION_CONFLICT"
+    );
+    assert_eq!(
+        save(Kind::Owner, 1, "other/gpt-5.4")
+            .await
+            .unwrap_err()
+            .code(),
+        "validation_failed"
+    );
+    assert_eq!(
+        PersonalSettings::load(&store, Kind::Owner).await.unwrap(),
+        first
+    );
+    let (a, b) = tokio::join!(
+        save(Kind::Owner, 1, "first/gpt-5.4"),
+        save(Kind::Owner, 1, "second/gpt-5.4")
+    );
+    let (Ok(saved), Err(error)) = (if a.is_ok() { (a, b) } else { (b, a) }) else {
+        panic!("expected exactly one writer")
+    };
+    assert_eq!(error.code(), "GENERATION_CONFLICT");
+    assert_eq!(saved.generation(), 2);
+    assert_eq!(
+        PersonalSettings::load(&store, Kind::Owner).await.unwrap(),
+        saved
+    );
+    sqlx::query(
+        "UPDATE app_settings SET value_json = '{}' WHERE key = 'macro-server:personal-models:v1'",
+    )
+    .execute(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        PersonalSettings::load(&store, Kind::Owner)
+            .await
+            .unwrap_err()
+            .code(),
+        "validation_failed"
+    );
 }

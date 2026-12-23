@@ -24,10 +24,12 @@ use std::{
 };
 
 /// Language spoken by a provider, among those of Argentic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Protocol {
     ChatCompletions,
     AnthropicMessages,
+    #[serde(rename = "openai-responses")]
     OpenAiResponses,
 }
 
@@ -47,7 +49,8 @@ impl Protocol {
 /// therefore `<prefix>/<model_id>`, with an optional `#variant`, and a prefix
 /// belongs to one provider. The destination is the base address to which
 /// Argentic adds the path of the protocol.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PersonalProvider {
     pub declaration: ProviderDeclaration,
     pub protocol: Protocol,
@@ -306,6 +309,9 @@ fn check(providers: &[PersonalProvider]) -> Result<(), ProviderError> {
     }
     Ok(())
 }
+
+mod settings;
+pub use settings::PersonalSettings;
 
 #[cfg(test)]
 mod tests;

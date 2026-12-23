@@ -73,10 +73,23 @@ inclure la clé. Le contrôle distinct de la clé associée au point de reprise
 reste actif. Les chaînes temporaires transmises par la source sont effacées
 à leur libération. Le filtrage des sorties reste celui d’Argentic.
 
+## Redémarrage
+
+`PersonalSettings::save` enregistre ensemble les déclarations validées par
+l’hôte et le nom complet du modèle par défaut dans la table `app_settings`
+de l’espace. Les clés restent dans le coffre. Deux modifications concurrentes
+de la même génération ne peuvent pas s’écraser. Un catalogue vide n’a aucun
+modèle par défaut.
+
+`PersonalModels::restore` relit ces réglages et vérifie leur cohérence.
+Une configuration illisible provoque un refus. Le choix du propriétaire
+reste enregistré si la connexion est révoquée. Aucun autre modèle ne prend
+sa place. Les invités ne peuvent ni lire ni modifier ces réglages.
+
 ## Limites
 
-- Aucun parcours ne crée encore la connexion d’un fournisseur, et le service ne
-  construit pas `PersonalModels`. Rien ne lit de déclarations sur la machine.
+- Aucun parcours ne crée encore la connexion d’un fournisseur, et le service
+  n’appelle pas encore `PersonalModels::restore`.
 - Argentic ne suit pas les redirections, mais ne contrôle pas l’adresse IP obtenue
   par DNS. Il suit aussi les variables de proxy du processus. Le service
   devra démarrer sans ces variables et limiter ses connexions sortantes.

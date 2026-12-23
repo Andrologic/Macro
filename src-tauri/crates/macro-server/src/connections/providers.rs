@@ -19,7 +19,8 @@ use sqlx::{Connection as _, SqliteConnection};
 use std::{collections::BTreeSet, fmt};
 
 /// Provider that the host lets the owner use, without any secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProviderDeclaration {
     /// Connection of the space that holds the key of this provider.
     pub connection_id: String,
@@ -31,7 +32,8 @@ pub struct ProviderDeclaration {
     pub models: Vec<ModelDeclaration>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ModelDeclaration {
     /// Exact `model.name` of a version. Unique among all the providers.
     pub name: String,

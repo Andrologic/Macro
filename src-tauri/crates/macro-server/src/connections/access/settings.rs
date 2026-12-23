@@ -1,0 +1,119 @@
+//! Host-approved declarations of one space. The keys stay in the vault.
+use super::{check, Kind, PersonalModels, PersonalProvider, ProviderError, SpaceError, SpaceStore};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+const KEY: &str = "macro-server:personal-models:v1";
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonalSettings {
+    generation: i64,
+    providers: Vec<PersonalProvider>,
+    default_model: Option<String>,
+}
+
+impl PersonalSettings {
+    pub fn generation(&self) -> i64 {
+        self.generation
+    }
+
+    pub fn default_model(&self) -> Option<&str> {
+        self.default_model.as_deref()
+    }
+
+    fn validate(&self) -> Result<(), ProviderError> {
+        check(&self.providers)?;
+        let valid = match &self.default_model {
+            None => self.providers.is_empty(),
+            Some(name) => self
+                .providers
+                .iter()
+                .flat_map(|p| &p.declaration.models)
+                .any(|model| &model.name == name),
+        };
+        if !valid || self.generation <= 0 {
+            return Err(ProviderError::InvalidDeclaration);
+        }
+        Ok(())
+    }
+
+    /// Load a single snapshot at startup. Never fall back to another model
+    /// when a saved setting is unreadable or a connection was revoked.
+    pub async fn load(store: &SpaceStore, kind: Kind) -> Result<Self, ProviderError> {
+        if kind != Kind::Owner {
+            return Err(ProviderError::Forbidden);
+        }
+        let row: Option<String> =
+            sqlx::query_scalar("SELECT value_json FROM app_settings WHERE key = ?")
+                .bind(KEY)
+                .fetch_optional(store.pool())
+                .await?;
+        let Some(raw) = row else {
+            return Ok(Self::default());
+        };
+        let settings: Self =
+            serde_json::from_str(&raw).map_err(|_| ProviderError::InvalidDeclaration)?;
+        settings.validate()?;
+        Ok(settings)
+    }
+
+    /// The caller supplies declarations qualified by the host, never a raw
+    /// device payload. Only one writer can advance a given generation.
+    pub async fn save(
+        store: &SpaceStore,
+        kind: Kind,
+        expected: i64,
+        providers: Vec<PersonalProvider>,
+        default_model: Option<String>,
+    ) -> Result<Self, ProviderError> {
+        if kind != Kind::Owner {
+            return Err(ProviderError::Forbidden);
+        }
+        let settings = Self {
+            generation: expected
+                .checked_add(1)
+                .ok_or(SpaceError::GenerationConflict)?,
+            providers,
+            default_model,
+        };
+        settings.validate()?;
+        let raw =
+            serde_json::to_string(&settings).map_err(|_| ProviderError::InvalidDeclaration)?;
+        let result = if expected == 0 {
+            sqlx::query(
+                "INSERT INTO app_settings(key, value_json, updated_at)
+                         VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO NOTHING",
+            )
+            .bind(KEY)
+            .bind(raw)
+            .execute(store.pool())
+            .await?
+        } else {
+            sqlx::query(
+                "UPDATE app_settings SET value_json = ?, updated_at = CURRENT_TIMESTAMP
+                         WHERE key = ? AND json_extract(value_json, '$.generation') = ?",
+            )
+            .bind(raw)
+            .bind(KEY)
+            .bind(expected)
+            .execute(store.pool())
+            .await?
+        };
+        if result.rows_affected() != 1 {
+            return Err(SpaceError::GenerationConflict.into());
+        }
+        Ok(settings)
+    }
+}
+
+impl PersonalModels {
+    pub async fn restore(
+        store: Arc<SpaceStore>,
+        kind: Kind,
+    ) -> Result<(Self, PersonalSettings), ProviderError> {
+        let settings = PersonalSettings::load(&store, kind).await?;
+        let models = Self::new(store, kind, settings.providers.clone())?;
+        Ok((models, settings))
+    }
+}
