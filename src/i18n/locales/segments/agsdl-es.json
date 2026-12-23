@@ -1403,6 +1403,11 @@
       "pending": "Revocación pendiente",
       "unknown": "Mandato sin verificar",
       "suspended": "Suspendido",
+      "localTime": "Hora local",
+      "daily": "Programar a diario",
+      "unconfirmed": "Horario sin confirmar",
+      "checkReceipt": "Consultar recibo",
+      "scheduleFailed": "No se pudo programar la ejecución.",
       "next": "Próxima ejecución"
     },
     "attention": "Pendientes",

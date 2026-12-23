@@ -102,7 +102,7 @@ interface Summary {
 export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
-      canLaunch: boolean; canSchedule: boolean; canRevoke: boolean }
+      canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean }
   | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
   | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string;
       canRespond: boolean; canApprove: boolean }
@@ -148,13 +148,15 @@ export function selectOperateServerRows(
     if (has('deployments.read')) for (const item of snapshot.deployments) {
       const mandate = mandateStatus(item, current, Math.max(now, observedAtMs));
       const ready = online && mandate === 'allowed' && item.state === 'active';
+      const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
       add({ ...base, kind: 'deployment', key: key('deployment', item.deployment_id), label: item.label,
         deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
         revision: item.revision,
         version: item.version, state: item.state, mandate, schedule: item.schedule,
         lastResult: has('runs.read') ? item.lastResult : undefined,
         canLaunch: ready && !item.activeRunId && has('runs.launch'),
-        canSchedule: ready && !!instanceCanSchedule && !item.schedule && !item.schedulePending && has('schedules.manage'),
+        canSchedule: schedulable && !item.schedulePending,
+        canReadScheduleReceipt: schedulable && !!item.schedulePending,
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;

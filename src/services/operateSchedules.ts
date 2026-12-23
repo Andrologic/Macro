@@ -120,7 +120,7 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
   async function createDaily(item: Deployment, { firstAtMs, timeZone }: DailyTiming) {
     if (journal.has(key(item)) || !timeZone) return;
     try {
-      new Intl.DateTimeFormat('en', { timeZone });
+      new Intl.DateTimeFormat(undefined, { timeZone });
     } catch {
       return;
     }

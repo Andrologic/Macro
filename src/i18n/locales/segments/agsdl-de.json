@@ -1403,6 +1403,11 @@
       "pending": "Widerruf ausstehend",
       "unknown": "Mandat ungeprüft",
       "suspended": "Ausgesetzt",
+      "localTime": "Ortszeit",
+      "daily": "Täglich planen",
+      "unconfirmed": "Zeitplan unbestätigt",
+      "checkReceipt": "Beleg prüfen",
+      "scheduleFailed": "Der Start konnte nicht geplant werden.",
       "next": "Nächster Start"
     },
     "attention": "Handlungsbedarf",

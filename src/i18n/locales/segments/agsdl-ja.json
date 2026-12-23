@@ -1403,6 +1403,11 @@
       "pending": "取り消し待ち",
       "unknown": "委任は未確認です",
       "suspended": "一時停止中",
+      "localTime": "現地時刻",
+      "daily": "毎日実行する",
+      "unconfirmed": "スケジュール未確認",
+      "checkReceipt": "受領証を確認",
+      "scheduleFailed": "実行を予約できませんでした。",
       "next": "次回の実行"
     },
     "attention": "対応が必要",

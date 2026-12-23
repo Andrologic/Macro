@@ -1403,6 +1403,11 @@
       "pending": "Revocation pending",
       "unknown": "Mandate unverified",
       "suspended": "Suspended",
+      "localTime": "Local time",
+      "daily": "Schedule daily",
+      "unconfirmed": "Schedule unconfirmed",
+      "checkReceipt": "Check receipt",
+      "scheduleFailed": "Could not schedule the run.",
       "next": "Next run"
     },
     "attention": "Needs attention",

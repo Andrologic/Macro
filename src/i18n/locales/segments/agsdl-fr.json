@@ -1403,6 +1403,11 @@
       "pending": "Révocation en attente",
       "unknown": "Mandat non vérifié",
       "suspended": "Suspendu",
+      "localTime": "Heure locale",
+      "daily": "Planifier chaque jour",
+      "unconfirmed": "Horaire non confirmé",
+      "checkReceipt": "Vérifier le reçu",
+      "scheduleFailed": "Impossible de planifier le départ.",
       "next": "Prochain départ"
     },
     "attention": "À traiter",

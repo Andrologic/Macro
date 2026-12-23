@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import {
   isFinishedOperateRun, operateAttentionTier, selectOperateInbox, type OperateThreadRow, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
@@ -10,7 +10,8 @@ import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOpe
 import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
 import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
-import { OperateServerRowView } from './OperateServerRow';
+import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
+import { OperateServerRowView, type ServerScheduleActions } from './OperateServerRow';
 import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
@@ -43,13 +44,14 @@ export interface OperateColumnProps {
   setFilter: (filter: OperateInboxFilter) => void;
   schedules?: readonly ScheduledLaunch[];
   serverInbox?: OperateServerInbox;
+  serverActions?: ServerScheduleActions;
   onSchedule?: () => void;
   onEditSchedule?: (schedule: ScheduledLaunch, number: number) => void;
   onRefreshSchedules?: () => void;
 }
 
 /** The column itself: classification comes from `selectOperateInbox`, never from here. */
-export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, serverInbox, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
+export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, serverInbox, serverActions, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
   const { t, i18n } = useAgsdlTranslation();
   const projectId = useViewFilterStore(state => state.implement.projectId);
   const status = useViewFilterStore(state => state.implement.status);
@@ -93,7 +95,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       const done = row.kind === 'run' && isFinishedOperateRun(row.status);
       rows.push({ id: 'server:' + row.key, activityAt: row.observedAtMs,
         priority: row.kind === 'request' ? 0 : row.kind === 'deployment' ? 6 : done ? 5 : 3,
-        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView row={row} /> });
+        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView row={row} actions={serverActions} /> });
     }
   }
   const completed = new Set(sections.finished.map(run => run.key));
@@ -215,7 +217,16 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   </nav>;
 }
 
-export default function OperateNavigator() {
+interface OperateServer {
+  inbox: ReturnType<typeof createOperateServerInboxStore>['inbox'];
+  stream: ServerScheduleActions;
+}
+
+const noSubscription = () => () => {};
+const noSnapshot = () => undefined;
+
+export default function OperateNavigator({ server }: { server?: OperateServer }) {
+  const serverInbox = useSyncExternalStore(server?.inbox.subscribe ?? noSubscription, server?.inbox.getState ?? noSnapshot);
   const state = useOperateInboxStore();
   const [schedules, setSchedules] = useState<ScheduledLaunch[]>([]);
   const [scheduleReadFailed, setScheduleReadFailed] = useState(false);
@@ -245,6 +256,7 @@ export default function OperateNavigator() {
   return <>
     <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
       loading={state.loading} readFailed={state.readFailed || scheduleReadFailed} setFilter={state.setFilter}
+      serverInbox={serverInbox} serverActions={server?.stream}
       schedules={schedules} onSchedule={() => setScheduleWindow({})}
       onRefreshSchedules={refresh} onEditSchedule={(existing, number) =>
         setScheduleWindow({ existing, version: { blueprintId: existing.version.blueprintId, number } })} />

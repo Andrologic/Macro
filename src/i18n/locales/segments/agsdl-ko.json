@@ -1403,6 +1403,11 @@
       "pending": "취소 대기 중",
       "unknown": "확인되지 않은 위임",
       "suspended": "일시 중지됨",
+      "localTime": "현지 시간",
+      "daily": "매일 예약",
+      "unconfirmed": "예약 미확인",
+      "checkReceipt": "영수증 확인",
+      "scheduleFailed": "실행을 예약하지 못했습니다.",
       "next": "다음 실행"
     },
     "attention": "처리 필요",

@@ -110,3 +110,21 @@ it('caps an offline mandate at exactly 24 elapsed hours from validation even wit
   mandate.validated_at = 'invalid';
   expect(select(inbox)[0]).toMatchObject({ mandate: 'unknown', canLaunch: false });
 });
+
+it('offers a receipt check instead of creation only while scheduling is allowed', () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const item = read.snapshot.deployments[0];
+  item.schedulePending = true;
+  expect(select(inbox)[0]).toMatchObject({ canSchedule: false, canReadScheduleReceipt: true });
+  const hidden = { canSchedule: false, canReadScheduleReceipt: false };
+  for (const pending of [true, false]) {
+    item.schedulePending = pending;
+    expect(select({ ...inbox, reads: [{ ...read, online: false }] })[0]).toMatchObject(hidden);
+    expect(select({ ...inbox, reads: [{ ...read, instanceCanSchedule: false }] })[0]).toMatchObject(hidden);
+    expect(select(inbox, Date.parse(item.mandateRead.mandate.expires_at))[0]).toMatchObject(hidden);
+    const limited = serverExample(['deployments.read']);
+    limited.reads[0].snapshot.deployments[0].schedulePending = pending;
+    expect(select(limited)[0]).toMatchObject(hidden);
+  }
+});

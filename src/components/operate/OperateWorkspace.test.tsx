@@ -22,6 +22,10 @@ import { createLoadImplementTaskCatalog } from '../../services/loadImplementTask
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
+import { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
+import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
+import { localDailyTiming, type DailyTiming } from '../../services/operateSchedules';
+import type { ServerScheduleActions } from './OperateServerRow';
 import OperateNavigator from './OperateNavigator';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import OperateRunPanel from './OperateRunPanel';
@@ -379,6 +383,67 @@ it('loads archive run threads from an empty registry without opening the graph',
       instanceId: 'native-instance',
     });
   } finally {
+    removeTauriRuntimeMock();
+  }
+});
+
+it('schedules at local wall time and checks an uncertain receipt without submitting again', async () => {
+  installTauriRuntimeMock();
+  const clock = spyOn(Date, 'now').mockReturnValue(observed);
+  const { inbox } = createOperateServerInboxStore();
+  const snapshot = serverExample();
+  const read = snapshot.reads[0];
+  const item = read.snapshot.deployments[0];
+  const confirmed = { scheduleId: 'schedule', nextAtMs: observed + 3600000, timeZone: 'Europe/Paris' };
+  const publish = () => inbox.setState(structuredClone(snapshot));
+  const calls: string[] = [];
+  let requested: DailyTiming | undefined;
+  const stream: ServerScheduleActions = {
+    async createDaily(row, timing) {
+      calls.push(row.deploymentId);
+      requested = timing;
+      item.schedulePending = true;
+      publish();
+      return undefined;
+    },
+    async scheduleReceipt(row) {
+      calls.push('receipt:' + row.deploymentId);
+      item.schedulePending = false;
+      item.schedule = confirmed;
+      publish();
+      return confirmed;
+    },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const row = () => host.querySelector<HTMLElement>('[data-operate-server="deployment"]');
+  const button = () => row()?.querySelector('button');
+  try {
+    await act(async () => root!.render(<OperateNavigator />));
+    expect(row()).toBeNull();
+    publish();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    const input = row()!.querySelector('input')!;
+    expect(input.value).toBe('08:00');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '13:45');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button()!.click());
+    expect(calls).toEqual([item.deployment_id]);
+    expect(requested).toEqual(localDailyTiming(13, 45, observed));
+    expect(row()?.querySelector('input')).toBeNull();
+    expect(row()?.textContent).not.toContain('Europe/Paris');
+    expect(button()?.textContent).toBe(i18n.t('agsdl.inbox.server.checkReceipt', { ns: 'agsdl' }));
+    await act(async () => button()!.click());
+    expect(calls).toEqual([item.deployment_id, 'receipt:' + item.deployment_id]);
+    expect(row()?.textContent).toContain(new Date(confirmed.nextAtMs).toLocaleString(i18n.resolvedLanguage, { timeZone: confirmed.timeZone }));
+    expect(button()).toBeNull();
+    await act(async () => inbox.setState({ current: [], reads: [] }));
+    expect(row()).toBeNull();
+  } finally {
+    clock.mockRestore();
     removeTauriRuntimeMock();
   }
 });
