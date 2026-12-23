@@ -383,8 +383,7 @@ bash dev/macro-server/system-test/run.sh --recovery dist/macro-server/macro-serv
 
 Le 23 décembre 2026, les 59 contrôles ont réussi en 179 secondes sur ARM64
 avec le binaire de développement de `75cffe97a`. Le paquet optimisé de
-`154385c42` a également réussi les 59 contrôles en 235 secondes, avec le
-retrait des variables de proxy dans l’unité. La première VM sauvegarde
+`88ad12c41` a également réussi les 59 contrôles en 113 secondes. La première VM sauvegarde
 son espace sous le compte Linux du propriétaire puis s’éteint. La seconde
 démarre sur un disque vierge. Le banc vérifie que les identifiants des
 machines et des espaces diffèrent. Seule la sauvegarde passe de l’une à l’autre.
@@ -407,10 +406,10 @@ instance et le départ unique sont testés [séparément avec le relais local](.
 
 ### Recette de la mise à jour en activité
 
-Le 23 décembre 2026, **211 contrôles ont réussi** dans une VM Ubuntu 24.04.5
+Le 23 décembre 2026, **214 contrôles ont réussi** dans une VM Ubuntu 24.04.5
 ARM64, dont les 11 contrôles du diagnostic avant association et les contrôles
 réseau des invités. Le paquet inclut le filtrage des adresses de l’hôte,
-avec un binaire optimisé. La recette a duré 304 secondes. La mise à
+avec le binaire optimisé de `3379bc924`. La recette a duré 228 secondes. La mise à
 jour utilise le même programme sous un numéro supérieur. L’hôte est le vrai programme. Le
 propriétaire actif et l’invité suspendu sont des témoins, et l’invité est inscrit à la main
 dans `host.db`.
@@ -428,8 +427,8 @@ dans `host.db`.
   de la table de l’invité et arrêt forcé du témoin, systemd rétablit le filtre
   sans supprimer une table indépendante. Les [limites du filtrage](spaces.md)
   restent applicables.
-- Une exécution séparée des phases initiales vérifie trois contrôles de plus
-  sur le socket de l’hôte. Sans preuve, le remplacement est invalide. Avec une
+- Trois contrôles portent sur le remplacement via le socket de l’hôte.
+  Sans preuve, le remplacement est invalide. Avec une
   preuve non vérifiée, il est refusé. L’instance initiale reste active.
 - `dpkg` seul, une version antérieure, un travail en cours et un espace inconnu de
   l’hôte sont refusés. Les processus, les politiques et `host.db` restent identiques.
