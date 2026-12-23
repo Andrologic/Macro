@@ -1,5 +1,5 @@
 //! Rows of a launch. The caller owns every transaction.
-use super::{refusal, refused, LaunchRequest, Launched, KIND};
+use super::{refusal, refused, Cause, LaunchRequest, Launched, KIND};
 use crate::{
     connect::canonical::{canonical_json, sha256_hex},
     deployment::store,
@@ -68,7 +68,7 @@ pub async fn replay(
 /// Identity that the mandate must match, and the last validation of the rights.
 pub async fn scope(
     db: &mut SqliteConnection,
-    request: &LaunchRequest,
+    cause: &Cause,
     plan_sha256: &str,
 ) -> Result<(MandateScope, i64)> {
     let row = sqlx::query(
@@ -81,8 +81,8 @@ pub async fn scope(
             account_id: row.try_get("account_id")?,
             instance_id: row.try_get("instance_id")?,
             space_id: row.try_get("space_id")?,
-            deployment_id: request.deployment_id.clone(),
-            deployment_revision: u64::try_from(request.revision)
+            deployment_id: cause.deployment_id().to_owned(),
+            deployment_revision: u64::try_from(cause.revision()?)
                 .map_err(|_| refusal("validation_failed", "revision"))?,
             plan_sha256: plan_sha256.to_owned(),
         },
@@ -90,9 +90,9 @@ pub async fn scope(
     ))
 }
 
-/// Run to record with its operation, in the transaction of the engine.
+/// Run to record, with its operation if it has one, in the transaction of the engine.
 pub struct NewRun<'a> {
-    pub request: &'a LaunchRequest,
+    pub cause: &'a Cause,
     pub system_id: &'a str,
     pub blueprint_id: &'a str,
     pub number: i64,
@@ -103,20 +103,13 @@ pub struct NewRun<'a> {
 
 impl NewRun<'_> {
     pub async fn insert(&self, db: &mut SqliteConnection) -> Result<()> {
-        let request = self.request;
-        sqlx::query(
-            "INSERT INTO server_operations
-             (operation_id, actor_id, kind, target_id, params_sha256, created_at_ms)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&request.operation_id)
-        .bind(&request.actor_id)
-        .bind(KIND)
-        .bind(&request.deployment_id)
-        .bind(request.parameters()?)
-        .bind(self.now)
-        .execute(&mut *db)
-        .await?;
+        let operation_id = match self.cause {
+            Cause::Request(request) => {
+                self.insert_operation(db, request).await?;
+                Some(&request.operation_id)
+            }
+            Cause::Deadline { .. } => None,
+        };
         sqlx::query(
             "INSERT INTO architect_launch_runs
              (system_id, blueprint_id, number, retained_snapshot_id, working_folder,
@@ -145,9 +138,30 @@ impl NewRun<'_> {
              VALUES (?, ?, ?, ?, ?)",
         )
         .bind(self.system_id)
-        .bind(&request.deployment_id)
-        .bind(request.revision)
+        .bind(self.cause.deployment_id())
+        .bind(self.cause.revision()?)
+        .bind(operation_id)
+        .bind(self.now)
+        .execute(db)
+        .await?;
+        Ok(())
+    }
+
+    async fn insert_operation(
+        &self,
+        db: &mut SqliteConnection,
+        request: &LaunchRequest,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO server_operations
+             (operation_id, actor_id, kind, target_id, params_sha256, created_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
         .bind(&request.operation_id)
+        .bind(&request.actor_id)
+        .bind(KIND)
+        .bind(&request.deployment_id)
+        .bind(request.parameters()?)
         .bind(self.now)
         .execute(db)
         .await?;

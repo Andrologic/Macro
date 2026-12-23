@@ -6,23 +6,31 @@
 //! process that loads `support/owners.c`, like the tests of the binary.
 use super::{installation::*, *};
 use argentic_runtime::{content_io::file_helper, harness::ArgenticAdapter030};
+use macro_engine::schedule::{
+    DepartureLauncher, Occurrence, Outcome, Planner, Refusal, Repeat, ScheduleStore,
+    ScheduleTransaction, TimingInput,
+};
 use macro_server::{
+    connect::canonical::millis,
     connections::providers::{ModelDeclaration, ProviderCatalog, ProviderDeclaration},
     host::Kind,
     recovery::StartupReport,
+    schedule::Schedules,
 };
 use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     process::Command,
+    sync::mpsc,
     time::Duration,
 };
 
 const CHILD: &str = "MACRO_SERVER_TEST_LAUNCH";
 const DESTINATION: &str = "https://models.example.test/v1";
 const RELAY: &str = "https://relay.example.test";
-const DAY: i64 = 24 * 60 * MINUTE;
+const HOUR: i64 = 60 * MINUTE;
+const DAY: i64 = 24 * HOUR;
 
 /// The engine reads the files of an archive by running its own executable again.
 /// The `main` of a host answers first. Here the test harness owns `main`, so this
@@ -56,6 +64,7 @@ fn is_child(test: &str) -> bool {
     command
         .args(["--exact", &format!("launch::{test}"), "--nocapture"])
         .env(CHILD, "1")
+        .env("TZ", "UTC")
         // Argentic needs a home for the paths of permissions, even an empty one.
         .env("HOME", home.path());
     let output = with_owners(command, &home.path().join("spaces").join(A))
@@ -436,6 +445,75 @@ impl Fixture {
         })
     }
 
+    /// Planner of the current launches, as the service would create it.
+    fn planner(&self) -> Planner<impl ScheduleStore, impl DepartureLauncher> {
+        self.launches.as_ref().unwrap().planner().unwrap()
+    }
+
+    fn set_clock(&self, now: i64) {
+        self.server.clock.0.store(now, Relaxed);
+    }
+
+    /// Schedule the deployment as its user would agree from Paris. No server
+    /// command writes these rows yet.
+    async fn schedule(&self, id: &str, deployment: &Value, first: i64, repeat: Repeat) {
+        let timing = TimingInput {
+            first_at_ms: first,
+            time_zone: "Europe/Paris".into(),
+            repeat,
+        };
+        let timing = timing.validate(self.server.clock.now()).unwrap();
+        let deployment = deployment["deployment_id"].as_str().unwrap();
+        let mut tx = self.server.store.pool().begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO architect_launch_schedules
+                 (id, blueprint_id, number, settings_json, timing_json, next_at_ms)
+             SELECT ?, r.blueprint_id, r.number, '{}', ?, ?
+             FROM server_deployments d JOIN server_deployment_revisions r
+                 ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
+             WHERE d.deployment_id = ?",
+        )
+        .bind(id)
+        .bind(serde_json::to_string(&timing).unwrap())
+        .bind(first)
+        .bind(deployment)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO server_schedules VALUES (?, ?, NULL)")
+            .bind(id)
+            .bind(deployment)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// Every departure as `state code`, with its last deadline and its run.
+    async fn departures(&self) -> Vec<(String, i64, Option<String>)> {
+        sqlx::query_as(
+            "SELECT state || coalesce(' ' || code, ''), due_at_ms, system_id
+             FROM server_departures ORDER BY due_at_ms, schedule_id",
+        )
+        .fetch_all(self.server.store.pool())
+        .await
+        .unwrap()
+    }
+
+    /// Wait for the verdict of the last run and the end of its workers, without
+    /// telling the server.
+    async fn verdict(&self) -> Value {
+        for _ in 0..1000 {
+            let state = self.state().await;
+            let mut activations = state["activations"].as_array().unwrap().iter();
+            if !state["verdict"].is_null() && activations.all(|found| found["physical"] == false) {
+                return state["verdict"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the run did not end: {}", self.state().await);
+    }
+
     /// Wait until every run ended.
     async fn finish(&self) {
         for _ in 0..1000 {
@@ -505,6 +583,26 @@ impl Drop for Fixture {
             }
         }
         unseal(&self.server.root.join("config"));
+    }
+}
+
+async fn wait_for_requests(provider: &Provider, count: usize) {
+    for _ in 0..1000 {
+        if provider.requests().len() >= count {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(provider.requests().len(), count);
+}
+
+/// Run started by the only departure of a pass.
+fn started(settled: &[(Occurrence, Outcome)], due: i64) -> String {
+    match settled {
+        [(occurrence, Outcome::Started { system_id })] if occurrence.due_at_ms == due => {
+            system_id.clone()
+        }
+        other => panic!("{other:?}"),
     }
 }
 
@@ -739,13 +837,7 @@ async fn one_run_at_a_time_and_a_restart_never_resumes_it() {
     let (left, right) = (left.unwrap(), right.unwrap());
     assert_eq!(left.system_id, right.system_id);
     assert_ne!(left.replayed, right.replayed);
-    for _ in 0..1000 {
-        if !provider.requests().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert_eq!(provider.requests().len(), 1);
+    wait_for_requests(&provider, 1).await;
     let refused = fixture.launch("operation-run-2", &deployment).await;
     assert_eq!(refused.unwrap_err(), "deployment_busy");
     assert_eq!(fixture.server.count("engine_flow030_runs").await, 1);
@@ -817,4 +909,285 @@ async fn a_policy_closed_after_the_admission_starts_no_work() {
         answer.contains("outside the workspace") && !answer.contains("root:"),
         "{answer}"
     );
+}
+
+#[tokio::test]
+async fn eight_in_paris_starts_one_real_run_a_day_on_a_utc_server() {
+    if !is_child("eight_in_paris_starts_one_real_run_a_day_on_a_utc_server") {
+        return;
+    }
+    assert_eq!(std::env::var("TZ").unwrap(), "UTC");
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    // The clocks of Paris change in the night between the two departures.
+    let first = millis("2026-03-28T07:00:00.000Z").unwrap();
+    let second = millis("2026-03-29T06:00:00.000Z").unwrap();
+    let agreed = first - 5 * MINUTE;
+    fixture.set_clock(agreed);
+    sqlx::query("UPDATE server_space SET rights_validated_at_ms = ?")
+        .bind(agreed)
+        .execute(fixture.server.store.pool())
+        .await
+        .unwrap();
+    let deployment = fixture.publish(new(), 3).await;
+    fixture
+        .schedule("daily", &deployment, first, Repeat::Daily)
+        .await;
+
+    let mut planner = fixture.planner();
+    let mut runs = Vec::new();
+    for (day, due) in [first, second].into_iter().enumerate() {
+        fixture.set_clock(due - 1);
+        let early = planner.tick().await;
+        assert!(early.failures.is_empty(), "{early:?}");
+        assert!(early.settled.is_empty() && early.refused.is_empty());
+        fixture.set_clock(due);
+        // Nothing but the planner records the end of the previous run.
+        runs.push(started(&planner.tick().await.settled, due));
+        assert!(planner.tick().await.settled.is_empty());
+        assert_eq!(fixture.verdict().await, "succeeded");
+        assert_eq!(provider.requests().len(), 2 * (day + 1));
+    }
+
+    // A new process, still within the tolerance, does not start it again.
+    drop(planner);
+    fixture.open(&provider).await;
+    fixture.set_clock(second + 1000);
+    let again = fixture.planner().tick().await;
+    assert!(again.settled.is_empty() && again.refused.is_empty());
+    assert_eq!(provider.requests().len(), 4);
+    assert_eq!(fixture.server.count("engine_flow030_runs").await, 2);
+    assert_eq!(
+        fixture.departures().await,
+        [
+            ("started".into(), first, Some(runs[0].clone())),
+            ("started".into(), second, Some(runs[1].clone())),
+        ]
+    );
+    // The deadline identifies these runs. They have no operation.
+    let linked: Vec<(String, i64, i64, Option<String>)> = sqlx::query_as(
+        "SELECT s.system_id, l.due_at_ms, s.started_at_ms, s.operation_id
+         FROM server_runs s JOIN architect_launch_schedule_runs l USING (system_id)
+         JOIN architect_launch_runs USING (system_id)
+         JOIN architect_version_uses u ON u.owner_id = s.system_id
+         JOIN engine_start030_requests USING (system_id) ORDER BY l.due_at_ms",
+    )
+    .fetch_all(fixture.server.store.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        linked,
+        [
+            (runs[0].clone(), first, first, None),
+            (runs[1].clone(), second, second, None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_change_after_the_reservation_starts_nothing_and_is_not_caught_up() {
+    if !is_child("a_change_after_the_reservation_starts_nothing_and_is_not_caught_up") {
+        return;
+    }
+    let provider = Provider::working();
+    let fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let hourly = || Repeat::Hourly { hours: 1 };
+    let mut due = START + HOUR;
+    fixture.schedule("hourly", &deployment, due, hourly()).await;
+    let database = Database(fixture.server.root.join("data/macro.db"));
+    let mut planner = fixture.planner();
+    let mut expected = Vec::new();
+    for (change, undo, code) in [
+        (
+            "UPDATE server_deployments SET mandate = 'revoked'",
+            "UPDATE server_deployments SET mandate = 'active'",
+            "mandate_revoked",
+        ),
+        (
+            "UPDATE server_space SET rights_validated_at_ms = 1",
+            "UPDATE server_space SET rights_validated_at_ms = 1768028400000",
+            "rights_expired",
+        ),
+        (
+            "UPDATE server_space SET account_id = 'account-bob'",
+            "UPDATE server_space SET account_id = 'account-alice'",
+            "SPACE_IDENTITY_MISMATCH",
+        ),
+        (
+            "UPDATE server_connections SET state = 'revoked' WHERE class = 'model'",
+            "UPDATE server_connections SET state = 'active' WHERE class = 'model'",
+            "CONNECTION_REAUTH_REQUIRED",
+        ),
+        (
+            "UPDATE server_deployments SET state = 'suspended'",
+            "UPDATE server_deployments SET state = 'enabled'",
+            "deployment_suspended",
+        ),
+        (
+            "UPDATE architect_launch_schedules SET suspended = 1",
+            "UPDATE architect_launch_schedules SET suspended = 0",
+            "deployment_suspended",
+        ),
+        (
+            "DELETE FROM architect_launch_schedules",
+            "SELECT 1",
+            "SCHEDULE_CANCELLED",
+        ),
+    ] {
+        let changed = database.clone();
+        *fixture.prepared.lock().unwrap() = Some(Box::new(move || changed.change(change)));
+        fixture.set_clock(due);
+        let report = planner.tick().await;
+        assert!(report.failures.is_empty(), "{report:?}");
+        let failed = Outcome::Failed { code: code.into() };
+        assert_eq!(report.settled[0].1, failed);
+        assert!(fixture.prepared.lock().unwrap().is_none(), "{code}");
+        fixture.assert_nothing_started().await;
+        database.change(undo);
+        // The cause is gone, still on time: the deadline is not tried again.
+        fixture.set_clock(due + 1000);
+        let again = planner.tick().await;
+        assert!(again.settled.is_empty() && again.refused.is_empty());
+        expected.push((format!("failed {code}"), due, None));
+        due += HOUR;
+    }
+    fixture.schedule("hourly", &deployment, due, hourly()).await;
+
+    // A hold also prevents the result. The reservation waits for its release.
+    let changed = database.clone();
+    *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+        changed.change("UPDATE server_space SET hold = 'restore'");
+    }));
+    fixture.set_clock(due);
+    let report = planner.tick().await;
+    assert_eq!(report.failures[0].code, "SPACE_ADMISSION_CLOSED");
+    database.change("UPDATE server_space SET hold = 'none'");
+    let report = planner.tick().await;
+    assert_eq!(report.settled[0].1, Outcome::Interrupted);
+    expected.push(("interrupted".into(), due, None));
+    fixture.assert_nothing_started().await;
+    assert_eq!(fixture.departures().await, expected);
+    assert_eq!(provider.requests().len(), 0);
+
+    // Closed after the commit: the run exists, so the departure did start, but
+    // the engine interrupts it before any work.
+    due += HOUR;
+    let (installation, admitted) = (fixture.installation.clone(), fixture.admitted.clone());
+    *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+        *admitted.lock().unwrap() = Some(Box::new(move || {
+            installation.write_policy(A, &closed_policy(A, "associationRequired"));
+        }));
+    }));
+    fixture.set_clock(due);
+    let interrupted = started(&planner.tick().await.settled, due);
+    assert_eq!(fixture.open_runs().await, 0);
+    assert_eq!(provider.requests().len(), 0);
+    fixture.installation.write_policy(A, &open_policy());
+
+    due += HOUR;
+    fixture.set_clock(due);
+    let working = started(&planner.tick().await.settled, due);
+    assert_ne!(working, interrupted);
+    assert_eq!(fixture.verdict().await, "succeeded");
+    assert_eq!(provider.requests().len(), 2);
+
+    // Without a new validation, the mandate ends 24 hours after the agreement.
+    fixture.set_clock(START + DAY);
+    let report = planner.tick().await;
+    let codes: Vec<_> = report.refused.iter().map(|r| r.refusal.code()).collect();
+    assert_eq!(codes, ["schedule_missed", "mandate_expired"]);
+    assert_eq!(fixture.server.count("server_runs").await, 2);
+    assert_eq!(provider.requests().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_never_repeats_nor_catches_up_a_departure() {
+    if !is_child("a_stop_never_repeats_nor_catches_up_a_departure") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let mut fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let first = START + HOUR;
+    let hourly = Repeat::Hourly { hours: 1 };
+    fixture.schedule("hourly", &deployment, first, hourly).await;
+
+    // Stopped between the reservation and the run.
+    fixture.set_clock(first);
+    let schedules = Schedules::new(fixture.server.store.clone(), Kind::Owner);
+    let mut tx = schedules.begin().await.unwrap();
+    let occurrence = Occurrence {
+        schedule_id: "hourly".into(),
+        due_at_ms: first,
+        scope: tx.schedule("hourly").await.unwrap().unwrap().scope,
+    };
+    tx.reserve(&occurrence).await.unwrap();
+    tx.commit().await.unwrap();
+    drop(schedules);
+    fixture.launches = None;
+    fixture.server.restart().await;
+    fixture.open(&provider).await;
+    let mut planner = fixture.planner();
+    let report = planner.tick().await;
+    assert_eq!(report.settled, [(occurrence, Outcome::Interrupted)]);
+    assert!(planner.tick().await.settled.is_empty());
+    fixture.assert_nothing_started().await;
+
+    // Stopped after the run, before its result: the planner disappears while the
+    // version is prepared, and the launch ends without it.
+    let second = first + HOUR;
+    let (reached, is_reached) = mpsc::channel();
+    let (release, is_released) = mpsc::channel::<()>();
+    *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+        reached.send(()).unwrap();
+        is_released.recv().unwrap();
+    }));
+    fixture.set_clock(second);
+    let pass = tokio::spawn(async move { planner.tick().await });
+    tokio::task::spawn_blocking(move || is_reached.recv().unwrap())
+        .await
+        .unwrap();
+    pass.abort();
+    assert!(pass.await.unwrap_err().is_cancelled());
+    release.send(()).unwrap();
+    wait_for_requests(&provider, 1).await;
+    let (state, due, system_id) = fixture.departures().await.pop().unwrap();
+    assert_eq!((state.as_str(), due), ("reserved", second));
+    let system_id = system_id.expect("linked in the transaction of the run");
+    let report = fixture.open(&provider).await;
+    assert_eq!(report.interrupted_runs, [system_id.as_str()]);
+    let mut planner = fixture.planner();
+    assert_eq!(started(&planner.tick().await.settled, second), system_id);
+    assert_eq!(fixture.server.count("server_runs").await, 1);
+    assert_eq!(fixture.open_runs().await, 0);
+
+    // The next deadline starts normally. Its run then occupies the deployment.
+    let third = second + HOUR;
+    fixture.set_clock(third);
+    let active = started(&planner.tick().await.settled, third);
+    wait_for_requests(&provider, 2).await;
+    fixture.set_clock(third + HOUR);
+    let report = planner.tick().await;
+    let system_id = Some(active);
+    let busy = Refusal::DeploymentBusy { system_id };
+    assert_eq!(report.refused[0].refusal, busy);
+    assert!(report.settled.is_empty());
+
+    // Two deadlines pass during a stop. The last one is only 30 seconds late.
+    drop(planner);
+    let last = third + 3 * HOUR;
+    fixture.set_clock(last + 30_000);
+    fixture.open(&provider).await;
+    let mut planner = fixture.planner();
+    let report = planner.tick().await;
+    let missed = &report.refused[0];
+    assert_eq!(missed.refusal, Refusal::Missed);
+    assert_eq!(
+        (missed.first_due_at_ms, missed.last_due_at_ms),
+        (third + 2 * HOUR, last)
+    );
+    assert!(planner.tick().await.refused.is_empty());
+    assert_eq!(fixture.server.count("server_runs").await, 2);
+    assert_eq!(provider.requests().len(), 2);
 }

@@ -146,11 +146,45 @@ publie une version, rouvre le stockage et vérifie le verdict du moteur. Il simu
 le fournisseur HTTP et la propriété des fichiers de politique. La publication
 seule ne déclenche aucun travail.
 
-Le service ordinaire ne construit pas encore l’adaptateur `ModelAccess`.
-Aucune commande, demande distante ou échéance ne déclenche ce lancement.
-Il reste à renouveler les droits avant leur expiration à 24 heures, à appeler
-`settle_runs` régulièrement et à gérer l’arrêt et le nettoyage des copies
+Le service ordinaire ne construit pas encore l’adaptateur `ModelAccess`. Aucune
+commande ni demande distante ne déclenche ce lancement, et aucun processus ne fait
+tourner le planificateur décrit ci-dessous. Il reste à renouveler les droits avant
+leur expiration à 24 heures et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
+
+### Départs programmés
+
+`Launches::planner` fournit le `Planner` de l’espace, avec l’horloge, la base et la
+politique des lancements. L’appelant ouvre `Launches`, crée un seul planificateur
+par processus, puis le fait tourner avec `Planner::run` jusqu’à l’arrêt.
+
+- **Même transaction.** Le lanceur vérifie la réservation, le mandat et
+  l’occupation avec `authorize_departure`, puis les droits, les connexions et la
+  politique. Il crée l’exécution et la lie à l’échéance avant le commit d’Argentic.
+- **Identité.** L’échéance tient lieu d’opération. `server_runs.operation_id` reste
+  vide et le résultat se lit dans `server_departures`.
+- **Refus.** Un départ réservé puis refusé devient `failed` avec son motif. Il
+  n’est pas retenté, même si la cause disparaît aussitôt. Si l’espace est retenu
+  entre-temps, la réservation devient `interrupted` une fois l’espace libéré.
+- **Fin des exécutions.** Le planificateur l’enregistre à chaque passage.
+  `settle_runs` reste utile sans planificateur.
+- **Arrêt après le commit.** L’exécution liée donne `started` au redémarrage. Elle
+  est interrompue et n’est jamais relancée. Il en va de même si l’hôte ferme
+  l’admission juste après le commit : `started` atteste la création de
+  l’exécution, pas sa réussite.
+
+| Motif ajouté par le lanceur | Code |
+| --- | --- |
+| Droits validés depuis 24 heures ou plus | `rights_expired` |
+| Révision remplacée pendant la préparation | `stale_revision` |
+| Horaire supprimé pendant la préparation | `SCHEDULE_CANCELLED` |
+| Admission fermée par l’hôte | `SPACE_ADMISSION_CLOSED` |
+| Compte différent | `SPACE_IDENTITY_MISMATCH` |
+| Fournisseur ou connexion | Codes du [catalogue](#catalogue-des-fournisseurs-personnels) |
+
+Les tests couvrent 8 h à Paris sur un processus en UTC, de part et d’autre du
+changement d’heure, avec une exécution Argentic réelle par jour et un fournisseur
+simulé. Ils insèrent eux-mêmes l’horaire, car aucune commande serveur n’en crée.
 
 ## Planificateur
 
@@ -209,8 +243,9 @@ cet état avec `clock_untrusted`.
   hériter ni des variables de profil ni du trousseau du poste.
 - Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
   conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
-  réservation puis dans la transaction de départ. Le lanceur réel et la création
-  des horaires côté serveur restent à raccorder. Desktop conserve sa
+  réservation puis dans la transaction de départ. [`Launches`](#départs-programmés)
+  y admet les départs. La création des horaires côté serveur et l’exécution du
+  planificateur par le service restent à raccorder. Desktop conserve sa
   boucle Tauri, son fuseau local et ses règles de rattrapage.
 
 ## Limites et points à confirmer

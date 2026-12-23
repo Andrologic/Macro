@@ -1,13 +1,17 @@
 //! Start of the version that a deployment has in force, from the copy kept by
 //! the library of the space.
 //!
-//! **Not connected.** No command, schedule or remote request reaches
-//! [`Launches`], and no production host supplies its [`ModelAccess`]. It covers
-//! personal spaces and the versions that `HostInspector` qualifies.
+//! A run starts from a [`LaunchRequest`], or from a deadline reserved by the
+//! planner of [`Launches::planner`].
+//!
+//! **Not connected.** No command or remote request reaches [`Launches`], nothing
+//! runs its planner, and no production host supplies its [`ModelAccess`]. It
+//! covers personal spaces and the versions that `HostInspector` qualifies.
 //!
 //! The run, its operation and its links are written in the transaction of the
 //! engine, after every check of `docs/macro-server/spaces.md`. The host policy is
 //! read once more after the commit, before the engine creates any worker.
+mod departures;
 mod host;
 mod rows;
 
@@ -28,7 +32,7 @@ use crate::{
     host::Kind,
     policy::{AdmissionError, Policy, PolicyGate},
     recovery::{reconcile, StartupReport},
-    schedule::Schedules,
+    schedule::{Schedules, SqliteTransaction},
     store::SpaceStore,
 };
 use argentic_runtime::{
@@ -48,7 +52,10 @@ use macro_engine::{
     host_context,
     inspection::open_version,
     requirements,
-    schedule::{MandateRefusal, Occupancy, Refusal, ScheduleTransaction},
+    schedule::{
+        authorize_departure, MandateRefusal, MandateScope, ObservedClock, Occupancy, Occurrence,
+        Refusal, ScheduleTransaction,
+    },
     scope_for, seal_snapshot,
     settings::{DeploymentInput, DeploymentSettings},
     Admission, ArchiveStart, PolicyCapture, RegistryInputs, Space, VersionInput,
@@ -106,6 +113,37 @@ pub struct LaunchRequest {
 pub struct Launched {
     pub system_id: String,
     pub replayed: bool,
+}
+
+/// Why a run starts.
+enum Cause {
+    /// The author gets a receipt.
+    Request(LaunchRequest),
+    /// The planner settles the reservation, which is the only record.
+    Deadline {
+        occurrence: Occurrence,
+        clock: ObservedClock,
+    },
+}
+
+impl Cause {
+    fn deployment_id(&self) -> &str {
+        match self {
+            Self::Request(request) => &request.deployment_id,
+            Self::Deadline { occurrence, .. } => &occurrence.scope.deployment_id,
+        }
+    }
+
+    /// Revision to start, and no other.
+    fn revision(&self) -> Result<i64> {
+        match self {
+            Self::Request(request) => Ok(request.revision),
+            Self::Deadline { occurrence, .. } => {
+                i64::try_from(occurrence.scope.deployment_revision)
+                    .map_err(|_| refusal("validation_failed", "revision"))
+            }
+        }
+    }
 }
 
 /// Launches of one personal space.
@@ -171,8 +209,12 @@ where
     /// refusal before the run exists leaves no receipt: the same operation may be
     /// sent again. A caller that stops waiting does not stop the launch.
     pub async fn launch(self: &Arc<Self>, request: LaunchRequest) -> Result<Launched> {
+        self.admit(Cause::Request(request)).await
+    }
+
+    async fn admit(self: &Arc<Self>, cause: Cause) -> Result<Launched> {
         let this = self.clone();
-        tokio::spawn(async move { this.launch_once(&request).await })
+        tokio::spawn(async move { this.launch_once(&cause).await })
             .await
             .map_err(|_| refusal("unavailable", "launch"))?
     }
@@ -186,14 +228,16 @@ where
         Ok(ended)
     }
 
-    async fn launch_once(&self, request: &LaunchRequest) -> Result<Launched> {
+    async fn launch_once(&self, cause: &Cause) -> Result<Launched> {
         let _starting = self.starting.lock().await;
-        let mut db = self.store.pool().acquire().await?;
-        if let Some(answer) = rows::replay(&mut db, request).await? {
-            return answer;
+        // A deadline has no receipt: its reservation admits a single run.
+        if let Cause::Request(request) = cause {
+            let mut db = self.store.pool().acquire().await?;
+            if let Some(answer) = rows::replay(&mut db, request).await? {
+                return answer;
+            }
         }
-        drop(db);
-        let result = self.start(request).await;
+        let result = self.start(cause).await;
         if result.is_err() {
             // The refusal rolled back the time it was based on. Setting the
             // clock back must not make the same departure valid.
@@ -205,7 +249,7 @@ where
         result
     }
 
-    async fn start(&self, request: &LaunchRequest) -> Result<Launched> {
+    async fn start(&self, cause: &Cause) -> Result<Launched> {
         let policy = self.gate.storage().map_err(admission)?;
         if policy.kind() != Kind::Owner {
             return Err(refusal("provider_forbidden", "usage"));
@@ -214,7 +258,7 @@ where
             ProviderCatalog::open(&self.store, policy.kind(), &self.models.declarations()?)
                 .await
                 .map_err(|error| refusal(error.code(), "providers"))?;
-        let version = self.read_version(request, &catalog).await?;
+        let version = self.read_version(cause, &catalog).await?;
         let adapter = self.models.adapter(&version.models)?;
         let host = ServerHost {
             space: self.space.clone(),
@@ -304,7 +348,7 @@ where
             admission: Departure {
                 launches: self,
                 catalog: &catalog,
-                request,
+                cause,
                 version: &version,
                 snapshot_id,
                 folder: folder.path(),
@@ -324,15 +368,15 @@ where
             )
             .await;
         let system_id = authority.capture.identity.system_start_id.clone();
-        self.conclude(request, system_id, folder, result.map(|_| ()))
+        self.conclude(cause, system_id, folder, result.map(|_| ()))
             .await
     }
 
-    /// Give the operation its receipt. SQLite decides whether the run exists,
+    /// Give an operation its receipt. SQLite decides whether the run exists,
     /// because a failed answer may hide a commit.
     async fn conclude(
         &self,
-        request: &LaunchRequest,
+        cause: &Cause,
         system_id: String,
         folder: TempDir,
         result: Result<()>,
@@ -342,8 +386,10 @@ where
             let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
             let recorded = rows::is_recorded(&mut tx, &system_id).await?;
             if recorded {
-                let code = result.as_ref().err().map(|error| error.code.as_str());
-                rows::settle(&mut tx, &request.operation_id, &system_id, code).await?;
+                if let Cause::Request(request) = cause {
+                    let code = result.as_ref().err().map(|error| error.code.as_str());
+                    rows::settle(&mut tx, &request.operation_id, &system_id, code).await?;
+                }
                 rows::end_finished(&mut tx, self.clock.now()).await?;
             }
             tx.commit().await?;
@@ -375,11 +421,11 @@ where
     /// what the user approved. Nothing here admits the run.
     async fn read_version(
         &self,
-        request: &LaunchRequest,
+        cause: &Cause,
         catalog: &ProviderCatalog,
     ) -> Result<InstalledVersion> {
         let mut db = self.store.pool().acquire().await?;
-        let deployment = in_force(&mut db, request).await?;
+        let deployment = in_force(&mut db, cause).await?;
         let installed = &deployment.installed;
         let (plan, configuration) = (&installed.plan, &installed.configuration);
         let intact = installed.format == store::INSTALLED
@@ -529,16 +575,16 @@ fn matches_plan(needs: &Requirements, plan: &Value) -> bool {
         && same(json!(needs.permissions), "permissions", "approval_id")
 }
 
-/// Deployment that may start, at the revision expected by the author.
-async fn in_force(db: &mut SqliteConnection, request: &LaunchRequest) -> Result<store::Deployment> {
-    let deployment = store::deployment(db, &request.deployment_id)
+/// Deployment that may start, at the revision expected by the author or reserved.
+async fn in_force(db: &mut SqliteConnection, cause: &Cause) -> Result<store::Deployment> {
+    let deployment = store::deployment(db, cause.deployment_id())
         .await
         .map_err(refused)?
         .ok_or_else(|| refusal("not_found", "deployment"))?;
     if deployment.suspended {
         return Err(refusal(Refusal::Suspended.code(), "deployment"));
     }
-    if deployment.revision != request.revision {
+    if deployment.revision != cause.revision()? {
         return Err(refusal("stale_revision", "deployment"));
     }
     Ok(deployment)
@@ -548,7 +594,7 @@ async fn in_force(db: &mut SqliteConnection, request: &LaunchRequest) -> Result<
 struct Departure<'a, M, C> {
     launches: &'a Launches<M, C>,
     catalog: &'a ProviderCatalog,
-    request: &'a LaunchRequest,
+    cause: &'a Cause,
     version: &'a InstalledVersion,
     snapshot_id: &'a str,
     folder: &'a Path,
@@ -561,7 +607,7 @@ where
     C: Clock + Send + Sync,
 {
     async fn bind(&self, db: &mut SqliteConnection, capture: &StartCapture030) -> Result<()> {
-        let (launches, request, version) = (self.launches, self.request, self.version);
+        let (launches, cause, version) = (self.launches, self.cause, self.version);
         if capture.source != version.source {
             return Err(refusal("CAPTURE_CHANGED", "source"));
         }
@@ -577,27 +623,22 @@ where
             return Err(refusal("capability_unavailable", "usage"));
         }
         let now = launches.clock.now();
-        in_force(db, request).await?;
+        in_force(db, cause).await?;
         rows::end_finished(db, now).await?;
-        let (scope, rights_validated) = rows::scope(db, request, &version.plan_sha256).await?;
+        let (scope, rights_validated) = rows::scope(db, cause, &version.plan_sha256).await?;
 
         let schedules = Schedules::new(launches.store.clone(), policy.kind());
         let mut tx = schedules.join(db).await?;
-        let last_observed = tx.observe_clock(now).await?;
-        tx.mandate(&request.deployment_id)
-            .await?
-            .ok_or(MandateRefusal::Missing)
-            .and_then(|mandate| mandate.check_departure(&scope, now, last_observed))
-            .map_err(|refused| refusal(refused.code(), "mandate"))?;
-        let busy = match tx.occupancy(&request.deployment_id, None).await? {
-            Occupancy::Free => None,
-            Occupancy::Deployment { system_id } => Some(Refusal::DeploymentBusy { system_id }),
-            Occupancy::Space { system_id } => Some(Refusal::SpaceBusy { system_id }),
-        };
-        drop(tx);
-        if let Some(busy) = busy {
-            return Err(refusal(busy.code(), "deployment"));
+        match cause {
+            Cause::Request(_) => check_request(&mut tx, &scope, now).await?,
+            Cause::Deadline { occurrence, clock } => {
+                if scope != occurrence.scope {
+                    return Err(refusal("SCHEDULE_CHANGED", "schedule"));
+                }
+                authorize_departure(&mut tx, clock, occurrence).await?;
+            }
         }
+        drop(tx);
         // The rights last as long as a mandate after their own validation.
         if now >= rights_validated.saturating_add(MANDATE_MS) {
             return Err(refusal("rights_expired", "space"));
@@ -619,9 +660,10 @@ where
                 .map_err(|error| refusal(error.code(), "providers"))?;
         }
 
+        let system_id = &capture.identity.system_start_id;
         rows::NewRun {
-            request,
-            system_id: &capture.identity.system_start_id,
+            cause,
+            system_id,
             blueprint_id: &version.blueprint_id,
             number: version.number,
             snapshot_id: self.snapshot_id,
@@ -633,12 +675,36 @@ where
         }
         .insert(db)
         .await?;
+        if let Cause::Deadline { occurrence, .. } = cause {
+            let mut tx = schedules.join(db).await?;
+            tx.link_run(occurrence, system_id).await?;
+        }
         *self
             .admitted
             .lock()
             .map_err(|_| refusal("unavailable", "policy"))? = Some(policy);
         Ok(())
     }
+}
+
+/// Mandate and occupancy for a run that no reservation covers.
+async fn check_request(
+    tx: &mut SqliteTransaction<'_>,
+    scope: &MandateScope,
+    now: i64,
+) -> Result<()> {
+    let last_observed = tx.observe_clock(now).await?;
+    tx.mandate(&scope.deployment_id)
+        .await?
+        .ok_or(MandateRefusal::Missing)
+        .and_then(|mandate| mandate.check_departure(scope, now, last_observed))
+        .map_err(|refused| refusal(refused.code(), "mandate"))?;
+    let busy = match tx.occupancy(&scope.deployment_id, None).await? {
+        Occupancy::Free => return Ok(()),
+        Occupancy::Deployment { system_id } => Refusal::DeploymentBusy { system_id },
+        Occupancy::Space { system_id } => Refusal::SpaceBusy { system_id },
+    };
+    Err(refusal(busy.code(), "deployment"))
 }
 
 /// Refusal without any private detail.

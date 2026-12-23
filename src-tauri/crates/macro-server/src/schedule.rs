@@ -1,8 +1,9 @@
 //! Schedules, mandates and departures of one space, stored in its database for
 //! [`macro_engine::schedule::Planner`].
 //!
-//! Uses migrations 57 and 58. Nothing here launches a run. A launcher admits one in the
-//! transaction of the engine, which it shares through [`Schedules::join`].
+//! Uses migrations 57 and 58. Nothing here launches a run.
+//! [`crate::deployment::Launches`] admits one in the transaction of the engine,
+//! which it shares through [`Schedules::join`].
 //!
 //! A space on hold, after a restoration or before its association, has no
 //! schedule transaction at all. Its deadlines are neither reserved nor refused.
@@ -106,7 +107,7 @@ enum Db<'a> {
 }
 
 impl SqliteTransaction<'_> {
-    fn db(&mut self) -> &mut SqliteConnection {
+    pub(crate) fn db(&mut self) -> &mut SqliteConnection {
         match &mut self.db {
             Db::Owned(tx) => tx,
             Db::Joined(db) => db,
