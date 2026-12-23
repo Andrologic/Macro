@@ -277,8 +277,15 @@ cet état avec `clock_untrusted`.
   La [référence](reference.md) utilise sa propre préparation synthétique.
 - Pour terminer I1, fournir côté serveur un catalogue vérifié indépendant de la bibliothèque
   et une politique d’action adaptée à l’espace. `ArchiveActionPolicy030`,
-  `web_fetch` et le transport MCP restent dans Desktop. Le serveur ne doit
+  `web_fetch` et les appels d’outils MCP restent dans Desktop. Le serveur ne doit
   hériter ni des variables de profil ni du trousseau du poste.
+- Le [client MCP personnel](../../src-tauri/crates/macro-server/src/connections/mcp.rs)
+  lit la liste des outils par HTTPS avec un secret du coffre. Il compare le serveur
+  et la destination au plan, vérifie la connexion avant et après résolution DNS,
+  puis utilise les adresses publiques retenues sans redirection ni proxy.
+  Les essais utilisent un service HTTPS temporaire. L’inspecteur continue de
+  refuser les versions qui exigent MCP tant que le branchement des permissions
+  et des appels d’outils au moteur reste incomplet.
 - Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
   conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
   réservation puis dans la transaction de départ. [`Launches`](#départs-programmés)

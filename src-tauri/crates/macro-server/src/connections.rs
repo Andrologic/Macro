@@ -13,6 +13,8 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod access;
+pub(crate) mod destination;
+pub mod mcp;
 pub mod providers;
 
 /// What a connection gives access to.
