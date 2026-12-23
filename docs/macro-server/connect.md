@@ -434,6 +434,11 @@ des réglages. Operate lit
 le mandat et vérifie l’espace, la révision et l’empreinte du plan à partir
 du reçu de publication.
 
+Pour chacune des trois commandes suivantes, le banc coupe la connexion
+logique du client après traitement de la demande. Il recrée le service
+Operate concerné avec un nouveau journal, relit les réglages SQLite et
+consulte le reçu. Le processus Bun et la session du relais restent actifs.
+
 Le client demande ensuite un horaire quotidien dans le fuseau de Paris.
 Le banc perd la réponse à `schedule.create`. Une seule lecture du reçu
 retrouve le premier départ sans renvoyer la commande. SQLite contient un

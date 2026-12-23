@@ -10,9 +10,11 @@ import { associationTranscript, type Wire } from '../../../contracts/macro-pilot
 import { macroServerContract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { ServerAssociation } from '../../../src/services/macroPilot/serverAssociation';
 import { createArchitectLaunchStore } from '../../../src/stores/useArchitectLaunchStore';
-import type { RevocationStorage } from '../../../src/services/operateRevocationJournal';
+import { persistentRevocations, type RevocationStorage } from '../../../src/services/operateRevocationJournal';
 import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
-import { localRevocation, operateMandates } from '../../../src/services/operateMandates';
+import { persistentSchedules } from '../../../src/services/operateScheduleJournal';
+import { persistentLaunches } from '../../../src/services/operateLaunchJournal';
+import { localRevocation, operateMandates, type MandatePort } from '../../../src/services/operateMandates';
 import { operateLaunches } from '../../../src/services/operateLaunches';
 import { operateSchedules } from '../../../src/services/operateSchedules';
 import { TestRelay } from './relay';
@@ -135,40 +137,58 @@ try {
   }
   const binding = { ...device, origin: relay.origin, instance_id: state.instance,
     space_id: state.offer.space.space_id, generation: rights.generation };
-  const revocations = new Map();
-  const operate = operateMandates({
+  let connected = true;
+  let revokes = 0;
+  const mandatePort: MandatePort = {
     contract: macroServerContract, permissions: rights.permissions,
     capabilities: capabilities.result.capabilities, isCurrent: () => true, sealed,
     async relay(request) {
       const response = relay.request(device.session_id, request);
       // The relay recorded the intent. Operate must recover it by operation ID.
-      if (request.operation === 'mandate.revoke') throw new Error('simulated lost revocation reply');
+      if (request.operation === 'mandate.revoke') {
+        connected = false;
+        revokes++;
+        throw new Error('simulated lost revocation reply');
+      }
       return response;
     },
-  }, binding, () => true, revocations, () => {});
-  const item = await operate.read({ ...publicationResult.deployment, label: version.blueprintId,
+  };
+  const initialJournal = persistentRevocations(storage, binding, macroServerContract);
+  await initialJournal.restore();
+  const first = operateMandates(mandatePort, binding, () => connected, initialJournal.journal, () => {}, initialJournal.save);
+  const item = await first.read({ ...publicationResult.deployment, label: version.blueprintId,
     schedule: undefined, mandate_id: publicationResult.mandate.mandate_id, plan_sha256: prepared.review.plan_sha256 });
   if (capabilities.result.capabilities.includes('macro-server-schedules-1')) {
     let submissions = 0;
     let lookups = 0;
-    const schedules = operateSchedules({
+    let live = true;
+    const schedulePort: MandatePort = {
+      async relay() { throw new Error('expected sealed schedule'); },
       contract: macroServerContract, permissions: rights.permissions,
       capabilities: capabilities.result.capabilities, usage: capabilities.result.usage, isCurrent: () => true,
       async sealed(message) {
         const response = await sealed(message);
         if (message.operation === 'schedule.create') {
           submissions++;
+          live = false;
           throw new Error('simulated lost schedule reply');
         }
         if (message.operation === 'operation.read') lookups++;
         return response;
       },
-    }, binding, () => true, new Map(), () => {});
+    };
+    const saved = persistentSchedules(storage, binding, schedulePort);
+    await saved.restore();
+    const schedules = operateSchedules(schedulePort, binding, () => live, saved.journal, () => {}, Date.now, saved.save);
     // Choose 06:00 or 18:00 UTC, within the grant and outside repeated hours in Paris.
     const hour = 3_600_000;
     const firstAtMs = (Math.ceil((Date.now() / hour + 1 - 6) / 12) * 12 + 6) * hour;
     const timeZone = 'Europe/Paris';
-    const result = await schedules.createDaily(item, { firstAtMs, timeZone });
+    await schedules.createDaily(item, { firstAtMs, timeZone });
+    const reopened = persistentSchedules(storage, binding, schedulePort);
+    await reopened.restore();
+    const resumed = operateSchedules(schedulePort, binding, () => true, reopened.journal, () => {}, Date.now, reopened.save);
+    const result = await resumed.resume(item);
     if (submissions !== 1 || lookups !== 1 || !result?.scheduleId
       || result.nextAtMs !== firstAtMs || result.timeZone !== timeZone) throw new Error('schedule receipt mismatch');
   }
@@ -176,7 +196,8 @@ try {
     let submissions = 0;
     let lookups = 0;
     let runId: string | undefined;
-    const launches = operateLaunches({
+    let live = true;
+    const launchPort: MandatePort = {
       contract: macroServerContract, permissions: rights.permissions,
       capabilities: capabilities.result.capabilities, usage: capabilities.result.usage, isCurrent: () => true,
       async relay() { throw new Error('manual launch requires a sealed message'); },
@@ -184,20 +205,32 @@ try {
         const response = await sealed(message);
         if (message.operation === 'run.launch') {
           submissions++;
+          live = false;
           runId = response.result?.receipt?.result?.run_id;
           throw new Error('simulated lost launch reply');
         }
         if (message.operation === 'operation.read') lookups++;
         return response;
       },
-    }, binding, () => true, new Map(), () => {}, Date.now);
-    const recovered = await launches.launch(item, () => true, () => true);
+    };
+    const saved = persistentLaunches(storage, binding, launchPort);
+    await saved.restore();
+    const initial = operateLaunches(launchPort, binding, () => live, saved.journal, () => {}, Date.now, saved.save);
+    await initial.launch(item, () => live, () => true);
+    const reopened = persistentLaunches(storage, binding, launchPort);
+    await reopened.restore();
+    const launches = operateLaunches(launchPort, binding, () => true, reopened.journal, () => {}, Date.now, reopened.save);
+    const recovered = await launches.resume(item, () => true);
     if (!recovered || submissions !== 1 || lookups !== 1 || !runId || launches.status(item)?.runId !== runId) {
       throw new Error('launch receipt mismatch');
     }
   }
-  const status = () => localRevocation(revocations, binding, item);
-  if (item.mandateRead.departures !== 'allowed' || !await operate.revoke(item) || status() !== 'pending') {
+  await first.revoke(item);
+  const restored = persistentRevocations(storage, binding, macroServerContract);
+  await restored.restore();
+  const operate = operateMandates(mandatePort, binding, () => true, restored.journal, () => {}, restored.save);
+  const status = () => localRevocation(restored.journal, binding, item);
+  if (item.mandateRead.departures !== 'allowed' || revokes !== 1 || !await operate.resume(item) || status() !== 'pending') {
     throw new Error('missing pending revocation');
   }
   console.log(state.instance);
