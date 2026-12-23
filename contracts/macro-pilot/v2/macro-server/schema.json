@@ -59,6 +59,9 @@
       "$ref": "#/$defs/request_run.launch"
     },
     {
+      "$ref": "#/$defs/request_inventory.read"
+    },
+    {
       "$ref": "#/$defs/request_operation.read"
     },
     {
@@ -114,6 +117,9 @@
     },
     {
       "$ref": "#/$defs/response_run.launch"
+    },
+    {
+      "$ref": "#/$defs/response_inventory.read"
     },
     {
       "$ref": "#/$defs/response_operation.read"
@@ -202,7 +208,8 @@
         "macro-server-mandates-1",
         "macro-server-receipts-1",
         "macro-server-schedules-1",
-        "macro-server-launch-1"
+        "macro-server-launch-1",
+        "macro-server-inventory-1"
       ]
     },
     "agentCapability": {
@@ -435,7 +442,7 @@
         "capabilities": {
           "type": "array",
           "minItems": 0,
-          "maxItems": 6,
+          "maxItems": 7,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/capability"
@@ -1335,6 +1342,254 @@
         }
       }
     },
+    "excerpt": {
+      "type": "string",
+      "description": "Extrait lisible sur une ligne, sans caractère de contrôle.",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+    },
+    "finishedRunStatus": {
+      "enum": [
+        "succeeded",
+        "terminated",
+        "failed",
+        "interrupted"
+      ]
+    },
+    "inventoryDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deployment_id",
+        "revision",
+        "version",
+        "state",
+        "label",
+        "plan_sha256",
+        "mandate_id",
+        "schedule",
+        "last_result",
+        "active_run_id"
+      ],
+      "properties": {
+        "deployment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "version": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "suspended"
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "plan_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "mandate_id": {
+          "$ref": "#/$defs/id"
+        },
+        "schedule": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "next_at_ms",
+                "time_zone"
+              ],
+              "properties": {
+                "next_at_ms": {
+                  "$ref": "#/$defs/instantMs"
+                },
+                "time_zone": {
+                  "$ref": "#/$defs/timeZone"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/finishedRunStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "active_run_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "inventoryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "thread_id",
+        "kind",
+        "title"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "question",
+            "approval"
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/excerpt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "inventoryRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "label",
+        "status",
+        "report_summary",
+        "requests"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "paused",
+                "stopping"
+              ]
+            },
+            {
+              "$ref": "#/$defs/finishedRunStatus"
+            }
+          ]
+        },
+        "report_summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/excerpt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requests": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/inventoryRequest"
+          }
+        }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "space_id",
+        "server_label",
+        "observed_at",
+        "rights",
+        "deployments",
+        "runs",
+        "runs_truncated"
+      ],
+      "properties": {
+        "space_id": {
+          "$ref": "#/$defs/id"
+        },
+        "server_label": {
+          "$ref": "#/$defs/label"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/time"
+        },
+        "rights": {
+          "$ref": "#/$defs/rights"
+        },
+        "deployments": {
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 128,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/inventoryDeployment"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runs": {
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 128,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/inventoryRun"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runs_truncated": {
+          "type": "boolean"
+        }
+      }
+    },
     "errorCode": {
       "enum": [
         "unsupported_version",
@@ -1381,6 +1636,7 @@
         "mandate.validate",
         "schedule.create",
         "run.launch",
+        "inventory.read",
         "operation.read"
       ]
     },
@@ -4405,6 +4661,85 @@
               "type": "boolean"
             }
           }
+        }
+      }
+    },
+    "request_inventory.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "inventory.read"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        }
+      }
+    },
+    "response_inventory.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "inventory.read"
+        },
+        "result": {
+          "$ref": "#/$defs/inventory"
         }
       }
     },

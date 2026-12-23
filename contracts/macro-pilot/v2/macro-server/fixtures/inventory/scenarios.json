@@ -1,0 +1,1520 @@
+[
+  {
+    "name": "inventaire autorisé",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "inventaire lu avec le seul droit de lire le serveur",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "lire les déploiements et les exécutions ne permet pas de lire le serveur",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "capacité d’inventaire absente",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "inventaire refusé dans un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "inventaire demandé avec des droits périmés",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "inventaire demandé par un appareil révoqué",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "revoked",
+          "permissions": []
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "inventaire demandé par une autre session",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-02",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "inventaire d’une autre instance",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-bruno-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "inventaire d’un autre compte",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-bruno",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "droits changés pendant la lecture",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "result": {
+          "space_id": "space-alice-01",
+          "server_label": "Serveur de l’atelier",
+          "observed_at": "2026-01-10T07:10:00Z",
+          "rights": {
+            "account_id": "account-alice",
+            "session_id": "session-alice-01",
+            "device_id": "device-alice-01",
+            "instance_id": "instance-alice-01",
+            "generation": 2,
+            "state": "granted",
+            "permissions": [
+              "server.read",
+              "deployments.read",
+              "deployments.publish",
+              "deployments.activate",
+              "mandates.revoke",
+              "runs.read",
+              "runs.launch",
+              "runs.stop",
+              "decisions.respond",
+              "tools.approve",
+              "schedules.manage",
+              "connections.manage",
+              "providers.manage",
+              "devices.manage"
+            ]
+          },
+          "deployments": [
+            {
+              "deployment_id": "deployment-01",
+              "revision": 1,
+              "version": 3,
+              "state": "active",
+              "label": "catalogue-check",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "mandate_id": "mandate-0001",
+              "schedule": {
+                "next_at_ms": 1768114800000,
+                "time_zone": "Europe/Paris"
+              },
+              "last_result": "succeeded",
+              "active_run_id": "run-0001"
+            },
+            {
+              "deployment_id": "deployment-02",
+              "revision": 2,
+              "version": 5,
+              "state": "suspended",
+              "label": "weekly-review",
+              "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "mandate_id": "mandate-0002",
+              "schedule": null,
+              "last_result": null,
+              "active_run_id": null
+            }
+          ],
+          "runs": [
+            {
+              "run_id": "run-0001",
+              "label": "catalogue-check",
+              "status": "active",
+              "report_summary": null,
+              "requests": [
+                {
+                  "request_id": "human-request-01",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "question",
+                  "title": "Quel jour faut-il contrôler ?"
+                },
+                {
+                  "request_id": "human-request-02",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "approval",
+                  "title": null
+                }
+              ]
+            },
+            {
+              "run_id": "run-0000",
+              "label": "catalogue-check",
+              "status": "succeeded",
+              "report_summary": "12 références contrôlées, aucun écart.",
+              "requests": []
+            }
+          ],
+          "runs_truncated": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "réponse tardive d’une lecture précédente",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-inventory-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "result": {
+          "space_id": "space-alice-01",
+          "server_label": "Serveur de l’atelier",
+          "observed_at": "2026-01-10T07:10:00Z",
+          "rights": {
+            "account_id": "account-alice",
+            "session_id": "session-alice-01",
+            "device_id": "device-alice-01",
+            "instance_id": "instance-alice-01",
+            "generation": 1,
+            "state": "granted",
+            "permissions": [
+              "server.read",
+              "deployments.read",
+              "deployments.publish",
+              "deployments.activate",
+              "mandates.revoke",
+              "runs.read",
+              "runs.launch",
+              "runs.stop",
+              "decisions.respond",
+              "tools.approve",
+              "schedules.manage",
+              "connections.manage",
+              "providers.manage",
+              "devices.manage"
+            ]
+          },
+          "deployments": [
+            {
+              "deployment_id": "deployment-01",
+              "revision": 1,
+              "version": 3,
+              "state": "active",
+              "label": "catalogue-check",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "mandate_id": "mandate-0001",
+              "schedule": {
+                "next_at_ms": 1768114800000,
+                "time_zone": "Europe/Paris"
+              },
+              "last_result": "succeeded",
+              "active_run_id": "run-0001"
+            },
+            {
+              "deployment_id": "deployment-02",
+              "revision": 2,
+              "version": 5,
+              "state": "suspended",
+              "label": "weekly-review",
+              "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "mandate_id": "mandate-0002",
+              "schedule": null,
+              "last_result": null,
+              "active_run_id": null
+            }
+          ],
+          "runs": [
+            {
+              "run_id": "run-0001",
+              "label": "catalogue-check",
+              "status": "active",
+              "report_summary": null,
+              "requests": [
+                {
+                  "request_id": "human-request-01",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "question",
+                  "title": "Quel jour faut-il contrôler ?"
+                },
+                {
+                  "request_id": "human-request-02",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "approval",
+                  "title": null
+                }
+              ]
+            },
+            {
+              "run_id": "run-0000",
+              "label": "catalogue-check",
+              "status": "succeeded",
+              "report_summary": "12 références contrôlées, aucun écart.",
+              "requests": []
+            }
+          ],
+          "runs_truncated": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "exchange_correlation"
+    }
+  },
+  {
+    "name": "inventaire ouvert dans son espace",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "expires_at": "2026-01-10T07:11:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "recipient_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "result": {
+          "space_id": "space-alice-01",
+          "server_label": "Serveur de l’atelier",
+          "observed_at": "2026-01-10T07:10:00Z",
+          "rights": {
+            "account_id": "account-alice",
+            "session_id": "session-alice-01",
+            "device_id": "device-alice-01",
+            "instance_id": "instance-alice-01",
+            "generation": 1,
+            "state": "granted",
+            "permissions": [
+              "server.read",
+              "deployments.read",
+              "deployments.publish",
+              "deployments.activate",
+              "mandates.revoke",
+              "runs.read",
+              "runs.launch",
+              "runs.stop",
+              "decisions.respond",
+              "tools.approve",
+              "schedules.manage",
+              "connections.manage",
+              "providers.manage",
+              "devices.manage"
+            ]
+          },
+          "deployments": [
+            {
+              "deployment_id": "deployment-01",
+              "revision": 1,
+              "version": 3,
+              "state": "active",
+              "label": "catalogue-check",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "mandate_id": "mandate-0001",
+              "schedule": {
+                "next_at_ms": 1768114800000,
+                "time_zone": "Europe/Paris"
+              },
+              "last_result": "succeeded",
+              "active_run_id": "run-0001"
+            },
+            {
+              "deployment_id": "deployment-02",
+              "revision": 2,
+              "version": 5,
+              "state": "suspended",
+              "label": "weekly-review",
+              "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "mandate_id": "mandate-0002",
+              "schedule": null,
+              "last_result": null,
+              "active_run_id": null
+            }
+          ],
+          "runs": [
+            {
+              "run_id": "run-0001",
+              "label": "catalogue-check",
+              "status": "active",
+              "report_summary": null,
+              "requests": [
+                {
+                  "request_id": "human-request-01",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "question",
+                  "title": "Quel jour faut-il contrôler ?"
+                },
+                {
+                  "request_id": "human-request-02",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "approval",
+                  "title": null
+                }
+              ]
+            },
+            {
+              "run_id": "run-0000",
+              "label": "catalogue-check",
+              "status": "succeeded",
+              "report_summary": "12 références contrôlées, aucun écart.",
+              "requests": []
+            }
+          ],
+          "runs_truncated": false
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768029010000
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "inventaire d’un autre espace",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "expires_at": "2026-01-10T07:11:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "recipient_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "result": {
+          "space_id": "space-bruno-01",
+          "server_label": "Serveur de l’atelier",
+          "observed_at": "2026-01-10T07:10:00Z",
+          "rights": {
+            "account_id": "account-alice",
+            "session_id": "session-alice-01",
+            "device_id": "device-alice-01",
+            "instance_id": "instance-alice-01",
+            "generation": 1,
+            "state": "granted",
+            "permissions": [
+              "server.read",
+              "deployments.read",
+              "deployments.publish",
+              "deployments.activate",
+              "mandates.revoke",
+              "runs.read",
+              "runs.launch",
+              "runs.stop",
+              "decisions.respond",
+              "tools.approve",
+              "schedules.manage",
+              "connections.manage",
+              "providers.manage",
+              "devices.manage"
+            ]
+          },
+          "deployments": [
+            {
+              "deployment_id": "deployment-01",
+              "revision": 1,
+              "version": 3,
+              "state": "active",
+              "label": "catalogue-check",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "mandate_id": "mandate-0001",
+              "schedule": {
+                "next_at_ms": 1768114800000,
+                "time_zone": "Europe/Paris"
+              },
+              "last_result": "succeeded",
+              "active_run_id": "run-0001"
+            },
+            {
+              "deployment_id": "deployment-02",
+              "revision": 2,
+              "version": 5,
+              "state": "suspended",
+              "label": "weekly-review",
+              "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "mandate_id": "mandate-0002",
+              "schedule": null,
+              "last_result": null,
+              "active_run_id": null
+            }
+          ],
+          "runs": [
+            {
+              "run_id": "run-0001",
+              "label": "catalogue-check",
+              "status": "active",
+              "report_summary": null,
+              "requests": [
+                {
+                  "request_id": "human-request-01",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "question",
+                  "title": "Quel jour faut-il contrôler ?"
+                },
+                {
+                  "request_id": "human-request-02",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "approval",
+                  "title": null
+                }
+              ]
+            },
+            {
+              "run_id": "run-0000",
+              "label": "catalogue-check",
+              "status": "succeeded",
+              "report_summary": "12 références contrôlées, aucun écart.",
+              "requests": []
+            }
+          ],
+          "runs_truncated": false
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768029010000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_scope"
+    }
+  },
+  {
+    "name": "inventaire établi pour une autre session",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "expires_at": "2026-01-10T07:11:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "recipient_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "result": {
+          "space_id": "space-alice-01",
+          "server_label": "Serveur de l’atelier",
+          "observed_at": "2026-01-10T07:10:00Z",
+          "rights": {
+            "account_id": "account-alice",
+            "session_id": "session-alice-02",
+            "device_id": "device-alice-01",
+            "instance_id": "instance-alice-01",
+            "generation": 1,
+            "state": "granted",
+            "permissions": [
+              "server.read",
+              "deployments.read",
+              "deployments.publish",
+              "deployments.activate",
+              "mandates.revoke",
+              "runs.read",
+              "runs.launch",
+              "runs.stop",
+              "decisions.respond",
+              "tools.approve",
+              "schedules.manage",
+              "connections.manage",
+              "providers.manage",
+              "devices.manage"
+            ]
+          },
+          "deployments": [
+            {
+              "deployment_id": "deployment-01",
+              "revision": 1,
+              "version": 3,
+              "state": "active",
+              "label": "catalogue-check",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "mandate_id": "mandate-0001",
+              "schedule": {
+                "next_at_ms": 1768114800000,
+                "time_zone": "Europe/Paris"
+              },
+              "last_result": "succeeded",
+              "active_run_id": "run-0001"
+            },
+            {
+              "deployment_id": "deployment-02",
+              "revision": 2,
+              "version": 5,
+              "state": "suspended",
+              "label": "weekly-review",
+              "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "mandate_id": "mandate-0002",
+              "schedule": null,
+              "last_result": null,
+              "active_run_id": null
+            }
+          ],
+          "runs": [
+            {
+              "run_id": "run-0001",
+              "label": "catalogue-check",
+              "status": "active",
+              "report_summary": null,
+              "requests": [
+                {
+                  "request_id": "human-request-01",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "question",
+                  "title": "Quel jour faut-il contrôler ?"
+                },
+                {
+                  "request_id": "human-request-02",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "approval",
+                  "title": null
+                }
+              ]
+            },
+            {
+              "run_id": "run-0000",
+              "label": "catalogue-check",
+              "status": "succeeded",
+              "report_summary": "12 références contrôlées, aucun écart.",
+              "requests": []
+            }
+          ],
+          "runs_truncated": false
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768029010000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_scope"
+    }
+  },
+  {
+    "name": "inventaire établi pour un autre appareil",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "expires_at": "2026-01-10T07:11:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "recipient_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-inventory-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "inventory.read",
+        "result": {
+          "space_id": "space-alice-01",
+          "server_label": "Serveur de l’atelier",
+          "observed_at": "2026-01-10T07:10:00Z",
+          "rights": {
+            "account_id": "account-alice",
+            "session_id": "session-alice-01",
+            "device_id": "device-alice-02",
+            "instance_id": "instance-alice-01",
+            "generation": 1,
+            "state": "granted",
+            "permissions": [
+              "server.read",
+              "deployments.read",
+              "deployments.publish",
+              "deployments.activate",
+              "mandates.revoke",
+              "runs.read",
+              "runs.launch",
+              "runs.stop",
+              "decisions.respond",
+              "tools.approve",
+              "schedules.manage",
+              "connections.manage",
+              "providers.manage",
+              "devices.manage"
+            ]
+          },
+          "deployments": [
+            {
+              "deployment_id": "deployment-01",
+              "revision": 1,
+              "version": 3,
+              "state": "active",
+              "label": "catalogue-check",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "mandate_id": "mandate-0001",
+              "schedule": {
+                "next_at_ms": 1768114800000,
+                "time_zone": "Europe/Paris"
+              },
+              "last_result": "succeeded",
+              "active_run_id": "run-0001"
+            },
+            {
+              "deployment_id": "deployment-02",
+              "revision": 2,
+              "version": 5,
+              "state": "suspended",
+              "label": "weekly-review",
+              "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "mandate_id": "mandate-0002",
+              "schedule": null,
+              "last_result": null,
+              "active_run_id": null
+            }
+          ],
+          "runs": [
+            {
+              "run_id": "run-0001",
+              "label": "catalogue-check",
+              "status": "active",
+              "report_summary": null,
+              "requests": [
+                {
+                  "request_id": "human-request-01",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "question",
+                  "title": "Quel jour faut-il contrôler ?"
+                },
+                {
+                  "request_id": "human-request-02",
+                  "thread_id": "thread-analyst-01",
+                  "kind": "approval",
+                  "title": null
+                }
+              ]
+            },
+            {
+              "run_id": "run-0000",
+              "label": "catalogue-check",
+              "status": "succeeded",
+              "report_summary": "12 références contrôlées, aucun écart.",
+              "requests": []
+            }
+          ],
+          "runs_truncated": false
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768029010000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_scope"
+    }
+  }
+]

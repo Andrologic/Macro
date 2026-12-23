@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires et lancements ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/'];
+// Horaires, lancements et inventaire ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -99,6 +99,22 @@ for (const attempts of [[lost, refused], [refused, lost], [lost, lost]]) assert.
 assert.equal(contract.inspectRelaunch([]).code, 'validation_failed');
 // Le lancement voyage dans une enveloppe scellée.
 assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: 'run.launch' }).valid, true);
+
+// Inventaire : la borne est celle du message. Un cas courant tient avec les listes pleines, un dépassement est refusé.
+const inventory = valid['response-inventory-read'];
+const listed = (count, text) => {
+  const { deployments: [deployment], runs: [run] } = inventory.result;
+  const each = make => Array.from({ length: count }, (_, index) => make(String(index).padStart(4, '0')));
+  return { ...inventory, result: { ...inventory.result,
+    deployments: each(id => ({ ...deployment, deployment_id: `deployment-${id}`, mandate_id: `mandate-${id}`, active_run_id: `run-${id}` })),
+    runs: each(id => ({ ...run, run_id: `run-${id}`, report_summary: text })) } };
+};
+assert.equal(contract.validateMessage(listed(128, 'a'.repeat(200))).valid, true);
+assert.equal(contract.validateMessage(listed(128, '漢'.repeat(200))).valid, true);
+assert.equal(contract.validateMessage(listed(128, '😀'.repeat(200))).code, 'message_too_large');
+assert.equal(contract.validateMessage(listed(129, null)).code, 'invalid_shape');
+for (const text of ['', 'a'.repeat(201), 'deux\nlignes']) assert.equal(contract.validateMessage(listed(1, text)).code, 'invalid_shape');
+assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: 'inventory.read' }).valid, true);
 
 // Bornes et domaine canonique.
 assert.equal(canonicalJson({ b: [1, null], a: 'é' }), '{"a":"é","b":[1,null]}');

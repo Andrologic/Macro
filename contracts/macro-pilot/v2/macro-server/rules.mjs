@@ -12,6 +12,9 @@ const PUBLICATION = 'macro-server-publication-1';
 const MANDATES = 'macro-server-mandates-1';
 const SCHEDULES = 'macro-server-schedules-1';
 const LAUNCH = 'macro-server-launch-1';
+const INVENTORY = 'macro-server-inventory-1';
+/** Capacités réservées à un espace personnel. */
+const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -32,6 +35,7 @@ export const OPERATIONS = Object.freeze({
   'mandate.validate': policy('connect', null, MANDATES, 'instance'),
   'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
   'run.launch': policy('instance', 'runs.launch', LAUNCH),
+  'inventory.read': policy('instance', 'server.read', INVENTORY),
   'operation.read': policy('instance', null, 'macro-server-receipts-1'),
 });
 
@@ -95,7 +99,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
   function checkCapabilities(value) {
     const lifetime = ms(value.expires_at) - ms(value.observed_at);
     if (!(lifetime > 0 && lifetime <= LIMITS.capabilitiesMs)) return 'capabilities_lifetime';
-    if (value.usage === 'invited' && [SCHEDULES, LAUNCH].some(item => value.capabilities.includes(item))) return 'capability_forbidden';
+    if (value.usage === 'invited' && PERSONAL.some(item => value.capabilities.includes(item))) return 'capability_forbidden';
     if (!distinct(value.agent_capabilities.map(item => item.capability))) return 'duplicate_capability';
     for (const { capability, state, reason } of value.agent_capabilities) {
       if ((state === 'unavailable') !== (reason !== null)) return 'capability_reason';
@@ -105,6 +109,24 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       if (value.usage === 'invited' && state !== 'unavailable') return 'capability_forbidden';
     }
     return null;
+  }
+
+  /** Une section est null si, et seulement si, le droit de la lire manque. Aucune autre donnée ne la révèle. */
+  function checkInventory({ rights, deployments, runs, runs_truncated: truncated }) {
+    const has = permission => rights.permissions.includes(permission);
+    if (rights.state !== 'granted' || !has('server.read')
+      || (deployments !== null) !== has('deployments.read') || (runs !== null) !== has('runs.read')) return 'inventory_rights';
+    const installed = deployments ?? [];
+    if (runs === null && (truncated || installed.some(item => item.last_result !== null || item.active_run_id !== null))) return 'inventory_rights';
+    const listed = runs ?? [];
+    const occupied = installed.flatMap(item => item.active_run_id ?? []);
+    const unique = [installed.map(item => item.deployment_id), installed.map(item => item.mandate_id), listed.map(item => item.run_id), occupied,
+      ...listed.map(item => item.requests.map(request => canonicalJson([request.thread_id, request.request_id])))];
+    if (!unique.every(distinct)) return 'inventory_duplicate';
+    const live = listed.filter(item => ['active', 'paused', 'stopping'].includes(item.status));
+    if (listed.some(item => item.requests.length && !live.includes(item))) return 'inventory_run';
+    // Une exécution en cours n'est jamais retirée de la liste, même tronquée.
+    return occupied.every(id => live.some(item => item.run_id === id)) ? null : 'inventory_run';
   }
 
   function checkTransfer(value) {
@@ -245,6 +267,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'association.read': return checkOffer(result);
       case 'capabilities.read': return result.instance_id === instanceId ? checkCapabilities(result) : 'result_scope';
       case 'rights.read': return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'result_scope';
+      case 'inventory.read': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkInventory(result) : 'result_scope';
       case 'rights.publish': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkRights(result.rights) : 'result_scope';
       case 'publication.chunk': case 'publication.status': return checkTransfer(result);
       case 'publication.prepare': {
@@ -321,6 +344,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'publication.status': () => result.publication_id === body.publication_id,
       'publication.prepare': () => result.outcome === 'blocked' ? result.publication_id === body.publication_id
         : result.plan.publication_id === body.publication_id && result.plan.configuration_sha256 === configurationDigest(body.configuration),
+      'inventory.read': () => result.rights.generation === request.rights_generation,
       'mandate.read': () => result.mandate.deployment_id === body.deployment_id,
       'mandate.sync': () => result.after_sequence === body.after_sequence,
       'mandate.validate': () => same(result, body, Object.keys(body)),
@@ -406,7 +430,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         if (binding.usage === 'invited' && wanted.some(item => ['providers.manage', 'invitations.manage'].includes(item))) return fail('forbidden');
       }
     }
-    if (['schedule.create', 'run.launch'].includes(request.operation) && binding.usage !== 'personal') return fail('capability_unavailable');
+    if (PERSONAL.includes(required.capability) && binding.usage !== 'personal') return fail('capability_unavailable');
     return !required.capability || capabilities.includes(required.capability) ? ok() : fail('capability_unavailable');
   }
 
@@ -533,6 +557,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (!same(envelope, message, ['request_id', 'account_id', 'instance_id', 'operation'])
       || !same(envelope, actor, ['account_id', 'session_id', 'device_id'])
       || envelope.account_id !== binding.account_id || envelope.instance_id !== binding.instance_id) return fail('exchange_correlation');
+    // L'inventaire nomme son espace et l'appareil dont il applique les droits.
+    if (message.type === 'response' && message.operation === 'inventory.read' && (message.result.space_id !== binding.space_id
+      || !same(message.result.rights, actor, ['session_id', 'device_id']))) return fail('result_scope');
     const [sender, recipient] = request ? [deviceEncryptionPublicKey, binding.instance_encryption_public_key] : [binding.instance_encryption_public_key, deviceEncryptionPublicKey];
     if (envelope.sender_public_key !== sender || envelope.recipient_public_key !== recipient) return fail('identity_mismatch');
     return now < ms(envelope.expires_at) ? ok() : fail('message_expired');

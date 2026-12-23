@@ -1,0 +1,68 @@
+{
+  "exchanges": [
+    [
+      "request-capabilities-inventory",
+      "response-capabilities-inventory"
+    ],
+    [
+      "request-inventory-read",
+      "response-inventory-read"
+    ],
+    [
+      "request-inventory-read-deployments",
+      "response-inventory-read-deployments"
+    ],
+    [
+      "request-inventory-read-runs",
+      "response-inventory-read-runs"
+    ],
+    [
+      "request-inventory-read-server",
+      "response-inventory-read-server"
+    ],
+    [
+      "request-inventory-read-truncated",
+      "response-inventory-read-truncated"
+    ],
+    [
+      "request-inventory-read",
+      "error-inventory-capability-absent"
+    ],
+    [
+      "request-inventory-read",
+      "error-inventory-stale-rights"
+    ],
+    [
+      "request-inventory-read",
+      "error-inventory-resource-limit"
+    ],
+    [
+      "request-inventory-read",
+      "error-inventory-unavailable"
+    ]
+  ],
+  "invalid": {
+    "inventory-actor-self-declared": "invalid_shape",
+    "inventory-space-requested": "invalid_shape",
+    "inventory-without-space": "invalid_shape",
+    "inventory-run-private-content": "invalid_shape",
+    "inventory-schedule-offset-time-zone": "invalid_shape",
+    "inventory-last-result-active": "invalid_shape",
+    "inventory-capability-invited": "capability_forbidden",
+    "inventory-other-instance": "result_scope",
+    "inventory-other-account": "result_scope",
+    "inventory-rights-revoked": "inventory_rights",
+    "inventory-deployments-without-right": "inventory_rights",
+    "inventory-runs-without-right": "inventory_rights",
+    "inventory-runs-hidden-despite-right": "inventory_rights",
+    "inventory-last-result-without-right": "inventory_rights",
+    "inventory-active-run-without-right": "inventory_rights",
+    "inventory-truncation-without-right": "inventory_rights",
+    "inventory-duplicate-deployment": "inventory_duplicate",
+    "inventory-duplicate-run": "inventory_duplicate",
+    "inventory-duplicate-request": "inventory_duplicate",
+    "inventory-active-run-missing": "inventory_run",
+    "inventory-active-run-finished": "inventory_run",
+    "inventory-request-on-finished-run": "inventory_run"
+  }
+}

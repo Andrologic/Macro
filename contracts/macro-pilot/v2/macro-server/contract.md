@@ -4,7 +4,7 @@ Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
 instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
 l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
-d’un horaire, le lancement manuel et les reçus.
+d’un horaire, le lancement manuel, la lecture de l’inventaire et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
 
 | Fichier | Usage |
@@ -17,6 +17,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/scenarios.json` | Décisions qui dépendent d’un état. `check` nomme la fonction, `args` ses arguments et `expected` son résultat. |
 | `fixtures/schedule` | Même organisation, pour les [horaires](#horaires). Un hôte rejoue ce lot quand il intègre `schedule.create`. |
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
+| `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
 
 ```sh
 bun contracts/macro-pilot/v2/macro-server/test.mjs
@@ -54,7 +55,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `inventory.read`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -105,6 +106,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `mandate.revoke` | `mandates.revoke` |
 | `schedule.create` | `schedules.manage` |
 | `run.launch` | `runs.launch` |
+| `inventory.read` | `server.read`, puis un droit par [section](#inventaire) |
 | `rights.set` | `devices.manage` |
 | `operation.read` | Celui de l’opération d’origine |
 | `rights.read` | Une session associée |
@@ -118,7 +120,7 @@ pour les contrôles faits par le relais. Connect refuse toute génération
 antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 `not_found`, sans confirmer son existence.
 
-Les droits `runs.read`, `runs.stop`, `decisions.respond`, `tools.approve`, `connections.manage`,
+Les droits `runs.stop`, `decisions.respond`, `tools.approve`, `connections.manage`,
 `providers.manage` et `invitations.manage` sont nommés pour séparer
 les pouvoirs dès l’association. Leurs opérations restent à définir.
 
@@ -150,7 +152,8 @@ réseau local exige aussi une permission `local_network`.
 
 `schedule.create` crée un horaire pour la révision en vigueur d’un déploiement
 personnel confirmé. Elle ne lance aucun travail et ne prolonge aucun mandat.
-Modifier, suspendre, supprimer ou relire un horaire reste à définir.
+Modifier, suspendre ou supprimer un horaire reste à définir. Son prochain
+départ se lit dans l’[inventaire](#inventaire).
 
 L’opération exige `schedules.manage` et la capacité `macro-server-schedules-1`.
 Un espace invité ne peut ni l’annoncer (`capability_forbidden`) ni l’utiliser
@@ -190,8 +193,9 @@ demande ou lire le reçu avec `operation.read`.
 ## Lancement manuel
 
 `run.launch` lance une fois la révision en vigueur d’un déploiement personnel
-confirmé. Elle ne déplace aucun horaire et ne prolonge aucun mandat. Suivre,
-arrêter ou relire une exécution reste à définir.
+confirmé. Elle ne déplace aucun horaire et ne prolonge aucun mandat. L’état
+d’une exécution se lit dans l’[inventaire](#inventaire). L’arrêter ou ouvrir ses
+fils reste à définir.
 
 L’opération exige `runs.launch` et la capacité `macro-server-launch-1`. Les règles
 des [horaires](#horaires) sur les espaces invités et les clients antérieurs
@@ -295,6 +299,96 @@ déjà inscrite en base. Une lecture sans ce champ ne confirme rien. Ainsi,
 la synchronisation suivante confirme aussi la révocation du dernier mandat
 sans demander son renouvellement. Tant que la confirmation manque,
 Desktop l’affiche comme une révocation en attente. C4 fixe le rythme de lecture.
+
+## Inventaire
+
+`inventory.read` donne en une seule réponse ce qu’Operate affiche pour un espace
+personnel : déploiements, prochains départs, exécutions et requêtes ouvertes.
+Elle ne modifie aucune ressource et ne laisse aucun reçu. Une nouvelle lecture utilise un
+nouveau `request_id`.
+
+L’opération exige `server.read` et la capacité `macro-server-inventory-1`. Les
+règles des [horaires](#horaires) sur les espaces invités et les clients
+antérieurs s’appliquent aussi à cette capacité. `body` est vide : la demande ne
+choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
+
+### Droits par section
+
+| Donnée | Droit |
+| --- | --- |
+| `space_id`, `server_label`, `observed_at`, `rights` | `server.read` |
+| `deployments`, avec `schedule` | `deployments.read` |
+| `runs`, avec `requests` et `runs_truncated` | `runs.read` |
+| `last_result` et `active_run_id` d’un déploiement | `deployments.read` et `runs.read` |
+
+Une section vaut `null` si son droit manque, et une liste vide si elle n’a aucun
+élément. Sans `runs.read`, `last_result` et `active_run_id` valent `null` et
+`runs_truncated` vaut `false`. Lire un horaire ou une requête ne permet ni de
+créer l’un (`schedules.manage`), ni de répondre à l’autre (`decisions.respond`,
+`tools.approve`).
+
+### Contenu
+
+- **Déploiement.** Seuls figurent ceux qui ont un mandat Connect pour cette
+  instance. `schedule` donne le prochain départ non traité, même si le
+  déploiement est suspendu, ou `null` s’il n’y en a aucun. `last_result` est le
+  résultat de la dernière exécution terminée.
+- **Mandat.** `mandate_id`, `revision` et `plan_sha256` servent à le relire avec
+  `mandate.read`. L’inventaire ne dit pas si un départ est autorisé.
+- **Exécution.** `report_summary` est un extrait du rapport, ou `null`. Une
+  exécution terminée n’a aucune requête.
+- **Requête.** Seules les requêtes ouvertes figurent, une fois par fil concerné.
+  `question` attend une réponse, `approval` un accord ou un choix. `title` vaut
+  `null` si le moteur n’a attesté aucun texte à afficher.
+
+Les extraits tiennent sur une ligne de 200 caractères au plus. Le contenu des
+fils, les rapports complets, les entrées, les connexions et les chemins du
+serveur n’y figurent jamais.
+
+### Lecture cohérente et bornée
+
+La cible enregistre d’abord son heure, comme pour un départ. Dans une même
+transaction, elle relit ensuite les droits, exécute `authorizeRequest` et lit
+toutes les sections. `observed_at` est la plus grande heure enregistrée. Elle ne
+recule donc jamais, même après un redémarrage.
+
+La réponse n’a pas de pages. Elle est limitée à 128 déploiements,
+128 exécutions, 32 requêtes par exécution et à la taille d’un message. Si tout
+ne tient pas, la cible retire des exécutions terminées, en commençant par les
+plus anciennes, et met `runs_truncated` à `true`. Elle ne retire jamais un
+déploiement, une exécution en cours ou une requête. Si le reste dépasse encore
+une limite, elle répond `resource_limit`. Une lecture qu’elle ne peut pas rendre
+complète et cohérente donne `unavailable`.
+
+`validateMessage` contrôle les sections, les doublons et la présence de chaque
+exécution active. `validateExchange` exige la génération de droits demandée. La
+cible peut avoir retiré une donnée sans que Desktop puisse le détecter.
+
+### Cloisonnement
+
+La cible lit uniquement la base de l’espace associé à l’instance. Une autre
+instance ou un autre compte donne `not_found`. À la réception, `validateOpened`
+compare aussi `space_id` et l’appareil de `rights` à l’association et à la
+session. Tout écart donne `result_scope` et la réponse entière est rejetée.
+
+### Correspondance avec `read()`
+
+Le port de [`operateServerInboxStore`](../../../../src/stores/operateServerInboxStore.ts)
+reçoit l’inventaire après ces contrôles. L’adaptateur, qui reste à écrire,
+convertit les noms et applique ces règles :
+
+| Contrat | Port |
+| --- | --- |
+| Configuration du relais | `origin`, jamais lu dans la réponse |
+| `observed_at` | `observedAtMs`, en millisecondes |
+| Section `null` | Liste vide. `rights.permissions` indique que le droit manque. |
+| `schedule`, `last_result`, `active_run_id` ou `report_summary` à `null` | Champ absent |
+| `title` à `null` | Texte générique traduit, selon `kind` |
+| `runs_truncated` | Aucun champ. À ajouter pour signaler un historique partiel. |
+
+Desktop remplace toute la lecture précédente. Une erreur garde le dernier état
+daté, hors ligne, sans le compléter. `mandate.read` arrive après l’inventaire :
+si la révision ou le plan ont changé entre-temps, recommencer la lecture entière.
 
 ## Reçus et répétitions
 
