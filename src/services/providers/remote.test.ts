@@ -193,8 +193,6 @@ describe('remote provider', () => {
       return jsonResponse({
         plan: null,
         projectGroups: [],
-        planNodes: [],
-        predictedBranches: [],
       });
     }) as unknown as typeof fetch;
 

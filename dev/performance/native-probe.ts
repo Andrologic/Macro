@@ -79,8 +79,7 @@ export function installNativeProbe(bridge: Bridge, syntheticProfileConfirmed: tr
         await action(); // Must resolve only at the declared visual-ready boundary.
         if (pending) throw new Error('IPC still pending at boundary; discard this sample');
         const actionMs = performance.now() - start;
-        return { actionMs, calls,
-          invalidationCalls: calls.filter((call) => call.command === 'workspace_architect_invalidate').length };
+        return { actionMs, calls };
       } finally { active = null; }
     },
     uninstall() {

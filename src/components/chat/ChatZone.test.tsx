@@ -229,7 +229,6 @@ export type AppStoreState = {
   selectedGroupId: string | null;
   selectedProjectId: string | null;
   projectGroups: unknown[];
-  predictedBranches: unknown[];
   openSettings: ReturnType<typeof mock>;
   setLeftPanelOpen: ReturnType<typeof mock>;
 };
@@ -831,7 +830,6 @@ const resetState = () => {
     selectedGroupId: 'group-1',
     selectedProjectId: null,
     projectGroups: buildProjectGroups(),
-    predictedBranches: [],
     openSettings: mock(() => undefined),
     setLeftPanelOpen: mock(() => undefined),
   };

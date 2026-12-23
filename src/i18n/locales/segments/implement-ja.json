@@ -167,10 +167,7 @@
     "refresh": "更新",
     "states": {
       "absent": "なし",
-      "ready": "準備完了",
-      "stale_registration": "古い登録",
-      "orphan_path": "未登録のパス",
-      "invalid_repo": "無効なリポジトリ"
+      "ready": "準備完了"
     }
   },
   "queueInProgress": "実行中",

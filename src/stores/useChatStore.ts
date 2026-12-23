@@ -62,8 +62,6 @@ import {
   MCPTool,
   PendingToolApproval,
   PersistedContextReference,
-  PlanNode,
-  PredictedBranch,
   ProviderTurnState,
   ReasoningEffort,
   SkillManifest,
@@ -4352,42 +4350,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       };
     }
 
-    if (ref.kind === "plan-node") {
-      const planNode =
-        ({
-          id: ref.id,
-          title: ref.title,
-          description: ref.subtitle,
-          type: "task",
-          status: "pending",
-          dependencies: [],
-        } satisfies PlanNode);
-      return {
-        id: ref.id,
-        kind: "plan-node",
-        title: ref.title || planNode.title,
-        subtitle: ref.subtitle,
-        data: planNode,
-      };
-    }
-
-    const branch =
-      ({
-        id: ref.id,
-        name: ref.title,
-        color: "#64748b",
-        parentBranch: null,
-        projectId: ref.projectId ?? "",
-        taskIds: [],
-        status: "pending",
-      } satisfies PredictedBranch);
-    return {
-      id: ref.id,
-      kind: "predicted-branch",
-      title: ref.title || branch.name,
-      subtitle: ref.subtitle,
-      data: branch,
-    };
+    // Messages of former plans still name the step or branch they mentioned.
+    return { id: ref.id, kind: ref.kind, title: ref.title, subtitle: ref.subtitle, data: { id: ref.id, title: ref.title } };
   };
 
   const restoreComposerContextRefsFromPersisted = (

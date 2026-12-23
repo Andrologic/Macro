@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { ConversationCaptures, type CaptureDependencies, type NativeCapturePage, type ConversationRef, type ConversationActivity } from './conversationCaptures';
 import { ConversationManager, type ConversationManagementSource } from './conversationManager';
 import { ContentHost } from './contentHost';
-import { createReviewCaptureService } from './reviewCapture';
 import type { ContentDelivery, ContentRequest } from './contentProtocol';
 import type { ConversationContentItem, ConversationContentMetadataPage } from '../ipc/conversationContent';
 import type { DbConversation } from '../tauriIpc';
@@ -56,7 +55,7 @@ function setup(count = 140, quota = 8*1024*1024, storage = memory()) {
 const continuation=(page:NativeCapturePage)=>({snapshot_id:page.page.snapshot_id,cursor:page.page.next_cursor!});
 
 test('real manager and ContentHost traverse 10,000 small rows with only candidate batches and no legacy reads',async()=>{
-  const s=setup(10000);const host=new ContentHost({accountId:'account',instanceId:'instance',signal:new AbortController().signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),reviews:createReviewCaptureService(),reviewRefs:async()=>[],resolveReview:async()=>{throw new Error('not_found');},commitReview:async()=>false,policy:async()=>s.policy(),now:s.clock});await host.initialize();
+  const s=setup(10000);const host=new ContentHost({accountId:'account',instanceId:'instance',signal:new AbortController().signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),policy:async()=>s.policy(),now:s.clock});await host.initialize();
   const d=s.delivery({ref});const response=await host.handle(d,async()=>new Date(s.clock()+10000).toISOString());expect(response.response.type).toBe('response');
   let page=(response.response as unknown as {result:NativeCapturePage}).result;
   expect(page.items).toHaveLength(50);expect(s.batches).toHaveLength(1);expect(s.batches[0]).toHaveLength(50);expect(s.counts().metadataReads).toBe(100);
@@ -140,7 +139,7 @@ test('quota reservations fail explicitly without shortening pages or leaving buf
 });
 
 test('retained host response is rejected after token change without body or descriptor reloading',async()=>{
-  const s=setup(4);const host=new ContentHost({accountId:'account',instanceId:'instance',signal:new AbortController().signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),reviews:createReviewCaptureService(),reviewRefs:async()=>[],resolveReview:async()=>{throw new Error('not_found');},commitReview:async()=>false,policy:async()=>s.policy(),now:s.clock});await host.initialize();
+  const s=setup(4);const host=new ContentHost({accountId:'account',instanceId:'instance',signal:new AbortController().signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),policy:async()=>s.policy(),now:s.clock});await host.initialize();
   const d=s.delivery({ref});const response=await host.handle(d,async()=>new Date(s.clock()+10000).toISOString());const before=s.counts();const batches=s.batches.length;s.bump();await expect(host.validateConversationEmission(d,response)).rejects.toThrow('stale_revision');expect(s.counts().metadataReads).toBe(before.metadataReads);expect(s.batches).toHaveLength(batches);await host.dispose();
 });
 

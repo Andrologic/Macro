@@ -297,6 +297,10 @@ Offline or failed loading returns an explicit error, not an empty transcript.
 
 ## Review and complete diff
 
+Macro no longer has code tasks, so its desktop producer has no review to offer
+and answers these operations with not_found. The wire contract below still
+applies to a producer that offers reviews.
+
 `review.get` resolves a review_ref to a capture, source, revision, state,
 availability and exact file_count. Missing Git/source/capture or failed
 freshness verification returns content_unavailable; size/budget exhaustion

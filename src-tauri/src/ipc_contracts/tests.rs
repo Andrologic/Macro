@@ -110,35 +110,6 @@ fn canonical_terminal_fields_keep_the_legacy_input_aliases() {
 }
 
 #[test]
-fn flattened_review_fields_match_the_wire_contract() {
-    use super::git_commands::{DirectReviewSnapshotDto, GitReviewSnapshotDto};
-    let dto = DirectReviewSnapshotDto {
-        snapshot: GitReviewSnapshotDto {
-            branch: "feature/example".into(),
-            staged_paths: vec![],
-            changes: vec![],
-            conflicted_files: vec![],
-            merge_in_progress: false,
-            is_clean: true,
-        },
-        has_accepted_changes: false,
-        snapshot_id: "snapshot".into(),
-        restore_revisions: Default::default(),
-    };
-    let value = serde_json::to_value(dto).unwrap();
-    assert_eq!(value["branch"], json!("feature/example"));
-    assert_eq!(value["stagedPaths"], json!([]));
-    assert!(value.get("snapshot").is_none());
-    let declaration = DirectReviewSnapshotDto::decl(&Config::default());
-    assert!(declaration.contains("branch: string"), "{declaration}");
-    assert!(
-        declaration.contains("stagedPaths: Array<string>"),
-        "{declaration}"
-    );
-    assert!(!declaration.contains("snapshot:"), "{declaration}");
-}
-
-#[test]
 fn common_ai_request_preserves_text_parts_and_input_defaults() {
     use super::chat::{AiChatMessageContent, AiChatRequest};
     let request: AiChatRequest = serde_json::from_value(json!({

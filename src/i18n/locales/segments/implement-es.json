@@ -167,10 +167,7 @@
     "refresh": "Actualizar",
     "states": {
       "absent": "Ausente",
-      "ready": "Listo",
-      "stale_registration": "Registro obsoleto",
-      "orphan_path": "Ruta sin registrar",
-      "invalid_repo": "Repositorio no válido"
+      "ready": "Listo"
     }
   },
   "queueInProgress": "En curso",

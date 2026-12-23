@@ -20,7 +20,6 @@ const core = await import('@tauri-apps/api/core');
 mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: string, args?: Record<string, unknown>) => {
   calls.push(command);
   if (command === 'workspace_get_bootstrap') { bootstrapCalls++; throw new Error('unexpected workspace bootstrap during capture read'); }
-  if (command === 'workspace_list_tasks') return { tasks: [] };
   if (command === 'db_conversation_catalog_version') return { version: 1, generation: 'd'.repeat(32), incarnation: 'e'.repeat(32), revision: '0' };
   if (command === 'db_conversation_catalog_page') return { token: { version: 1, generation: 'd'.repeat(32), incarnation: 'e'.repeat(32), revision: '0' }, total_raw: '1', items: [structuredClone(conversation)], next_after: null, admission_estimate_bytes: 8192 };
   if (command === 'db_conversation_content_version') { if (unavailable) throw new Error('unavailable'); return {version:1,incarnation:'a'.repeat(32),revision:'1'}; }

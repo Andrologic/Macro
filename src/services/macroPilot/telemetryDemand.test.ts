@@ -4,7 +4,6 @@ import type { ContentDelivery, ContentDeliveryResult, ContentHostTelemetry, Cont
 import type { DesktopStorePorts } from './desktopStorePorts';
 import { ContentHost } from './contentHost';
 import { ConversationCaptures } from './conversationCaptures';
-import { createReviewCaptureService } from './reviewCapture';
 
 type NativeSample = Omit<HostTelemetryDto, 'reuseForMs'> & { reuseForMs?: number | null };
 let nativeRead: () => Promise<NativeSample>;
@@ -43,8 +42,7 @@ async function harness() {
   nativeRead = async () => { reads++; return read(); };
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: controller.signal,
     now: () => utc, monotonicNow: () => monotonic, conversations: captures, machines: desktopMachineResources('instance', 'workspace', ports),
-    storage: memory(), reviews: createReviewCaptureService(), policy: async () => policy(), commitReview: async () => false,
-    reviewRefs: async () => [], resolveReview: async () => { throw new Error('not_found'); } });
+    storage: memory(), policy: async () => policy() });
   await host.initialize(); host.enableMachines(true);
   const delivery = (id: string, session = 'session'): ContentDelivery => {
     const request: ContentRequest<'instance.telemetry'> = { contract_version: '2.0', type: 'request', account_id: 'account',

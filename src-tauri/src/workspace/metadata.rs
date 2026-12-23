@@ -1,37 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
-
-pub fn direct_checkpoint_task_segment(task_id: &str) -> String {
-    let task = task_id
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-        .trim_matches('-')
-        .to_string();
-    if task.is_empty() {
-        "branch".to_string()
-    } else {
-        task
-    }
-}
-
-pub fn direct_checkpoint_id(task_id: &str, project_path: &Path) -> String {
-    let task = direct_checkpoint_task_segment(task_id);
-    let mut hash: u64 = 1469598103934665603;
-    for byte in project_path.to_string_lossy().as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(1099511628211);
-    }
-    format!("{}-{:016x}", task, hash)
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct WorkspaceState {
@@ -83,15 +52,10 @@ const fn default_version() -> u32 {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct WorkspaceBootstrapDto {
-    pub plan: Option<PlanDto>,
     #[serde(rename = "standaloneProjects")]
     pub standalone_projects: Vec<ProjectDto>,
     #[serde(rename = "projectGroups")]
     pub project_groups: Vec<ProjectGroupDto>,
-    #[serde(rename = "planNodes")]
-    pub plan_nodes: Vec<PlanNodeDto>,
-    #[serde(rename = "predictedBranches")]
-    pub predicted_branches: Vec<PredictedBranchDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -184,215 +148,6 @@ pub struct DebugResetProjectReportDto {
     pub removed_macro_branch: bool,
     #[serde(default)]
     pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceTaskPlanSummaryDto {
-    pub id: String,
-    pub title: String,
-    pub status: String,
-    #[serde(rename = "targetBranch")]
-    pub target_branch: String,
-    #[serde(rename = "projectIds")]
-    pub project_ids: Vec<String>,
-    #[serde(rename = "taskCount")]
-    pub task_count: usize,
-    #[serde(rename = "completedTaskCount")]
-    pub completed_task_count: usize,
-    #[serde(rename = "activeTaskCount")]
-    pub active_task_count: usize,
-    #[serde(rename = "inReviewTaskCount")]
-    pub in_review_task_count: usize,
-    #[serde(rename = "readyForValidation")]
-    pub ready_for_validation: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-pub struct WorkspaceTaskCatalogDto {
-    pub tasks: Vec<Value>,
-    pub plans: Vec<WorkspaceTaskPlanSummaryDto>,
-    #[serde(rename = "hasStandaloneTasks")]
-    pub has_standalone_tasks: bool,
-    pub source: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanReplicaDto {
-    pub scope_key: String,
-    pub project_id: Option<String>,
-    pub repo_path: Option<String>,
-    pub workspace_path: Option<String>,
-    pub source: String,
-    pub updated_at: Option<String>,
-    pub missing: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanSummaryDto {
-    pub has_agsdl: bool,
-    pub id: String,
-    pub slug: String,
-    pub title: String,
-    pub label: Option<String>,
-    pub description: String,
-    pub plan_kind: Option<String>,
-    pub git_flow_plan: Option<Value>,
-    pub status: String,
-    pub archived_at: Option<String>,
-    pub archived_from_status: Option<String>,
-    pub deleted_at: Option<String>,
-    pub target_branch: String,
-    pub target_branches_by_project_id: Option<HashMap<String, String>>,
-    pub execution_modes_by_project_id: Option<HashMap<String, String>>,
-    pub conversation_id: Option<String>,
-    pub project_id: Option<String>,
-    pub project_ids: Vec<String>,
-    pub context_project_ids: Vec<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub node_count: usize,
-    pub predicted_branch_count: Option<usize>,
-    pub chat_message_count: Option<usize>,
-    pub expected_project_ids: Vec<String>,
-    pub available_project_ids: Vec<String>,
-    pub missing_project_ids: Vec<String>,
-    pub replication_state: Option<String>,
-    pub revision: Option<i64>,
-    pub replicas: Vec<WorkspaceArchitectPlanReplicaDto>,
-    pub has_replica_divergence: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanRecordDto {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agsdl: Option<Value>,
-    pub id: String,
-    pub slug: String,
-    pub title: String,
-    pub label: Option<String>,
-    pub description: String,
-    pub plan_kind: Option<String>,
-    pub git_flow_plan: Option<Value>,
-    pub status: String,
-    pub archived_at: Option<String>,
-    pub archived_from_status: Option<String>,
-    pub deleted_at: Option<String>,
-    pub target_branch: String,
-    pub target_branches_by_project_id: Option<HashMap<String, String>>,
-    pub execution_modes_by_project_id: Option<HashMap<String, String>>,
-    pub conversation_id: Option<String>,
-    pub project_id: Option<String>,
-    pub project_ids: Vec<String>,
-    pub context_project_ids: Vec<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub nodes: Vec<Value>,
-    pub predicted_branches: Vec<Value>,
-    pub expected_project_ids: Vec<String>,
-    pub available_project_ids: Vec<String>,
-    pub missing_project_ids: Vec<String>,
-    pub replication_state: Option<String>,
-    pub revision: Option<i64>,
-    pub replicas: Vec<WorkspaceArchitectPlanReplicaDto>,
-    pub has_replica_divergence: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectChatMessageDto {
-    pub id: String,
-    pub role: String,
-    pub content: String,
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanRuntimeStatusDto {
-    pub branch_name: String,
-    pub branch_generation: u64,
-    pub branch_stamp: String,
-    pub plan_count: usize,
-    pub scope_count: usize,
-    pub rebuilt: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanListDto {
-    pub active_plan_id: Option<String>,
-    pub plans: Vec<WorkspaceArchitectPlanSummaryDto>,
-    pub runtime_status: Option<WorkspaceArchitectPlanRuntimeStatusDto>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanActivationHeadDto {
-    pub plan: WorkspaceArchitectPlanRecordDto,
-    pub conversation_id: Option<String>,
-    pub shared_conversation: bool,
-    pub target_branch: String,
-    pub replica_scope_key: Option<String>,
-    pub replica_project_id: Option<String>,
-    pub resolution_mode: String,
-    pub chat_transcript_revision: Option<String>,
-    pub chat_message_count: usize,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectPlanTranscriptDto {
-    pub plan_id: String,
-    pub target_branch: String,
-    pub replica_scope_key: Option<String>,
-    pub replica_project_id: Option<String>,
-    pub transcript_revision: Option<String>,
-    pub message_count: usize,
-    pub messages: Vec<WorkspaceArchitectChatMessageDto>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectListPlansRequestDto {
-    pub request_id: Option<String>,
-    pub branch_name: String,
-    pub include_deleted: bool,
-    pub include_archived: bool,
-    pub scoped_project_ids_hint: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectActivatePlanHeadRequestDto {
-    pub branch_name: String,
-    pub plan_id: String,
-    pub summary_hint: Option<WorkspaceArchitectPlanSummaryDto>,
-    pub scoped_project_ids_hint: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct WorkspaceArchitectActivatePlanChatRequestDto {
-    pub branch_name: String,
-    pub plan_id: String,
-    pub replica_scope_key: Option<String>,
-    pub replica_project_id: Option<String>,
-    pub expected_transcript_revision: Option<String>,
-    pub expected_message_count: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -652,48 +407,6 @@ pub struct ProjectGitSetupCommitResultDto {
     pub detection: ProjectGitFlowDetectionDto,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectAccessMigrationItemDto {
-    #[serde(default)]
-    pub count: usize,
-    #[serde(default)]
-    pub labels: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectAccessMigrationSummaryDto {
-    #[serde(default)]
-    pub plans: ProjectAccessMigrationItemDto,
-    #[serde(default, rename = "manualFeatures")]
-    pub manual_features: ProjectAccessMigrationItemDto,
-    #[serde(default)]
-    pub tasks: ProjectAccessMigrationItemDto,
-    #[serde(default)]
-    pub worktrees: ProjectAccessMigrationItemDto,
-    #[serde(default, rename = "predictedBranches")]
-    pub predicted_branches: ProjectAccessMigrationItemDto,
-    #[serde(default, rename = "planNodes")]
-    pub plan_nodes: ProjectAccessMigrationItemDto,
-    #[serde(default, rename = "executionTargets")]
-    pub execution_targets: ProjectAccessMigrationItemDto,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ts_rs::TS)]
-pub struct ProjectAccessChangePreviewDto {
-    #[serde(rename = "projectId")]
-    pub project_id: String,
-    #[serde(rename = "targetReadOnly")]
-    pub target_read_only: bool,
-    #[serde(rename = "canApply")]
-    pub can_apply: bool,
-    #[serde(rename = "requiresConfirmation")]
-    pub requires_confirmation: bool,
-    #[serde(default, rename = "blockingReasons")]
-    pub blocking_reasons: Vec<String>,
-    #[serde(default, rename = "migrationSummary")]
-    pub migration_summary: ProjectAccessMigrationSummaryDto,
-}
-
 impl Default for ProjectGitFlowSettingsDto {
     fn default() -> Self {
         Self {
@@ -936,13 +649,6 @@ pub struct ProjectRegistryRepairReportDto {
     pub mount_names_assigned: usize,
     pub removed_group_ids: Vec<String>,
     pub removed_project_ids: Vec<String>,
-    pub current_plan_project_ids_removed: usize,
-    pub current_plan_tasks_removed: usize,
-    pub current_plan_task_targets_removed: usize,
-    pub manual_features_removed: usize,
-    pub manual_feature_targets_removed: usize,
-    pub plan_nodes_removed: usize,
-    pub predicted_branches_removed: usize,
     pub git_flow_settings_auto_updated: usize,
     #[serde(default)]
     pub project_access_states_updated: usize,
@@ -958,13 +664,6 @@ impl ProjectRegistryRepairReportDto {
             || self.mount_names_assigned > 0
             || !self.removed_group_ids.is_empty()
             || !self.removed_project_ids.is_empty()
-            || self.current_plan_project_ids_removed > 0
-            || self.current_plan_tasks_removed > 0
-            || self.current_plan_task_targets_removed > 0
-            || self.manual_features_removed > 0
-            || self.manual_feature_targets_removed > 0
-            || self.plan_nodes_removed > 0
-            || self.predicted_branches_removed > 0
             || self.git_flow_settings_auto_updated > 0
             || self.project_access_states_updated > 0
     }
@@ -976,13 +675,6 @@ impl ProjectRegistryRepairReportDto {
             || self.removed_synthetic_projects > 0
             || !self.removed_group_ids.is_empty()
             || !self.removed_project_ids.is_empty()
-            || self.current_plan_project_ids_removed > 0
-            || self.current_plan_tasks_removed > 0
-            || self.current_plan_task_targets_removed > 0
-            || self.manual_features_removed > 0
-            || self.manual_feature_targets_removed > 0
-            || self.plan_nodes_removed > 0
-            || self.predicted_branches_removed > 0
     }
 }
 
@@ -1014,34 +706,6 @@ pub struct ProjectRegistryDiagnosticsDto {
     pub sanitized_project_count: usize,
     #[serde(rename = "repairReport")]
     pub repair_report: ProjectRegistryRepairReportDto,
-}
-
-#[cfg(test)]
-mod agsdl_tests {
-    use super::{WorkspaceArchitectPlanRecordDto, WorkspaceArchitectPlanSummaryDto};
-
-    #[test]
-    fn native_plan_roundtrip_preserves_agsdl_source_and_annexes() {
-        let document = serde_json::json!({
-            "revision": 2,
-            "source": "{ \"opaque\":900719925474099312345 }",
-            "annexes": { "library": "{ \"text\":\"Édition\" }" }
-        });
-        let plan: WorkspaceArchitectPlanRecordDto =
-            serde_json::from_value(serde_json::json!({ "id": "test", "agsdl": document })).unwrap();
-        let serialized = serde_json::to_value(plan).unwrap();
-        assert_eq!(serialized["agsdl"], document);
-        let summary: WorkspaceArchitectPlanSummaryDto =
-            serde_json::from_value(serde_json::json!({ "id": "test", "hasAgsdl": true })).unwrap();
-        assert!(summary.has_agsdl);
-        assert_eq!(serde_json::to_value(summary).unwrap()["hasAgsdl"], true);
-        assert!(
-            serde_json::to_value(WorkspaceArchitectPlanRecordDto::default())
-                .unwrap()
-                .get("agsdl")
-                .is_none()
-        );
-    }
 }
 
 #[cfg(test)]

@@ -600,7 +600,7 @@ describe('production app initialization lifetime',()=>{
     const scope = createLifecycleScope();
     const invoke = spyOn(bridge, 'invoke').mockImplementation(async (command) => {
       if (command !== 'workspace_get_bootstrap') throw new Error(`Unexpected IPC: ${command}`);
-      return { plan: null, standaloneProjects: [], projectGroups: [], planNodes: [], predictedBranches: [] } as never;
+      return { standaloneProjects: [], projectGroups: [] } as never;
     });
     const restoredSession = {
       globalProjectId: null, selectedGroupId: null, selectedProjectId: null, mode: 'Architect', updatedAt: '',

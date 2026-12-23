@@ -3,7 +3,6 @@ import { desktopTransferModels } from './desktopConversationInteractions';
 import type { DesktopStorePorts } from './desktopStorePorts';
 import { ContentHost } from './contentHost';
 import { ConversationCaptures } from './conversationCaptures';
-import { createReviewCaptureService } from './reviewCapture';
 import { validateContentMessage, validateContentResponse, type ContentDelivery, type ContentInstanceModels } from './contentProtocol';
 const memory = () => { let value: string | null = null; return { load: async () => value, compareAndSwap: async (old: string | null, next: string) => { if (old !== value) return false; value = next; return true; } }; };
 const policy = { revision: 'visible-1', secrets: ['synthetic-secret'] };
@@ -32,8 +31,7 @@ async function harness() {
     source: { projects: async () => [], tasks: async () => [], listConversations: async () => [], getConversation: async () => null,
       activity: () => ({ activity: 'idle', generatingMessageId: null }), listMessages: async () => [] } });
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: new AbortController().signal, now: () => clock,
-    conversations: captures, models: () => models, storage: memory(), reviews: createReviewCaptureService(), policy: async () => policy,
-    commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); } });
+    conversations: captures, models: () => models, storage: memory(), policy: async () => policy });
   await host.initialize();
   const request = { contract_version: '2.0' as const, type: 'request' as const, account_id: 'account', request_id: 'request', operation: 'instance.models' as const, body: { instance_id: 'instance' } };
   const delivery: ContentDelivery = { transport_version: '2.0', type: 'delivery', request_id: request.request_id, instance_id: 'instance', account_id: 'account', source_session_id: 'session',

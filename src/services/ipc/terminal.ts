@@ -99,22 +99,6 @@ export async function terminalResize(params: {
   });
 }
 
-export async function terminalExecuteCommand(params: {
-  tabId: string;
-  command: string;
-}): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_execute_command", {
-    tabId: params.tabId,
-    command: params.command,
-  });
-}
-
-export async function terminalInterrupt(
-  tabId: string,
-): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_interrupt", { tabId });
-}
-
 export async function terminalClearTab(tabId: string): Promise<TerminalTabDto> {
   return invoke<TerminalTabDto>("terminal_clear_tab", { tabId });
 }

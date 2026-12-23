@@ -72,7 +72,7 @@ La couche interface est composée du frontend React dans `src/`.
 Elle est responsable de :
 - l'affichage des modes et des panneaux
 - la gestion des interactions utilisateur
-- la visualisation des plans, tâches, diffs et états
+- la visualisation des blueprints, des exécutions et de leur état
 - la configuration des providers, outils et préférences
 
 Le frontend ne doit pas contenir la logique bas niveau du système de fichiers, de Git ou de la persistance native.
@@ -83,8 +83,8 @@ La couche état client est principalement basée sur Zustand.
 
 Elle est responsable de :
 - l'état global de l'application
-- les contextes de projet, plan et conversation
-- l'état des tâches, changements de fichiers et outils
+- les contextes de projet, de blueprint et de conversation
+- l'état des exécutions et des outils
 - la synchronisation des préférences locales côté client
 
 Les stores centralisent les décisions d'orchestration côté interface.
@@ -95,7 +95,7 @@ La couche services frontend encapsule les accès aux sources de données et aux 
 
 Elle fournit :
 - une abstraction de provider (`ipc`, `remote` expérimental)
-- des services spécialisés pour les plans, le workflow Git, la sync metadata, le streaming chat, le contexte projet et l'exécution d'outils
+- des services spécialisés pour les blueprints, les exécutions, le streaming chat, le contexte projet et l'exécution d'outils
 
 Elle a pour rôle d'isoler le reste de l'interface des détails du transport.
 
@@ -383,20 +383,15 @@ Le cœur de l'interface repose sur une configuration centralisée qui affecte fa
 
 Lorsqu'un emplacement est absent, aucun conteneur, largeur, séparateur, bouton d'ouverture ou préchargement ne lui est associé. Le mode Architect utilise les trois emplacements : navigation projets/plans à gauche, conversation au centre et visualisateur AgSDL à droite.
 
-Le navigateur Architect charge un catalogue transverse des plans, mais délègue toute activation à `useAppStore.activateArchitectPlan`. La sélection canonique reste `selectedGroupId`/`selectedProjectId` pour le contexte et `activeArchitectPlanId`/`activePlanContext` pour le plan. Les dossiers visuels du navigateur sont conservés dans la préférence locale `architectBlueprintFolders`, avec une identité composée de la portée et du locator branche/plan. Chaque dossier peut référencer un parent de la même portée. Les mutations empêchent les cycles et la normalisation rattache les parents invalides à la racine sans perdre leur contenu. Ils ne déplacent pas les métadonnées ni le code et ne participent pas à la synchronisation `@macro`. Les épingles et les groupes visuellement développés sont de simples préférences d'interface ; ils ne créent pas un nouvel état métier. Le basculement entre plans actifs et archivés reste également un état de vue local : il filtre le catalogue déjà chargé et ne modifie ni la portée projet ni le plan actif. Les menus contextuels réutilisent les mêmes mutations et les mêmes restrictions de types de plans que les actions primaires ; ils ne contournent ni `getCreatableArchitectPlanKinds` ni les capacités CRUD du plan.
+Le navigateur Architect lit les projets et les blueprints dans `useArchitectLibraryStore`. Une activation charge le brouillon et sa conversation, puis ignore toute réponse devenue obsolète.
 
 Le shell persiste une largeur dédiée au panneau gauche Architect. Elle est bornée séparément de la largeur générique des panneaux gauche afin qu'une préférence héritée d'un autre mode ne dégrade pas la lisibilité de l'arborescence projets/plans.
 
 Le panneau de conversations Chat conserve son mode de sélection multiple dans un état local au composant. Hors de ce mode, seul un déclencheur compact et accessible est rendu dans l'en-tête à côté de la création de conversation. L'activation rend la barre d'actions groupées et initialise la sélection à vide ; l'annulation ou un changement de vue réinitialise simultanément le mode, la sélection et les modales associées.
 
-Le visualisateur AgSDL est chargé dans `ArchitectStrategyPanel`. `useAgsdlStore`
-partage le document avec les outils `agsdl_get`/`agsdl_update`, par clé branche/plan.
-`AgsdlEditor` lit uniquement ce document de conception. Il ne souscrit plus au
-store d’exécution et ne propose ni lancement, ni capture historique, ni arrêt.
-`saveBlueprint` crée une copie indépendante d’un système. `agsdlExport` préserve les octets de la source AgSDL ; le
-format `macro-agsdl-export` version 1 conserve aussi annexes et métadonnées dans
-une enveloppe distincte. Les fichiers URI externes ne sont pas téléchargés. La
-bibliothèque reste utilisée pour créer un système dans un plan vide.
+Le visualisateur AgSDL est chargé dans `ArchitectBlueprintPanel`. `useAgsdlStore`
+partage le document avec les outils `agsdl_get`/`agsdl_update`, par identité de
+blueprint. `AgsdlEditor` lit uniquement ce document de conception.
 `projectSystemOverview` dérive une vue des participants, des conditions et des
 approbations. Les interfaces et les fins techniques restent dans les détails du
 système ; elles ne créent pas de nœuds artificiels. Les bindings typés fournissent
@@ -410,17 +405,14 @@ pour produire des changements ciblés sur les propriétaires réels. Les contrat
 consommés et les configurations non prises en charge restent en lecture seule.
 `localizeDiagnostics` exploite les pointeurs, les positions en octets et les
 références non ambiguës pour associer les problèmes aux composants.
-`prepareAgsdlChatContext` joint une référence versionnée à la conversation du plan.
+`prepareAgsdlChatContext` joint une référence versionnée à la conversation du blueprint.
 Le compositeur la présente séparément du texte saisi et la transmet dans
 `hiddenContext`, y compris lors du steering ou d’une mise en file. La version est
 contrôlée avant l’envoi ; les outils relisent le document avant modification.
 L’annulation et le rétablissement utilisent l’historique de `useAgsdlStore`, puis
 la même sauvegarde versionnée que les formulaires.
-La source et les annexes sont persistées
-dans `ArchitectPlanRecord.agsdl`, avec contrôle de révision dans la file de
-mutations du plan. Le chargement ne convertit plus les anciens plans en AgSDL.
-Les tâches Macro extérieures au moteur AgSDL conservent leurs mécanismes
-de stockage et d’exécution.
+La source et les annexes sont enregistrées dans la bibliothèque SQLite, avec
+contrôle de la révision lue.
 
 `src/services/agsdl` contient la projection du graphe, les modifications
 atomiques par pointeurs JSON et les exemples. `src/stores/agsdl/tools.ts`
@@ -501,10 +493,6 @@ L'interface est structurée autour de :
 
 Le centre reste principalement occupé par la conversation et la coordination du travail.
 
-La résolution du dépôt Git du footer est centralisée dans un service pur et typé. Ses entrées sont les identités durables du mode courant — tâche Implement, plan Architect et conversation Chat — ainsi que le registre de projets. Le composant ne reconstruit pas cette logique à partir de sélections globales. Le service retourne soit un dépôt unique, soit une portée ambiguë ou vide ; dans ces deux derniers cas, les actions Git restent sans cible et donc désactivées. La priorité est tâche puis projet sélectionné en Implement, et plan puis projet sélectionné en Architect. Le fallback projet n'est autorisé que si aucun identifiant de tâche ou de plan n'est actif, afin qu'un contexte en cours de chargement ou devenu invalide ne soit pas silencieusement remplacé. Pour un plan multi-projets, le seul focus implicite autorisé est le focus durable courant s'il appartient encore à la portée du plan. Une sélection manuelle reste locale au footer, limitée aux candidats retournés et invalidée par la clé d'identité du contexte. Le seul contexte hors registre accepté est un dossier Git choisi explicitement en mode Architect lorsque le registre est vide. Il est typé comme source `folder`, validé par une lecture de statut Git avant activation et exclu du service de synchronisation `@macro`.
-
-Les commandes réseau du footer n'envoient pas de branche explicite aux wrappers Git : elles utilisent l'upstream de la branche courante, qui est la même branche que celle décrite par le statut, les compteurs et les contrôles de divergence. Une éventuelle sélection d'une autre branche doit passer par un changement de contexte ou de worktree complet, puis recalculer le statut, plutôt que détourner les paramètres optionnels de `git_pull` ou `git_push`. Le service de synchronisation des métadonnées s'appuie sur le résultat structuré du préflight `@macro` : pendant un pull, les cibles en état `missing_upstream` sont conservées dans le résultat agrégé mais ne déclenchent aucune commande réseau. Les autres cibles sont traitées normalement et les erreurs d'authentification, de réseau ou de conflit restent bloquantes. Les animations des icônes sont purement visuelles, appliquées à un élément interne borné par un cadre fixe et accompagnées d'une variante `prefers-reduced-motion`.
-
 ### 5.4 Initialisation
 
 Le frontend initialise ses stores par priorités afin de réduire le coût de démarrage perçu.
@@ -513,7 +501,7 @@ L'initialisation se fait en plusieurs niveaux :
 
 - bootstrap critique de l'application
 - session utilisateur et contexte
-- données cœur comme chat et tâches
+- données cœur comme le chat
 - configuration et providers en basse priorité
 
 ### 5.5 Composition et frontières TypeScript
@@ -529,7 +517,6 @@ Le renderer est attaché par l'effet de montage de `Toaster` et détaché au dé
 | Domaine | Requêtes | Commandes exposées |
 | --- | --- | --- |
 | Chat | Conversations et messages par conversation | Sélection, arrêt du streaming |
-| Plans | Nœuds du plan actif | Activation d'un plan |
 | Tasks | Tâche par identifiant | Activation, passage en review |
 | Projects | Projets autonomes et groupes | Changement de contexte projet |
 | Tools | Identifiants d'outils Chat et MCP activés | Chargement des réglages, appel MCP |
@@ -642,8 +629,6 @@ Il gère notamment :
 
 - le mode actif
 - la sélection du groupe et du projet
-- le plan courant
-- les plan nodes et predicted branches
 - les panneaux, modales et préférences globales
 - l'état de sync metadata
 - le changement de contexte projet
@@ -778,25 +763,10 @@ Cette extraction ne supprime donc pas à elle seule la grande SCC historique.
 
 Le [contrat du composeur](composer-contract.md) précise la capture des brouillons, les références persistées, l’acceptation des messages et les protections contre les retours asynchrones.
 
-En mode Implement, l'en-tête de la conversation dérive le contexte visible de la tâche cataloguée sélectionnée. Il utilise `plan_title` et `branch_name` de cette tâche, puis résout les noms de projets depuis le registre déjà chargé. Une valeur absente n'est pas remplacée par une sélection globale et aucun état d'affichage durable n'est ajouté.
-
-### 6.3 `useTaskStore`
-
-`useTaskStore` conserve le catalogue des tâches, la sélection et les projections
-visibles des opérations. Le démarrage, la préparation, les commandes projet et
-la revue/merge s'exécutent dans des services auxquels le store fournit des ports
-typés. Les mutations de statut d'un plan calculent leur résultat sous le verrou
-par branche du service Plans.
-
-[Workflows des tâches et des plans](task-plan-workflows.md) décrit la propriété
-de l'état, les raccords de composition, les protections de concurrence, la
-reprise après effets durables et les responsabilités qui restent dans l'UI.
-
 ### 6.4 Stores spécialisés
 
 D'autres stores portent des responsabilités ciblées :
 
-- `useGitStore` pour arbres et commits Git
 - `useProviderStore` pour les providers et modèles IA
 - `useSpeechToTextStore` pour les fournisseurs vocaux et les préférences de dictée
 - `useToolsStore` pour les outils internes et MCP
@@ -839,7 +809,6 @@ Les services frontend sont spécialisés par sujet.
 Exemples principaux :
 
 - `architectPlanService`
-- `architectGitFlowService`
 - `macroSyncService`
 - `streamingChat`
 - `workspaceToolExecutor`
@@ -941,13 +910,11 @@ récupérée dans un résultat durable conserve aussi le code du corps backend ;
 un ancien corps sans code garde son repli générique. Cette projection ne change
 ni l'identité durable, ni la politique de relance de la mutation.
 
-
 Les exports de `ServiceProvider` restent raccordés au chargement dynamique des
 providers. L'absence d'appel direct à une méthode ne démontre pas qu'elle est
 inutilisée. La façade `tauriIpc.ts` et les réexports Rust de `commands` pourront
 être retirés après migration explicite de leurs appelants ; leur retrait ne doit
 pas être déduit d'une recherche d'imports nommés uniquement.
-
 
 ### 7.4 Courtier et hôte de formulaires MCP
 
@@ -1116,7 +1083,7 @@ d’un chargement de la vue `main` déclenche le nettoyage du chat et des lecteu
 d’archives lors d’une navigation. La destruction de la fenêtre conserve son
 propre traitement de fermeture.
 
-`OperateBrowserSession` appartient à l’onglet de la tâche. Les composants
+`OperateBrowserSession` appartient à l’onglet de l’exécution. Les composants
 fournissent les dimensions de la surface visible. Les événements natifs sont
 adressés à `main` par identifiant de vue. Les onglets masqués ne mesurent
 plus leur position. Une navigation réelle de `main` ferme les vues orphelines.
@@ -1136,18 +1103,11 @@ noms et les UUID créés par Macro. Windows et Linux utilisent un répertoire
 de données local par UUID. macOS 14 et les versions ultérieures utilisent
 un magasin WebKit par UUID. Une vue conserve son affectation même masquée.
 Le backend refuse la suppression d’un profil utilisé et réserve les fonctions
-de capture et de partage aux vues temporaires.
+de capture aux vues temporaires.
 
 Les captures proviennent de la surface native de la vue enfant. `Previews`
 associe les vues visibles à des identifiants de document renouvelés lors des
-chargements. Le partage de développement est limité à la boucle locale. Il
-utilise un identifiant temporaire lié à la tâche et au document. Le contexte
-d’exécution du chat fige ce droit au moment de l’envoi et le contrôle à nouveau
-après approbation. `preview_snapshot` renvoie des données visibles bornées.
-`preview_act` passe par l’approbation unitaire et consomme les références
-existantes. Le script fixe vérifie le nœud, son contenu et sa géométrie au
-moment de l’action. L’agent ne fournit ni script ni sélecteur. La page ne
-reçoit ni identifiant d’autorisation natif, ni accès au chat.
+chargements. La capture est limitée aux pages en boucle locale.
 
 Pour l’enregistrement, le client demande une image à la fois. Rust vérifie
 le document avant et après chaque capture native. La limite est de 120 prises
@@ -1491,9 +1451,8 @@ contrôlée.
 Le module `git` porte :
 
 - l'ouverture et la validation des dépôts
-- les commandes de status, log, branches, diff, push, pull, merge
-- la gestion des worktrees
-- la branche metadata `@macro`
+- les opérations status, log, branches, diff, commit et merge des outils d'agent
+- la lecture et l'écriture de la branche de métadonnées `@macro`
 
 ### 9.6 `workspace`
 
@@ -1562,7 +1521,6 @@ Elle stocke notamment :
 - messages
 - settings
 - cache local de workspace
-- références de dépôts Git et worktrees
 - configurations des fournisseurs de reconnaissance vocale, sans les clés API
 
 Les approbations en attente utilisent le setting SQLite versionné
@@ -1614,26 +1572,13 @@ Le frontend utilise aussi de la persistance locale légère pour :
 
 - certaines préférences
 - les filtres structurants des listes principales : projet, statut et archives
-  dans Implement, ainsi que la vue active ou archivée dans Architect et Chat
+  dans Operate, ainsi que la vue active ou archivée dans Architect et Chat
 - le fournisseur vocal actif, la langue et la durée maximale de dictée
 - les sélections de modèle par contexte
 - l'état de session local
 - certains fallback de plans
 - des données temporaires de pièces jointes
 
-La file Implement dérive sa supervision dans `taskQueueAttention` à partir du
-catalogue de tâches, des liens durables vers les conversations, des
-questionnaires et de `pendingToolApprovalByConversationId`. Le registre inclut
-les approbations restaurées ; la file n'interprète pas leur stratégie de reprise.
-Le classement reste distinct du statut durable de la tâche. Une demande active
-prime sur le streaming dans l'indicateur et le compteur d'attente ; un statut
-`AwaitingResponse` obsolète ne prime pas sur une exécution réelle. Une réponse
-après le dernier questionnaire retire aussi cette attente du groupe et de
-l’indicateur. Le chargement de messages sans cette preuve conserve l’attente
-durable. La file s’abonne à la signature des demandes, sans réagir aux fragments
-de texte ordinaires. Le filtre
-`attention` partage la persistance du filtre de statut. Aucun index d'attention
-ni résumé de review supplémentaire n'est persisté.
 
 Ces filtres de liste utilisent des objets versionnés dans `state.json`. Le
 frontend normalise chaque valeur hydratée et revient aux valeurs par défaut
@@ -1644,218 +1589,19 @@ des valeurs par défaut ne part avant une lecture réussie. Les recherches
 textuelles, les sélections multiples et les filtres propres aux boîtes de dialogue ou au terminal restent des états
 de session non persistés.
 
-### 10.3 Metadata dans la branche `@macro`
-
-L'historique structuré de Macro est conservé dans une branche metadata dédiée.
-
-Cette branche contient notamment :
-
-- `workspace.json`
-- `branches/<target-branch>/plans/index.json`
-- `branches/<target-branch>/plans/<plan-id>/plan.json`
-- `branches/<target-branch>/plans/<plan-id>/runtime.json`
-- `branches/<target-branch>/plans/<plan-id>/manifest.json`
-- `branches/<target-branch>/plans/<plan-id>/chat.jsonl`
-- `branches/<target-branch>/plans/<plan-id>/artifacts/index.json`
-- `branches/<target-branch>/plans/<plan-id>/artifacts/tasks/<task-id>/<artifact-id>.md|json|txt`
-
-Le stockage metadata dans Git permet l'audit, la redondance et la conservation de l'historique de travail.
-
-Les mutations d'un plan répliqué (`create`, `update`, `archive`, `restore`,
-`delete`, liaison de conversation, activation, transcript, réparation et
-auto-heal) utilisent une saga locale durable stockée dans SQLite. Une
-intention qualifiée par workspace, branche et identifiant de plan est écrite
-avant toute modification. Elle contient l'état cible complet du plan et de
-l'index pour chaque scope, ainsi que le message de commit metadata. La reprise
-réapplique cet état cible de façon idempotente, finalise les commits `@macro`,
-puis retire seulement le journal. Les mutations d'une même branche sont
-sérialisées afin que deux plans ne calculent jamais leur prochain index depuis
-le même ancien snapshot. La reprise partage le même verrou de workspace que
-l'application active d'une transaction et ne peut donc pas rejouer une intention
-encore en cours. Les entrées d'un autre workspace restent en attente et
-les entrées invalides sont mises en quarantaine sans être interprétées comme un
-catalogue vide.
-Les mises à jour du journal et de sa quarantaine emploient un compare-and-swap
-atomique dans SQLite avec reprises bornées, afin que plusieurs processus Macro
-ne puissent pas écraser leurs intentions concurrentes.
-
----
-
-## 11. Modèle metadata et plans
-
-### 11.1 Structure des plans
-
-Les plans sont stockés dans une structure de type :
-
-- `branches/<target-branch>/plans/index.json`
-- `branches/<target-branch>/plans/<plan-id>/plan.json`
-- `branches/<target-branch>/plans/<plan-id>/runtime.json`
-- `branches/<target-branch>/plans/<plan-id>/manifest.json`
-- `branches/<target-branch>/plans/<plan-id>/chat.jsonl`
-- `branches/<target-branch>/plans/<plan-id>/artifacts/index.json`
-- `branches/<target-branch>/plans/<plan-id>/artifacts/tasks/<task-id>/<artifact-id>.md|json|txt`
-
-Les artefacts de relais de tâches sont séparés du dossier `tasks/<task-id>/`, qui reste réservé aux rendus générés comme `planned.md` et `executed.md`.
-
-`artifacts/index.json` contient l'index durable des artefacts et les validations metadata par couple `(artifactId, taskId)`. Une validation d'artefact ne stage aucun fichier applicatif ; elle sert uniquement à marquer la revue de l'artefact pour la tâche consommatrice courante.
-
-Les écritures et validations d'artefacts utilisent le journal SQLite des mutations
-Plans, la même file de mutations par branche et le même verrou de workspace que
-la reprise Plans. L'intention `artifacts` conserve les contenus avant et après
-pour chaque réplique, y compris l'index, le manifeste existant et les contenus
-inchangés nécessaires à une validation. Elle précède toute écriture de fichier.
-Avant le marqueur durable `files_applied`, une erreur ou une réouverture restaure
-l'état antérieur. Après ce marqueur, la reprise vérifie l'état final et termine
-le signalement au coordinateur metadata, sans annuler l'opération. Le journal
-reste présent jusqu'au succès de cette reprise.
-
-Chaque écriture ou suppression réutilise la révision native observée. La reprise
-refuse un fichier dont le contenu diffère à la fois de l'état initial et de
-l'état attendu ; elle conserve l'intention pour ne pas écraser une modification
-externe. Une intention d'artefacts invalide, y compris son enveloppe, bloque
-aussi la reprise et reste dans le journal actif. Le chargeur reconnaît également
-une intention d'artefacts par son identifiant ou ses instantanés si le champ
-`operation` manque ou a changé. Le module de persistance des artefacts est chargé
-à la demande lors d'une lecture, d'une mutation ou d'une reprise d'artefact.
-Si le registre des projets
-change et qu'une ancienne clé de workspace chevauche la clé actuelle, la reprise
-bloque explicitement l'accès plutôt que de rejouer sous un verrou différent.
-Rétablir le registre initial permet alors de reprendre cette intention.
-Les lectures
-d'artefacts vérifient les chemins, les empreintes de contenu, le résumé du
-manifeste lorsqu'il existe et l'accord des répliques avant d'exposer une
-validation ou d'autoriser la fin d'une tâche. Un ancien état partiel sans journal
-est donc signalé, sans inventer le contenu antérieur manquant. Ces garanties
-reposent sur les écritures atomiques natives et le journal SQLite existants ;
-elles n'ajoutent pas de verrou distribué entre processus.
-
-
-### 11.2 Raison de cette structure
-
-Cette structure sert à :
-
-- conserver une représentation machine des plans
-- conserver une représentation lisible par humain
-- permettre une auditabilité fine tâche par tâche
-- rendre la metadata consultable même hors de l'application
-
-### 11.3 Relation avec le frontend
-
-Le frontend lit, écrit et synchronise cette structure via :
-
-- les services de planification
-- le service d'artefacts de plan, qui calcule la fermeture transitive des dépendances et applique les droits de lecture/écriture par tâche
-- les commandes FS avec scope metadata
-- les commandes Git de sync `@macro`
-
----
-
-## 12. Git, branches et worktrees
-
-### 12.1 Principes
-
-L'architecture Git de Macro repose sur trois niveaux principaux :
-
-- branche de base de développement
-- branches d'intégration de plan
-- branches de feature ou d'exécution
-
-### 12.2 Branches de plan
-
-Pour le travail planifié, Macro utilise une branche d'intégration dédiée au plan.
-
-Cette branche sert de point de convergence avant le merge final vers la branche de base.
-
-Macro ajoute au rendu et à la file Implement une tâche de finalisation synthétique. Elle dépend des feuilles de la stratégie encore actives ou terminées puis archivées avec le motif `merged`. Les nœuds retirés ou annulés restent exclus. Le catalogue conserve la finalisation et le résumé du plan après l'archivage automatique de toutes ses tâches, jusqu'à la fin du cycle du plan. Cette tâche synthétique n'est pas persistée comme un nœud Architect.
-
-### 12.3 Branches de feature
-
-Les tâches de la stratégie peuvent être réparties sur plusieurs branches de feature rattachées au plan afin de :
-
-- maximiser le parallélisme
-- conserver des lots de travail plus petits
-- limiter les changements trop larges
-
-Chaque tâche exécutable dispose de sa propre branche de feature par sous-projet éditable.
-
-Les dépendances entre tâches expriment le séquentiel ; elles ne sont pas modélées par la réutilisation d'une même branche.
-
-Une fois valide, le travail d'une tâche est merge vers la branche d'intégration du plan. Les tâches dépendantes démarrent ensuite depuis cette branche de plan mise à jour.
-
-### 12.4 Worktrees
-
-Les worktrees permettent d'isoler l'exécution par tâche.
-
-Ils sont utilisés pour :
-
-- éviter de tout faire dans un seul arbre de travail
-- permettre plusieurs exécutions en parallèle
-- conserver une séparation nette entre contextes d'exécution
-
-La réparation des worktrees refuse les chemins non vides et les branches inattendues. Elle peut retirer un dossier vide avec `remove_dir`, sans suppression récursive. Avant de remplacer un enregistrement périmé, elle conserve son administration complète, dont l'index et les reflogs, sous `macro-worktree-backups` dans le répertoire Git commun. Des références sous `refs/macro-worktree-backups` protègent les objets de l'index et les commits de HEAD et de son reflog contre le nettoyage Git. Les fichiers d'un chemin refusé restent à leur emplacement ; l'utilisateur peut déplacer ce chemin vers une sauvegarde puis relancer la réparation.
-
-Le diagnostic de tâche utilise `git_worktree_inspect` avec `readOnly: true` : les inspections n'y réparent pas les liens Git. L'action explicite utilise la création protégée existante puis inspecte de nouveau. Les capacités de projet sont centralisées dans `projectCapabilities` : les refus WSL de métadonnées, worktrees, revue et parcours de fusion ne retirent pas les opérations Git disposant d'une implémentation Linux.
-
-Le démarrage d'une tâche réserve son opération locale et acquiert le verrou natif de cycle de vie avant la préparation. Pour les cibles directes, le bail conserve aussi des verrous par chemin canonique de projet, acquis dans un ordre stable. Ils sérialisent les démarrages de tâches différentes entre fenêtres et processus. Sous ces verrous, l'admission relit le catalogue persisté sans superposer le plan actif en mémoire et refuse les lectures incomplètes. Une tâche Architect écrit son statut avant de libérer les verrous. Les tâches autonomes réservent leur statut natif avant de préparer leurs ressources. La réservation renvoie la révision durable du workspace ; un rollback compare cette révision et le statut attendu sous le verrou d'état avant d'écrire. Une mutation ultérieure, même suivie d'un retour au même statut, invalide ce rollback. Un retour tardif peut enregistrer les worktrees préparés pour une tâche encore présente, mais ne publie le workspace actif que si la génération d'activation et la sélection sont toujours valides. Le résolveur inspecte les worktrees Git même lorsqu'un chemin est en cache. Pour une cible directe, l'activation ne fait que résoudre le chemin : elle ne crée ni ne lie de checkpoint et ne remplace pas la racine native. Le démarrage persiste d'abord l'identité du checkpoint dans la tâche autonome ou dans le nœud Architect via directCheckpointIdsByProjectId, puis initialise le checkpoint. Les mises à jour des nœuds conservent cette identité.
-
-Le provisionnement d'un plan inscrit chaque intention de création dans le journal de cycle de vie avant la mutation Git. Il confirme ensuite le commit et le chemin obtenus. Lors d'une mutation de stratégie, l'appel public garde le journal et le verrou jusqu'au retour du callback de persistance du plan. Un échec de ce callback déclenche le rollback ; une reprise recalcule toutes les branches et tous les worktrees attendus depuis le plan persisté, vérifie les ressources existantes et complète les ressources manquantes avant de fermer le journal. Un journal vide ou partiel ne prouve jamais que le provisionnement est terminé. Si cette reprise échoue, elle conserve le journal et les ressources déjà adoptées pour la tentative suivante. Un rollback conserve les erreurs et les ressources restantes dans ce journal ; sa reprise retire les worktrees avant les branches, avec les identités attendues et sans forcer le retrait des fichiers de travail. L'intention enregistre aussi le commit source avant la création. Après une interruption avant confirmation, la reprise ne confirme une branche qu'au commit attendu ; pour un worktree, elle vérifie aussi sa branche, son chemin et sa propreté. Ces contrôles s'appliquent aussi avant l'adoption des ressources d'un plan déjà validé ou en cours. Toute différence, ou une ancienne intention dépourvue de commit attendu, bloque la reprise avant toute création, suppression ou fermeture du journal. Le backend indique si l'appel a créé un worktree, y compris pendant une réparation. Les simples réparations de liens et les ressources réutilisées restent exclues du rollback. La reprise constate les ressources déjà absentes avant de rejouer une suppression.
-
-Les fusions de tâches passent par `git_workflow`. Le journal SQLite enregistre la tâche, la session, le dépôt Git commun, les branches et leurs commits avant la mutation. Les accès aux fichiers en conflit transportent cette identité et vérifient `HEAD` et `MERGE_HEAD` sous le verrou du dépôt. Une finalisation de plan ne peut adopter un conflit que si son journal de cycle de vie contient le checkpoint correspondant. Après intégration, la reprise vérifie le résultat avant de préparer les worktrees. Le nettoyage accepte une ressource déjà absente, refuse une branche source modifiée et garde les erreurs de suppression bloquantes. Une suppression distante utilise le commit attendu comme condition Git.
-
-Le nettoyage natif garde les références source et cible verrouillées pendant la vérification de l'intégration et la suppression. Les commandes de fusion ordinaires refusent les dépôts possédés par un workflow actif. Toute mutation d'une session existante exige son identifiant observé ; seule la création initiale atomique peut s'en passer. L'abandon persiste d'abord un nouvel identifiant et une intention durable avant toute mutation Git. Cette intention conserve la propriété du dépôt et refuse les anciennes commandes. Après une interruption, la reprise termine uniquement l'abandon enregistré, puis le confirme en SQLite. Une nouvelle tentative doit observer le reçu d'abandon. La reprise conserve les commits enregistrés sans synchroniser la cible, et les commandes de pull ordinaires refusent un dépôt possédé par un workflow actif. Les opérations réseau du nettoyage sont non interactives et bornées à trente secondes par commande ; un échec libère les verrous. Avant un rebase, le journal conserve une intention et une marque unique de reflog ; après une interruption, seule la réécriture correspondant à cette marque peut être récupérée. Un rebase interrompu pendant un conflit peut être abandonné après vérification de son origine, de sa cible et de sa branche.
-
-Le runtime des plans lit toutes ses répliques et distingue une absence de fichier des erreurs de lecture, de parsing ou de schéma. Chaque mutation réserve une génération dans SQLite par comparaison conditionnelle, puis écrit les fichiers avec leur révision attendue. Une intention interrompue est récupérée avant la mutation suivante. Une divergence sans intention correspondante bloque les écritures. Les previews transmettent leur révision de base jusqu'à la mutation sérialisée du plan, qui vérifie cette précondition sur la version canonique avant tout changement.
-
-### 12.5 Branche `@macro`
-
-La branche `@macro` sert de branche metadata dédiée.
-
-Elle est synchronisée séparément du code métier.
-
-Le système doit pouvoir :
-
-- s'assurer de son existence
-- connaître son état de divergence
-- committer les metadata si nécessaire
-- push et pull cette branche
-
-### 12.6 Sync metadata
-
-La sync metadata est gérée comme une couche distincte de la sync du code.
-
-Cette séparation permet :
-
-- de ne pas mélanger l'historique produit avec l'historique source classique
-- d'exposer un état clair dans l'interface
-- de gérer les conflits metadata de façon explicite
-
-### 12.7 Exécution directe dans le dossier du projet
-
-Le type de tâche `direct` utilise toujours `executionKind: repository_root`. Avec Git, il conserve `executionMode: git`, la branche courante et le hash du commit de départ. Cette combinaison réutilise la revue, l'index et le commit Git existants sans provisionner de worktree. La création exige un dossier propre. Le commit vérifie que la branche courante correspond encore à la branche capturée. La différence entre le commit de départ et le `HEAD` courant permet de retrouver l'état validé après un redémarrage. L'archivage, la suppression et le retour au brouillon ne suppriment jamais cette branche ni le dossier du projet.
-
-Le résolveur typé `projectExecutionMode` est la source de vérité commune. Il retourne `git`, `direct`, `blocked` ou `invalid` à partir de l'état observé du projet et du mode persisté de la cible. Un état observé `not_git` ne devient jamais Git par défaut. Une ancienne cible sans `executionMode` suit l'état confirmé du projet. Une cible persistée valide conserve son mode pendant sa tâche, y compris si le projet est ensuite initialisé en Git ou si l'édition directe est désactivée.
-
-Un projet `not_git` peut être marqué `directEdit`. Il est alors modifiable dans Implement et Architect. Les plans enregistrent `executionModesByProjectId` sur leurs nœuds. Un plan mixte provisionne les branches et les worktrees de ses seules cibles Git. Les cibles directes s'exécutent dans le chemin du projet, sans nom de branche ni worktree. Le filtre de capacités retire les outils Git lorsqu'aucune cible Git n'existe et les conserve pour un plan mixte. L'exécuteur vérifie ensuite le `project_id` et le mode de la cible avant tout appel backend.
-
-Les métadonnées d'un plan direct vivent dans `<projet>/.macro` grâce au scope FS `direct`. Ce scope ne résout jamais la branche `@macro`. Si le projet est initialisé en Git après la création du plan, les lectures, les écritures et le transcript de ce plan restent dans ce dossier. Les nouveaux plans Git utilisent le scope metadata habituel. La synchronisation de fin de stream copie toujours le transcript local, puis inspecte `@macro` uniquement pour les cibles dont le mode persisté vaut `git`.
-
-La revue repose sur un dépôt de point de restauration privé stocké dans les données applicatives de Macro. Son worktree pointe vers le dossier du projet, sans y créer de `.git`. Le premier démarrage capture une base ; les commandes natives de revue, validation, dévalidation, restauration et acceptation réutilisent ensuite le modèle de diff existant. Le dépôt privé exclut notamment `.git`, `.macro`, les dépendances, les sorties de build et les secrets usuels. L'identité du point de restauration combine l'identifiant de tâche et le chemin canonique du projet.
-
-Comme le dossier source n'est pas isolé, le backend refuse une deuxième tâche active sur le même projet direct. La fin de tâche passe directement à `Completed` après acceptation des changements, sans workflow de merge ni synchronisation `@macro`. Une cible `blocked` ou `invalid` ne reçoit aucun répertoire de travail et propose de vérifier les réglages du projet. Le runtime distant ne prépare pas ces tâches tant que son contrat d'exécution directe n'est pas pris en charge explicitement.
-
-### 12.8 Objets absents pendant la review
-
-La review conserve libgit2 pour les opérations locales courantes. Si une lecture échoue avec la combinaison exacte `Odb` et `NotFound`, le backend actualise l’ODB, évince le handle `Repository` mis en cache et relance la lecture une seule fois.
-
-Dans un clone partiel déclaré par `extensions.partialClone`, `remote.*.promisor` ou `remote.*.partialCloneFilter`, Macro demande uniquement l’objet connu à Git officiel avec une commande bornée et non interactive. Il actualise ensuite libgit2 avant la relance. Une absence persistante utilise le code stable `GIT_OBJECT_MISSING` et fournit le SHA, l’opération et une sortie Git bornée. Le chemin absolu du profil ou du dépôt n’est pas transmis dans les détails affichés. Ce chemin ne modifie ni le worktree ni l’index et ne lance aucune réparation globale.
-
-Le hard reset natif et WSL refuse toute collision avec un chemin non suivi. Avant de remplacer un fichier suivi, Macro le renomme sans copie dans `<git-common-dir>/macro-hard-reset-recovery/<transaction>/original` et exige que cette récupération soit sur le même système de fichiers que le worktree. Les fichiers créés par le reset puis retirés pendant un rollback vont dans `rollback-target`. Macro conserve une transaction dès qu’elle contient un inode déplacé. Un éditeur qui avait déjà ouvert le fichier peut donc continuer à écrire dans cet inode sans que le reset supprime ces nouvelles données. Le répertoire Git commun conserve cette récupération après la suppression d’un worktree lié. La transaction contient aussi le `HEAD` et l’index d’origine. La publication finale compare l’index brut sous son verrou et avance `HEAD` par comparaison atomique avec sa valeur initiale.
-
-Les projets déclarés `not_git` ne passent jamais par les commandes Git du projet. Le panneau utilise leur checkpoint privé sous `direct-checkpoints`. `ensure` initialise le checkpoint avant la première review. Les rafraîchissements suivants ouvrent directement l'identifiant persisté et vérifient le commit `HEAD`, les arbres, les blobs et l'index dans le snapshot. Cette vérification partage un budget de 256 Mio et de 100 000 objets entre l'historique et l'index. Une cible héritée sans identifiant retrouve d'abord un checkpoint existant lié à la tâche et au chemin, puis persiste cet identifiant avant les rafraîchissements suivants. Si le projet a été déplacé, Macro refuse de dériver une nouvelle base tant que l'identité précédente existe. Les identifiants déjà initialisés gardent aussi un marqueur hors du dépôt interne. Ce marqueur empêche une activation tardive de recréer une base après la suppression du checkpoint. La review actualise puis rouvre ce dépôt interne une seule fois. Une absence persistante devient `DIRECT_CHECKPOINT_MISSING`, `DIRECT_CHECKPOINT_PROJECT_MISMATCH` ou `DIRECT_CHECKPOINT_CORRUPT`, sans hydratation réseau. Macro conserve le checkpoint endommagé. Il ne crée une base que pour un identifiant neuf et sans historique. La capture initiale parcourt au plus 4 096 entrées du système de fichiers. Chaque snapshot direct reçoit aussi un identifiant opaque, conservé dix minutes dans un registre backend borné à 256 entrées. Le registre lie les révisions à la tâche, au chemin canonique du projet, au checkpoint et à une empreinte de son `HEAD` et de son index. Une validation ou une restauration ne peut donc pas ajouter un chemin, réutiliser un snapshot après une mutation du checkpoint ou fournir une empreinte calculée par le frontend. Les commandes refusent plus de 4 096 chemins avant de cloner ou de développer la liste IPC. Le calcul des révisions du worktree lit au plus 256 Mio au total, avec une vérification d'annulation entre les blocs de 64 Kio. Le nettoyage d'une restauration vérifie l'empreinte des sauvegardes et des fichiers publiés. Il ne supprime jamais récursivement une entrée remplacée pendant l'opération.
-
-La vérification recalcule les empreintes des commits, des arbres et des blobs du checkpoint. Les trois types d'objets consomment le même budget de lecture avant leur utilisation par la revue. Les arbres acceptent les répertoires, fichiers ordinaires, exécutables et liens symboliques. L'index complet accepte ces trois types de fichiers. Les modes inconnus sont refusés explicitement ; les sous-modules gardent leur diagnostic de dépôt imbriqué non pris en charge.
-
-`resolveProjectExecutionMode` centralise la décision du panneau droit. Un mode `direct` ou un `checkpointId` persisté reste direct. `gitSetupState: not_git` interdit le chemin Git. Une configuration sans Git qui n’autorise pas l’édition directe bloque la review avec `DIRECT_MODE_CONFIGURATION_REQUIRED`. Les anciens projets chargés sans `gitSetupState` conservent le chemin Git pour compatibilité.
+### 10.3 Métadonnées de la branche `@macro`
+
+Le registre des projets reste dans `workspace.json` et les surcharges de
+configuration par projet dans `projects/<project-id>/config`. Macro les lit et
+les écrit dans une branche de métadonnées dédiée, sans la publier.
+
+Les plans et les tâches de code des premières versions ont laissé d'autres
+fichiers dans cette branche (`branches/<branche>/plans/…`, `manual-features/…`),
+des worktrees et des lignes SQLite. Macro ne les modifie plus. Deux lecteurs
+natifs subsistent : `legacy_agsdl_import`, qui convertit une seule fois les
+anciens blueprints, et la vérification de l'appartenance des exécutions lancées
+depuis un plan (`workspace/architect.rs`), nécessaire pour les relire et les
+arrêter. Une migration appliquée n'est jamais modifiée.
 
 ---
 
@@ -1869,9 +1615,8 @@ L'objectif est de limiter les droits selon le contexte fonctionnel.
 
 Exemples :
 
-- Architect peut manipuler les metadata et certains outils de planification
+- Architect reçoit les outils de lecture et d'édition du blueprint
 - Chat reste plus restreint, mais peut recevoir l'outil terminal agentique généraliste
-- Implement a accès à davantage d'outils de workspace et Git
 
 ### 13.2 Validation d'exécution
 
@@ -2338,31 +2083,6 @@ son résultat métier peut rester incertain. En revanche, la perte de ce reçu o
 simple accusé de réception du kill ou la projection de session ne prouve pas la
 récupération du processus ; ils ne libèrent pas ce propriétaire.
 
-### 15.2 Couplage avec les plans
-
-En mode Architect, la synchronisation de fin de tour attend la réussite de
-l’écriture finale du message. Elle conserve le plan, la branche et la
-conversation capturés à l’envoi ou au rejeu. Le service vérifie encore
-l’association plan/conversation avant de remplacer le transcript. Un changement
-de sélection ne redirige pas cette écriture vers un autre plan.
-
-La scission d’une conversation partagée attribue de nouveaux identifiants aux
-messages copiés et vérifie leurs rôles et contenus avant d’associer la copie au
-plan. La réconciliation compare aussi les contenus lorsque les identifiants
-sont inchangés ; elle n’enregistre pas de stamp après un échec de synchronisation.
-Les validations de plan et restaurations de sélection IA vérifient leur contexte
-avant d’appliquer un résultat asynchrone à la sélection visible.
-
-### 15.3 Couplage avec le mode Implement
-
-En mode Implement, le chat sert aussi de couche d'interaction pour :
-
-- les clarifications de tâche
-- les questions de l'IA
-- le kickoff d'exécution
-
-Le chat n'est donc pas seulement un canal textuel, mais une couche d'orchestration utilisateur.
-
 ### 15.4 Sous-agents
 
 Les sous-agents sont des exécutions enfants rattachées à une conversation parente. Ils ne sont pas des tâches Macro supplémentaires et ne créent pas de worktree dans leur première version.
@@ -2398,32 +2118,15 @@ Les identifiants locaux des tâches peuvent contenir une branche Git encodée. `
 
 Le [contrat public v2](macro-pilot/content-contract-v2.md) sépare la négociation ACCOUNT, sans instance, de la négociation du contenu d'une instance associée. Le runtime annonce le contenu seulement après préparation de ses sources et de sa politique. Les enveloppes et comportements v1 restent indépendants. La perte de session ou le remplacement du producteur annule puis attend les anciennes boucles avant de démarrer les suivantes.
 
-`contentHost.ts` coordonne les catalogues persistés de conversations, les captures Git et leurs événements. Les captures sont transitoires et liées au compte, à la session, à l'instance et à la révision. Les métadonnées durables conservent les révisions, décisions, empreintes, reçus idempotents et événements en attente, sans texte de conversation ni patch. Un nouveau cycle de vie renouvelle le flux lorsque la continuité ne peut pas être garantie. L'observation des conversations et les attentes HTTP d'événements ne retiennent pas la file des décisions ; les captures Git sont observées une par une. Les identités, titres et activités des conversations sont observés sans charger leur historique. La surveillance du contenu se limite aux conversations ayant une capture mobile encore valide (cinq minutes au maximum) ; une lecture explicite valide toujours l'historique demandé. Une capture expirée ou un changement de cycle de vie retire cette surveillance, sans supprimer les empreintes nécessaires à la validation suivante.
+`contentHost.ts` coordonne les catalogues persistés de conversations et leurs événements. Les captures sont transitoires et liées au compte, à la session, à l'instance et à la révision. Les métadonnées durables conservent les révisions, empreintes, reçus idempotents et événements en attente, sans texte de conversation. Un nouveau cycle de vie renouvelle le flux lorsque la continuité ne peut pas être garantie. L'observation des conversations et les attentes HTTP d'événements ne retiennent pas la file des décisions. Le bureau ne propose plus de revue de code : `review.get`, `diff.files`, `diff.read` et `review.verdict` répondent `not_found`, et les revues inscrites dans un ancien journal sont signalées une fois comme indisponibles. Les identités, titres et activités des conversations sont observés sans charger leur historique. La surveillance du contenu se limite aux conversations ayant une capture mobile encore valide (cinq minutes au maximum) ; une lecture explicite valide toujours l'historique demandé. Une capture expirée ou un changement de cycle de vie retire cette surveillance, sans supprimer les empreintes nécessaires à la validation suivante.
 
-Les commandes natives `pilot_content_policy` et `pilot_review_commit` passent par les wrappers typés de `tauriIpc.ts`. La première fournit des valeurs du coffre uniquement pour détecter les contenus à ne pas exporter. La seconde conserve le verrou du dépôt, acquiert le verrou d'écriture SQLite, recontrôle la capture, les branches suivies, la politique et l'échéance, puis enregistre ensemble décision, reçu et événement. Elle ne modifie pas Git. Les écritures d'un éditeur externe après le dernier contrôle ne sont pas rendues atomiques avec SQLite.
+La commande native `pilot_content_policy` passe par le wrapper typé de `tauriIpc.ts`. Elle fournit des valeurs du coffre uniquement pour détecter les contenus à ne pas exporter.
 
 L’extension négociée [network-reliability-1](macro-pilot/network-reliability-contract.md) ajoute des révisions durables par conversation, des diagnostics provider issus d’une liste fermée et une lecture conditionnelle des projets. Les révisions historiques du journal de captures v3 sont conservées par le journal v4 des lectures natives ; les reçus des commandes restent indépendants. Les réponses et événements destinés aux anciens clients conservent leurs règles de compatibilité décrites dans ce contrat.
 
 Les budgets conservateurs sont de 24 Mio pour les captures de conversations, 32 Mio pour les captures natives et 7 Mio pour les métadonnées et réponses du host. Les limites de pagination, d'expiration et d'enveloppe restent celles du contrat. La préparation native refuse actuellement Windows et WSL pour le contenu v2 ; ACCOUNT et la supervision v1 gardent leurs capacités propres. Le [guide d'intégration](macro-pilot/content-consumer-guide.md) décrit les vérifications nécessaires avec un relais et un compagnon compatibles.
 
 ---
-
-### 15.6 Détails et actions des tâches dans Pilot
-
-Le [contrat de complétion](macro-pilot/task-completion-contract.md) ajoute deux
-capacités négociées à v2. `task.cards.list` fournit les descriptions et badges
-par pages, sans lecture par tâche. `TaskCompletionHost` capture séparément les
-artéfacts visibles et les traces structurées publiques ; les corps sont lus à
-la demande. Les empreintes et reçus persistent, les captures restent en mémoire,
-liées au compte, à la session, à l'instance et à la politique d'export.
-
-Les actions réutilisent les stores desktop avec réservation et contrôle avant
-effet. Le relais atteste `respond` pour les mutations de tâches et ajoute
-`approve_tools` pour les commandes configurées. Une action dont le reçu est
-consommé mais non terminé ne peut pas être relancée automatiquement. Les journaux
-de suppression et de réplication créés par Pilot conservent cette origine pour
-empêcher une reprise automatique après perte de l'autorisation. Une suppression
-avec restauration de code en attente exige une intervention desktop.
 
 ### 15.7 Proposition d'évolution entre appareils
 
@@ -2458,7 +2161,6 @@ Le prototype de kernel headless est une version sans GUI du backend Macro.
 Il explore la possibilité pour un futur client Macro distant de :
 
 - récupérer l'état du workspace
-- récupérer les tâches
 - interroger les politiques d'outils
 - exécuter certains outils
 - consulter l'état Git
@@ -2609,14 +2311,8 @@ Ce document ne doit pas être mis à jour pour :
 
 ### Conception AgSDL et blueprints
 
-Le raccord de lancement sans interface est défini dans
-[Blueprint workflow launch](blueprint-workflow-launch.md). Il copie un blueprint
-dans les métadonnées du projet cible, puis passe par les intentions natives et
-le moteur existant. La provenance conserve aussi la branche du blueprint. Ce
-service ne crée pas de second moteur ni de stockage de workflows parallèle.
-Le même document décrit la projection des instances d'agents natives dans le
-catalogue de tâches d'Operate. Les identités et états proviennent du journal
-natif ; les tâches ne déclenchent pas un second chat ni un worktree Git.
+Le lancement est défini dans [Blueprint workflow launch](blueprint-workflow-launch.md).
+Les identités et les états affichés dans Operate proviennent du journal natif.
 
 Les constructeurs et les blueprints inclus créent en [AgSDL 0.4.0](agsdl-030.md).
 La construction historique 0.1 reste explicite ; 0.2 est refusée. La
@@ -2642,12 +2338,10 @@ inconnues restent préservées. Les groupes de présentation utilisent
 propres aux étapes utilisent également cette table `macroSteps`. Les étapes G
 restent des enregistrements fermés, sans annotations ajoutées.
 
-Les blueprints sont des snapshots AgSDL persistés dans de nouveaux plans via la
-mutation metadata de création existante. Le document initial et ses annexes sont
-inclus dans cette mutation atomique. L’instanciation copie ces données dans un
-plan vide et épingle la provenance ; elle ne crée ni lien mutable vers le modèle,
-ni stockage localStorage parallèle. L’historique d’édition reste limité à la
-session du store.
+Les brouillons et les versions sont enregistrés dans la bibliothèque SQLite. Une
+adaptation copie la version source et épingle sa provenance ; elle ne crée ni
+lien mutable vers le modèle, ni stockage parallèle. L’historique d’édition reste
+limité à la session du store.
 
 La convention de configuration Macro utilise `engine.identity = "macro/desktop"`,
 `engine.version = "1"` et `parameters.providerId` / `parameters.modelId`. Ces
@@ -2657,7 +2351,6 @@ remplace que son identité lors de la prochaine sauvegarde du modèle. Une
 configuration d’agent doit être résolue sans ambiguïté avant
 édition ; les autres paramètres et implémentations d’outils sont conservés.
 Cette convention prépare le futur adaptateur d’exécution, elle ne l’implémente pas.
-
 
 ## 20. Durées de vie des ressources frontend
 
@@ -2676,7 +2369,7 @@ ne constitue pas un retour arrière d'une écriture durable.
   restent installés jusqu'à la fin des opérations admises. Le bootstrap possède
   son ordonnanceur différé et ses abonnements Task/Chat ; son redémarrage révoque
   d'abord l'ancien contexte et attend ses effets avant de réhydrater.
-- **Sessions de domaine.** Les conversations, tâches et plans restent possédés
+- **Sessions de domaine.** Les conversations et les brouillons restent possédés
   par leurs stores et runtimes. Monter ou retirer un panneau ne termine pas un
   tour Chat ni une opération de métadonnées. Les captures immuables de Chat et
   les leases et journaux des mutations gardent leur rôle. Une saga admise finit

@@ -547,7 +547,6 @@
       "aiConflictAssistantStarted": "Assistant IA de conflit lancé",
       "aiConflictAssistantDescription": "Ouverture d’une conversation de revue Implement et publication du contexte de conflit.",
       "aiConflictAssistantStartFailed": "Impossible de lancer l'assistant IA",
-      "nextAction": "Action suivante : {{action}}.",
       "macroConflictTitle": "Conflit de synchronisation @macro",
       "macroConflictDescription": "Résolvez les blocages de métadonnées signalés, puis relancez explicitement la même étape de synchronisation @macro.",
       "remoteUrlRequired": "Saisissez au moins une URL d’origine, ou annulez pour garder tous les dépôts locaux.",
@@ -595,9 +594,6 @@
       "codeDivergencePromptDescription": "Examinez chaque dépôt avant de choisir une stratégie de synchronisation.",
       "localChangesBadge": "changements locaux",
       "mergeInProgressBadge": "fusion en cours",
-      "conflictedFiles": "{{count}} fichiers en conflit",
-      "conflictedFiles_one": "{{count}} fichier en conflit",
-      "conflictedFiles_other": "{{count}} fichiers en conflit",
       "stashAndRetry": "Mettre de côté et réessayer",
       "discardLocalChanges": "Supprimer les changements locaux",
       "abortMerge": "Annuler la fusion",
@@ -2557,100 +2553,6 @@
           "nextStep": "Relancez la tâche. Si l’échec persiste, ouvrez les réglages Git du projet et vérifiez l’état du dépôt."
         }
       },
-      "readOnly": {
-        "title": "Ce projet est disponible en lecture seule",
-        "body": "Ce projet peut servir de contexte, mais Macro ne peut pas encore y créer de branches, de worktrees, de commits ni de fusions.",
-        "namedBody": "{{projectName}} peut servir de contexte, mais Macro ne peut pas encore y créer de branches, de worktrees, de commits ni de fusions.",
-        "missingGitNextStep": "Initialisez Git pour ce projet, puis activez le travail modifiable.",
-        "settingsNextStep": "Ouvrez les réglages du projet et vérifiez que le flux Git est prêt."
-      },
-      "replica": {
-        "missing": {
-          "titleSingular": "Les métadonnées du plan manquent dans {{count}} dépôt",
-          "titlePlural": "Les métadonnées du plan manquent dans {{count}} dépôts",
-          "body": "Macro a besoin de toutes les répliques attendues des métadonnées du plan avant de pouvoir le mettre à jour de manière sûre.",
-          "nextStep": "Réparez les métadonnées du plan, puis réessayez."
-        },
-        "diverged": {
-          "title": "Les métadonnées du plan diffèrent entre les dépôts",
-          "body": "Macro a trouvé plusieurs versions de ces métadonnées et doit choisir une copie canonique avant de continuer.",
-          "nextStep": "Effectuez la réparation à partir de la réplique la plus récente, sauf si vous avez volontairement besoin d’une copie plus ancienne."
-        }
-      },
-      "gitFlow": {
-        "repositoryDirty": {
-          "title": "Le dépôt contient des modifications locales",
-          "body": "Macro ne peut pas terminer cette fusion tant que le dépôt cible contient des modifications non validées sans rapport.",
-          "nextStep": "Validez, remisez ou abandonnez les modifications locales, puis relancez la fusion."
-        },
-        "mergeInProgress": {
-          "title": "Une fusion est déjà en cours",
-          "body": "Macro a trouvé une fusion inachevée dans ce dépôt.",
-          "nextStep": "Terminez ou annulez la fusion existante, puis réessayez."
-        },
-        "conflict": {
-          "title": "Résolvez ces conflits avant de terminer",
-          "body": "Le plan ne peut pas encore être fusionné proprement.",
-          "filesNextStep": "Résolvez les fichiers indiqués, puis relancez la fusion.",
-          "blockersNextStep": "Résolvez les blocages de fusion, puis réessayez."
-        }
-      },
-      "metadata": {
-        "clean": {
-          "title": "Les métadonnées @macro sont à jour",
-          "body": "Aucune action n’est nécessaire."
-        },
-        "dirty": {
-          "title": "Les métadonnées @macro comportent des modifications locales",
-          "body": "Macro doit enregistrer les modifications des métadonnées avant la synchronisation.",
-          "nextStep": "Enregistrez les métadonnées @macro, puis relancez la synchronisation."
-        },
-        "ahead": {
-          "title": "Les métadonnées @macro sont prêtes à être publiées",
-          "body": "Votre branche locale de métadonnées contient des changements absents du dépôt distant.",
-          "nextStep": "Poussez @macro lorsque vous êtes prêt."
-        },
-        "behind": {
-          "title": "Les métadonnées @macro sont en retard sur le dépôt distant",
-          "body": "Les métadonnées distantes contiennent des mises à jour absentes localement.",
-          "nextStep": "Récupérez @macro, puis relancez votre action."
-        },
-        "diverged": {
-          "title": "Les métadonnées @macro ont divergé",
-          "body": "Les métadonnées locales et distantes ont toutes deux changé.",
-          "nextStep": "Récupérez @macro, résolvez les éventuels conflits, puis poussez les changements."
-        },
-        "mergeConflict": {
-          "title": "Les métadonnées @macro comportent des conflits",
-          "body": "La branche de métadonnées contient des fichiers en conflit non résolus.",
-          "nextStep": "Résolvez les fichiers de métadonnées en conflit, puis relancez la même étape de synchronisation."
-        },
-        "missingOrigin": {
-          "title": "Le dépôt distant de @macro n’est pas configuré",
-          "body": "Macro ne peut pas synchroniser les métadonnées, car le dépôt n’a pas de remote origin.",
-          "nextStep": "Configurez le dépôt Git distant, puis réessayez."
-        },
-        "missingUpstream": {
-          "title": "@macro n’a pas de branche de suivi distante",
-          "body": "La branche de métadonnées existe localement, mais n’est pas encore liée à une branche distante.",
-          "nextStep": "Poussez @macro pour la publier, ou ignorez cet avertissement pour conserver les métadonnées localement."
-        },
-        "authRequired": {
-          "title": "Une authentification Git est requise",
-          "body": "Macro ne peut pas joindre le dépôt distant de métadonnées avec les identifiants actuels.",
-          "nextStep": "Configurez l’authentification Git, puis réessayez."
-        },
-        "networkError": {
-          "title": "La synchronisation des métadonnées n’a pas pu joindre le dépôt distant",
-          "body": "Le réseau ou le service distant est actuellement indisponible.",
-          "nextStep": "Vérifiez votre connexion, puis réessayez."
-        },
-        "unknownError": {
-          "title": "La synchronisation des métadonnées Macro a échoué",
-          "body": "Macro n’a pas pu terminer la synchronisation des métadonnées de manière sûre.",
-          "nextStep": "Relancez la synchronisation. Si elle échoue encore, consultez les détails techniques."
-        }
-      },
       "service": {
         "gitObjectMissing": {
           "title": "La révision Git est suspendue",
@@ -2658,40 +2560,10 @@
           "bodyUncertain": "Git n’a pas pu lire un objet nécessaire à cette opération. Consultez les détails techniques avant de réessayer.",
           "nextStep": "Réessayez pour demander de nouveau l’objet à Git. Ouvrez les détails techniques pour consulter l’opération, l’identifiant de l’objet et la sortie Git expurgée."
         },
-        "directModeConfigurationRequired": {
-          "title": "Le mode de review doit être configuré",
-          "body": "Ce projet n’est pas un dépôt Git, mais les métadonnées de la tâche ne permettent pas une review directe. Macro n’a lancé aucune review Git et n’a modifié aucun fichier de travail.",
-          "nextStep": "Configurez Git pour ce projet, ou recréez la tâche en mode direct. Les détails techniques indiquent le mode enregistré."
-        },
-        "directCheckpointMissing": {
-          "title": "Le point de contrôle de révision Macro est indisponible",
-          "body": "Le point de contrôle interne de ce projet sans Git est absent. Macro n’a modifié aucun fichier de travail.",
-          "nextStep": "Réessayez après une nouvelle préparation de la tâche. Ouvrez les détails techniques pour consulter l’identifiant du point de contrôle."
-        },
-        "directCheckpointCorrupt": {
-          "title": "Le point de contrôle de révision Macro est endommagé",
-          "body": "Le point de contrôle interne de ce projet sans Git est incomplet. Macro l’a conservé et n’a modifié aucun fichier de travail.",
-          "nextStep": "Réessayez une fois. Ne réinitialisez pas le point de contrôle si l’historique accepté doit être préservé. Ouvrez les détails techniques pour le diagnostic."
-        },
-        "directCheckpointProjectMismatch": {
-          "title": "Le point de contrôle de révision Macro appartient à un autre chemin de projet",
-          "body": "L’identité enregistrée du point de contrôle ne correspond pas au chemin actuel de ce projet. Macro a conservé le point de contrôle et n’a modifié aucun fichier de travail.",
-          "nextStep": "Vérifiez le chemin enregistré du projet ou rouvrez le projet d’origine. Consultez les détails techniques pour identifier le point de contrôle avant de corriger ses métadonnées."
-        },
         "resourcePressure": {
           "title": "Macro est temporairement surchargé",
           "body": "Le système a trop de fichiers ouverts ; Macro a donc suspendu les actualisations automatiques des dépôts avant de réessayer.",
           "nextStep": "Patientez un instant, puis réessayez. Si le problème persiste, fermez des fenêtres de projet ou des terminaux supplémentaires."
-        },
-        "replicaRepair": {
-          "title": "Les métadonnées du plan doivent être réparées",
-          "body": "Macro a trouvé des métadonnées de plan incohérentes et doit réparer la copie canonique avant de continuer.",
-          "nextStep": "Réparez les métadonnées du plan, puis réessayez."
-        },
-        "metadataMissing": {
-          "title": "Les métadonnées du plan sont incomplètes",
-          "body": "Macro a trouvé une tâche ou une conversation qui pointe vers des métadonnées de plan manquantes ou seulement partiellement enregistrées.",
-          "nextStep": "Réparez les liens des métadonnées, puis réessayez."
         },
         "conflictAssistantContextChanged": {
           "title": "Le contexte Git a changé",

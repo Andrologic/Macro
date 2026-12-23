@@ -7,15 +7,6 @@ import type { Citation } from './citation';
 
 export type ProjectStatus = 'active' | 'paused' | 'archived';
 export type ProjectPathKind = 'windows' | 'wsl';
-export type PlanStatus = 'Draft' | 'Validated' | 'InProgress' | 'Completed' | 'Cancelled';
-type TaskStatus =
-  | 'Pending'
-  | 'InProgress'
-  | 'AwaitingResponse'
-  | 'InReview'
-  | 'Completed'
-  | 'Failed'
-  | 'Blocked';
 export type MessageRole = 'user' | 'assistant';
 export type ChatCompletionReason =
   | 'completed'
@@ -37,17 +28,9 @@ export interface GenerationAttempt {
   /** Null means the provider did not report an attributable cost. */
   costUsd: number | null;
 }
-export type FileOperation = 'Create' | 'Modify' | 'Delete' | 'Rename';
-export type GitNodeStatus = 'added' | 'modified' | 'deleted' | 'renamed';
 export type AppMode = 'Architect' | 'Implement' | 'Chat';
 export type ConversationScopeMode = AppMode;
-
-// Plan Node types for dependency graph
-type PlanNodeStatus = 'pending' | 'in-progress' | 'completed' | 'blocked';
-export type PlanNodeType = 'spec' | 'feature' | 'task' | 'milestone';
-type PlanNodeTodoStatus = 'pending' | 'in-progress' | 'done';
 export type GitFlowBranchType = 'plan' | 'feature' | 'release' | 'hotfix' | 'bugfix';
-type StandaloneTaskKind = 'feature' | 'bugfix' | 'hotfix' | 'direct';
 export type CompletionMergePolicy = 'merge_commit' | 'fast_forward';
 export type ProjectGitSetupState =
   | 'unknown'
@@ -98,81 +81,6 @@ export interface ProjectGitSetupCommitResult {
   project: Project;
   detection: ProjectGitFlowDetection;
 }
-
-export interface PlanNode {
-  id: string;
-  title: string;
-  description?: string;
-  type: PlanNodeType;
-  status: PlanNodeStatus;
-  /** Exact Implement runtime status. Optional for backward compatibility with legacy plans. */
-  executionStatus?: TaskStatus;
-  dependencies: string[];
-  todos?: PlanNodeTodo[];
-  artifactContracts?: PlanNodeArtifactContract[];
-  assignedBranch?: string;
-  branchType?: Exclude<GitFlowBranchType, 'plan'>;
-  branchSlug?: string;
-  projectId?: string;
-  projectIds?: string[];
-  /** Mode snapshot used when this plan target was accepted. */
-  executionModesByProjectId?: Record<string, 'git' | 'direct'>;
-  directCheckpointIdsByProjectId?: Record<string, string>;
-  estimatedTime?: string;
-  archivedAt?: string | null;
-  archiveReason?: string | null;
-  mergedAt?: string | null;
-}
-
-interface PlanNodeTodo {
-  id: string;
-  title: string;
-  description?: string;
-  status: PlanNodeTodoStatus;
-}
-
-interface PlanNodeArtifactContract {
-  id: string;
-  title: string;
-  kind: string;
-  description?: string;
-  required: boolean;
-}
-
-// Predicted Git Flow types
-export interface PredictedBranch {
-  id: string;
-  name: string;
-  color: string;
-  parentBranch: string | null;
-  projectId: string;
-  taskIds: string[];
-  branchType?: GitFlowBranchType;
-  branchSlug?: string;
-  status: 'pending' | 'active' | 'merged';
-}
-
-interface TaskExecutionTarget {
-  projectId: string;
-  branchName: string;
-  targetBranchName?: string;
-  // Persist the mode selected when the task is created. A project can gain a
-  // Git repository later without changing how an existing task must run.
-  executionMode?: 'git' | 'direct';
-  checkpointId?: string;
-  // Direct Git tasks remember the commit that was checked out at creation so
-  // the review can recognize a completed commit after an application restart.
-  baseCommitHash?: string;
-  // `worktree` tasks run in dedicated task worktrees, while
-  // `repository_root` targets operate directly in the parent repository.
-  executionKind?: 'worktree' | 'repository_root';
-  worktreeKey: string;
-  repoPath?: string;
-  planBranchName?: string;
-  predictedBranchId?: string | null;
-}
-
-export type ImplementTaskSource = 'architect' | 'plan_finalization' | 'standalone' | 'agsdl';
 
 // Plan Block for interactive messages
 
@@ -241,12 +149,18 @@ export interface ArchiveContextSelection {
   end: string;
 }
 
+/** What a message of a former plan keeps about the step or branch it mentioned. */
+export interface FormerPlanReference {
+  id: string;
+  title: string;
+}
+
 export interface ContextReference {
   id: string;
   kind: ContextRefKind;
   title: string;
   subtitle?: string;
-  data: PlanNode | PredictedBranch | SkillManifest | WorkspaceFileReference | Citation | AgsdlSelectionReference | ConversationContextSource;
+  data: FormerPlanReference | SkillManifest | WorkspaceFileReference | Citation | AgsdlSelectionReference | ConversationContextSource;
 }
 
 export interface PersistedContextReference {
@@ -646,76 +560,6 @@ export interface ProjectMount {
   isReadOnly?: boolean;
   executionMode?: 'git' | 'direct' | 'blocked' | 'invalid';
   executionModeReason?: string;
-}
-
-export interface FileChange {
-  path: string;
-  operation: FileOperation;
-  diff_preview: string;
-}
-
-export interface Task {
-  /** Read-only projection of a native Agent. Native journal owns its state. */
-  workflow_execution?: import('./workflowAgentTask').WorkflowAgentTaskReference;
-  id: string;
-  plan_id: string;
-  project_id: string;
-  project_ids?: string[];
-  context_project_ids?: string[];
-  title: string;
-  description: string;
-  status: TaskStatus;
-  dependencies: string[];
-  estimated_changes: FileChange[];
-  code_diff?: CodeDiff;
-  draft?: boolean;
-  standalone_kind?: 'legacy' | 'manual_feature';
-  task_kind?: StandaloneTaskKind | null;
-  base_branch?: string | null;
-  feature_slug?: string | null;
-  conversation_id?: string | null;
-  archived_at?: string | null;
-  archive_reason?: string | null;
-  merged_at?: string | null;
-  needs_revalidation?: boolean;
-  task_source?: ImplementTaskSource;
-  assigned_branch?: string;
-  branch_name?: string;
-  branch_id?: string | null;
-  branch_task_index?: number;
-  blocked_by_task_ids?: string[];
-  blocked_by?: string[];
-  is_blocked?: boolean;
-  is_ready?: boolean;
-  sequence_index?: number;
-  execution_targets?: TaskExecutionTarget[];
-  todos?: PlanNodeTodo[];
-}
-
-export interface GitNode {
-  name: string;
-  path: string;
-  type: 'file' | 'directory';
-  status?: GitNodeStatus;
-  children?: GitNode[];
-}
-
-interface PredictedGitTree {
-  branch: string;
-  structure: GitNode[];
-  modified_files_count: number;
-}
-
-export interface Plan {
-  id: string;
-  description: string;
-  created_at: string;
-  updated_at: string;
-  status: PlanStatus;
-  project_ids: string[];
-  context_project_ids?: string[];
-  tasks: Task[];
-  predicted_git_trees: Record<string, PredictedGitTree>;
 }
 
 export interface CodeDiff {

@@ -6,14 +6,8 @@ export interface ServiceError extends Omit<CommandErrorPayload, 'details'> {
 }
 
 export const SERVICE_ERROR_CODES = {
-  PLAN_METADATA_MISSING: 'PLAN_METADATA_MISSING',
-  PLAN_REPLICA_DIVERGED: 'PLAN_REPLICA_DIVERGED',
   GIT_OBJECT_MISSING: 'GIT_OBJECT_MISSING',
   CONFLICT_ASSISTANT_CONTEXT_CHANGED: 'CONFLICT_ASSISTANT_CONTEXT_CHANGED',
-  DIRECT_MODE_CONFIGURATION_REQUIRED: 'DIRECT_MODE_CONFIGURATION_REQUIRED',
-  DIRECT_CHECKPOINT_MISSING: 'DIRECT_CHECKPOINT_MISSING',
-  DIRECT_CHECKPOINT_CORRUPT: 'DIRECT_CHECKPOINT_CORRUPT',
-  DIRECT_CHECKPOINT_PROJECT_MISMATCH: 'DIRECT_CHECKPOINT_PROJECT_MISMATCH',
   RESOURCE_PRESSURE: 'RESOURCE_PRESSURE',
   WORKSPACE_STATE_UNAVAILABLE: 'WORKSPACE_STATE_UNAVAILABLE',
   UNEXPECTED_ERROR: 'UNEXPECTED_ERROR',
@@ -106,16 +100,6 @@ export const createServiceError = (
   message,
   ...(details === undefined ? {} : { details }),
 });
-
-export const isPlanMetadataMissingError = (error: unknown): boolean => {
-  const normalized = toServiceError(error);
-  const message = normalized.message.toLowerCase();
-  return (
-    normalized.code === SERVICE_ERROR_CODES.PLAN_METADATA_MISSING ||
-    message.includes('plan not found') ||
-    (message.includes('plan') && message.includes('metadata') && message.includes('missing'))
-  );
-};
 
 export const isResourcePressureError = (error: unknown): boolean => {
   const normalized = toServiceError(error);

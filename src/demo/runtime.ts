@@ -220,8 +220,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'window_set_position':
       case 'window_set_size':
       case 'window_set_traffic_light_position':
-      case 'show_main_window':
-      case 'workspace_architect_invalidate': return;
+      case 'show_main_window': return;
       case 'terminal_list_tabs': return terminalTabs;
       case 'terminal_create_run_tab': {
         const label = string(args.label);
@@ -230,11 +229,10 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         return tab;
       }
       case 'terminal_reconnect_tab': return terminalTabs.find(t => t.id === args.tabId);
-      case 'terminal_execute_command':
       case 'terminal_write_input': {
         const t = terminalTabs.find(t => t.id === args.tabId);
         if (t) {
-          const cmd = string(args.command ?? args.data);
+          const cmd = string(args.data);
           t.last_command = cmd;
           t.snapshot += cmd + '\r\n[Simulation] Commande reçue. Aucun processus exécuté.\r\n$ ';
           t.output_sequence++;
@@ -242,7 +240,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         }
         return t;
       }
-      case 'terminal_interrupt':
       case 'terminal_resize': return terminalTabs.find(t => t.id === args.tabId);
       case 'terminal_clear_tab': {
         const t = terminalTabs.find(t => t.id === args.tabId);
@@ -354,9 +351,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           projects.splice(i, 1);
         return [];
       }
-      case 'workspace_update_project_access':
-      case 'workspace_update_project_git_flow': return projects.find(p => p.id === args.projectId);
-      case 'workspace_get_bootstrap': return { plan: null, standaloneProjects: structuredClone(projects), projectGroups: [], planNodes: [], predictedBranches: [] };
+      case 'workspace_get_bootstrap': return { standaloneProjects: structuredClone(projects), projectGroups: [] };
       case 'workspace_list_projects': return [];
       case 'workspace_get_active_root': return '/demo';
       case 'workspace_get_metadata': return { workspace_path: '/demo', metadata_path: '/demo/.macro', project_count: projects.length };
@@ -407,7 +402,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
           c.title = string(args.title);
         return;
       }
-      case 'db_update_conversation_scope':
       case 'db_update_conversation_ai_selection': {
         const c = conversations.find(c => c.id === args.id);
         if (c) {
@@ -595,7 +589,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'skills_list': return { skills: [demoSkill] };
       case 'skills_get': return { skill: demoSkill, body: 'Avant une publication, vérifie les tests, les changements et les installateurs. Présente les points qui demandent une décision. Dans cette démonstration, simule les résultats sans accéder à des fichiers réels.' };
       case 'skills_open_location': return;
-      case 'git_detect_gitflow': return { baseBranch: 'main', mainBranch: 'main', featurePrefix: 'feature/', releasePrefix: 'release/', hotfixPrefix: 'hotfix/', isGitRepo: true };
       case 'fs_read_file': {
         const path = string(args.path);
         const key = fileKey(args);

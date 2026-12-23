@@ -55,8 +55,6 @@ describe('services index', () => {
       return jsonResponse({
         plan: null,
         projectGroups: [],
-        planNodes: [],
-        predictedBranches: [],
       });
     }) as unknown as typeof fetch;
   });
@@ -109,8 +107,6 @@ describe('services index', () => {
       return jsonResponse({
         plan: null,
         projectGroups: [],
-        planNodes: [],
-        predictedBranches: [],
         runtimeCapabilities: {
           skills: false,
           skillScripts: true,

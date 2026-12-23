@@ -235,14 +235,6 @@
     },
     {
       "families": [
-        "db"
-      ],
-      "name": "ArchitectPlanConversationSyncRecord",
-      "origin": "macro_lib::db::models::ArchitectPlanConversationSyncRecord",
-      "path": "ArchitectPlanConversationSyncRecord.ts"
-    },
-    {
-      "families": [
         "archive"
       ],
       "name": "ArchiveBacking",
@@ -774,22 +766,6 @@
       "families": [
         "db"
       ],
-      "name": "CreateGitRepositoryInput",
-      "origin": "macro_lib::db::models::CreateGitRepositoryInput",
-      "path": "CreateGitRepositoryInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "CreateGitWorktreeInput",
-      "origin": "macro_lib::db::models::CreateGitWorktreeInput",
-      "path": "CreateGitWorktreeInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "CreateMessageInput",
       "origin": "macro_lib::db::models::CreateMessageInput",
       "path": "CreateMessageInput.ts"
@@ -937,14 +913,6 @@
       "name": "DirEntryDto",
       "origin": "macro_lib::fs::dto::DirEntryDto",
       "path": "DirEntryDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "DirectReviewSnapshotDto",
-      "origin": "macro_lib::commands::git::DirectReviewSnapshotDto",
-      "path": "DirectReviewSnapshotDto.ts"
     },
     {
       "families": [
@@ -1340,296 +1308,6 @@
     },
     {
       "families": [
-        "git_commands"
-      ],
-      "name": "GitAvailableTaskBranchDto",
-      "origin": "macro_lib::commands::git::GitAvailableTaskBranchDto",
-      "path": "GitAvailableTaskBranchDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitAvailableWorktreeDto",
-      "origin": "macro_lib::commands::git::GitAvailableWorktreeDto",
-      "path": "GitAvailableWorktreeDto.ts"
-    },
-    {
-      "families": [
-        "git",
-        "git_commands"
-      ],
-      "name": "GitBranch",
-      "origin": "macro_lib::git::operations::GitBranch",
-      "path": "GitBranch.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitBranchWorktreeEnsureDto",
-      "origin": "macro_lib::commands::git::GitBranchWorktreeEnsureDto",
-      "path": "GitBranchWorktreeEnsureDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitBranchWorktreeInspectionDto",
-      "origin": "macro_lib::commands::git::GitBranchWorktreeInspectionDto",
-      "path": "GitBranchWorktreeInspectionDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitBranchWorktreeRemoveDto",
-      "origin": "macro_lib::commands::git::GitBranchWorktreeRemoveDto",
-      "path": "GitBranchWorktreeRemoveDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitBranchesDto",
-      "origin": "macro_lib::commands::git::GitBranchesDto",
-      "path": "GitBranchesDto.ts"
-    },
-    {
-      "families": [
-        "git",
-        "git_commands"
-      ],
-      "name": "GitCommitDto",
-      "origin": "macro_lib::git::operations::GitCommitDto",
-      "path": "GitCommitDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitConflictFileDto",
-      "origin": "macro_lib::commands::git::GitConflictFileDto",
-      "path": "GitConflictFileDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitConflictFileSideDto",
-      "origin": "macro_lib::commands::git::GitConflictFileSideDto",
-      "path": "GitConflictFileSideDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "GitFilePairDto",
-      "origin": "macro_lib::git::operations::GitFilePairDto",
-      "path": "GitFilePairDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "GitFileStatus",
-      "origin": "macro_lib::git::operations::GitFileStatus",
-      "path": "GitFileStatus.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitGuardedMergeStateDto",
-      "origin": "macro_lib::commands::git::GitGuardedMergeStateDto",
-      "path": "GitGuardedMergeStateDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitLogPageDto",
-      "origin": "macro_lib::commands::git::GitLogPageDto",
-      "path": "GitLogPageDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "GitMergeCheckDto",
-      "origin": "macro_lib::git::operations::GitMergeCheckDto",
-      "path": "GitMergeCheckDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "GitNode",
-      "origin": "macro_lib::git::operations::GitNode",
-      "path": "GitNode.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitPreparedBranchSyncDto",
-      "origin": "macro_lib::commands::git::GitPreparedBranchSyncDto",
-      "path": "GitPreparedBranchSyncDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitRebaseCheckDto",
-      "origin": "macro_lib::commands::git::GitRebaseCheckDto",
-      "path": "GitRebaseCheckDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitRemoteDto",
-      "origin": "macro_lib::commands::git::GitRemoteDto",
-      "path": "GitRemoteDto.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GitRepositoryRecord",
-      "origin": "macro_lib::db::models::GitRepositoryRecord",
-      "path": "GitRepositoryRecord.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitReviewChangeDto",
-      "origin": "macro_lib::commands::git::GitReviewChangeDto",
-      "path": "GitReviewChangeDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitReviewDiffHunkDto",
-      "origin": "macro_lib::commands::git::GitReviewDiffHunkDto",
-      "path": "GitReviewDiffHunkDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitReviewDiffLineDto",
-      "origin": "macro_lib::commands::git::GitReviewDiffLineDto",
-      "path": "GitReviewDiffLineDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitReviewFileDto",
-      "origin": "macro_lib::commands::git::GitReviewFileDto",
-      "path": "GitReviewFileDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitReviewParsedDiffDto",
-      "origin": "macro_lib::commands::git::GitReviewParsedDiffDto",
-      "path": "GitReviewParsedDiffDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitReviewSnapshotDto",
-      "origin": "macro_lib::commands::git::GitReviewSnapshotDto",
-      "path": "GitReviewSnapshotDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "GitStartMergeResolutionDto",
-      "origin": "macro_lib::git::operations::GitStartMergeResolutionDto",
-      "path": "GitStartMergeResolutionDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "GitStatusDto",
-      "origin": "macro_lib::git::operations::GitStatusDto",
-      "path": "GitStatusDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitSyncDto",
-      "origin": "macro_lib::commands::git::GitSyncDto",
-      "path": "GitSyncDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitTaskStartPointsDto",
-      "origin": "macro_lib::commands::git::GitTaskStartPointsDto",
-      "path": "GitTaskStartPointsDto.ts"
-    },
-    {
-      "families": [
-        "workflow"
-      ],
-      "name": "GitWorkflowSessionDto",
-      "origin": "macro_lib::git::operations::workflow::GitWorkflowSessionDto",
-      "path": "GitWorkflowSessionDto.ts"
-    },
-    {
-      "families": [
-        "workflow"
-      ],
-      "name": "GitWorkflowSessionIdentity",
-      "origin": "macro_lib::git::operations::workflow::GitWorkflowSessionIdentity",
-      "path": "GitWorkflowSessionIdentity.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitWorktreeEnsureDto",
-      "origin": "macro_lib::commands::git::GitWorktreeEnsureDto",
-      "path": "GitWorktreeEnsureDto.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitWorktreeInspectionDto",
-      "origin": "macro_lib::commands::git::GitWorktreeInspectionDto",
-      "path": "GitWorktreeInspectionDto.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GitWorktreeRecord",
-      "origin": "macro_lib::db::models::GitWorktreeRecord",
-      "path": "GitWorktreeRecord.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "GitWorktreeRemoveDto",
-      "origin": "macro_lib::commands::git::GitWorktreeRemoveDto",
-      "path": "GitWorktreeRemoveDto.ts"
-    },
-    {
-      "families": [
         "db"
       ],
       "name": "GoalAuditStatus",
@@ -1825,54 +1503,6 @@
       "name": "MacroAiProvisioningStatus",
       "origin": "macro_lib::ai::macro_ai::MacroAiProvisioningStatus",
       "path": "MacroAiProvisioningStatus.ts"
-    },
-    {
-      "families": [
-        "git_commands"
-      ],
-      "name": "MacroBranchSyncDto",
-      "origin": "macro_lib::commands::git::MacroBranchSyncDto",
-      "path": "MacroBranchSyncDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ManualFeatureDto",
-      "origin": "macro_lib::workspace::metadata::ManualFeatureDto",
-      "path": "ManualFeatureDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ManualFeatureMergeWorkflowDirtyFileDto",
-      "origin": "macro_lib::workspace::metadata::ManualFeatureMergeWorkflowDirtyFileDto",
-      "path": "ManualFeatureMergeWorkflowDirtyFileDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ManualFeatureMergeWorkflowDto",
-      "origin": "macro_lib::workspace::metadata::ManualFeatureMergeWorkflowDto",
-      "path": "ManualFeatureMergeWorkflowDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ManualFeatureMergeWorkflowGitSessionDto",
-      "origin": "macro_lib::workspace::metadata::ManualFeatureMergeWorkflowGitSessionDto",
-      "path": "ManualFeatureMergeWorkflowGitSessionDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ManualFeatureMergeWorkflowRepositoryDto",
-      "origin": "macro_lib::workspace::metadata::ManualFeatureMergeWorkflowRepositoryDto",
-      "path": "ManualFeatureMergeWorkflowRepositoryDto.ts"
     },
     {
       "families": [
@@ -2366,22 +1996,6 @@
     },
     {
       "families": [
-        "workspace"
-      ],
-      "name": "PlanDto",
-      "origin": "macro_lib::workspace::metadata::PlanDto",
-      "path": "PlanDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "PlanNodeDto",
-      "origin": "macro_lib::workspace::metadata::PlanNodeDto",
-      "path": "PlanNodeDto.ts"
-    },
-    {
-      "families": [
         "archive",
         "db",
         "pilot_files"
@@ -2392,51 +2006,11 @@
     },
     {
       "families": [
-        "workspace"
-      ],
-      "name": "PredictedBranchDto",
-      "origin": "macro_lib::workspace::metadata::PredictedBranchDto",
-      "path": "PredictedBranchDto.ts"
-    },
-    {
-      "families": [
-        "git"
-      ],
-      "name": "PredictedGitTreeDto",
-      "origin": "macro_lib::git::operations::PredictedGitTreeDto",
-      "path": "PredictedGitTreeDto.ts"
-    },
-    {
-      "families": [
         "execution"
       ],
       "name": "PreflightDiagnostic",
       "origin": "macro_lib::agsdl_host_capture::PreflightDiagnostic",
       "path": "PreflightDiagnostic.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectAccessChangePreviewDto",
-      "origin": "macro_lib::workspace::metadata::ProjectAccessChangePreviewDto",
-      "path": "ProjectAccessChangePreviewDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectAccessMigrationItemDto",
-      "origin": "macro_lib::workspace::metadata::ProjectAccessMigrationItemDto",
-      "path": "ProjectAccessMigrationItemDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "ProjectAccessMigrationSummaryDto",
-      "origin": "macro_lib::workspace::metadata::ProjectAccessMigrationSummaryDto",
-      "path": "ProjectAccessMigrationSummaryDto.ts"
     },
     {
       "families": [
@@ -3250,14 +2824,6 @@
       "families": [
         "db"
       ],
-      "name": "UpsertArchitectPlanConversationSyncInput",
-      "origin": "macro_lib::db::models::UpsertArchitectPlanConversationSyncInput",
-      "path": "UpsertArchitectPlanConversationSyncInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "UpsertConversationCitationInput",
       "origin": "macro_lib::db::models::UpsertConversationCitationInput",
       "path": "UpsertConversationCitationInput.ts"
@@ -3309,94 +2875,6 @@
       "name": "WebviewResourceRelease",
       "origin": "macro_lib::commands::http_resources::WebviewResourceRelease",
       "path": "WebviewResourceRelease.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectActivatePlanChatRequestDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectActivatePlanChatRequestDto",
-      "path": "WorkspaceArchitectActivatePlanChatRequestDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectActivatePlanHeadRequestDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectActivatePlanHeadRequestDto",
-      "path": "WorkspaceArchitectActivatePlanHeadRequestDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectChatMessageDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectChatMessageDto",
-      "path": "WorkspaceArchitectChatMessageDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectListPlansRequestDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectListPlansRequestDto",
-      "path": "WorkspaceArchitectListPlansRequestDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanActivationHeadDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanActivationHeadDto",
-      "path": "WorkspaceArchitectPlanActivationHeadDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanListDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanListDto",
-      "path": "WorkspaceArchitectPlanListDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanRecordDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanRecordDto",
-      "path": "WorkspaceArchitectPlanRecordDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanReplicaDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanReplicaDto",
-      "path": "WorkspaceArchitectPlanReplicaDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanRuntimeStatusDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanRuntimeStatusDto",
-      "path": "WorkspaceArchitectPlanRuntimeStatusDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanSummaryDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanSummaryDto",
-      "path": "WorkspaceArchitectPlanSummaryDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceArchitectPlanTranscriptDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceArchitectPlanTranscriptDto",
-      "path": "WorkspaceArchitectPlanTranscriptDto.ts"
     },
     {
       "families": [
@@ -3493,38 +2971,6 @@
       "name": "WorkspaceRecoverMissingMetadataRequestDto",
       "origin": "macro_lib::workspace::metadata::WorkspaceRecoverMissingMetadataRequestDto",
       "path": "WorkspaceRecoverMissingMetadataRequestDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceState",
-      "origin": "macro_lib::workspace::metadata::WorkspaceState",
-      "path": "WorkspaceState.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceTaskCatalogDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceTaskCatalogDto",
-      "path": "WorkspaceTaskCatalogDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceTaskExecutionTargetDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceTaskExecutionTargetDto",
-      "path": "WorkspaceTaskExecutionTargetDto.ts"
-    },
-    {
-      "families": [
-        "workspace"
-      ],
-      "name": "WorkspaceTaskPlanSummaryDto",
-      "origin": "macro_lib::workspace::metadata::WorkspaceTaskPlanSummaryDto",
-      "path": "WorkspaceTaskPlanSummaryDto.ts"
     },
     {
       "families": [

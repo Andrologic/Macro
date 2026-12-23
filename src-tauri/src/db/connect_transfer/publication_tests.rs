@@ -921,15 +921,6 @@ async fn connect_history_native_mutations_refuse_but_new_local_messages_remain_e
             .await
             .is_err()
     );
-    assert!(repository::trim_conversation_replay(
-        &pool,
-        &published.conversation_id,
-        &historical.id,
-        Some("[]"),
-        true
-    )
-    .await
-    .is_err());
     assert!(repository::prepare_conversation_replay(
         &pool,
         repository::PrepareConversationReplayInput {
@@ -975,15 +966,9 @@ async fn connect_history_native_mutations_refuse_but_new_local_messages_remain_e
             .content,
         "changed"
     );
-    repository::trim_conversation_replay(
-        &pool,
-        &published.conversation_id,
-        "local-edit",
-        None,
-        false,
-    )
-    .await
-    .unwrap();
+    repository::delete_messages_after(&pool, &published.conversation_id, "local-edit")
+        .await
+        .unwrap();
     assert_eq!(
         repository::list_messages(&pool, &published.conversation_id)
             .await

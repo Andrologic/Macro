@@ -8,7 +8,6 @@ import type {
 } from "../../types";
 import { invoke } from "../tauriRuntimeBridge";
 import type {
-  DbArchitectPlanConversationSync,
   DbChatBootstrapSnapshot,
   DbChatSnapshot,
   DbConversation,
@@ -138,33 +137,6 @@ export async function searchMessages(params: {
     conversationIds: params.conversationIds,
     limit: params.limit ?? 25,
     offset: params.offset ?? 0,
-  });
-}
-
-export async function dbGetArchitectPlanConversationSync(
-  conversationId: string,
-): Promise<DbArchitectPlanConversationSync | null> {
-  return invoke<DbArchitectPlanConversationSync | null>(
-    "db_get_architect_plan_conversation_sync",
-    { conversationId },
-  );
-}
-
-export async function dbGetArchitectPlanConversationSyncForPlan(params: {
-  planId: string;
-  targetBranch: string;
-}): Promise<DbArchitectPlanConversationSync | null> {
-  return invoke<DbArchitectPlanConversationSync | null>(
-    "db_get_architect_plan_conversation_sync_for_plan",
-    params,
-  );
-}
-
-export async function dbDeleteArchitectPlanConversationSync(
-  conversationId: string,
-): Promise<void> {
-  return invoke("db_delete_architect_plan_conversation_sync", {
-    conversationId,
   });
 }
 

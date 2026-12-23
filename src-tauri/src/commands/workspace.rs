@@ -1,120 +1,30 @@
-use crate::commands::terminal::TerminalSessionStore;
-use crate::commands::{CommandError, DbPool};
 use crate::config::{
     ConfigChangeSource, ConfigDocumentKind, ConfigManager, ConfigPatchRequest, ConfigScope,
     ConfigWatcherState, JsonPatchOperation,
 };
 use crate::core::error::{BackendError, Result};
-use crate::db::repository;
 use crate::git::GitState;
 use crate::project_icon::{resolve_project_icon, ProjectIconResolutionDto};
 use crate::project_path::{classify_project_path, parse_wsl_unc_path};
 use crate::workspace;
 use crate::workspace::metadata::{
     CreateNewProjectRepoRequest, CreateProjectRequest, DebugResetProjectReportDto,
-    ImportGitRepoRequest, ManualFeatureDto, ManualFeatureMergeWorkflowDto,
-    ProjectAccessChangePreviewDto, ProjectDto, ProjectGitFlowDetectionDto,
-    ProjectGitFlowSettingsDto, ProjectGitSetupCommitResultDto, ProjectGroupDto,
-    ProjectRegistryDiagnosticsDto, WorkspaceArchitectActivatePlanChatRequestDto,
-    WorkspaceArchitectActivatePlanHeadRequestDto, WorkspaceArchitectListPlansRequestDto,
-    WorkspaceArchitectPlanActivationHeadDto, WorkspaceArchitectPlanListDto,
-    WorkspaceArchitectPlanTranscriptDto, WorkspaceBootstrapDto, WorkspaceMetadataDto,
+    ImportGitRepoRequest, ProjectDto, ProjectGitFlowSettingsDto, ProjectGitSetupCommitResultDto,
+    ProjectGroupDto, ProjectRegistryDiagnosticsDto, WorkspaceBootstrapDto, WorkspaceMetadataDto,
     WorkspaceMetadataRecoveryReportDto, WorkspaceProjectRegistryReconcileReportDto,
     WorkspaceReconcileProjectRegistryFromHintsRequestDto,
     WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto,
-    WorkspaceRecoverMissingMetadataRequestDto, WorkspaceTaskCatalogDto,
+    WorkspaceRecoverMissingMetadataRequestDto,
 };
 use crate::WorkspaceMetadataRoot;
 use crate::WorkspaceRoot;
 use futures::{stream, StreamExt};
-use serde::Deserialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex as StdMutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 use tauri::{Emitter, State};
 use tokio::sync::{watch, Mutex};
-
-const LIFECYCLE_LEASE_TTL: Duration = Duration::from_secs(5 * 60);
-
-struct LifecycleLease<T> {
-    expires_at: Instant,
-    value: T,
-}
-
-static PLAN_LIFECYCLE_LEASES: OnceLock<
-    StdMutex<HashMap<String, LifecycleLease<workspace::PlanLifecycleGuard>>>,
-> = OnceLock::new();
-struct TaskLifecycleLease {
-    metadata_root: PathBuf,
-    task_id: String,
-    _guard: workspace::ArchivedTaskCleanupGuard,
-    _project_guards: Vec<workspace::ArchivedTaskCleanupGuard>,
-}
-
-static TASK_LIFECYCLE_LEASES: OnceLock<
-    StdMutex<HashMap<String, LifecycleLease<TaskLifecycleLease>>>,
-> = OnceLock::new();
-
-fn lifecycle_lease_wait_or_remove<T>(
-    leases: &StdMutex<HashMap<String, LifecycleLease<T>>>,
-    lease_id: &str,
-    now: Instant,
-) -> Option<Duration> {
-    let mut leases = leases
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let expires_at = leases.get(lease_id)?.expires_at;
-    if expires_at <= now {
-        leases.remove(lease_id);
-        return None;
-    }
-    Some(expires_at.duration_since(now))
-}
-
-fn spawn_lifecycle_lease_expiry<T: Send + 'static>(
-    leases: &'static StdMutex<HashMap<String, LifecycleLease<T>>>,
-    lease_id: String,
-) {
-    tokio::spawn(async move {
-        loop {
-            let Some(wait) = lifecycle_lease_wait_or_remove(leases, &lease_id, Instant::now())
-            else {
-                return;
-            };
-            tokio::time::sleep(wait).await;
-        }
-    });
-}
-
-fn renew_lifecycle_lease<T>(
-    leases: &StdMutex<HashMap<String, LifecycleLease<T>>>,
-    lease_id: &str,
-    invalid_message: &str,
-) -> Result<()> {
-    let normalized = lease_id.trim();
-    if normalized.is_empty() {
-        return Err(BackendError::Validation(invalid_message.to_string()));
-    }
-
-    let now = Instant::now();
-    let mut leases = leases
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if leases
-        .get(normalized)
-        .map(|lease| lease.expires_at <= now)
-        .unwrap_or(false)
-    {
-        leases.remove(normalized);
-    }
-    let lease = leases
-        .get_mut(normalized)
-        .ok_or_else(|| BackendError::Validation(invalid_message.to_string()))?;
-    lease.expires_at = now + LIFECYCLE_LEASE_TTL;
-    Ok(())
-}
 
 fn to_join_error(err: tokio::task::JoinError) -> BackendError {
     BackendError::Internal {
@@ -169,156 +79,6 @@ pub(crate) async fn resolve_metadata_root(
         }
         Err(error) => Err(error),
     }
-}
-
-fn resolve_existing_pilot_metadata_root(workspace_path: &std::path::Path) -> Result<PathBuf> {
-    if let Some(metadata_root) =
-        crate::git::find_existing_macro_metadata_worktree_root(workspace_path)
-    {
-        return Ok(metadata_root);
-    }
-
-    let legacy_root = workspace_path.join(".macro");
-    if legacy_root.is_dir() {
-        return Ok(legacy_root);
-    }
-
-    Err(BackendError::FilesystemNotFound {
-        message: format!(
-            "Existing Macro metadata root not found for {}",
-            workspace_path.display()
-        ),
-    })
-}
-#[tauri::command]
-pub async fn workspace_acquire_plan_lifecycle_lock(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    branch_name: String,
-    plan_id: String,
-) -> Result<String> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root = resolve_metadata_root(workspace_path, git_state.inner().clone()).await?;
-    let guard = workspace::lock_plan_lifecycle(&metadata_root, &branch_name, &plan_id).await?;
-    let lease_id = uuid::Uuid::new_v4().to_string();
-    let leases = PLAN_LIFECYCLE_LEASES.get_or_init(|| StdMutex::new(HashMap::new()));
-    leases
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(
-            lease_id.clone(),
-            LifecycleLease {
-                expires_at: Instant::now() + LIFECYCLE_LEASE_TTL,
-                value: guard,
-            },
-        );
-    spawn_lifecycle_lease_expiry(leases, lease_id.clone());
-    Ok(lease_id)
-}
-
-#[tauri::command]
-pub fn workspace_renew_plan_lifecycle_lock(lease_id: String) -> Result<()> {
-    renew_lifecycle_lease(
-        PLAN_LIFECYCLE_LEASES.get_or_init(|| StdMutex::new(HashMap::new())),
-        &lease_id,
-        "The plan lifecycle lease is invalid or has expired.",
-    )
-}
-
-#[tauri::command]
-pub fn workspace_release_plan_lifecycle_lock(lease_id: String) -> Result<()> {
-    let normalized = lease_id.trim();
-    if normalized.is_empty() {
-        return Err(BackendError::Validation(
-            "The plan lifecycle lease is invalid.".to_string(),
-        ));
-    }
-    PLAN_LIFECYCLE_LEASES
-        .get_or_init(|| StdMutex::new(HashMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(normalized);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn workspace_acquire_task_lifecycle_lock(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    direct_project_paths: Option<Vec<String>>,
-) -> Result<String> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root = resolve_metadata_root(workspace_path, git_state.inner().clone()).await?;
-    let project_guards =
-        workspace::lock_direct_project_admission(&direct_project_paths.unwrap_or_default()).await?;
-    let guard = workspace::lock_task_lifecycle(&metadata_root, &task_id).await?;
-    let lease_id = uuid::Uuid::new_v4().to_string();
-    let task_id = task_id.trim().to_string();
-    let leases = TASK_LIFECYCLE_LEASES.get_or_init(|| StdMutex::new(HashMap::new()));
-    leases
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(
-            lease_id.clone(),
-            LifecycleLease {
-                expires_at: Instant::now() + LIFECYCLE_LEASE_TTL,
-                value: TaskLifecycleLease {
-                    metadata_root: workspace::workspace_state_lock_key(&metadata_root),
-                    task_id,
-                    _guard: guard,
-                    _project_guards: project_guards,
-                },
-            },
-        );
-    spawn_lifecycle_lease_expiry(leases, lease_id.clone());
-    Ok(lease_id)
-}
-
-fn task_lifecycle_lease_metadata_root(lease_id: &str, task_id: &str) -> Option<PathBuf> {
-    let leases = TASK_LIFECYCLE_LEASES.get_or_init(|| StdMutex::new(HashMap::new()));
-    let normalized = lease_id.trim();
-    let now = Instant::now();
-    let mut leases = leases
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if leases
-        .get(normalized)
-        .map(|lease| lease.expires_at <= now)
-        .unwrap_or(false)
-    {
-        leases.remove(normalized);
-    }
-    leases
-        .get(normalized)
-        .map(|lease| &lease.value)
-        .filter(|lease| lease.task_id == task_id.trim())
-        .map(|lease| lease.metadata_root.clone())
-}
-
-#[tauri::command]
-pub fn workspace_renew_task_lifecycle_lock(lease_id: String) -> Result<()> {
-    renew_lifecycle_lease(
-        TASK_LIFECYCLE_LEASES.get_or_init(|| StdMutex::new(HashMap::new())),
-        &lease_id,
-        "The task lifecycle lease is invalid or has expired.",
-    )
-}
-
-#[tauri::command]
-pub fn workspace_release_task_lifecycle_lock(lease_id: String) -> Result<()> {
-    let normalized = lease_id.trim();
-    if normalized.is_empty() {
-        return Err(BackendError::Validation(
-            "The task lifecycle lease is invalid.".to_string(),
-        ));
-    }
-    TASK_LIFECYCLE_LEASES
-        .get_or_init(|| StdMutex::new(HashMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(normalized);
-    Ok(())
 }
 
 #[tauri::command]
@@ -696,12 +456,6 @@ fn emit_config_diagnostic(app: &tauri::AppHandle, document: &crate::config::Conf
     }
 }
 
-fn to_backend_error(error: CommandError) -> BackendError {
-    BackendError::Internal {
-        message: error.message,
-    }
-}
-
 #[derive(Clone, Default)]
 pub struct ProjectOperationStore {
     operations: Arc<Mutex<HashMap<String, watch::Sender<bool>>>>,
@@ -761,38 +515,6 @@ impl Drop for ProjectOperationGuard {
             store.remove(&request_id).await;
         });
     }
-}
-
-fn to_backend_db_error(error: crate::db::DbError) -> BackendError {
-    BackendError::Internal {
-        message: error.to_string(),
-    }
-}
-
-async fn load_db_pool(pool: &State<'_, DbPool>) -> Result<sqlx::SqlitePool> {
-    crate::commands::get_pool(pool)
-        .await
-        .map_err(to_backend_error)
-}
-
-async fn load_live_terminal_project_ids(
-    db_pool: &sqlx::SqlitePool,
-    terminal_store: &TerminalSessionStore,
-) -> Result<HashSet<String>> {
-    let stored_tabs = repository::list_terminal_tabs(db_pool)
-        .await
-        .map_err(to_backend_db_error)?;
-    let live_tab_ids = terminal_store
-        .live_tab_ids()
-        .await
-        .into_iter()
-        .collect::<HashSet<_>>();
-
-    Ok(stored_tabs
-        .into_iter()
-        .filter(|tab| live_tab_ids.contains(&tab.id))
-        .map(|tab| tab.project_id)
-        .collect())
 }
 
 async fn observe_workspace_bootstrap(
@@ -913,14 +635,6 @@ pub async fn workspace_list_projects(
 }
 
 #[tauri::command]
-pub async fn workspace_list_tasks(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-) -> Result<WorkspaceTaskCatalogDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    workspace::read_workspace_tasks(&workspace_path).await
-}
-
-#[tauri::command]
 pub async fn workspace_get_metadata(
     workspace_root: State<'_, WorkspaceMetadataRoot>,
     git_state: State<'_, GitState>,
@@ -1034,159 +748,11 @@ pub async fn workspace_get_active_root(workspace_root: State<'_, WorkspaceRoot>)
 }
 
 #[tauri::command]
-pub async fn workspace_architect_list_plans(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    request: WorkspaceArchitectListPlansRequestDto,
-) -> Result<WorkspaceArchitectPlanListDto> {
-    let trace_request_id = request
-        .request_id
-        .as_deref()
-        .unwrap_or("uncorrelated")
-        .to_string();
-    tracing::info!(
-        action = "architect_list_command_started",
-        request_id = %trace_request_id,
-        branch = %request.branch_name
-    );
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    let result = workspace::architect::list_plans(&workspace_path, &metadata_root, request).await;
-    match &result {
-        Ok(list) => tracing::info!(
-            action = "architect_list_command_succeeded",
-            request_id = %trace_request_id,
-            plan_count = list.plans.len()
-        ),
-        Err(error) => tracing::warn!(
-            action = "architect_list_command_failed",
-            request_id = %trace_request_id,
-            error = %error
-        ),
-    }
-    result
-}
-
-#[tauri::command]
-pub async fn workspace_architect_activate_plan_head(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    request: WorkspaceArchitectActivatePlanHeadRequestDto,
-) -> Result<Option<WorkspaceArchitectPlanActivationHeadDto>> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::architect::activate_plan_head(&workspace_path, &metadata_root, request).await
-}
-
-#[tauri::command]
-pub async fn workspace_architect_activate_plan_chat(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    request: WorkspaceArchitectActivatePlanChatRequestDto,
-) -> Result<Option<WorkspaceArchitectPlanTranscriptDto>> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::architect::activate_plan_chat(&workspace_path, &metadata_root, request).await
-}
-
-#[tauri::command]
-pub async fn workspace_architect_invalidate(branch_name: Option<String>) -> Result<()> {
-    workspace::architect::invalidate(branch_name).await;
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn workspace_preview_project_git_setup(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    project_operations: State<'_, ProjectOperationStore>,
-    path: Option<String>,
-    request_id: Option<String>,
-) -> Result<ProjectGitFlowDetectionDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let operation = project_operations.register(request_id.as_deref()).await;
-    workspace::preview_project_git_setup_async(
-        &workspace_path,
-        path.as_deref(),
-        operation.as_ref().map(ProjectOperationGuard::receiver),
-    )
-    .await
-}
-
-#[tauri::command]
 pub async fn workspace_cancel_project_operation(
     project_operations: State<'_, ProjectOperationStore>,
     request_id: String,
 ) -> Result<bool> {
     Ok(project_operations.cancel(&request_id).await)
-}
-
-#[tauri::command]
-pub async fn workspace_preview_project_access_change(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    project_id: String,
-    target_read_only: bool,
-) -> Result<ProjectAccessChangePreviewDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    let db_pool = load_db_pool(&pool).await?;
-    let worktrees = repository::list_git_worktrees_by_project(&db_pool, &project_id)
-        .await
-        .map_err(to_backend_db_error)?;
-    let live_terminal_project_ids =
-        load_live_terminal_project_ids(&db_pool, terminal_store.inner()).await?;
-
-    workspace::preview_project_access_change(
-        &workspace_path,
-        &metadata_root,
-        &project_id,
-        target_read_only,
-        &worktrees,
-        &live_terminal_project_ids,
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_set_active_root(
-    workspace_root: State<'_, WorkspaceRoot>,
-    path: String,
-) -> Result<String> {
-    let trimmed_path = path.trim();
-    if parse_wsl_unc_path(trimmed_path).is_some() {
-        let mut guard = workspace_root.inner().write().await;
-        *guard = PathBuf::from(trimmed_path);
-        return Ok(trimmed_path.to_string());
-    }
-
-    let candidate = PathBuf::from(trimmed_path);
-    let base = workspace_root.inner().read().await.clone();
-    let candidate = if candidate.is_absolute() {
-        candidate
-    } else {
-        base.join(candidate)
-    };
-    let resolved = candidate.canonicalize().map_err(|_| {
-        crate::core::error::BackendError::FilesystemNotFound {
-            message: "Workspace path not found".to_string(),
-        }
-    })?;
-
-    if !resolved.is_dir() {
-        return Err(crate::core::error::BackendError::FilesystemIsFile {
-            message: "Workspace path must be a directory".to_string(),
-        });
-    }
-
-    let mut guard = workspace_root.inner().write().await;
-    *guard = resolved.clone();
-    Ok(resolved.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -1244,88 +810,6 @@ pub async fn workspace_create_project(
         Err(error) => tracing::warn!(
             action = "project_create_command_failed",
             operation = "create_project",
-            request_id = %trace_request_id,
-            error = %error
-        ),
-    }
-    if result.is_ok() {
-        reconcile_after_committed_operation(
-            &app,
-            "project creation",
-            None,
-            &workspace_path,
-            &metadata_root,
-            git_state.inner().clone(),
-            config_manager.inner(),
-            config_watcher.inner(),
-        )
-        .await;
-    }
-    result
-}
-
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn workspace_create_project_with_git_setup(
-    app: tauri::AppHandle,
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    config_manager: State<'_, ConfigManager>,
-    config_watcher: State<'_, ConfigWatcherState>,
-    project_operations: State<'_, ProjectOperationStore>,
-    name: String,
-    description: String,
-    group_id: Option<String>,
-    group_name: Option<String>,
-    path: String,
-    git_flow_settings: Option<ProjectGitFlowSettingsDto>,
-    git_setup_actions: Vec<String>,
-    expected_repo_root_path: Option<String>,
-    expected_setup_state: String,
-    expected_recommended_action_sequence: Vec<String>,
-    request_id: Option<String>,
-) -> Result<ProjectGitSetupCommitResultDto> {
-    let trace_request_id = request_id.as_deref().unwrap_or("uncorrelated").to_string();
-    tracing::info!(
-        action = "project_create_command_started",
-        operation = "create_project_with_git_setup",
-        request_id = %trace_request_id
-    );
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    let operation = project_operations.register(request_id.as_deref()).await;
-    let request = CreateProjectRequest {
-        name,
-        description,
-        group_id,
-        group_name,
-        path: Some(path),
-        git_flow_settings,
-        direct_edit: false,
-    };
-
-    let result = workspace::create_project_with_git_setup(
-        &workspace_path,
-        &metadata_root,
-        request,
-        &git_setup_actions,
-        expected_repo_root_path.as_deref(),
-        &expected_setup_state,
-        &expected_recommended_action_sequence,
-        operation.as_ref().map(ProjectOperationGuard::receiver),
-    )
-    .await;
-    match &result {
-        Ok(result) => tracing::info!(
-            action = "project_create_command_succeeded",
-            operation = "create_project_with_git_setup",
-            request_id = %trace_request_id,
-            project_id = %result.project.id
-        ),
-        Err(error) => tracing::warn!(
-            action = "project_create_command_failed",
-            operation = "create_project_with_git_setup",
             request_id = %trace_request_id,
             error = %error
         ),
@@ -1554,139 +1038,6 @@ pub async fn workspace_rename_project(
 }
 
 #[tauri::command]
-pub async fn workspace_update_project_git_flow(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    project_id: String,
-    git_flow_settings: ProjectGitFlowSettingsDto,
-) -> Result<ProjectDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::update_project_git_flow(
-        &workspace_path,
-        &metadata_root,
-        &project_id,
-        &git_flow_settings,
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_update_project_git_flow_with_setup(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    params: WorkspaceUpdateProjectGitFlowWithSetupParams,
-) -> Result<ProjectGitSetupCommitResultDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::update_project_git_flow_with_setup(
-        &workspace_path,
-        &metadata_root,
-        workspace::UpdateProjectGitFlowWithSetupInput {
-            project_id: &params.project_id,
-            git_flow_settings: &params.git_flow_settings,
-            git_setup_actions: &params.git_setup_actions,
-            expected_repo_root_path: params.expected_repo_root_path.as_deref(),
-            expected_setup_state: &params.expected_setup_state,
-            expected_recommended_action_sequence: &params.expected_recommended_action_sequence,
-        },
-    )
-    .await
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceUpdateProjectGitFlowWithSetupParams {
-    project_id: String,
-    git_flow_settings: ProjectGitFlowSettingsDto,
-    git_setup_actions: Vec<String>,
-    expected_repo_root_path: Option<String>,
-    expected_setup_state: String,
-    expected_recommended_action_sequence: Vec<String>,
-}
-
-#[tauri::command]
-pub async fn workspace_update_project_access(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    project_id: String,
-    user_read_only: bool,
-    direct_edit: Option<bool>,
-    confirmed_migration: bool,
-) -> Result<ProjectDto> {
-    tracing::info!(
-        action = "workspace_update_project_access_command_started",
-        project_id = %project_id,
-        user_read_only = user_read_only,
-        confirmed_migration = confirmed_migration
-    );
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    let db_pool = load_db_pool(&pool).await?;
-    let worktrees = repository::list_git_worktrees_by_project(&db_pool, &project_id)
-        .await
-        .map_err(to_backend_db_error)?;
-    let live_terminal_project_ids =
-        load_live_terminal_project_ids(&db_pool, terminal_store.inner()).await?;
-    let current_project = workspace::get_project(&workspace_path, &metadata_root, &project_id)
-        .await?
-        .ok_or_else(|| BackendError::Validation(format!("Unknown project id: {}", project_id)))?;
-    let next_direct_edit = direct_edit.unwrap_or(current_project.direct_edit);
-    let target_read_only = user_read_only
-        || (current_project.git_setup_state != "ready"
-            && !(current_project.git_setup_state == "not_git" && next_direct_edit));
-    let access_preview = workspace::preview_project_access_change(
-        &workspace_path,
-        &metadata_root,
-        &project_id,
-        target_read_only,
-        &worktrees,
-        &live_terminal_project_ids,
-    )
-    .await?;
-    tracing::info!(
-        action = "workspace_update_project_access_command_preview",
-        project_id = %project_id,
-        user_read_only = user_read_only,
-        confirmed_migration = confirmed_migration,
-        worktree_count = worktrees.len(),
-        live_terminal_project_count = live_terminal_project_ids.len(),
-        preview_can_apply = access_preview.can_apply,
-        preview_requires_confirmation = access_preview.requires_confirmation,
-        preview_blocking_reasons = ?access_preview.blocking_reasons
-    );
-    let project = workspace::update_project_access(
-        &workspace_path,
-        &metadata_root,
-        &project_id,
-        user_read_only,
-        Some(next_direct_edit),
-        confirmed_migration,
-        Some(&access_preview),
-    )
-    .await?;
-    if target_read_only {
-        repository::update_git_worktree_project_access(&db_pool, &project_id, false, true)
-            .await
-            .map_err(to_backend_db_error)?;
-    }
-    tracing::info!(
-        action = "workspace_update_project_access_command_succeeded",
-        project_id = %project_id,
-        user_read_only = project.user_read_only,
-        is_read_only = project.is_read_only,
-        git_setup_state = %project.git_setup_state,
-        read_only_reason = ?project.read_only_reason
-    );
-    Ok(project)
-}
-
-#[tauri::command]
 pub async fn workspace_archive_project_group(
     workspace_root: State<'_, WorkspaceMetadataRoot>,
     git_state: State<'_, GitState>,
@@ -1842,307 +1193,6 @@ pub async fn workspace_debug_reset_project(
     .await
 }
 
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn workspace_create_manual_feature_draft(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    conversation_id: String,
-    group_id: Option<String>,
-    project_ids: Vec<String>,
-    context_project_ids: Vec<String>,
-    base_branch: Option<String>,
-    title: Option<String>,
-    description: Option<String>,
-    task_kind: String,
-    existing_branch_name: Option<String>,
-    base_commit_hash: Option<String>,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    let _ = group_id;
-    workspace::create_manual_feature_draft(
-        &workspace_path,
-        &metadata_root,
-        &task_id,
-        &conversation_id,
-        &project_ids,
-        &context_project_ids,
-        base_branch.as_deref(),
-        title.as_deref(),
-        description.as_deref(),
-        &task_kind,
-        existing_branch_name.as_deref(),
-        base_commit_hash.as_deref(),
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_finalize_manual_feature(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    conversation_id: Option<String>,
-    title: String,
-    description: String,
-    feature_slug: String,
-    task_kind: String,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::finalize_manual_feature(
-        &workspace_path,
-        &metadata_root,
-        &task_id,
-        conversation_id.as_deref(),
-        &title,
-        &description,
-        &feature_slug,
-        &task_kind,
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_pilot_mutate_manual_task(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    task_id: String,
-    mutation: workspace::pilot::WorkspacePilotManualTaskMutation,
-) -> Result<Option<ManualFeatureDto>> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root = resolve_existing_pilot_metadata_root(&workspace_path)?;
-    workspace::pilot::mutate_manual_task(&workspace_path, &metadata_root, &task_id, mutation).await
-}
-
-#[tauri::command]
-pub async fn workspace_bind_manual_feature_direct_checkpoint(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    project_id: String,
-    checkpoint_id: String,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::bind_manual_feature_direct_checkpoint(
-        &workspace_path,
-        &metadata_root,
-        &task_id,
-        &project_id,
-        &checkpoint_id,
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_revert_manual_feature_to_draft(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    conversation_id: Option<String>,
-    title: Option<String>,
-    description: Option<String>,
-    task_lifecycle_lease_id: Option<String>,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let (metadata_root, lease_id) = if let Some(lease_id) = task_lifecycle_lease_id {
-        let metadata_root =
-            task_lifecycle_lease_metadata_root(&lease_id, &task_id).ok_or_else(|| {
-                BackendError::Validation(
-                    "The task lifecycle lease is invalid or does not match this task.".to_string(),
-                )
-            })?;
-        (metadata_root, Some(lease_id))
-    } else {
-        (
-            resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?,
-            None,
-        )
-    };
-    if lease_id.is_some() {
-        workspace::revert_manual_feature_to_draft_with_existing_lifecycle_lock(
-            &workspace_path,
-            &metadata_root,
-            &task_id,
-            conversation_id.as_deref(),
-            title.as_deref(),
-            description.as_deref(),
-        )
-        .await
-    } else {
-        workspace::revert_manual_feature_to_draft(
-            &workspace_path,
-            &metadata_root,
-            &task_id,
-            conversation_id.as_deref(),
-            title.as_deref(),
-            description.as_deref(),
-        )
-        .await
-    }
-}
-
-#[tauri::command]
-pub async fn workspace_delete_manual_feature_draft(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    task_lifecycle_lease_id: Option<String>,
-) -> Result<bool> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let (metadata_root, lease_id) = if let Some(lease_id) = task_lifecycle_lease_id {
-        let metadata_root =
-            task_lifecycle_lease_metadata_root(&lease_id, &task_id).ok_or_else(|| {
-                BackendError::Validation(
-                    "The task lifecycle lease is invalid or does not match this task.".to_string(),
-                )
-            })?;
-        (metadata_root, Some(lease_id))
-    } else {
-        (
-            resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?,
-            None,
-        )
-    };
-    if lease_id.is_some() {
-        workspace::delete_manual_feature_draft_with_existing_lifecycle_lock(
-            &workspace_path,
-            &metadata_root,
-            &task_id,
-        )
-        .await
-    } else {
-        workspace::delete_manual_feature_draft(&workspace_path, &metadata_root, &task_id).await
-    }
-}
-
-#[tauri::command]
-pub async fn workspace_rename_manual_feature(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    title: String,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::rename_manual_feature(&workspace_path, &metadata_root, &task_id, &title).await
-}
-
-#[tauri::command]
-pub async fn workspace_archive_manual_feature(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    reason: Option<String>,
-    merged_at: Option<String>,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::archive_manual_feature(
-        &workspace_path,
-        &metadata_root,
-        &task_id,
-        reason.as_deref(),
-        merged_at.as_deref(),
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_restore_manual_feature(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::restore_manual_feature(&workspace_path, &metadata_root, &task_id).await
-}
-
-#[tauri::command]
-pub async fn workspace_delete_manual_feature(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    task_lifecycle_lease_id: Option<String>,
-) -> Result<()> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let (metadata_root, lease_id) = if let Some(lease_id) = task_lifecycle_lease_id {
-        let metadata_root =
-            task_lifecycle_lease_metadata_root(&lease_id, &task_id).ok_or_else(|| {
-                BackendError::Validation(
-                    "The task lifecycle lease is invalid or does not match this task.".to_string(),
-                )
-            })?;
-        (metadata_root, Some(lease_id))
-    } else {
-        (
-            resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?,
-            None,
-        )
-    };
-    if lease_id.is_some() {
-        workspace::delete_manual_feature_with_existing_lifecycle_lock(
-            &workspace_path,
-            &metadata_root,
-            &task_id,
-        )
-        .await
-    } else {
-        workspace::delete_manual_feature(&workspace_path, &metadata_root, &task_id).await
-    }
-}
-
-#[tauri::command]
-pub async fn workspace_update_standalone_task_status(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    status: String,
-    expected_revision: Option<u64>,
-    expected_status: Option<String>,
-) -> Result<Option<u64>> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::update_standalone_task_status_with_revision(
-        &workspace_path,
-        &metadata_root,
-        &task_id,
-        &status,
-        expected_revision,
-        expected_status.as_deref(),
-    )
-    .await
-}
-
-#[tauri::command]
-pub async fn workspace_update_manual_feature_merge_workflow(
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    task_id: String,
-    merge_workflow: Option<ManualFeatureMergeWorkflowDto>,
-) -> Result<ManualFeatureDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    workspace::update_manual_feature_merge_workflow(
-        &workspace_path,
-        &metadata_root,
-        &task_id,
-        merge_workflow,
-    )
-    .await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2187,11 +1237,6 @@ mod tests {
                 .unwrap();
             assert!(bootstrap.standalone_projects.is_empty());
             assert!(bootstrap.project_groups.is_empty());
-            assert!(workspace::read_workspace_tasks(workspace_path)
-                .await
-                .unwrap()
-                .tasks
-                .is_empty());
             assert!(!workspace_path.join(".macro").exists());
         }
         assert!(repo.find_reference("refs/heads/@macro").is_err());
@@ -2202,7 +1247,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn startup_observation_recovers_registry_and_tasks_from_local_macro_tip() {
+    async fn startup_observation_recovers_the_registry_from_the_local_macro_tip() {
         let temp = tempfile::tempdir().unwrap();
         let workspace_path = temp.path().join("workspace");
         let repo = startup_test_repo(&workspace_path);
@@ -2254,11 +1299,6 @@ mod tests {
         assert_eq!(project.path, "../app");
         assert!(project.direct_edit);
         assert_eq!(project.metadata.description, "Source application");
-        assert_eq!(bootstrap.plan.unwrap().id, "plan");
-        let catalog = workspace::read_workspace_tasks(&workspace_path)
-            .await
-            .unwrap();
-        assert_eq!(catalog.tasks[0]["id"], "task");
         assert_eq!(repo.refname_to_id(macro_ref).unwrap(), tip);
         assert!(repo.worktrees().unwrap().is_empty());
         assert!(!workspace_path.join(".macro").exists());
@@ -2300,9 +1340,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(bootstrap.standalone_projects[0].id, "project");
-        workspace::read_workspace_tasks(&workspace_path)
-            .await
-            .unwrap();
         let snapshot = manager
             .get_loaded_snapshot(&["project".into()])
             .await
@@ -2790,84 +1827,5 @@ mod tests {
             .await
             .unwrap();
         assert!(manager.get_snapshot(&[grouped.id]).await.is_ok());
-    }
-
-    struct DropProbe(Arc<AtomicBool>);
-
-    impl Drop for DropProbe {
-        fn drop(&mut self) {
-            self.0.store(true, Ordering::SeqCst);
-        }
-    }
-
-    #[tokio::test]
-    async fn abandoned_lifecycle_lease_releases_its_guard() {
-        let dropped = Arc::new(AtomicBool::new(false));
-        let leases = Box::leak(Box::new(StdMutex::new(HashMap::from([(
-            "abandoned".to_string(),
-            LifecycleLease {
-                expires_at: Instant::now() + Duration::from_millis(20),
-                value: DropProbe(dropped.clone()),
-            },
-        )]))));
-
-        spawn_lifecycle_lease_expiry(leases, "abandoned".to_string());
-        tokio::time::timeout(Duration::from_secs(1), async {
-            while !dropped.load(Ordering::SeqCst) {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .expect("abandoned lease must expire");
-
-        assert!(leases
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .is_empty());
-    }
-
-    #[test]
-    fn expired_lifecycle_lease_is_removed() {
-        let leases = StdMutex::new(HashMap::from([(
-            "expired".to_string(),
-            LifecycleLease {
-                expires_at: Instant::now(),
-                value: (),
-            },
-        )]));
-
-        assert!(lifecycle_lease_wait_or_remove(&leases, "expired", Instant::now()).is_none());
-        assert!(leases
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .is_empty());
-    }
-
-    #[test]
-    fn renewed_lifecycle_lease_keeps_its_guard_alive() {
-        let initial_deadline = Instant::now() + Duration::from_millis(1);
-        let leases = StdMutex::new(HashMap::from([(
-            "active".to_string(),
-            LifecycleLease {
-                expires_at: initial_deadline,
-                value: (),
-            },
-        )]));
-
-        renew_lifecycle_lease(&leases, "active", "invalid lease").expect("renew lease");
-        let renewed_deadline = leases
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get("active")
-            .expect("active lease")
-            .expires_at;
-
-        assert!(renewed_deadline > initial_deadline);
-        assert!(lifecycle_lease_wait_or_remove(
-            &leases,
-            "active",
-            renewed_deadline - Duration::from_millis(1),
-        )
-        .is_some());
     }
 }

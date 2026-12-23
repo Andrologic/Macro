@@ -83,7 +83,6 @@ const invoke = mock(async (command: string, args?: Record<string, unknown>): Pro
   }
   switch (command) {
     case 'mcp_runtime_get_snapshot': return { generatedAt: '2026-01-01T00:00:00Z', servers: [] };
-    case 'workspace_architect_list_plans': return { activePlanId: null, plans: [] };
     case 'db_get_project_context_state':
     case 'ai_get_dev_provider_overrides': return null;
     case 'db_reveal_provider_api_key': return 'synthetic-key';

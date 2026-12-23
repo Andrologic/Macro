@@ -1,5 +1,4 @@
 import { invoke, isBrowserRuntimeBridgeEnabled } from '../tauriRuntimeBridge';
-import type { ReviewCaptureRequest, ReviewCaptureInfo, ReviewCapturePage, ReviewCaptureFragment } from '../macroPilot/reviewCapture';
 
 export async function pilotDeviceName(): Promise<string> {
   return invoke('pilot_device_name');
@@ -50,30 +49,8 @@ export async function pilotSecretWrite(scope: PilotSecretScope, secret: string, 
 export async function pilotSecretDelete(scope: PilotSecretScope, generation?: string): Promise<void> {
   requireNativePilotVault(); return invoke('pilot_secret_delete', { scope, generation });
 }
-export async function pilotReviewCapture(repoPath: string, request: ReviewCaptureRequest): Promise<ReviewCaptureInfo> {
-  return invoke('pilot_review_capture', { repoPath, request });
-}
-export async function pilotReviewFiles(snapshotId: string, cursor?: string): Promise<ReviewCapturePage> {
-  return invoke('pilot_review_files', { snapshotId, cursor: cursor ?? null });
-}
-export async function pilotReviewRead(snapshotId: string, fileId: string, offsetBytes: number): Promise<ReviewCaptureFragment> {
-  return invoke('pilot_review_read', { snapshotId, fileId, offsetBytes });
-}
-export async function pilotReviewFresh(snapshotId: string, request: ReviewCaptureRequest): Promise<boolean> {
-  return invoke('pilot_review_fresh', { snapshotId, request });
-}
-export async function pilotReviewRelease(snapshotId: string): Promise<void> {
-  return invoke('pilot_review_release', { snapshotId });
-}
 export async function pilotContentPolicy(): Promise<string[]> {
   return invoke('pilot_content_policy');
-}
-export async function pilotReviewCommit(input: {
-  snapshotId: string; request: ReviewCaptureRequest;
-  key: string; expectedValueJson: string | null; valueJson: string; executeBefore: string;
-  branches?: { base: string; head: string };
-}): Promise<boolean> {
-  return invoke('pilot_review_commit', { input });
 }
 export interface PilotToolTraceMetadata {
   message_id: string; trace_index: number; tool_call_id: string; tool_name: string;

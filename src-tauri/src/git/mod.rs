@@ -17,11 +17,7 @@ use crate::core::error::{BackendError, Result};
 pub(crate) mod metadata_read;
 pub mod repo;
 mod worktree;
-pub use worktree::{
-    BranchWorktreeEnsureResult, BranchWorktreeInspection, BranchWorktreeRemoveResult,
-    TaskWorktreeEnsureResult, TaskWorktreeEnsureStatus, TaskWorktreeInspection,
-    TaskWorktreeRemoveResult, TaskWorktreeStatus,
-};
+pub use worktree::TaskWorktreeStatus;
 
 // Git does not allow branch components that start with '.', so we keep a
 // dedicated metadata branch with a valid ref name and expose it as logical
@@ -1173,29 +1169,6 @@ impl GitState {
         Ok(repo_arc)
     }
 
-    /// Evict a cached repository handle so the next open observes fresh ODB state.
-    pub fn invalidate_repo_if_same(
-        &self,
-        path: &Path,
-        expected: &Arc<Mutex<Repository>>,
-    ) -> Result<()> {
-        let canonical = canonicalize_for_cache(path);
-        let mut repos = self
-            .inner
-            .repos
-            .lock()
-            .map_err(|_| BackendError::Internal {
-                message: "Failed to lock git repository cache".to_string(),
-            })?;
-        let should_remove = repos
-            .get(&canonical)
-            .is_some_and(|cached| Arc::ptr_eq(cached, expected));
-        if should_remove {
-            repos.remove(&canonical);
-        }
-        Ok(())
-    }
-
     #[allow(dead_code)]
     pub fn get_worktree(&self, task_id: &str) -> Option<PathBuf> {
         self.inner
@@ -1311,11 +1284,6 @@ impl GitState {
             worktree_path,
             repaired_after_move: false,
         })
-    }
-
-    pub fn ensure_macro_metadata_worktree(&self, repo: &Repository) -> Result<PathBuf> {
-        let ensured = self.ensure_macro_metadata_worktree_with_status(repo)?;
-        Ok(ensured.worktree_path)
     }
 
     pub fn resolve_macro_metadata_root_with_status(
@@ -1649,37 +1617,6 @@ mod tests {
         assert!(find_existing_macro_metadata_worktree_root(&workspace).is_none());
     }
 
-    #[test]
-    fn lifecycle_repo_eviction_preserves_borrowers_and_replacement_handles() {
-        let first = TempDir::new().unwrap();
-        let second = TempDir::new().unwrap();
-        init_repo(first.path());
-        init_repo(second.path());
-        let state = GitState::new();
-        let borrowed = state.open_repo(first.path()).unwrap();
-        let unrelated = state.open_repo(second.path()).unwrap();
-        state
-            .invalidate_repo_if_same(first.path(), &borrowed)
-            .unwrap();
-        assert!(
-            borrowed.lock().unwrap().head().is_ok(),
-            "admitted borrower remains valid"
-        );
-        let replacement = state.open_repo(first.path()).unwrap();
-        assert!(!Arc::ptr_eq(&borrowed, &replacement));
-        state
-            .invalidate_repo_if_same(first.path(), &borrowed)
-            .unwrap();
-        assert!(Arc::ptr_eq(
-            &state.open_repo(first.path()).unwrap(),
-            &replacement
-        ));
-        assert!(Arc::ptr_eq(
-            &state.open_repo(second.path()).unwrap(),
-            &unrelated
-        ));
-    }
-
     fn checkout_branch(repo: &Repository, branch_name: &str) {
         let head_commit = repo
             .head()
@@ -1738,30 +1675,6 @@ mod tests {
             "set origin head",
         )
         .expect("set origin head");
-    }
-
-    #[test]
-    fn test_ensure_task_worktree_creates_path() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-
-        let ensured = state
-            .ensure_task_worktree(&repo, "123", "task-123", None, None, &[])
-            .expect("worktree");
-        let worktree_path = ensured.worktree_path;
-
-        assert!(worktree_path.ends_with(Path::new(".macro/worktrees/task123")));
-        assert!(worktree_path.join(".git").exists());
-        assert_eq!(ensured.status, TaskWorktreeEnsureStatus::Created);
-        assert_eq!(
-            fs::read_to_string(temp.path().join(".gitignore")).expect("read gitignore"),
-            format!("{TASK_WORKTREE_GITIGNORE_RULE}\n")
-        );
-        assert!(repo
-            .statuses(Some(&mut repo::get_status_options()))
-            .expect("clean status after internal gitignore commit")
-            .is_empty());
     }
 
     #[test]
@@ -1883,8 +1796,9 @@ mod tests {
         fs::write(temp.path().join(".gitignore"), "node_modules").expect("write gitignore");
 
         let worktree_path = state
-            .ensure_macro_metadata_worktree(&repo)
-            .expect("metadata worktree");
+            .ensure_macro_metadata_worktree_with_status(&repo)
+            .expect("metadata worktree")
+            .worktree_path;
 
         assert!(worktree_path.join(".git").exists());
         assert_eq!(
@@ -1932,8 +1846,9 @@ mod tests {
             let repo = init_repo(&original_path);
             let state = GitState::new();
             let worktree_path = state
-                .ensure_macro_metadata_worktree(&repo)
-                .expect("metadata worktree");
+                .ensure_macro_metadata_worktree_with_status(&repo)
+                .expect("metadata worktree")
+                .worktree_path;
             fs::write(worktree_path.join("plan.txt"), "kept metadata")
                 .expect("write metadata file");
             assert!(Repository::open(&worktree_path).is_ok());
@@ -2022,8 +1937,9 @@ mod tests {
         let repo = init_repo(&primary_path);
         let state = GitState::new();
         let metadata_root = state
-            .ensure_macro_metadata_worktree(&repo)
-            .expect("metadata worktree");
+            .ensure_macro_metadata_worktree_with_status(&repo)
+            .expect("metadata worktree")
+            .worktree_path;
         fs::write(metadata_root.join("plan.txt"), "metadata from common repo")
             .expect("write metadata file");
         repo.worktree("sample_sales-linked", &linked_path, None)
@@ -2051,8 +1967,9 @@ mod tests {
         let repo = init_repo(temp.path());
         let state = GitState::new();
         let metadata_root = state
-            .ensure_macro_metadata_worktree(&repo)
-            .expect("metadata worktree");
+            .ensure_macro_metadata_worktree_with_status(&repo)
+            .expect("metadata worktree")
+            .worktree_path;
         fs::write(
             metadata_root.join("plan.txt"),
             "metadata survives unsupported extension",
@@ -2084,46 +2001,6 @@ mod tests {
     }
 
     #[test]
-    fn test_ensure_task_worktree_repairs_git_pointers_after_project_rename() {
-        let temp = TempDir::new().expect("temp dir");
-        let original_path = temp.path().join("sample-app");
-        let renamed_path = temp.path().join("sample_sales");
-        fs::create_dir(&original_path).expect("create original project dir");
-
-        {
-            let repo = init_repo(&original_path);
-            let state = GitState::new();
-            let worktree_path = state
-                .ensure_task_worktree(&repo, "rename-task", "feature/rename-task", None, None, &[])
-                .expect("task worktree")
-                .worktree_path;
-            fs::write(worktree_path.join("local-note.txt"), "kept task worktree")
-                .expect("write task worktree file");
-            assert!(Repository::open(&worktree_path).is_ok());
-        }
-
-        fs::rename(&original_path, &renamed_path).expect("rename project dir");
-        let repo = Repository::open(&renamed_path).expect("open renamed repo");
-        let state = GitState::new();
-
-        let ensured = state
-            .ensure_task_worktree(&repo, "rename-task", "feature/rename-task", None, None, &[])
-            .expect("repair task worktree");
-
-        assert_eq!(ensured.status, TaskWorktreeEnsureStatus::Reused);
-        assert!(Repository::open(&ensured.worktree_path).is_ok());
-        assert_eq!(
-            fs::read_to_string(ensured.worktree_path.join("local-note.txt"))
-                .expect("read task worktree file"),
-            "kept task worktree"
-        );
-        let gitfile =
-            fs::read_to_string(ensured.worktree_path.join(".git")).expect("read repaired gitfile");
-        assert!(!gitfile.contains("sample-app"));
-        assert!(!gitfile.contains(&original_path.to_string_lossy().to_string()));
-    }
-
-    #[test]
     fn test_ensure_task_worktree_commits_gitignore_to_develop_from_another_branch() {
         let temp = TempDir::new().expect("temp dir");
         let repo = init_repo(temp.path());
@@ -2152,144 +2029,6 @@ mod tests {
         assert!(fs::read_to_string(repo.path().join("info").join("exclude"))
             .expect("read exclude")
             .contains(TASK_WORKTREE_GITIGNORE_RULE));
-    }
-
-    #[test]
-    fn test_ensure_pilot_task_worktree_preserves_other_branches_gitignore_and_index() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let initial_commit = repo
-            .head()
-            .and_then(|head| head.peel_to_commit())
-            .expect("initial commit");
-        repo.branch("develop", &initial_commit, false)
-            .expect("create develop branch");
-        checkout_branch(&repo, "feature/active");
-
-        let develop_before = repo
-            .find_branch("develop", BranchType::Local)
-            .expect("develop branch")
-            .get()
-            .target();
-        let main_before = repo
-            .find_branch("main", BranchType::Local)
-            .expect("main branch")
-            .get()
-            .target();
-        let index_before = fs::read(repo.path().join("index")).expect("read index");
-        let gitignore_path = temp.path().join(".gitignore");
-
-        let ensured = GitState::new()
-            .ensure_pilot_task_worktree(
-                &repo,
-                "pilot-preserve",
-                "task/pilot-preserve",
-                Some("develop"),
-            )
-            .expect("pilot worktree");
-
-        assert_eq!(ensured.status, TaskWorktreeEnsureStatus::Created);
-        assert_eq!(
-            repo.find_branch("develop", BranchType::Local)
-                .expect("develop branch")
-                .get()
-                .target(),
-            develop_before
-        );
-        assert_eq!(
-            repo.find_branch("main", BranchType::Local)
-                .expect("main branch")
-                .get()
-                .target(),
-            main_before
-        );
-        assert!(!gitignore_path.exists());
-        assert_eq!(
-            fs::read(repo.path().join("index")).expect("read index"),
-            index_before
-        );
-        assert_eq!(
-            current_branch_name_for_test(&repo).as_deref(),
-            Some("feature/active")
-        );
-        assert_eq!(
-            current_branch_name_for_test(
-                &Repository::open(&ensured.worktree_path).expect("open pilot worktree")
-            )
-            .as_deref(),
-            Some("task/pilot-preserve")
-        );
-    }
-
-    #[test]
-    fn test_ensure_pilot_task_worktree_reuses_ready_worktree_without_shared_changes() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let first = state
-            .ensure_pilot_task_worktree(&repo, "pilot-reuse", "task/pilot-reuse", Some("main"))
-            .expect("first pilot worktree");
-        let index_before = fs::read(repo.path().join("index")).ok();
-        let main_before = repo
-            .find_branch("main", BranchType::Local)
-            .expect("main branch")
-            .get()
-            .target();
-
-        let second = state
-            .ensure_pilot_task_worktree(&repo, "pilot-reuse", "task/pilot-reuse", Some("main"))
-            .expect("reused pilot worktree");
-
-        assert_eq!(second.status, TaskWorktreeEnsureStatus::Reused);
-        assert_eq!(second.worktree_path, first.worktree_path);
-        assert_eq!(second.branch_name, "task/pilot-reuse");
-        assert_eq!(
-            repo.find_branch("main", BranchType::Local)
-                .expect("main branch")
-                .get()
-                .target(),
-            main_before
-        );
-        assert_eq!(fs::read(repo.path().join("index")).ok(), index_before);
-        assert!(!temp.path().join(".gitignore").exists());
-    }
-
-    #[test]
-    fn test_ensure_pilot_task_worktree_refuses_stale_registration_without_repair() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let ensured = state
-            .ensure_pilot_task_worktree(&repo, "pilot-stale", "task/pilot-stale", Some("main"))
-            .expect("pilot worktree");
-        let admin_dir = repo.path().join("worktrees").join("taskpilot-stale");
-        let admin_head_before = fs::read(admin_dir.join("HEAD")).expect("read admin HEAD");
-        let index_before = fs::read(repo.path().join("index")).ok();
-        let branch_before = repo
-            .find_branch("task/pilot-stale", BranchType::Local)
-            .expect("pilot branch")
-            .get()
-            .target();
-        fs::remove_dir_all(&ensured.worktree_path).expect("remove stale worktree path");
-
-        let error = state
-            .ensure_pilot_task_worktree(&repo, "pilot-stale", "task/pilot-stale", Some("main"))
-            .expect_err("stale registration should be refused");
-        assert!(matches!(error, BackendError::Git { .. }));
-        assert_eq!(
-            repo.find_branch("task/pilot-stale", BranchType::Local)
-                .expect("pilot branch")
-                .get()
-                .target(),
-            branch_before
-        );
-        assert_eq!(fs::read(repo.path().join("index")).ok(), index_before);
-        assert_eq!(
-            fs::read(admin_dir.join("HEAD")).expect("read admin HEAD"),
-            admin_head_before
-        );
-        assert!(repo.find_worktree("taskpilot-stale").is_ok());
-        assert!(!temp.path().join(".gitignore").exists());
     }
 
     #[test]
@@ -2725,281 +2464,6 @@ mod tests {
     }
 
     #[test]
-    fn test_pilot_worktree_refuses_replacement_repository_without_touching_it() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let task = "pilot-replacement";
-        let branch = "feature/pilot-replacement";
-        let created = state
-            .ensure_pilot_task_worktree(&repo, task, branch, Some("main"))
-            .expect("worktree");
-        let admin = Repository::open(&created.worktree_path)
-            .expect("open worktree")
-            .path()
-            .to_path_buf();
-        let registration_before = fs::read(admin.join("gitdir")).expect("registration");
-        fs::remove_dir_all(&created.worktree_path).expect("remove original directory");
-        let foreign = init_repo(&created.worktree_path);
-        checkout_branch(&foreign, branch);
-        let foreign_head = foreign.head().expect("foreign head").target();
-        let foreign_config = fs::read(foreign.path().join("config")).expect("foreign config");
-        let data_before = fs::read(created.worktree_path.join("README.md")).expect("foreign data");
-        assert_eq!(
-            state
-                .diagnose_task_worktree(&repo, task, Some(branch))
-                .expect("inspect")
-                .status,
-            TaskWorktreeStatus::InvalidRepo
-        );
-        assert!(state
-            .ensure_pilot_task_worktree(&repo, task, branch, Some("main"))
-            .is_err());
-        assert!(state
-            .remove_pilot_task_worktree(&repo, task, branch)
-            .is_err());
-        assert_eq!(
-            fs::read(created.worktree_path.join("README.md")).expect("foreign data preserved"),
-            data_before
-        );
-        assert_eq!(
-            fs::read(foreign.path().join("config")).expect("foreign config preserved"),
-            foreign_config
-        );
-        assert_eq!(
-            foreign.head().expect("foreign head preserved").target(),
-            foreign_head
-        );
-        assert_eq!(
-            fs::read(admin.join("gitdir")).expect("registration preserved"),
-            registration_before
-        );
-    }
-
-    #[test]
-    fn test_pilot_worktree_refuses_links_to_another_registration() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let task = "pilot-crosslink";
-        let branch = "feature/pilot-crosslink";
-        let created = state
-            .ensure_pilot_task_worktree(&repo, task, branch, Some("main"))
-            .expect("worktree");
-        let other = state
-            .ensure_pilot_task_worktree(&repo, "pilot-other", "feature/pilot-other", Some("main"))
-            .expect("other worktree");
-        let own_admin = Repository::open(&created.worktree_path)
-            .expect("open worktree")
-            .path()
-            .to_path_buf();
-        let other_admin = Repository::open(&other.worktree_path)
-            .expect("open other worktree")
-            .path()
-            .to_path_buf();
-        // Keep the same branch name so a branch-only check cannot catch the substitution.
-        fs::write(
-            other_admin.join("HEAD"),
-            format!("ref: refs/heads/{branch}\n"),
-        )
-        .expect("same branch fixture");
-        let own_gitfile = fs::read(created.worktree_path.join(".git")).expect("own gitfile");
-        let other_gitfile = fs::read(other.worktree_path.join(".git")).expect("other gitfile");
-        fs::write(created.worktree_path.join(".git"), &other_gitfile).expect("crosslink");
-        assert_eq!(
-            state
-                .diagnose_task_worktree(&repo, task, Some(branch))
-                .expect("inspect crosslink")
-                .status,
-            TaskWorktreeStatus::InvalidRepo
-        );
-        assert!(state
-            .ensure_pilot_task_worktree(&repo, task, branch, Some("main"))
-            .is_err());
-        assert!(state
-            .remove_pilot_task_worktree(&repo, task, branch)
-            .is_err());
-        assert_eq!(
-            fs::read(created.worktree_path.join(".git")).expect("crosslink preserved"),
-            other_gitfile
-        );
-        assert!(created.worktree_path.join("README.md").exists());
-        assert!(other.worktree_path.join("README.md").exists());
-        assert!(own_admin.exists() && other_admin.exists());
-
-        // The reverse administrative link must point back to this precise gitfile too.
-        fs::write(created.worktree_path.join(".git"), own_gitfile).expect("restore fixture link");
-        fs::write(
-            own_admin.join("gitdir"),
-            other
-                .worktree_path
-                .join(".git")
-                .to_string_lossy()
-                .as_bytes(),
-        )
-        .expect("wrong reverse link");
-        assert_eq!(
-            state
-                .diagnose_task_worktree(&repo, task, Some(branch))
-                .expect("inspect reverse link")
-                .status,
-            TaskWorktreeStatus::InvalidRepo
-        );
-        assert!(state
-            .remove_pilot_task_worktree(&repo, task, branch)
-            .is_err());
-        assert!(created.worktree_path.join("README.md").exists());
-        assert!(other.worktree_path.join("README.md").exists());
-    }
-
-    #[test]
-    fn test_remove_pilot_task_worktree_leaves_third_party_worktree_unchanged() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let pilot = state
-            .ensure_pilot_task_worktree(&repo, "pilot-remove", "task/pilot-remove", Some("main"))
-            .expect("pilot worktree");
-
-        let third_branch = "feature/third-party";
-        let head = repo
-            .head()
-            .and_then(|head| head.peel_to_commit())
-            .expect("head commit");
-        repo.branch(third_branch, &head, false)
-            .expect("third-party branch");
-        let third_path = temp
-            .path()
-            .join(".macro")
-            .join("worktrees")
-            .join("third-party");
-        let reference = repo
-            .find_reference("refs/heads/feature/third-party")
-            .expect("third-party reference");
-        let mut options = WorktreeAddOptions::new();
-        options.reference(Some(&reference));
-        repo.worktree("third-party", &third_path, Some(&options))
-            .expect("third-party worktree");
-        let third_head_before = fs::read(
-            repo.path()
-                .join("worktrees")
-                .join("third-party")
-                .join("HEAD"),
-        )
-        .expect("read third-party HEAD");
-
-        let removed = state
-            .remove_pilot_task_worktree(&repo, "pilot-remove", "task/pilot-remove")
-            .expect("remove pilot worktree");
-
-        assert!(removed.removed_path);
-        assert!(removed.pruned_registration);
-        assert!(!pilot.worktree_path.exists());
-        assert!(third_path.exists());
-        assert!(repo.find_worktree("third-party").is_ok());
-        assert_eq!(
-            fs::read(
-                repo.path()
-                    .join("worktrees")
-                    .join("third-party")
-                    .join("HEAD")
-            )
-            .expect("read third-party HEAD"),
-            third_head_before
-        );
-    }
-
-    #[test]
-    fn test_remove_pilot_task_worktree_is_idempotent_when_absent() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-
-        let removed = state
-            .remove_pilot_task_worktree(&repo, "pilot-absent", "task/pilot-absent")
-            .expect("absent pilot worktree");
-
-        assert!(removed.already_absent);
-        assert!(!removed.removed_path);
-        assert!(!removed.pruned_registration);
-        assert!(!temp.path().join(".macro").exists());
-        assert!(repo.find_worktree("taskpilot-absent").is_err());
-    }
-
-    #[test]
-    fn test_remove_pilot_task_worktree_refuses_unknown_dirty_state_without_repair() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let pilot = state
-            .ensure_pilot_task_worktree(
-                &repo,
-                "pilot-unknown-dirty",
-                "task/pilot-unknown-dirty",
-                Some("main"),
-            )
-            .expect("pilot worktree");
-        let admin_dir = repo
-            .path()
-            .join("worktrees")
-            .join("taskpilot-unknown-dirty");
-        let admin_head_before = fs::read(admin_dir.join("HEAD")).expect("read admin HEAD");
-        let branch_before = repo
-            .find_branch("task/pilot-unknown-dirty", BranchType::Local)
-            .expect("pilot branch")
-            .get()
-            .target();
-        fs::remove_dir_all(&pilot.worktree_path).expect("remove worktree path");
-
-        let error = state
-            .remove_pilot_task_worktree(&repo, "pilot-unknown-dirty", "task/pilot-unknown-dirty")
-            .expect_err("unknown dirty state should be refused");
-
-        assert!(matches!(error, BackendError::Git { .. }));
-        assert_eq!(
-            repo.find_branch("task/pilot-unknown-dirty", BranchType::Local)
-                .expect("pilot branch")
-                .get()
-                .target(),
-            branch_before
-        );
-        assert_eq!(
-            fs::read(admin_dir.join("HEAD")).expect("read admin HEAD"),
-            admin_head_before
-        );
-        assert!(repo.find_worktree("taskpilot-unknown-dirty").is_ok());
-    }
-
-    #[test]
-    fn test_remove_pilot_task_worktree_refuses_wrong_branch_without_removing() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let pilot = state
-            .ensure_pilot_task_worktree(
-                &repo,
-                "pilot-wrong-branch",
-                "task/pilot-right",
-                Some("main"),
-            )
-            .expect("pilot worktree");
-        let admin_dir = repo.path().join("worktrees").join("taskpilot-wrong-branch");
-        let admin_head_before = fs::read(admin_dir.join("HEAD")).expect("read admin HEAD");
-
-        let error = state
-            .remove_pilot_task_worktree(&repo, "pilot-wrong-branch", "task/pilot-wrong")
-            .expect_err("wrong branch should be refused");
-
-        assert!(matches!(error, BackendError::Git { .. }));
-        assert!(pilot.worktree_path.exists());
-        assert!(repo.find_worktree("taskpilot-wrong-branch").is_ok());
-        assert_eq!(
-            fs::read(admin_dir.join("HEAD")).expect("read admin HEAD"),
-            admin_head_before
-        );
-    }
-
-    #[test]
     fn test_debug_reset_macro_project_artifacts_removes_local_macro_metadata() {
         let temp = TempDir::new().expect("temp dir");
         let repo = init_repo(temp.path());
@@ -3011,8 +2475,9 @@ mod tests {
             .worktree_path;
         fs::write(task_worktree.join("dirty.txt"), "dirty").expect("dirty worktree");
         let metadata_worktree = state
-            .ensure_macro_metadata_worktree(&repo)
-            .expect("metadata worktree");
+            .ensure_macro_metadata_worktree_with_status(&repo)
+            .expect("metadata worktree")
+            .worktree_path;
         fs::write(temp.path().join(".macro").join("legacy.txt"), "legacy")
             .expect("write legacy metadata");
 
@@ -3110,105 +2575,6 @@ mod tests {
         assert!(repo.find_worktree("taskexternal-debug").is_ok());
         assert!(repo.find_worktree(MACRO_WORKTREE_NAME).is_ok());
         assert!(macro_root.exists());
-    }
-
-    #[test]
-    fn test_ensure_task_worktree_recovers_stale_cached_path() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-
-        let ensured = state
-            .ensure_task_worktree(&repo, "stale-cache", "task-stale-cache", None, None, &[])
-            .expect("worktree");
-        assert!(ensured.created_by_this_call);
-        let reused = state
-            .ensure_task_worktree(&repo, "stale-cache", "task-stale-cache", None, None, &[])
-            .unwrap();
-        assert!(!reused.created_by_this_call);
-        let worktree_path = ensured.worktree_path.clone();
-        fs::remove_dir_all(&worktree_path).expect("remove worktree path");
-
-        let repaired = state
-            .ensure_task_worktree(&repo, "stale-cache", "task-stale-cache", None, None, &[])
-            .expect("repaired worktree");
-
-        assert_eq!(repaired.status, TaskWorktreeEnsureStatus::Repaired);
-        assert!(repaired.created_by_this_call);
-        assert!(repaired.worktree_path.exists());
-        assert!(repaired.worktree_path.join(".git").exists());
-    }
-
-    #[test]
-    fn test_ensure_task_worktree_repairs_registered_missing_path() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-
-        let worktree_path = state
-            .ensure_task_worktree(
-                &repo,
-                "registered-missing",
-                "task-registered-missing",
-                None,
-                None,
-                &[],
-            )
-            .expect("worktree")
-            .worktree_path;
-
-        fs::remove_dir_all(&worktree_path).expect("remove worktree path");
-        assert!(repo.find_worktree("taskregistered-missing").is_ok());
-
-        let repaired = state
-            .ensure_task_worktree(
-                &repo,
-                "registered-missing",
-                "task-registered-missing",
-                None,
-                None,
-                &[],
-            )
-            .expect("repaired worktree");
-
-        assert_eq!(repaired.status, TaskWorktreeEnsureStatus::Repaired);
-        assert!(repaired.created_by_this_call);
-        assert!(repaired.worktree_path.exists());
-        assert!(repo.find_worktree("taskregistered-missing").is_ok());
-    }
-
-    #[test]
-    fn test_ensure_task_worktree_preserves_orphan_path_without_registration() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-        let workdir = repo.workdir().expect("workdir");
-        let orphan_path = workdir.join(".macro").join("worktrees").join("taskorphan");
-        fs::create_dir_all(&orphan_path).expect("create orphan path");
-        fs::write(orphan_path.join("README.md"), "orphan").expect("write orphan file");
-
-        let error = state
-            .ensure_task_worktree(&repo, "orphan", "task-orphan", None, None, &[])
-            .expect_err("preserve orphan contents");
-        assert!(error.to_string().contains("preserve data"));
-        assert_eq!(
-            fs::read_to_string(orphan_path.join("README.md")).unwrap(),
-            "orphan"
-        );
-        assert!(repo.find_worktree("taskorphan").is_err());
-
-        // Moving the content out explicitly leaves a safely repairable empty directory.
-        fs::rename(orphan_path.join("README.md"), temp.path().join("saved.md")).unwrap();
-        let repaired = state
-            .ensure_task_worktree(&repo, "orphan", "task-orphan", None, None, &[])
-            .unwrap();
-        assert_eq!(repaired.status, TaskWorktreeEnsureStatus::Repaired);
-        assert!(repaired.created_by_this_call);
-        assert!(repaired.worktree_path.join(".git").exists());
-        assert_eq!(
-            fs::read_to_string(temp.path().join("saved.md")).unwrap(),
-            "orphan"
-        );
     }
 
     #[test]
@@ -3468,71 +2834,6 @@ mod tests {
         assert_eq!(
             fs::read_to_string(outside.path().join("worktrees/tasklinked/work.txt")).unwrap(),
             "keep"
-        );
-    }
-
-    #[test]
-    fn test_ensure_task_worktree_reuses_existing_branch_worktree_with_legacy_name() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let state = GitState::new();
-
-        let legacy = state
-            .ensure_task_worktree(&repo, "legacy-key", "feature-legacy", None, None, &[])
-            .expect("legacy worktree");
-
-        let reused = state
-            .ensure_task_worktree(&repo, "current-key", "feature-legacy", None, None, &[])
-            .expect("reused worktree");
-
-        assert_eq!(reused.status, TaskWorktreeEnsureStatus::Repaired);
-        assert_eq!(reused.worktree_path, legacy.worktree_path);
-        assert!(repo.find_worktree("tasklegacy-key").is_ok());
-        assert!(repo.find_worktree("taskcurrent-key").is_err());
-    }
-
-    #[test]
-    fn test_ensure_task_worktree_attaches_an_existing_free_branch() {
-        let temp = TempDir::new().expect("temp dir");
-        let repo = init_repo(temp.path());
-        let head = repo
-            .head()
-            .and_then(|reference| reference.peel_to_commit())
-            .expect("head commit");
-        let expected_commit = head.id();
-        repo.branch("feature-existing", &head, false)
-            .expect("existing branch");
-        drop(head);
-
-        let state = GitState::new();
-        let ensured = state
-            .ensure_task_worktree(
-                &repo,
-                "existing-branch-key",
-                "feature-existing",
-                None,
-                None,
-                &[],
-            )
-            .expect("worktree for existing branch");
-
-        assert_eq!(ensured.status, TaskWorktreeEnsureStatus::Created);
-        let worktree_repo = Repository::open(&ensured.worktree_path).expect("worktree repo");
-        assert_eq!(
-            worktree_repo
-                .head()
-                .expect("worktree head")
-                .shorthand()
-                .expect("worktree branch"),
-            "feature-existing"
-        );
-        assert_eq!(
-            worktree_repo
-                .head()
-                .and_then(|reference| reference.peel_to_commit())
-                .map(|commit| commit.id())
-                .expect("worktree commit"),
-            expected_commit
         );
     }
 

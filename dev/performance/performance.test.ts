@@ -23,10 +23,9 @@ describe('performance measurement validity', () => {
     const original = bridge.invoke;
     const probe = installNativeProbe(bridge, true);
     const sample = await probe.measure(async () => {
-      expect(await bridge.invoke('workspace_architect_invalidate')).toEqual({ value: 'é' });
+      expect(await bridge.invoke('succeed')).toEqual({ value: 'é' });
       await expect(bridge.invoke('fail')).rejects.toBe(error);
     });
-    expect(sample.invalidationCalls).toBe(1);
     expect(sample.calls[0].responseJsonBytes).toBe(14);
     expect(sample.calls[1].failed).toBe(true);
     probe.uninstall();

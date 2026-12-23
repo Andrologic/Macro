@@ -1,7 +1,6 @@
 import { expect, it } from 'bun:test';
 import { ContentHost } from './contentHost';
 import { ConversationCaptures } from './conversationCaptures';
-import { createReviewCaptureService } from './reviewCapture';
 import { MacroPilotNativeClient } from './nativeClient';
 import { validateContentMessage, type ContentHostTelemetry, type ContentDelivery, type ContentRequest } from './contentProtocol';
 import type { TextPolicy } from './conversationText';
@@ -16,7 +15,7 @@ async function harness(icon: { dataUrl: string; revision: string } | null = null
     availability: 'available', reason: null, cpu_percent: 25, memory_used_bytes: 512, memory_total_bytes: 1024 };
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: controller.signal, now: () => clock,
     conversations: captures, machines: { telemetry: async () => sample, projectKey: () => 'context', icon: async () => icon },
-    storage: memory(), reviews: createReviewCaptureService(), policy: async () => structuredClone(policy), commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); } });
+    storage: memory(), policy: async () => structuredClone(policy) });
   await host.initialize(); host.enableMachines(true);
   const request: ContentRequest<'instance.telemetry'> = { contract_version: '2.0', type: 'request', account_id: 'account', request_id: 'request', operation: 'instance.telemetry', body: { instance_id: 'instance' } };
   const delivery: ContentDelivery = { transport_version: '2.0', type: 'delivery', request_id: 'request', instance_id: 'instance', account_id: 'account', source_session_id: 'session',

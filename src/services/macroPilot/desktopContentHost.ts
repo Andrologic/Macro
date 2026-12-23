@@ -6,13 +6,12 @@ import { desktopMachineResources } from './desktopMachineResources';
 import { desktopTransferModels, desktopConversationInteractions } from './desktopConversationInteractions';
 import type { DesktopStorePorts } from './desktopStorePorts';
 import { desktopTaskCompletionSource } from './desktopTaskCompletionSource';
-import { pilotContentPolicy, pilotReviewCommit, dbGetAppSetting, dbCompareAndSwapAppSetting } from '../tauriIpc';
+import { pilotContentPolicy, dbGetAppSetting, dbCompareAndSwapAppSetting } from '../tauriIpc';
 import { ContentHost, CONTENT_BUDGET } from './contentHost';
 import { ConversationManager } from './conversationManager';
 import { ConversationCaptures } from './conversationCaptures';
 import { conversationCaptureStorage, desktopConversationCaptureSource, desktopConversationManagementSource } from './conversationCaptureSource';
 import type { TextPolicy } from './conversationText';
-import { createReviewCaptureService } from './reviewCapture';
 import type { PilotKernel } from './kernel';
 
 export interface DesktopContentOptions {
@@ -47,13 +46,10 @@ export function createDesktopContentHost(options: DesktopContentOptions): Conten
       load: async () => (await dbGetAppSetting(taskKey))?.value_json ?? null,
       compareAndSwap: async (previous, next) => (await dbCompareAndSwapAppSetting({ key: taskKey, expectedValueJson: previous, valueJson: next })).applied,
     } },
-    // Reviews belonged to code tasks, which Operate no longer has.
-    reviews: createReviewCaptureService(), resolveReview: async () => { throw new Error('not_found'); }, reviewRefs: async () => [],
-    commitReview: (snapshotId, request, previous, value, executeBefore, target) => pilotReviewCommit({ snapshotId, request, key, expectedValueJson: previous, valueJson: value, executeBefore, branches: target.branches }),
     storage: { load: async () => (await dbGetAppSetting(key))?.value_json ?? null,
       compareAndSwap: async (previous, next) => (await dbCompareAndSwapAppSetting({ key, expectedValueJson: previous, valueJson: next })).applied },
     policy: async () => {
-      // The native boundary also rejects unsupported review platforms before the
+      // The native boundary also rejects unsupported platforms before the
       // first v2 producer poll can advertise the complete content extension.
       const values = await pilotContentPolicy();
       policy = { revision: 'visible-1', secrets: secretForms([...values, ...await options.transportSecrets()]) };

@@ -150,10 +150,15 @@ mod tests {
 
     #[test]
     fn conversion_preserves_public_backend_context_after_message_decoration() {
-        let error = BackendError::DirectCheckpointMissing {
+        let error = BackendError::GitObjectMissing {
             message: "Unavailable".into(),
-            checkpoint_id: "checkpoint-example".into(),
-            project_path: "private-project-path".into(),
+            object_id: Some("0123456789abcdef".into()),
+            operation: Some("read_tree".into()),
+            repository_path: Some("private-project-path".into()),
+            partial_clone: false,
+            retry_attempted: true,
+            worktree_modified: Some(false),
+            git_output: None,
         };
         let expected = serde_json::to_value(&error).unwrap();
         let converted = CommandError::from(error).with_message("Operation failed: unavailable");

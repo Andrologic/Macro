@@ -141,7 +141,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::db::ChatBootstrapSnapshot>("db")?;
     registry.add::<ipc_contracts::db::ConversationCitation>("db")?;
     registry.add::<ipc_contracts::db::ConversationToolboxStateRecord>("db")?;
-    registry.add::<ipc_contracts::db::ArchitectPlanConversationSyncRecord>("db")?;
     registry.add::<ipc_contracts::db::ProviderConfig>("db")?;
     registry.add::<ipc_contracts::db::ProviderAuthMetadata>("db")?;
     registry.add::<ipc_contracts::db::AiModel>("db")?;
@@ -157,12 +156,7 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::db::ImportMessageInput>("db")?;
     registry.add::<ipc_contracts::db::UpsertConversationCitationInput>("db")?;
     registry.add::<ipc_contracts::db::UpsertConversationToolboxStateInput>("db")?;
-    registry.add::<ipc_contracts::db::UpsertArchitectPlanConversationSyncInput>("db")?;
     registry.add::<ipc_contracts::db::UpdateProviderConfigInput>("db")?;
-    registry.add::<ipc_contracts::db::GitRepositoryRecord>("db")?;
-    registry.add::<ipc_contracts::db::GitWorktreeRecord>("db")?;
-    registry.add::<ipc_contracts::db::CreateGitRepositoryInput>("db")?;
-    registry.add::<ipc_contracts::db::CreateGitWorktreeInput>("db")?;
     registry.add::<ipc_contracts::db::ProviderModelInput>("db")?;
     registry.add::<ipc_contracts::db::UpsertConversationCompactionStateInput>("db")?;
     registry.add::<ipc_contracts::db::InsertConversationCompactionEventInput>("db")?;
@@ -170,7 +164,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::db::UpsertSessionContextStateInput>("db")?;
     registry.add::<ipc_contracts::db::ReconcileProjectRegistryInput>("db")?;
     registry.add::<ipc_contracts::db::ProjectRegistryDbRepairReport>("db")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceState>("workspace")?;
     registry.add::<ipc_contracts::workspace::WorkspaceBootstrapDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::WorkspaceMetadataDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::WorkspaceMetadataRecoveryHintDto>("workspace")?;
@@ -188,46 +181,11 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
         .add::<ipc_contracts::workspace::WorkspaceProjectRegistryReconcileReportDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::WorkspaceMetadataRecoveryReportDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::DebugResetProjectReportDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceTaskPlanSummaryDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceTaskCatalogDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectPlanReplicaDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectPlanSummaryDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectPlanRecordDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectChatMessageDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::WorkspaceArchitectPlanRuntimeStatusDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectPlanListDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::WorkspaceArchitectPlanActivationHeadDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectPlanTranscriptDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectListPlansRequestDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectActivatePlanHeadRequestDto>(
-        "workspace",
-    )?;
-    registry.add::<ipc_contracts::workspace::WorkspaceArchitectActivatePlanChatRequestDto>(
-        "workspace",
-    )?;
-    registry.add::<ipc_contracts::workspace::WorkspaceTaskExecutionTargetDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::ManualFeatureMergeWorkflowDirtyFileDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::ManualFeatureMergeWorkflowGitSessionDto>("workspace")?;
-    registry
-        .add::<ipc_contracts::workspace::ManualFeatureMergeWorkflowRepositoryDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ManualFeatureMergeWorkflowDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ManualFeatureDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::ProjectGroupDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::ProjectGitFlowSettingsDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectGitFlowDetectionDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::ProjectGitSetupCommitResultDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectAccessMigrationItemDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectAccessMigrationSummaryDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::ProjectAccessChangePreviewDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::ProjectDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::ProjectMetadataDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::PlanDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::PlanNodeDto>("workspace")?;
-    registry.add::<ipc_contracts::workspace::PredictedBranchDto>("workspace")?;
     registry.add::<ipc_contracts::workspace::CreateProjectRequest>("workspace")?;
     registry.add::<ipc_contracts::workspace::CreateNewProjectRepoRequest>("workspace")?;
     registry.add::<ipc_contracts::workspace::ImportGitRepoRequest>("workspace")?;
@@ -331,43 +289,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::tools::ToolModePolicyResult>("tools")?;
     registry.add::<ipc_contracts::tools::ToolValidationResult>("tools")?;
     registry.add::<ipc_contracts::diagnostics::DiagnosticReportPreview>("diagnostics")?;
-    registry.add::<ipc_contracts::git::GitStatusDto>("git")?;
-    registry.add::<ipc_contracts::git::GitFileStatus>("git")?;
-    registry.add::<ipc_contracts::git::GitCommitDto>("git")?;
-    registry.add::<ipc_contracts::git::GitBranch>("git")?;
-    registry.add::<ipc_contracts::git::PredictedGitTreeDto>("git")?;
-    registry.add::<ipc_contracts::git::GitNode>("git")?;
-    registry.add::<ipc_contracts::git::GitMergeCheckDto>("git")?;
-    registry.add::<ipc_contracts::git::GitFilePairDto>("git")?;
-    registry.add::<ipc_contracts::git::GitStartMergeResolutionDto>("git")?;
-    registry.add::<ipc_contracts::git_commands::GitLogPageDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitBranchesDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitSyncDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitPreparedBranchSyncDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitRemoteDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitWorktreeInspectionDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitAvailableWorktreeDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitAvailableTaskBranchDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitTaskStartPointsDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitBranchWorktreeInspectionDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitWorktreeEnsureDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitBranchWorktreeEnsureDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitWorktreeRemoveDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitBranchWorktreeRemoveDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitGuardedMergeStateDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitRebaseCheckDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitReviewDiffLineDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitReviewDiffHunkDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitReviewParsedDiffDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitReviewChangeDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitReviewSnapshotDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::DirectReviewSnapshotDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitReviewFileDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitConflictFileSideDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::GitConflictFileDto>("git_commands")?;
-    registry.add::<ipc_contracts::git_commands::MacroBranchSyncDto>("git_commands")?;
-    registry.add::<ipc_contracts::workflow::GitWorkflowSessionIdentity>("workflow")?;
-    registry.add::<ipc_contracts::workflow::GitWorkflowSessionDto>("workflow")?;
     registry.add::<ipc_contracts::command_inputs::DbInitializationStatusDto>("command_inputs")?;
     registry.add::<ipc_contracts::command_inputs::DbCreateMessageParams>("command_inputs")?;
     registry.add::<ipc_contracts::command_inputs::DbUpdateMessageParams>("command_inputs")?;

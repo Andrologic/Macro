@@ -6,16 +6,15 @@ import { CONVERSATION_OPERATIONS, type ConversationManager } from './conversatio
 import { TaskCompletionHost, TASK_COMPLETION_OPERATIONS, type TaskCompletionSource } from './taskCompletionHost';
 import { ConversationCaptures, ConversationCaptureError, type ConversationRef } from './conversationCaptures';
 import { type TextPolicy, utf8Bytes } from './conversationText';
-import { createReviewCaptureService, type ReviewCaptureInfo, type ReviewCaptureRequest, type ReviewCaptureSource } from './reviewCapture';
 import { CONVERSATION_READ_OPERATIONS, validateContentIntegrity, validateContentMessage, validateContentResponse, type ContentModelCatalog, type ContentHostTelemetry, type ContentCapture, type ContentDelivery, type ContentDeliveryResult, type ContentError, type ContentEvent, type ContentRequest, type ContentReviewRef } from './contentProtocol';
 import type { KernelStorage } from './kernel';
 import { PilotError, stableJson } from './protocol';
 
-export const CONTENT_BUDGET = { conversations: 24 * 1024 * 1024, native: 32 * 1024 * 1024, host: 7 * 1024 * 1024 } as const;
+export const CONTENT_BUDGET = { conversations: 24 * 1024 * 1024, host: 7 * 1024 * 1024 } as const;
 export type ConversationEmissionDecision =
   | { type: 'ready' }
   | { type: 'invalidated'; failure: Error; result: ContentDeliveryResult };
-interface ReviewTarget { repoPath: string; source: ReviewCaptureSource; branches?: { base: string; head: string } }
+/** Reviews of former code tasks, still readable in journals written before their removal. */
 interface ReviewRecord { ref: ContentReviewRef; token: string; revision: number; state: ContentCapture['state'] }
 interface Receipt { digest: string; revision: number }
 interface Journal {
@@ -23,15 +22,10 @@ interface Journal {
   resources?: Record<string, number>; projects: number; conversations: number; refs: ConversationRef[];
   reviews: Record<string, ReviewRecord>; receipts: Record<string, Receipt>;
 }
-interface Snapshot { binding: string; target: ReviewTarget; info: ReviewCaptureInfo; capture: ContentCapture; cursors: Record<string, string> }
 export interface ContentHostDependencies {
   accountId: string; instanceId: string; signal: AbortSignal;
   conversations: ConversationCaptures;
-  reviews: ReturnType<typeof createReviewCaptureService>;
   storage: KernelStorage;
-  commitReview(snapshotId: string, request: ReviewCaptureRequest, previous: string | null, next: string, executeBefore: string, target: ReviewTarget): Promise<boolean>;
-  reviewRefs(): Promise<ContentReviewRef[]>;
-  resolveReview(ref: ContentReviewRef): Promise<ReviewTarget>;
   policy(): Promise<TextPolicy>;
   conversationManagement?: ConversationManager;
   interactions?: { source: InteractionSource; storage: KernelStorage };
@@ -56,12 +50,10 @@ export class ContentHost {
   private persisted: string | null = null;
   private tail: Promise<unknown> = Promise.resolve();
   private disposed = false;
-  private snapshots = new Map<string, Snapshot>();
   private replies = new Map<string, { digest: string; expires: number; response: unknown }>();
   private policyKey: string | null = null;
   private readonly conversationEmissions = new WeakMap<object, { binding: string; policy: string | null; authorizedBefore: number }>();
   private readonly machineEmissions = new WeakMap<object, { policy: string | null; context?: string; telemetry?: ContentHostTelemetry }>();
-  private reviewOffset = 0;
   private reliability = false;
   private machinesAdvertised = false;
   enableMachines(enabled: boolean): void { this.machinesAdvertised = enabled; if (!enabled) this.machines?.clear(); }
@@ -142,17 +134,16 @@ export class ContentHost {
       await this.interactions?.initialize();
     });
   }
-  private async save(next: Journal, commit = (previous: string | null, value: string) => this.deps.storage.compareAndSwap(previous, value)): Promise<void> {
+  private async save(next: Journal): Promise<void> {
     this.check();
     const value = stableJson(next);
     // Count both the durable JSON and its in-memory representation, plus handles.
     if (utf8Bytes(value) * 2 + this.memoryBytes() > CONTENT_BUDGET.host) failure('resource_limit');
-    if (!await commit(this.persisted, value)) { this.disposed = true; failure('unavailable'); }
+    if (!await this.deps.storage.compareAndSwap(this.persisted, value)) { this.disposed = true; failure('unavailable'); }
     this.check(); this.persisted = value; this.state = next;
   }
   private memoryBytes(): number {
-    return [...this.snapshots.values()].reduce((bytes, snapshot) => bytes + utf8Bytes(stableJson(snapshot)) * 2 + 1024,
-      [...this.replies.values()].reduce((bytes, reply) => bytes + utf8Bytes(stableJson(reply)) * 2 + 256, 4096));
+    return [...this.replies.values()].reduce((bytes, reply) => bytes + utf8Bytes(stableJson(reply)) * 2 + 256, 4096);
   }
   private event(next: Journal, change: ContentEvent['change']) {
     const event: ContentEvent = { contract_version: '2.0', type: 'event', account_id: this.deps.accountId,
@@ -165,8 +156,6 @@ export class ContentHost {
     const key = await hash(policy); this.check();
     if (this.policyKey !== null && key !== this.policyKey) {
       this.deps.conversations.clear(); this.deps.conversationManagement?.clear(); this.replies.clear(); this.machines?.clear(); this.files?.clear(); this.reflections?.clear(); this.taskCompletion?.clear(); this.interactions?.clear();
-      const snapshots = [...this.snapshots.values()]; this.snapshots.clear();
-      await Promise.all(snapshots.map(snapshot => this.deps.reviews.release(snapshot.info.snapshot_id).catch(() => undefined)));
     }
     this.policyKey = key; return policy;
   }
@@ -188,7 +177,7 @@ export class ContentHost {
     const { projects, conversations, error: observationError } = await this.deps.conversations.refreshHostCatalogs();
     this.check();
     // C4 owns its own observation queue. Do not hold the host's decision queue
-    // across a transcript scan; review deliveries can proceed in the meantime.
+    // across a transcript scan; other deliveries can proceed in the meantime.
     await this.serial(async () => {
       for (const [key, reply] of this.replies) if (reply.expires <= this.now()) this.replies.delete(key);
       const next = structuredClone(this.state);
@@ -211,63 +200,20 @@ export class ContentHost {
       if (stableJson(next) !== stableJson(this.state)) await this.save(next);
       await this.interactions?.observe(await this.policy());
       await this.taskCompletion?.observe(await this.policy());
-      // Discover local reviews without a remote read. A bounded rotating batch
-      // prevents a large task catalog from monopolizing the producer.
-      const refs = new Map((await this.deps.reviewRefs()).map(ref => [stableJson(ref), ref]));
-      for (const record of Object.values(this.state.reviews)) refs.set(stableJson(record.ref), record.ref);
-      const all = [...refs.values()];
-      const batch = Array.from({ length: Math.min(1, all.length) }, (_, i) => all[(this.reviewOffset + i) % all.length]);
-      this.reviewOffset = (this.reviewOffset + batch.length) % Math.max(1, all.length);
-      for (const ref of batch) {
-        try {
-          const target = await this.deps.resolveReview(ref); this.check();
-          const policy = await this.policy();
-          const info = await this.deps.reviews.capture(target.repoPath, this.captureRequest(target, policy));
-          try { await this.record(ref, target, info); }
-          finally { await this.deps.reviews.release(info.snapshot_id); }
-        } catch (error) {
-          this.check();
-          // Loss of the local source also invalidates the old revision.
-          const code = error instanceof Error ? error.message : error;
-          if (code !== 'not_found' && code !== 'stale_revision') continue;
-          const next = structuredClone(this.state); const current = next.reviews[stableJson(ref)];
-          if (current && current.token !== 'unavailable') {
-            current.token = 'unavailable'; current.revision++; current.state = 'pending';
-            this.event(next, { kind: 'review.changed', scope: current.ref, revision: current.revision }); await this.save(next);
-          }
+      // Reviews belonged to code tasks, which no longer exist. Tell the readers of
+      // an earlier journal once that the revision they hold is gone.
+      const former = Object.keys(this.state.reviews).filter(key => this.state.reviews[key].token !== 'unavailable');
+      if (former.length) {
+        const cleared = structuredClone(this.state);
+        for (const key of former) {
+          const record = cleared.reviews[key];
+          record.token = 'unavailable'; record.revision++; record.state = 'pending';
+          this.event(cleared, { kind: 'review.changed', scope: record.ref, revision: record.revision });
         }
-      }
-      for (const [id, snapshot] of this.snapshots) if (Date.parse(snapshot.info.expires_at) <= this.now()) {
-        this.snapshots.delete(id); await this.deps.reviews.release(snapshot.info.snapshot_id).catch(() => undefined);
+        await this.save(cleared);
       }
     });
     if (observationError) throw observationError;
-  }
-  private captureRequest(target: ReviewTarget, policy: TextPolicy): ReviewCaptureRequest {
-    return { source: target.source, policy_revision: 'visible-1', secret_values: [...policy.secrets] };
-  }
-  private async record(ref: ContentReviewRef, target: ReviewTarget, info: ReviewCaptureInfo): Promise<ReviewRecord> {
-    this.check();
-    if (!/^[a-f0-9]{64}$/.test(info.revision_token)) failure('content_unavailable');
-    const token = await hash([target, info.revision_token]); this.check();
-    const key = stableJson(ref); const old = this.state.reviews[key];
-    if (old?.token === token) return old;
-    const next = structuredClone(this.state);
-    const record: ReviewRecord = { ref, token, revision: (old?.revision ?? 0) + 1, state: 'pending' };
-    next.reviews[key] = record;
-    // Discovery, whether background or review.get, has no earlier capture to
-    // invalidate. Only a change to an established fingerprint emits an event.
-    if (old) this.event(next, { kind: 'review.changed', scope: ref, revision: record.revision });
-    await this.save(next); return record;
-  }
-  private binding(delivery: ContentDelivery, ref: ContentReviewRef): string {
-    return stableJson([delivery.account_id, delivery.source_session_id, delivery.instance_id, ref]);
-  }
-  private snapshot(delivery: ContentDelivery, ref: ContentReviewRef, id: string): Snapshot {
-    const snapshot = this.snapshots.get(id);
-    if (!snapshot || snapshot.binding !== this.binding(delivery, ref) || Date.parse(snapshot.info.expires_at) <= this.now()) return failure('snapshot_expired');
-    if (this.state.reviews[stableJson(ref)]?.revision !== snapshot.capture.revision) return failure('stale_revision');
-    return snapshot;
   }
   private async read(delivery: ContentDelivery, request: ContentRequest): Promise<unknown> {
     const body = request.body as { consistency?: string };
@@ -277,40 +223,9 @@ export class ContentHost {
       case 'projects.list': if (request.body.known_revision !== undefined) return this.deps.conversations.projectsConditional(scope, request.body.known_revision); return this.deps.conversations.projectsList(scope, request.body.continuation);
       case 'conversations.list': return this.deps.conversations.conversationsList(scope, request.body.kind, request.body.continuation);
       case 'conversation.read': return this.deps.conversations.conversationRead(scope, request.body.ref, request.body.continuation);
-      case 'review.get': {
-        const target = await this.deps.resolveReview(request.body.ref); this.check();
-        const info = await this.deps.reviews.capture(target.repoPath, this.captureRequest(target, await this.policy()));
-        try {
-          this.check();
-          const record = await this.record(request.body.ref, target, info);
-          const capture: ContentCapture = { snapshot_id: crypto.randomUUID(), revision: record.revision,
-            source: info.source.kind === 'commits' ? info.source : { ...info.source, head_sha: info.head_sha },
-            observed_at: info.observed_at, expires_at: info.expires_at, export_policy_revision: info.export_policy_revision,
-            availability: info.availability, file_count: info.file_count, state: record.state };
-          this.snapshots.set(capture.snapshot_id, { binding: this.binding(delivery, request.body.ref), target, info, capture, cursors: {} });
-          if (this.memoryBytes() + utf8Bytes(this.persisted ?? '') * 2 > CONTENT_BUDGET.host) { this.snapshots.delete(capture.snapshot_id); failure('resource_limit'); }
-          return capture;
-        } catch (error) { await this.deps.reviews.release(info.snapshot_id).catch(() => undefined); throw error; }
-      }
-      case 'diff.files': {
-        const { ref, snapshot_id: id, continuation } = request.body; const snapshot = this.snapshot(delivery, ref, id);
-        if (continuation && (continuation.snapshot_id !== id || !Object.hasOwn(snapshot.cursors, continuation.cursor))) failure('snapshot_expired');
-        const page = await this.deps.reviews.files(snapshot.info.snapshot_id, continuation ? snapshot.cursors[continuation.cursor] : undefined); this.check();
-        let cursor: string | null = null;
-        if (page.next_cursor) {
-          cursor = Object.keys(snapshot.cursors).find(key => snapshot.cursors[key] === page.next_cursor) ?? crypto.randomUUID();
-          snapshot.cursors[cursor] = page.next_cursor;
-          if (this.memoryBytes() + utf8Bytes(this.persisted ?? '') * 2 > CONTENT_BUDGET.host) { delete snapshot.cursors[cursor]; failure('resource_limit'); }
-        }
-        const { capture } = snapshot;
-        return { page: { snapshot_id: id, revision: capture.revision, observed_at: capture.observed_at, expires_at: capture.expires_at,
-          export_policy_revision: capture.export_policy_revision, offset: page.offset, total: page.total, next_cursor: cursor }, items: page.items };
-      }
-      case 'diff.read': {
-        const { ref, snapshot_id, file_id, offset_bytes } = request.body; const snapshot = this.snapshot(delivery, ref, snapshot_id);
-        const result = await this.deps.reviews.read(snapshot.info.snapshot_id, file_id, offset_bytes);
-        return { ...result, snapshot_id };
-      }
+      case 'review.get':
+      case 'diff.files':
+      case 'diff.read': return failure('not_found');
       default: return failure('validation_failed');
     }
   }
@@ -387,37 +302,15 @@ export class ContentHost {
           completedTaskAction = request.operation === 'task.action';
           if (!toolRead) await authorizeNow();
         } else if (request.operation === 'review.verdict') {
-          const { ref, snapshot_id, idempotency_key, expected_revision, verdict } = request.body;
-          const receiptKey = await hash([delivery.account_id, delivery.source_session_id, idempotency_key]);
+          const receiptKey = await hash([delivery.account_id, delivery.source_session_id, request.body.idempotency_key]);
           const digest = await hash(request.body); const receipt = this.state.receipts[receiptKey];
           await authorizeNow();
-          if (receipt) {
-            if (receipt.digest !== digest) failure('conflict');
-            result = { outcome: 'duplicate', revision: receipt.revision };
-          } else {
-            const snapshot = this.snapshot(delivery, ref, snapshot_id);
-            const target = await this.deps.resolveReview(ref); guard();
-            if (stableJson(target) !== stableJson(snapshot.target)) failure('stale_revision');
-            const current = this.state.reviews[stableJson(ref)];
-            if (!current || current.revision !== expected_revision || snapshot.capture.revision !== expected_revision) failure('stale_revision');
-            const policy = await this.policy(); guard();
-            // The native command holds the repository lock across its final
-            // fingerprint check and the SQLite decision/receipt transaction.
-            const next = structuredClone(this.state); const record = next.reviews[stableJson(ref)];
-            record.revision++; record.state = verdict === 'approve' ? 'approved' : 'changes_requested';
-            next.receipts[receiptKey] = { digest, revision: record.revision };
-            this.event(next, { kind: 'review.changed', scope: ref, revision: record.revision });
-            guard(); await this.save(next, (previous, value) => this.deps.commitReview(snapshot.info.snapshot_id, this.captureRequest(target, policy), previous, value, new Date(deadline).toISOString(), target)); guard();
-            result = { outcome: 'applied', revision: record.revision };
-          }
+          if (!receipt) return failure('not_found');
+          if (receipt.digest !== digest) failure('conflict');
+          result = { outcome: 'duplicate', revision: receipt.revision };
         } else {
           const cached = this.replies.get(replyKey);
           if (cached && cached.expires > this.now()) {
-            if (request.operation === 'diff.files' || request.operation === 'diff.read') this.snapshot(delivery, request.body.ref, request.body.snapshot_id);
-            if (request.operation === 'review.get') {
-              const capture = (cached.response as { result: ContentCapture }).result;
-              this.snapshot(delivery, request.body.ref, capture.snapshot_id);
-            }
             await authorizeNow();
             if (cached.digest !== requestDigest) failure('conflict');
             await this.policy(); guard();
@@ -623,7 +516,7 @@ export class ContentHost {
   }
   async dispose(): Promise<void> {
     this.deps.signal.removeEventListener('abort', this.clearMachines);
-    this.disposed = true; this.deps.conversationManagement?.clear(); this.taskCompletion?.clear(); this.interactions?.clear(); this.deps.conversations.clear(); this.snapshots.clear(); this.replies.clear(); this.machines?.clear(); this.files?.clear(); this.reflections?.clear();
-    await this.files?.dispose(); await this.deps.reviews.dispose(); await this.tail; this.machines?.clear(); this.taskCompletion?.clear(); this.interactions?.clear();
+    this.disposed = true; this.deps.conversationManagement?.clear(); this.taskCompletion?.clear(); this.interactions?.clear(); this.deps.conversations.clear(); this.replies.clear(); this.machines?.clear(); this.files?.clear(); this.reflections?.clear();
+    await this.files?.dispose(); await this.tail; this.machines?.clear(); this.taskCompletion?.clear(); this.interactions?.clear();
   }
 }

@@ -167,10 +167,7 @@
     "refresh": "Actualiser",
     "states": {
       "absent": "Absent",
-      "ready": "Prêt",
-      "stale_registration": "Enregistrement périmé",
-      "orphan_path": "Chemin non enregistré",
-      "invalid_repo": "Dépôt invalide"
+      "ready": "Prêt"
     }
   },
   "queueInProgress": "En cours",

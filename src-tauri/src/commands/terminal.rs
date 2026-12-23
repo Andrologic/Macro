@@ -21,7 +21,7 @@ use std::time::Duration;
 use std::{fs, os::unix::fs::PermissionsExt};
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::AsyncReadExt;
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::Mutex;
 use uuid::Uuid;
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -85,11 +85,6 @@ impl TerminalSessionStore {
             Arc::strong_count(entry) > 1 || entry.close_pending.load(Ordering::Acquire)
         });
         entries.entry(tab_id.to_owned()).or_default().clone()
-    }
-
-    pub(crate) async fn live_tab_ids(&self) -> Vec<String> {
-        let live_tabs = self.live_tabs.lock().await;
-        live_tabs.keys().cloned().collect()
     }
 }
 
@@ -186,42 +181,9 @@ struct LiveTerminalRuntime {
     record: TerminalTabRecord,
     lifecycle: Arc<TerminalTabLifecycle>,
     persistence_active: bool,
-    scan_buffer: String,
-    pending_command: Option<PendingCommand>,
-    pending_output: String,
-    output_flush_scheduled: bool,
-    shell_kind: ManagedShellKind,
-    mode: LiveTerminalMode,
-    output_sequence: u64,
-}
-
-struct PendingCommand {
-    marker_prefix: String,
-    echoed_command: Option<String>,
-    visible_command: String,
-    completion_tx: Option<oneshot::Sender<i32>>,
-}
-
-struct CommandDispatchRollback {
-    record: TerminalTabRecord,
     pending_output: String,
     output_flush_scheduled: bool,
     output_sequence: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ManagedShellKind {
-    Posix,
-    #[cfg_attr(windows, allow(dead_code))]
-    Fish,
-    #[cfg_attr(not(windows), allow(dead_code))]
-    PowerShell,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LiveTerminalMode {
-    InteractiveShell,
-    CommandProcess,
 }
 
 #[cfg(not(windows))]
@@ -578,38 +540,6 @@ fn runtime_tab_snapshot(runtime: &LiveTerminalRuntime) -> CommandResult<Terminal
     ))
 }
 
-fn current_runtime_tab(runtime: &LiveTerminalRuntime) -> CommandResult<TerminalTabDto> {
-    if !runtime.persistence_active || runtime.lifecycle.closed.load(Ordering::Acquire) {
-        return Err(command_error(
-            "Terminal session was retired; the admitted operation was not rolled back",
-        ));
-    }
-    Ok(terminal_tab_to_dto(
-        &runtime.record,
-        true,
-        runtime.output_sequence,
-    ))
-}
-
-// Called while holding the runtime mutex, which also serializes EOF retirement.
-fn publish_current_runtime_tab(
-    runtime: &LiveTerminalRuntime,
-    emit: impl FnOnce(&TerminalTabDto),
-) -> CommandResult<TerminalTabDto> {
-    let dto = current_runtime_tab(runtime)?;
-    emit(&dto);
-    Ok(dto)
-}
-
-fn emit_current_runtime_tab(
-    app: &AppHandle,
-    runtime: &LiveTerminalRuntime,
-) -> CommandResult<TerminalTabDto> {
-    publish_current_runtime_tab(runtime, |dto| {
-        let _ = app.emit("terminal:tab", dto);
-    })
-}
-
 async fn load_db_pool(pool: &State<'_, DbPool>) -> CommandResult<sqlx::SqlitePool> {
     crate::commands::get_pool(pool).await
 }
@@ -732,29 +662,6 @@ async fn resolve_project_target(
     })
 }
 
-async fn resolve_existing_metadata_root(workspace_path: PathBuf) -> CommandResult<PathBuf> {
-    if parse_wsl_unc_path(&workspace_path.to_string_lossy()).is_some() {
-        return Err(command_error(
-            "Macro metadata-scoped terminals are not yet available for WSL projects.",
-        ));
-    }
-
-    let fallback = workspace_path.join(".macro");
-    let root = tokio::task::spawn_blocking(move || {
-        crate::git::find_existing_macro_metadata_worktree_root(&workspace_path)
-            .or_else(|| fallback.is_dir().then_some(fallback))
-    })
-    .await
-    .map_err(|error| command_error(format!("Metadata root task failed: {}", error)))?
-    .ok_or_else(|| {
-        command_error(
-            "Pilot terminal requires an existing Macro metadata root; no metadata was created.",
-        )
-    })?;
-
-    Ok(root)
-}
-
 fn is_within(root: &Path, candidate: &Path) -> bool {
     candidate.starts_with(root)
 }
@@ -840,101 +747,6 @@ fn resolve_session_cwd(
     )))
 }
 
-fn resolve_pilot_session_cwd(
-    project_root: &Path,
-    cwd: Option<&str>,
-    expected_branch: Option<&str>,
-) -> CommandResult<PathBuf> {
-    let canonical_project_root = canonicalize_existing_dir(project_root)?;
-    let candidate = cwd
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .map(|requested| {
-            if requested.is_absolute() {
-                requested
-            } else {
-                canonical_project_root.join(requested)
-            }
-        })
-        .unwrap_or_else(|| canonical_project_root.clone());
-    let canonical_candidate = canonicalize_existing_dir(&candidate)?;
-
-    if expected_branch.is_none() {
-        if canonical_candidate != canonical_project_root {
-            return Err(command_error(
-                "Pilot direct terminal cwd must equal the selected project root.",
-            ));
-        }
-        return Ok(canonical_project_root);
-    }
-
-    let project_repo = open_pilot_repo(&canonical_project_root, "project")?;
-    let candidate_repo = open_pilot_repo(&canonical_candidate, "cwd")?;
-    let candidate_is_project_root = canonical_candidate == canonical_project_root;
-    if !candidate_is_project_root && !candidate_repo.is_worktree() {
-        return Err(command_error(format!(
-            "Pilot cwd must be a worktree of the selected project: {}",
-            canonical_candidate.display()
-        )));
-    }
-
-    let project_commondir = canonicalize_repo_commondir(&project_repo)?;
-    let candidate_commondir = canonicalize_repo_commondir(&candidate_repo)?;
-    if project_commondir != candidate_commondir {
-        return Err(command_error(format!(
-            "Pilot cwd belongs to a different repository: {}",
-            canonical_candidate.display()
-        )));
-    }
-    validate_pilot_branch(&candidate_repo, expected_branch, "cwd")?;
-    Ok(canonical_candidate)
-}
-
-fn open_pilot_repo(path: &Path, label: &str) -> CommandResult<git2::Repository> {
-    git2::Repository::discover(path)
-        .or_else(|_| git2::Repository::open(path))
-        .map_err(|error| {
-            command_error(format!(
-                "Pilot {} is not a Git repository: {}",
-                label, error
-            ))
-        })
-}
-
-fn canonicalize_repo_commondir(repo: &git2::Repository) -> CommandResult<PathBuf> {
-    repo.commondir().canonicalize().map_err(|error| {
-        command_error(format!(
-            "Failed to resolve the Pilot repository common directory: {}",
-            error
-        ))
-    })
-}
-
-fn validate_pilot_branch(
-    repo: &git2::Repository,
-    expected_branch: Option<&str>,
-    label: &str,
-) -> CommandResult<()> {
-    let Some(expected_branch) = expected_branch
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    else {
-        return Ok(());
-    };
-    let actual_branch = repo
-        .head()
-        .ok()
-        .and_then(|head| head.shorthand().ok().map(str::to_string));
-    if actual_branch.as_deref() != Some(expected_branch) {
-        return Err(command_error(format!(
-            "Pilot {} is on branch {:?}; expected {}.",
-            label, actual_branch, expected_branch
-        )));
-    }
-    Ok(())
-}
-
 fn build_terminal_record(
     kind: &str,
     project_id: String,
@@ -963,136 +775,6 @@ fn build_terminal_record(
         generation: 0,
         created_at: now.clone(),
         updated_at: now,
-    }
-}
-
-fn marker_in_progress_start(buffer: &str, marker_prefix: &str) -> Option<usize> {
-    if let Some(start) = buffer.rfind(marker_prefix) {
-        let suffix = &buffer[start + marker_prefix.len()..];
-        if suffix.is_empty()
-            || suffix.chars().all(|character| character.is_ascii_digit())
-            || "__".starts_with(suffix)
-        {
-            return Some(start);
-        }
-    }
-
-    let max_suffix_len = buffer.len().min(marker_prefix.len().saturating_sub(1));
-    for suffix_len in (1..=max_suffix_len).rev() {
-        let suffix_start = buffer.len() - suffix_len;
-        if buffer.is_char_boundary(suffix_start)
-            && marker_prefix.starts_with(&buffer[suffix_start..])
-        {
-            return Some(suffix_start);
-        }
-    }
-
-    None
-}
-
-fn parse_command_marker(buffer: &str, marker_prefix: &str) -> Option<(usize, usize, i32)> {
-    let mut search_start = 0;
-    while let Some(relative_start) = buffer[search_start..].find(marker_prefix) {
-        let start = search_start + relative_start;
-        let after_start = start + marker_prefix.len();
-        let suffix = &buffer[after_start..];
-        let Some(end_rel) = suffix.find("__") else {
-            return None;
-        };
-
-        if let Ok(exit_code) = suffix[..end_rel].parse::<i32>() {
-            let end = after_start + end_rel + 2;
-            return Some((start, end, exit_code));
-        }
-
-        search_start = after_start;
-    }
-
-    None
-}
-
-fn command_echo_variants(command: &str) -> Vec<String> {
-    let crlf_command = command.replace('\n', "\r\n");
-    if crlf_command == command {
-        vec![command.to_string()]
-    } else {
-        vec![command.to_string(), crlf_command]
-    }
-}
-
-enum PendingEchoStrip {
-    Incomplete,
-    Ready(String),
-}
-
-fn strip_pending_command_echo(buffer: &str, echoed_command: &str) -> PendingEchoStrip {
-    let variants = command_echo_variants(echoed_command);
-    for variant in &variants {
-        if buffer.starts_with(variant) {
-            return PendingEchoStrip::Ready(buffer[variant.len()..].to_string());
-        }
-
-        if let Some(index) = buffer.find(variant) {
-            if index <= 32 {
-                return PendingEchoStrip::Ready(buffer[index + variant.len()..].to_string());
-            }
-        }
-    }
-
-    if variants.iter().any(|variant| variant.starts_with(buffer)) {
-        return PendingEchoStrip::Incomplete;
-    }
-
-    PendingEchoStrip::Ready(buffer.to_string())
-}
-
-struct PendingOutputExtraction {
-    visible_output: String,
-    scan_buffer: String,
-    completed_exit_code: Option<i32>,
-}
-
-fn extract_pending_visible_output(
-    scan_buffer: &str,
-    chunk: &str,
-    pending: &mut PendingCommand,
-) -> PendingOutputExtraction {
-    debug_assert!(!pending.visible_command.trim().is_empty());
-    let mut combined = format!("{}{}", scan_buffer, chunk);
-
-    if let Some(echoed_command) = pending.echoed_command.as_deref() {
-        match strip_pending_command_echo(&combined, echoed_command) {
-            PendingEchoStrip::Incomplete => {
-                return PendingOutputExtraction {
-                    visible_output: String::new(),
-                    scan_buffer: combined,
-                    completed_exit_code: None,
-                };
-            }
-            PendingEchoStrip::Ready(stripped) => {
-                pending.echoed_command = None;
-                combined = stripped;
-            }
-        }
-    }
-
-    if let Some((start, end, exit_code)) = parse_command_marker(&combined, &pending.marker_prefix) {
-        let mut visible_output = String::new();
-        visible_output.push_str(&combined[..start]);
-        visible_output.push_str(&combined[end..]);
-        return PendingOutputExtraction {
-            visible_output,
-            scan_buffer: String::new(),
-            completed_exit_code: Some(exit_code),
-        };
-    }
-
-    let split_at =
-        marker_in_progress_start(&combined, &pending.marker_prefix).unwrap_or(combined.len());
-    PendingOutputExtraction {
-        visible_output: combined[..split_at].to_string(),
-        scan_buffer: combined[split_at..].to_string(),
-        completed_exit_code: None,
     }
 }
 
@@ -1355,6 +1037,11 @@ fn gated_powershell_script(command: &str) -> String {
 }
 
 #[cfg(any(windows, test))]
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(any(windows, test))]
 fn wsl_interactive_shell_script(prompt: &str) -> String {
     format!(
         "export MACRO_TERMINAL_PROMPT={}; export PS1='${{MACRO_TERMINAL_PROMPT}}'; if [ -x /bin/bash ]; then exec /bin/bash --noprofile --norc -i; else exec /bin/sh -i; fi",
@@ -1365,7 +1052,7 @@ fn wsl_interactive_shell_script(prompt: &str) -> String {
 #[cfg(windows)]
 fn build_shell_command(
     record: &TerminalTabRecord,
-) -> CommandResult<(CommandBuilder, ManagedShellKind, WindowsLaunchGate)> {
+) -> CommandResult<(CommandBuilder, WindowsLaunchGate)> {
     let gate = WindowsLaunchGate::new()?;
     if let Some(wsl_path) = parse_wsl_unc_path(&record.cwd) {
         let mut command = CommandBuilder::new("powershell");
@@ -1386,7 +1073,7 @@ fn build_shell_command(
             wsl_interactive_shell_script(&render_terminal_prompt(record)),
         );
         gate.apply(&mut command);
-        return Ok((command, ManagedShellKind::Posix, gate));
+        return Ok((command, gate));
     }
 
     let mut command = CommandBuilder::new("powershell");
@@ -1402,78 +1089,20 @@ fn build_shell_command(
     command.env("MACRO_TERMINAL_CWD", &record.cwd);
     command.env("MACRO_TERMINAL_PROMPT", render_terminal_prompt(record));
     gate.apply(&mut command);
-    Ok((command, ManagedShellKind::PowerShell, gate))
+    Ok((command, gate))
 }
 
 #[cfg(not(windows))]
-fn managed_shell_kind_from_unix(shell: &UnixShellSpec) -> ManagedShellKind {
-    match shell.kind {
-        UnixShellKind::Fish => ManagedShellKind::Fish,
-        UnixShellKind::Bash | UnixShellKind::Zsh | UnixShellKind::Posix | UnixShellKind::Other => {
-            ManagedShellKind::Posix
-        }
-    }
-}
-
-#[cfg(not(windows))]
-fn build_shell_command(record: &TerminalTabRecord) -> (CommandBuilder, ManagedShellKind) {
+fn build_shell_command(record: &TerminalTabRecord) -> CommandBuilder {
     let shell = resolve_unix_shell();
     let mut command = CommandBuilder::new(&shell.path);
     command.cwd(Path::new(&record.cwd));
     apply_terminal_environment(&mut command, &record.cwd, Some(&shell.path));
     apply_unix_shell_args_and_prompt(&mut command, &shell, &render_terminal_prompt(record));
-    let shell_kind = managed_shell_kind_from_unix(&shell);
-    (command, shell_kind)
+    command
 }
 
-#[cfg(windows)]
-fn powershell_double_quote_escape(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
-    for character in value.chars() {
-        match character {
-            '`' => escaped.push_str("``"),
-            '"' => escaped.push_str("`\""),
-            '$' => escaped.push_str("`$"),
-            '\r' => escaped.push_str("`r"),
-            '\n' => escaped.push_str("`n"),
-            _ => escaped.push(character),
-        }
-    }
-    escaped
-}
-
-#[cfg(windows)]
-fn build_managed_command(
-    command: &str,
-    marker_prefix: &str,
-    shell_kind: ManagedShellKind,
-) -> String {
-    match shell_kind {
-        ManagedShellKind::Posix => {
-            let command_literal = shell_printf_b_literal(command);
-            let marker_literal = shell_single_quote(marker_prefix);
-            format!(
-                "eval \"$(printf '%b' {})\"; __m=$?; printf '%s%s__\\n' {} \"$__m\"\n",
-                command_literal, marker_literal
-            )
-        }
-        ManagedShellKind::Fish => {
-            let command_literal = shell_printf_b_literal(command);
-            let marker_literal = shell_single_quote(marker_prefix);
-            format!(
-                "eval (printf '%b' {}); set __m $status; printf '%s%s__\\n' {} $__m\n",
-                command_literal, marker_literal
-            )
-        }
-        ManagedShellKind::PowerShell => format!(
-            "Invoke-Expression \"{}\"; $__m = if ($LASTEXITCODE -ne $null) {{ [int]$LASTEXITCODE }} elseif ($?) {{ 0 }} else {{ 1 }}; Write-Output (\"{}\" + $__m + \"__\")\r\n",
-            powershell_double_quote_escape(command),
-            powershell_double_quote_escape(marker_prefix)
-        ),
-    }
-}
-
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn build_command_process(
     record: &TerminalTabRecord,
     command_text: &str,
@@ -1506,63 +1135,6 @@ fn build_command_process(
     apply_terminal_environment(&mut command, &record.cwd, None);
     gate.apply(&mut command);
     Ok((command, gate))
-}
-
-fn shell_single_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}
-
-fn shell_printf_b_literal(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
-    for character in value.chars() {
-        match character {
-            '\\' => escaped.push_str("\\\\"),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => {}
-            _ => escaped.push(character),
-        }
-    }
-    shell_single_quote(&escaped)
-}
-
-#[cfg(not(windows))]
-fn build_managed_command(
-    command: &str,
-    marker_prefix: &str,
-    shell_kind: ManagedShellKind,
-) -> String {
-    let command_literal = shell_printf_b_literal(command);
-    let marker_literal = shell_single_quote(marker_prefix);
-
-    match shell_kind {
-        ManagedShellKind::Fish => format!(
-            "eval (printf '%b' {}); set __m $status; printf '%s%s__\\n' {} $__m\n",
-            command_literal, marker_literal
-        ),
-        ManagedShellKind::Posix | ManagedShellKind::PowerShell => format!(
-            "eval \"$(printf '%b' {})\"; __m=$?; printf '%s%s__\\n' {} \"$__m\"\n",
-            command_literal, marker_literal
-        ),
-    }
-}
-
-#[cfg(not(windows))]
-fn build_command_process(record: &TerminalTabRecord, command_text: &str) -> CommandBuilder {
-    let shell = resolve_unix_shell();
-    let mut command = CommandBuilder::new(&shell.path);
-    match shell.kind {
-        UnixShellKind::Bash | UnixShellKind::Zsh => {
-            command.arg("-lc");
-            command.arg(command_text);
-        }
-        UnixShellKind::Fish | UnixShellKind::Posix | UnixShellKind::Other => {
-            command.arg("-c");
-            command.arg(command_text);
-        }
-    }
-    command.cwd(Path::new(&record.cwd));
-    apply_terminal_environment(&mut command, &record.cwd, Some(&shell.path));
-    command
 }
 
 fn pty_size(cols: u16, rows: u16) -> PtySize {
@@ -1633,39 +1205,6 @@ fn render_terminal_prompt(record: &TerminalTabRecord) -> String {
     }
 }
 
-async fn apply_live_tab_metadata_update(
-    app_handle: &AppHandle,
-    db_pool: DbPool,
-    terminal_store: &State<'_, TerminalSessionStore>,
-    tab_id: &str,
-    title: String,
-    prompt_context: Option<TerminalPromptContext>,
-) -> CommandResult<Option<TerminalTabDto>> {
-    let live_runtime = {
-        let live_tabs = terminal_store.live_tabs.lock().await;
-        live_tabs.get(tab_id).map(|session| session.runtime.clone())
-    };
-
-    let Some(runtime) = live_runtime else {
-        return Ok(None);
-    };
-
-    let (dto, record_to_persist) = {
-        let mut runtime_guard = runtime.lock().await;
-        runtime_guard.record.title = title;
-        runtime_guard.record.prompt_context_json =
-            prompt_context.and_then(|value| serde_json::to_string(&value).ok());
-        touch_terminal_tab_record(&mut runtime_guard.record);
-        let dto = stored_tab_to_dto(&runtime_guard.record, true);
-        (dto, runtime_guard.record.clone())
-    };
-
-    persist_live_tab_record(db_pool, runtime).await?;
-    emit_tab_update(app_handle, &record_to_persist, true);
-
-    Ok(Some(dto))
-}
-
 async fn persist_terminal_tab_record(
     db_pool: DbPool,
     record: TerminalTabRecord,
@@ -1716,17 +1255,6 @@ async fn retire_live_tab_record(
         return Ok(());
     }
     persist_terminal_tab_record(db_pool, record).await
-}
-
-fn persist_live_tab_record_in_background(
-    db_pool: DbPool,
-    runtime: Arc<Mutex<LiveTerminalRuntime>>,
-) {
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = persist_live_tab_record(db_pool, runtime).await {
-            tracing::error!(action = "terminal_tab_persistence_failed", error = ?error);
-        }
-    });
 }
 
 fn emit_tab_update(app_handle: &AppHandle, record: &TerminalTabRecord, has_live_session: bool) {
@@ -1806,12 +1334,9 @@ fn schedule_live_output_flush(
     app_handle: AppHandle,
     db_pool: DbPool,
     runtime: Arc<Mutex<LiveTerminalRuntime>>,
-    immediate: bool,
 ) {
     tauri::async_runtime::spawn(async move {
-        if !immediate {
-            tokio::time::sleep(Duration::from_millis(OUTPUT_FLUSH_DELAY_MS)).await;
-        }
+        tokio::time::sleep(Duration::from_millis(OUTPUT_FLUSH_DELAY_MS)).await;
         flush_live_output(app_handle, db_pool, runtime).await;
     });
 }
@@ -1839,14 +1364,14 @@ fn poll_child_exit_code(
     }
 }
 
-fn wait_for_child_exit_code(child: &Arc<StdMutex<Box<dyn portable_pty::Child + Send>>>) -> i32 {
-    if let Some(code) = poll_child_exit_code(child, Duration::from_secs(2)) {
-        return code;
+fn reap_child_after_disconnect(child: &Arc<StdMutex<Box<dyn portable_pty::Child + Send>>>) {
+    if poll_child_exit_code(child, Duration::from_secs(2)).is_some() {
+        return;
     }
     if let Ok(mut guard) = child.lock() {
         let _ = guard.kill();
     }
-    poll_child_exit_code(child, Duration::from_secs(5)).unwrap_or(1)
+    let _ = poll_child_exit_code(child, Duration::from_secs(5));
 }
 
 #[derive(Default)]
@@ -1960,77 +1485,23 @@ fn handle_live_output(
     runtime: Arc<Mutex<LiveTerminalRuntime>>,
     chunk: String,
 ) {
-    let mut visible_output = String::new();
-    let mut completed_exit_code: Option<i32> = None;
-    let mut completion_tx: Option<oneshot::Sender<i32>> = None;
-    let (should_schedule_output_flush, should_force_output_flush) = {
+    if chunk.is_empty() {
+        return;
+    }
+    let should_schedule_output_flush = {
         let mut runtime_guard = runtime.blocking_lock();
         if runtime_guard.lifecycle.closed.load(Ordering::Acquire) {
             return;
         }
-        if let Some(mut pending) = runtime_guard.pending_command.take() {
-            let extraction =
-                extract_pending_visible_output(&runtime_guard.scan_buffer, &chunk, &mut pending);
-            visible_output.push_str(&extraction.visible_output);
-            runtime_guard.scan_buffer = extraction.scan_buffer;
-
-            if let Some(exit_code) = extraction.completed_exit_code {
-                completed_exit_code = Some(exit_code);
-                completion_tx = pending.completion_tx.take();
-            } else {
-                runtime_guard.pending_command = Some(pending);
-            }
-        } else {
-            visible_output.push_str(&runtime_guard.scan_buffer);
-            visible_output.push_str(&chunk);
-            runtime_guard.scan_buffer.clear();
-        }
-
-        if !visible_output.is_empty() {
-            append_snapshot(&mut runtime_guard.record.snapshot, &visible_output);
-            runtime_guard.pending_output.push_str(&visible_output);
-            runtime_guard.output_sequence = runtime_guard.output_sequence.saturating_add(1);
-            touch_terminal_tab_record(&mut runtime_guard.record);
-        }
-
-        if let Some(exit_code) = completed_exit_code {
-            runtime_guard.record.status = "idle".to_string();
-            runtime_guard.record.last_exit_code = Some(exit_code);
-            touch_terminal_tab_record(&mut runtime_guard.record);
-        }
-
-        let should_schedule_output_flush =
-            !visible_output.is_empty() && !runtime_guard.output_flush_scheduled;
-        let should_force_output_flush = !visible_output.is_empty() && completed_exit_code.is_some();
-        if should_schedule_output_flush {
-            runtime_guard.output_flush_scheduled = true;
-        }
-
-        (should_schedule_output_flush, should_force_output_flush)
+        append_snapshot(&mut runtime_guard.record.snapshot, &chunk);
+        runtime_guard.pending_output.push_str(&chunk);
+        runtime_guard.output_sequence = runtime_guard.output_sequence.saturating_add(1);
+        touch_terminal_tab_record(&mut runtime_guard.record);
+        !std::mem::replace(&mut runtime_guard.output_flush_scheduled, true)
     };
 
     if should_schedule_output_flush {
-        schedule_live_output_flush(
-            app_handle.clone(),
-            db_pool.clone(),
-            runtime.clone(),
-            completed_exit_code.is_some(),
-        );
-    } else if should_force_output_flush {
-        schedule_live_output_flush(app_handle.clone(), db_pool.clone(), runtime.clone(), true);
-    }
-
-    if completed_exit_code.is_some() {
-        let guard = runtime.blocking_lock();
-        let _ = emit_current_runtime_tab(&app_handle, &guard);
-    }
-
-    if completed_exit_code.is_some() && visible_output.is_empty() {
-        persist_live_tab_record_in_background(db_pool, runtime);
-    }
-
-    if let (Some(exit_code), Some(tx)) = (completed_exit_code, completion_tx) {
-        let _ = tx.send(exit_code);
+        schedule_live_output_flush(app_handle, db_pool, runtime);
     }
 }
 
@@ -2062,14 +1533,9 @@ fn handle_live_disconnect(
         return;
     }
 
-    let is_command_process = {
-        let runtime_guard = runtime.blocking_lock();
-        runtime_guard.mode == LiveTerminalMode::CommandProcess
-    };
-
     let session = live_session.as_ref().unwrap();
     // EOF ends ownership of this PTY, including jobs left behind by its shell.
-    let exit_code = wait_for_child_exit_code(&session.child);
+    reap_child_after_disconnect(&session.child);
     #[cfg(unix)]
     {
         let termination = session
@@ -2086,7 +1552,6 @@ fn handle_live_disconnect(
                 &terminal_store,
                 &tab_id,
                 live_session.unwrap(),
-                is_command_process.then_some(exit_code),
                 |snapshot| {
                     let _ = app_handle.emit("terminal:tab", snapshot);
                 },
@@ -2095,12 +1560,9 @@ fn handle_live_disconnect(
             return;
         }
     }
-    let command_exit_code = is_command_process.then_some(exit_code);
-
     let result = tauri::async_runtime::block_on(complete_live_disconnect(
         db_pool,
         runtime,
-        command_exit_code,
         |pending_output, record, sequence| {
             if let Some((data, record, sequence)) = pending_output {
                 emit_output(&app_handle, &record, data, sequence);
@@ -2122,7 +1584,6 @@ async fn retain_failed_disconnect(
     terminal_store: &TerminalSessionStore,
     tab_id: &str,
     session: LiveTerminalSession,
-    command_exit_code: Option<i32>,
     emit: impl FnOnce(TerminalTabDto),
 ) -> CommandResult<()> {
     let (lifecycle, record, snapshot) = {
@@ -2134,15 +1595,6 @@ async fn retain_failed_disconnect(
             .store(true, Ordering::Release);
         runtime.persistence_active = false;
         runtime.record.status = "closed".into();
-        if let Some(exit_code) = command_exit_code {
-            runtime.record.last_exit_code = Some(exit_code);
-        }
-        if let Some(pending) = runtime.pending_command.as_mut() {
-            if let Some(completion) = pending.completion_tx.take() {
-                let _ = completion.send(130);
-            }
-        }
-        runtime.pending_command = None;
         touch_terminal_tab_record(&mut runtime.record);
         (
             runtime.lifecycle.clone(),
@@ -2165,10 +1617,8 @@ async fn retain_failed_disconnect(
 async fn complete_live_disconnect(
     db_pool: DbPool,
     runtime: Arc<Mutex<LiveTerminalRuntime>>,
-    command_exit_code: Option<i32>,
     emit: impl FnOnce(Option<(String, TerminalTabRecord, u64)>, Option<TerminalTabRecord>, u64),
 ) -> CommandResult<()> {
-    let mut completion_tx: Option<oneshot::Sender<i32>> = None;
     let (pending_output_batch, maybe_record, output_sequence) = {
         let mut runtime_guard = runtime.lock().await;
         let pending_output_batch = take_pending_output_batch(&mut runtime_guard);
@@ -2176,26 +1626,7 @@ async fn complete_live_disconnect(
         runtime_guard.persistence_active = false;
         if runtime_guard.record.status == "closed" {
             (pending_output_batch, None, runtime_guard.output_sequence)
-        } else if runtime_guard.mode == LiveTerminalMode::CommandProcess {
-            let exit_code = command_exit_code.unwrap_or(1);
-            runtime_guard.pending_command = None;
-            runtime_guard.record.status = if exit_code == 0 {
-                "completed".to_string()
-            } else {
-                "failed".to_string()
-            };
-            runtime_guard.record.last_exit_code = Some(exit_code);
-            touch_terminal_tab_record(&mut runtime_guard.record);
-            (
-                pending_output_batch,
-                Some(runtime_guard.record.clone()),
-                runtime_guard.output_sequence,
-            )
         } else {
-            if let Some(pending) = runtime_guard.pending_command.as_mut() {
-                completion_tx = pending.completion_tx.take();
-            }
-            runtime_guard.pending_command = None;
             runtime_guard.record.status = "disconnected".to_string();
             touch_terminal_tab_record(&mut runtime_guard.record);
             (
@@ -2208,11 +1639,7 @@ async fn complete_live_disconnect(
 
     emit(pending_output_batch, maybe_record, output_sequence);
     // Preserve the admitted final write while active publication is already revoked.
-    let result = retire_live_tab_record(db_pool, runtime).await;
-    if let Some(tx) = completion_tx {
-        let _ = tx.send(130);
-    }
-    result
+    retire_live_tab_record(db_pool, runtime).await
 }
 
 async fn get_live_record(
@@ -2251,9 +1678,9 @@ async fn spawn_live_tab(
         .map_err(|error| command_error(format!("Failed to create terminal PTY: {}", error)))?;
 
     #[cfg(windows)]
-    let (shell_command, shell_kind, launch_gate) = build_shell_command(&record)?;
+    let (shell_command, launch_gate) = build_shell_command(&record)?;
     #[cfg(not(windows))]
-    let (mut shell_command, shell_kind) = build_shell_command(&record);
+    let mut shell_command = build_shell_command(&record);
     #[cfg(unix)]
     let mut process_tree = crate::core::process::TerminalProcessTree::new().map_err(|error| {
         command_error(format!(
@@ -2311,12 +1738,8 @@ async fn spawn_live_tab(
         record: record.clone(),
         lifecycle: terminal_store.tab_lifecycle(&record.id),
         persistence_active: true,
-        scan_buffer: String::new(),
-        pending_command: None,
         pending_output: String::new(),
         output_flush_scheduled: false,
-        shell_kind,
-        mode: LiveTerminalMode::InteractiveShell,
         output_sequence: 0,
     }));
 
@@ -2379,148 +1802,6 @@ async fn spawn_live_tab(
     );
 
     Ok(stored_tab_to_dto(&record, true))
-}
-
-async fn spawn_command_tab(
-    app_handle: AppHandle,
-    db_pool: DbPool,
-    terminal_store: &State<'_, TerminalSessionStore>,
-    mut record: TerminalTabRecord,
-    command_text: String,
-) -> CommandResult<TerminalTabDto> {
-    let existing = {
-        let live_tabs = terminal_store.live_tabs.lock().await;
-        live_tabs
-            .get(&record.id)
-            .map(|session| session.runtime.clone())
-    };
-    if let Some(runtime) = existing {
-        let guard = runtime.lock().await;
-        return Ok(terminal_tab_to_dto(
-            &guard.record,
-            true,
-            guard.output_sequence,
-        ));
-    }
-
-    let pty_system = NativePtySystem::default();
-    let pair = pty_system
-        .openpty(pty_size(DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS))
-        .map_err(|error| command_error(format!("Failed to create terminal PTY: {}", error)))?;
-
-    #[cfg(windows)]
-    let (process_command, launch_gate) = build_command_process(&record, &command_text)?;
-    #[cfg(not(windows))]
-    let mut process_command = build_command_process(&record, &command_text);
-    #[cfg(unix)]
-    let mut process_tree = crate::core::process::TerminalProcessTree::new().map_err(|error| {
-        command_error(format!(
-            "Failed to create terminal ownership marker: {error}"
-        ))
-    })?;
-    #[cfg(unix)]
-    process_tree.prepare_command(&mut process_command);
-    let mut child = pair
-        .slave
-        .spawn_command(process_command)
-        .map_err(|error| command_error(format!("Failed to launch terminal command: {}", error)))?;
-    #[cfg(unix)]
-    {
-        process_tree.process_group_id = child.process_id();
-    }
-    drop(pair.slave);
-    #[cfg(windows)]
-    let windows_job = WindowsJob::assign_portable(child.as_ref()).map_err(|error| {
-        let _ = child.kill();
-        error
-    })?;
-    #[cfg(windows)]
-    launch_gate.release().map_err(|error| {
-        let _ = windows_job.terminate();
-        let _ = child.kill();
-        error
-    })?;
-
-    let writer = match pair.master.take_writer() {
-        Ok(writer) => writer,
-        Err(error) => {
-            let _ = child.kill();
-            return Err(command_error(format!(
-                "Failed to open terminal writer: {}",
-                error
-            )));
-        }
-    };
-    let reader = match pair.master.try_clone_reader() {
-        Ok(reader) => reader,
-        Err(error) => {
-            let _ = child.kill();
-            return Err(command_error(format!(
-                "Failed to open terminal reader: {}",
-                error
-            )));
-        }
-    };
-
-    record.status = "running".to_string();
-    touch_terminal_tab_record(&mut record);
-    let output_sequence = if record.snapshot.is_empty() { 0 } else { 1 };
-
-    let runtime = Arc::new(Mutex::new(LiveTerminalRuntime {
-        record: record.clone(),
-        lifecycle: terminal_store.tab_lifecycle(&record.id),
-        persistence_active: true,
-        scan_buffer: String::new(),
-        pending_command: None,
-        pending_output: String::new(),
-        output_flush_scheduled: false,
-        shell_kind: ManagedShellKind::Posix,
-        mode: LiveTerminalMode::CommandProcess,
-        output_sequence,
-    }));
-
-    let session = LiveTerminalSession {
-        child: Arc::new(StdMutex::new(child)),
-        writer: Arc::new(StdMutex::new(writer)),
-        master: Arc::new(StdMutex::new(pair.master)),
-        runtime: runtime.clone(),
-        #[cfg(unix)]
-        process_tree: StdMutex::new(process_tree),
-        #[cfg(windows)]
-        windows_job,
-    };
-
-    {
-        let mut live_tabs = terminal_store.live_tabs.lock().await;
-        live_tabs.insert(record.id.clone(), session);
-    }
-
-    if let Err(error) = persist_live_tab_record(db_pool.clone(), runtime.clone()).await {
-        let removed = {
-            let mut live_tabs = terminal_store.live_tabs.lock().await;
-            live_tabs.remove(&record.id)
-        };
-        if let Some(session) = removed {
-            let _ = tokio::task::spawn_blocking(move || {
-                if let Ok(mut child) = session.child.lock() {
-                    let _ = child.kill();
-                }
-            })
-            .await;
-        }
-        return Err(error);
-    }
-    emit_tab_update_with_sequence(&app_handle, &record, true, output_sequence);
-    spawn_reader_task(
-        app_handle,
-        db_pool,
-        terminal_store.inner().clone(),
-        record.id.clone(),
-        runtime,
-        reader,
-    );
-
-    Ok(terminal_tab_to_dto(&record, true, output_sequence))
 }
 
 async fn get_persisted_tab_record(pool: &DbPool, tab_id: &str) -> CommandResult<TerminalTabRecord> {
@@ -2610,43 +1891,6 @@ async fn list_terminal_tabs(
             }
         })
         .collect())
-}
-
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn terminal_create_tab(
-    app_handle: AppHandle,
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    kind: String,
-    project_id: String,
-    cwd: Option<String>,
-    title: String,
-    task_id: Option<String>,
-    prompt_context: Option<TerminalPromptContext>,
-) -> CommandResult<TerminalTabDto> {
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let metadata_root =
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?;
-    let project =
-        resolve_project_target(&workspace_path, &metadata_root, &project_id, false).await?;
-    let session_cwd =
-        resolve_session_cwd(&project.workspace_path, cwd.as_deref(), git_state.inner())?;
-    let record = build_terminal_record(
-        kind.trim(),
-        project_id,
-        task_id,
-        title.trim().to_string(),
-        prompt_context,
-        project,
-        session_cwd,
-    );
-
-    let lifecycle = terminal_store.tab_lifecycle(&record.id);
-    let _operation = lifecycle.operation.lock().await;
-    spawn_live_tab(app_handle, pool.inner().clone(), &terminal_store, record).await
 }
 
 const RUN_TERMINAL_PROJECT: &str = "agsdl-run";
@@ -2741,73 +1985,6 @@ pub(crate) async fn close_deleted_run_terminals(app: &AppHandle, system_start_id
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn terminal_start_command_tab(
-    app_handle: AppHandle,
-    workspace_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    kind: String,
-    project_id: String,
-    cwd: Option<String>,
-    title: String,
-    task_id: Option<String>,
-    prompt_context: Option<TerminalPromptContext>,
-    pilot_only: Option<bool>,
-    expected_branch: Option<String>,
-    command: String,
-) -> CommandResult<TerminalTabDto> {
-    let trimmed_command = command.trim();
-    if trimmed_command.is_empty() {
-        return Err(command_error("Command cannot be empty"));
-    }
-
-    let workspace_path = workspace_root.inner().0.read().await.clone();
-    let pilot_only = pilot_only.unwrap_or(false);
-    let metadata_root = if pilot_only {
-        resolve_existing_metadata_root(workspace_path.clone()).await?
-    } else {
-        resolve_metadata_root(workspace_path.clone(), git_state.inner().clone()).await?
-    };
-    let project =
-        resolve_project_target(&workspace_path, &metadata_root, &project_id, pilot_only).await?;
-    let session_cwd = if pilot_only {
-        resolve_pilot_session_cwd(
-            &project.workspace_path,
-            cwd.as_deref(),
-            expected_branch.as_deref(),
-        )?
-    } else {
-        resolve_session_cwd(&project.workspace_path, cwd.as_deref(), git_state.inner())?
-    };
-    let mut record = build_terminal_record(
-        kind.trim(),
-        project_id,
-        task_id,
-        title.trim().to_string(),
-        prompt_context,
-        project,
-        session_cwd,
-    );
-    record.status = "running".to_string();
-    record.last_command = Some(trimmed_command.to_string());
-    record.snapshot = format!("{}\r\n", trimmed_command);
-    touch_terminal_tab_record(&mut record);
-
-    let lifecycle = terminal_store.tab_lifecycle(&record.id);
-    let _operation = lifecycle.operation.lock().await;
-    spawn_command_tab(
-        app_handle,
-        pool.inner().clone(),
-        &terminal_store,
-        record,
-        trimmed_command.to_string(),
-    )
-    .await
-}
-
-#[tauri::command]
 pub async fn terminal_reconnect_tab(
     app_handle: AppHandle,
     pool: State<'_, DbPool>,
@@ -2848,88 +2025,6 @@ where
     record.status = "idle".to_string();
     touch_terminal_tab_record(&mut record);
     spawn(record).await
-}
-
-#[tauri::command]
-pub async fn terminal_read_tab(
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    tab_id: String,
-) -> CommandResult<TerminalTabDto> {
-    read_terminal_tab(&pool, &terminal_store, &tab_id).await
-}
-
-async fn read_terminal_tab(
-    pool: &DbPool,
-    terminal_store: &TerminalSessionStore,
-    tab_id: &str,
-) -> CommandResult<TerminalTabDto> {
-    let runtime = {
-        let live_tabs = terminal_store.live_tabs.lock().await;
-        live_tabs.get(tab_id).map(|session| session.runtime.clone())
-    };
-    if let Some(runtime) = runtime {
-        return runtime_tab_snapshot(&*runtime.lock().await);
-    }
-    let record = get_persisted_tab_record(pool, tab_id).await?;
-    if record.status == "closed" {
-        return Err(command_error(
-            "Terminal tab is closed or awaiting close cleanup",
-        ));
-    }
-    Ok(stored_tab_to_dto(&record, false))
-}
-
-#[tauri::command]
-pub async fn terminal_update_tab_metadata(
-    app_handle: AppHandle,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    tab_id: String,
-    title: String,
-    prompt_context: Option<TerminalPromptContext>,
-) -> CommandResult<TerminalTabDto> {
-    let lifecycle = terminal_store.tab_lifecycle(&tab_id);
-    let _operation = lifecycle.operation.lock().await;
-    if lifecycle.closed.load(Ordering::Acquire) {
-        return Err(command_error(format!(
-            "Terminal tab is closing: {}",
-            tab_id
-        )));
-    }
-
-    let normalized_title = title.trim().to_string();
-    if normalized_title.is_empty() {
-        return Err(command_error("Terminal title cannot be empty"));
-    }
-
-    if let Some(dto) = apply_live_tab_metadata_update(
-        &app_handle,
-        pool.inner().clone(),
-        &terminal_store,
-        &tab_id,
-        normalized_title.clone(),
-        prompt_context.clone(),
-    )
-    .await?
-    {
-        return Ok(dto);
-    }
-
-    let db_pool = load_db_pool(&pool).await?;
-    let mut record = repository::get_terminal_tab(&db_pool, &tab_id)
-        .await
-        .map_err(|error| command_error(error.to_string()))?
-        .ok_or_else(|| command_error(format!("Unknown terminal tab id: {}", tab_id)))?;
-    record.title = normalized_title;
-    record.prompt_context_json =
-        prompt_context.and_then(|value| serde_json::to_string(&value).ok());
-    touch_terminal_tab_record(&mut record);
-    repository::upsert_terminal_tab(&db_pool, &record)
-        .await
-        .map_err(|error| command_error(error.to_string()))?;
-    emit_tab_update(&app_handle, &record, false);
-    Ok(stored_tab_to_dto(&record, false))
 }
 
 #[tauri::command]
@@ -2992,202 +2087,6 @@ pub async fn terminal_resize(
     .map_err(|error| command_error(format!("Terminal resize task failed: {}", error)))??;
 
     Ok(())
-}
-
-#[tauri::command]
-pub async fn terminal_execute_command(
-    app_handle: AppHandle,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    tab_id: String,
-    command: String,
-) -> CommandResult<TerminalTabDto> {
-    let trimmed_command = command.trim();
-    if trimmed_command.is_empty() {
-        return Err(command_error("Command cannot be empty"));
-    }
-
-    let (writer, runtime) = {
-        let live_tabs = terminal_store.live_tabs.lock().await;
-        let session = live_tabs
-            .get(&tab_id)
-            .ok_or_else(|| command_error(format!("Terminal tab is not connected: {}", tab_id)))?;
-        (session.writer.clone(), session.runtime.clone())
-    };
-
-    let command_id = Uuid::new_v4().to_string();
-    let marker_prefix = format!("__MACRO_CMD_DONE__{}__", command_id);
-    let shell_kind = {
-        let runtime_guard = runtime.lock().await;
-        runtime_guard.shell_kind
-    };
-    let wrapped_command = build_managed_command(trimmed_command, &marker_prefix, shell_kind);
-    let db_pool_state = pool.inner().clone();
-    let (completion_rx, should_flush_visible_command, rollback) = {
-        let mut runtime_guard = runtime.lock().await;
-        current_runtime_tab(&runtime_guard)?;
-        if runtime_guard.pending_command.is_some() {
-            return Err(command_error(
-                "A managed command is already running in this terminal tab",
-            ));
-        }
-
-        let rollback = CommandDispatchRollback {
-            record: runtime_guard.record.clone(),
-            pending_output: runtime_guard.pending_output.clone(),
-            output_flush_scheduled: runtime_guard.output_flush_scheduled,
-            output_sequence: runtime_guard.output_sequence,
-        };
-        let (completion_tx, completion_rx) = oneshot::channel();
-        let visible_command_output = format!("{}\r\n", trimmed_command);
-        runtime_guard.record.status = "running".to_string();
-        runtime_guard.record.last_command = Some(trimmed_command.to_string());
-        touch_terminal_tab_record(&mut runtime_guard.record);
-        append_snapshot(&mut runtime_guard.record.snapshot, &visible_command_output);
-        runtime_guard
-            .pending_output
-            .push_str(&visible_command_output);
-        runtime_guard.output_sequence = runtime_guard.output_sequence.saturating_add(1);
-        let should_flush_visible_command = !runtime_guard.output_flush_scheduled;
-        if should_flush_visible_command {
-            runtime_guard.output_flush_scheduled = true;
-        }
-        runtime_guard.pending_command = Some(PendingCommand {
-            marker_prefix: marker_prefix.clone(),
-            echoed_command: Some(wrapped_command.clone()),
-            visible_command: trimmed_command.to_string(),
-            completion_tx: Some(completion_tx),
-        });
-        (completion_rx, should_flush_visible_command, rollback)
-    };
-
-    if let Err(error) = persist_live_tab_record(db_pool_state.clone(), runtime.clone()).await {
-        let mut runtime_guard = runtime.lock().await;
-        if current_runtime_tab(&runtime_guard).is_err() {
-            return Err(error);
-        }
-        runtime_guard.record = rollback.record;
-        runtime_guard.pending_output = rollback.pending_output;
-        runtime_guard.output_flush_scheduled = rollback.output_flush_scheduled;
-        runtime_guard.output_sequence = rollback.output_sequence;
-        runtime_guard.pending_command = None;
-        return Err(error);
-    }
-    {
-        let runtime_guard = runtime.lock().await;
-        emit_current_runtime_tab(&app_handle, &runtime_guard)?;
-    }
-
-    if should_flush_visible_command {
-        schedule_live_output_flush(
-            app_handle.clone(),
-            db_pool_state.clone(),
-            runtime.clone(),
-            true,
-        );
-    }
-
-    let write_result = {
-        let wrapped_command = wrapped_command.clone();
-        tokio::task::spawn_blocking(move || {
-            let mut guard = writer
-                .lock()
-                .map_err(|_| command_error("Failed to lock terminal writer"))?;
-            guard
-                .write_all(wrapped_command.as_bytes())
-                .map_err(|error| {
-                    command_error(format!("Failed to dispatch terminal command: {}", error))
-                })?;
-            guard.flush().map_err(|error| {
-                command_error(format!("Failed to flush terminal command: {}", error))
-            })
-        })
-        .await
-        .map_err(|error| command_error(format!("Terminal command task failed: {}", error)))?
-    };
-
-    if let Err(error) = write_result {
-        let mut runtime_guard = runtime.lock().await;
-        if current_runtime_tab(&runtime_guard).is_err() {
-            return Err(error);
-        }
-        runtime_guard.pending_command = None;
-        runtime_guard.record.status = "idle".to_string();
-        touch_terminal_tab_record(&mut runtime_guard.record);
-        drop(runtime_guard);
-        persist_live_tab_record(db_pool_state.clone(), runtime.clone()).await?;
-        let runtime_guard = runtime.lock().await;
-        let _ = emit_current_runtime_tab(&app_handle, &runtime_guard);
-        return Err(error);
-    }
-
-    let _ = completion_rx
-        .await
-        .map_err(|_| command_error("Terminal command did not complete"))?;
-
-    let runtime_guard = runtime.lock().await;
-    current_runtime_tab(&runtime_guard)
-}
-
-#[tauri::command]
-pub async fn terminal_interrupt(
-    app_handle: AppHandle,
-    pool: State<'_, DbPool>,
-    terminal_store: State<'_, TerminalSessionStore>,
-    tab_id: String,
-) -> CommandResult<TerminalTabDto> {
-    let (writer, runtime) = {
-        let live_tabs = terminal_store.live_tabs.lock().await;
-        let session = live_tabs
-            .get(&tab_id)
-            .ok_or_else(|| command_error(format!("Terminal tab is not connected: {}", tab_id)))?;
-        (session.writer.clone(), session.runtime.clone())
-    };
-
-    tokio::task::spawn_blocking(move || {
-        let mut guard = writer
-            .lock()
-            .map_err(|_| command_error("Failed to lock terminal writer"))?;
-        guard
-            .write_all(&[3])
-            .map_err(|error| command_error(format!("Failed to interrupt terminal: {}", error)))?;
-        guard.flush().map_err(|error| {
-            command_error(format!("Failed to flush terminal interrupt: {}", error))
-        })
-    })
-    .await
-    .map_err(|error| command_error(format!("Terminal interrupt task failed: {}", error)))??;
-
-    let db_pool_state = pool.inner().clone();
-    let maybe_completion = {
-        let mut runtime_guard = runtime.lock().await;
-        current_runtime_tab(&runtime_guard)?;
-        if runtime_guard.mode == LiveTerminalMode::CommandProcess {
-            runtime_guard.record.status = "interrupting".to_string();
-            touch_terminal_tab_record(&mut runtime_guard.record);
-            drop(runtime_guard);
-            persist_live_tab_record(db_pool_state.clone(), runtime.clone()).await?;
-            let runtime_guard = runtime.lock().await;
-            return emit_current_runtime_tab(&app_handle, &runtime_guard);
-        }
-
-        let completion = runtime_guard
-            .pending_command
-            .as_mut()
-            .and_then(|pending| pending.completion_tx.take());
-        runtime_guard.pending_command = None;
-        runtime_guard.record.status = "idle".to_string();
-        runtime_guard.record.last_exit_code = Some(130);
-        touch_terminal_tab_record(&mut runtime_guard.record);
-        completion
-    };
-
-    persist_live_tab_record(db_pool_state, runtime.clone()).await?;
-    if let Some(completion) = maybe_completion {
-        let _ = completion.send(130);
-    }
-    let runtime_guard = runtime.lock().await;
-    emit_current_runtime_tab(&app_handle, &runtime_guard)
 }
 
 #[tauri::command]
@@ -3371,37 +2270,12 @@ async fn close_terminal_tab(
     };
 
     if let Some(session) = live_session {
-        let (is_command_process, task_id, project_id) = {
-            let runtime_guard = session.runtime.lock().await;
-            (
-                runtime_guard.mode == LiveTerminalMode::CommandProcess,
-                runtime_guard.record.task_id.clone(),
-                runtime_guard.record.project_id.clone(),
-            )
-        };
-
         let closed_record = {
             let mut runtime_guard = session.runtime.lock().await;
             runtime_guard.record.status = "closed".to_string();
             touch_terminal_tab_record(&mut runtime_guard.record);
-            if let Some(pending) = runtime_guard.pending_command.as_mut() {
-                if let Some(completion) = pending.completion_tx.take() {
-                    let _ = completion.send(130);
-                }
-            }
-            runtime_guard.pending_command = None;
             runtime_guard.record.clone()
         };
-
-        if is_command_process {
-            tracing::debug!(
-                action = "terminal_command_process_closed_by_user",
-                tab_id = %tab_id,
-                task_id = task_id.as_deref().unwrap_or(""),
-                project_id = %project_id,
-                status = "closed_by_user"
-            );
-        }
 
         // Persist the close intent before termination so a restart cannot reconnect it.
         // Always attempt termination even if persistence fails. Drop remains the fallback.
@@ -4379,6 +3253,7 @@ mod tests {
     use std::collections::HashMap;
     use std::fs;
     use tempfile::TempDir;
+    use tokio::sync::oneshot;
 
     #[tokio::test]
     async fn output_reader_failure_still_joins_the_other_reader() {
@@ -4565,12 +3440,8 @@ mod tests {
             record: record.clone(),
             lifecycle,
             persistence_active: true,
-            scan_buffer: String::new(),
-            pending_command: None,
             pending_output: "late".into(),
             output_flush_scheduled: true,
-            shell_kind: ManagedShellKind::Posix,
-            mode: LiveTerminalMode::InteractiveShell,
             output_sequence: 0,
         }));
         persist_live_tab_record(pool.clone(), runtime.clone())
@@ -4594,12 +3465,8 @@ mod tests {
             record: record.clone(),
             lifecycle: lifecycle.clone(),
             persistence_active: true,
-            scan_buffer: String::new(),
-            pending_command: None,
             pending_output: "completed output".into(),
             output_flush_scheduled: true,
-            shell_kind: ManagedShellKind::Posix,
-            mode: LiveTerminalMode::InteractiveShell,
             output_sequence: 1,
         }));
         let persistence = lifecycle.persistence.lock().await;
@@ -4608,7 +3475,7 @@ mod tests {
             let pool = pool.clone();
             let runtime = runtime.clone();
             async move {
-                complete_live_disconnect(pool, runtime, None, |batch, record, _| {
+                complete_live_disconnect(pool, runtime, |batch, record, _| {
                     assert!(batch.is_some(), "admitted output is delivered");
                     assert_eq!(record.unwrap().status, "disconnected");
                     emitted_tx.send(()).unwrap();
@@ -4620,15 +3487,6 @@ mod tests {
         assert!(!eof.is_finished(), "EOF still drains admitted persistence");
         {
             let guard = runtime.lock().await;
-            assert!(
-                current_runtime_tab(&guard).is_err(),
-                "a resumed command cannot return an active DTO"
-            );
-            let published = AtomicBool::new(false);
-            assert!(publish_current_runtime_tab(&guard, |_| published
-                .store(true, Ordering::Release))
-            .is_err());
-            assert!(!published.load(Ordering::Acquire));
             assert!(
                 !runtime_tab_snapshot(&guard).unwrap().has_live_session,
                 "a reader retaining this owner sees it retired"
@@ -4656,20 +3514,14 @@ mod tests {
             record: record.clone(),
             lifecycle: store.tab_lifecycle(&record.id),
             persistence_active: true,
-            scan_buffer: String::new(),
-            pending_command: None,
             pending_output: String::new(),
             output_flush_scheduled: false,
-            shell_kind: ManagedShellKind::Posix,
-            mode: LiveTerminalMode::InteractiveShell,
             output_sequence: 0,
         }));
         let (release_tx, release_rx) = oneshot::channel();
-        let emitted = Arc::new(StdMutex::new(Vec::new()));
         let late_write = tokio::spawn({
             let pool = pool.clone();
             let runtime = runtime.clone();
-            let emitted = emitted.clone();
             async move {
                 release_rx.await.unwrap();
                 persist_live_tab_record(pool, runtime.clone())
@@ -4678,9 +3530,6 @@ mod tests {
                 let mut runtime = runtime.lock().await;
                 runtime.pending_output = "late output".into();
                 assert!(take_pending_output_batch(&mut runtime).is_none());
-                publish_current_runtime_tab(&runtime, |dto| {
-                    emitted.lock().unwrap().push(dto.id.clone())
-                })
             }
         });
         {
@@ -4707,11 +3556,7 @@ mod tests {
             touch_terminal_tab_record(&mut previous.record);
         }
         release_tx.send(()).unwrap();
-        assert!(late_write.await.unwrap().is_err());
-        assert!(
-            emitted.lock().unwrap().is_empty(),
-            "retired runtime cannot emit a tab or return a live DTO"
-        );
+        late_write.await.unwrap();
         let current = repository::get_terminal_tab(&pool.ready_pool().unwrap(), &record.id)
             .await
             .unwrap()
@@ -4741,12 +3586,8 @@ mod tests {
                 .status,
             "closed"
         );
-        assert!(read_terminal_tab(&pool, &store, &record.id).await.is_err());
         assert!(list_terminal_tabs(&pool, &store).await.unwrap().is_empty());
         let restarted = TerminalSessionStore::default();
-        assert!(read_terminal_tab(&pool, &restarted, &record.id)
-            .await
-            .is_err());
         assert!(list_terminal_tabs(&pool, &restarted)
             .await
             .unwrap()
@@ -4794,10 +3635,6 @@ mod tests {
             .execute(&sql).await.unwrap();
         assert!(close_terminal_tab(&pool, &store, &record.id).await.is_err());
         assert!(store.live_tabs.lock().await.contains_key(&record.id));
-        let snapshot = read_terminal_tab(&pool, &store, &record.id).await.unwrap();
-        assert_eq!(snapshot.status, "closed");
-        assert!(!snapshot.has_live_session);
-        assert!(!snapshot.is_restored);
         let listed = list_terminal_tabs(&pool, &store).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, record.id);
@@ -4844,11 +3681,10 @@ mod tests {
             let store = store.clone();
             let id = record.id.clone();
             async move {
-                retain_failed_disconnect(pool, &store, &id, session, Some(17), |snapshot| {
+                retain_failed_disconnect(pool, &store, &id, session, |snapshot| {
                     assert_eq!(snapshot.status, "closed");
                     assert!(!snapshot.is_restored);
                     assert!(!snapshot.has_live_session);
-                    assert_eq!(snapshot.last_exit_code, Some(17));
                 })
                 .await
             }
@@ -4885,7 +3721,6 @@ mod tests {
             persisted.status, "closed",
             "admitted write must precede the final cleanup intent"
         );
-        assert_eq!(persisted.last_exit_code, Some(17));
         assert!(store.live_tabs.lock().await.contains_key(&record.id));
         persist_live_tab_record(pool.clone(), runtime)
             .await
@@ -5009,12 +3844,8 @@ mod tests {
                 record,
                 lifecycle: Arc::new(TerminalTabLifecycle::default()),
                 persistence_active: true,
-                scan_buffer: String::new(),
-                pending_command: None,
                 pending_output: String::new(),
                 output_flush_scheduled: false,
-                shell_kind: ManagedShellKind::Posix,
-                mode: LiveTerminalMode::InteractiveShell,
                 output_sequence: 0,
             })),
         }
@@ -5057,7 +3888,10 @@ mod tests {
     fn live_terminal_marker_survives_a_clean_environment() {
         let temp = TempDir::new().unwrap();
         let session = synthetic_live_session("env -i /bin/sh -c 'test -r /dev/fd/9'", temp.path());
-        assert_eq!(wait_for_child_exit_code(&session.child), 0);
+        assert_eq!(
+            poll_child_exit_code(&session.child, Duration::from_secs(5)),
+            Some(0)
+        );
     }
 
     #[cfg(unix)]
@@ -5066,7 +3900,10 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let session = synthetic_live_session("exit 0", temp.path());
         let pid = session.child.lock().unwrap().process_id().unwrap() as libc::pid_t;
-        assert_eq!(wait_for_child_exit_code(&session.child), 0);
+        assert_eq!(
+            poll_child_exit_code(&session.child, Duration::from_secs(5)),
+            Some(0)
+        );
         assert_eq!(
             unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) },
             -1
@@ -5883,12 +4720,8 @@ mod tests {
             record,
             lifecycle: Arc::new(TerminalTabLifecycle::default()),
             persistence_active: true,
-            scan_buffer: String::new(),
-            pending_command: None,
             pending_output: String::new(),
             output_flush_scheduled: false,
-            shell_kind: ManagedShellKind::PowerShell,
-            mode: LiveTerminalMode::CommandProcess,
             output_sequence: 0,
         }));
         let session = LiveTerminalSession {
@@ -5963,34 +4796,6 @@ mod tests {
         }
     }
 
-    fn init_terminal_test_repo(path: &Path, branch_name: &str) -> Repository {
-        fs::create_dir_all(path).expect("repository path");
-        let repo = Repository::init(path).expect("repository");
-        fs::write(path.join("README.md"), "ready\n").expect("readme");
-        let mut index = repo.index().expect("index");
-        index.add_path(Path::new("README.md")).expect("add readme");
-        let tree_id = index.write_tree().expect("write tree");
-        let tree = repo.find_tree(tree_id).expect("tree");
-        let signature = Signature::now("Macro Test", "macro@example.test").expect("signature");
-        let commit_id = repo
-            .commit(
-                Some("HEAD"),
-                &signature,
-                &signature,
-                "Initial commit",
-                &tree,
-                &[],
-            )
-            .expect("initial commit");
-        let commit = repo.find_commit(commit_id).expect("commit");
-        repo.branch(branch_name, &commit, false).expect("branch");
-        repo.set_head(&format!("refs/heads/{branch_name}"))
-            .expect("checkout branch");
-        drop(commit);
-        drop(tree);
-        repo
-    }
-
     #[tokio::test]
     async fn resolve_project_target_accepts_standalone_project() {
         let temp = TempDir::new().expect("temp dir");
@@ -6035,28 +4840,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn existing_metadata_root_does_not_create_or_migrate_metadata() {
-        let temp = TempDir::new().expect("temp dir");
-        let metadata_root = temp.path().join(".macro");
-        let legacy_root = metadata_root.join("legacy");
-        fs::create_dir_all(&legacy_root).expect("metadata root");
-        fs::write(legacy_root.join("workspace.json"), b"legacy").expect("legacy state");
-        let before = fs::read(legacy_root.join("workspace.json")).expect("read legacy state");
-
-        let resolved = resolve_existing_metadata_root(temp.path().to_path_buf())
-            .await
-            .expect("existing metadata root");
-
-        assert_eq!(resolved, metadata_root);
-        assert_eq!(
-            fs::read(legacy_root.join("workspace.json")).unwrap(),
-            before
-        );
-        assert!(metadata_root.join("legacy").is_dir());
-        assert!(!temp.path().join("macro-metadata-worktree").exists());
-    }
-
-    #[tokio::test]
     async fn pilot_project_target_uses_the_linked_project_from_primary_state() {
         let temp = TempDir::new().expect("temp dir");
         let metadata_root = temp.path().join(".macro");
@@ -6087,93 +4870,6 @@ mod tests {
             target.workspace_path,
             project_b_path.canonicalize().unwrap()
         );
-    }
-
-    #[tokio::test]
-    async fn existing_metadata_root_refuses_to_initialize_missing_metadata() {
-        let temp = TempDir::new().expect("temp dir");
-
-        let error = resolve_existing_metadata_root(temp.path().to_path_buf())
-            .await
-            .expect_err("missing metadata must fail");
-
-        assert!(error.message.contains("existing Macro metadata root"));
-        assert!(!temp.path().join(".macro").exists());
-    }
-
-    #[test]
-    fn pilot_cwd_accepts_nested_macro_worktree_on_expected_branch() {
-        let temp = TempDir::new().expect("temp dir");
-        let project_root = temp.path().join("project");
-        let repo = init_terminal_test_repo(&project_root, "develop");
-        let develop_commit = repo
-            .head()
-            .expect("head")
-            .peel_to_commit()
-            .expect("develop commit");
-        repo.branch("feature", &develop_commit, false)
-            .expect("feature branch");
-        let worktree_path = project_root.join(".macro/worktrees/feature");
-        fs::create_dir_all(worktree_path.parent().unwrap()).expect("worktree parent");
-        let reference = repo
-            .find_reference("refs/heads/feature")
-            .expect("feature reference");
-        let mut options = git2::WorktreeAddOptions::new();
-        options.reference(Some(&reference));
-        repo.worktree("feature-worktree", &worktree_path, Some(&options))
-            .expect("feature worktree");
-
-        let resolved = resolve_pilot_session_cwd(
-            &project_root,
-            Some(worktree_path.to_str().unwrap()),
-            Some("feature"),
-        )
-        .expect("nested feature worktree");
-
-        assert_eq!(resolved, worktree_path.canonicalize().unwrap());
-    }
-
-    #[test]
-    fn pilot_cwd_rejects_wrong_branch_at_project_root() {
-        let temp = TempDir::new().expect("temp dir");
-        let project_root = temp.path().join("project");
-        init_terminal_test_repo(&project_root, "develop");
-
-        let error = resolve_pilot_session_cwd(
-            &project_root,
-            Some(project_root.to_str().unwrap()),
-            Some("feature"),
-        )
-        .expect_err("wrong project branch must fail");
-
-        assert!(error.message.contains("expected feature"));
-    }
-
-    #[test]
-    fn pilot_cwd_rejects_nested_repository_and_direct_nested_cwd() {
-        let temp = TempDir::new().expect("temp dir");
-        let project_root = temp.path().join("project");
-        init_terminal_test_repo(&project_root, "feature");
-        let nested_repo_path = project_root.join(".macro/worktrees/third-party");
-        init_terminal_test_repo(&nested_repo_path, "feature");
-
-        let error = resolve_pilot_session_cwd(
-            &project_root,
-            Some(nested_repo_path.to_str().unwrap()),
-            Some("feature"),
-        )
-        .expect_err("nested third-party repository must fail");
-        assert!(
-            error.message.contains("worktree") || error.message.contains("different repository")
-        );
-
-        let error = resolve_pilot_session_cwd(
-            &project_root,
-            Some(nested_repo_path.to_str().unwrap()),
-            None,
-        )
-        .expect_err("direct nested cwd must fail");
-        assert!(error.message.contains("selected project root"));
     }
 
     #[test]
@@ -6385,112 +5081,5 @@ mod tests {
             r#"function fish_prompt; printf "%s" "api \"\$HOME\" > "; end"#
         );
         assert!(config.env.is_empty());
-    }
-
-    #[test]
-    #[cfg(not(windows))]
-    fn managed_unix_command_is_single_line() {
-        let marker = "__MACRO_CMD_DONE__test__";
-        let wrapper = build_managed_command(
-            "flutter install; flutter run -d macos",
-            marker,
-            ManagedShellKind::Posix,
-        );
-
-        assert_eq!(wrapper.matches('\n').count(), 1);
-        assert!(wrapper.ends_with('\n'));
-        assert!(!wrapper.contains("{\n"));
-        assert!(!wrapper.contains("}\n"));
-        assert!(!wrapper.contains("__macro_exit"));
-        assert!(wrapper.contains("eval"));
-        assert!(wrapper.contains(marker));
-    }
-
-    #[test]
-    #[cfg(not(windows))]
-    fn managed_unix_command_escapes_quotes_and_newlines() {
-        let marker = "__MACRO_CMD_DONE__test__";
-        let command = "printf 'a b'; echo \"x\"\necho second";
-        let wrapper = build_managed_command(command, marker, ManagedShellKind::Posix);
-
-        assert_eq!(wrapper.matches('\n').count(), 1);
-        assert!(wrapper.contains("\\n"));
-        assert!(!wrapper.contains("echo \"x\"\necho second"));
-        assert!(wrapper.contains("'\\''a b'\\''"));
-    }
-
-    #[test]
-    #[cfg(not(windows))]
-    fn pending_output_strips_echoed_wrapper_before_marker_parsing() {
-        let marker = "__MACRO_CMD_DONE__test__";
-        let wrapper = build_managed_command("echo ok", marker, ManagedShellKind::Posix);
-        let echoed_wrapper = wrapper.replace('\n', "\r\n");
-        let mut pending = PendingCommand {
-            marker_prefix: marker.to_string(),
-            echoed_command: Some(wrapper),
-            visible_command: "echo ok".to_string(),
-            completion_tx: None,
-        };
-        let chunk = format!("{echoed_wrapper}real output\r\n{marker}0__\r\n> ");
-
-        let extraction = extract_pending_visible_output("", &chunk, &mut pending);
-
-        assert_eq!(extraction.completed_exit_code, Some(0));
-        assert!(extraction.visible_output.contains("real output"));
-        assert!(!extraction.visible_output.contains(marker));
-        assert!(!extraction.visible_output.contains("printf"));
-        assert!(pending.echoed_command.is_none());
-    }
-
-    #[test]
-    fn pending_output_holds_split_marker_without_leaking_it() {
-        let marker = "__MACRO_CMD_DONE__test__";
-        let mut pending = PendingCommand {
-            marker_prefix: marker.to_string(),
-            echoed_command: None,
-            visible_command: "echo ok".to_string(),
-            completion_tx: None,
-        };
-
-        let first =
-            extract_pending_visible_output("", &format!("real output\n{marker}"), &mut pending);
-        assert_eq!(first.completed_exit_code, None);
-        assert!(!first.visible_output.contains(marker));
-        assert!(!first.scan_buffer.is_empty());
-
-        let second = extract_pending_visible_output(&first.scan_buffer, "0__\n> ", &mut pending);
-        assert_eq!(second.completed_exit_code, Some(0));
-        assert!(!second.visible_output.contains(marker));
-        assert!(
-            format!("{}{}", first.visible_output, second.visible_output).contains("real output")
-        );
-    }
-
-    #[test]
-    fn pending_output_does_not_hold_interactive_prompts() {
-        let marker = "__MACRO_CMD_DONE__test__";
-        let mut pending = PendingCommand {
-            marker_prefix: marker.to_string(),
-            echoed_command: None,
-            visible_command: "flutter install; flutter run -d macos".to_string(),
-            completion_tx: None,
-        };
-        let prompt = "Please choose one (or \"q\" to quit): ";
-
-        let extraction = extract_pending_visible_output("", prompt, &mut pending);
-
-        assert_eq!(extraction.visible_output, prompt);
-        assert!(extraction.scan_buffer.is_empty());
-        assert_eq!(extraction.completed_exit_code, None);
-    }
-
-    #[test]
-    fn command_marker_parser_skips_non_exit_marker_echoes() {
-        let marker = "__MACRO_CMD_DONE__test__";
-        let buffer = format!("printf '{}%s__\\n'\nreal\n{}7__", marker, marker);
-
-        let parsed = parse_command_marker(&buffer, marker);
-
-        assert_eq!(parsed.map(|(_, _, exit_code)| exit_code), Some(7));
     }
 }

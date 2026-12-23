@@ -473,8 +473,6 @@
       "originUrl": "URL de origin",
       "metadataNeedsAttention": "El código está sincronizado. Los metadatos requieren atención.",
       "reviewRecovery": "Revisar recuperación",
-      "conflictedFiles_other": "{{count}} archivos en conflicto",
-      "conflictedFiles_one": "{{count}} archivo en conflicto",
       "conflictContextChanged": "La rama ha cambiado. Actualiza antes de abrir el asistente.",
       "preflightUnavailable": "No disponible",
       "done": "Hecho.",
@@ -551,7 +549,6 @@
       "aiConflictAssistantStarted": "Se inició el asistente de conflictos de IA",
       "aiConflictAssistantDescription": "Se abrió una conversación de revisión en Implement y se publicó el contexto del conflicto.",
       "aiConflictAssistantStartFailed": "No se pudo iniciar el asistente de IA",
-      "nextAction": "Próxima acción: {{action}}.",
       "macroConflictTitle": "@conflicto de sincronización de macros",
       "macroConflictDescription": "Resuelva los bloqueadores de metadatos informados y luego vuelva a intentar explícitamente el mismo paso de sincronización @macro.",
       "remoteUrlRequired": "Introduce al menos una URL de origen, o cancela para mantener todos los repositorios locales.",
@@ -597,7 +594,6 @@
       "codeDivergencePromptDescription": "Revisa cada repositorio antes de elegir una estrategia de sincronización.",
       "localChangesBadge": "cambios locales",
       "mergeInProgressBadge": "fusión en curso",
-      "conflictedFiles": "{{count}} archivos con conflictos",
       "stashAndRetry": "Guardar en stash y reintentar",
       "discardLocalChanges": "Descartar cambios locales",
       "abortMerge": "Cancelar fusión",
@@ -2557,100 +2553,6 @@
           "nextStep": "Vuelva a intentar la tarea. Si sigue fallando, abra la configuración Git del proyecto y compruebe el estado del repositorio."
         }
       },
-      "readOnly": {
-        "title": "Este proyecto solo está disponible para lectura",
-        "body": "Este proyecto puede usarse como contexto, pero Macro todavía no puede crear ramas, árboles de trabajo, confirmaciones ni fusiones en él.",
-        "namedBody": "{{projectName}} puede usarse como contexto, pero Macro todavía no puede crear ramas, árboles de trabajo, confirmaciones ni fusiones en él.",
-        "missingGitNextStep": "Inicialice Git para este proyecto y active después el trabajo editable.",
-        "settingsNextStep": "Abra la configuración del proyecto y asegúrese de que el flujo Git esté listo."
-      },
-      "replica": {
-        "missing": {
-          "titleSingular": "Faltan metadatos del plan en {{count}} repositorio",
-          "titlePlural": "Faltan metadatos del plan en {{count}} repositorios",
-          "body": "Macro necesita todas las réplicas esperadas de los metadatos del plan para poder actualizarlo de forma segura.",
-          "nextStep": "Repare los metadatos del plan y vuelva a intentarlo."
-        },
-        "diverged": {
-          "title": "Los metadatos del plan difieren entre repositorios",
-          "body": "Macro encontró más de una versión de estos metadatos y debe elegir una copia canónica antes de continuar.",
-          "nextStep": "Repare desde la réplica más reciente, salvo que necesite expresamente una copia anterior."
-        }
-      },
-      "gitFlow": {
-        "repositoryDirty": {
-          "title": "El repositorio tiene cambios locales",
-          "body": "Macro no puede terminar esta fusión mientras el repositorio de destino tenga cambios no confirmados ajenos.",
-          "nextStep": "Confirme, guarde temporalmente o descarte los cambios locales y vuelva a intentar la fusión."
-        },
-        "mergeInProgress": {
-          "title": "Ya hay una fusión en curso",
-          "body": "Macro encontró una fusión sin terminar en este repositorio.",
-          "nextStep": "Termine o cancele la fusión existente y vuelva a intentarlo."
-        },
-        "conflict": {
-          "title": "Resuelva estos conflictos antes de terminar",
-          "body": "El plan aún no puede fusionarse correctamente.",
-          "filesNextStep": "Resuelva los archivos indicados y vuelva a intentar la fusión.",
-          "blockersNextStep": "Resuelva los bloqueos de la fusión y vuelva a intentarlo."
-        }
-      },
-      "metadata": {
-        "clean": {
-          "title": "Los metadatos de @macro están actualizados",
-          "body": "No se necesita ninguna acción."
-        },
-        "dirty": {
-          "title": "Los metadatos de @macro tienen cambios locales",
-          "body": "Macro debe guardar los cambios de metadatos antes de sincronizar.",
-          "nextStep": "Guarde los metadatos de @macro y vuelva a intentar la sincronización."
-        },
-        "ahead": {
-          "title": "Los metadatos de @macro están listos para publicarse",
-          "body": "La rama local de metadatos contiene cambios que aún no están en el remoto.",
-          "nextStep": "Envíe @macro cuando esté listo."
-        },
-        "behind": {
-          "title": "Los metadatos de @macro están atrasados respecto al remoto",
-          "body": "Los metadatos remotos tienen actualizaciones que aún no están en local.",
-          "nextStep": "Descargue @macro y vuelva a intentar la acción."
-        },
-        "diverged": {
-          "title": "Los metadatos de @macro han divergido",
-          "body": "Los metadatos locales y remotos han cambiado.",
-          "nextStep": "Descargue @macro, resuelva los conflictos y envíe los cambios."
-        },
-        "mergeConflict": {
-          "title": "Los metadatos de @macro tienen conflictos",
-          "body": "La rama de metadatos contiene archivos con conflictos sin resolver.",
-          "nextStep": "Resuelva los archivos de metadatos en conflicto y repita el mismo paso de sincronización."
-        },
-        "missingOrigin": {
-          "title": "El remoto de @macro no está configurado",
-          "body": "Macro no puede sincronizar los metadatos porque el repositorio no tiene un remoto origin.",
-          "nextStep": "Configure el remoto Git y vuelva a intentarlo."
-        },
-        "missingUpstream": {
-          "title": "@macro no tiene rama remota de seguimiento",
-          "body": "La rama de metadatos existe localmente, pero aún no está vinculada a una rama remota.",
-          "nextStep": "Envíe @macro para publicarla o ignore este aviso para mantener los metadatos en local."
-        },
-        "authRequired": {
-          "title": "Se requiere autenticación Git",
-          "body": "Macro no puede acceder al remoto de metadatos con las credenciales actuales.",
-          "nextStep": "Configure la autenticación Git y vuelva a intentarlo."
-        },
-        "networkError": {
-          "title": "La sincronización de metadatos no pudo acceder al remoto",
-          "body": "La red o el servicio remoto no están disponibles en este momento.",
-          "nextStep": "Compruebe la conexión y vuelva a intentarlo."
-        },
-        "unknownError": {
-          "title": "Falló la sincronización de metadatos de Macro",
-          "body": "Macro no pudo completar la sincronización de metadatos de forma segura.",
-          "nextStep": "Vuelva a intentar la sincronización. Si vuelve a fallar, consulte los detalles técnicos."
-        }
-      },
       "service": {
         "gitObjectMissing": {
           "title": "La revisión de Git está en pausa",
@@ -2658,40 +2560,10 @@
           "bodyUncertain": "Git no pudo leer un objeto necesario para esta operación. Consulta los detalles técnicos antes de volver a intentarlo.",
           "nextStep": "Vuelve a intentarlo para que Git solicite el objeto otra vez. Abre los detalles técnicos para consultar la operación, el ID del objeto y la salida de Git depurada."
         },
-        "directModeConfigurationRequired": {
-          "title": "El modo de revisión necesita configuración",
-          "body": "Este proyecto no es un repositorio Git, pero los metadatos de la tarea no permiten una revisión directa. Macro no inició una revisión Git ni modificó archivos de trabajo.",
-          "nextStep": "Configura Git para este proyecto o vuelve a crear la tarea en modo directo. Los detalles técnicos muestran el modo guardado."
-        },
-        "directCheckpointMissing": {
-          "title": "El punto de control de revisión de Macro no está disponible",
-          "body": "Falta el punto de control interno para revisar este proyecto sin Git. Macro no modificó archivos de trabajo.",
-          "nextStep": "Vuelve a intentarlo después de preparar de nuevo la tarea. Abre los detalles técnicos para consultar el identificador del punto de control."
-        },
-        "directCheckpointCorrupt": {
-          "title": "El punto de control de revisión de Macro está dañado",
-          "body": "El punto de control interno para revisar este proyecto sin Git está incompleto. Macro lo conservó y no modificó archivos de trabajo.",
-          "nextStep": "Vuelve a intentarlo una vez. No restablezcas el punto de control si hay que conservar el historial aceptado. Abre los detalles técnicos para diagnosticarlo."
-        },
-        "directCheckpointProjectMismatch": {
-          "title": "El punto de control de revisión de Macro pertenece a otra ruta de proyecto",
-          "body": "La identidad guardada del punto de control no coincide con la ruta actual de este proyecto. Macro conservó el punto de control y no modificó archivos de trabajo.",
-          "nextStep": "Comprueba la ruta guardada del proyecto o vuelve a abrir el proyecto original. Consulta los detalles técnicos para identificar el punto de control antes de corregir sus metadatos."
-        },
         "resourcePressure": {
           "title": "Macro está sobrecargado temporalmente",
           "body": "El sistema tiene demasiados archivos abiertos, así que Macro pausó las actualizaciones automáticas de los repositorios antes de volver a intentarlo.",
           "nextStep": "Espere un momento y vuelva a intentarlo. Si sigue ocurriendo, cierre ventanas de proyecto o terminales adicionales."
-        },
-        "replicaRepair": {
-          "title": "Los metadatos del plan deben repararse",
-          "body": "Macro encontró metadatos del plan incoherentes y debe reparar la copia canónica antes de continuar.",
-          "nextStep": "Repare los metadatos del plan y vuelva a intentarlo."
-        },
-        "metadataMissing": {
-          "title": "Los metadatos del plan están incompletos",
-          "body": "Macro encontró una tarea o conversación que apunta a metadatos del plan ausentes o guardados solo parcialmente.",
-          "nextStep": "Repare los vínculos de metadatos y vuelva a intentarlo."
         },
         "conflictAssistantContextChanged": {
           "title": "El contexto de Git ha cambiado",

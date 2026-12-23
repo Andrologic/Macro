@@ -532,7 +532,7 @@ describe('useAppStore projects and navigation', () => {
     getAppBootstrapMock.mockImplementationOnce(async () => {
       entered();
       await new Promise<void>((resolve) => { release = resolve; });
-      return { plan: null, standaloneProjects: [], projectGroups: [], planNodes: [], predictedBranches: [] };
+      return { standaloneProjects: [], projectGroups: [] };
     });
     useAppStore.setState({ mode: 'Chat', selectedProjectId: 'visible-project' });
     const initializing = useAppStore.getState().initializeCritical(scope).catch((error: unknown) => error);
@@ -595,7 +595,7 @@ describe('useAppStore projects and navigation', () => {
     let release!: () => void;
     getAppBootstrapMock.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => { release = resolve; });
-      return { plan: null, standaloneProjects: projects, projectGroups: [], planNodes: [], predictedBranches: [] };
+      return { standaloneProjects: projects, projectGroups: [] };
     });
     const pending = useAppStore.getState().renameProject('a', 'Renamed');
     useAppStore.setState({ selectedProjectId: 'b', mode: 'Chat' });
@@ -616,7 +616,7 @@ describe('useAppStore projects and navigation', () => {
     let release!: () => void;
     getAppBootstrapMock.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => { release = resolve; });
-      return { plan: null, standaloneProjects: projects, projectGroups: [], planNodes: [], predictedBranches: [] };
+      return { standaloneProjects: projects, projectGroups: [] };
     });
     const pending = useAppStore.getState().refreshProjectRegistry();
     await useAppStore.getState().removeProject('a');
@@ -639,7 +639,7 @@ describe('useAppStore projects and navigation', () => {
     const started = new Promise<void>((resolve) => { mutationStarted = resolve; });
     getAppBootstrapMock.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => { releaseRead = resolve; });
-      return { plan: null, standaloneProjects: [project], projectGroups: [], planNodes: [], predictedBranches: [] };
+      return { standaloneProjects: [project], projectGroups: [] };
     });
     renameProjectMock.mockImplementationOnce(async () => {
       mutationStarted();
@@ -733,7 +733,7 @@ describe('useAppStore projects and navigation', () => {
     const pending = new Promise<void>((resolve) => { finish = resolve; });
     getAppBootstrapMock.mockImplementationOnce(async () => {
       await pending;
-      return { plan: null, standaloneProjects: projects, projectGroups: [], planNodes: [], predictedBranches: [] };
+      return { standaloneProjects: projects, projectGroups: [] };
     });
     const operation = useAppStore.getState().refreshProjectRegistry();
     useAppStore.setState({ selectedProjectId: 'b' });

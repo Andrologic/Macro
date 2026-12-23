@@ -167,10 +167,7 @@
     "refresh": "새로 고침",
     "states": {
       "absent": "없음",
-      "ready": "준비됨",
-      "stale_registration": "오래된 등록",
-      "orphan_path": "등록되지 않은 경로",
-      "invalid_repo": "유효하지 않은 저장소"
+      "ready": "준비됨"
     }
   },
   "queueInProgress": "진행 중",

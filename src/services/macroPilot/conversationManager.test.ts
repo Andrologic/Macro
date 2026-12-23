@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { ConversationManager, type ConversationManagementSource } from './conversationManager';
 import { ConversationCaptures, type CapturePage, type MessageItem, type ConversationActivity } from './conversationCaptures';
 import { ContentHost } from './contentHost';
-import { createReviewCaptureService } from './reviewCapture';
 import { validateMessage, validateExchange, type ContentConversationCard, type ContentConversationSearchHit, type ContentDelivery, type ContentRequest } from './contentProtocol';
 import type { DbConversation, DbMessage, ConversationMetadata } from '../tauriIpc';
 import type { KernelStorage } from './kernel';
@@ -137,7 +136,7 @@ test('Chat management checks revisions, scope and idempotent replay and creates 
   s.conversations[0].scope_mode='Architect';await expect(s.read('conversation.action',{ref:s.ref,expected_revision:3,idempotency_key:'arch',action:'archive'})).rejects.toThrow('not_found');
 });
 test('host gates new operations on capability and current account authorization, and purges tickets on disposal',async()=>{
-  const s=setup();s.add(message('answer',s.ref.conversation_id));const controller=new AbortController();const host=new ContentHost({accountId:'account',instanceId:'instance',signal:controller.signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),reviews:createReviewCaptureService(),reviewRefs:async()=>[],resolveReview:async()=>{throw new Error('not_found');},commitReview:async()=>false,policy:async()=>policy,now:s.clock});await host.initialize();
+  const s=setup();s.add(message('answer',s.ref.conversation_id));const controller=new AbortController();const host=new ContentHost({accountId:'account',instanceId:'instance',signal:controller.signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),policy:async()=>policy,now:s.clock});await host.initialize();
   const denied=s.delivery('conversation.create',{instance_id:'instance',idempotency_key:'denied'});await expect(host.handle(denied,async()=>{throw new Error('forbidden');})).rejects.toThrow('forbidden');expect(s.counts().mutations).toBe(0);
   const foreign=s.delivery('conversations.catalog',{instance_id:'instance',kind:'conversation'},'session','other');await expect(host.handle(foreign,async()=>new Date(s.clock()+10000).toISOString())).rejects.toThrow('validation_failed');
   const unattested=s.delivery('conversation.create',{instance_id:'instance',idempotency_key:'denied'});unattested.capabilities=[];await expect(host.handle(unattested,async()=>new Date(s.clock()+10000).toISOString())).rejects.toThrow('validation_failed');
@@ -190,9 +189,7 @@ test('send validates the selected conversation revision rather than the catalog 
   s.metadata[0].revision = 7;
   const controller = new AbortController();
   const host = new ContentHost({accountId:'account', instanceId:'instance', signal:controller.signal,
-    conversations:s.captures, conversationManagement:s.manager, storage:memory(),
-    reviews:createReviewCaptureService(), reviewRefs:async()=>[], resolveReview:async()=>{throw new Error('not_found');},
-    commitReview:async()=>false, policy:async()=>policy, now:s.clock});
+    conversations:s.captures, conversationManagement:s.manager, storage:memory(), policy:async()=>policy, now:s.clock});
   await host.initialize();
   await host.validateConversationSendTarget(s.ref, 7);
   s.metadata[1].revision = 12;

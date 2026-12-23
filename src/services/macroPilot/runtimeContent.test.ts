@@ -1,29 +1,17 @@
 import type { ReadAuthoritySupport } from './readAuthority';
 import { afterAll, beforeEach, expect, it, mock } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import { Buffer } from 'node:buffer';
-import type { ContentCapture, ContentDelivery, ContentDeliveryResult, ContentEvent, ContentRequest } from './contentProtocol';
+import type { ContentDelivery, ContentDeliveryResult, ContentEvent, ContentRequest } from './contentProtocol';
 import type { DbConversation, DbMessage } from '../tauriIpc';
 
 const settings = new Map<string, string>();
 const nativeCalls: string[] = [];
 let supported = true;
-let nativeRevision = 'a'.repeat(64);
-let fresh = true;
 let secretValues = ['configured-password'];
-let repoPath = '/private/test-repository';
-let bridge: ((command: string, args: Record<string, unknown>) => Promise<unknown>) | undefined;
+const repoPath = '/private/test-repository';
 let policyWait: Promise<unknown> | undefined;
-let beforeFresh: (() => void) | undefined;
-let nativeFailure: string | undefined;
-let captureWait: Promise<void> | undefined;
 let messageWait: Promise<void> | undefined;
 let messagesUnavailable = false;
-let branchRecords: Array<{ name: string; commit: string }> = [];
 let extraProjects: Array<{ id: string; name: string; path: string }> = [];
 const conversation: DbConversation = { id: 'chat:one', title: 'Global chat', description: null, scope_mode: 'Chat', task_id: null, project_id: null, group_id: null, provider_id: null, model_id: null, reasoning_effort: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', last_message: null, message_count: 1, is_pinned: false };
 let conversations: DbConversation[] = [];
@@ -72,13 +60,11 @@ async function contentRead(command:string,args:Record<string,unknown>) {
   const items=input.ids.map(id=>{const m=rows.find(m=>m.id===id)!;return {id:m.id,conversation_id:m.conversation_id,role:m.role,content:m.content,created_at:m.created_at,completion_reason:m.completion_reason??null,provider_turn_state_json:m.provider_turn_state_json,tool_traces_json:m.tool_traces_json,provenance_json:settings.get(`chat:assistant-visible-provenance:v1:${m.id}`)??null,response_revision_decimal:m.role==='assistant'?String(rows.indexOf(m)+1):null};});
   return {token,items,consumed_count:items.length,admission_estimate_bytes:4096+new TextEncoder().encode(JSON.stringify(items)).length*6};
 }
-const nativeSnapshots = new Map<string, Record<string, unknown>>();
 const core = await import('@tauri-apps/api/core');
 mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: string, args: Record<string, unknown> = {}) => {
   nativeCalls.push(command);
   if (command.startsWith('db_conversation_catalog_')) return catalogRead(command, args);
   if (command.startsWith('db_conversation_content_')) return contentRead(command,args);
-  if (bridge && (command === 'db_get_app_setting' || command === 'db_compare_and_swap_app_setting' || command === 'pilot_review_commit')) return bridge(command, args);
   if (command === 'db_get_app_setting') return settings.has(String(args.key)) ? { value_json: settings.get(String(args.key)) } : null;
   if (command === 'db_compare_and_swap_app_setting') {
     const applied = (settings.get(String(args.key)) ?? null) === args.expectedValueJson;
@@ -99,7 +85,6 @@ mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: st
     return (args.projectIds as string[]).map(projectId => ({ projectId, icon: { dataUrl: `data:image/png;base64,${data}`, revision, sourcePath: 'public/favicon.png' } }));
   }
   if (command === 'workspace_get_bootstrap') throw new Error('Pilot reads must not bootstrap workspaces');
-  if (command === 'git_branch_list') return { local: branchRecords, remote: [] };
   if (command === 'db_conversation_metadata') return conversations.map(c => ({ conversation_id: c.id, revision: 1, archived: false, response_revision: 0, read_revision: 0, pending_tool: false, question_message_id: null }));
   if (command === 'db_list_conversations') return structuredClone(conversations);
   if (command === 'db_get_pilot_reflection_message') {
@@ -119,38 +104,6 @@ mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: st
   if (command === 'pilot_tool_trace_read') {
     const message = messages.find(message => message.id === args.messageId && message.conversation_id === args.conversationId)!;
     return { revision: 1, detail: JSON.parse(message.tool_traces_json!)[Number(args.traceIndex)].detail || '' };
-  }
-  if (command === 'pilot_review_commit') {
-    const input = args.input as { snapshotId: string; key: string; expectedValueJson: string | null; valueJson: string };
-    beforeFresh?.();
-    const nativeInput = args.input as { branches?: { base: string; head: string }; request: { source: { kind: string; base_sha?: string; head_sha?: string } } };
-    if (nativeInput.request.source.kind === 'commits' && (
-      branchRecords.find(branch => branch.name === nativeInput.branches?.base)?.commit !== nativeInput.request.source.base_sha ||
-      branchRecords.find(branch => branch.name === nativeInput.branches?.head)?.commit !== nativeInput.request.source.head_sha)) throw 'stale_revision';
-    if (bridge) {
-      const ok = await bridge('pilot_review_fresh', { snapshotId: input.snapshotId, request: (args.input as { request: unknown }).request });
-      if (!ok) throw 'stale_revision';
-    } else if (!fresh) throw 'stale_revision';
-    const applied = (settings.get(input.key) ?? null) === input.expectedValueJson;
-    if (applied) settings.set(input.key, input.valueJson);
-    return applied;
-  }
-  if (command.startsWith('pilot_review_')) {
-    if (bridge) return bridge(command, args);
-    const id = String(args.snapshotId);
-    if (command === 'pilot_review_capture') {
-      if (nativeFailure) throw nativeFailure;
-      const request = args.request as { source: unknown };
-      const observed = Date.now();
-      const info = { snapshot_id: crypto.randomUUID(), revision_token: nativeRevision, source: request.source, head_sha: null,
-        observed_at: new Date(observed).toISOString(), expires_at: new Date(observed + 300_000).toISOString(), export_policy_revision: 'visible-1', availability: 'complete', file_count: 1 };
-      nativeSnapshots.set(info.snapshot_id, info); await captureWait; return info;
-    }
-    if (command === 'pilot_review_release') { nativeSnapshots.delete(id); return; }
-    if (!nativeSnapshots.has(id)) throw 'snapshot_expired';
-    if (command === 'pilot_review_fresh') { beforeFresh?.(); return fresh; }
-    if (command === 'pilot_review_files') return { capture: nativeSnapshots.get(id), offset: 0, total: 1, next_cursor: null, items: [{ file_id: 'file:one', position: 0, old_path: 'hello.txt', new_path: 'hello.txt', change: 'modified', content_state: 'text', patch_bytes: 6 }] };
-    if (command === 'pilot_review_read') return { snapshot_id: id, file_id: 'file:one', offset_bytes: 0, next_offset_bytes: null, total_bytes: 6, patch: '+hello' };
   }
   throw new Error(`Unexpected test IPC: ${command}`);
 } }));
@@ -294,9 +247,9 @@ function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: Constr
     authorize: (callback: () => void) => { onAuthorize = callback; } };
 }
 beforeEach(() => {
-  settings.clear(); nativeCalls.length = 0; nativeSnapshots.clear(); supported = true; fresh = true; bridge = undefined; beforeFresh = undefined; policyWait = undefined;
-  nativeFailure = undefined; captureWait = undefined; messageWait = undefined; messagesUnavailable = false; branchRecords = []; extraProjects = [];
-  nativeRevision = 'a'.repeat(64); secretValues = ['configured-password']; repoPath = '/private/test-repository';
+  settings.clear(); nativeCalls.length = 0; supported = true; policyWait = undefined;
+  messageWait = undefined; messagesUnavailable = false; extraProjects = [];
+  secretValues = ['configured-password'];
   conversations = [structuredClone(conversation)];
   messages = [{ id: 'message:user', conversation_id: conversation.id, role: 'user', content: 'Hello from persistence', created_at: conversation.created_at, token_count: null, tool_traces_json: null, hidden_context: '/private/hidden', provider_input_items_json: null, provider_turn_state_json: null }];
 });
@@ -313,6 +266,9 @@ it('runs all content operations through the real runtime/client/IPC, retries ver
     expect(JSON.stringify(read)).not.toContain('private'); expect(useChatStore.getState()).toBe(chatState);
     // Code reviews belonged to code tasks, which no longer exist on the desktop.
     expect(await h.deliver(request('review.get', { ref }))).toMatchObject({ type: 'error', code: 'not_found' });
+    expect(await h.deliver(request('diff.files', { ref, snapshot_id: 'snapshot:former' }))).toMatchObject({ type: 'error', code: 'not_found' });
+    expect(await h.deliver(request('review.verdict', { ref, snapshot_id: 'snapshot:former', expected_revision: 1,
+      idempotency_key: 'verdict:former:unique', verdict: 'approve' }))).toMatchObject({ type: 'error', code: 'not_found' });
     const again = request('conversation.read', { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id } });
     h.loseResult();
     const got = await h.deliver(again);
@@ -364,13 +320,12 @@ it('does not advertise content on an unsupported native platform while v1 remain
     expect(h.requests.some(r => r.path.includes('/v2/'))).toBe(false);
   } finally { await h.runtime.stop(); }
 });
-it('drops content on revocation before emission and releases native captures', async () => {
+it('drops content on revocation before emission', async () => {
   const h = harness();
   try {
     await h.runtime.start(); h.authorize(() => h.revoke());
-    void h.deliver(request('review.get', { ref })).catch(() => undefined);
+    void h.deliver(request('projects.list', { instance_id: instanceId })).catch(() => undefined);
     await until(() => h.client.getState().deviceSession === null);
-    await until(() => nativeSnapshots.size === 0);
     expect(h.results).toHaveLength(0);
   } finally { await h.runtime.stop(); }
 });
@@ -422,59 +377,6 @@ it('confirms the producer reset before either poll and retries a failed reset wi
     expect(h.events).toHaveLength(0);
   } finally { release(); await h.runtime.stop(); }
 });
-it.skipIf(!process.env.PILOT_CAPTURE_BRIDGE)('uses real native Git captures through all runtime review handlers and detects a real edit before verdict', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pilot-runtime-')); repoPath = dir;
-  const runGit = (...args: string[]) => { const result = Bun.spawnSync(['git', '-C', dir, ...args]); if (result.exitCode) throw Error(result.stderr.toString()); return result.stdout.toString(); };
-  runGit('init', '-q'); runGit('config', 'user.name', 'Test'); runGit('config', 'user.email', 'test@example.invalid');
-  await writeFile(join(dir, 'hello.txt'), 'before\n'); runGit('add', '.'); runGit('commit', '-qm', 'fixture');
-  await writeFile(join(dir, 'hello.txt'), 'after\n');
-  const before = runGit('status', '--porcelain=v1');
-  const child = spawn(process.env.PILOT_CAPTURE_BRIDGE!, [], { stdio: ['pipe', 'pipe', 'inherit'] });
-  const lines = createInterface({ input: child.stdout });
-  const pending: Array<{ resolve(value: unknown): void; reject(reason: unknown): void }> = [];
-  lines.on('line', line => { const value = JSON.parse(line); const call = pending.shift()!; if ('error' in value) call.reject(value.error); else call.resolve(value.result); });
-  bridge = (command, args) => new Promise((resolve, reject) => { pending.push({ resolve, reject }); child.stdin.write(`${JSON.stringify({ command, args })}\n`); });
-  const h = harness();
-  try {
-    await h.runtime.start();
-    const response = await h.deliver(request('review.get', { ref }));
-    if (response.type !== 'response' || response.operation !== 'review.get') throw Error(JSON.stringify(response));
-    const capture: ContentCapture = response.result;
-    const files = await h.deliver(request('diff.files', { ref, snapshot_id: capture.snapshot_id }));
-    if (files.type !== 'response' || files.operation !== 'diff.files') throw Error('files');
-    expect(files.result.items[0].new_path).toBe('hello.txt');
-    const patch = await h.deliver(request('diff.read', { ref, snapshot_id: capture.snapshot_id, file_id: files.result.items[0].file_id, offset_bytes: 0 }));
-    expect(JSON.stringify(patch)).toContain('+after');
-    await writeFile(join(dir, 'hello.txt'), 'other\n');
-    const verdict = await h.deliver(request('review.verdict', { ref, snapshot_id: capture.snapshot_id, expected_revision: capture.revision, idempotency_key: 'verdict:native:unique', verdict: 'approve' }));
-    expect(verdict).toMatchObject({ type: 'error', code: 'stale_revision' });
-    expect(runGit('status', '--porcelain=v1')).toBe(before);
-    const next = await h.deliver(request('review.get', { ref }));
-    if (next.type !== 'response' || next.operation !== 'review.get') throw Error('next');
-    expect(next.result.revision).toBeGreaterThan(capture.revision);
-    expect(await h.deliver(request('review.verdict', { ref, snapshot_id: next.result.snapshot_id, expected_revision: next.result.revision, idempotency_key: 'verdict:native:new', verdict: 'approve' }))).toMatchObject({ type: 'response', result: { outcome: 'applied' } });
-    // Hold native patches near their actual 32 MiB limit, then create large
-    // conversation snapshots while those native handles remain alive.
-    await writeFile(join(dir, 'hello.txt'), 'x'.repeat(900_000));
-    let nativeLimit = false; let nativeHeld = 0;
-    for (let i = 0; i < 45; i++) {
-      const held = await h.deliver(request('review.get', { ref }));
-      if (held.type === 'error') { expect(held.code).toBe('resource_limit'); nativeLimit = true; break; }
-      nativeHeld++;
-    }
-    expect(nativeLimit).toBe(true); expect(nativeHeld).toBeGreaterThan(25); expect(nativeHeld).toBeLessThan(40);
-    messages = Array.from({ length: 100 }, (_, i) => ({ ...messages[0], id: `message:large:${i}`, content: 'visible '.repeat(2000) }));
-    let contentLimit = false; let conversationsHeld = 0;
-    for (let i = 0; i < 25; i++) {
-      const held = await h.deliver(request('conversation.read', { ref: { instance_id: instanceId, kind: 'conversation', conversation_id: conversation.id } }));
-      if (held.type === 'error') { expect(held.code).toBe('resource_limit'); contentLimit = true; break; }
-      conversationsHeld++;
-    }
-    expect(contentLimit).toBe(true); expect(conversationsHeld).toBeGreaterThan(5);
-    expect(Object.values(CONTENT_BUDGET).reduce((a, b) => a + b, 0)).toBeLessThan(64 * 1024 * 1024);
-  } finally { await h.runtime.stop(); lines.close(); child.stdin.end(); child.kill(); await rm(dir, { recursive: true, force: true }); }
-});
-
 it('serves an empty task list and public tool details through authenticated deliveries', async () => {
   messages.push({ ...messages[0], id: 'message:tools', role: 'assistant', content: '<think>private reasoning</think>',
     hidden_context: 'hidden replay', provider_turn_state_json: '{"private":"provider replay"}',

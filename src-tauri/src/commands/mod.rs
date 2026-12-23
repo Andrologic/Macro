@@ -8,13 +8,13 @@ pub mod conversation_content;
 pub mod conversation_management;
 mod external_apps;
 pub mod fs;
-pub mod git;
 pub mod goal_audit;
 pub mod goal_auditor_read;
 pub mod http_resources;
 pub mod mcp;
 pub mod pilot_device;
 pub mod pilot_files;
+pub mod pilot_policy;
 pub mod pilot_secrets;
 pub mod pilot_tools;
 pub mod repository_instructions;
@@ -30,9 +30,7 @@ pub use crate::core::command_error::CommandError;
 pub(crate) use crate::core::command_error::{command_error, CommandResult};
 pub use crate::core::db_state::{DbInitializationState, DbPool};
 pub use crate::core::workspace_execution::{
-    execute_workspace_tool, execute_workspace_tool_controlled,
-    execute_workspace_tool_controlled_with_options, validate_workspace_tool_execution,
-    WorkspaceProjectMount, WorkspaceToolExecutionOptions,
+    execute_workspace_tool_controlled, WorkspaceProjectMount,
 };
 #[doc(hidden)]
 pub use external_apps::{
@@ -366,29 +364,6 @@ pub async fn db_update_conversation_details(
 }
 
 #[tauri::command]
-pub async fn db_update_conversation_scope(
-    pool: State<'_, DbPool>,
-    id: String,
-    scope_mode: String,
-    task_id: Option<String>,
-    group_id: Option<String>,
-    project_id: Option<String>,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-
-    repository::update_conversation_scope(
-        &pool,
-        &id,
-        &scope_mode,
-        task_id.as_deref(),
-        group_id.as_deref(),
-        project_id.as_deref(),
-    )
-    .await
-    .map_err(Into::into)
-}
-
-#[tauri::command]
 pub async fn db_delete_conversation_by_id(
     pool: State<'_, DbPool>,
     reader: State<'_, crate::db::connect_transfer::reader_runtime::ArchiveReaderRuntime>,
@@ -600,26 +575,6 @@ pub async fn db_delete_conversation_turn(
         .map_err(CommandError::from)
 }
 
-#[tauri::command]
-pub async fn db_trim_conversation_replay(
-    pool: State<'_, DbPool>,
-    conversation_id: String,
-    after_message_id: String,
-    code_checkpoints_json: Option<String>,
-    delete_context_compaction_state: bool,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-    repository::trim_conversation_replay(
-        &pool,
-        &conversation_id,
-        &after_message_id,
-        code_checkpoints_json.as_deref(),
-        delete_context_compaction_state,
-    )
-    .await
-    .map_err(CommandError::from)
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[derive(ts_rs::TS)]
@@ -811,55 +766,6 @@ pub async fn db_delete_conversation_toolbox_state(
     let pool = get_pool(&pool).await?;
 
     repository::delete_conversation_toolbox_state(&pool, &conversation_id)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_get_architect_plan_conversation_sync(
-    pool: State<'_, DbPool>,
-    conversation_id: String,
-) -> CommandResult<Option<ArchitectPlanConversationSyncRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_architect_plan_conversation_sync(&pool, &conversation_id)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_get_architect_plan_conversation_sync_for_plan(
-    pool: State<'_, DbPool>,
-    plan_id: String,
-    target_branch: String,
-) -> CommandResult<Option<ArchitectPlanConversationSyncRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_architect_plan_conversation_sync_for_plan(&pool, &plan_id, &target_branch)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_upsert_architect_plan_conversation_sync(
-    pool: State<'_, DbPool>,
-    input: UpsertArchitectPlanConversationSyncInput,
-) -> CommandResult<ArchitectPlanConversationSyncRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_architect_plan_conversation_sync(&pool, input)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_delete_architect_plan_conversation_sync(
-    pool: State<'_, DbPool>,
-    conversation_id: String,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-
-    repository::delete_architect_plan_conversation_sync(&pool, &conversation_id)
         .await
         .map_err(CommandError::from)
 }
@@ -2579,39 +2485,3 @@ pub async fn db_reconcile_project_registry(
 }
 
 // ============ GIT METADATA ============
-
-#[tauri::command]
-pub async fn db_upsert_git_repository(
-    pool: State<'_, DbPool>,
-    input: CreateGitRepositoryInput,
-) -> CommandResult<GitRepositoryRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_git_repository(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_upsert_git_worktree(
-    pool: State<'_, DbPool>,
-    input: CreateGitWorktreeInput,
-) -> CommandResult<GitWorktreeRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_git_worktree(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_list_git_worktrees(
-    pool: State<'_, DbPool>,
-    project_id: String,
-) -> CommandResult<Vec<GitWorktreeRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::list_git_worktrees_by_project(&pool, &project_id)
-        .await
-        .map_err(Into::into)
-}

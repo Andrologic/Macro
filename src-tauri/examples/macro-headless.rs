@@ -1,4 +1,4 @@
-use macro_lib::{fs::operations as fs, git::operations as git};
+use macro_lib::fs::operations as fs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -35,10 +35,6 @@ use macro_lib::core::{apply_runtime_workspace, load_config};
 use macro_lib::git::GitState;
 use macro_lib::project_path::parse_wsl_unc_path;
 use macro_lib::workspace;
-use macro_lib::workspace::metadata::{
-    WorkspaceArchitectActivatePlanChatRequestDto, WorkspaceArchitectActivatePlanHeadRequestDto,
-    WorkspaceArchitectListPlansRequestDto,
-};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -791,18 +787,6 @@ fn resolve_metadata_root_for_workspace(state: &HeadlessState) -> Result<PathBuf,
     }
 }
 
-async fn resolve_project_repo_path(
-    state: &HeadlessState,
-    project_id: &str,
-) -> Result<String, BackendError> {
-    let metadata_root = resolve_metadata_root_for_workspace(state)?;
-    let project = workspace::get_project_by_id(&state.workspace_path, &metadata_root, project_id)
-        .await?
-        .ok_or_else(|| BackendError::Validation(format!("Unknown project id: {}", project_id)))?;
-
-    Ok(project.path)
-}
-
 /// Build one server-authoritative project snapshot from one workspace
 /// bootstrap. Each entry binds its canonical path, access state, root identity,
 /// and effective tools policy before the snapshot can replace the live one.
@@ -1014,12 +998,6 @@ fn is_strict_observe_tool(tool_id: &str) -> bool {
             | "git_branch_list"
             | "git_diff"
             | "git_get_tree"
-            | "plan_list"
-            | "plan_get"
-            | "strategy_get"
-            | "task_todo_get"
-            | "task_artifact_list"
-            | "task_artifact_get"
     )
 }
 
@@ -2678,234 +2656,6 @@ async fn workspace_bootstrap_scoped(
         .into_response()
 }
 
-async fn workspace_tasks(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-
-    let metadata_root = match resolve_metadata_root_for_workspace(&state) {
-        Ok(path) => path,
-        Err(error) => return backend_error_response(error),
-    };
-
-    match workspace::list_tasks(&state.workspace_path, &metadata_root).await {
-        Ok(task_catalog) => (StatusCode::OK, Json(task_catalog)).into_response(),
-        Err(error) => backend_error_response(error),
-    }
-}
-
-async fn workspace_tasks_scoped(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Path(workspace_id): Path<String>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-    let scoped_state = match resolve_scoped_workspace_state(&state, &workspace_id).await {
-        Ok(state) => Arc::new(state),
-        Err(response) => return response,
-    };
-    workspace_tasks(State(scoped_state), headers)
-        .await
-        .into_response()
-}
-
-async fn workspace_architect_list_plans(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Json(payload): Json<WorkspaceArchitectListPlansRequestDto>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-
-    let metadata_root = match resolve_metadata_root_for_workspace(&state) {
-        Ok(path) => path,
-        Err(error) => return backend_error_response(error),
-    };
-
-    match workspace::architect::list_plans(&state.workspace_path, &metadata_root, payload).await {
-        Ok(plans) => (StatusCode::OK, Json(plans)).into_response(),
-        Err(error) => backend_error_response(error),
-    }
-}
-
-async fn workspace_architect_list_plans_scoped(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Path(workspace_id): Path<String>,
-    Json(payload): Json<WorkspaceArchitectListPlansRequestDto>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-    let scoped_state = match resolve_scoped_workspace_state(&state, &workspace_id).await {
-        Ok(state) => Arc::new(state),
-        Err(response) => return response,
-    };
-    workspace_architect_list_plans(State(scoped_state), headers, Json(payload))
-        .await
-        .into_response()
-}
-
-async fn workspace_architect_activate_plan_head(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Json(payload): Json<WorkspaceArchitectActivatePlanHeadRequestDto>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-
-    let metadata_root = match resolve_metadata_root_for_workspace(&state) {
-        Ok(path) => path,
-        Err(error) => return backend_error_response(error),
-    };
-
-    match workspace::architect::activate_plan_head(&state.workspace_path, &metadata_root, payload)
-        .await
-    {
-        Ok(head) => (StatusCode::OK, Json(head)).into_response(),
-        Err(error) => backend_error_response(error),
-    }
-}
-
-async fn workspace_architect_activate_plan_head_scoped(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Path(workspace_id): Path<String>,
-    Json(payload): Json<WorkspaceArchitectActivatePlanHeadRequestDto>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-    let scoped_state = match resolve_scoped_workspace_state(&state, &workspace_id).await {
-        Ok(state) => Arc::new(state),
-        Err(response) => return response,
-    };
-    workspace_architect_activate_plan_head(State(scoped_state), headers, Json(payload))
-        .await
-        .into_response()
-}
-
-async fn workspace_architect_activate_plan_chat(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Json(payload): Json<WorkspaceArchitectActivatePlanChatRequestDto>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-
-    let metadata_root = match resolve_metadata_root_for_workspace(&state) {
-        Ok(path) => path,
-        Err(error) => return backend_error_response(error),
-    };
-
-    match workspace::architect::activate_plan_chat(&state.workspace_path, &metadata_root, payload)
-        .await
-    {
-        Ok(transcript) => (StatusCode::OK, Json(transcript)).into_response(),
-        Err(error) => backend_error_response(error),
-    }
-}
-
-async fn workspace_architect_activate_plan_chat_scoped(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Path(workspace_id): Path<String>,
-    Json(payload): Json<WorkspaceArchitectActivatePlanChatRequestDto>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-    let scoped_state = match resolve_scoped_workspace_state(&state, &workspace_id).await {
-        Ok(state) => Arc::new(state),
-        Err(response) => return response,
-    };
-    workspace_architect_activate_plan_chat(State(scoped_state), headers, Json(payload))
-        .await
-        .into_response()
-}
-
-async fn project_git_tree(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Path(project_id): Path<String>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-
-    let repo_path = match resolve_project_repo_path(&state, &project_id).await {
-        Ok(path) => path,
-        Err(error) => return backend_error_response(error),
-    };
-
-    let workspace_path = state.workspace_path.clone();
-    let git_state = state.git_state.clone();
-
-    let tree_result = tokio::task::spawn_blocking(move || {
-        let validated = git::validate_repo_path(&repo_path, &workspace_path)?;
-        let repo = git_state.open_repo(&validated)?;
-        let repo = repo.lock().map_err(|_| BackendError::Internal {
-            message: "Failed to lock repository".to_string(),
-        })?;
-
-        git::build_git_tree(&repo, None)
-    })
-    .await;
-
-    match tree_result {
-        Ok(Ok(tree)) => (StatusCode::OK, Json(json!({ "tree": tree }))).into_response(),
-        Ok(Err(error)) => backend_error_response(error),
-        Err(error) => backend_error_response(BackendError::Internal {
-            message: format!("Git task join error: {}", error),
-        }),
-    }
-}
-
-async fn project_git_commits(
-    State(state): State<Arc<HeadlessState>>,
-    headers: HeaderMap,
-    Path(project_id): Path<String>,
-) -> impl IntoResponse {
-    if !authorized(&headers, &state) {
-        return unauthorized_response().into_response();
-    }
-
-    let repo_path = match resolve_project_repo_path(&state, &project_id).await {
-        Ok(path) => path,
-        Err(error) => return backend_error_response(error),
-    };
-
-    let workspace_path = state.workspace_path.clone();
-    let git_state = state.git_state.clone();
-
-    let commits_result = tokio::task::spawn_blocking(move || {
-        let validated = git::validate_repo_path(&repo_path, &workspace_path)?;
-        let repo = git_state.open_repo(&validated)?;
-        let repo = repo.lock().map_err(|_| BackendError::Internal {
-            message: "Failed to lock repository".to_string(),
-        })?;
-
-        git::build_git_log(&repo, 50, None)
-    })
-    .await;
-
-    match commits_result {
-        Ok(Ok(commits)) => (StatusCode::OK, Json(json!({ "commits": commits }))).into_response(),
-        Ok(Err(error)) => backend_error_response(error),
-        Err(error) => backend_error_response(BackendError::Internal {
-            message: format!("Git task join error: {}", error),
-        }),
-    }
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
@@ -3064,43 +2814,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route(
             "/api/v1/workspaces/{workspace_id}/bootstrap",
             get(workspace_bootstrap_scoped),
-        )
-        .route("/api/v1/workspace/tasks", get(workspace_tasks))
-        .route(
-            "/api/v1/workspaces/{workspace_id}/tasks",
-            get(workspace_tasks_scoped),
-        )
-        .route(
-            "/api/v1/workspace/architect/plans/list",
-            post(workspace_architect_list_plans),
-        )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/architect/plans/list",
-            post(workspace_architect_list_plans_scoped),
-        )
-        .route(
-            "/api/v1/workspace/architect/plans/activate-head",
-            post(workspace_architect_activate_plan_head),
-        )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/architect/plans/activate-head",
-            post(workspace_architect_activate_plan_head_scoped),
-        )
-        .route(
-            "/api/v1/workspace/architect/plans/activate-chat",
-            post(workspace_architect_activate_plan_chat),
-        )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/architect/plans/activate-chat",
-            post(workspace_architect_activate_plan_chat_scoped),
-        )
-        .route(
-            "/api/v1/projects/{project_id}/git/tree",
-            get(project_git_tree),
-        )
-        .route(
-            "/api/v1/projects/{project_id}/git/commits",
-            get(project_git_commits),
         )
         .with_state(state)
         .layer(headless_cors_layer(allowed_origins))

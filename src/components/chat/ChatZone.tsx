@@ -48,8 +48,6 @@ import type {
   ChatMessage,
   ContextReference,
   PersistedContextReference,
-  PlanNode,
-  PredictedBranch,
   SkillManifest,
   SkillTurnFeedback,
   WorkspaceFileReference,
@@ -535,25 +533,7 @@ const buildSnapshotContextRefData = (
     };
   }
 
-  if (ref.kind === 'plan-node') {
-    return {
-      id: ref.id,
-      title: ref.title,
-      type: 'task',
-      status: 'pending',
-      dependencies: [],
-    } satisfies PlanNode;
-  }
-
-  return {
-    id: ref.id,
-    name: ref.title,
-    color: '#8b8f98',
-    parentBranch: null,
-    projectId: ref.projectId ?? '',
-    taskIds: [],
-    status: 'pending',
-  } satisfies PredictedBranch;
+  return { id: ref.id, title: ref.title };
 };
 
 const cloneContextRefs = (

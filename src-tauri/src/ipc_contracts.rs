@@ -57,23 +57,21 @@ pub mod db {
     };
     pub use crate::db::models::{
         AgentRun, AgentRunStatus, AgentRunUsageInput, AiModel, AppSettingRecord,
-        ArchitectPlanConversationSyncRecord, CancelAgentRunInput, ChatBootstrapSnapshot,
-        ChatSnapshot, CompareAndSwapAppSettingResult, CompleteAgentRunInput, Conversation,
-        ConversationCatalogPage, ConversationCatalogPageInput, ConversationCatalogToken,
-        ConversationCatalogVersionInput, ConversationCitation, ConversationCompactionStateRecord,
-        ConversationContentMetadataInput, ConversationContentMetadataPage,
-        ConversationContentToken, ConversationContentWindow, ConversationContentWindowInput,
-        ConversationSourceSnapshot, ConversationToolboxStateRecord, CreateAgentRunInput,
-        CreateConversationInput, CreateGitRepositoryInput, CreateGitWorktreeInput,
-        CreateMessageInput, FailAgentRunInput, GitRepositoryRecord, GitWorktreeRecord,
+        CancelAgentRunInput, ChatBootstrapSnapshot, ChatSnapshot, CompareAndSwapAppSettingResult,
+        CompleteAgentRunInput, Conversation, ConversationCatalogPage, ConversationCatalogPageInput,
+        ConversationCatalogToken, ConversationCatalogVersionInput, ConversationCitation,
+        ConversationCompactionStateRecord, ConversationContentMetadataInput,
+        ConversationContentMetadataPage, ConversationContentToken, ConversationContentWindow,
+        ConversationContentWindowInput, ConversationSourceSnapshot, ConversationToolboxStateRecord,
+        CreateAgentRunInput, CreateConversationInput, CreateMessageInput, FailAgentRunInput,
         ImportMessageInput, InsertConversationCompactionEventInput, Message, MessageSearchPage,
         MessageSearchResult, ProjectContextStateRecord, ProjectRegistryDbRepairReport,
         ProviderAuthMetadata, ProviderConfig, ProviderModelInput, ProviderSettings,
         ReconcileProjectRegistryInput, SessionContextStateRecord, SpeechProviderConfig,
         TerminalTabRecord, TimeOutAgentRunInput, UpdateProviderConfigInput,
-        UpsertArchitectPlanConversationSyncInput, UpsertConversationCitationInput,
-        UpsertConversationCompactionStateInput, UpsertConversationToolboxStateInput,
-        UpsertProjectContextStateInput, UpsertSessionContextStateInput,
+        UpsertConversationCitationInput, UpsertConversationCompactionStateInput,
+        UpsertConversationToolboxStateInput, UpsertProjectContextStateInput,
+        UpsertSessionContextStateInput,
     };
     pub use crate::db::pilot_reflections::{
         PilotReflectionMessage, PilotReflectionMessageRead, PilotReflectionToolAnchor,
@@ -88,25 +86,14 @@ pub mod db {
 pub mod workspace {
     pub use crate::workspace::metadata::{
         CreateNewProjectRepoRequest, CreateProjectRequest, DebugResetProjectReportDto,
-        ImportGitRepoRequest, ManualFeatureDto, ManualFeatureMergeWorkflowDirtyFileDto,
-        ManualFeatureMergeWorkflowDto, ManualFeatureMergeWorkflowGitSessionDto,
-        ManualFeatureMergeWorkflowRepositoryDto, PlanDto, PlanNodeDto, PredictedBranchDto,
-        ProjectAccessChangePreviewDto, ProjectAccessMigrationItemDto,
-        ProjectAccessMigrationSummaryDto, ProjectDto, ProjectGitFlowDetectionDto,
-        ProjectGitFlowSettingsDto, ProjectGitSetupCommitResultDto, ProjectGroupDto,
-        ProjectMetadataDto, ProjectRegistryDiagnosticsDto, ProjectRegistryRepairReportDto,
-        WorkspaceArchitectActivatePlanChatRequestDto, WorkspaceArchitectActivatePlanHeadRequestDto,
-        WorkspaceArchitectChatMessageDto, WorkspaceArchitectListPlansRequestDto,
-        WorkspaceArchitectPlanActivationHeadDto, WorkspaceArchitectPlanListDto,
-        WorkspaceArchitectPlanRecordDto, WorkspaceArchitectPlanReplicaDto,
-        WorkspaceArchitectPlanRuntimeStatusDto, WorkspaceArchitectPlanSummaryDto,
-        WorkspaceArchitectPlanTranscriptDto, WorkspaceBootstrapDto, WorkspaceMetadataDto,
-        WorkspaceMetadataRecoveryHintDto, WorkspaceMetadataRecoveryReportDto,
+        ImportGitRepoRequest, ProjectDto, ProjectGitFlowDetectionDto, ProjectGitFlowSettingsDto,
+        ProjectGitSetupCommitResultDto, ProjectGroupDto, ProjectMetadataDto,
+        ProjectRegistryDiagnosticsDto, ProjectRegistryRepairReportDto, WorkspaceBootstrapDto,
+        WorkspaceMetadataDto, WorkspaceMetadataRecoveryHintDto, WorkspaceMetadataRecoveryReportDto,
         WorkspaceProjectRegistryReconcileReportDto, WorkspaceProjectRegistryReconcileSkippedDto,
         WorkspaceReconcileProjectRegistryFromHintsRequestDto,
         WorkspaceReconcileProjectRegistryFromKnownParentsRequestDto,
-        WorkspaceRecoverMissingMetadataRequestDto, WorkspaceState, WorkspaceTaskCatalogDto,
-        WorkspaceTaskExecutionTargetDto, WorkspaceTaskPlanSummaryDto,
+        WorkspaceRecoverMissingMetadataRequestDto,
     };
 }
 
@@ -229,29 +216,6 @@ pub mod diagnostics {
 
 #[cfg(test)]
 mod tests;
-
-pub mod git {
-    pub use crate::git::operations::{
-        GitBranch, GitCommitDto, GitFilePairDto, GitFileStatus, GitMergeCheckDto, GitNode,
-        GitStartMergeResolutionDto, GitStatusDto, PredictedGitTreeDto,
-    };
-}
-
-pub mod git_commands {
-    pub use crate::commands::git::{
-        DirectReviewSnapshotDto, GitAvailableTaskBranchDto, GitAvailableWorktreeDto,
-        GitBranchWorktreeEnsureDto, GitBranchWorktreeInspectionDto, GitBranchWorktreeRemoveDto,
-        GitBranchesDto, GitConflictFileDto, GitConflictFileSideDto, GitGuardedMergeStateDto,
-        GitLogPageDto, GitPreparedBranchSyncDto, GitRebaseCheckDto, GitRemoteDto,
-        GitReviewChangeDto, GitReviewDiffHunkDto, GitReviewDiffLineDto, GitReviewFileDto,
-        GitReviewParsedDiffDto, GitReviewSnapshotDto, GitSyncDto, GitTaskStartPointsDto,
-        GitWorktreeEnsureDto, GitWorktreeInspectionDto, GitWorktreeRemoveDto, MacroBranchSyncDto,
-    };
-}
-
-pub mod workflow {
-    pub use crate::git::operations::workflow::{GitWorkflowSessionDto, GitWorkflowSessionIdentity};
-}
 
 pub mod command_inputs {
     pub use crate::commands::{

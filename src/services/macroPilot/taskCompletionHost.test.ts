@@ -132,9 +132,8 @@ test.each([false, true])('retains receipt conflicts on retries with policy chang
   const original = s.deps.source.execute;
   s.deps.source.execute = async (...args) => { await original(...args); changedPolicy = true; if (partial) throw new Error('content_unavailable'); };
   const host = new ContentHost({ accountId: 'account:demo', instanceId: ref.instance_id, signal: new AbortController().signal,
-    conversations: { clear: () => {} } as never, reviews: {} as never,
+    conversations: { clear: () => {} } as never,
     storage: { load: async () => hostJournal, compareAndSwap: async (old, next) => { if (old !== hostJournal) return false; hostJournal = next; return true; } },
-    commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw new Error('unused'); },
     policy: async () => ({ revision: 'visible-1', secrets: changedPolicy ? ['new-policy-secret'] : [] }),
     taskCompletion: { source: s.deps.source, storage: s.deps.storage }, now: () => 0,
   });
@@ -168,9 +167,8 @@ test.each(['deadline', 'policy'] as const)('tool reads retain the final %s check
     return { fingerprint: 1, items: [] };
   };
   const host = new ContentHost({ accountId: 'account:demo', instanceId: ref.instance_id, signal: new AbortController().signal,
-    conversations: { clear: () => {} } as never, reviews: {} as never,
+    conversations: { clear: () => {} } as never,
     storage: { load: async () => hostJournal, compareAndSwap: async (old, next) => { if (old !== hostJournal) return false; hostJournal = next; return true; } },
-    commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw new Error('unused'); },
     policy: async () => ({ revision: 'visible-1', secrets: changedPolicy ? ['new-policy-secret'] : [] }),
     taskCompletion: { source: s.deps.source, storage: s.deps.storage }, now: () => clock,
   });
@@ -188,11 +186,9 @@ test.each([false, true])('one relay permit covers repeated boundary checks, with
   let persisted: string | null = null; let clock = 0; let authorizations = 0;
   const host = new ContentHost({ accountId: 'account:demo', instanceId: ref.instance_id,
     signal: new AbortController().signal, conversations: { clear: () => {} } as never,
-    reviews: {} as never,
     storage: { load: async () => persisted, compareAndSwap: async (old, next) => {
       if (old !== persisted) return false; persisted = next; return true;
     } },
-    commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw new Error('unused'); },
     policy: async () => policy, now: () => clock,
     conversationManagement: { clear: () => {}, validateEmission: async () => {}, handle: async (_delivery: unknown, _policy: unknown, beforeEffect: () => Promise<string>) => {
       await beforeEffect();

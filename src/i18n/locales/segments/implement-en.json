@@ -167,10 +167,7 @@
     "refresh": "Refresh",
     "states": {
       "absent": "Absent",
-      "ready": "Ready",
-      "stale_registration": "Stale registration",
-      "orphan_path": "Unregistered path",
-      "invalid_repo": "Invalid repository"
+      "ready": "Ready"
     }
   },
   "queueInProgress": "In progress",

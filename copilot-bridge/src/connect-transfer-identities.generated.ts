@@ -218,7 +218,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/contracts/errors.ts",
-    "sha256": "6fffbf79e85d6642f56ea092ff52874e39995cb1576a4b496eb45c42f03cdd60"
+    "sha256": "2196dac7899ff376ea21d169c4e748aab0ea6a7f64564b25f2b3c7feaab5970b"
   },
   {
     "path": "src/services/macroPilot/assistantProvenanceProjection.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "30fe880ed45a65a1e35acadf2e86ee38f96625b9d36b8e391675b2babc9a0d30"
+  "preparation_set_sha256": "ffeb2774cea82d5f8a8aab95fd89fc5fdf2282b950f6e5a6bcc1ddac89006a6c"
 } as const;

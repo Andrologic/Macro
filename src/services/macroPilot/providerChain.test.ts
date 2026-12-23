@@ -61,7 +61,6 @@ const invoke = mock(async (command: string, args?: Record<string, unknown>): Pro
     case 'ai_sync_provider_models':
     case 'db_list_provider_configs':
     case 'db_list_provider_models': return [];
-    case 'workspace_set_active_root': return;
     case 'config_get_snapshot': return config();
     case 'tool_get_mode_policy': return { allowed_tool_ids: allowedTools, enforce_macro_only_writes: false };
     case 'db_set_app_setting': {

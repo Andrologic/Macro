@@ -229,9 +229,6 @@ pub(crate) async fn operate_browser_record(
             .get_mut(&label)
             .filter(|p| p.id == target.document)
             .ok_or(UNAVAILABLE)?;
-        if page.grant.is_some() {
-            return Err(UNAVAILABLE.into());
-        }
         page.recording = Some(Take::new(id, target.url.clone()));
     }
     let progress = target.recording(id, |take| Ok(take.progress(false)))?;
