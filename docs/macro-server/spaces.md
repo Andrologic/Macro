@@ -354,7 +354,8 @@ l’instance enregistrée désormais révoquée et la nouvelle instance active. 
 remplacement ne permet donc pas de revenir en arrière. L’espace la transmet avec
 [`space.replace`](#commandes-locales-vers-lhôte). **Son format reste à définir
 avec le relais.** Le service utilise `NoRelayProof`, qui refuse tout remplacement
-en attendant. Les essais du socket emploient un vérificateur simulé.
+en attendant. Les essais du socket emploient un vérificateur simulé. L’un d’eux
+[interroge directement le relais de recette](../../dev/macro-server/relay/attestations.md#remplacement-par-le-socket-de-lhôte).
 
 1. Vérifier l’appelant, le compte, l’état `active` ou `suspended`, puis la preuve.
 2. Dans une transaction, enregistrer la nouvelle instance et augmenter la révision.

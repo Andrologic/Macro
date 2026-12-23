@@ -20,7 +20,7 @@ mod restore;
 mod startup;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use backup::{back_up, BackupReport};
 pub use hold::{check_hold, release_hold, FormerInstance, FormerStop, Reassociation, StopProof};

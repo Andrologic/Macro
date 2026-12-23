@@ -1,4 +1,4 @@
-// Child of the Rust test that restores a space of another server. The commands
+// Child of the Rust tests that restore a space or replace its instance. The commands
 // of the administrator and of the device use the local pipes. They have no route.
 import { createHmac, randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -8,10 +8,11 @@ import { TestRelay } from './relay';
 type Command =
   | { action: 'confirm'; fragment: string }
   | { action: 'revoke'; instance: string }
-  | { action: 'elapse'; ms: number };
+  | { action: 'elapse'; ms: number }
+  | { action: 'resume' };
 
 // Clock of the relay alone. It stops at the revocation, so that the test chooses
-// the exact delay. The clocks of Rust and of TLS stay real.
+// the exact delay, until it resumes. The clocks of Rust and of TLS stay real.
 let revokedAt: number | undefined;
 let elapsed = 0;
 const relay = new TestRelay({ now: () => revokedAt === undefined ? Date.now() : revokedAt + elapsed });
@@ -45,6 +46,10 @@ try {
         if (revokedAt === undefined) throw new Error('nothing was revoked');
         elapsed = command.ms;
         return new Date(revokedAt + elapsed).toISOString();
+      case 'resume':
+        revokedAt = undefined;
+        elapsed = 0;
+        return 'resumed';
     }
   }
 

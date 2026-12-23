@@ -157,6 +157,37 @@ cible et aucun sur la source. Les lanceurs de test écrivent les reçus sans
 appeler de modèle. Le [transfert entre deux VM](../../../docs/macro-server/installation.md#transfert-hors-ligne-entre-deux-machines-virtuelles)
 vérifie séparément les commandes du paquet.
 
+### Remplacement par le socket de l’hôte
+
+Le [test Rust](../../../src-tauri/crates/macro-server/src/host/service/tests/relay.rs)
+envoie `space.replace` au socket Unix servi par le code réel de `Host`. L’espace et
+la machine sont simulés : comptes, unités et propriétaires des fichiers.
+`host.db`, les politiques et la clé de la machine sont de vrais fichiers temporaires.
+
+Le vérificateur du banc ignore les octets `proof` transmis par l’espace. Pendant la
+décision, il demande lui-même un défi et l’état au relais, avec la clé de la machine
+et le seul certificat du relais. Il applique les règles ci-dessus.
+
+| Demande de l’espace | Réponse du relais au banc | Résultat |
+| --- | --- | --- |
+| Fausse attestation pour une instance inconnue | 404 | `PROOF_REFUSED` |
+| Copie d’une attestation authentique, nouvelle instance révoquée depuis | 409 | `PROOF_REFUSED` |
+| Instance active, mais certificat du relais non reconnu | Aucune | `PROOF_REFUSED` |
+| Même demande, avec le bon certificat | Attestation exacte | Instance remplacée, révision augmentée de 1 |
+| Retour à la première instance révoquée | 409 | `PROOF_REFUSED` |
+| Répétition de la demande réussie, relais arrêté | Non consulté | Même résultat, sans nouvelle révision |
+| Nouvelle demande, relais arrêté | Aucune | `PROOF_REFUSED` |
+
+Aucun refus ne modifie l’espace. Les fichiers de l’espace propriétaire restent
+identiques pendant tout le test.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib host::service::tests::relay -- --ignored
+```
+
+Ce vérificateur n’existe que dans le test. Le service installé garde `NoRelayProof`
+et refuse tout remplacement.
+
 ## Limites
 
 - **Hôte installé sans réseau.** Son unité impose `PrivateNetwork=yes`. Il ne peut pas
@@ -166,6 +197,10 @@ vérifie séparément les commandes du paquet.
   sur un défi créé par l’hôte.
 - **Signature de la machine.** `machine.sign` ne connaît pas encore le domaine
   `machine-state-proof`. Le test Rust signe avec une clé synthétique.
+- **Offre de la nouvelle instance.** `machine.sign` ne signe que l’offre d’un espace
+  propriétaire qui n’est pas encore associé. Le banc signe donc lui-même les offres
+  avec la clé de la machine. Le parcours réel doit encore prévoir cette signature
+  avant un remplacement.
 - **Accusé.** Le relais prouve qui a confirmé l’arrêt, pas que l’arrêt a eu lieu.
 - **Invitations.** Ni leur annulation, ni leur lien avec l’association de l’espace
   invité ne sont simulés.

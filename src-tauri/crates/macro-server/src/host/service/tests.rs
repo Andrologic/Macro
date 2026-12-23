@@ -3,6 +3,7 @@
 #[allow(dead_code, reason = "shared with the integration tests")]
 #[path = "../../../tests/host/machine.rs"]
 mod machine;
+mod relay;
 use super::{is_known, Connections, CONNECTIONS_PER_UID};
 use crate::{
     connect::{canonical::encode_key, producer::Clock, session::RelayOrigin},
@@ -70,11 +71,20 @@ async fn serving<V: RelayVerifier, T>(
     listener: &UnixListener,
     client: impl Future<Output = T>,
 ) -> T {
+    serving_with(host, listener, &origin(), client).await
+}
+
+/// Same, for a host configured with this relay.
+async fn serving_with<V: RelayVerifier, T>(
+    host: &mut Host<FakeSystem, V>,
+    listener: &UnixListener,
+    origin: &RelayOrigin,
+    client: impl Future<Output = T>,
+) -> T {
     let (stop, stopped) = oneshot::channel::<()>();
-    let origin = origin();
     let service = host.serve_known(
         listener,
-        &origin,
+        origin,
         &Now,
         async { drop(stopped.await) },
         |_| true,

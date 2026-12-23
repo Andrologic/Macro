@@ -41,14 +41,14 @@ impl Clock for Wall {
 }
 
 /// Bun process that holds the relay, its administrator and the device.
-struct Relay {
+pub(crate) struct Relay {
     child: Child,
     commands: Option<ChildStdin>,
     lines: Lines<BufReader<ChildStdout>>,
 }
 
 impl Relay {
-    fn start() -> (Self, Https) {
+    pub(crate) fn start() -> (Self, Https) {
         let mut child = Command::new("bun")
             .current_dir(concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -65,30 +65,20 @@ impl Relay {
             child,
         };
         let (origin, pem): (String, String) = serde_json::from_str(&relay.line()).unwrap();
-        let client = Client::builder()
-            .use_rustls_tls()
-            .tls_built_in_root_certs(false)
-            .add_root_certificate(Certificate::from_pem(pem.as_bytes()).unwrap())
-            .https_only(true)
-            .no_proxy()
-            .redirect(redirect::Policy::none())
-            .retry(retry::never())
-            .timeout(Duration::from_secs(35))
-            .build()
-            .unwrap();
         let origin = RelayOrigin::parse(&origin).unwrap();
-        (relay, Https { origin, client })
+        let certificate = Certificate::from_pem(pem.as_bytes()).unwrap();
+        (relay, Https::trusting(origin, certificate))
     }
 
-    fn line(&mut self) -> String {
+    pub(crate) fn line(&mut self) -> String {
         self.lines.next().expect("the relay stopped").unwrap()
     }
 
-    fn send(&mut self, command: Value) {
+    pub(crate) fn send(&mut self, command: Value) {
         writeln!(self.commands.as_mut().unwrap(), "{command}").unwrap();
     }
 
-    fn stop(mut self) {
+    pub(crate) fn stop(mut self) {
         drop(self.commands.take());
         assert!(self.child.wait().unwrap().success());
     }
@@ -102,13 +92,33 @@ impl Drop for Relay {
 }
 
 /// Trusts only the certificate of the test relay, which `HttpsRelay` cannot do.
-struct Https {
-    origin: RelayOrigin,
+pub(crate) struct Https {
+    pub(crate) origin: RelayOrigin,
+    pub(crate) certificate: Certificate,
     client: Client,
 }
 
 impl Https {
-    async fn call(
+    pub(crate) fn trusting(origin: RelayOrigin, certificate: Certificate) -> Self {
+        let client = Client::builder()
+            .use_rustls_tls()
+            .tls_built_in_root_certs(false)
+            .add_root_certificate(certificate.clone())
+            .https_only(true)
+            .no_proxy()
+            .redirect(redirect::Policy::none())
+            .retry(retry::never())
+            .timeout(Duration::from_secs(35))
+            .build()
+            .unwrap();
+        Self {
+            origin,
+            certificate,
+            client,
+        }
+    }
+
+    pub(crate) async fn call(
         &self,
         method: Method,
         path: &str,
@@ -306,9 +316,9 @@ enum State {
 }
 
 /// One server, its machine and its confirmed instance.
-struct Server {
+pub(crate) struct Server {
     key: SigningKey,
-    associated: Associated,
+    pub(crate) associated: Associated,
 }
 
 impl Server {
@@ -319,13 +329,26 @@ impl Server {
         name: &str,
         identity: (SigningKey, Suite),
     ) -> Self {
-        let (machine, _) = SigningKey::generate().unwrap();
+        let (key, _) = SigningKey::generate().unwrap();
+        let machine = (&*format!("machine-{name}"), &key);
+        Self::associate_on(machine, relay, https, space_id, name, identity).await
+    }
+
+    /// The caller holds the key of the machine.
+    pub(crate) async fn associate_on(
+        (machine_id, machine): (&str, &SigningKey),
+        relay: &mut Relay,
+        https: &Https,
+        space_id: &str,
+        name: &str,
+        identity: (SigningKey, Suite),
+    ) -> Self {
         let (key, encryption) = identity;
         let now = now_ms();
         let offer = json!({
             "association_id": format!("association-{name}"),
             "machine": {
-                "machine_id": format!("machine-{name}"), "label": "Synthetic server",
+                "machine_id": machine_id, "label": "Synthetic server",
                 "signing_public_key": machine.public_key(),
                 "platform": "ubuntu-24.04", "architecture": "aarch64",
             },
