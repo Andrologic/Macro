@@ -93,6 +93,33 @@ fois la lecture complète. Une coupure laisse visible la dernière lecture
 cohérente hors ligne. Si le client constate une réduction des droits
 pendant la lecture scellée, il ferme le flux et efface cette copie.
 
+## Arrêt et réponses dans Operate
+
+Les [commandes personnelles](../../src/services/operateControls.ts) exigent
+un inventaire récent, un flux actif et les droits de lecture et d’action.
+Le serveur doit aussi annoncer les reçus et la capacité correspondante.
+L’utilisateur confirme l’arrêt. Seul un reçu `applied` permet d’annoncer
+que le travail a pris fin.
+
+Pour répondre à une question ou accepter une action, Operate exige un
+titre visible de moins de 200 caractères, sur une ligne. Le serveur doit
+encore vérifier que le titre est complet et la réponse adaptée à la demande
+du moteur. Un refus explicite reste possible pour une demande sans titre
+si le moteur le permet. Les [limites du contrat](../../contracts/macro-pilot/v2/macro-server/contract.md#arrêt-et-réponses)
+excluent notamment les formulaires complexes et les plans.
+
+Avant l’envoi, le client réserve une opération par exécution pour un arrêt,
+ou par demande pour une réponse, même si plusieurs fils la présentent.
+Le journal conserve les identifiants, l’état et l’empreinte des paramètres.
+Le texte, la décision et le sel aléatoire restent en mémoire. Après une
+coupure, le client relit le reçu sans renvoyer la réponse. Il vérifie
+l’acteur d’origine, l’instance, la cible et l’empreinte. Une demande périmée
+déclenche une relecture de l’inventaire.
+
+Les [tests Desktop](../../src/stores/operateControls.test.ts) injectent les
+réponses du contrat. Ils couvrent notamment la concurrence entre fenêtres
+et la reprise après changement de session.
+
 ## Mandats dans Operate
 
 Le [client Desktop](../../src/services/operateMandates.ts) utilise un adaptateur

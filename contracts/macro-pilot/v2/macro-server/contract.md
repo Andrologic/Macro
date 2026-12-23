@@ -393,8 +393,9 @@ contient donc 32 octets aléatoires, propres à chaque opération et compris dan
 
 ### Raccordement restant
 
-Ce contrat est inactif. Le producteur Rust et Operate doivent encore l’implémenter,
-et aucune capacité ne doit être annoncée avant. Le premier sous-ensemble publié
+Ce contrat reste inactif en production. [Operate](../../../../docs/macro-server/connect.md#arrêt-et-réponses-dans-operate)
+utilise un transport injecté. Le producteur ne doit annoncer chaque capacité
+que si le service correspondant est disponible. Le premier sous-ensemble publié
 exclut les appels MCP et les étapes d’approbation, donc les scénarios de réponse
 sont simulés.
 
