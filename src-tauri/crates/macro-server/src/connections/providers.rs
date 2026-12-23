@@ -53,7 +53,7 @@ impl ProviderDeclaration {
         sha256_hex(material.to_string().as_bytes())
     }
 
-    pub(super) fn connection(&self, generation: i64) -> ConnectionRef {
+    pub(crate) fn connection(&self, generation: i64) -> ConnectionRef {
         ConnectionRef {
             id: self.connection_id.clone(),
             class: ConnectionClass::Model,

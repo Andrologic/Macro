@@ -229,6 +229,53 @@ async fn rejects_another_origin_and_mismatched_session_before_connecting() {
     );
 }
 
+async fn configure_owner_models(store: &crate::store::SpaceStore) {
+    use crate::{
+        connections::{
+            access::{PersonalProvider, PersonalSettings, Protocol},
+            providers::{ModelDeclaration, ProviderDeclaration},
+            Operation, WriteReason,
+        },
+        host::Kind,
+    };
+    let mut providers = Vec::new();
+    for (name, host) in [("demo", "models"), ("second", "other")] {
+        let declaration = ProviderDeclaration {
+            connection_id: format!("conn_{name}"),
+            provider_id: format!("provider-{name}"),
+            destination: format!("https://{host}.example.test/v1"),
+            models: vec![ModelDeclaration {
+                name: format!("{name}/model"),
+                model_id: "model".into(),
+                efforts: vec![],
+            }],
+            local_network: false,
+        };
+        let operation = Operation {
+            id: format!("write-key-{name}"),
+            actor: "actor_demo".into(),
+            params_sha256: declaration.binding_sha256(),
+        };
+        let receipt = store
+            .write_secret(
+                &operation,
+                &declaration.connection(0),
+                WriteReason::Reconnection,
+                format!("fixture-{name}").as_bytes(),
+            )
+            .await
+            .unwrap();
+        assert!(receipt.succeeded);
+        providers.push(PersonalProvider {
+            declaration,
+            protocol: Protocol::ChatCompletions,
+        });
+    }
+    PersonalSettings::save(store, Kind::Owner, 0, providers, Some("demo/model".into()))
+        .await
+        .unwrap();
+}
+
 /// Exercise the two independent implementations over a real local TLS socket.
 #[tokio::test]
 #[ignore = "requires Bun, openssl and frontend dependencies"]
@@ -353,6 +400,7 @@ async fn register_offer_against_bun_relay() {
     let instance_id = associated.binding().instance_id.clone();
     let actor = associated.receipt().actor.clone();
     drop((offer, space, server));
+    configure_owner_models(&store).await;
     let store = restart_owner(store, &origin, &associated, Wall.now()).await;
     drop(associated);
     let (instance_store, recovered) = SpaceInstanceStore::resume(&store, &origin, &instance_id)
@@ -369,9 +417,9 @@ async fn register_offer_against_bun_relay() {
         .unwrap();
     use crate::{
         connect::{publications::SpacePublications, schedules::SpaceSchedules},
-        connections::access::PersonalModels,
+        connections::{access::PersonalModels, providers::ProviderCatalog},
         deployment::Launches,
-        deployment::{AgentCapability, HostInspector, HostModel, Publications},
+        deployment::{AgentCapability, ModelAccess, Publications},
         host::Kind,
     };
     let store = Arc::new(store);
@@ -382,15 +430,16 @@ async fn register_offer_against_bun_relay() {
         tx.commit().await.unwrap();
         admission.confirm().unwrap();
     }
-    let inspector = HostInspector::new(vec![HostModel {
-        name: "demo/model".into(),
-        provider_id: "provider-demo".into(),
-        model_id: "model".into(),
-        destination: "https://models.example.test/v1".into(),
-        efforts: vec![],
-        local_network: false,
-    }])
-    .unwrap();
+    let (models, settings) = PersonalModels::restore(store.clone(), Kind::Owner)
+        .await
+        .unwrap();
+    assert_eq!(settings.default_model(), Some("demo/model"));
+    let declarations = models.declarations().unwrap();
+    assert_eq!(declarations.len(), 2);
+    let inspector = ProviderCatalog::open(&store, Kind::Owner, &declarations)
+        .await
+        .unwrap()
+        .inspector();
     // Advance only the planner's clock, never the relay's session or TLS clocks.
     use std::sync::atomic::{AtomicI64, Ordering};
     struct PlannerClock(Arc<AtomicI64>);
@@ -400,7 +449,6 @@ async fn register_offer_against_bun_relay() {
         }
     }
     let deadline = Arc::new(AtomicI64::new(0));
-    let models = PersonalModels::new(store.clone(), Kind::Owner, vec![]).unwrap();
     let (mut launches, _) = Launches::open(
         store.clone(),
         models,

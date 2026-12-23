@@ -377,7 +377,9 @@ la même instance que Rust. Le banc Bun prépare le HMAC. Le producteur
 Rust reçoit la demande et le reçu par HTTPS. Le fragment passe par l’entrée standard
 du processus qui simule l’appareil, hors des routes HTTP du relais.
 
-Après confirmation, le test ferme SQLite et le coffre, libère le verrou et
+Après confirmation, le test enregistre deux fournisseurs personnels et un
+modèle par défaut. Il place deux clés fictives dans le coffre, sans solliciter
+de fournisseur. Il ferme SQLite et le coffre, libère le verrou et
 abandonne les clés en mémoire. Il rouvre le même espace dans le même processus.
 `SpaceInstanceStore::resume` recherche un unique reçu de confirmation appliqué
 pour cette origine, cet espace et cette instance. Il en extrait la liaison
@@ -388,6 +390,9 @@ refuse une autre identité. Le test ouvre alors une session HTTPS signée, synch
 `rights.read` et `capabilities.read` depuis une vraie base SQLite. Après
 lecture des réponses, le service Desktop passe à l’état en ligne.
 
+Le serveur relit le [modèle par défaut et les deux déclarations](providers.md#redémarrage).
+Il construit le catalogue de publication à partir des connexions actives
+dont le coffre peut lire les clés. Le moteur reçoit les mêmes déclarations.
 Le même test transmet ensuite une vraie archive AgSDL et ses réglages à
 `ArchitectPublication`. Le serveur prépare le plan et active la révision.
 Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
