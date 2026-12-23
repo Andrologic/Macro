@@ -51,7 +51,7 @@ impl ProviderDeclaration {
         sha256_hex(material.to_string().as_bytes())
     }
 
-    fn connection(&self, generation: i64) -> ConnectionRef {
+    pub(super) fn connection(&self, generation: i64) -> ConnectionRef {
         ConnectionRef {
             id: self.connection_id.clone(),
             class: ConnectionClass::Model,
@@ -214,11 +214,11 @@ impl ProviderCatalog {
 }
 
 impl ProviderDeclaration {
-    fn model(&self, name: &str) -> Option<&ModelDeclaration> {
+    pub(super) fn model(&self, name: &str) -> Option<&ModelDeclaration> {
         self.models.iter().find(|model| model.name == name)
     }
 
-    fn matches(&self, model: &ModelDeclaration, planned: &PlannedModel<'_>) -> bool {
+    pub(super) fn matches(&self, model: &ModelDeclaration, planned: &PlannedModel<'_>) -> bool {
         let approved = planned.approved;
         approved.provider == Provider::OwnerProvider
             && approved.provider_id == self.provider_id
@@ -232,7 +232,7 @@ impl ProviderDeclaration {
 }
 
 /// Every declaration must be valid, even when its connection is not usable.
-fn validate(declared: &[ProviderDeclaration]) -> Result<(), ProviderError> {
+pub(super) fn validate(declared: &[ProviderDeclaration]) -> Result<(), ProviderError> {
     let (mut connections, mut providers) = (BTreeSet::new(), BTreeSet::new());
     let distinct = declared.iter().all(|provider| {
         !provider.models.is_empty()

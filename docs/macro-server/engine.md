@@ -93,6 +93,8 @@ ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
 
 ### Catalogue des fournisseurs personnels
 
+Voir aussi le [raccord au coffre et ses limites](providers.md).
+
 [`ProviderCatalog`](../../src-tauri/crates/macro-server/src/connections/providers.rs)
 construit ce catalogue pour un espace propriétaire. Il reçoit les fournisseurs
 déclarés par l’hôte (`ProviderDeclaration`) et lit les connexions de classe

@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use sqlx::{Row, SqliteConnection, SqlitePool};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod access;
 pub mod providers;
 
 /// What a connection gives access to.
