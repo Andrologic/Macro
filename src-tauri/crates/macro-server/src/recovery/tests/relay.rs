@@ -31,6 +31,8 @@ use std::{
     process::{Child, ChildStdin, ChildStdout, Stdio},
 };
 
+mod departures;
+
 struct Wall;
 impl Clock for Wall {
     fn now(&self) -> i64 {
@@ -403,23 +405,17 @@ async fn restore_with_relay(acknowledge: bool) {
     let binding = former.associated.binding();
     populate(B, &b).await;
     let store = open(B, &b).await;
-    let now = now_ms();
     execute(
         &store,
         &format!(
-            "UPDATE server_space SET relay_origin = '{}', account_id = '{}', instance_id = '{}';
-             INSERT INTO server_mandates VALUES
-                 ('{}', 'mandate-former', 1, 'deploy-live', 1, '{}', '{}', '{}', NULL, 0);",
+            "UPDATE server_space SET relay_origin = '{}', account_id = '{}', instance_id = '{}'",
             https.origin.as_str(),
             binding.account_id,
             binding.instance_id,
-            binding.instance_id,
-            "c".repeat(64),
-            timestamp(now).unwrap(),
-            timestamp(now + MANDATE_MS).unwrap(),
         ),
     )
     .await;
+    let due = departures::prepare(&store, &former, acknowledge).await;
     store.close().await;
     let backup = spaces.path().join("backup");
     back_up(lock(B, &b), &backup).await.unwrap();
@@ -565,9 +561,9 @@ async fn restore_with_relay(acknowledge: bool) {
     tx.commit().await.unwrap();
     admitted.confirm().unwrap();
     assert_revoked(&store).await;
-    store.close().await;
     if !acknowledge {
         assert!(snapshot(&b) == source);
     }
+    departures::check(open(B, &b).await, store, &new, due, acknowledge).await;
     relay.stop();
 }

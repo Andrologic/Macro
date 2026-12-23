@@ -144,9 +144,18 @@ et OpenSSL disponibles, lancer ces scénarios avec la commande suivante.
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib recovery::tests::relay -- --ignored
 ```
 
-Les espaces partagent la même machine de test. L’ancien serveur n’exécute
-aucun travail pendant l’essai. Seule l’horloge du relais avance. Le banc
-simule la politique d’hôte lors de l’enregistrement de la nouvelle association.
+Les espaces partagent la même machine de test. Pendant la retenue, seule
+l’horloge du relais avance. Le banc simule la politique d’hôte lors de
+l’enregistrement de la nouvelle association.
+
+Après la levée de la retenue, le banc accorde un nouveau mandat synthétique
+à la cible. Les [deux planificateurs](../../../src-tauri/crates/macro-server/src/recovery/tests/relay/departures.rs)
+traitent la même échéance, puis recommencent avec de nouveaux objets.
+Sur la source, l’admission est fermée après accusé ou le mandat a expiré après
+le délai. Dans les deux cas, SQLite contient un seul nouveau départ sur la
+cible et aucun sur la source. Les lanceurs de test écrivent les reçus sans
+appeler de modèle. Le [transfert entre deux VM](../../../docs/macro-server/installation.md#transfert-hors-ligne-entre-deux-machines-virtuelles)
+vérifie séparément les commandes du paquet.
 
 ## Limites
 
