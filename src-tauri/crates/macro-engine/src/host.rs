@@ -67,10 +67,28 @@ pub trait EngineHost: Send + Sync {
 /// Build the Argentic context shared by every host. The launch then adds the
 /// harnesses and MCP access that depend on the selected version.
 pub fn host_context(host: &dyn EngineHost, capture: PolicyCapture) -> HostContext {
-    let root = host.space().engine_root().as_path().to_owned();
-    let context = HostContext::new(root, host.policy(capture)).with_network(host.network());
-    match host.codex_auth_file() {
-        Some(path) => context.with_codex_auth_file(path),
-        None => context,
+    capture.into_context(
+        host.space().engine_root().as_path().to_owned(),
+        |capture| host.policy(capture),
+        host.network(),
+        host.codex_auth_file(),
+    )
+}
+
+impl PolicyCapture {
+    /// Bind the captured permissions to the host's live policy and explicit
+    /// services. Desktop also uses this for linked runs without an archive space.
+    pub fn into_context(
+        self,
+        root: PathBuf,
+        policy: impl FnOnce(Self) -> Arc<dyn PolicySource>,
+        network: Arc<dyn ContentNetwork>,
+        codex_auth_file: Option<PathBuf>,
+    ) -> HostContext {
+        let context = HostContext::new(root, policy(self)).with_network(network);
+        match codex_auth_file {
+            Some(path) => context.with_codex_auth_file(path),
+            None => context,
+        }
     }
 }

@@ -1,8 +1,8 @@
 # Frontière du moteur commun
 
-**État : contrat F1.** Les types et le découpage Cargo existent et sont testés.
-Le lancement reste dans Macro Desktop jusqu’à C1. `macro-server` ne lance encore
-aucun système. Voir le [cahier des charges](../macro-server.md) et le
+**État après C1.** Desktop et l’hôte de référence partagent la compilation,
+la vérification des captures, l’admission transactionnelle et le rattachement au
+superviseur. Le service ordinaire ne lance encore aucun système. Voir le [cahier des charges](../macro-server.md) et le
 [plan](../macro-server-implementation-plan.md).
 
 ## Découpage Cargo
@@ -10,7 +10,7 @@ aucun système. Voir le [cahier des charges](../macro-server.md) et le
 | Paquet | Rôle |
 | --- | --- |
 | `macro` (`src-tauri/`) | Application Desktop, commandes IPC et adaptateur Tauri. |
-| [`macro-engine`](../../src-tauri/crates/macro-engine/src/lib.rs) | Frontière d’hôte, puis lancement commun après C1. Ne dépend ni de Tauri ni de `macro`. |
+| [`macro-engine`](../../src-tauri/crates/macro-engine/src/lib.rs) | Interface de l’hôte et lancement commun des archives. Ne dépend ni de Tauri ni de `macro`. |
 | [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Hôte Linux en cours de réalisation (C2). `space --space-id <id> --root <chemin>` vérifie l’identité et les dossiers de l’espace, puis quitte avec le code 69 tant que C1 et C3 ne sont pas raccordés. |
 
 Les trois paquets partagent `Cargo.lock` et la révision Argentic déclarée dans
@@ -48,7 +48,7 @@ courante et refuse Tauri, WebView, GTK et le paquet Desktop.
 | Accès au modèle | `argentic_adapter`, et `codex_auth_file` si l’hôte l’autorise explicitement |
 | Accès réseau | `network` |
 | Destination des événements | `events`. Le journal Argentic reste la source de l’état des exécutions. |
-| Version | Argument de chaque lancement, à extraire avec `VersionInput` en C1 |
+| Version | `macro_engine::VersionInput` reçoit l’archive ouverte et sa provenance |
 
 Les erreurs du moteur gardent le type `EngineFailure` d’Argentic. Sans interface
 pour y répondre, une demande d’accès privé est indisponible par défaut.
@@ -95,31 +95,29 @@ Si l’horloge a avancé par erreur puis été corrigée, les départs restent r
 jusqu’à ce qu’elle rattrape la plus grande heure enregistrée. `TickReport` signale
 cet état avec `clock_untrusted`.
 
-## Dépendances à isoler
+## Responsabilités après l’extraction
 
-| Couplage actuel | Destination |
-| --- | --- |
-| [`start_archive`](../../src-tauri/src/commands/agsdl_execution.rs) lit `HostState`, `ConfigManager`, `AiState` et le dossier de données dans `AppHandle` | **C1.** Garder cette lecture dans l’adaptateur Desktop. |
-| [`start.rs`](../../src-tauri/src/architect_launch/start.rs) n’importe pas Tauri, mais dépend de `ConfigManager` pour les racines, les droits, les modèles et les changements MCP | **C1.** Passer par `EngineHost`. |
-| [`agsdl_runtime_adapter.rs`](../../src-tauri/src/agsdl_runtime_adapter.rs) lit `ARGENTIC_HARNESS_CONFIG` et `ARGENTIC_CODEX_AUTH_FILE` dans l’environnement | **C1.** Garder ces replis dans l’hôte Desktop. Le serveur ne doit pas en hériter. |
-| Le même fichier et [`mcp.rs`](../../src-tauri/src/architect_launch/mcp.rs) appellent `commands::web_fetch` et `commands::mcp` | **C1.** Sortir le transport et le contrôle des adresses des modules de commandes. |
-| [`private_access.rs`](../../src-tauri/src/architect_launch/private_access.rs) mêle demandes d’accès, commandes IPC et émission vers la fenêtre | **C1.** Émettre `HostEvent::PrivateAccessChanged` et garder l’IPC dans Desktop. |
-| [`agsdl_host_action_approval030.rs`](../../src-tauri/src/agsdl_host_action_approval030.rs) mêle la politique des archives et celle liée à `AppHandle` | **C1.** Extraire `ArchiveActionPolicy030`. |
-| [`VersionInput`](../../src-tauri/src/architect_launch.rs) lit la bibliothèque Architect et ses tables SQLite | **C1**, puis I1 pour le catalogue de la cible. |
-| [`secrets`](../../src-tauri/src/secrets/) utilise le trousseau du système et `tauri::async_runtime` | **F2 et C3.** Fournir un coffre par espace. |
-| [`schedule.rs`](../../src-tauri/src/architect_launch/schedule.rs) démarre sa boucle avec `AppHandle` et l’exécuteur Tauri | **C5.** Le serveur utilise le [planificateur commun](#planificateur). Desktop garde sa boucle, son fuseau local et ses règles de rattrapage. |
-
-[`agsdl_host.rs`](../../src-tauri/src/agsdl_host.rs) est déjà un simple alias du
-moteur Argentic, sans dépendance à Tauri.
+- [Desktop](../../src-tauri/src/architect_launch/start.rs) garde la lecture de la
+  bibliothèque, les consentements, la validation du dossier choisi et le
+  rattachement aux tables locales. L’identité `desktop-local` reste privée.
+  `DesktopHost` fournit le contexte et les notifications via `EngineHost`.
+- [Le moteur commun](../../src-tauri/crates/macro-engine/src/start.rs) vérifie
+  la source et appelle l’admission de l’hôte dans la transaction Argentic.
+  La [référence](reference.md) utilise sa propre préparation synthétique.
+- Avant I1, fournir côté serveur un catalogue vérifié indépendant de la bibliothèque
+  et une politique d’action adaptée à l’espace. `ArchiveActionPolicy030`,
+  `web_fetch` et le transport MCP restent dans Desktop. Le serveur ne doit
+  hériter ni des variables de profil ni du trousseau du poste.
+- Le planificateur autonome attend le stockage de C3 et un lanceur qui
+  revérifie le mandat dans la transaction de départ. Desktop conserve sa
+  boucle Tauri, son fuseau local et ses règles de rattrapage.
 
 ## Limites et points à confirmer
 
 - Le [contrat des espaces](spaces.md) définit les identités serveur, les
-  permissions, le verrou et le coffre. C1 choisit l’identité locale non publiée
-  du Desktop non associé.
+  permissions, le verrou et le coffre.
 - `PrivateRoot` contrôle un chemin à un instant donné. Il ne confine ni les
   agents ni les sous-processus et ne remplace pas l’isolation Linux.
 - `EngineHost` ne couvre pas encore les secrets MCP, le catalogue de versions
-  ni l’horloge, fournie séparément au planificateur. C1 peut l’étendre avec F1 si
-  l’extraction révèle un autre besoin.
+  ni l’horloge, fournie séparément au planificateur.
 - La CI native teste les deux paquets séparément de Desktop.

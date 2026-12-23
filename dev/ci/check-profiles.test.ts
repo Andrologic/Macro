@@ -103,6 +103,7 @@ describe('local CI profiles', () => {
       'Run locked Rust tests for all targets',
       'Run locked Rust doc tests',
       'Test Macro Engine and Server without Desktop',
+      'Compare the Linux server binary with the Desktop reference',
       'Verify headless HTTP transport',
       'Verify native process interruption recovery',
     ]);

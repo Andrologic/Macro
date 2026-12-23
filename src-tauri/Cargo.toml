@@ -48,6 +48,7 @@ tauri-build = { version = "=2.7.4", features = [] }
 serde_json = "1"
 
 [dependencies]
+macro-engine = { path = "crates/macro-engine" }
 argentic-core.workspace = true
 argentic-harness.workspace = true
 argentic-runtime.workspace = true

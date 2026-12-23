@@ -2,7 +2,7 @@ use super::{project, project::PROJECT_FORMAT, Result};
 use argentic_runtime::source::OpenedSource;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Static use relative to the flow. Reachable work may still be conditional.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -402,51 +402,7 @@ fn permissions(value: &Value) -> RequestedPermissions {
     }
 }
 
-type Bindings<'a> = BTreeMap<&'a str, &'a str>;
-
-pub(crate) fn reachable(doc: &Value) -> (BTreeSet<&str>, BTreeSet<&str>) {
-    let mut agents = BTreeSet::new();
-    let mut compositions = BTreeSet::new();
-    let mut seen = BTreeSet::new();
-    let mut pending = vec![(&doc["flow"], Bindings::new())];
-    // Argentic has validated reachability of every step in a scope and rejected
-    // recursive compositions. Inspect each distinct parameter binding once.
-    while let Some((body, bindings)) = pending.pop() {
-        let resolve = |agent: &Value| {
-            bindings
-                .get(agent["parameter"].as_str().unwrap_or(""))
-                .copied()
-        };
-        for (_, step) in fields(&body["steps"]) {
-            match step["type"].as_str() {
-                Some("agent") => {
-                    if let Some(agent) = step["agent"].as_str().or_else(|| resolve(&step["agent"]))
-                    {
-                        agents.insert(agent);
-                    }
-                }
-                Some("compose") => {
-                    if let Some(name) = step["composition"].as_str() {
-                        compositions.insert(name);
-                        let bindings: Bindings<'_> = fields(&step["agents"])
-                            .filter_map(|(id, agent)| {
-                                agent
-                                    .as_str()
-                                    .or_else(|| resolve(agent))
-                                    .map(|agent| (id.as_str(), agent))
-                            })
-                            .collect();
-                        if seen.insert((name, bindings.clone())) {
-                            pending.push((&doc["compositions"][name], bindings));
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    (agents, compositions)
-}
+pub(crate) use macro_engine::reachable;
 
 struct References<'a> {
     source: &'a OpenedSource,

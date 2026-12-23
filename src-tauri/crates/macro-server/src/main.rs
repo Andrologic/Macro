@@ -5,6 +5,9 @@ mod cli;
 #[cfg(target_os = "linux")]
 mod identity;
 
+#[cfg(all(target_os = "linux", feature = "reference"))]
+mod reference;
+
 use std::process::ExitCode;
 
 /// `EX_UNAVAILABLE` from sysexits.h.
@@ -12,6 +15,10 @@ const UNAVAILABLE: u8 = 69;
 
 #[cfg(target_os = "linux")]
 fn main() -> ExitCode {
+    #[cfg(feature = "reference")]
+    if std::env::args_os().skip(1).eq(["reference"]) {
+        return reference::run();
+    }
     cli::run(std::env::args_os().skip(1))
 }
 

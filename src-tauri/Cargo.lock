@@ -3432,6 +3432,7 @@ dependencies = [
  "keyring",
  "libc",
  "libsqlite3-sys",
+ "macro-engine",
  "minisign-verify",
  "notify",
  "objc2",
@@ -3497,14 +3498,20 @@ dependencies = [
 name = "macro-engine"
 version = "0.0.0"
 dependencies = [
+ "argentic-core",
  "argentic-runtime",
  "chrono",
  "chrono-tz",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
+ "url",
+ "uuid",
+ "walkdir",
 ]
 
 [[package]]
@@ -3517,7 +3524,10 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "tempfile",
  "time",
+ "tokio",
+ "walkdir",
 ]
 
 [[package]]

@@ -1676,6 +1676,83 @@ async fn remove_test_snapshot(pool: &SqlitePool, manager: &ConfigManager, id: &s
     resources::remove_snapshot(&manager.root().join("agsdl-snapshots").join(snapshot)).unwrap();
 }
 
+tokio::task_local! {
+    pub(super) static BEFORE_ADMISSION: fn(&Path);
+}
+
+#[tokio::test]
+async fn admission_preserves_folder_errors_after_identity_capture() {
+    fn replace(folder: &Path) {
+        // Keep the original inode alive so the replacement cannot reuse it.
+        fs::rename(folder, folder.with_extension("original")).unwrap();
+        fs::create_dir(folder).unwrap();
+    }
+    fn remove(folder: &Path) {
+        fs::remove_dir(folder).unwrap();
+    }
+
+    for (selected, change, expected) in [
+        (true, replace as fn(&Path), "WORKING_FOLDER_CHANGED"),
+        (true, remove, "WORKING_FOLDER_CHANGED"),
+        (false, replace, "CAPTURE_CHANGED"),
+    ] {
+        let data = tempfile::tempdir().unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let (pool, version) = archive_fixture(data.path(), manifest()).await;
+        let manager = manager_for_test(data.path()).await;
+        observe_fixture(&manager);
+        let host = HostState::new();
+        let agent = Arc::new(ScriptedAgent::default());
+        agent.install(&host);
+        let automatic = AutomaticFolder {
+            path: workspace.path(),
+            create_default: false,
+        };
+        let chosen = workspace.path().join("chosen");
+        fs::create_dir(&chosen).unwrap();
+        let prepared = prepare_with_automatic_root(
+            &manager,
+            &pool,
+            data.path(),
+            version.clone(),
+            Some(LaunchConfiguration {
+                working_folder: selected.then_some(chosen),
+                ..Default::default()
+            }),
+            BTreeMap::new(),
+            Some(automatic),
+        )
+        .await
+        .unwrap();
+        assert!(prepared.blockers.is_empty());
+        let mut launch = request(version, prepared.consent_token);
+        launch.configuration = prepared.configuration;
+        let error = BEFORE_ADMISSION
+            .scope(
+                change,
+                start::launch_occurrence(
+                    runtime(&host, &manager, &pool, data.path()),
+                    launch,
+                    None,
+                    Some(automatic),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, expected);
+        assert_eq!(error.pointer, "workingFolder");
+        assert_eq!(agent.starts.load(Ordering::SeqCst), 0);
+        let runs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM architect_launch_runs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(runs, 0);
+        resources::cleanup(&pool, data.path(), manager.root())
+            .await
+            .unwrap();
+    }
+}
+
 #[tokio::test]
 async fn admission_rechecks_folder_sharing_after_two_unoccupied_previews() {
     let data = tempfile::tempdir().unwrap();

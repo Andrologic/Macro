@@ -45,3 +45,44 @@ identifiants générés. Conserver les identifiants réels pour corréler les le
 | Commun aux archives | `start_archive` assemble les services Desktop. [launch_occurrence](../../src-tauri/src/architect_launch/start.rs) contrôle la version, les entrées et les autorisations, enregistre le départ via `start030::start` puis rattache l’exécution à [Engine](../../src-tauri/src/agsdl_host.rs) via `attach_committed_start`. Le test entre ici par `start::launch`, sans IPC. |
 | Reprise et lecture | [Initialisation Desktop](../../src-tauri/src/lib.rs) appelle [recovery::startup](../../src-tauri/src/architect_launch/recovery.rs). Pour Operate, `execution_read_runtime_projection030` passe par [read_runtime](../../src-tauri/src/db/operate_inbox/operator_controls.rs) puis `Engine::runtime_projection`. |
 | Autre source | `execution_start` et les intentions de démarrage de `execution_submit_intent` passent par [start_linked](../../src-tauri/src/agsdl_host_start_adapter030.rs) avec le contexte Git de l’espace de travail. Ce chemin est hors de la référence des archives. |
+
+## Démonstration dans le binaire Linux
+
+Sur Linux, sous un compte ordinaire, lancer depuis la racine du dépôt
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml -p macro-server --features reference --test reference
+```
+
+Le test exécute le vrai binaire avec la commande `reference`, sans session
+graphique et avec un environnement limité à un `HOME` vide et temporaire.
+Argentic emploie ce chemin pour normaliser les permissions à l’admission.
+Sans `HOME` ni `USERPROFILE`, l’admission échoue avec `PERMISSION`.
+L’unité Linux devra fournir un répertoire personnel privé par espace,
+indépendant du profil de l’administrateur.
+
+La commande accepte uniquement le scénario embarqué. Elle prépare deux racines
+jetables, vérifie le refus d’une identité A associée à la racine B, exécute le
+scénario une seule fois dans A et contrôle le refus de lire son résultat ou
+son projet depuis B. Le test compare la sortie JSON au scénario Desktop.
+La fonctionnalité Cargo `reference` active les outils de simulation Argentic.
+Elle est désactivée par défaut et doit rester absente des paquets distribués.
+
+Cette démonstration vérifie le lancement partagé après préparation synthétique.
+Les deux espaces utilisent le même UID. Elle ne qualifie ni l’association
+Connect, ni la séparation entre comptes Linux, ni le démarrage du service
+ordinaire avec verrou et coffre.
+
+## Résultat du lot 0D sur Ubuntu 24.04 LTS ARM64
+
+Les deux commandes ci-dessus donnent un départ unique, les événements
+`Enter` puis `WorkResult`, le verdict `succeeded` et le rapport
+`Orders today: 3.`. La lecture depuis le second espace donne `NOT_FOUND`.
+Le contrôle suivant ne relève ni Tauri ni WebView dans les dépendances
+normales et de compilation du serveur.
+
+```sh
+cargo tree --locked --offline --manifest-path src-tauri/Cargo.toml -p macro-server -e normal,build,features
+```
+
+La qualification x86-64 reste à faire.

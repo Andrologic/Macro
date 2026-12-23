@@ -10,6 +10,7 @@ use argentic_runtime::{
     persistence::{failure, Result},
 };
 use futures::future::BoxFuture;
+use macro_engine::PolicyCapture;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,15 +21,7 @@ use std::{
 
 pub(crate) const ARGENTIC: &str = "argentic";
 
-pub(crate) fn uses_argentic(document: &Value) -> bool {
-    let (reachable, _) = crate::architect_library::preview::reachable(document);
-    document["agents"].as_object().is_some_and(|agents| {
-        agents.iter().any(|(name, agent)| {
-            agent["harness"] == ARGENTIC
-                && (document.get("flow").is_none() || reachable.contains(name.as_str()))
-        })
-    })
-}
+pub(crate) use macro_engine::uses_argentic;
 
 const MAX_CONFIG_BYTES: usize = 256 * 1024;
 type AdapterCache = BTreeMap<Option<PathBuf>, (Vec<u8>, Arc<ArgenticAdapter030>)>;
@@ -45,6 +38,14 @@ pub(crate) fn launch_harnesses(
     manager: &ConfigManager,
     document: &Value,
     overrides: &BTreeMap<String, ModelOverride>,
+) -> Result<HarnessRegistry030> {
+    archive_harnesses(document, overrides, || load_argentic_adapter(manager))
+}
+
+pub(crate) fn archive_harnesses(
+    document: &Value,
+    overrides: &BTreeMap<String, ModelOverride>,
+    load: impl FnOnce() -> Result<Arc<ArgenticAdapter030>>,
 ) -> Result<HarnessRegistry030> {
     let mut registry = HarnessRegistry030::with_codex();
     let (reachable, _) = crate::architect_library::preview::reachable(document);
@@ -67,7 +68,7 @@ pub(crate) fn launch_harnesses(
     }
     if needed || !unused.is_empty() {
         registry.register(Arc::new(LaunchArgentic {
-            adapter: needed.then(|| load_argentic_adapter(manager)).transpose()?,
+            adapter: needed.then(load).transpose()?,
             unused,
             replacements,
         }))?;
@@ -262,50 +263,34 @@ pub(crate) async fn observe_argentic(
     read_only: bool,
     registry: &mut Value,
 ) -> Result<()> {
-    if let Some(adapter) = context.harnesses().get(ARGENTIC) {
-        registry["modules"]
-            .as_array_mut()
-            .expect("registry modules")
-            .push(json!({"harness": adapter.id(), "moduleJson": adapter.module_json()}));
-        if !uses_argentic(document) {
-            return Ok(());
-        }
-        let mut active_document = document.clone();
-        if document.get("flow").is_some() {
-            let (reached, _) = crate::architect_library::preview::reachable(document);
-            if let Some(agents) = active_document["agents"].as_object_mut() {
-                agents.retain(|name, agent| {
-                    agent["harness"] != ARGENTIC || reached.contains(name.as_str())
-                });
-            }
-        }
-        let document = &active_document;
-        let location = scope["documentLocation"]
-            .as_str()
-            .map(url::Url::parse)
-            .transpose()
-            .map_err(|_| failure("CORRELATION", "scope", "Invalid document location"))?;
-        adapter.validate_document(document, location.as_ref())?;
-        let observed = adapter.observe(context, scope, read_only).await?;
-        adapter.validate_observation(document, scope, &observed)?;
-        let (harness, agents) = argentic_runtime::capture::observed_registry(
-            document,
-            digest,
-            scope,
-            adapter.id(),
-            adapter.adapter_id(),
-            &observed,
-        )?;
-        registry["harnesses"]
-            .as_array_mut()
-            .expect("registry harnesses")
-            .push(harness);
-        registry["agents"]
-            .as_array_mut()
-            .expect("registry agents")
-            .extend(agents);
+    macro_engine::observe_argentic(context, document, digest, scope, read_only, registry).await
+}
+
+pub(crate) struct DesktopHost<'a> {
+    pub manager: &'a ConfigManager,
+    pub space: macro_engine::Space,
+    pub events: Arc<dyn macro_engine::EventSink>,
+}
+
+impl macro_engine::EngineHost for DesktopHost<'_> {
+    fn space(&self) -> &macro_engine::Space {
+        &self.space
     }
-    Ok(())
+    fn policy(&self, capture: PolicyCapture) -> Arc<dyn PolicySource> {
+        self.manager.engine_policy(capture)
+    }
+    fn argentic_adapter(&self) -> Result<Arc<ArgenticAdapter030>> {
+        load_argentic_adapter(self.manager)
+    }
+    fn network(&self) -> Arc<dyn argentic_runtime::content_network::ContentNetwork> {
+        self.manager.engine_network()
+    }
+    fn events(&self) -> Arc<dyn macro_engine::EventSink> {
+        self.events.clone()
+    }
+    fn codex_auth_file(&self) -> Option<PathBuf> {
+        self.manager.codex_auth_file()
+    }
 }
 
 struct MacroPolicy {
@@ -396,24 +381,37 @@ impl ConfigManager {
         self.engine_context_with_policy(captured_ceiling, None)
     }
 
+    fn engine_policy(&self, capture: PolicyCapture) -> Arc<dyn PolicySource> {
+        Arc::new(MacroPolicy {
+            manager: self.clone(),
+            captured_ceiling: capture.ceiling,
+            captured_call_permissions: capture.call_permissions,
+        })
+    }
+
+    fn engine_network(&self) -> Arc<dyn argentic_runtime::content_network::ContentNetwork> {
+        Arc::new(MacroContentNetwork)
+    }
+
+    fn codex_auth_file(&self) -> Option<PathBuf> {
+        std::env::var_os("ARGENTIC_CODEX_AUTH_FILE").map(PathBuf::from)
+    }
+
     fn engine_context_with_policy(
         &self,
-        captured_ceiling: Option<serde_json::Value>,
-        captured_call_permissions: Option<serde_json::Value>,
+        ceiling: Option<Value>,
+        call_permissions: Option<Value>,
     ) -> HostContext {
-        let context = HostContext::new(
-            self.root().to_owned(),
-            Arc::new(MacroPolicy {
-                manager: self.clone(),
-                captured_ceiling,
-                captured_call_permissions,
-            }),
-        )
-        .with_network(Arc::new(MacroContentNetwork));
-        match std::env::var_os("ARGENTIC_CODEX_AUTH_FILE") {
-            Some(path) => context.with_codex_auth_file(path.into()),
-            None => context,
+        PolicyCapture {
+            ceiling,
+            call_permissions,
         }
+        .into_context(
+            self.root().to_owned(),
+            |capture| self.engine_policy(capture),
+            self.engine_network(),
+            self.codex_auth_file(),
+        )
     }
 }
 impl From<ConfigManager> for HostContext {

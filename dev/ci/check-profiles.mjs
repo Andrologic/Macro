@@ -46,6 +46,10 @@ const serverTestCheck = step('Test Macro Engine and Server without Desktop', 'ca
   'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
   '-p', 'macro-engine', '-p', 'macro-server',
 ]);
+const serverReferenceCheck = step('Compare the Linux server binary with the Desktop reference', 'cargo', [
+  'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
+  '-p', 'macro-server', '--features', 'reference', '--test', 'reference',
+]);
 const rustDocTestCheck = step('Run locked Rust doc tests', 'cargo', [
   'test',
   '--manifest-path',
@@ -120,7 +124,7 @@ const processRecoveryCheck = step('Verify native process interruption recovery',
 const headlessHttpCheck = step('Verify headless HTTP transport', 'bun', [
   'run', 'test:e2e:headless', '--reuse-native-build',
 ]);
-const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, serverTestCheck, headlessHttpCheck];
+const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, serverTestCheck];
 
 const windowsNativeCheck = step('Check all Windows native targets', 'bun', [
   argenticScript, 'macro', 'check',
@@ -150,6 +154,7 @@ export const CHECK_PROFILES = Object.freeze([
 export function stepsForProfile(profile, options = {}) {
   const skipInstall = options.skipInstall === true;
   const install = skipInstall ? [] : [installStep];
+  const serverReference = (options.platform ?? process.platform) === 'linux' ? [serverReferenceCheck] : [];
   const processRecovery = (options.platform ?? process.platform) === 'linux' ? [processRecoveryCheck] : [];
 
   switch (profile) {
@@ -164,12 +169,12 @@ export function stepsForProfile(profile, options = {}) {
     case 'frontend':
       return [...install, workflowStep, ...repositoryChecks, ...frontendChecks];
     case 'native':
-      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...processRecovery];
+      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...serverReference, headlessHttpCheck, ...processRecovery];
     case 'native-core':
     case 'native-macro':
-      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, serverTestCheck, headlessHttpCheck, ...processRecovery];
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, serverTestCheck, ...serverReference, headlessHttpCheck, ...processRecovery];
     case 'native-contracts':
-      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, serverTestCheck, headlessHttpCheck];
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, serverTestCheck, ...serverReference, headlessHttpCheck];
     case 'native-tests':
       return [...install, sidecarCheck, withNextest(rustTestCheck, options.partition ? ['--partition', options.partition] : [])];
     case 'sidecar':
@@ -183,7 +188,7 @@ export function stepsForProfile(profile, options = {}) {
     case 'windows-targets':
       return [...install, sidecarCheck, ...argenticWindowsChecks, windowsNativeCheck];
     case 'full': {
-      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...processRecovery];
+      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...serverReference, headlessHttpCheck, ...processRecovery];
     }
     default:
       throw new Error(`Unknown CI profile "${profile}". Expected one of: ${CHECK_PROFILES.join(', ')}.`);
