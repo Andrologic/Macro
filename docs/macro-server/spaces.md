@@ -274,9 +274,18 @@ des interruptions de processus sur des espaces temporaires.
 
 ### Admission d’un départ
 
+Le module Rust `policy` distingue trois contrôles. `PolicyGate::storage`
+autorise l’ouverture du stockage pour l’association ou la révocation, même
+si les départs sont suspendus. Un espace retiré reste inaccessible.
+`PolicyGate::admit` relit la politique sous le verrou d’écriture SQLite et
+compare l’espace, l’origine du relais et le compte avec la base. Après le
+commit, `Admission::confirm` refuse le lancement si la politique a changé.
+Dans ce cas, le moteur ne doit rien lancer et le serveur doit conserver
+le résultat de ce refus.
+
 Dans une même transaction `BEGIN IMMEDIATE`, vérifier la retenue, la validité des
 droits, le mandat, la révision, les connexions et l’absence de travail actif.
-La politique est relue juste avant. Un invité n’a qu’un travail actif dans tout
+Un invité n’a qu’un travail actif dans tout
 son espace. Un déploiement n’en a jamais plus d’un.
 
 Les droits expirent 24 heures après `rights_validated_at_ms`. L’heure utilisée est

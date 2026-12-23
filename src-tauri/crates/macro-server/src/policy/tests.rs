@@ -1,0 +1,416 @@
+//! Admission under the policies that the real host code writes, with synthetic
+//! accounts below a temporary directory. No test needs a privilege.
+use super::*;
+use crate::{identity::effective_uid, store::SpaceStore, support, vault::SpaceKey};
+use machine::*;
+use macro_server::host::{HostedSpace, Peer};
+use std::{
+    fs,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+};
+use support::{set_mode, Spaces, A, B};
+
+#[allow(dead_code, reason = "shared with the tests of the host")]
+#[path = "../../tests/host/machine.rs"]
+mod machine;
+
+const RELAY: &str = "https://relay.example";
+
+fn lock(id: &str, root: &Path) -> LockedSpace {
+    SpaceContext::open(space_id(id), root.to_owned(), effective_uid())
+        .unwrap()
+        .lock()
+        .unwrap()
+}
+
+async fn open_store(machine: &Machine, id: &str) -> SpaceStore {
+    support::create_key(&machine.base());
+    let key = SpaceKey::from_credentials(&machine.base()).unwrap();
+    SpaceStore::open(lock(id, &machine.root(id)), key)
+        .await
+        .unwrap()
+}
+
+/// Gate that expects the files of this user, instead of those of `root`.
+fn gate(store: &SpaceStore) -> PolicyGate {
+    let gid = store.space().context().root().metadata().unwrap().gid();
+    PolicyGate::with_owner(store.space(), effective_uid(), gid).unwrap()
+}
+
+/// What the association will record in the space.
+async fn associate(store: &SpaceStore, origin: &str, account_id: &str, hold: &str) {
+    sqlx::query(
+        "UPDATE server_space SET hold = ?, relay_origin = ?, account_id = ?,
+         instance_id = 'instance-demo', rights_validated_at_ms = 1",
+    )
+    .bind(hold)
+    .bind(origin)
+    .bind(account_id)
+    .execute(store.pool())
+    .await
+    .unwrap();
+}
+
+async fn try_admit(gate: &PolicyGate, store: &SpaceStore) -> Result<(), AdmissionError> {
+    let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let admission = gate.admit(&mut tx).await?;
+    tx.commit().await.unwrap();
+    admission.confirm()
+}
+
+#[track_caller]
+fn assert_refused<T: fmt::Debug>(result: Result<T, AdmissionError>, expected: &str, code: &str) {
+    let error = result.unwrap_err();
+    assert_eq!(format!("{error:?}"), expected);
+    assert_eq!(error.code(), code);
+}
+
+const CLOSED: &str = "SPACE_ADMISSION_CLOSED";
+const MISMATCH: &str = "SPACE_IDENTITY_MISMATCH";
+
+/// Active guest whose own database is associated.
+async fn active_guest() -> (Machine, TestHost, HostedSpace, SpaceStore) {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let store = open_store(&machine, alice.space_id.as_str()).await;
+    associate(&store, RELAY, ALICE, "none").await;
+    (machine, host, alice, store)
+}
+
+#[tokio::test]
+async fn an_owner_opens_its_storage_before_it_may_start_anything() {
+    let machine = Machine::new();
+    let mut host = machine.resumed(0).await;
+    let store = open_store(&machine, A).await;
+    let gate = gate(&store);
+    let required = "Closed(AssociationRequired)";
+
+    let policy = gate.storage().unwrap();
+    assert_eq!((policy.kind(), policy.account()), (Kind::Owner, None));
+    assert_eq!(policy.closed(), Some(ClosedReason::AssociationRequired));
+    assert_refused(try_admit(&gate, &store).await, required, CLOSED);
+    // The space alone cannot open its admission.
+    associate(&store, RELAY, OLIVE, "none").await;
+    assert_refused(try_admit(&gate, &store).await, required, CLOSED);
+
+    let owner = Peer(OWNER_UID);
+    let space = host
+        .bind_space(owner, &account(OLIVE), "instance-olive", 0)
+        .await
+        .unwrap();
+    let policy = gate.storage().unwrap();
+    assert_eq!(policy.revision(), space.revision);
+    assert_eq!(
+        (policy.account(), policy.closed()),
+        (Some(&account(OLIVE)), None)
+    );
+    try_admit(&gate, &store).await.unwrap();
+}
+
+#[test]
+fn the_policy_of_the_installation_only_opens_the_storage() {
+    let setup = include_str!("../../../../../dev/macro-server/package/macro-server-setup");
+    let (_, rest) = setup.split_once("printf '{\"v\":1").unwrap();
+    let (rest, _) = rest.split_once("\\n'").unwrap();
+    let written = format!("{{\"v\":1{rest}\n").replace("%s", A);
+    let policy = Policy::parse(written.as_bytes(), &space_id(A)).unwrap();
+    assert_eq!(policy.closed(), Some(ClosedReason::AssociationRequired));
+}
+
+#[tokio::test]
+async fn each_decision_of_the_host_applies_to_the_next_departure() {
+    let (_machine, mut host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    let (root, owner, id) = (Peer(0), Peer(OWNER_UID), &alice.space_id);
+    try_admit(&gate, &store).await.unwrap();
+
+    host.suspend_space(root, id, 1).await.unwrap();
+    assert_refused(try_admit(&gate, &store).await, "Closed(Suspended)", CLOSED);
+    // Its current work may still finish, or continue after a restart.
+    gate.storage().unwrap();
+    host.unsuspend_space(root, id, 1).await.unwrap();
+    try_admit(&gate, &store).await.unwrap();
+
+    host.update_guest_authorization(owner, b"withdrawn")
+        .await
+        .unwrap();
+    let withdrawn = "Closed(MachineAuthorizationWithdrawn)";
+    assert_refused(try_admit(&gate, &store).await, withdrawn, CLOSED);
+    gate.storage().unwrap();
+    host.update_guest_authorization(owner, b"active")
+        .await
+        .unwrap();
+    try_admit(&gate, &store).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_withdrawn_space_opens_nothing_even_with_an_older_policy() {
+    let (machine, mut host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    let path = machine.policy_path(alice.space_id.as_str());
+    let open = fs::read_to_string(&path).unwrap();
+    host.retire_space(Peer(0), &alice.space_id, 1)
+        .await
+        .unwrap();
+    for result in [gate.storage().map(drop), try_admit(&gate, &store).await] {
+        assert_refused(result, "PolicyUnavailable", CLOSED);
+    }
+
+    // Seen by a process that the host has not stopped yet.
+    let retired = open.replace(r#""open","reason":null"#, r#""closed","reason":"retired""#);
+    write_policy(&path, &retired);
+    assert_refused(gate.storage(), "Closed(Retired)", CLOSED);
+    assert_refused(try_admit(&gate, &store).await, "Closed(Retired)", CLOSED);
+
+    // A restored policy, once the root is no longer the one of the space.
+    write_policy(&path, &open);
+    let root = machine.root(alice.space_id.as_str());
+    set_mode(&root, 0o711);
+    for result in [gate.storage().map(drop), try_admit(&gate, &store).await] {
+        assert_refused(result, "Space(Context(InvalidRoot))", "SPACE_ROOT_INVALID");
+    }
+}
+
+#[tokio::test]
+async fn a_policy_set_aside_by_the_host_admits_nothing() {
+    let (machine, mut host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    let id = alice.space_id.as_str();
+    let aside = machine.path(&format!("policy/.closed-{id}"));
+    let obstacle = machine.block_policy(&alice);
+    host.suspend_space(Peer(0), &alice.space_id, 1)
+        .await
+        .unwrap_err();
+    // It still contains the open policy.
+    let open = fs::read_to_string(&aside).unwrap();
+    assert!(Policy::parse(open.as_bytes(), &alice.space_id)
+        .unwrap()
+        .closed()
+        .is_none());
+    assert_refused(try_admit(&gate, &store).await, "PolicyUnavailable", CLOSED);
+    assert_refused(gate.storage(), "PolicyUnavailable", CLOSED);
+
+    // Neither does a policy next to the mark.
+    write_policy(&machine.policy_path(id), &open);
+    assert_refused(try_admit(&gate, &store).await, "PolicyUnavailable", CLOSED);
+
+    fs::remove_dir(&obstacle).unwrap();
+    host.unsuspend_space(Peer(0), &alice.space_id, 2)
+        .await
+        .unwrap();
+    assert!(!aside.exists());
+    try_admit(&gate, &store).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_decision_between_the_commit_and_the_launch_is_seen() {
+    let (_machine, mut host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    for (reopened, expected) in [(false, "Closed(Suspended)"), (true, "PolicyUnavailable")] {
+        let mut tx = store.pool().begin().await.unwrap();
+        let admission = gate.admit(&mut tx).await.unwrap();
+        assert_eq!(admission.policy().account(), Some(&account(ALICE)));
+        tx.commit().await.unwrap();
+        host.suspend_space(Peer(0), &alice.space_id, 1)
+            .await
+            .unwrap();
+        if reopened {
+            host.unsuspend_space(Peer(0), &alice.space_id, 1)
+                .await
+                .unwrap();
+        }
+        assert_refused(admission.confirm(), expected, CLOSED);
+        host.unsuspend_space(Peer(0), &alice.space_id, 1)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_database_must_be_free_and_bound_to_the_same_account() {
+    let (machine, _host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    for hold in ["association", "restore"] {
+        associate(&store, RELAY, ALICE, hold).await;
+        assert_refused(try_admit(&gate, &store).await, "Held", CLOSED);
+    }
+    for (origin, account_id) in [
+        (RELAY, BOB),
+        ("https://other.example", ALICE),
+        (RELAY, "ACCT_DEMO_ALICE"),
+    ] {
+        associate(&store, origin, account_id, "none").await;
+        assert_refused(try_admit(&gate, &store).await, "AccountMismatch", MISMATCH);
+    }
+    associate(&store, RELAY, ALICE, "none").await;
+    try_admit(&gate, &store).await.unwrap();
+
+    // The transaction of another space.
+    let other = open_store(&machine, A).await;
+    associate(&other, RELAY, ALICE, "none").await;
+    let foreign = "Space(ForeignDatabase)";
+    assert_refused(try_admit(&gate, &other).await, foreign, MISMATCH);
+    sqlx::query("DELETE FROM server_space")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    assert_refused(try_admit(&gate, &store).await, foreign, MISMATCH);
+    assert_ne!(alice.space_id.as_str(), A);
+}
+
+#[tokio::test]
+async fn an_admission_keeps_other_writers_out_until_the_commit() {
+    let (_machine, _host, _alice, store) = active_guest().await;
+    let gate = gate(&store);
+    let mut other = store.pool().acquire().await.unwrap();
+    sqlx::query("PRAGMA busy_timeout = 0")
+        .execute(&mut *other)
+        .await
+        .unwrap();
+    let hold = "UPDATE server_space SET hold = 'restore'";
+    // Not `BEGIN IMMEDIATE`: the admission takes the write lock itself.
+    let mut tx = store.pool().begin().await.unwrap();
+    let admission = gate.admit(&mut tx).await.unwrap();
+    sqlx::query(hold).execute(&mut *other).await.unwrap_err();
+    tx.commit().await.unwrap();
+    admission.confirm().unwrap();
+    sqlx::query(hold).execute(&mut *other).await.unwrap();
+    assert_refused(try_admit(&gate, &store).await, "Held", CLOSED);
+}
+
+fn write_policy(path: &Path, contents: &str) {
+    fs::write(path, contents).unwrap();
+    set_mode(path, 0o640);
+}
+
+#[test]
+fn only_the_exact_content_of_the_contract_is_accepted() {
+    let id = space_id(A);
+    let valid = format!(
+        r#"{{"v":1,"spaceId":"{A}","revision":4,"kind":"guest","account":{{"relayOrigin":"{RELAY}","accountId":"{ALICE}"}},"admission":"open","reason":null}}"#
+    );
+    assert!(Policy::parse(valid.as_bytes(), &id).is_ok());
+    let account = format!(r#"{{"relayOrigin":"{RELAY}","accountId":"{ALICE}"}}"#);
+    for (from, to) in [
+        (valid.as_str(), ""),
+        (valid.as_str(), "{}"),
+        (valid.as_str(), "null"),
+        (r#""v":1"#, r#""v":2"#),
+        (r#""v":1"#, r#""v":"1""#),
+        (r#""v":1,"#, ""),
+        (r#""v":1,"#, r#""v":1,"v":1,"#),
+        (r#""v":1,"#, r#""v":1,"extra":true,"#),
+        (A, "instance-demo"),
+        (r#""revision":4"#, r#""revision":0"#),
+        (r#""revision":4"#, r#""revision":4.5"#),
+        ("guest", "Guest"),
+        ("guest", "other"),
+        // Neither a guest nor an open space may lack an account.
+        (account.as_str(), "null"),
+        (
+            &format!(r#""guest","account":{account}"#),
+            r#""owner","account":null"#,
+        ),
+        (&format!(r#""account":{account},"#), ""),
+        (&format!(r#","accountId":"{ALICE}""#), ""),
+        (ALICE, ""),
+        (RELAY, "http://relay.example"),
+        (r#""open""#, r#""closed""#),
+        (r#""open""#, r#""other""#),
+        (r#","reason":null"#, ""),
+        (r#""reason":null"#, r#""reason":"suspended""#),
+        (
+            r#""open","reason":null"#,
+            r#""closed","reason":"somethingNew""#,
+        ),
+        ("null}", "null}{}"),
+    ] {
+        assert!(valid.contains(from), "{from}");
+        let changed = valid.replacen(from, to, 1);
+        let refused = Policy::parse(changed.as_bytes(), &id);
+        assert_refused(refused, "PolicyInvalid", CLOSED);
+    }
+    let other = valid.replacen(A, B, 1);
+    let refused = Policy::parse(other.as_bytes(), &id);
+    assert_refused(refused, "PolicyMismatch", MISMATCH);
+}
+
+#[tokio::test]
+async fn only_a_file_that_the_host_alone_can_write_is_read() {
+    let (machine, _host, alice, store) = active_guest().await;
+    let id = alice.space_id.as_str();
+    let path = machine.policy_path(id);
+    let contents = fs::read_to_string(&path).unwrap();
+    let gate = gate(&store);
+    let refused = |expected| assert_refused(gate.storage(), expected, CLOSED);
+
+    for mode in [0o600, 0o644, 0o660, 0o4640] {
+        set_mode(&path, mode);
+        refused("PolicyInvalid");
+    }
+    set_mode(&path, 0o640);
+    for directory in [machine.base(), machine.path("policy")] {
+        set_mode(&directory, 0o777);
+        refused("PolicyInvalid");
+        set_mode(&directory, 0o711);
+    }
+
+    let second = machine.path("second");
+    fs::hard_link(&path, &second).unwrap();
+    refused("PolicyInvalid");
+    fs::remove_file(&path).unwrap();
+    refused("PolicyUnavailable");
+    symlink(&second, &path).unwrap();
+    refused("PolicyUnavailable");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    refused("PolicyInvalid");
+    fs::remove_dir(&path).unwrap();
+
+    // Still valid JSON, but too large.
+    let padding = " ".repeat(usize::try_from(MAX_POLICY).unwrap());
+    write_policy(&path, &(contents.clone() + &padding));
+    refused("PolicyInvalid");
+    write_policy(&path, &contents);
+    gate.storage().unwrap();
+
+    // Files of another user or group. The installed gate only trusts `root`.
+    let (uid, gid) = (gate.host_uid, gate.gid);
+    for other in [
+        PolicyGate::with_owner(store.space(), uid + 1, gid).unwrap(),
+        PolicyGate::with_owner(store.space(), uid, gid + 1).unwrap(),
+        PolicyGate::new(store.space()).unwrap(),
+    ] {
+        assert_refused(other.storage(), "PolicyInvalid", CLOSED);
+    }
+}
+
+#[tokio::test]
+async fn a_replacement_during_a_reading_is_not_a_refusal() {
+    let (machine, _host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    let path = machine.policy_path(alice.space_id.as_str());
+    let contents = fs::read_to_string(&path).unwrap();
+    let new = machine.path("policy/.new-demo");
+    std::thread::scope(|scope| {
+        let host = scope.spawn(|| {
+            for _ in 0..2_000 {
+                write_policy(&new, &contents);
+                fs::rename(&new, &path).unwrap();
+            }
+        });
+        while !host.is_finished() {
+            gate.storage().unwrap();
+        }
+    });
+}
+
+#[test]
+fn a_root_outside_the_installation_has_no_policy() {
+    let spaces = Spaces::new();
+    let root: PathBuf = spaces.create(A);
+    let gate = PolicyGate::new(&lock(A, &root));
+    assert_refused(gate, "PolicyUnavailable", CLOSED);
+}

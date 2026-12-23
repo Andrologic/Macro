@@ -20,11 +20,16 @@ pub mod lock;
 #[cfg(target_os = "linux")]
 mod migrations;
 #[cfg(target_os = "linux")]
+pub mod policy;
+#[cfg(target_os = "linux")]
 pub mod recovery;
 #[cfg(target_os = "linux")]
 pub mod store;
 #[cfg(target_os = "linux")]
 pub mod vault;
+
+#[cfg(all(test, target_os = "linux"))]
+extern crate self as macro_server;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../tests/support/mod.rs"]
