@@ -312,118 +312,71 @@
     "operate": "Operate"
   },
   "onboarding": {
-    "open": "온보딩 열기",
-    "dialogLabel": "온보딩 가이드",
-    "targetMissing": "이 영역은 창 크기나 빈 상태 때문에 숨겨져 있을 수 있습니다. 가이드는 올바른 모드에 머무르며 버튼이 보이면 다시 고정됩니다.",
-    "sectionProgress": "이 섹션 {{current}}/{{total}}",
-    "sections": {
-      "basics": "기본",
-      "architect": "Architect",
-      "operate": "Operate",
-      "chat": "Chat",
-      "system": "시스템"
-    },
-    "fallbackTarget": "현재 상태에서는 정확한 대상을 사용할 수 없습니다. 대신 가장 가까운 컨텍스트 영역을 강조 표시합니다.",
+    "open": "초기 설정 열기",
+    "dialogLabel": "Macro 초기 설정",
+    "progress": "{{total}}단계 중 {{current}}단계",
     "steps": {
       "welcome": {
         "title": "Macro에 오신 것을 환영합니다",
-        "body": "Architect에서 시스템을 설계하고 Operate에서 실행을 모니터링할 수 있습니다. Chat에서는 대화마다 별도의 컨텍스트를 사용할 수 있습니다.",
-        "points": [
-          "가이드는 모드를 자동으로 전환합니다.",
-          "단계에 필요하면 왼쪽과 오른쪽 패널을 다시 엽니다.",
-          "상단의 책 버튼에서 언제든 다시 시작할 수 있습니다."
-        ]
+        "body": "Macro는 AI 에이전트 팀을 만들고 일을 맡길 수 있게 도와줍니다. 원하는 것을 설명하면 Macro가 함께 시스템을 만듭니다."
       },
-      "modes": {
-        "title": "모드 선택기",
-        "body": "이 선택기로 Architect, Operate, Chat 사이를 전환합니다.",
-        "points": [
-          "Architect에서 시스템을 설계합니다.",
-          "Operate에서 실행을 모니터링하고 요청에 응답합니다.",
-          "Chat에서 대화를 시작하고 대화별로 파일, 소스, 도구를 사용할 수 있습니다."
-        ]
+      "ai": {
+        "title": "AI 연결",
+        "body": "Macro는 원하는 AI와 함께 작동합니다. 시작하기 전에 설정할 것은 이것뿐입니다."
       },
-      "panel-toggles": {
-        "title": "사이드 패널",
-        "body": "상단 바의 버튼으로 현재 모드에서 사용할 수 있는 사이드 패널을 표시하거나 숨깁니다."
+      "architect": {
+        "title": "Architect에서 설계",
+        "body": "블루프린트는 에이전트 팀의 설계도입니다. 대화에서 원하는 결과를 설명하면 오른쪽에 도식이 그려집니다."
       },
-      "settings-and-help": {
-        "title": "설정 및 온보딩",
-        "body": "설정에는 AI 제공자, 모델, 도구 보안, 테마, 바로가기가 모여 있습니다. 옆의 책 버튼으로 이 가이드를 다시 시작할 수 있습니다."
+      "operate": {
+        "title": "Operate에서 실행하고 확인",
+        "body": "블루프린트를 실행하고 에이전트의 작업을 확인하세요. 에이전트가 사용자를 필요로 하면 해당 질문이 목록 맨 위로 올라옵니다."
       },
-      "architect-mode": {
-        "title": "Architect 모드",
-        "body": "각 블루프린트에는 초안, 설계 대화, 저장된 버전이 있습니다."
-      },
-      "architect-navigator": {
-        "title": "프로젝트와 블루프린트",
-        "body": "왼쪽 패널에서 프로젝트를 선택한 뒤 기존 블루프린트를 열거나 새 블루프린트를 만드세요."
-      },
-      "architect-conversation": {
-        "title": "설계 대화",
-        "body": "블루프린트를 열고 가운데 대화창에서 원하는 시스템을 설명하세요. 에이전트가 초안을 읽고 수정할 수 있습니다."
-      },
-      "architect-agsdl": {
-        "title": "블루프린트 뷰어",
-        "body": "왼쪽 패널에서 블루프린트를 열면 오른쪽에 그래프가 표시됩니다.",
-        "points": [
-          "그래프에서 에이전트와 에이전트 간 데이터 교환을 확인할 수 있습니다.",
-          "구성 요소를 선택하면 세부 정보가 표시됩니다.",
-          "‘보기 확장’을 누르면 그래프가 더 큰 창에서 열립니다."
-        ]
-      },
-      "architect-validate": {
-        "title": "계획 검증",
-        "body": "검증은 브랜치를 준비하고 Implement로 넘길 수 있을 만큼 계획을 고정합니다. 시작되었거나 완료된 작업은 파괴적인 재생성으로부터 보호됩니다."
-      },
-      "operate-executions": {
-        "title": "Operate의 실행 목록",
-        "body": "에이전트를 선택해 대화를 읽고 입력창이 활성화되면 답하세요. 그래프는 오른쪽에서 확인할 수 있습니다."
-      },
-      "implement-tasks": {
-        "title": "작업 대기열",
-        "body": "왼쪽 패널은 작업을 상태별로 정렬합니다. 플러스는 독립 feature를 만들고, 아카이브 버튼은 이전 작업을 표시하거나 숨깁니다."
-      },
-      "implement-agent": {
-        "title": "Plan 또는 Build",
-        "body": "Implement에서 이 컨트롤은 에이전트 동작을 선택합니다. Plan은 준비나 명확화, Build는 코드 수정과 실행을 담당합니다."
-      },
-      "implement-terminal": {
-        "title": "작업 터미널",
-        "body": "터미널은 선택한 작업과 프로젝트의 컨텍스트에서 열립니다. 여러 프로젝트가 있으면 Macro가 대상을 물어볼 수 있습니다."
-      },
-      "implement-changes": {
-        "title": "변경 검증",
-        "body": "오른쪽 패널은 프로젝트별 수정 파일을 추적합니다. Validate는 승인한 변경을 스테이징하고, Commit은 준비된 내용을 기록하며, Finish는 모든 것이 해결되면 작업을 완료합니다."
-      },
-      "chat-mode": {
-        "title": "Chat 모드",
-        "body": "Chat은 자유 모드입니다. 대화를 계획 및 작업과 분리하면서 파일, 링크, 도구, 소스를 첨부할 수 있습니다."
-      },
-      "chat-conversations": {
-        "title": "대화",
-        "body": "왼쪽 패널은 기록을 관리합니다: 새 채팅, 검색, 다중 선택, 고정, 아카이브, 내보내기, 삭제."
-      },
-      "chat-toolbox": {
-        "title": "도구 모음",
-        "body": "오른쪽 패널은 컨텍스트 상자입니다. 파일 첨부, URL 추가, 텍스트 붙여넣기, 도구 활성화, 인용된 소스 확인을 할 수 있습니다."
-      },
-      "chat-models": {
-        "title": "제공자, 모델, 추론",
-        "body": "이 메뉴들은 AI 제공자, 모델, 추론 강도를 선택합니다. 버튼이 비활성화되어 있으면 Settings에서 키를 설정해야 하는 경우가 많습니다."
-      },
-      "composer": {
-        "title": "작성 및 전송",
-        "body": "Composer는 텍스트, 멘션, 붙여넣은 이미지를 받습니다. 화살표 버튼은 전송하며, 응답 생성 중에는 중지합니다."
-      },
-      "footer": {
-        "title": "알림 및 업데이트",
-        "body": "창 상단의 종 아이콘을 눌러 알림 센터를 여세요. 업데이트가 있으면 옆에 업데이트 버튼이 나타납니다."
-      },
-      "done": {
-        "title": "다시 시작할 수 있는 온보딩",
-        "body": "둘러보기가 완료되었습니다. 책 버튼으로 이 가이드를 다시 시작해 모드를 다시 보거나 새 사용자에게 버튼을 설명할 수 있습니다."
+      "chat": {
+        "title": "Chat에서 대화",
+        "body": "블루프린트 없이 간단한 질문을 할 때 사용합니다. 파일도 첨부할 수 있습니다. 이 설정을 다시 보려면 오른쪽 위의 책 버튼을 클릭하세요."
       }
+    },
+    "welcome": {
+      "language": "언어",
+      "theme": "테마",
+      "dark": "어둡게",
+      "light": "밝게"
+    },
+    "ai": {
+      "connected": "연결됨",
+      "signIn": "로그인",
+      "connecting": "연결 중…",
+      "configure": "설정",
+      "addKey": "키 추가",
+      "keyLabel": "{{name}} API 키",
+      "keyUnverified": "키가 저장되었지만 {{name}}에서 확인하지 못했습니다. 설정에서 확인하세요.",
+      "more": "다른 제공업체 및 로컬 AI"
+    },
+    "architect": {
+      "name": "블루프린트 이름",
+      "namePlaceholder": "주간 요약",
+      "project": "프로젝트",
+      "goal": "에이전트가 무엇을 해야 하나요?",
+      "goalPlaceholder": "매주 월요일에 이 세 사이트를 읽고 한 페이지 요약을 작성합니다.",
+      "defaultProject": "첫 프로젝트",
+      "create": "블루프린트 만들기",
+      "later": "나중에 만들어도 됩니다.",
+      "created": "“{{name}}”을(를) 만들었습니다",
+      "createdWithGoal": "설명이 대화에 입력되어 있습니다. 보내기만 하면 됩니다.",
+      "createdWithoutGoal": "Architect에서 열어 원하는 것을 설명하세요.",
+      "unavailable": "프로젝트를 불러오지 못했습니다. Architect에서 블루프린트를 만들 수 있습니다."
+    },
+    "operate": {
+      "notify": "에이전트가 나를 필요로 할 때 알림",
+      "notifyHint": "Macro가 백그라운드에 있어도 알림이 표시됩니다.",
+      "denied": "시스템 설정에서 Macro 알림이 차단되어 있습니다."
+    },
+    "chat": {
+      "start": "어디서 시작할까요?",
+      "openBlueprint": "“{{name}}” 열기",
+      "openArchitect": "Architect에서 블루프린트 만들기",
+      "openChat": "Chat에서 대화"
     }
   },
   "footer": {

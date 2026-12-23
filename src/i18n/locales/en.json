@@ -312,118 +312,71 @@
     "operate": "Operate"
   },
   "onboarding": {
-    "open": "Open onboarding",
-    "dialogLabel": "Onboarding guide",
-    "targetMissing": "This area may be hidden by the window size or an empty state. The guide stays in the right mode and will anchor again as soon as the button is visible.",
-    "sectionProgress": "{{current}}/{{total}} in this section",
-    "sections": {
-      "basics": "Basics",
-      "architect": "Architect",
-      "operate": "Operate",
-      "chat": "Chat",
-      "system": "System"
-    },
-    "fallbackTarget": "The exact target is unavailable in this state. The guide highlights the closest context area instead.",
+    "open": "Open setup",
+    "dialogLabel": "Macro setup",
+    "progress": "Step {{current}} of {{total}}",
     "steps": {
       "welcome": {
         "title": "Welcome to Macro",
-        "body": "Use Architect to design systems, Operate to monitor executions, and Chat for conversations with their own context.",
-        "points": [
-          "The guide changes mode automatically.",
-          "The left and right panels reopen when a step needs them.",
-          "You can restart it anytime from the book button at the top."
-        ]
+        "body": "Macro helps you create teams of AI agents and put them to work. You describe what you want, and Macro builds the system with you."
       },
-      "modes": {
-        "title": "Mode selector",
-        "body": "Use this selector to switch between Architect, Operate, and Chat.",
-        "points": [
-          "Design systems in Architect.",
-          "Monitor executions and respond to requests in Operate.",
-          "Start a conversation with its own files, sources, and tools in Chat."
-        ]
+      "ai": {
+        "title": "Connect an AI",
+        "body": "Macro works with the AI of your choice. This is the only thing to set up before you start."
       },
-      "panel-toggles": {
-        "title": "Side panels",
-        "body": "The buttons in the top bar show or hide the side panels available in the current mode."
+      "architect": {
+        "title": "Design in Architect",
+        "body": "A blueprint is the plan of your team of agents. Describe the result you expect in its conversation, and the diagram takes shape on the right."
       },
-      "settings-and-help": {
-        "title": "Settings and onboarding",
-        "body": "Settings group AI providers, models, tool security, themes, and shortcuts. The book button next to it restarts this guide."
+      "operate": {
+        "title": "Launch and follow in Operate",
+        "body": "Launch a blueprint and follow the agents at work. When one of them needs you, its question moves to the top of the list."
       },
-      "architect-mode": {
-        "title": "Architect mode",
-        "body": "Each blueprint has a draft, a design conversation, and saved versions."
-      },
-      "architect-navigator": {
-        "title": "Projects and blueprints",
-        "body": "In the left panel, select a project and open a blueprint or create one."
-      },
-      "architect-conversation": {
-        "title": "Design conversation",
-        "body": "Open a blueprint and describe the system you want in the center conversation. The agent can read and edit the draft."
-      },
-      "architect-agsdl": {
-        "title": "Blueprint viewer",
-        "body": "Open a blueprint in the left panel to show its graph on the right.",
-        "points": [
-          "Inspect the agents and their exchanges in the graph.",
-          "Select a component to see its details.",
-          "Use Expand view to open the graph in a larger window."
-        ]
-      },
-      "architect-validate": {
-        "title": "Validate the plan",
-        "body": "Validation freezes the plan enough to provision branches and feed Implement. Started or completed tasks are protected from destructive regenerations."
-      },
-      "operate-executions": {
-        "title": "Executions in Operate",
-        "body": "Choose an agent to read its conversation and reply when the input is available. The graph stays accessible on the right."
-      },
-      "implement-tasks": {
-        "title": "Task queue",
-        "body": "The left panel sorts tasks by state. The plus creates an independent feature, and the archive button shows or hides older tasks."
-      },
-      "implement-agent": {
-        "title": "Plan or Build",
-        "body": "In Implement, this control chooses the agent behavior. Plan prepares or clarifies, while Build changes code and executes."
-      },
-      "implement-terminal": {
-        "title": "Task terminal",
-        "body": "The terminal opens in the context of the selected task and project. If there are multiple projects, Macro can ask which one to target."
-      },
-      "implement-changes": {
-        "title": "Change validation",
-        "body": "The right panel tracks modified files by project. Validate stages accepted changes, Commit records what is ready, and Finish completes the task when everything is resolved."
-      },
-      "chat-mode": {
-        "title": "Chat mode",
-        "body": "Chat is the free-form mode. It keeps conversations separate from plans and tasks, while allowing files, links, tools, and sources."
-      },
-      "chat-conversations": {
-        "title": "Conversations",
-        "body": "The left panel manages history: new chat, search, multi-select, pinning, archive, export, and delete."
-      },
-      "chat-toolbox": {
-        "title": "Toolbox",
-        "body": "The right panel is the context box. You can attach files, add a URL, paste text, enable tools, and find cited sources."
-      },
-      "chat-models": {
-        "title": "Provider, model, and reasoning",
-        "body": "These menus choose the AI provider, model, and reasoning effort. If a button is disabled, you often need to configure a key in Settings."
-      },
-      "composer": {
-        "title": "Compose and send",
-        "body": "The composer accepts text, mentions, and pasted images. The arrow button sends, or stops generation when a response is running."
-      },
-      "footer": {
-        "title": "Notifications and updates",
-        "body": "Open the notification center using the bell in the header. The update button appears beside it when an update is available."
-      },
-      "done": {
-        "title": "Restartable onboarding",
-        "body": "The tour is complete. The book button restarts this guide to revisit modes or explain a button to someone new."
+      "chat": {
+        "title": "Talk in Chat",
+        "body": "For a quick question, without a blueprint. You can attach files. To see this setup again, click the book at the top right."
       }
+    },
+    "welcome": {
+      "language": "Language",
+      "theme": "Theme",
+      "dark": "Dark",
+      "light": "Light"
+    },
+    "ai": {
+      "connected": "Connected",
+      "signIn": "Sign in",
+      "connecting": "Connecting…",
+      "configure": "Set up",
+      "addKey": "Add a key",
+      "keyLabel": "{{name}} API key",
+      "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings.",
+      "more": "Other providers and local AI"
+    },
+    "architect": {
+      "name": "Blueprint name",
+      "namePlaceholder": "Weekly watch",
+      "project": "Project",
+      "goal": "What should your agents do?",
+      "goalPlaceholder": "Every Monday, read these three sites and write me a one-page summary.",
+      "defaultProject": "My first project",
+      "create": "Create the blueprint",
+      "later": "You can also do this later.",
+      "created": "“{{name}}” is created",
+      "createdWithGoal": "Your description is ready in its conversation. All that is left is to send it.",
+      "createdWithoutGoal": "Open it in Architect to describe what you want.",
+      "unavailable": "Projects could not be loaded. You can create a blueprint from Architect."
+    },
+    "operate": {
+      "notify": "Notify me when an agent needs me",
+      "notifyHint": "A notification appears even when Macro is in the background.",
+      "denied": "Macro notifications are blocked in your system settings."
+    },
+    "chat": {
+      "start": "Where do you want to start?",
+      "openBlueprint": "Open “{{name}}”",
+      "openArchitect": "Create a blueprint in Architect",
+      "openChat": "Talk in Chat"
     }
   },
   "footer": {

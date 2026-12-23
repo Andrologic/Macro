@@ -312,118 +312,71 @@
     "operate": "Operate"
   },
   "onboarding": {
-    "open": "Abrir onboarding",
-    "dialogLabel": "Guía de onboarding",
-    "targetMissing": "Esta zona puede estar oculta por el tamaño de la ventana o por un estado vacío. La guía permanece en el modo correcto y volverá a anclarse cuando el botón sea visible.",
-    "sectionProgress": "{{current}}/{{total}} en esta sección",
-    "sections": {
-      "basics": "Bases",
-      "architect": "Architect",
-      "operate": "Operate",
-      "chat": "Chat",
-      "system": "Sistema"
-    },
-    "fallbackTarget": "El objetivo exacto no está disponible en este estado. La guía resalta la zona de contexto más cercana.",
+    "open": "Abrir la configuración inicial",
+    "dialogLabel": "Configuración inicial de Macro",
+    "progress": "Paso {{current}} de {{total}}",
     "steps": {
       "welcome": {
         "title": "Bienvenido a Macro",
-        "body": "Usa Architect para diseñar sistemas, Operate para supervisar las ejecuciones y Chat para conversar con un contexto propio.",
-        "points": [
-          "La guía cambia de modo automáticamente.",
-          "Los paneles izquierdo y derecho se vuelven a abrir cuando un paso los necesita.",
-          "Puedes reiniciarla en cualquier momento desde el botón de libro de arriba."
-        ]
+        "body": "Macro le ayuda a crear equipos de agentes de IA y a ponerlos a trabajar. Usted describe lo que quiere y Macro construye el sistema con usted."
       },
-      "modes": {
-        "title": "Selector de modo",
-        "body": "Usa este selector para cambiar entre Architect, Operate y Chat.",
-        "points": [
-          "Diseña sistemas en Architect.",
-          "Supervisa las ejecuciones y responde a las solicitudes en Operate.",
-          "Abre una conversación en Chat con sus propios archivos, fuentes y herramientas."
-        ]
+      "ai": {
+        "title": "Conecte una IA",
+        "body": "Macro trabaja con la IA que elija. Es lo único que debe configurar antes de empezar."
       },
-      "panel-toggles": {
-        "title": "Paneles laterales",
-        "body": "Los botones de la barra superior muestran u ocultan los paneles laterales disponibles en el modo actual."
+      "architect": {
+        "title": "Diseñe en Architect",
+        "body": "Un blueprint es el plan de su equipo de agentes. Describa el resultado esperado en su conversación: el esquema se dibuja a la derecha."
       },
-      "settings-and-help": {
-        "title": "Configuración y onboarding",
-        "body": "La configuración agrupa proveedores de IA, modelos, seguridad de herramientas, temas y atajos. El botón de libro situado al lado reinicia esta guía."
+      "operate": {
+        "title": "Inicie y siga en Operate",
+        "body": "Inicie un blueprint y siga el trabajo de los agentes. Cuando uno de ellos le necesita, su pregunta sube al principio de la lista."
       },
-      "architect-mode": {
-        "title": "Modo Architect",
-        "body": "Cada blueprint reúne un borrador, una conversación de diseño y sus versiones guardadas."
-      },
-      "architect-navigator": {
-        "title": "Proyectos y blueprints",
-        "body": "En el panel izquierdo, selecciona un proyecto y abre un blueprint o crea uno."
-      },
-      "architect-conversation": {
-        "title": "Conversación de diseño",
-        "body": "Abre un blueprint y describe el sistema que quieres en la conversación central. El agente puede leer y editar el borrador."
-      },
-      "architect-agsdl": {
-        "title": "Vista del blueprint",
-        "body": "Abre un blueprint en el panel izquierdo para ver su grafo a la derecha.",
-        "points": [
-          "Consulta los agentes y sus intercambios en el grafo.",
-          "Selecciona un componente para ver sus detalles.",
-          "Usa «Ampliar vista» para abrir el grafo en una ventana más grande."
-        ]
-      },
-      "architect-validate": {
-        "title": "Validar el plan",
-        "body": "La validación congela el plan lo suficiente para provisionar ramas y alimentar Implement. Las tareas iniciadas o terminadas quedan protegidas contra regeneraciones destructivas."
-      },
-      "operate-executions": {
-        "title": "Ejecuciones en Operate",
-        "body": "Elige un agente para leer su conversación y responder cuando esté disponible el campo de texto. El grafo sigue accesible a la derecha."
-      },
-      "implement-tasks": {
-        "title": "Cola de tareas",
-        "body": "El panel izquierdo ordena las tareas por estado. El botón más crea una feature independiente, y el botón de archivo muestra u oculta tareas antiguas."
-      },
-      "implement-agent": {
-        "title": "Plan o Build",
-        "body": "En Implement, este control elige el comportamiento del agente. Plan prepara o aclara; Build modifica el código y ejecuta."
-      },
-      "implement-terminal": {
-        "title": "Terminal de tarea",
-        "body": "La terminal se abre en el contexto de la tarea y el proyecto seleccionados. Si hay varios proyectos, Macro puede preguntar cuál debe usar."
-      },
-      "implement-changes": {
-        "title": "Validación de cambios",
-        "body": "El panel derecho sigue los archivos modificados por proyecto. Validate prepara los cambios aceptados, Commit guarda lo que está listo y Finish termina la tarea cuando todo está resuelto."
-      },
-      "chat-mode": {
-        "title": "Modo Chat",
-        "body": "Chat es el modo libre. Mantiene las conversaciones separadas de planes y tareas, pero permite adjuntar archivos, enlaces, herramientas y fuentes."
-      },
-      "chat-conversations": {
-        "title": "Conversaciones",
-        "body": "El panel izquierdo gestiona el historial: nuevo chat, búsqueda, multiselección, fijado, archivo, exportación y eliminación."
-      },
-      "chat-toolbox": {
-        "title": "Caja de herramientas",
-        "body": "El panel derecho es la caja de contexto. Puedes adjuntar archivos, añadir una URL, pegar texto, activar herramientas y encontrar fuentes citadas."
-      },
-      "chat-models": {
-        "title": "Proveedor, modelo y razonamiento",
-        "body": "Estos menús eligen el proveedor de IA, el modelo y el esfuerzo de razonamiento. Si un botón está desactivado, a menudo debes configurar una clave en Settings."
-      },
-      "composer": {
-        "title": "Componer y enviar",
-        "body": "El composer acepta texto, menciones e imágenes pegadas. El botón de flecha envía, o detiene la generación cuando hay una respuesta en curso."
-      },
-      "footer": {
-        "title": "Notificaciones y actualizaciones",
-        "body": "Abre el centro de notificaciones con la campana en la parte superior de la ventana. Cuando hay una actualización disponible, aparece un botón a su lado."
-      },
-      "done": {
-        "title": "Onboarding reiniciable",
-        "body": "El recorrido ha terminado. El botón de libro reinicia esta guía para revisar los modos o explicar un botón a alguien nuevo."
+      "chat": {
+        "title": "Converse en Chat",
+        "body": "Para una pregunta rápida, sin blueprint. Puede adjuntar archivos. Para volver a ver esta configuración, haga clic en el libro de arriba a la derecha."
       }
+    },
+    "welcome": {
+      "language": "Idioma",
+      "theme": "Tema",
+      "dark": "Oscuro",
+      "light": "Claro"
+    },
+    "ai": {
+      "connected": "Conectada",
+      "signIn": "Iniciar sesión",
+      "connecting": "Conectando…",
+      "configure": "Configurar",
+      "addKey": "Añadir una clave",
+      "keyLabel": "Clave de API de {{name}}",
+      "keyUnverified": "La clave está guardada, pero {{name}} no ha podido confirmarla. Compruébela en los ajustes.",
+      "more": "Otros proveedores e IA locales"
+    },
+    "architect": {
+      "name": "Nombre del blueprint",
+      "namePlaceholder": "Resumen semanal",
+      "project": "Proyecto",
+      "goal": "¿Qué deben hacer sus agentes?",
+      "goalPlaceholder": "Cada lunes, leer estos tres sitios y escribirme un resumen de una página.",
+      "defaultProject": "Mi primer proyecto",
+      "create": "Crear el blueprint",
+      "later": "También puede hacerlo más tarde.",
+      "created": "«{{name}}» está creado",
+      "createdWithGoal": "Su descripción está lista en su conversación. Solo le queda enviarla.",
+      "createdWithoutGoal": "Ábralo en Architect para describir lo que quiere.",
+      "unavailable": "No se han podido cargar los proyectos. Podrá crear un blueprint desde Architect."
+    },
+    "operate": {
+      "notify": "Avisarme cuando un agente me necesite",
+      "notifyHint": "Aparece una notificación aunque Macro esté en segundo plano.",
+      "denied": "Las notificaciones de Macro están bloqueadas en los ajustes de su sistema."
+    },
+    "chat": {
+      "start": "¿Por dónde quiere empezar?",
+      "openBlueprint": "Abrir «{{name}}»",
+      "openArchitect": "Crear un blueprint en Architect",
+      "openChat": "Conversar en Chat"
     }
   },
   "footer": {
