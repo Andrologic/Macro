@@ -35,8 +35,10 @@ techniques sont indépendantes des cinq déploiements autorisés par invité.
 
 La confirmation inscrit la révision, le mandat initial et le reçu dans une
 transaction unique. Elle ne lance rien. Une mise à jour conserve la suspension
-et rattache l’horaire existant à la version confirmée. Un reçu déjà enregistré
-reste consultable après redémarrage, même si les segments ont été purgés.
+et rattache à la version confirmée les seuls horaires explicitement liés au
+déploiement. Un horaire sans lien ou lié à un déploiement retiré reste inchangé.
+Un reçu déjà enregistré reste consultable après redémarrage, même si les
+segments ont été purgés.
 
 Les tests d’activation utilisent des besoins simulés. L’inspecteur Argentic
 vérifie l’archive, les réglages et les entrées. Le plan reste bloqué tant que
@@ -120,7 +122,7 @@ nouvelles tentatives après une erreur.
 `SpaceInstanceStore::open(espace, origine, association)` utilise la base ouverte
 par `SpaceStore` et garde le verrou de l’espace. La
 [migration 57](../../src-tauri/src/db/migrations/057_server_connect.sql), commune
-avec Desktop, ajoute quatre tables vides :
+avec Desktop, ajoute quatre tables que Desktop laisse vides.
 
 | Table | Contenu |
 | --- | --- |
@@ -140,7 +142,9 @@ avec Desktop, ajoute quatre tables vides :
   récente.
 - **Révocations.** Une page est appliquée entièrement ou pas du tout. Un trou dans
   la séquence est refusé. Une révocation passe aussi `server_deployments.mandate` à
-  `revoked`, sauf si un autre mandat non révoqué couvre le déploiement. Un mandat
+  `revoked`, sauf si un autre mandat non révoqué couvre la révision active du
+  déploiement. Une nouvelle autorisation après révocation locale clôt l’ancien
+  mandat dans la transaction de confirmation. Un mandat
   révoqué avant son enregistrement ne peut plus être enregistré comme actif.
 - **Renouvellement.** Il exige le mandat exact lu par l’appelant et une séquence
   inchangée.
@@ -151,6 +155,9 @@ pas le résultat : il doit relire le reçu.
 
 La confirmation de publication inscrit le mandat dans `server_mandates` avec
 la révision et le reçu local. Le planificateur y relit la dernière validation.
+Lors du passage de la version 56 à la version 57, la migration reprend le
+mandat actif de la révision courante uniquement si son identité et sa portée
+correspondent à l’espace associé. La date d’expiration reste inchangée.
 Une restauration révoque les mandats et retire les droits et clés des appareils
 avant toute réassociation.
 

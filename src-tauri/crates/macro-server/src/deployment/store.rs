@@ -262,18 +262,21 @@ pub(super) async fn uses_artifact(db: &mut SqliteConnection, artifact: &Artifact
 /// Keep timing, suspension and any existing run links unchanged.
 pub(super) async fn retarget_schedule(
     db: &mut SqliteConnection,
+    deployment: &str,
     blueprint: &str,
     version: i64,
 ) -> Check<bool> {
-    Ok(
-        sqlx::query("UPDATE architect_launch_schedules SET number = ? WHERE blueprint_id = ?")
-            .bind(version)
-            .bind(blueprint)
-            .execute(db)
-            .await?
-            .rows_affected()
-            > 0,
+    Ok(sqlx::query(
+        "UPDATE architect_launch_schedules SET number = ? WHERE blueprint_id = ?
+            AND id IN (SELECT schedule_id FROM server_schedules WHERE deployment_id = ?)",
     )
+    .bind(version)
+    .bind(blueprint)
+    .bind(deployment)
+    .execute(db)
+    .await?
+    .rows_affected()
+        > 0)
 }
 
 /// Keep a copied version. `uuid` names the project if it is new.
@@ -364,6 +367,19 @@ pub(super) async fn activate(
     let mandate: crate::connect::mandate::Mandate =
         serde_json::from_value(installed.mandate.clone()).map_err(|_| unavailable())?;
     mandate.check()?;
+    // A replacement after local revocation must also retire the old Connect
+    // agreement. Otherwise it could mask a later revocation of the new one.
+    sqlx::query(
+        "UPDATE server_mandates SET revoked_at = ?
+                 WHERE instance_id = ? AND deployment_id = ? AND mandate_id <> ?
+                   AND revoked_at IS NULL",
+    )
+    .bind(&mandate.validated_at)
+    .bind(&mandate.instance_id)
+    .bind(&mandate.deployment_id)
+    .bind(&mandate.mandate_id)
+    .execute(&mut *db)
+    .await?;
     let result = sqlx::query(
         "INSERT INTO server_mandates
            (instance_id, mandate_id, revision, deployment_id, deployment_revision,

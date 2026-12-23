@@ -94,3 +94,31 @@ WHEN OLD.revoked_at IS NOT NULL OR NEW.instance_id <> OLD.instance_id
   OR NEW.revision < OLD.revision
   OR NEW.applied_through_sequence < OLD.applied_through_sequence
 BEGIN SELECT RAISE(ABORT, 'immutable_mandate'); END;
+
+-- Version 56 kept the issued mandate inside each immutable revision. Import
+-- only the current agreement of this instance, without extending its lifetime.
+-- A restored space has already lost its association and active mandates.
+WITH current AS (
+    SELECT d.deployment_id, r.revision, r.plan_sha256,
+           json_extract(r.configuration_json, '$.mandate') AS m
+    FROM server_deployments d JOIN server_deployment_revisions r
+      ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
+    WHERE d.mandate = 'active'
+      AND json_extract(r.configuration_json, '$.format') = 'macro-server-deployment/1'
+      AND json_type(r.configuration_json, '$.mandate') = 'object'
+)
+INSERT INTO server_mandates
+    (instance_id, mandate_id, revision, deployment_id, deployment_revision,
+     plan_sha256, validated_at, expires_at, applied_through_sequence)
+SELECT s.instance_id, json_extract(m, '$.mandate_id'), json_extract(m, '$.revision'),
+       c.deployment_id, c.revision, c.plan_sha256, json_extract(m, '$.validated_at'),
+       json_extract(m, '$.expires_at'), json_extract(m, '$.applied_through_sequence')
+FROM current c CROSS JOIN server_space s
+WHERE s.hold <> 'restore'
+  AND json_extract(m, '$.state') = 'active' AND json_type(m, '$.revoked_at') = 'null'
+  AND json_extract(m, '$.account_id') = s.account_id
+  AND json_extract(m, '$.space_id') = s.space_id
+  AND json_extract(m, '$.instance_id') = s.instance_id
+  AND json_extract(m, '$.deployment_id') = c.deployment_id
+  AND json_extract(m, '$.deployment_revision') = c.revision
+  AND json_extract(m, '$.plan_sha256') = c.plan_sha256;

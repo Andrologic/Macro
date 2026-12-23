@@ -738,6 +738,7 @@ async fn activate(
         Some(current) => {
             store::retarget_schedule(
                 db,
+                &record.deployment_id,
                 &current.blueprint_id,
                 record.source["version"]
                     .as_i64()

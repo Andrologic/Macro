@@ -1081,7 +1081,7 @@ async fn missing_capabilities_and_connections_block_the_plan() {
 
 #[tokio::test]
 async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
-    let server = Server::new().await;
+    let mut server = Server::new().await;
     let first = server.deploy().await;
     let deployment = &first["deployment"];
     let new = json!({ "kind": "new" });
@@ -1093,7 +1093,8 @@ async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
             "UPDATE server_deployments SET state = 'suspended';
              INSERT INTO architect_launch_schedules
                  (id, blueprint_id, number, settings_json, timing_json, next_at_ms)
-             SELECT 'schedule', blueprint_id, number, '{}', '{}', 5 FROM architect_versions",
+             SELECT 'schedule', blueprint_id, number, '{}', '{}', 5 FROM architect_versions;
+             INSERT INTO server_schedules SELECT 'schedule', deployment_id, NULL FROM server_deployments",
         )
         .await;
 
@@ -1162,6 +1163,67 @@ async fn an_update_keeps_the_identity_the_suspension_and_the_schedule() {
         )
         .await;
     assert_eq!(server.prepare(&publication).await, Err("integrity_failed"));
+
+    // A local revocation followed by a new agreement must not leave the old
+    // mandate able to mask a Connect revocation of its replacement.
+    use macro_server::connect::{
+        producer::{InstanceStore, Revocation},
+        session::RelayOrigin,
+        store::SpaceInstanceStore,
+    };
+    assert_eq!(
+        server
+            .count("server_mandates WHERE revoked_at IS NULL")
+            .await,
+        1
+    );
+    let origin = RelayOrigin::parse("https://relay.example.test").unwrap();
+    let connect = SpaceInstanceStore::open(&server.store, &origin, &server.binding)
+        .await
+        .unwrap();
+    connect
+        .apply_revocations(
+            0,
+            vec![Revocation {
+                sequence: 1,
+                operation_id: "operation-revoke-1".into(),
+                mandate_id: id(&third["mandate"]["mandate_id"]),
+                mandate_revision: 1,
+                deployment_id: id(&deployment["deployment_id"]),
+                revoked_at: "2026-01-10T07:01:00Z".into(),
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        server
+            .count("server_deployments WHERE mandate = 'revoked'")
+            .await,
+        1
+    );
+    server.advance(2 * MINUTE);
+    server.gate.sequence = 1;
+    let publication = server
+        .receive(
+            "operation-begin-7",
+            update(&third["deployment"]),
+            4,
+            archive,
+        )
+        .await;
+    let prepared = server.prepare(&publication).await.unwrap();
+    let fourth = applied(server.confirm("operation-confirm-5", &prepared).await);
+    assert_eq!(fourth["deployment"]["revision"], 4);
+    assert_ne!(
+        fourth["mandate"]["mandate_id"],
+        third["mandate"]["mandate_id"]
+    );
+    assert_eq!(
+        server
+            .count("server_mandates WHERE revoked_at IS NULL")
+            .await,
+        1
+    );
 }
 
 #[tokio::test]
@@ -1338,4 +1400,76 @@ async fn restore_keeps_the_revision_but_retires_access_and_discards_transfers() 
          (SELECT count(*) FROM server_runs) FROM server_deployments"
     ).fetch_one(store.pool()).await.unwrap();
     assert_eq!(state, ("revoked".into(), "reauth_required".into(), 5, 0));
+}
+
+#[tokio::test]
+async fn an_update_does_not_adopt_orphaned_or_retired_schedules() {
+    let server = Server::new().await;
+    let first = server.deploy().await;
+    server
+        .execute(
+            "BEGIN IMMEDIATE;
+         INSERT INTO server_deployments VALUES ('removed', 'old', 'removed', 'revoked', 1);
+         INSERT INTO server_deployment_revisions
+             SELECT 'removed', 1, blueprint_id, number, plan_sha256, configuration_json
+             FROM server_deployment_revisions;
+         INSERT INTO architect_launch_schedules
+             (id, blueprint_id, number, settings_json, timing_json)
+             SELECT 'orphan', blueprint_id, number, '{}', '{}' FROM architect_versions
+             UNION ALL SELECT 'retired', blueprint_id, number, '{}', '{}' FROM architect_versions;
+         INSERT INTO server_schedules VALUES ('retired', 'removed', NULL);
+         COMMIT;",
+        )
+        .await;
+    let publication = server
+        .receive(
+            "operation-begin-2",
+            update(&first["deployment"]),
+            4,
+            b"synthetic archive, version four",
+        )
+        .await;
+    let prepared = server.prepare(&publication).await.unwrap();
+    let second = applied(server.confirm("operation-confirm-2", &prepared).await);
+    assert_eq!(second["deployment"]["schedule"], "none");
+    assert_eq!(
+        server
+            .count("architect_launch_schedules WHERE number = 3")
+            .await,
+        2
+    );
+}
+
+#[tokio::test]
+async fn upgrading_a_published_v56_space_keeps_the_original_mandate_deadline() {
+    let mut server = Server::new().await;
+    let first = server.deploy().await;
+    // Leave only the immutable issued copy, as it was before Connect storage.
+    server
+        .execute(
+            "DROP TABLE server_departures;
+         DROP TABLE server_schedules;
+         DROP TABLE server_mandates;
+         DROP TABLE server_revocations;
+         DROP TABLE server_connect_receipts;
+         DROP TABLE server_devices;
+         DELETE FROM schema_migrations WHERE version > 56;",
+        )
+        .await;
+    server.restart().await;
+    let row: (String, String, String) = sqlx::query_as(
+        "SELECT mandate_id, validated_at, expires_at FROM server_mandates WHERE revoked_at IS NULL",
+    )
+    .fetch_one(server.store.pool())
+    .await
+    .unwrap();
+    let issued = &first["mandate"];
+    assert_eq!(
+        row,
+        (
+            id(&issued["mandate_id"]),
+            id(&issued["validated_at"]),
+            id(&issued["expires_at"])
+        )
+    );
 }

@@ -203,7 +203,8 @@ impl SpaceInstanceStore {
                     FROM server_mandates WHERE instance_id = ?1 AND mandate_id = ?3))
                AND NOT EXISTS (SELECT 1 FROM server_mandates AS other
                     WHERE other.instance_id = ?1 AND other.revoked_at IS NULL
-                      AND other.deployment_id = server_deployments.deployment_id)",
+                      AND other.deployment_id = server_deployments.deployment_id
+                      AND other.deployment_revision = server_deployments.active_revision)",
         )
         .bind(&self.instance_id)
         .bind(&revocation.deployment_id)
