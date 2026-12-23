@@ -35,6 +35,14 @@ pub enum Capability {
     /// Never served by a guest space.
     #[serde(rename = "macro-server-launch-1")]
     Launch,
+    /// Never served by a guest space.
+    #[serde(rename = "macro-server-inventory-1")]
+    Inventory,
+}
+
+impl Capability {
+    /// Functions that only a personal space may announce or serve.
+    pub(super) const PERSONAL: [Self; 3] = [Self::Schedules, Self::Launch, Self::Inventory];
 }
 
 /// Rights of a device on one instance. None implies another.
@@ -110,6 +118,8 @@ pub enum Operation {
     ScheduleCreate,
     #[serde(rename = "run.launch")]
     RunLaunch,
+    #[serde(rename = "inventory.read")]
+    InventoryRead,
     #[serde(rename = "operation.read")]
     OperationRead,
 }
@@ -159,6 +169,7 @@ impl Operation {
             Self::MandateSync | Self::MandateValidate => (Connect, None, Some(C::Mandates)),
             Self::ScheduleCreate => (Instance, Some(P::SchedulesManage), Some(C::Schedules)),
             Self::RunLaunch => (Instance, Some(P::RunsLaunch), Some(C::Launch)),
+            Self::InventoryRead => (Instance, Some(P::ServerRead), Some(C::Inventory)),
             Self::OperationRead => (Instance, None, Some(C::Receipts)),
         };
         let principal = match self {

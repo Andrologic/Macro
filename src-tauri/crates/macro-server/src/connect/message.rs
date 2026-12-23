@@ -7,7 +7,7 @@ use super::{
     ensure,
     identity::{check_offer, Binding},
     mandate::Mandate,
-    operation::{Capability, Operation, Plane},
+    operation::{Capability, Operation, Permission, Plane},
     plan::{check_plan, check_transfer, connections_distinct, sensitive},
     rights::{Device, Rights, RightsState},
     Check, Code, CAPABILITIES_MS, CONTRACT, DEPLOYMENT_BUSY, MANDATE_MS, MESSAGE_BYTES,
@@ -23,8 +23,17 @@ const SCHEMA: &str =
     include_str!("../../../../../contracts/macro-pilot/v2/macro-server/schema.json");
 
 /// The schemas are part of the binary. No reference is ever fetched.
-static SHAPE: LazyLock<Validator> = LazyLock::new(|| {
-    let parse = |text| serde_json::from_str::<Value>(text).expect("embedded schema");
+static SHAPE: LazyLock<Validator> = LazyLock::new(|| validator(&parse(SCHEMA)));
+
+/// Text without a path of the server or a recognizable secret.
+static SAFE_TEXT: LazyLock<Validator> =
+    LazyLock::new(|| validator(&json!({ "$ref": format!("{COMMON_ID}#/$defs/safeText") })));
+
+fn parse(text: &str) -> Value {
+    serde_json::from_str(text).expect("embedded schema")
+}
+
+fn validator(schema: &Value) -> Validator {
     let registry = Registry::new()
         .add(COMMON_ID, parse(COMMON))
         .and_then(|registry| registry.prepare())
@@ -32,9 +41,18 @@ static SHAPE: LazyLock<Validator> = LazyLock::new(|| {
     jsonschema::options()
         .with_registry(&registry)
         .should_validate_formats(true)
-        .build(&parse(SCHEMA))
+        .build(schema)
         .expect("embedded schema")
-});
+}
+
+pub(crate) fn is_safe_text(text: &str) -> bool {
+    SAFE_TEXT.is_valid(&json!(text))
+}
+
+/// Name shown to the user, as the schema limits it.
+pub(crate) fn is_label(text: &str) -> bool {
+    (1..=120).contains(&text.chars().count()) && is_safe_text(text)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -94,6 +112,13 @@ impl Message {
         let response = Self::new(value)?;
         request.validate_exchange(&response)?;
         Ok(response)
+    }
+
+    /// Canonical bytes of the answer to `request` with this result.
+    pub(crate) fn response_size(request: &Self, result: &Value) -> Check<usize> {
+        let mut value = request.answer("response")?;
+        value["result"] = result.clone();
+        Ok(canonical_json(&value)?.len())
     }
 
     /// Refusal of `request`. Internal reasons become `validation_failed`.
@@ -240,6 +265,9 @@ impl Message {
                 result["plan"]["publication_id"] == body["publication_id"]
                     && result["plan"]["configuration_sha256"]
                         == configuration_digest(&body["configuration"])?
+            }
+            Operation::InventoryRead => {
+                result["rights"]["generation"] == self.value["rights_generation"]
             }
             Operation::MandateRead => result["mandate"]["deployment_id"] == body["deployment_id"],
             Operation::MandateSync => result["after_sequence"] == body["after_sequence"],
@@ -452,6 +480,10 @@ fn check_response(operation: Operation, message: &Value) -> Check {
             ensure(scoped(result), "result_scope")?;
             typed::<Rights>(result)?.check()
         }
+        Operation::InventoryRead => {
+            ensure(scoped(&result["rights"]), "result_scope")?;
+            check_inventory(result)
+        }
         Operation::RightsPublish => {
             ensure(scoped(&result["rights"]), "result_scope")?;
             typed::<Rights>(&result["rights"])?.check()
@@ -485,7 +517,7 @@ fn check_capabilities(value: &Value) -> Check {
     )?;
     ensure(
         value["usage"] != "invited"
-            || ![Capability::Schedules, Capability::Launch]
+            || !Capability::PERSONAL
                 .iter()
                 .any(|personal| items(&value["capabilities"]).contains(&json!(personal))),
         "capability_forbidden",
@@ -511,6 +543,59 @@ fn check_capabilities(value: &Value) -> Check {
         }
     }
     Ok(())
+}
+
+/// A section is `null` exactly when the right to read it is missing, and no other
+/// field reveals it.
+fn check_inventory(result: &Value) -> Check {
+    let rights: Rights = typed(&result["rights"])?;
+    let has = |permission| rights.permissions.contains(&permission);
+    let (deployments, runs) = (&result["deployments"], &result["runs"]);
+    ensure(
+        rights.state == RightsState::Granted
+            && has(Permission::ServerRead)
+            && deployments.is_null() != has(Permission::DeploymentsRead)
+            && runs.is_null() != has(Permission::RunsRead),
+        "inventory_rights",
+    )?;
+    let revealed =
+        |item: &Value| !item["last_result"].is_null() || !item["active_run_id"].is_null();
+    ensure(
+        !runs.is_null()
+            || (result["runs_truncated"] == false && !items(deployments).iter().any(revealed)),
+        "inventory_rights",
+    )?;
+    let (deployments, runs) = (items(deployments), items(runs));
+    let unique = |list: &[Value], field: &str| distinct(list.iter().map(|item| text(&item[field])));
+    let occupied: Vec<&str> = deployments
+        .iter()
+        .filter_map(|item| item["active_run_id"].as_str())
+        .collect();
+    let requests_distinct = |run: &Value| {
+        let requests = items(&run["requests"]).iter();
+        distinct(requests.map(|item| (text(&item["thread_id"]), text(&item["request_id"]))))
+    };
+    ensure(
+        unique(deployments, "deployment_id")
+            && unique(deployments, "mandate_id")
+            && unique(runs, "run_id")
+            && distinct(&occupied)
+            && runs.iter().all(requests_distinct),
+        "inventory_duplicate",
+    )?;
+    let live = |run: &Value| matches!(text(&run["status"]), "active" | "paused" | "stopping");
+    ensure(
+        runs.iter()
+            .all(|run| live(run) || items(&run["requests"]).is_empty()),
+        "inventory_run",
+    )?;
+    // A run in progress is never removed from the list, even a truncated one.
+    ensure(
+        occupied
+            .iter()
+            .all(|id| runs.iter().any(|run| live(run) && run["run_id"] == *id)),
+        "inventory_run",
+    )
 }
 
 fn check_mandate_read(message: &Value) -> Check {

@@ -4,9 +4,9 @@
 //!
 //! It serves only the operations it implements **and** the host enables. The
 //! default is none, and nothing in Macro Server enables any today. Publications,
-//! schedules and launches also need a service, given with
-//! [`Producer::with_publications`], [`Producer::with_schedules`] and
-//! [`Producer::with_launches`].
+//! schedules, launches and the inventory also need a service, given with
+//! [`Producer::with_publications`], [`Producer::with_schedules`],
+//! [`Producer::with_launches`] and [`Producer::with_inventory`].
 use super::{
     association::{Associated, PendingOffer},
     canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
@@ -36,8 +36,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-/// Functions whose effects exist in this module. Publication, schedules and
-/// launches need an injected service.
+/// Functions whose effects exist in this module. Publication, schedules, launches
+/// and the inventory need an injected service.
 const IMPLEMENTED: [Capability; 3] = [
     Capability::Rights,
     Capability::Receipts,
@@ -465,6 +465,35 @@ impl LaunchService for NoLaunches {
     }
 }
 
+/// Answer to `inventory.read`, supplied by the host of a personal space.
+pub trait InventoryService {
+    /// Whether the service reads the space of this exact association.
+    fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
+
+    /// Answer one opened request. It has no effect to authorize, so the relay is
+    /// not asked. The instance and the rights are read again in the transaction
+    /// that reads the inventory.
+    fn handle(
+        &self,
+        request: &Message,
+        scope: Scope<'_>,
+    ) -> impl Future<Output = Check<Message>> + Send;
+}
+
+/// Default of a producer: no inventory is given, whatever the host enables.
+#[derive(Debug, Clone, Copy)]
+pub struct NoInventory;
+
+impl InventoryService for NoInventory {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        false
+    }
+
+    async fn handle(&self, _: &Message, _: Scope<'_>) -> Check<Message> {
+        Err(Code("capability_unavailable"))
+    }
+}
+
 /// Outcome of one poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -487,12 +516,22 @@ pub struct Instance<H> {
     pub enabled: BTreeSet<Capability>,
 }
 
-pub struct Producer<T, S, H, C, P = NoPublications, G = NoSchedules, L = NoLaunches> {
+pub struct Producer<
+    T,
+    S,
+    H,
+    C,
+    P = NoPublications,
+    G = NoSchedules,
+    L = NoLaunches,
+    I = NoInventory,
+> {
     transport: T,
     store: S,
     publications: P,
     schedules: G,
     launches: L,
+    inventory: I,
     clock: C,
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
@@ -528,6 +567,7 @@ where
             publications: NoPublications,
             schedules: NoSchedules,
             launches: NoLaunches,
+            inventory: NoInventory,
             clock,
             instance,
             capabilities,
@@ -538,13 +578,13 @@ where
     }
 }
 
-impl<T, S, H, C, G, L> Producer<T, S, H, C, NoPublications, G, L> {
+impl<T, S, H, C, G, L, I> Producer<T, S, H, C, NoPublications, G, L, I> {
     /// Serve publications with this service. It is announced only if the host
     /// enabled the function too. A service of another association is refused.
     pub fn with_publications<P: PublicationService>(
         self,
         publications: P,
-    ) -> Check<Producer<T, S, H, C, P, G, L>> {
+    ) -> Check<Producer<T, S, H, C, P, G, L, I>> {
         let instance = &self.instance;
         ensure(
             publications.serves(&instance.origin, &instance.binding),
@@ -560,6 +600,7 @@ impl<T, S, H, C, G, L> Producer<T, S, H, C, NoPublications, G, L> {
             publications,
             schedules: self.schedules,
             launches: self.launches,
+            inventory: self.inventory,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -570,14 +611,14 @@ impl<T, S, H, C, G, L> Producer<T, S, H, C, NoPublications, G, L> {
     }
 }
 
-impl<T, S, H, C, P, L> Producer<T, S, H, C, P, NoSchedules, L> {
+impl<T, S, H, C, P, L, I> Producer<T, S, H, C, P, NoSchedules, L, I> {
     /// Create schedules with this service. It is announced only if the host
     /// enabled the function too, and never by a guest space: the contract refuses
     /// that announcement. A service of another association is refused.
     pub fn with_schedules<G: ScheduleService>(
         self,
         schedules: G,
-    ) -> Check<Producer<T, S, H, C, P, G, L>> {
+    ) -> Check<Producer<T, S, H, C, P, G, L, I>> {
         let instance = &self.instance;
         ensure(
             schedules.serves(&instance.origin, &instance.binding),
@@ -595,6 +636,7 @@ impl<T, S, H, C, P, L> Producer<T, S, H, C, P, NoSchedules, L> {
             publications: self.publications,
             schedules,
             launches: self.launches,
+            inventory: self.inventory,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -605,14 +647,14 @@ impl<T, S, H, C, P, L> Producer<T, S, H, C, P, NoSchedules, L> {
     }
 }
 
-impl<T, S, H, C, P, G> Producer<T, S, H, C, P, G, NoLaunches> {
+impl<T, S, H, C, P, G, I> Producer<T, S, H, C, P, G, NoLaunches, I> {
     /// Start runs with this service. It is announced only if the host enabled the
     /// function too, and never by a guest space. A service of another association
     /// is refused.
     pub fn with_launches<L: LaunchService>(
         self,
         launches: L,
-    ) -> Check<Producer<T, S, H, C, P, G, L>> {
+    ) -> Check<Producer<T, S, H, C, P, G, L, I>> {
         let instance = &self.instance;
         ensure(
             launches.serves(&instance.origin, &instance.binding),
@@ -630,6 +672,7 @@ impl<T, S, H, C, P, G> Producer<T, S, H, C, P, G, NoLaunches> {
             publications: self.publications,
             schedules: self.schedules,
             launches,
+            inventory: self.inventory,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -640,7 +683,43 @@ impl<T, S, H, C, P, G> Producer<T, S, H, C, P, G, NoLaunches> {
     }
 }
 
-impl<T, S, H, C, P, G, L> Producer<T, S, H, C, P, G, L>
+impl<T, S, H, C, P, G, L> Producer<T, S, H, C, P, G, L, NoInventory> {
+    /// Give the inventory with this service. It is announced only if the host
+    /// enabled the function too, and never by a guest space. A service of another
+    /// association is refused.
+    pub fn with_inventory<I: InventoryService>(
+        self,
+        inventory: I,
+    ) -> Check<Producer<T, S, H, C, P, G, L, I>> {
+        let instance = &self.instance;
+        ensure(
+            inventory.serves(&instance.origin, &instance.binding),
+            "identity_mismatch",
+        )?;
+        let mut capabilities = self.capabilities;
+        if instance.enabled.contains(&Capability::Inventory)
+            && instance.binding.usage == Usage::Personal
+        {
+            capabilities.insert(Capability::Inventory);
+        }
+        Ok(Producer {
+            transport: self.transport,
+            store: self.store,
+            publications: self.publications,
+            schedules: self.schedules,
+            launches: self.launches,
+            inventory,
+            clock: self.clock,
+            instance: self.instance,
+            capabilities,
+            session: self.session,
+            session_synced: self.session_synced,
+            session_refused: self.session_refused,
+        })
+    }
+}
+
+impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I>
 where
     T: RelayTransport + Sync,
     S: InstanceStore,
@@ -649,6 +728,7 @@ where
     P: PublicationService,
     G: ScheduleService,
     L: LaunchService,
+    I: InventoryService,
 {
     /// Functions announced and accepted by this producer.
     pub fn capabilities(&self) -> &BTreeSet<Capability> {
@@ -834,6 +914,7 @@ where
                 let authority = self.authority(&delivery.delivery_id);
                 self.launches.handle(request, scope, &authority).await
             }
+            Operation::InventoryRead => self.inventory.handle(request, scope).await,
             _ => Err(Code("capability_unavailable")),
         }
     }

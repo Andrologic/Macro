@@ -14,6 +14,8 @@ pub mod host_client;
 pub mod https;
 pub mod identity;
 #[cfg(target_os = "linux")]
+pub mod inventory;
+#[cfg(target_os = "linux")]
 pub mod keys;
 #[cfg(target_os = "linux")]
 pub mod launches;

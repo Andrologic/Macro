@@ -130,7 +130,10 @@ pub fn authorize(request: &Message, scope: Scope<'_>) -> Check {
             }
         }
     }
-    if matches!(operation, Operation::ScheduleCreate | Operation::RunLaunch) {
+    if required
+        .capability
+        .is_some_and(|capability| Capability::PERSONAL.contains(&capability))
+    {
         ensure(binding.usage == Usage::Personal, "capability_unavailable")?;
     }
     let served = |capability| scope.capabilities.contains(&capability);

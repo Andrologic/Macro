@@ -28,8 +28,9 @@ pub fn valid(name: &str) -> Message {
         .unwrap_or_else(|code| panic!("{name}: {code}"))
 }
 
-/// Folders replayed together, as in `test.mjs`. Schedules and launches have their own.
-const ROOTS: [&str; 3] = ["", "schedule/", "launch/"];
+/// Folders replayed together, as in `test.mjs`. Schedules, launches and the inventory
+/// have their own.
+const ROOTS: [&str; 4] = ["", "schedule/", "launch/", "inventory/"];
 
 /// Valid example of the schedule folder.
 pub fn schedule(name: &str) -> Message {
@@ -39,6 +40,11 @@ pub fn schedule(name: &str) -> Message {
 /// Valid example of the launch folder.
 pub fn launch(name: &str) -> Message {
     valid(&format!("../launch/valid/{name}"))
+}
+
+/// Valid example of the inventory folder.
+pub fn inventory(name: &str) -> Message {
+    valid(&format!("../inventory/valid/{name}"))
 }
 
 /// Examples of every folder, without a repeated name.
@@ -316,6 +322,7 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Receipts,
         Capability::Schedules,
         Capability::Launch,
+        Capability::Inventory,
     ]
     .into();
     let mut checked = 0;
@@ -328,6 +335,11 @@ fn each_permission_and_capability_is_required_alone() {
             || request.instance_id() != Some(&binding.instance_id)
         {
             continue;
+        }
+        // Some examples of the inventory name a later generation.
+        let mut full = full.clone();
+        if let Some(generation) = value["rights_generation"].as_i64() {
+            full.generation = generation;
         }
         let actor = Actor::Session {
             device: device(&json!(full)),
@@ -407,6 +419,46 @@ fn canonical_values_match_the_javascript_rules() {
     let time = "2026-01-10T07:00:10.120Z";
     assert_eq!(timestamp(millis(time).unwrap()).unwrap(), time);
     assert!(millis("2026-02-30T07:00:10Z").is_err());
+}
+
+/// As in `test.mjs`: the limit is the size of the message.
+#[test]
+fn an_inventory_is_bounded_by_its_lists_and_its_size() {
+    let example = inventory("response-inventory-read").value().clone();
+    let check = |count: usize, text: Value| {
+        let mut value = example.clone();
+        let result = &mut value["result"];
+        let (deployment, run) = (result["deployments"][0].clone(), result["runs"][0].clone());
+        let each = |item: &Value, change: &dyn Fn(&mut Value, String)| -> Value {
+            let make = |index| {
+                let mut item = item.clone();
+                change(&mut item, format!("{index:04}"));
+                item
+            };
+            (0..count).map(make).collect()
+        };
+        result["deployments"] = each(&deployment, &|item, id| {
+            item["deployment_id"] = format!("deployment-{id}").into();
+            item["mandate_id"] = format!("mandate-{id}").into();
+            item["active_run_id"] = format!("run-{id}").into();
+        });
+        result["runs"] = each(&run, &|item, id| {
+            item["run_id"] = format!("run-{id}").into();
+            item["report_summary"] = text.clone();
+        });
+        code(Message::new(value))
+    };
+    for (count, text, expected) in [
+        (128, "a".repeat(200), None),
+        (128, "漢".repeat(200), None),
+        (128, "😀".repeat(200), Some("message_too_large")),
+        (1, String::new(), Some("invalid_shape")),
+        (1, "a".repeat(201), Some("invalid_shape")),
+        (1, "two\nlines".into(), Some("invalid_shape")),
+    ] {
+        assert_eq!(check(count, text.into()), expected);
+    }
+    assert_eq!(check(129, Value::Null), Some("invalid_shape"));
 }
 
 #[test]

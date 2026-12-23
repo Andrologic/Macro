@@ -11,6 +11,8 @@
 //! starts no work and creates no schedule.
 mod inspector;
 pub use inspector::{ArchiveInspector, HostInspector, HostModel};
+mod inventory;
+pub(crate) use inventory::Inventory;
 mod launch;
 pub(crate) use launch::{recorded_launch, RecordedLaunch};
 pub use launch::{

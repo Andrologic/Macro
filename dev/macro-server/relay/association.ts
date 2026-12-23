@@ -244,7 +244,7 @@ try {
       if (rows.length !== 2 || state.reads[0].snapshot.runsTruncated !== false
         || !deployed || deployed.deploymentId !== item.deployment_id || deployed.revision !== item.revision
         || deployed.schedule?.nextAtMs !== scheduledAt || deployed.lastResult !== 'succeeded'
-        || !run || run.runId !== runId || run.status !== 'succeeded' || run.offline) {
+        || !run || run.runId !== runId || run.status !== 'succeeded' || run.reportSummary !== 'three orders' || run.offline) {
         throw new Error('inconsistent server inventory');
       }
       stream.close();

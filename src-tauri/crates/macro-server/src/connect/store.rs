@@ -137,7 +137,7 @@ impl SpaceInstanceStore {
     /// Read the association, the device and the revocations again on the
     /// connection of an effect, so in its transaction when it has one. Return
     /// the device and the last revocation applied.
-    async fn reread(
+    pub(crate) async fn reread(
         &self,
         connection: &mut SqliteConnection,
         device: &Device,

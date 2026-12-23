@@ -63,6 +63,23 @@ et la session concernée cesse de proposer la publication.
 
 ## Inventaire dans Operate
 
+Le [lecteur du serveur](../../src-tauri/crates/macro-server/src/deployment/inventory.rs)
+enregistre l’heure, puis relit l’association, les droits et les données de
+l’instance dans une seule transaction de lecture. L’hôte fournit le nom
+affiché du serveur. La capacité est désactivée par défaut. Seul un espace
+personnel doté de `SpaceInventory` peut l’annoncer.
+
+Sans `deployments.read`, les déploiements et les horaires sont absents.
+Sans `runs.read`, le serveur omet aussi les requêtes, le dernier résultat
+et l’identifiant du travail en cours. Seules les exécutions terminées les
+plus anciennes peuvent être écartées pour respecter les [limites du contrat](../../contracts/macro-pilot/v2/macro-server/contract.md#inventaire).
+Si les autres éléments ne tiennent pas, la lecture échoue.
+
+L’extrait d’un rapport provient du champ `results.report` d’une exécution
+terminée. Les titres et extraits sont limités à 200 caractères. Les essais
+de requêtes humaines utilisent des lignes de test dans les tables du moteur.
+Les versions actuellement admises ne produisent pas encore ces requêtes.
+
 Sur une instance personnelle qui annonce `macro-server-inventory-1`,
 [Operate](../../src/services/operateInventory.ts) demande un inventaire
 scellé. Le client vérifie la session, l’espace, l’instance, la génération
@@ -465,6 +482,10 @@ Operate lance ensuite la révision manuellement. Le banc perd la réponse
 de `run.launch`. Un seul appel à `operation.read` retrouve le même identifiant
 d’exécution. SQLite contient un seul travail lié au reçu. Argentic interroge
 un fournisseur HTTP simulé sur la boucle locale et termine avec succès.
+
+Une fois le travail terminé, un nouveau client Operate sans journal local
+lit l’inventaire et le mandat. Il vérifie la révision, le prochain départ,
+l’identifiant du travail, le verdict et le texte du rapport synthétique.
 
 Le relais enregistre la révocation, puis le banc perd la réponse. Operate retrouve
 le reçu en attente avec `operation.read`. Après reconnexion, une première

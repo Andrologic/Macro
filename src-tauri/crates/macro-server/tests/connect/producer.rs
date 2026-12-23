@@ -19,7 +19,7 @@ use crate::{
         transport::*,
         Check, Code,
     },
-    examples::{code, device, from, launch, schedule, valid},
+    examples::{code, device, from, inventory, launch, schedule, valid},
     session::{challenge, now, relay},
 };
 use serde_json::{json, Value};
@@ -316,8 +316,9 @@ fn reply(status: u16, value: Value) -> RelayReply {
     RelayReply { status, body }
 }
 
-struct Bench<S = MemoryStore, P = NoPublications, G = NoSchedules, L = NoLaunches> {
-    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G, L>,
+struct Bench<S = MemoryStore, P = NoPublications, G = NoSchedules, L = NoLaunches, I = NoInventory>
+{
+    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G, L, I>,
     relay: MemoryRelay,
     store: S,
     clock: TestClock,
@@ -400,7 +401,8 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 6] = [
+const ALL: [Capability; 7] = [
+    Capability::Inventory,
     Capability::Launch,
     Capability::Schedules,
     Capability::Rights,
@@ -409,7 +411,7 @@ const ALL: [Capability; 6] = [
     Capability::Receipts,
 ];
 
-impl<S, P, G, L> Bench<S, P, G, L> {
+impl<S, P, G, L, I> Bench<S, P, G, L, I> {
     /// Seal a request as the owner's device would, then queue it.
     fn deliver(&self, message: &Value, change: impl Fn(&mut Value)) {
         let mut envelope = json!({
@@ -703,6 +705,89 @@ fn launches_need_the_service_the_host_and_a_personal_space() {
 
     let (refused, _) = ask_launching(&ALL, Usage::Personal, 403, request.value());
     assert_eq!(refused["code"], "forbidden");
+}
+
+/// Service that answers with an example.
+struct Reading(bool, &'static str);
+
+impl InventoryService for Reading {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        self.0
+    }
+    async fn handle(&self, request: &Message, _: Scope<'_>) -> Check<Message> {
+        Message::response(request, inventory(self.1).value()["result"].clone())
+    }
+}
+
+fn ask_reading(
+    enabled: &[Capability],
+    usage: Usage,
+    example: &'static str,
+    request: &Value,
+) -> Value {
+    let (mut binding, signing_key, record) = association();
+    binding.usage = usage;
+    let owner = device(&json!(record.rights));
+    let store = MemoryStore::default();
+    let mut state = store.0.lock().unwrap();
+    state.devices.insert(owner.clone(), record);
+    drop(state);
+    let bench = bench_on(store, enabled, binding, signing_key, owner);
+    bench.deliver(request, |_| {});
+    // The order of the services does not matter, and none replaces another.
+    let service = Reading(true, example);
+    let producer = bench.producer.with_inventory(service).unwrap();
+    let mut producer = producer.with_launches(Launching(true)).unwrap();
+    assert_eq!(run(producer.step()), Ok(Step::Answered));
+    let bench = Bench {
+        producer,
+        relay: bench.relay,
+        store: bench.store,
+        clock: bench.clock,
+        binding: bench.binding,
+        owner: bench.owner,
+    };
+    // A read has no effect to authorize.
+    assert!(bench.relay.0.lock().unwrap().authorized.is_empty());
+    bench.opened()
+}
+
+#[test]
+fn the_inventory_needs_the_service_the_host_and_a_personal_space() {
+    const EXAMPLE: &str = "response-inventory-read";
+    let request = inventory("request-inventory-read");
+    let announces = |enabled: &[Capability], usage| {
+        let announced = ask_reading(enabled, usage, EXAMPLE, &capabilities_request());
+        let found: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        found.contains(&Capability::Inventory)
+    };
+    assert!(announces(&ALL, Usage::Personal));
+    let answer = ask_reading(&ALL, Usage::Personal, EXAMPLE, request.value());
+    assert_eq!(answer, *inventory(EXAMPLE).value());
+
+    for (enabled, usage) in [
+        (&ALL[..], Usage::Invited),
+        (&[Capability::Receipts][..], Usage::Personal),
+        (&[][..], Usage::Personal),
+    ] {
+        assert!(!announces(enabled, usage));
+        let answer = ask_reading(enabled, usage, EXAMPLE, request.value());
+        assert_eq!(answer["code"], "capability_unavailable");
+        assert_eq!(answer["capability"], "macro-server-inventory-1");
+    }
+
+    // An answer made for other rights never leaves the instance.
+    let other = "response-inventory-read-deployments";
+    let answer = ask_reading(&ALL, Usage::Personal, other, request.value());
+    assert_eq!(answer["type"], "error");
+
+    // Enabled without a service, then with the service of another association.
+    let mut alone = bench(&ALL);
+    let refused = alone.ask(request.value());
+    assert_eq!(refused["capability"], "macro-server-inventory-1");
+    let refused = bench(&ALL).producer.with_inventory(Reading(false, EXAMPLE));
+    assert_eq!(code(refused), Some("identity_mismatch"));
+    assert!(!NoInventory.serves(&relay(), &alone.binding));
 }
 
 #[test]

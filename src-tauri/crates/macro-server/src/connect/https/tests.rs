@@ -525,6 +525,13 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     .await
     .unwrap();
     let service = SpacePublications::new(Arc::new(publications), instance_store.clone());
+    let inventory = crate::connect::inventory::SpaceInventory::new(
+        store.clone(),
+        instance_store.clone(),
+        Wall,
+        "Synthetic server",
+    )
+    .unwrap();
     let producer = Producer::new(
         client,
         instance_store,
@@ -542,6 +549,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
                 Capability::Receipts,
                 Capability::Schedules,
                 Capability::Launch,
+                Capability::Inventory,
             ]
             .into_iter()
             .collect(),
@@ -549,6 +557,8 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     )
     .unwrap();
     let mut producer = producer
+        .with_inventory(inventory)
+        .unwrap()
         .with_publications(service)
         .unwrap()
         .with_launches(manual)
@@ -569,6 +579,8 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         "operation.read",
         "run.launch",
         "operation.read",
+        "inventory.read",
+        "mandate.read",
     ];
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let (answered, mut replies) = tokio::sync::mpsc::unbounded_channel();
@@ -588,6 +600,26 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         for operation in operations {
             if operation == "publication.begin" {
                 writeln!(pipe, "{}", encode_base64(&archive)).unwrap();
+            }
+            // The test requests the final verdict, not a race with the model.
+            if operation == "inventory.read" {
+                tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                    loop {
+                        launches.settle_runs().await.unwrap();
+                        let open: i64 = sqlx::query_scalar(
+                            "SELECT count(*) FROM server_runs WHERE ended_at_ms IS NULL",
+                        )
+                        .fetch_one(store.pool())
+                        .await
+                        .unwrap();
+                        if open == 0 {
+                            break;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                })
+                .await
+                .unwrap();
             }
             let request = Message::parse(next().as_bytes()).unwrap();
             assert_eq!(request.value()["operation"], operation);
@@ -645,22 +677,6 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     .await
     .unwrap();
     assert_eq!(counts, (1, 1, 1));
-    tokio::time::timeout(std::time::Duration::from_secs(15), async {
-        loop {
-            launches.settle_runs().await.unwrap();
-            let open: i64 =
-                sqlx::query_scalar("SELECT count(*) FROM server_runs WHERE ended_at_ms IS NULL")
-                    .fetch_one(store.pool())
-                    .await
-                    .unwrap();
-            if open == 0 {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .unwrap();
     let applied: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM server_operations o JOIN server_runs r
          ON r.operation_id = o.operation_id AND r.system_id = json_extract(o.receipt_json, '$.result.run_id')

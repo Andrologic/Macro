@@ -9,7 +9,7 @@ use super::{
     ensure,
     identity::Binding,
     message::Message,
-    operation::{policy_of, Plane},
+    operation::{policy_of, Operation, Plane},
     rights::Device,
     Check, Code, CONTRACT,
 };
@@ -53,6 +53,23 @@ pub struct Peers<'a> {
 /// Compare an envelope with the confirmed identities. Run before opening it, so
 /// that the private key is never used for an unknown sender.
 pub fn check_envelope(envelope: &Message, peers: Peers<'_>) -> Check {
+    check_scope(envelope, peers)?;
+    let value = envelope.value();
+    let instance_key = peers.binding.instance_encryption_public_key.as_str();
+    let (sender, recipient) = if value["direction"] == "request" {
+        (peers.device_key, instance_key)
+    } else {
+        (instance_key, peers.device_key)
+    };
+    ensure(
+        value["sender_public_key"] == sender && value["recipient_public_key"] == recipient,
+        "identity_mismatch",
+    )?;
+    ensure(peers.now < date(&value["expires_at"])?, "message_expired")
+}
+
+/// The envelope names this device and this instance.
+fn check_scope(envelope: &Message, peers: Peers<'_>) -> Check {
     ensure(envelope.is_sealed(), "validation_failed")?;
     let value = envelope.value();
     let Peers {
@@ -65,18 +82,7 @@ pub fn check_envelope(envelope: &Message, peers: Peers<'_>) -> Check {
             && value["account_id"] == *binding.account_id
             && value["instance_id"] == *binding.instance_id,
         "exchange_correlation",
-    )?;
-    let instance_key = binding.instance_encryption_public_key.as_str();
-    let (sender, recipient) = if value["direction"] == "request" {
-        (peers.device_key, instance_key)
-    } else {
-        (instance_key, peers.device_key)
-    };
-    ensure(
-        value["sender_public_key"] == sender && value["recipient_public_key"] == recipient,
-        "identity_mismatch",
-    )?;
-    ensure(peers.now < date(&value["expires_at"])?, "message_expired")
+    )
 }
 
 /// Compare the opened message with its envelope. The relay cannot change the
@@ -98,6 +104,17 @@ pub fn check_opened(envelope: &Message, message: &Message, peers: Peers<'_>) -> 
         &["request_id", "account_id", "instance_id", "operation"],
     );
     ensure(correlated, "exchange_correlation")?;
+    check_scope(envelope, peers)?;
+    if message.is_response() && message.operation() == Operation::InventoryRead {
+        // The inventory names its space and the device whose rights it applies.
+        let result = message.result();
+        ensure(
+            result["space_id"] == *peers.binding.space_id
+                && result["rights"]["session_id"] == *peers.device.session_id
+                && result["rights"]["device_id"] == *peers.device.device_id,
+            "result_scope",
+        )?;
+    }
     check_envelope(envelope, peers)
 }
 
