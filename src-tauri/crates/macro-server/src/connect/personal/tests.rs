@@ -46,6 +46,8 @@ use crate::connect::test_hpke as hpke;
 #[path = "../../../tests/support/report.rs"]
 mod report;
 
+const HOUR: i64 = 3_600_000;
+const DAY: i64 = 24 * HOUR;
 const LABEL: &str = "Synthetic server";
 const MODEL: &str = "demo/model";
 const SETTINGS: &[u8] =
@@ -72,6 +74,8 @@ struct Relay {
     /// Revocations that the instance has not acknowledged.
     revocations: Arc<Mutex<Vec<Value>>>,
     generations: Arc<Mutex<Vec<String>>>,
+    /// Time of each validation, by the relay's clock.
+    validated: Arc<Mutex<Vec<i64>>>,
     answers: mpsc::UnboundedSender<Value>,
 }
 
@@ -101,6 +105,23 @@ impl RelayTransport for Relay {
                     "producer_generation": subject.producer_generation,
                     "session_token": encode_key(&[7; 32]),
                     "issued_at": at(now), "expires_at": at(now + 3_600_000),
+                })
+            }
+            Route::Message { .. } if body["operation"] == "mandate.validate" => {
+                let mut result = body["body"].clone();
+                let revocations = self.revocations.lock().unwrap();
+                assert_eq!(result["applied_through_sequence"], revocations.len());
+                let id = &result["mandate_id"];
+                assert!(revocations.iter().all(|it| it["mandate_id"] != *id));
+                // A slow answer must not postpone the next validation.
+                self.clock.0.fetch_add(1_000, Relaxed);
+                self.validated.lock().unwrap().push(now);
+                result["validated_at"] = at(now).into();
+                result["expires_at"] = at(now + DAY).into();
+                json!({
+                    "contract": CONTRACT, "type": "response", "operation": "mandate.validate",
+                    "request_id": body["request_id"], "account_id": body["account_id"],
+                    "instance_id": body["instance_id"], "result": result,
                 })
             }
             Route::Message { .. } => {
@@ -280,6 +301,7 @@ impl Site {
             deliveries: Default::default(),
             revocations: Default::default(),
             generations: Default::default(),
+            validated: Default::default(),
             answers: answer,
         };
         let desktop = Desktop {
@@ -487,6 +509,88 @@ async fn a_restarted_space_serves_every_function_and_its_schedules_until_the_sto
     assert_eq!(site.count("SELECT count(*) FROM server_runs").await, 0);
     let generations = site.desktop.relay.generations.lock().unwrap().clone();
     assert_ne!(generations.first(), generations.last());
+}
+
+/// Wait, in real time, until the relay has validated `count` mandates.
+async fn validations(relay: &Relay, count: usize) -> Vec<i64> {
+    loop {
+        let validated = relay.validated.lock().unwrap().clone();
+        if validated.len() >= count {
+            return validated;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn mandates_are_renewed_without_extending_the_rights_of_the_space() {
+    let mut site = Site::new().await;
+    let start = site.clock.now();
+    // After the first 24 hours of the mandate and of the rights.
+    let due = start + DAY + HOUR;
+    let space = site.started().await;
+    let (stop, receiver) = watch::channel(false);
+    let mut settled = Vec::new();
+    let resident = space.run(
+        receiver,
+        |outcome| assert!(matches!(outcome, Ok(Step::Idle | Step::Answered))),
+        |tick| {
+            assert!(
+                tick.failures.is_empty() && tick.refused.is_empty(),
+                "{tick:?}"
+            );
+            settled.extend(tick.settled);
+            if !settled.is_empty() {
+                stop.send(true).unwrap();
+            }
+        },
+    );
+    let clock = site.clock.clone();
+    let desktop = &mut site.desktop;
+    let client = async {
+        let activated = desktop.publish().await;
+        let deployment = &activated["deployment"];
+        let schedule = json!({
+            "operation_id": "operation-schedule",
+            "deployment_id": deployment["deployment_id"],
+            "expected_revision": deployment["revision"],
+            "timing": { "first_at_ms": due, "time_zone": "Europe/Paris", "repeat": { "kind": "daily" } },
+        });
+        desktop.call("schedule.create", schedule).await.unwrap();
+        let relay = desktop.relay.clone();
+        let sessions = || relay.generations.lock().unwrap().len();
+        assert_eq!(validations(&relay, 1).await, [start]);
+        // In the same session, once the mandate is 30 minutes old.
+        clock.0.store(start + HOUR / 2, Relaxed);
+        assert_eq!(validations(&relay, 2).await[1], start + HOUR / 2);
+        assert_eq!(sessions(), 1);
+        // In the session opened after a long silence.
+        clock.0.store(start + DAY - HOUR, Relaxed);
+        assert_eq!(validations(&relay, 3).await[2], start + DAY - HOUR);
+        assert_eq!(sessions(), 2);
+        clock.0.store(due, Relaxed);
+    };
+    let (stopped, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(resident, client)
+    })
+    .await
+    .unwrap();
+    assert_eq!(stopped, Ok(()));
+    // The renewed mandate let the planner reserve the departure. The rights,
+    // which nothing validated again, still refused it.
+    let [(occurrence, outcome)] = settled.as_slice() else {
+        panic!("{settled:?}");
+    };
+    assert_eq!(occurrence.due_at_ms, due);
+    let expired = macro_engine::schedule::Outcome::Failed {
+        code: "rights_expired".into(),
+    };
+    assert_eq!(*outcome, expired);
+    assert_eq!(site.count("SELECT count(*) FROM server_runs").await, 0);
+    let rights = "SELECT rights_validated_at_ms FROM server_space";
+    assert!(site.count(rights).await <= start);
+    let mandates = "SELECT count(*) FROM server_mandates WHERE revoked_at IS NULL";
+    assert_eq!(site.count(mandates).await, 1);
 }
 
 #[tokio::test]

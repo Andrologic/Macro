@@ -5,8 +5,9 @@
 //! import of the [`SealedSuite`]. No encryption is chosen here.
 //!
 //! What this module does not do:
-//! - renew the rights or the mandates, which stop the departures 24 hours after
-//!   their last validation;
+//! - renew the rights of the space. [`Producer::run`] renews the mandates, but no
+//!   answer of Connect dates the rights again. The departures therefore stop with
+//!   `rights_expired` 24 hours after the association, whatever the mandates say;
 //! - interrupt the runs of the engine when it stops. They go on until they end or
 //!   until the process does. The next start then marks them as interrupted;
 //! - follow a change of the models or of their connections. The catalogue of the

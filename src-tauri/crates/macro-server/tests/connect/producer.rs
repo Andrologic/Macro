@@ -98,6 +98,8 @@ struct StoreState {
     revoked: Vec<String>,
     renewed: Vec<Mandate>,
     mandate: Option<(Mandate, i64)>,
+    active: Vec<Mandate>,
+    floor: i64,
     commits: usize,
     /// Commit, then lose the confirmation.
     lose_commit: bool,
@@ -164,6 +166,12 @@ impl InstanceStore for MemoryStore {
             .mandate
             .clone()
             .filter(|(m, _)| m.deployment_id == deployment))
+    }
+    async fn active_mandates(&self) -> Result<Vec<Mandate>, StoreError> {
+        Ok(self.0.lock().unwrap().active.clone())
+    }
+    async fn clock_floor(&self) -> Result<i64, StoreError> {
+        Ok(self.0.lock().unwrap().floor)
     }
     async fn revocation_sequence(&self) -> Result<i64, StoreError> {
         Ok(self.0.lock().unwrap().sequence)
@@ -1375,6 +1383,142 @@ async fn resident_syncs_again_if_publishing_rights_opens_a_new_session() {
     let relay = bench.relay.0.lock().unwrap();
     assert_eq!(relay.calls.iter().filter(|path| *path == "poll").count(), 1);
     assert_eq!(bench.store.0.lock().unwrap().sequence, 2);
+}
+
+/// Active mandates of the space, and the answer of Connect to each validation.
+#[cfg(target_os = "linux")]
+fn active_mandates(bench: &Bench, count: usize) -> Vec<Value> {
+    let template: Mandate =
+        from(&valid("response-mandate-read-active").value()["result"]["mandate"]);
+    let mut renewal = valid("response-mandate-validate").value().clone();
+    renewal["result"]["validated_at"] = timestamp(now()).unwrap().into();
+    renewal["result"]["expires_at"] = timestamp(now() + 24 * 3_600_000).unwrap().into();
+    (1..=count)
+        .map(|index| {
+            let mut mandate = template.clone();
+            mandate.mandate_id = format!("mandate-{index}");
+            mandate.deployment_id = format!("deployment-{index}");
+            let mut renewal = renewal.clone();
+            renewal["result"]["mandate_id"] = mandate.mandate_id.clone().into();
+            renewal["result"]["deployment_id"] = mandate.deployment_id.clone().into();
+            bench.store.0.lock().unwrap().active.push(mandate);
+            renewal
+        })
+        .collect()
+}
+
+/// Run the resident loop until it answers the queued delivery.
+#[cfg(target_os = "linux")]
+async fn resident_until_answered(bench: &mut Bench) -> Vec<Check<Step>> {
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let mut steps = vec![];
+    let run = bench.producer.run(receiver, |outcome| {
+        steps.push(outcome);
+        if outcome == Ok(Step::Answered) {
+            stop.send(true).unwrap();
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(20), run)
+        .await
+        .unwrap();
+    steps
+}
+
+#[cfg(target_os = "linux")]
+fn sent(bench: &Bench, operation: &str) -> Vec<Value> {
+    let state = bench.relay.0.lock().unwrap();
+    let values = state.received.iter().map(Message::value);
+    values
+        .filter(|value| value["operation"] == operation)
+        .map(|value| value["body"]["mandate_id"].clone())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_refused_renewal_delays_neither_the_other_mandates_nor_a_delivery() {
+    let mut bench = bench(&ALL);
+    let mut renewals = active_mandates(&bench, 3);
+    let refusal = json!({
+        "contract": "macro-server-1", "type": "error", "operation": "mandate.validate",
+        "request_id": "request-0001", "account_id": bench.binding.account_id,
+        "instance_id": bench.binding.instance_id, "code": "forbidden", "retryable": false,
+    });
+    renewals[1] = refusal;
+    {
+        let mut state = bench.relay.0.lock().unwrap();
+        state.messages.push_back(page(0, 0, true));
+        for renewal in renewals {
+            state.messages.extend([page(0, 0, true), renewal]);
+        }
+    }
+    bench.deliver(&grant(), |_| {});
+    let steps = resident_until_answered(&mut bench).await;
+    let refused = Ok(Step::NotRenewed(Code("forbidden")));
+    assert_eq!(steps, [refused, Ok(Step::Answered)]);
+    assert_eq!(sent(&bench, "mandate.validate").len(), 3);
+    let store = bench.store.0.lock().unwrap();
+    let renewed: Vec<_> = store.renewed.iter().map(|it| &it.mandate_id).collect();
+    assert_eq!(renewed, ["mandate-1", "mandate-3"]);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn an_unreachable_validation_is_tried_once_and_the_delivery_is_answered() {
+    let mut bench = bench(&ALL);
+    active_mandates(&bench, 3);
+    // Nothing answers the validation. The next messages only sync.
+    let pages = [page(0, 0, true), page(0, 0, true)];
+    bench.relay.0.lock().unwrap().messages.extend(pages);
+    bench.deliver(&grant(), |_| {});
+    let steps = resident_until_answered(&mut bench).await;
+    let refused = Ok(Step::NotRenewed(Code("unavailable")));
+    assert_eq!(steps, [refused, Ok(Step::Answered)]);
+    let state = bench.relay.0.lock().unwrap();
+    let messages = state.calls.iter().filter(|call| *call == "messages");
+    assert_eq!(messages.count(), 3);
+    assert!(bench.store.0.lock().unwrap().renewed.is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_clock_behind_the_recorded_time_asks_for_no_validation() {
+    let mut bench = bench(&ALL);
+    let renewals = active_mandates(&bench, 2);
+    bench.store.0.lock().unwrap().floor = now() + 1;
+    {
+        let mut state = bench.relay.0.lock().unwrap();
+        state.messages.extend([page(0, 0, true), page(0, 0, true)]);
+        state.messages.extend(renewals);
+    }
+    bench.deliver(&grant(), |_| {});
+    let steps = resident_until_answered(&mut bench).await;
+    let refused = Ok(Step::NotRenewed(Code("clock_untrusted")));
+    assert_eq!(steps, [refused, Ok(Step::Answered)]);
+    assert!(sent(&bench, "mandate.validate").is_empty());
+    assert!(bench.store.0.lock().unwrap().renewed.is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_revocation_read_just_before_the_renewal_cancels_only_its_mandate() {
+    let mut bench = bench(&ALL);
+    let mut renewals = active_mandates(&bench, 2);
+    let mut revoked = page(0, 1, true);
+    revoked["result"]["revocations"][0]["mandate_id"] = "mandate-1".into();
+    let mut renewal = renewals.remove(1);
+    renewal["result"]["applied_through_sequence"] = 1.into();
+    // The first sync knows nothing yet. The one of the renewal does.
+    let messages = [page(0, 0, true), revoked, page(1, 0, true), renewal];
+    bench.relay.0.lock().unwrap().messages.extend(messages);
+    bench.deliver(&grant(), |_| {});
+    let steps = resident_until_answered(&mut bench).await;
+    let refused = Ok(Step::NotRenewed(Code("mandate_revoked")));
+    assert_eq!(steps, [refused, Ok(Step::Answered)]);
+    assert_eq!(sent(&bench, "mandate.validate"), ["mandate-2"]);
+    let store = bench.store.0.lock().unwrap();
+    assert_eq!(store.renewed.len(), 1);
+    assert_eq!(store.renewed[0].applied_through_sequence, 1);
 }
 
 #[test]

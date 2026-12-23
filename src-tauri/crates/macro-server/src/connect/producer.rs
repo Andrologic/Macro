@@ -327,6 +327,13 @@ pub trait InstanceStore {
         deployment: &str,
     ) -> impl Future<Output = Result<Option<(Mandate, i64)>, StoreError>> + Send;
 
+    /// Agreements in force of every deployment, expired ones included. Neither a
+    /// revoked mandate nor one that an active revision no longer uses is listed.
+    fn active_mandates(&self) -> impl Future<Output = Result<Vec<Mandate>, StoreError>> + Send;
+
+    /// Latest time that the space ever recorded.
+    fn clock_floor(&self) -> impl Future<Output = Result<i64, StoreError>> + Send;
+
     /// Last revocation applied, 0 at first.
     fn revocation_sequence(&self) -> impl Future<Output = Result<i64, StoreError>> + Send;
 
@@ -542,6 +549,9 @@ pub enum Step {
     Answered,
     /// The delivery was refused without opening or trusting its content.
     Refused(Code),
+    /// A mandate keeps its current expiry. The resident loop goes on and tries
+    /// again later. A single [`Producer::step`] never gives this outcome.
+    NotRenewed(Code),
 }
 
 /// Verified identity and keys of the instance.
@@ -1180,7 +1190,11 @@ where
 
     /// Extend a mandate of this space, always after the known revocations are
     /// applied. The answer of Connect does not name the space, so the scope is
-    /// checked here, before any exchange.
+    /// checked here, before any exchange. A clock behind the latest recorded time
+    /// asks for nothing.
+    ///
+    /// Only the mandate is extended. The answer dates neither the rights of the
+    /// space nor those of a device, so their own expiry does not move.
     pub async fn renew_mandate(&mut self, mandate: &Mandate) -> Check<Mandate> {
         let binding = &self.instance.binding;
         ensure(
@@ -1196,7 +1210,10 @@ where
             !self.store.mandate_revoked(&mandate.mandate_id).await?,
             "mandate_revoked",
         )?;
+        // Read the floor first: the planner may raise it at any time.
+        let floor = self.store.clock_floor().await?;
         let started = self.clock.now();
+        ensure(started >= floor, "clock_untrusted")?;
         let body = json!({
             "mandate_id": mandate.mandate_id,
             "mandate_revision": mandate.revision,

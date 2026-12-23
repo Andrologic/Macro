@@ -657,6 +657,32 @@ async fn the_producer_applies_every_page_before_a_renewal() {
 }
 
 #[tokio::test]
+async fn a_clock_set_back_before_a_restart_renews_nothing() {
+    let (it, signing_key) = Associated::new().await;
+    let mandate = it.add_mandate("mandate-0001", "deployment-01").await;
+    let renewal = valid("response-mandate-validate").value().clone();
+    let validated = millis(renewal["result"]["validated_at"].as_str().unwrap()).unwrap();
+    sqlx::query("UPDATE server_space SET clock_floor_ms = ?")
+        .bind(validated + 1)
+        .execute(it.space.pool())
+        .await
+        .unwrap();
+    let it = it.restart().await;
+    let (store, binding) = (it.store.clone(), it.binding.clone());
+    let mut bench = bench_on(store, &ALL, binding, signing_key, it.owner.clone());
+    bench.clock.0.store(validated, Ordering::Relaxed);
+    let answers = [page(0, 0, true), page(0, 0, true), renewal];
+    bench.relay.0.lock().unwrap().messages.extend(answers);
+    let refused = bench.producer.renew_mandate(&mandate).await;
+    assert_eq!(code(refused), Some("clock_untrusted"));
+    assert_eq!(bench.relay.0.lock().unwrap().received.len(), 1);
+    // At the recorded time exactly, the same mandate is renewed.
+    bench.clock.0.store(validated + 1, Ordering::Relaxed);
+    let renewed = bench.producer.renew_mandate(&mandate).await.unwrap();
+    assert_eq!(millis(&renewed.validated_at).unwrap(), validated);
+}
+
+#[tokio::test]
 async fn a_publication_id_cannot_be_reused_to_change_rights() {
     let (it, _) = Associated::new().await;
     let change = it.change("operation-shared", 0, &[Permission::ServerRead]);
