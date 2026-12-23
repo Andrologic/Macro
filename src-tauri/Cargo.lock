@@ -3487,6 +3487,7 @@ name = "macro-engine"
 version = "0.0.0"
 dependencies = [
  "argentic-runtime",
+ "chrono",
  "serde",
  "serde_json",
  "tempfile",

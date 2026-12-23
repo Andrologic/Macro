@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 argentic-runtime.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
 thiserror = "2"

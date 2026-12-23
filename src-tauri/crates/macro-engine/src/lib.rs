@@ -5,6 +5,7 @@
 #![deny(missing_docs)]
 
 mod host;
+pub mod schedule;
 mod space;
 
 pub use host::{host_context, EngineHost, EventSink, HostEvent, PolicyCapture};
