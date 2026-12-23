@@ -28,13 +28,13 @@ const CARD_H = 66;
 interface EdgeDef { id: string; d: string; tip: [number, number]; from: [number, number]; to: string; row: number }
 const EDGES: EdgeDef[] = [
   { id: 'e1', d: 'M180 10V28', tip: [180, 28], from: [180, 10], to: 'request', row: 0 },
-  { id: 'e2', d: 'M180 94V126', tip: [180, 126], from: [180, 94], to: 'research', row: 0 },
-  { id: 'e3', d: 'M180 192V204Q180 212 172 212H98Q90 212 90 220V224', tip: [90, 224], from: [180, 192], to: 'write', row: 1 },
-  { id: 'e4', d: 'M180 192V204Q180 212 188 212H262Q270 212 270 220V224', tip: [270, 224], from: [180, 192], to: 'illustrate', row: 1 },
-  { id: 'e5', d: 'M90 290V302Q90 310 98 310H172Q180 310 180 318V322', tip: [180, 322], from: [90, 290], to: 'review', row: 2 },
-  { id: 'e6', d: 'M270 290V302Q270 310 262 310H188Q180 310 180 318V322', tip: [180, 322], from: [270, 290], to: 'review', row: 2 },
-  { id: 'e7', d: 'M180 388V420', tip: [180, 420], from: [180, 388], to: 'approve', row: 3 },
-  { id: 'e8', d: 'M180 486V518', tip: [180, 518], from: [180, 486], to: 'result', row: 4 },
+  { id: 'e2', d: 'M180 94V126', tip: [180, 126], from: [180, 94], to: 'research', row: 1 },
+  { id: 'e3', d: 'M180 192V204Q180 212 172 212H98Q90 212 90 220V224', tip: [90, 224], from: [180, 192], to: 'write', row: 2 },
+  { id: 'e4', d: 'M180 192V204Q180 212 188 212H262Q270 212 270 220V224', tip: [270, 224], from: [180, 192], to: 'illustrate', row: 2 },
+  { id: 'e5', d: 'M90 290V302Q90 310 98 310H172Q180 310 180 318V322', tip: [180, 322], from: [90, 290], to: 'review', row: 3 },
+  { id: 'e6', d: 'M270 290V302Q270 310 262 310H188Q180 310 180 318V322', tip: [180, 322], from: [270, 290], to: 'review', row: 3 },
+  { id: 'e7', d: 'M180 388V420', tip: [180, 420], from: [180, 388], to: 'approve', row: 4 },
+  { id: 'e8', d: 'M180 486V518', tip: [180, 518], from: [180, 486], to: 'result', row: 5 },
 ];
 
 // Run order: edge pulses first, then the cards they feed work, then finish.
@@ -69,7 +69,9 @@ const buildFrames = (): Frame[] => {
 const FRAMES = buildFrames();
 // Still picture for reduced motion: early steps done, one still working.
 const STILL: Record<string, CardState> = { request: 'done', research: 'done', write: 'done', illustrate: 'done', review: 'active', approve: 'pending', result: 'pending' };
-const ALL_DONE = Object.fromEntries(CARDS.map((card) => [card.id, 'done'])) as Record<string, CardState>;
+
+// The colour runs down the board one connection at a time: arrow, card, arrow, card.
+const STEP_MS = 260;
 
 const cssVars = (values: Record<string, string | number>) => values as React.CSSProperties;
 const pct = (value: number, total: number) => `${(value / total) * 100}%`;
@@ -87,16 +89,16 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ awake, working = false, 
   const { t } = useTranslation();
   const [reduced] = useState(prefersReducedMotion);
   const [frame, setFrame] = useState(0);
-  const [wave, setWave] = useState(0);
+  const [wave, setWave] = useState(1);
   const last = useRef({ themeId, awake });
 
   useEffect(() => {
     const before = last.current;
     last.current = { themeId, awake };
-    if (before.themeId !== themeId || (awake && !before.awake)) setWave((value) => value + 1);
-  }, [themeId, awake]);
+    if (!working && (before.themeId !== themeId || (awake && !before.awake))) setWave((value) => value + 1);
+  }, [themeId, awake, working]);
 
-  const running = working && !reduced && !leaving;
+  const running = working && !reduced;
   useEffect(() => {
     if (!running) { setFrame(0); return undefined; }
     let index = 0;
@@ -109,11 +111,12 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ awake, working = false, 
     return () => window.clearTimeout(timer);
   }, [running]);
 
-  const live = leaving || working;
-  const states: Record<string, CardState> | null = leaving ? ALL_DONE : !working ? null : reduced ? STILL : FRAMES[frame].states;
+  const states: Record<string, CardState> | null = !working ? null : reduced ? STILL : FRAMES[frame].states;
   const pulse = running ? FRAMES[frame].pulse : [];
   const lit = (edge: EdgeDef) => (states ? states[edge.to] !== 'pending' : awake);
-  const mode = live ? 'run' : awake ? 'ready' : 'draft';
+  const descending = !working && awake;
+  const at = (row: number) => cssVars({ '--at': `${row * STEP_MS}ms`, '--step': `${STEP_MS}ms` });
+  const mode = working ? 'run' : awake ? 'ready' : 'draft';
 
   return (
     <div aria-hidden="true" className="sc-root" data-awake={awake} data-working={working} data-leaving={leaving} data-mode={mode}>
@@ -122,11 +125,10 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ awake, working = false, 
           <circle className="sc-entry-ring" cx="180" cy="10" r="9" data-pulse={running && frame > 0 && frame < 3 ? 'on' : 'off'} />
           {EDGES.map((edge) => (
             <g key={edge.id}>
-              <path className="sc-edge" d={edge.d} data-lit={lit(edge)} />
-              {pulse.includes(edge.id) && <path key={frame} className="sc-pulse" d={edge.d} pathLength={100} />}
-              {wave > 0 && !reduced && (
-                <path key={`w${wave}`} className="sc-wave-edge" d={edge.d} pathLength={100} style={{ animationDelay: `${edge.row * 150 + 80}ms` }} />
-              )}
+              <path className="sc-edge" d={edge.d} />
+              {pulse.includes(edge.id) && <path className="sc-fill" d={edge.d} pathLength={100} data-fill="run" />}
+              {pulse.includes(edge.id) && <path className="sc-pulse" d={edge.d} pathLength={100} />}
+              {lit(edge) && <path key={`w${wave}`} className="sc-fill" d={edge.d} pathLength={100} data-fill={descending ? 'wave' : undefined} style={at(edge.row)} />}
             </g>
           ))}
         </svg>
@@ -144,10 +146,10 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ awake, working = false, 
               style={{ left: pct(card.x, W), top: pct(card.y, H), width: pct(card.w, W), height: pct(CARD_H, H), '--i': index } as React.CSSProperties}
             >
               <span className="sc-clip">
-                {wave > 0 && !reduced && <span key={`w${wave}`} className="sc-wave" style={{ animationDelay: `${card.row * 150}ms` }} />}
+                {descending && !reduced && <span key={`w${wave}`} className="sc-wave" style={at(card.row + 1)} />}
                 <span className="sc-bar" />
               </span>
-              <span className="sc-tile">
+              <span key={descending ? `w${wave}` : 'run'} className="sc-tile" data-fill={descending ? 'wave' : undefined} style={at(card.row + 1)}>
                 <Icon strokeWidth={2} />
                 <span className="sc-status"><Check strokeWidth={4} /></span>
               </span>
@@ -161,9 +163,13 @@ export const SetupScene: React.FC<SetupSceneProps> = ({ awake, working = false, 
 
         <svg className="sc-layer sc-ports" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="presentation">
           {EDGES.map((edge) => (
-            <g key={edge.id} data-lit={lit(edge)}>
-              <path className="sc-tip" d={`M${edge.tip[0] - 4} ${edge.tip[1] - 6}L${edge.tip[0]} ${edge.tip[1]}L${edge.tip[0] + 4} ${edge.tip[1] - 6}Z`} />
-              {edge.id !== 'e1' && <circle className="sc-port" cx={edge.from[0]} cy={edge.from[1]} r="3" />}
+            <g key={edge.id}>
+              {[false, true].filter((on) => !on || lit(edge)).map((on) => (
+                <g key={on ? `w${wave}` : 'base'} className="sc-ends" data-lit={on} data-fill={on && descending ? 'wave' : undefined} style={at(edge.row)}>
+                  <path className="sc-tip" d={`M${edge.tip[0] - 4} ${edge.tip[1] - 6}L${edge.tip[0]} ${edge.tip[1]}L${edge.tip[0] + 4} ${edge.tip[1] - 6}Z`} />
+                  {edge.id !== 'e1' && <circle className="sc-port" cx={edge.from[0]} cy={edge.from[1]} r="3" />}
+                </g>
+              ))}
             </g>
           ))}
           <circle className="sc-entry" cx="180" cy="10" r="4.5" />
