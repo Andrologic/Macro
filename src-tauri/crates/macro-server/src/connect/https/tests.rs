@@ -1,6 +1,7 @@
 use crate::connect::test_hpke as hpke;
 #[path = "../../../tests/support/provider.rs"]
 mod provider;
+mod question;
 
 // The test harness owns main. Handle only Argentic's confined reader child here.
 #[used]
@@ -368,6 +369,7 @@ async fn register_offer_against_bun_relay() {
         Report::Manual,
         Report::Cancelled,
         Report::Reviewed,
+        Report::Questioned,
         Report::Scheduled,
     ] {
         exercise_publication(case).await;
@@ -378,12 +380,14 @@ enum Report {
     Manual,
     Cancelled,
     Reviewed,
+    Questioned,
     Scheduled,
 }
 
 async fn exercise_publication(case: Report) {
     let expects_default = matches!(case, Report::Scheduled);
-    let cancel = matches!(case, Report::Cancelled);
+    let question = matches!(case, Report::Questioned);
+    let cancel = matches!(case, Report::Cancelled) || question;
     let approval = matches!(case, Report::Reviewed);
     let archive = match case {
         Report::Reviewed => report::reviewed(),
@@ -420,6 +424,7 @@ async fn exercise_publication(case: Report) {
         .arg("association.ts")
         .args(expects_default.then_some("--space-rights"))
         .args(cancel.then_some("--stop-run"))
+        .args(question.then_some("--question"))
         .args(approval.then_some("--approval"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -706,6 +711,15 @@ async fn exercise_publication(case: Report) {
         "inventory.read",
         "mandate.read",
     ];
+    if question {
+        // Operate refreshes the inventory after reading a rejected receipt.
+        operations.extend([
+            "question.answer",
+            "operation.read",
+            "inventory.read",
+            "mandate.read",
+        ]);
+    }
     if cancel {
         operations.extend(["run.stop", "operation.read"]);
     } else if approval {
@@ -737,6 +751,7 @@ async fn exercise_publication(case: Report) {
     );
     let desktop = async {
         let mut await_end = false;
+        let mut open_question = question;
         for operation in operations {
             if operation == "publication.begin" {
                 writeln!(pipe, "{}", encode_base64(&archive)).unwrap();
@@ -760,6 +775,15 @@ async fn exercise_publication(case: Report) {
                 })
                 .await
                 .unwrap();
+                if open_question {
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(15),
+                        question::open(store.pool()),
+                    )
+                    .await
+                    .expect("the engine did not record the question in time");
+                    open_question = false;
+                }
             } else if operation == "inventory.read" || await_end {
                 tokio::time::timeout(std::time::Duration::from_secs(15), async {
                     loop {
@@ -848,6 +872,9 @@ async fn exercise_publication(case: Report) {
             .fetch_all(store.pool())
             .await
             .unwrap();
+    if question {
+        question::check_rejection(store.pool()).await;
+    }
     if cancel {
         assert_eq!(verdicts, ["cancelled"]);
         assert_eq!(provider.requests().len(), 1);

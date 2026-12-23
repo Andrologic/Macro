@@ -243,6 +243,10 @@ try {
       // supply the run, its result and the upcoming scheduled departure.
       revocationStorage = freshStorage;
       const cancel = process.argv.includes('--stop-run');
+      const question = process.argv.includes('--question');
+      let questionOperationId: string | undefined;
+      let questionReads = 0;
+      let questionSubmissions = 0;
       const control = approval ? 'approval.resolve' : 'run.stop';
       let submissions = 0;
       let controlReads = 0;
@@ -252,6 +256,17 @@ try {
           ...mandatePort, usage: capabilities.result.usage,
           async sealed(request) {
             const answer = await sealed(request);
+            if (request.operation === 'question.answer') {
+              questionSubmissions++;
+              questionOperationId = request.body.operation_id;
+              throw new Error('simulated lost question reply');
+            }
+            if (request.operation === 'operation.read' && request.body.operation === 'question.answer') {
+              const receipt = answer.result.receipt;
+              if (request.body.operation_id !== questionOperationId || receipt.state !== 'rejected'
+                || receipt.failure !== 'validation_failed') throw new Error('unexpected question receipt');
+              questionReads++;
+            }
             if (request.operation === control) {
               submissions++;
               throw new Error('simulated lost control reply');
@@ -266,11 +281,27 @@ try {
       const state = inbox.inbox.getState();
       const rows = selectOperateServerRows(state, {}, Date.now());
       const deployed = rows.find(row => row.kind === 'deployment');
-      const run = rows.find(row => row.kind === 'run');
-      if (rows.length !== (approval ? 3 : 2) || state.reads[0].snapshot.runsTruncated !== false
+      let run = rows.find(row => row.kind === 'run');
+      if (rows.length !== (approval || question ? 3 : 2) || state.reads[0].snapshot.runsTruncated !== false
         || !deployed || deployed.deploymentId !== item.deployment_id || deployed.revision !== item.revision
         || deployed.schedule?.nextAtMs !== scheduledAt || !run || run.runId !== runId || run.offline) {
         throw new Error('inconsistent server inventory');
+      }
+      if (question) {
+        const request = rows.find(row => row.kind === 'request');
+        if (!request?.canRespond || request.runId !== runId || request.title !== 'Quel jour ?'
+          || await stream.answer(request, { kind: 'text', text: 'Lundi' })) {
+          throw new Error('expected a rejected answer without an MCP validator');
+        }
+        const refreshed = selectOperateServerRows(inbox.inbox.getState(), {}, Date.now());
+        const rejected = refreshed.find(row => row.kind === 'request' && row.key === request.key);
+        if (rejected?.kind !== 'request' || rejected.control?.state !== 'rejected'
+          || rejected.control.operation_id !== questionOperationId
+          || questionSubmissions !== 1 || questionReads !== 1 || rejected.canRespond) {
+          throw new Error('question receipt mismatch');
+        }
+        run = refreshed.find(row => row.kind === 'run');
+        if (!run || run.runId !== runId) throw new Error('missing run after question');
       }
       if (cancel) {
         if (run.status !== 'active' || !run.canStop || !await stream.stop(run) || submissions !== 1 || controlReads !== 1) {

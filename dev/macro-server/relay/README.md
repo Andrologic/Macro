@@ -54,6 +54,20 @@ Avec `--stop-run`, le banc garde la première requête du modèle en attente.
 Operate doit pouvoir arrêter le travail et retrouver le reçu après la perte
 de la réponse. Le test vérifie que le moteur reçoit un seul arrêt.
 
+Avec `--question --stop-run`, le test Rust ouvre une question synthétique
+dans la base et l’horloge du moteur pendant cette attente, comme dans
+[les tests de contrôle](../../../src-tauri/crates/macro-server/tests/deployment/control.rs).
+Operate lit la question dans l’inventaire, envoie une seule fois
+`question.answer` et perd la réponse. Il relit le reçu une seule fois par
+`operation.read`, actualise l’inventaire puis arrête l’exécution.
+
+La version publiée dans ce banc ne dispose pas d’un hôte MCP capable
+d’ouvrir une question par `elicitation/create` et d’enregistrer le validateur
+de schéma auprès d’Argentic. Sans ce validateur, le reçu attendu est
+`rejected` avec `validation_failed`. Le test vérifie qu’aucune réponse humaine
+n’est enregistrée par le moteur. Il ne couvre ni l’ouverture par MCP ni
+l’acceptation d’une réponse valide.
+
 Une fois le flux Operate coupé, le client signale `offline` au banc Rust par
 le tube de test et attend `revoke`. Dans le scénario avec modèle par défaut,
 le planificateur produit un rapport hors ligne pendant cet intervalle.
