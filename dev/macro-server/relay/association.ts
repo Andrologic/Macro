@@ -9,6 +9,8 @@ import { createInterface } from 'node:readline';
 import { associationTranscript, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { ServerAssociation } from '../../../src/services/macroPilot/serverAssociation';
+import { createOperateServerInboxStore } from '../../../src/stores/operateServerInboxStore';
+import { selectOperateServerRows } from '../../../src/services/operateServerInbox';
 import { createArchitectLaunchStore } from '../../../src/stores/useArchitectLaunchStore';
 import { persistentRevocations, type RevocationStorage } from '../../../src/services/operateRevocationJournal';
 import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
@@ -158,6 +160,7 @@ try {
   const first = operateMandates(mandatePort, binding, () => connected, initialJournal.journal, () => {}, initialJournal.save);
   const item = await first.read({ ...publicationResult.deployment, label: version.blueprintId,
     schedule: undefined, mandate_id: publicationResult.mandate.mandate_id, plan_sha256: prepared.review.plan_sha256 });
+  let scheduledAt: number | undefined;
   if (capabilities.result.capabilities.includes('macro-server-schedules-1')) {
     let submissions = 0;
     let lookups = 0;
@@ -191,6 +194,7 @@ try {
     const result = await resumed.resume(item);
     if (submissions !== 1 || lookups !== 1 || !result?.scheduleId
       || result.nextAtMs !== firstAtMs || result.timeZone !== timeZone) throw new Error('schedule receipt mismatch');
+    scheduledAt = result.nextAtMs;
   }
   if (capabilities.result.capabilities.includes('macro-server-launch-1')) {
     let submissions = 0;
@@ -223,6 +227,27 @@ try {
     const recovered = await launches.resume(item, () => true);
     if (!recovered || submissions !== 1 || lookups !== 1 || !runId || launches.status(item)?.runId !== runId) {
       throw new Error('launch receipt mismatch');
+    }
+    if (capabilities.result.capabilities.includes('macro-server-inventory-1')) {
+      // Read from a fresh client without local receipts. Only the server can
+      // supply the run, its result and the upcoming scheduled departure.
+      const inbox = createOperateServerInboxStore(Date.now, null);
+      const stream = inbox.connect({
+        binding, mandates: { ...mandatePort, usage: capabilities.result.usage },
+        async syncRevocations() { /* The producer synchronized at connection. */ },
+      });
+      if (!await stream.refresh()) throw new Error('inventory refresh failed');
+      const state = inbox.inbox.getState();
+      const rows = selectOperateServerRows(state, {}, Date.now());
+      const deployed = rows.find(row => row.kind === 'deployment');
+      const run = rows.find(row => row.kind === 'run');
+      if (rows.length !== 2 || state.reads[0].snapshot.runsTruncated !== false
+        || !deployed || deployed.deploymentId !== item.deployment_id || deployed.revision !== item.revision
+        || deployed.schedule?.nextAtMs !== scheduledAt || deployed.lastResult !== 'succeeded'
+        || !run || run.runId !== runId || run.status !== 'succeeded' || run.offline) {
+        throw new Error('inconsistent server inventory');
+      }
+      stream.close();
     }
   }
   await first.revoke(item);

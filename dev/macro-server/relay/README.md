@@ -43,6 +43,13 @@ lecture. Le test du relais seul vérifie le transport des deux enveloppes
 après reconnexion. Pour qualifier le lancement, la cible Rust doit annoncer
 la capacité et vérifier le nombre d’exécutions dans SQLite.
 
+Quand la cible annonce aussi `macro-server-inventory-1`, un nouveau client
+Operate sans journal local demande l’inventaire et relit le mandat. Il doit
+retrouver le déploiement, le prochain départ et l’exécution terminée avec
+l’identifiant du reçu de lancement. La cible de test doit attendre la fin
+du travail avant de traiter cette lecture. Sans cette capacité, le banc
+vérifie seulement la compatibilité avec les versions précédentes.
+
 ## Utilisation
 
 ```ts
