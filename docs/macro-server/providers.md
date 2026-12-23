@@ -88,6 +88,9 @@ sa place. Les invités ne peuvent ni lire ni modifier ces réglages.
 
 ## Limites
 
+- Le choix par défaut est conservé. L’[inspecteur](engine.md) exige encore
+  un nom de modèle explicite dans la version. Une version qui laisse ce
+  choix à l’hôte reste bloquée avant la publication.
 - Aucun parcours ne crée encore la connexion d’un fournisseur, et le service
   n’appelle pas encore `PersonalModels::restore`.
 - Argentic ne suit pas les redirections, mais ne contrôle pas l’adresse IP obtenue

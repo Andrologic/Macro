@@ -86,8 +86,11 @@ Le [journal local](../../src/services/operateScheduleJournal.ts) conserve
 la demande avant envoi. Si la réponse se perd, Operate lit le reçu par
 `operation.read` sous enveloppe scellée. Un renvoi explicite réutilise la
 même opération après un `not_found` vérifié dans la session courante. Une
-reconnexion ne renvoie jamais la commande automatiquement. Le service et le
-store sont testés par injection. La commande graphique reste à raccorder.
+reconnexion ne renvoie jamais la commande automatiquement. La [ligne du déploiement](../../src/components/operate/OperateServerRow.tsx)
+propose 8 h par défaut, heure locale modifiable. En cas de doute, le bouton
+permet de vérifier le reçu sans renvoyer la demande. Ces commandes sont
+testées avec un flux injecté. Le navigateur Operate attend encore le flux
+de production de Connect.
 
 ## Raccord des publications
 
