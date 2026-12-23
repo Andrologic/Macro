@@ -40,10 +40,12 @@ déploiement. Un horaire sans lien ou lié à un déploiement retiré reste inch
 Un reçu déjà enregistré reste consultable après redémarrage, même si les
 segments ont été purgés.
 
-Les tests d’activation utilisent des besoins simulés. L’inspecteur Argentic
-vérifie l’archive, les réglages et les entrées. Le plan reste bloqué tant que
-l’hôte ne peut pas résoudre les modèles, les connexions et les permissions. Le raccordement au relais et la relecture des droits
-avant chaque effet restent nécessaires.
+La plupart des tests d’activation utilisent des besoins simulés. Un test publie
+et active une archive réelle avec un catalogue de modèles synthétique. Par
+défaut, le plan reste bloqué. `HostInspector` qualifie un
+[premier sous-ensemble personnel](engine.md#inspection-dune-publication) à partir
+des modèles déclarés par l’hôte. Le raccordement au relais et la relecture des
+droits avant chaque effet restent nécessaires.
 
 ## Routes proposées
 

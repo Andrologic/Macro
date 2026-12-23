@@ -65,10 +65,32 @@ typées avec le schéma de la version. Dans le scénario de référence, l’abs
 du nombre de commandes donne `validation_failed`. Une valeur entière valable
 permet de poursuivre jusqu’au blocage `model_unavailable`.
 
-L’inspecteur renvoie encore un blocage pour toute version valide. Pour produire
-un plan exécutable, l’hôte doit résoudre les modèles, les connexions et les
-permissions dans l’espace concerné. Les tests de confirmation emploient un
-inventaire simulé.
+`ArchiveInspector`, l’inspecteur par défaut, bloque ensuite toute version.
+[`HostInspector`](../../src-tauri/crates/macro-server/src/deployment/inspector/host.rs)
+reçoit les modèles que l’hôte peut appeler et qualifie un premier sous-ensemble
+personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
+
+| Besoin | Accepté | Bloqué |
+| --- | --- | --- |
+| Espace | Personnel | Invité |
+| Version | AgSDL 0.5.0 avec un flux et un dossier par exécution | Autre édition, système sans flux, dossier choisi au lancement |
+| Agent accessible | Harnais `argentic` | Autre harnais, version ou réglages du harnais imposés, plan, délégation |
+| Modèle | Nom exact et, si précisé, effort pris en charge par le modèle | Nom absent ou inconnu, effort non déclaré, destination locale |
+| Permissions | `read-only`, sans règle ni dossier supplémentaire | `workspace`, `full`, règles, relecteur, permissions sans préréglage |
+| Contenu | Texte intégré ou fichier de l’archive | URI externe, skill |
+| Étapes | Agent, composition, jonction | Commande, appel MCP, approbation |
+| Connexions | Aucune | Tout serveur MCP utilisable par un agent ou une étape |
+
+Le plan demande alors `models` pour chaque destination et `private_files` en
+lecture. La publication reste bloquée tant que
+l’hôte n’a pas qualifié ces deux capacités. Les déclarations inutilisées par le
+flux ne sont pas des besoins.
+
+L’hôte classe lui-même chaque destination. Le catalogue refuse une adresse
+publique sans HTTPS, une adresse IP et un nom visiblement local, mais ne résout
+aucun nom DNS. Le contrôle de la destination réelle revient à l’appel. L’inspection
+ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
+**Aucun hôte du serveur ne construit encore ce catalogue.**
 
 ## Planificateur
 

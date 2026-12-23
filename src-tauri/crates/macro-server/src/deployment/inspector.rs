@@ -1,54 +1,30 @@
 //! Offline inspection of a staged publication.
 use super::{AgentCapability, Blocker, Inspection, ReceivedVersion, VersionInspector};
 use crate::connect::{Check, Code};
+use argentic_runtime::source::OpenedSource;
 use macro_engine::inspection::{open_version, VersionError, MAX_ARCHIVE_BYTES};
 use macro_engine::{
-    requirements::{self, Usage as SourceUsage},
+    requirements::{self, SourceRequirements, Usage as SourceUsage},
     settings::{DeploymentInput, DeploymentSettings, MAX_SETTINGS_BYTES},
 };
 use std::{fs::OpenOptions, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
 
+mod host;
+pub use host::{HostInspector, HostModel};
+
 const INTEGRITY: Code = Code("integrity_failed");
 const VALIDATION: Code = Code("validation_failed");
 
-/// Validate the version and its inputs offline. A valid input does not imply
-/// that the host can supply a model, connection or permission.
+/// Validate the version and its inputs offline, then block the plan. A valid
+/// input does not imply that the host can supply a model, connection or
+/// permission. [`HostInspector`] qualifies a version when the host can.
 pub struct ArchiveInspector;
 
 impl VersionInspector for ArchiveInspector {
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
-        let archive = version.archive.to_owned();
-        let settings = version.settings.to_owned();
-        let configuration = version.configuration.clone();
-        tokio::task::spawn_blocking(move || {
-            let bytes = read_file(&archive, MAX_ARCHIVE_BYTES)?;
-            let source = open_version(&bytes).map_err(|error| match error {
-                VersionError::InvalidArchive => INTEGRITY,
-                VersionError::UnexpectedHistory => VALIDATION,
-            })?;
-            drop(bytes);
-            let settings = DeploymentSettings::parse(&read_file(&settings, MAX_SETTINGS_BYTES)?)
-                .map_err(|_| VALIDATION)?;
-            let needs = requirements::inspect(&source).map_err(|_| VALIDATION)?;
-            let schema =
-                requirements::run_input_schema(&source, &needs.contract).map_err(|_| VALIDATION)?;
-            let message = match configuration.get("start_message") {
-                Some(serde_json::Value::Null) => None,
-                Some(serde_json::Value::String(text)) => Some(text.as_str()),
-                _ => return Err(VALIDATION),
-            };
-            let inputs: Vec<DeploymentInput> =
-                serde_json::from_value(configuration["inputs"].clone()).map_err(|_| VALIDATION)?;
-            settings
-                .validate_entry(
-                    needs.entry_point.is_some(),
-                    schema.as_ref(),
-                    message,
-                    &inputs,
-                )
-                .map_err(|_| VALIDATION)?;
-            // Until the host can resolve every dependency, no inspected version
-            // can produce an executable plan. Keep source diagnostics private.
+        read_version(version, |OpenedVersion { needs, .. }| {
+            // Without host capabilities, no inspected version can produce an
+            // executable plan. Keep source diagnostics private.
             let (code, capability) = if needs.warnings.iter().any(|w| w.launch_blocker) {
                 ("source_dependency", None)
             } else if needs
@@ -68,8 +44,59 @@ impl VersionInspector for ArchiveInspector {
             }]))
         })
         .await
-        .map_err(|_| Code("unavailable"))?
     }
+}
+
+/// Version whose archive, settings and inputs are valid.
+struct OpenedVersion {
+    source: OpenedSource,
+    needs: SourceRequirements,
+    settings: DeploymentSettings,
+}
+
+/// Open the received files and check the inputs before `decide` reads the needs.
+async fn read_version(
+    version: ReceivedVersion<'_>,
+    decide: impl FnOnce(OpenedVersion) -> Check<Inspection> + Send + 'static,
+) -> Check<Inspection> {
+    let archive = version.archive.to_owned();
+    let settings = version.settings.to_owned();
+    let configuration = version.configuration.clone();
+    tokio::task::spawn_blocking(move || {
+        let bytes = read_file(&archive, MAX_ARCHIVE_BYTES)?;
+        let source = open_version(&bytes).map_err(|error| match error {
+            VersionError::InvalidArchive => INTEGRITY,
+            VersionError::UnexpectedHistory => VALIDATION,
+        })?;
+        drop(bytes);
+        let settings = DeploymentSettings::parse(&read_file(&settings, MAX_SETTINGS_BYTES)?)
+            .map_err(|_| VALIDATION)?;
+        let needs = requirements::inspect(&source).map_err(|_| VALIDATION)?;
+        let schema =
+            requirements::run_input_schema(&source, &needs.contract).map_err(|_| VALIDATION)?;
+        let message = match configuration.get("start_message") {
+            Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::String(text)) => Some(text.as_str()),
+            _ => return Err(VALIDATION),
+        };
+        let inputs: Vec<DeploymentInput> =
+            serde_json::from_value(configuration["inputs"].clone()).map_err(|_| VALIDATION)?;
+        settings
+            .validate_entry(
+                needs.entry_point.is_some(),
+                schema.as_ref(),
+                message,
+                &inputs,
+            )
+            .map_err(|_| VALIDATION)?;
+        decide(OpenedVersion {
+            source,
+            needs,
+            settings,
+        })
+    })
+    .await
+    .map_err(|_| Code("unavailable"))?
 }
 
 fn read_error(error: std::io::Error) -> Code {

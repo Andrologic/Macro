@@ -1,6 +1,6 @@
 //! Publication and activation on synthetic spaces, with the real SQLite and
-//! files. The archive reader and the relay are doubles: nothing here proves
-//! Argentic's checks, a network or a real right.
+//! files. The relay is a double, and so is the archive reader except for
+//! `a_real_personal_archive_*`: nothing here proves a network or a real right.
 #![cfg(target_os = "linux")]
 #[allow(dead_code, reason = "shared by every test target")]
 mod support;
@@ -49,10 +49,13 @@ impl Clock for TestClock {
 }
 
 #[derive(Clone)]
-struct Inspector(Arc<Mutex<Inspection>>);
+struct Inspector(Arc<Mutex<Inspection>>, Option<HostInspector>);
 
 impl VersionInspector for Inspector {
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
+        if let Some(real) = &self.1 {
+            return real.inspect(version).await;
+        }
         let archive = fs::read(version.archive).unwrap();
         if !archive.starts_with(b"synthetic") {
             return Err(Code("validation_failed"));
@@ -193,7 +196,10 @@ impl Server {
             root,
             store,
             service: None,
-            inspector: Inspector(Arc::new(Mutex::new(Inspection::Ready(requirements())))),
+            inspector: Inspector(
+                Arc::new(Mutex::new(Inspection::Ready(requirements()))),
+                None,
+            ),
             gate: TestGate {
                 clock: clock.clone(),
                 generation: 1,
@@ -1578,4 +1584,99 @@ async fn an_operation_already_recorded_by_connect_cannot_begin_a_publication() {
         server.call("publication.begin", body).await,
         Err("operation_conflict")
     );
+}
+
+/// Real archive of one read-only Argentic agent, without any double.
+fn personal_archive(permissions: &str) -> Vec<u8> {
+    let folder = tempfile::tempdir().unwrap();
+    let project = json!({
+        "projectFormat": "agsdl-project-2",
+        "contract": "agsdl-0.5.0",
+        "id": "daily-summary",
+        "agents": { "analyst": {
+            "harness": "argentic",
+            "model": { "name": "demo/model" },
+            "permissions": permissions
+        }},
+        "flow": { "entry": "summarize", "steps": { "summarize": {
+            "type": "agent", "agent": "analyst", "prompt": "Report the orders."
+        }}}
+    });
+    fs::write(folder.path().join("agsdl.json"), project.to_string()).unwrap();
+    let mut bytes = Vec::new();
+    argentic_runtime::source::OpenedSource::open_path(folder.path())
+        .unwrap()
+        .write_archive(&mut bytes)
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn a_real_personal_archive_is_planned_and_activated_only_with_qualified_capabilities() {
+    const SETTINGS: &[u8] = br#"{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution","startMessageRequired":false}"#;
+    let mut server = Server::new().await;
+    server.inspector.1 = Some(
+        HostInspector::new(vec![HostModel {
+            name: "demo/model".into(),
+            provider_id: "provider-demo".into(),
+            model_id: "model-demo".into(),
+            destination: "https://models.example.test/v1".into(),
+            efforts: Vec::new(),
+            local_network: false,
+        }])
+        .unwrap(),
+    );
+    server.start().await;
+    let configuration = json!({ "start_message": null, "inputs": [], "connections": [] });
+    let mut publications = Vec::new();
+    for (index, permissions) in ["read-only", "workspace"].into_iter().enumerate() {
+        let archive = personal_archive(permissions);
+        let operation = format!("operation-real-{index}");
+        let new = json!({ "kind": "new" });
+        let mut body = server.begin_body(&operation, new, 3, &archive);
+        body["settings"] = json!({ "bytes": SETTINGS.len(), "sha256": sha256_hex(SETTINGS) });
+        let begun = server.call("publication.begin", body).await.unwrap();
+        let publication = id(&begun["receipt"]["result"]["publication_id"]);
+        for (part, bytes) in [("archive", &archive[..]), ("settings", SETTINGS)] {
+            server.chunk(&publication, part, 0, bytes).await.unwrap();
+        }
+        publications.push(json!({
+            "publication_id": publication, "configuration": configuration,
+        }));
+    }
+    let prepare = |index: usize| server.call("publication.prepare", publications[index].clone());
+
+    // The host did not qualify private files: the inspection grants nothing.
+    let blocked = prepare(0).await.unwrap();
+    assert_eq!(
+        blocked["blockers"],
+        json!([{ "code": "capability_unavailable", "component": "agents/analyst",
+                 "capability": "private_files", "connection_id": null }])
+    );
+
+    server.qualified.insert(AgentCapability::PrivateFiles);
+    server.start().await;
+    let prepare = |index: usize| server.call("publication.prepare", publications[index].clone());
+    // Scripts are qualified, but the archive does not say which one would run.
+    let blocked = prepare(1).await.unwrap();
+    assert_eq!(blocked["blockers"][0]["capability"], "custom_scripts");
+
+    // A connection that the version does not use is a mistake of the client.
+    let mut extra = publications[0].clone();
+    extra["configuration"]["connections"] =
+        json!([{ "component": "agents/analyst", "connection_id": "connection-demo" }]);
+    assert_eq!(
+        server.call("publication.prepare", extra).await,
+        Err("validation_failed")
+    );
+
+    let prepared = prepare(0).await.unwrap();
+    assert_eq!(prepared["outcome"], "ready");
+    let plan = &prepared["plan"];
+    assert_eq!(plan["models"][0]["model_id"], "model-demo");
+    assert_eq!(plan["permissions"].as_array().unwrap().len(), 2);
+    let result = applied(server.confirm("operation-confirm-real", &prepared).await);
+    assert_eq!(result["deployment"]["state"], "active");
+    assert_eq!(result["deployment"]["run_started"], false);
+    assert_eq!(server.count("server_runs").await, 0);
 }

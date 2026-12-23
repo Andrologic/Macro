@@ -111,8 +111,8 @@ pub struct ReceivedVersion<'a> {
 /// inputs, then resolve models, tools and destinations in this space.
 ///
 /// It runs nothing, contacts no provider and returns `integrity_failed` or
-/// `validation_failed` for an unusable version. The current implementation
-/// validates the inputs but blocks plans without host resolution.
+/// `validation_failed` for an unusable version. It blocks any need that the
+/// host did not resolve.
 pub trait VersionInspector: Send + Sync {
     fn inspect(
         &self,

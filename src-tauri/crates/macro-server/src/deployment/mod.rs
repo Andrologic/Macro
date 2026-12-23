@@ -3,13 +3,14 @@
 //!
 //! **Not connected.** The producer does not serve these operations and announces
 //! no publication capability. The host must first supply a [`VersionInspector`]
-//! and a [`Gate`]. The archive inspector cannot yet qualify a complete plan.
+//! and a [`Gate`]. [`ArchiveInspector`] blocks every plan. [`HostInspector`] qualifies
+//! a first personal subset with the models declared by the host.
 //!
 //! Files hold a reception and SQLite holds every decision. A confirmation writes
 //! the version, the revision, the mandate and the receipt in one transaction. It
 //! starts no work and creates no schedule.
 mod inspector;
-pub use inspector::ArchiveInspector;
+pub use inspector::{ArchiveInspector, HostInspector, HostModel};
 mod plan;
 mod staging;
 mod store;

@@ -1,0 +1,516 @@
+//! Every case goes through a real archive written and reopened by Argentic.
+use super::*;
+use crate::{
+    connect::{canonical::sha256_hex, Code},
+    deployment::ArchiveInspector,
+};
+use argentic_runtime::source::OpenedSource;
+use serde_json::json;
+use std::{fs, path::Path};
+
+const DESTINATION: &str = "https://models.example.test/v1";
+
+fn model() -> HostModel {
+    HostModel {
+        name: "demo/model".into(),
+        provider_id: "provider-demo".into(),
+        model_id: "model-demo".into(),
+        destination: DESTINATION.into(),
+        efforts: vec!["low".into()],
+        local_network: false,
+    }
+}
+
+fn host() -> HostInspector {
+    HostInspector::new(vec![model()]).unwrap()
+}
+
+/// One read-only agent with packaged instructions and a typed input.
+fn project() -> Value {
+    json!({
+        "projectFormat": "agsdl-project-2",
+        "contract": "agsdl-0.5.0",
+        "id": "daily-summary",
+        "agents": { "analyst": {
+            "harness": "argentic",
+            "model": { "name": "demo/model", "effort": "low" },
+            "instructions": [{ "uri": "guide.md" }],
+            "permissions": "read-only",
+            "results": { "report": { "required": true, "schema": { "type": "string" } } }
+        }},
+        "flow": {
+            "input": {
+                "type": "object",
+                "properties": { "orders": { "type": "integer" } },
+                "required": ["orders"],
+                "additionalProperties": false
+            },
+            "entry": "summarize",
+            "steps": { "summarize": {
+                "type": "agent", "agent": "analyst", "prompt": "Report the orders."
+            }}
+        }
+    })
+}
+
+fn settings() -> Value {
+    json!({ "schemaVersion": 1, "hiddenAgentIds": [], "workingFolderMode": "perExecution" })
+}
+
+/// Write the archive and its settings, as a reception would leave them.
+fn package(root: &Path, project: &Value, settings: &Value) {
+    let folder = root.join("project");
+    fs::create_dir_all(folder.join("skills/review")).unwrap();
+    fs::write(folder.join("agsdl.json"), project.to_string()).unwrap();
+    fs::write(folder.join("guide.md"), "Count every order once.").unwrap();
+    fs::write(
+        folder.join("skills/review/SKILL.md"),
+        "---\nname: review\ndescription: Review\n---\n\nReview.\n",
+    )
+    .unwrap();
+    let mut bytes = Vec::new();
+    OpenedSource::open_path(&folder)
+        .unwrap_or_else(|error| panic!("{error:?}: {project}"))
+        .write_archive(&mut bytes)
+        .unwrap();
+    fs::write(root.join("archive"), bytes).unwrap();
+    fs::write(root.join("settings"), settings.to_string()).unwrap();
+}
+
+async fn inspect_with(
+    inspector: &impl VersionInspector,
+    project: &Value,
+    settings: &Value,
+    usage: Usage,
+) -> Check<Inspection> {
+    let root = tempfile::tempdir().unwrap();
+    package(root.path(), project, settings);
+    let typed = project.pointer("/flow/input").is_some();
+    let inputs = if typed {
+        json!([{ "key": "orders", "type": "number", "value": "3" }])
+    } else {
+        json!([])
+    };
+    inspector
+        .inspect(ReceivedVersion {
+            archive: &root.path().join("archive"),
+            settings: &root.path().join("settings"),
+            configuration: &json!({
+                "start_message": null, "inputs": inputs, "connections": []
+            }),
+            usage,
+        })
+        .await
+}
+
+async fn blockers(inspector: &impl VersionInspector, project: &Value) -> Vec<Blocker> {
+    match inspect_with(inspector, project, &settings(), Usage::Personal)
+        .await
+        .unwrap()
+    {
+        Inspection::Blocked(blockers) => blockers,
+        Inspection::Ready(needs) => panic!("{needs:?} for {project}"),
+    }
+}
+
+fn blocker(
+    code: &'static str,
+    capability: Option<AgentCapability>,
+    component: Option<&str>,
+) -> Blocker {
+    Blocker {
+        code,
+        component: component.map(str::to_owned),
+        capability,
+        connection_id: None,
+    }
+}
+
+#[tokio::test]
+async fn a_fully_resolved_personal_version_lists_all_its_needs() {
+    let result = inspect_with(&host(), &project(), &settings(), Usage::Personal).await;
+    let Inspection::Ready(needs) = result.unwrap() else {
+        panic!("every need is resolved");
+    };
+    let root = tempfile::tempdir().unwrap();
+    package(root.path(), &project(), &settings());
+    let source = OpenedSource::open_archive_bytes(&fs::read(root.path().join("archive")).unwrap());
+    assert_eq!(
+        needs.compilation_source_sha256,
+        sha256_hex(source.unwrap().authored_json().as_bytes())
+    );
+    assert_eq!(
+        json!(needs.models),
+        json!([{
+            "component": "agents/analyst", "provider": "owner_provider",
+            "provider_id": "provider-demo", "model_id": "model-demo", "destination": DESTINATION
+        }])
+    );
+    assert_eq!(
+        json!(needs.permissions),
+        json!([
+            { "component": "agents/analyst", "capability": "models", "access": "call",
+              "destination": DESTINATION, "subject_sha256": null },
+            { "component": "agents/analyst", "capability": "private_files", "access": "read",
+              "destination": null, "subject_sha256": null }
+        ])
+    );
+    assert!(needs.connections.is_empty());
+}
+
+#[tokio::test]
+async fn without_host_models_nothing_is_ready() {
+    let unresolved = Some(AgentCapability::Models);
+    assert_eq!(
+        blockers(&HostInspector::default(), &project()).await,
+        [blocker(
+            "model_unavailable",
+            unresolved,
+            Some("agents/analyst")
+        )]
+    );
+    assert_eq!(
+        blockers(&ArchiveInspector, &project()).await,
+        [blocker("model_unavailable", unresolved, None)]
+    );
+}
+
+#[tokio::test]
+async fn each_unresolved_agent_need_is_refused() {
+    use AgentCapability::*;
+    let cases = [
+        ("harness", json!("codex"), "capability_unavailable", None),
+        ("model", Value::Null, "model_unavailable", Some(Models)),
+        (
+            "model",
+            json!({ "effort": "low" }),
+            "model_unavailable",
+            Some(Models),
+        ),
+        (
+            "model",
+            json!({ "name": "demo/other" }),
+            "model_unavailable",
+            Some(Models),
+        ),
+        (
+            "model",
+            json!({ "name": "demo/model", "effort": "high" }),
+            "model_unavailable",
+            Some(Models),
+        ),
+        (
+            "permissions",
+            json!("workspace"),
+            "capability_unavailable",
+            Some(CustomScripts),
+        ),
+        (
+            "permissions",
+            json!("full"),
+            "capability_unavailable",
+            Some(CustomScripts),
+        ),
+        ("permissions", json!({}), "capability_unavailable", None),
+        (
+            "permissions",
+            json!({ "preset": "read-only", "outside": "read" }),
+            "capability_unavailable",
+            Some(PrivateFiles),
+        ),
+        (
+            "permissions",
+            json!({ "preset": "read-only", "directories": { "/srv/data": "read" } }),
+            "capability_unavailable",
+            Some(PrivateFiles),
+        ),
+        (
+            "permissions",
+            json!({ "preset": "read-only",
+                    "rules": [{ "action": "network", "effect": "allow" }] }),
+            "capability_unavailable",
+            None,
+        ),
+        (
+            "permissions",
+            json!({ "preset": "read-only", "reviewer": "person" }),
+            "capability_unavailable",
+            None,
+        ),
+        (
+            "harnessVersion",
+            json!(">=0.2.0"),
+            "capability_unavailable",
+            None,
+        ),
+        (
+            "harnessSettings",
+            json!({ "maxTurns": 500 }),
+            "capability_unavailable",
+            None,
+        ),
+        ("planFirst", json!("ask"), "capability_unavailable", None),
+        (
+            "answerTimeoutMs",
+            json!(1000),
+            "capability_unavailable",
+            None,
+        ),
+    ];
+    for (field, value, code, capability) in cases {
+        let mut project = project();
+        let agent = project["agents"]["analyst"].as_object_mut().unwrap();
+        if value.is_null() {
+            agent.remove(field);
+        } else {
+            agent.insert(field.into(), value.clone());
+        }
+        assert_eq!(
+            blockers(&host(), &project).await,
+            [blocker(code, capability, Some("agents/analyst"))],
+            "{field}: {value}"
+        );
+    }
+
+    // Argentic refuses a completion command that the agent could not run.
+    let mut check = project();
+    check["agents"]["analyst"]["completionCheck"] = json!({ "command": "true" });
+    check["agents"]["analyst"]["permissions"] = json!("workspace");
+    let script = blocker(
+        "capability_unavailable",
+        Some(CustomScripts),
+        Some("agents/analyst"),
+    );
+    assert_eq!(blockers(&host(), &check).await, [script.clone(), script]);
+}
+
+#[tokio::test]
+async fn an_explicit_read_only_object_is_the_same_as_the_preset() {
+    let mut project = project();
+    project["agents"]["analyst"]["permissions"] =
+        json!({ "preset": "read-only", "outside": "deny", "rules": [], "directories": {} });
+    let result = inspect_with(&host(), &project, &settings(), Usage::Personal).await;
+    assert!(matches!(result.unwrap(), Inspection::Ready(_)));
+}
+
+#[tokio::test]
+async fn external_content_skills_and_services_are_refused() {
+    use AgentCapability::*;
+    let agent = Some("agents/analyst");
+
+    let mut external = project();
+    external["agents"]["analyst"]["instructions"] =
+        json!([{ "uri": "https://content.example.test/guide.md" }]);
+    let source = blocker("source_dependency", None, None);
+    assert_eq!(blockers(&host(), &external).await, [source]);
+
+    let mut skill = project();
+    skill["skills"] = json!({ "review": { "uri": "skills/review/SKILL.md" } });
+    skill["agents"]["analyst"]["skills"] = json!(["review"]);
+    assert_eq!(
+        blockers(&host(), &skill).await,
+        [blocker("source_dependency", None, agent)]
+    );
+
+    for (server, capability) in [
+        (json!({ "url": "https://mcp.example.test" }), RemoteMcp),
+        (json!({ "command": ["node", "server.js"] }), CustomScripts),
+    ] {
+        let mut service = project();
+        service["mcpServers"] = json!({ "reports": server });
+        // Declared only: nothing reachable uses the service.
+        let result = inspect_with(&host(), &service, &settings(), Usage::Personal).await;
+        assert!(matches!(result.unwrap(), Inspection::Ready(_)));
+        service["agents"]["analyst"]["mcpServers"] = json!(["reports"]);
+        assert_eq!(
+            blockers(&host(), &service).await,
+            [
+                blocker(
+                    "capability_unavailable",
+                    Some(capability),
+                    Some("mcpServers/reports")
+                ),
+                blocker("capability_unavailable", Some(RemoteMcp), agent),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn steps_are_checked_in_the_flow_and_in_nested_compositions() {
+    use AgentCapability::*;
+    let steps = [
+        (
+            json!({ "type": "call", "command": "true" }),
+            Some(CustomScripts),
+        ),
+        (
+            json!({ "type": "approval", "next": { "yes": { "output": "done" } } }),
+            None,
+        ),
+    ];
+    for (mut step, capability) in steps {
+        let mut nested = project();
+        if step["type"] == "call" {
+            step["next"] = json!({ "output": "done" });
+        }
+        nested["compositions"] = json!({ "body": {
+            "entry": "effect", "outputs": ["done"], "steps": { "effect": step }
+        }});
+        nested["flow"]["steps"]["summarize"]["next"] = json!("nested");
+        nested["flow"]["steps"]["nested"] =
+            json!({ "type": "compose", "composition": "body", "next": { "done": [] } });
+        assert_eq!(
+            blockers(&host(), &nested).await,
+            [blocker(
+                "capability_unavailable",
+                capability,
+                Some("compositions/body/steps/effect")
+            )]
+        );
+    }
+
+    let mut direct = project();
+    direct["flow"]["steps"]["summarize"]["next"] = json!("effect");
+    direct["flow"]["steps"]["effect"] = json!({ "type": "call", "command": "true" });
+    assert_eq!(
+        blockers(&host(), &direct).await,
+        [blocker(
+            "capability_unavailable",
+            Some(CustomScripts),
+            Some("flow/steps/effect")
+        )]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_of_a_nested_composition_must_be_resolved_too() {
+    let mut nested = project();
+    nested["agents"]["writer"] = json!({ "harness": "argentic", "permissions": "read-only" });
+    // Unreachable, so it needs nothing.
+    let result = inspect_with(&host(), &nested, &settings(), Usage::Personal).await;
+    assert!(matches!(result.unwrap(), Inspection::Ready(_)));
+
+    nested["compositions"] = json!({ "body": {
+        "parameters": ["author"], "entry": "write", "outputs": ["done"],
+        "steps": { "write": {
+            "type": "agent", "agent": { "parameter": "author" }, "next": { "output": "done" }
+        }}
+    }});
+    nested["flow"]["steps"]["summarize"]["next"] = json!("nested");
+    nested["flow"]["steps"]["nested"] = json!({
+        "type": "compose", "composition": "body", "agents": { "author": "writer" },
+        "next": { "done": [] }
+    });
+    assert_eq!(
+        blockers(&host(), &nested).await,
+        [blocker(
+            "model_unavailable",
+            Some(AgentCapability::Models),
+            Some("agents/writer")
+        )]
+    );
+}
+
+#[tokio::test]
+async fn usage_edition_flow_and_folder_must_belong_to_the_subset() {
+    let models = Some(AgentCapability::Models);
+    let Inspection::Blocked(found) = inspect_with(&host(), &project(), &settings(), Usage::Invited)
+        .await
+        .unwrap()
+    else {
+        panic!("a guest never uses the provider of the owner");
+    };
+    assert_eq!(found, [blocker("provider_forbidden", models, None)]);
+
+    let mut folder = settings();
+    folder["workingFolderMode"] = json!("atLaunch");
+    let Inspection::Blocked(found) = inspect_with(&host(), &project(), &folder, Usage::Personal)
+        .await
+        .unwrap()
+    else {
+        panic!("nobody can choose a folder");
+    };
+    let files = Some(AgentCapability::PrivateFiles);
+    assert_eq!(found, [blocker("capability_unavailable", files, None)]);
+
+    let mut manual = project();
+    manual.as_object_mut().unwrap().remove("flow");
+    let unsupported = blocker("capability_unavailable", None, None);
+    assert_eq!(
+        blockers(&host(), &manual).await,
+        std::slice::from_ref(&unsupported)
+    );
+
+    let mut older = project();
+    older["contract"] = json!("agsdl-0.4.0");
+    older["flow"].as_object_mut().unwrap().remove("input");
+    let mut automatic = settings();
+    automatic["startMessageRequired"] = json!(false);
+    let Inspection::Blocked(found) = inspect_with(&host(), &older, &automatic, Usage::Personal)
+        .await
+        .unwrap()
+    else {
+        panic!("only one edition is qualified");
+    };
+    assert_eq!(found, [unsupported]);
+}
+
+#[tokio::test]
+async fn a_local_model_is_refused_even_when_the_host_declares_it() {
+    let local = HostModel {
+        destination: "http://127.0.0.1:11434/v1".into(),
+        local_network: true,
+        ..model()
+    };
+    assert_eq!(
+        blockers(&HostInspector::new(vec![local]).unwrap(), &project()).await,
+        [blocker(
+            "capability_unavailable",
+            Some(AgentCapability::LocalNetwork),
+            Some("agents/analyst")
+        )]
+    );
+}
+
+#[test]
+fn an_ambiguous_or_misleading_catalogue_is_refused() {
+    let refused = |models| assert_eq!(HostInspector::new(models).unwrap_err(), VALIDATION);
+    refused(vec![model(), model()]);
+    for destination in [
+        "",
+        "models.example.test",
+        "http://models.example.test",
+        "https://",
+        "https://user@models.example.test",
+        "https://models.example.test/v1?key=x",
+        "https://models.example.test/v1#x",
+        "https://models.example.test:0",
+        "https://models.example.test:port",
+        "https://localhost/v1",
+        "https://models",
+        "https://models.local",
+        "https://10.0.0.1/v1",
+        "https://0x7f.1/v1",
+        "https://[::1]/v1",
+        "https://models.example.test./v1",
+    ] {
+        refused(vec![HostModel {
+            destination: destination.into(),
+            ..model()
+        }]);
+    }
+    for (provider_id, model_id) in [("short", "model"), ("provider-demo", "model demo")] {
+        refused(vec![HostModel {
+            provider_id: provider_id.into(),
+            model_id: model_id.into(),
+            ..model()
+        }]);
+    }
+    assert!(HostInspector::new(vec![HostModel {
+        destination: "https://models.example.test:8443".into(),
+        ..model()
+    }])
+    .is_ok());
+    assert_eq!(VALIDATION, Code("validation_failed"));
+}
