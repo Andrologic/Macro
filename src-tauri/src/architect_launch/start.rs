@@ -127,7 +127,10 @@ pub(crate) async fn launch_occurrence(
             request.launch_values.as_ref(),
         )
     } else {
-        let fields = input.settings.launch_fields().map_err(library_error)?;
+        let fields = input
+            .settings
+            .launch_fields()
+            .map_err(|error| library_error(error.into()))?;
         entry::encode_message(
             preview.entry_point.is_some(),
             input.requires_start_message(&preview),

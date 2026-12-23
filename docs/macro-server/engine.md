@@ -53,6 +53,23 @@ courante et refuse Tauri, WebView, GTK et le paquet Desktop.
 Les erreurs du moteur gardent le type `EngineFailure` d’Argentic. Sans interface
 pour y répondre, une demande d’accès privé est indisponible par défaut.
 
+## Inspection d’une publication
+
+Desktop et le serveur utilisent le même [inventaire AgSDL](../../src-tauri/crates/macro-engine/src/requirements.rs)
+et les mêmes [réglages de lancement](../../src-tauri/crates/macro-engine/src/settings.rs).
+L’inventaire distingue les usages accessibles, les déclarations seules et les
+usages indéterminés. Il ne contacte aucun service et n’accorde aucun droit.
+
+Le serveur ouvre l’archive reçue, vérifie les réglages et valide les entrées
+typées avec le schéma de la version. Dans le scénario de référence, l’absence
+du nombre de commandes donne `validation_failed`. Une valeur entière valable
+permet de poursuivre jusqu’au blocage `model_unavailable`.
+
+L’inspecteur renvoie encore un blocage pour toute version valide. Pour produire
+un plan exécutable, l’hôte doit résoudre les modèles, les connexions et les
+permissions dans l’espace concerné. Les tests de confirmation emploient un
+inventaire simulé.
+
 ## Planificateur
 
 Le module [`schedule`](../../src-tauri/crates/macro-engine/src/schedule/mod.rs)
@@ -104,7 +121,7 @@ cet état avec `clock_untrusted`.
 - [Le moteur commun](../../src-tauri/crates/macro-engine/src/start.rs) vérifie
   la source et appelle l’admission de l’hôte dans la transaction Argentic.
   La [référence](reference.md) utilise sa propre préparation synthétique.
-- Avant I1, fournir côté serveur un catalogue vérifié indépendant de la bibliothèque
+- Pour terminer I1, fournir côté serveur un catalogue vérifié indépendant de la bibliothèque
   et une politique d’action adaptée à l’espace. `ArchiveActionPolicy030`,
   `web_fetch` et le transport MCP restent dans Desktop. Le serveur ne doit
   hériter ni des variables de profil ni du trousseau du poste.

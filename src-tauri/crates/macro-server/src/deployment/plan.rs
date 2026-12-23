@@ -112,7 +112,7 @@ pub struct ReceivedVersion<'a> {
 ///
 /// It runs nothing, contacts no provider and returns `integrity_failed` or
 /// `validation_failed` for an unusable version. The current implementation
-/// opens archives but refuses unverified settings and inputs.
+/// validates the inputs but blocks plans without host resolution.
 pub trait VersionInspector: Send + Sync {
     fn inspect(
         &self,

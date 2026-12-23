@@ -13,60 +13,14 @@ use unicase::UniCase;
 use unicode_general_category::{get_general_category, GeneralCategory};
 use unicode_normalization::UnicodeNormalization;
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct MacroSettings {
-    schema_version: u32,
-    pub(super) hidden_agent_ids: Vec<String>,
-    /// Names the author gave agents. AgSDL knows an agent only by its identifier, which also
-    /// names its files: the name is what people read, the identifier is what the files keep.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) agent_names: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) entry_message_hint: Option<String>,
-    pub(crate) working_folder_mode: WorkingFolderMode,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) start_message_required: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) launch_fields: Option<Value>,
+pub(crate) use macro_engine::settings::{MacroSettings, WorkingFolderMode};
+
+trait EditorSettings {
+    fn from_authoring(metadata: &mut BTreeMap<String, Value>) -> Self;
+    fn for_editor(&self, metadata: &mut BTreeMap<String, Value>);
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum WorkingFolderMode {
-    #[default]
-    PerExecution,
-    AtLaunch,
-}
-
-impl Default for MacroSettings {
-    fn default() -> Self {
-        Self {
-            schema_version: 1,
-            hidden_agent_ids: Vec::new(),
-            agent_names: BTreeMap::new(),
-            entry_message_hint: None,
-            working_folder_mode: WorkingFolderMode::PerExecution,
-            start_message_required: None,
-            launch_fields: None,
-        }
-    }
-}
-
-impl MacroSettings {
-    pub(crate) fn check_schema(&self) -> Result<()> {
-        if self.schema_version != 1 {
-            return Err(Error::Storage("Unsupported Macro settings schema".into()));
-        }
-        self.launch_fields()?;
-        Ok(())
-    }
-
-    pub(crate) fn launch_fields(&self) -> Result<Option<super::launch_fields::LaunchFields>> {
-        super::launch_fields::LaunchFields::read(self.launch_fields.as_ref())
-            .map_err(|_| Error::Editor("INVALID_LAUNCH_FIELDS"))
-    }
-
+impl EditorSettings for MacroSettings {
     fn from_authoring(metadata: &mut BTreeMap<String, Value>) -> Self {
         fn take<T: serde::de::DeserializeOwned>(
             metadata: &mut BTreeMap<String, Value>,
@@ -76,15 +30,14 @@ impl MacroSettings {
             metadata.remove(key);
             Some(value)
         }
-        Self {
-            hidden_agent_ids: take(metadata, "hiddenAgentIds").unwrap_or_default(),
-            agent_names: take(metadata, "agentNames").unwrap_or_default(),
-            entry_message_hint: take(metadata, "entryMessageHint"),
-            working_folder_mode: take(metadata, "workingFolderMode").unwrap_or_default(),
-            start_message_required: take(metadata, "startMessageRequired"),
-            launch_fields: metadata.remove("launchFields"),
-            ..Self::default()
-        }
+        let mut settings = Self::default();
+        settings.hidden_agent_ids = take(metadata, "hiddenAgentIds").unwrap_or_default();
+        settings.agent_names = take(metadata, "agentNames").unwrap_or_default();
+        settings.entry_message_hint = take(metadata, "entryMessageHint");
+        settings.working_folder_mode = take(metadata, "workingFolderMode").unwrap_or_default();
+        settings.start_message_required = take(metadata, "startMessageRequired");
+        settings.launch_fields = metadata.remove("launchFields");
+        settings
     }
 
     fn for_editor(&self, metadata: &mut BTreeMap<String, Value>) {

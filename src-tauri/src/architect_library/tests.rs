@@ -364,6 +364,29 @@ fn temporarily_unreadable_component_retains_the_native_io_cause() {
 }
 
 #[test]
+fn preview_matches_shared_inspection_of_the_published_archive() {
+    let temp = tempfile::tempdir().unwrap();
+    fixture(temp.path());
+    let input = open_fixture(temp.path()).unwrap();
+    let mut bytes = Vec::new();
+    input.source().write_archive(&mut bytes).unwrap();
+    let source = macro_engine::inspection::open_version(&bytes).unwrap();
+    let requirements = macro_engine::requirements::inspect(&source).unwrap();
+
+    let mut desktop = serde_json::to_value(input.preview().unwrap()).unwrap();
+    for field in [
+        "packageFormat",
+        "projectFormat",
+        "stagedSha256",
+        "historyWillBeRemoved",
+        "files",
+    ] {
+        assert!(desktop.as_object_mut().unwrap().remove(field).is_some());
+    }
+    assert_eq!(desktop, serde_json::to_value(requirements).unwrap());
+}
+
+#[test]
 fn preview_reports_reachability_permissions_calls_and_external_references() {
     let temp = tempfile::tempdir().unwrap();
     fixture(temp.path());

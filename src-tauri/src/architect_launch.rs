@@ -2,7 +2,6 @@
 use crate::architect_library::{
     archive::{VersionArchive, ARCHIVE_FORMAT},
     editor_document::{MacroSettings, WorkingFolderMode},
-    launch_fields::LaunchFields,
     preview::{self, CallTarget, ImportPreview, McpServer, McpTransport, Usage},
     storage::Storage,
 };
@@ -13,6 +12,7 @@ use crate::db::{
 };
 use crate::secrets::archive_mcp::{self, ArchiveMcpKey};
 use argentic_runtime::{capture::ModelOverride, persistence::dto::EngineSourceRevision};
+use macro_engine::settings::LaunchFields;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -334,15 +334,15 @@ impl VersionInput {
     }
 
     fn run_input_schema(&self, preview: &ImportPreview) -> Result<Option<Value>> {
-        if !argentic_core::supports_run_input(&preview.contract) {
-            return Ok(None);
-        }
-        let document: Value = serde_json::from_str(self.archive.source().authored_json())?;
-        Ok(document.pointer("/flow/input").cloned())
+        Ok(macro_engine::requirements::run_input_schema(
+            self.archive.source(),
+            &preview.contract,
+        )?)
     }
 
     fn requires_start_message(&self, preview: &ImportPreview) -> bool {
-        preview.entry_point.is_some() && self.settings.start_message_required.unwrap_or(true)
+        self.settings
+            .requires_start_message(preview.entry_point.is_some())
     }
 
     fn secret_id(
@@ -1317,7 +1317,10 @@ async fn prepare_with_consent(
     let consent_token = consent_token(&mut db, &input, &summary, &machine).await?;
     let run_input_schema = input.run_input_schema(&permissions_preview)?;
     let launch_fields = if permissions_preview.entry_point.is_some() && run_input_schema.is_none() {
-        input.settings.launch_fields().map_err(library_error)?
+        input
+            .settings
+            .launch_fields()
+            .map_err(|error| library_error(error.into()))?
     } else {
         None
     };

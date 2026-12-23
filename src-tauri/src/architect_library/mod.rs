@@ -3,7 +3,6 @@
 pub mod archive;
 pub(crate) mod editor_document;
 pub(crate) mod imports;
-pub(crate) mod launch_fields;
 pub(crate) mod migration;
 pub(crate) mod preview;
 pub mod project;
@@ -271,6 +270,18 @@ impl Error {
             Self::PublishedNotSynced { .. } => make("PUBLISHED_NOT_SYNCED", message),
             Self::Json(_) => make("INVALID_JSON", message),
             Self::Io(_) | Self::Storage(_) => make("PROJECT_STORAGE", message),
+        }
+    }
+}
+
+impl From<macro_engine::settings::SettingsError> for Error {
+    fn from(error: macro_engine::settings::SettingsError) -> Self {
+        use macro_engine::settings::SettingsError;
+        match error {
+            SettingsError::InvalidFields => Self::Editor("INVALID_LAUNCH_FIELDS"),
+            SettingsError::Invalid | SettingsError::UnsupportedSchema => {
+                Self::Storage(error.to_string())
+            }
         }
     }
 }
