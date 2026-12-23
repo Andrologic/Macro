@@ -21,6 +21,8 @@ use std::{
     process::Command,
 };
 
+mod relay;
+
 /// Synthetic spaces whose read-only directories are removed too.
 struct Spaces(support::Spaces);
 
