@@ -478,8 +478,11 @@ rouvre un espace déjà associé à partir d’un `SpaceStore` ouvert.
    `Producer::run_with_launches`. L’arrêt laisse finir la livraison et le passage du
    planificateur en cours.
 
-`HostSettings` contient l’origine configurée, l’instance liée par l’hôte, le nom du
-serveur et les capacités qualifiées. Aucune valeur n’est fournie par défaut.
+`ActiveOwner::discover` demande `space.self` sur le socket Unix de l’hôte après
+le signal de disponibilité locale. Seul un propriétaire actif et déjà associé
+peut reprendre. Avant de charger les clés de l’espace, `reopen` compare l’origine,
+l’espace, l’instance, la machine et sa clé publique au reçu enregistré.
+`HostSettings` rassemble cette identité, le nom du serveur et les capacités qualifiées. Aucune valeur n’est fournie par défaut.
 L’appelant fournit aussi le transport et l’importateur de `SealedSuite`. Le choix
 d’une bibliothèque HPKE de production reste ouvert.
 

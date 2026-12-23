@@ -1006,8 +1006,13 @@ async fn exercise_publication(case: Report) {
         client: state_client.clone(),
     };
     let settings = HostSettings {
-        origin,
-        instance_id: binding.instance_id.clone(),
+        owner: crate::connect::host_client::ActiveOwner::from_host(
+            store.space().context().space_id(),
+            json!({"machineId":binding.machine_id,"publicKey":binding.machine_signing_public_key,
+                   "spaceId":binding.space_id,"kind":"owner","state":"active",
+                   "instanceId":binding.instance_id,"relayOrigin":origin.as_str()}),
+        )
+        .unwrap(),
         server_label: "Synthetic server".into(),
         enabled: [
             Capability::Rights,

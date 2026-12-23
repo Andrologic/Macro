@@ -13,7 +13,7 @@ use crate::{
         message::Message,
         rights::Device,
         sealed::{check_envelope, check_opened, Peers, SUITE},
-        session::{Challenge, SessionSubject},
+        session::{Challenge, RelayOrigin, SessionSubject},
         transport::{RelayReply, RelayRequest, Route, TransportError},
         CONTRACT,
     },
@@ -328,8 +328,13 @@ impl Site {
 
     fn host(&self) -> HostSettings {
         HostSettings {
-            origin: origin(),
-            instance_id: self.desktop.binding.instance_id.clone(),
+            owner: ActiveOwner {
+                origin: origin(),
+                space_id: self.store.space().context().space_id().clone(),
+                instance_id: self.desktop.binding.instance_id.clone(),
+                machine_id: self.desktop.binding.machine_id.clone(),
+                public_key: self.desktop.binding.machine_signing_public_key.clone(),
+            },
             server_label: LABEL.into(),
             enabled: [
                 Capability::Rights,
@@ -678,15 +683,21 @@ async fn another_association_key_or_setting_interrupts_nothing() {
     .await
     .unwrap();
     let mut instance = site.host();
-    instance.instance_id = "instance-other-01".into();
+    instance.owner.instance_id = "instance-other-01".into();
     let mut relay = site.host();
-    relay.origin = RelayOrigin::parse("https://other.example").unwrap();
+    relay.owner.origin = RelayOrigin::parse("https://other.example").unwrap();
+    let mut machine = site.host();
+    machine.owner.machine_id = "machine-other".into();
+    let mut key = site.host();
+    key.owner.public_key = encode_key(&[9; 32]);
     let mut label = site.host();
     label.server_label = String::new();
     for (host, code) in [
         (instance, "SPACE_STORAGE_INVALID"),
         (relay, "SPACE_STORAGE_INVALID"),
         (label, "validation_failed"),
+        (machine, "identity_mismatch"),
+        (key, "identity_mismatch"),
     ] {
         let refused = site.reopen(site.policy(), host, hpke::Suite::import).await;
         assert_eq!(refused.err().unwrap().code(), code);

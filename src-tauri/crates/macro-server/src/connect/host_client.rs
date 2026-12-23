@@ -1,5 +1,5 @@
 //! Space side of the host socket. The service manager owns the listener.
-//! Only the public offer and its challenge cross the process boundary.
+//! Only public identity and association data cross the process boundary.
 use super::{
     association::{Associated, PendingOffer},
     association_store::{record_association, AssociationError, Outcome},
@@ -77,6 +77,50 @@ async fn exchange(socket: &Path, uid: u32, mut request: Value) -> Check<Value> {
 
 async fn call(request: Value) -> Check<Value> {
     exchange(Path::new("/run/macro-server/host.sock"), 0, request).await
+}
+
+/// Identity supplied by the host for one already associated personal space.
+/// No value from the relay can select the host, origin or current instance.
+#[derive(Clone, Debug)]
+pub struct ActiveOwner {
+    pub(super) origin: RelayOrigin,
+    pub(super) space_id: ServerSpaceId,
+    pub(super) instance_id: String,
+    pub(super) machine_id: String,
+    pub(super) public_key: String,
+}
+
+impl ActiveOwner {
+    /// Call only after local readiness. The host can be waiting for this unit.
+    pub async fn discover(space: &ServerSpaceId) -> Check<Self> {
+        Self::from_host(space, call(json!({"op":"space.self"})).await?)
+    }
+
+    pub fn origin(&self) -> &RelayOrigin {
+        &self.origin
+    }
+
+    pub(super) fn from_host(space: &ServerSpaceId, result: Value) -> Check<Self> {
+        let instance = result["instanceId"].as_str().ok_or(INVALID)?;
+        let machine = result["machineId"].as_str().ok_or(INVALID)?;
+        let key = result["publicKey"].as_str().ok_or(INVALID)?;
+        ensure(
+            result["spaceId"] == space.as_str()
+                && result["kind"] == "owner"
+                && result["state"] == "active"
+                && is_opaque_id(instance)
+                && is_opaque_id(machine)
+                && is_32_bytes(key),
+            "identity_mismatch",
+        )?;
+        Ok(Self {
+            origin: RelayOrigin::parse(result["relayOrigin"].as_str().ok_or(INVALID)?)?,
+            space_id: space.clone(),
+            instance_id: instance.into(),
+            machine_id: machine.into(),
+            public_key: key.into(),
+        })
+    }
 }
 
 /// Public machine identity of the still unbound owner.
@@ -206,6 +250,32 @@ mod tests {
             let mut changed = valid.clone();
             changed[field] = json!(value);
             assert!(Owner::from_host(&space, changed).is_err());
+        }
+    }
+
+    #[test]
+    fn only_a_matching_active_owner_may_resume() {
+        let space = ServerSpaceId::parse(A).unwrap();
+        let valid = json!({"machineId":"machine-test", "publicKey":SigningKey::generate().unwrap().0.public_key(),
+            "spaceId":A, "kind":"owner", "state":"active", "instanceId":"instance-test",
+            "relayOrigin":"https://connect.example.test"});
+        let active = ActiveOwner::from_host(&space, valid.clone()).unwrap();
+        assert_eq!(active.origin().as_str(), "https://connect.example.test");
+        assert_eq!(active.instance_id, "instance-test");
+        for (field, value) in [
+            ("kind", json!("guest")),
+            ("state", json!("associating")),
+            ("state", json!("suspended")),
+            ("state", json!("retired")),
+            ("spaceId", json!("other-space")),
+            ("instanceId", Value::Null),
+            ("machineId", json!("bad")),
+            ("publicKey", json!("bad")),
+            ("relayOrigin", json!("http://connect.example.test")),
+        ] {
+            let mut changed = valid.clone();
+            changed[field] = value;
+            assert!(ActiveOwner::from_host(&space, changed).is_err());
         }
     }
 

@@ -12,6 +12,7 @@
 use super::{
     controls::SpaceControls,
     ensure,
+    host_client::ActiveOwner,
     identity::Usage,
     inventory::SpaceInventory,
     keys,
@@ -21,7 +22,7 @@ use super::{
     publications::SpacePublications,
     schedules::SpaceSchedules,
     sealed::SealedSuite,
-    session::{RelayOrigin, Secret},
+    session::Secret,
     store::SpaceInstanceStore,
     transport::{RelayReply, RelayRequest, RelayTransport, TransportError},
     Check, Code,
@@ -47,10 +48,8 @@ use tokio::sync::watch;
 /// comes from a delivery, and nothing has a default value.
 #[derive(Debug, Clone)]
 pub struct HostSettings {
-    /// Relay configured on this server.
-    pub origin: RelayOrigin,
-    /// Instance that the host bound to the space.
-    pub instance_id: String,
+    /// Machine and instance returned by the host over its own socket.
+    pub owner: ActiveOwner,
     /// Name of the server in the association offer.
     pub server_label: String,
     /// Functions to announce. An empty set serves only the reads that need none.
@@ -238,8 +237,14 @@ where
         let kind = admitted.kind();
         ensure(kind == Kind::Owner, "capability_unavailable")?;
         let (instance, binding) =
-            SpaceInstanceStore::resume(&store, &host.origin, &host.instance_id).await?;
-        ensure(binding.usage == Usage::Personal, "identity_mismatch")?;
+            SpaceInstanceStore::resume(&store, &host.owner.origin, &host.owner.instance_id).await?;
+        ensure(
+            binding.usage == Usage::Personal
+                && binding.space_id == host.owner.space_id.as_str()
+                && binding.machine_id == host.owner.machine_id
+                && binding.machine_signing_public_key == host.owner.public_key,
+            "identity_mismatch",
+        )?;
         let (signing_key, suite) = keys::load(&store, Some(&binding), import).await?;
 
         let (models, settings) = PersonalModels::restore(store.clone(), kind).await?;
@@ -281,7 +286,7 @@ where
             instance.clone(),
             clock.clone(),
             Instance {
-                origin: host.origin,
+                origin: host.owner.origin,
                 binding,
                 signing_key,
                 suite,
