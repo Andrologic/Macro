@@ -93,6 +93,11 @@ synthétique. Elle ne sollicite aucun fournisseur externe.
 
 ## Résultat serveur sur Ubuntu 24.04.5 LTS x86-64
 
+Sur la révision `75cffe97a` avec Argentic `30bdfa2` chargé depuis son archive
+Git locale, la référence serveur passe en 3,00 secondes. Elle retrouve le
+rapport attendu et le refus `NOT_FOUND` depuis le second espace. Le contrôle
+des dépendances ne trouve ni Tauri ni WebView.
+
 Sur la révision `91dea074`, avec Rust 1.95.0 dans un conteneur Ubuntu, le
 scénario serveur passe en 6,16 secondes. Le départ unique, les événements,
 le verdict, le rapport et le refus depuis l’autre espace correspondent à la
