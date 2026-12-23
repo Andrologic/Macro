@@ -342,6 +342,7 @@ pub struct Producer<T, S, H, C, P = NoPublications> {
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
     session: Option<ServiceSession>,
+    session_synced: bool,
     /// The relay answered 401 to the current session, even if the step went on.
     session_refused: AtomicBool,
 }
@@ -374,6 +375,7 @@ where
             instance,
             capabilities,
             session: None,
+            session_synced: false,
             session_refused: AtomicBool::new(false),
         })
     }
@@ -401,6 +403,7 @@ where
             instance: self.instance,
             capabilities,
             session: self.session,
+            session_synced: self.session_synced,
             session_refused: self.session_refused,
         })
     }
@@ -433,6 +436,7 @@ where
         )
         .await?;
         self.session = Some(session);
+        self.session_synced = false;
         *self.session_refused.get_mut() = false;
         Ok(())
     }
@@ -773,13 +777,19 @@ where
         Ok((request, answer))
     }
 
+    fn needs_session(&mut self) -> bool {
+        *self.session_refused.get_mut()
+            || self
+                .session
+                .as_ref()
+                .is_none_or(|session| session.needs_renewal(self.clock.now()))
+    }
+
     async fn ensure_session(&mut self) -> Check {
-        let now = self.clock.now();
-        let refused = *self.session_refused.get_mut();
-        match &self.session {
-            Some(session) if !refused && !session.needs_renewal(now) => Ok(()),
-            _ => self.connect().await,
+        if self.needs_session() {
+            self.connect().await?;
         }
+        Ok(())
     }
 
     /// The next call proves the key again after the relay refused the session.
@@ -896,3 +906,6 @@ fn request_id() -> Check<String> {
         super::session::Secret::generate()?.expose()
     ))
 }
+
+#[cfg(target_os = "linux")]
+mod resident;

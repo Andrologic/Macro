@@ -76,8 +76,8 @@ fichiers. La relecture les précède immédiatement, sans transaction commune. U
 changement de droits dans cet intervalle n’annule pas le segment, mais la
 confirmation relit tout. `confirm` copie la version avant de demander
 l’autorisation. Après un refus, cette copie n’est liée à aucune version et `purge`
-la supprime à l’expiration de la réception. L’appelant doit exécuter `sync_revocations` pour
-actualiser la séquence locale avant de traiter les publications.
+la supprime à l’expiration de la réception. La boucle `Producer::run` actualise la séquence locale avant de traiter les
+publications. Un appelant qui utilise `step` seul doit exécuter `sync_revocations` au préalable.
 
 ## Routes proposées
 
@@ -163,8 +163,17 @@ incorrectes. Elle reste en mémoire : un redémarrage impose d’en créer une a
 Lire les révocations à chaque reconnexion, puis toutes les 30 secondes. Un
 mandat n’est renouvelé qu’après une lecture complète. Avant de demander une
 validation, le producteur vérifie les révocations locales et celles déjà reçues,
-même si la dernière page est vide. L’appelant espace les
-nouvelles tentatives après une erreur.
+même si la dernière page est vide. Sous Linux, `Producer::run` réserve 25 secondes pour
+la prochaine attente de commande. Si ce délai empiète sur la prochaine
+synchronisation, le producteur lit les révocations en avance. Une commande
+en cours peut retarder la lecture. La boucle publie aussi les changements de
+droits en attente. Si cette publication ouvre une nouvelle session, elle
+synchronise cette session avant d’accepter une commande.
+
+Après une erreur, la boucle attend une seconde et double le délai à chaque
+échec consécutif, jusqu’à 30 secondes. Un arrêt interrompt ce délai et laisse
+une livraison en cours se terminer. La boucle est exercée avec le relais
+de test. Son raccordement au démarrage de l’espace reste à faire.
 
 ## Stockage
 

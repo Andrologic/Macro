@@ -372,9 +372,7 @@ async fn register_offer_against_bun_relay() {
     )
     .unwrap();
     let mut producer = producer.with_publications(service).unwrap();
-    producer.connect().await.unwrap();
-    assert_eq!(producer.sync_revocations().await.unwrap(), 0);
-    for operation in [
+    let operations = [
         "rights.read",
         "capabilities.read",
         "publication.begin",
@@ -383,56 +381,74 @@ async fn register_offer_against_bun_relay() {
         "publication.prepare",
         "publication.confirm",
         "operation.read",
-    ] {
-        if operation == "publication.begin" {
-            writeln!(pipe, "{}", encode_base64(&report::archive())).unwrap();
+    ];
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let (answered, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let mut remaining = operations.len();
+    let resident = producer.run(receiver, |outcome| {
+        if outcome == Ok(Step::Idle) {
+            return;
         }
-        let request = Message::parse(next().as_bytes()).unwrap();
-        assert_eq!(request.value()["operation"], operation);
-        let mut envelope = json!({
-            "contract": CONTRACT, "type":"sealed", "direction":"request",
-            "request_id":request.value()["request_id"], "account_id":actor.account_id,
-            "session_id":actor.session_id, "device_id":actor.device_id,
-            "instance_id":binding.instance_id, "operation":operation,
-            "expires_at":timestamp(Wall.now()+60_000).unwrap(), "suite":SUITE,
-            "sender_public_key":device.public_key(),
-            "recipient_public_key":binding.instance_encryption_public_key,
-        });
-        let (enc, body) = device
-            .seal(
-                &binding.instance_encryption_public_key,
-                &sealed_associated_data(&envelope).unwrap(),
-                &request.to_bytes().unwrap(),
-            )
-            .unwrap();
-        envelope["encapsulated_key"] = enc.into();
-        envelope["ciphertext"] = encode_base64(&body).into();
-        writeln!(pipe, "{envelope}").unwrap();
-        assert_eq!(producer.step().await.unwrap(), Step::Answered);
-        let reply = Message::parse(next().as_bytes()).unwrap();
-        let peers = Peers {
-            device: actor,
-            binding,
-            device_key: device.public_key(),
-            now: Wall.now(),
-        };
-        check_envelope(&reply, peers).unwrap();
-        let fields = reply.value();
-        let clear = device
-            .open(
-                &binding.instance_encryption_public_key,
-                text(&fields["encapsulated_key"]),
-                &sealed_associated_data(fields).unwrap(),
-                &decode_base64(text(&fields["ciphertext"])).unwrap(),
-            )
-            .unwrap();
-        let answer = Message::parse(&clear).unwrap();
-        check_opened(&reply, &answer, peers).unwrap();
-        request.validate_exchange(&answer).unwrap();
-        writeln!(pipe, "{}", answer.value()).unwrap();
-    }
-    assert_eq!(next(), binding.instance_id);
-    writeln!(pipe, "stop").unwrap();
+        assert_eq!(outcome.unwrap(), Step::Answered);
+        answered.send(()).unwrap();
+        remaining -= 1;
+        if remaining == 0 {
+            stop.send(true).unwrap();
+        }
+    });
+    let desktop = async {
+        for operation in operations {
+            if operation == "publication.begin" {
+                writeln!(pipe, "{}", encode_base64(&report::archive())).unwrap();
+            }
+            let request = Message::parse(next().as_bytes()).unwrap();
+            assert_eq!(request.value()["operation"], operation);
+            let mut envelope = json!({
+                "contract": CONTRACT, "type":"sealed", "direction":"request",
+                "request_id":request.value()["request_id"], "account_id":actor.account_id,
+                "session_id":actor.session_id, "device_id":actor.device_id,
+                "instance_id":binding.instance_id, "operation":operation,
+                "expires_at":timestamp(Wall.now()+60_000).unwrap(), "suite":SUITE,
+                "sender_public_key":device.public_key(),
+                "recipient_public_key":binding.instance_encryption_public_key,
+            });
+            let (enc, body) = device
+                .seal(
+                    &binding.instance_encryption_public_key,
+                    &sealed_associated_data(&envelope).unwrap(),
+                    &request.to_bytes().unwrap(),
+                )
+                .unwrap();
+            envelope["encapsulated_key"] = enc.into();
+            envelope["ciphertext"] = encode_base64(&body).into();
+            writeln!(pipe, "{envelope}").unwrap();
+            replies.recv().await.unwrap();
+            let reply = Message::parse(next().as_bytes()).unwrap();
+            let peers = Peers {
+                device: actor,
+                binding,
+                device_key: device.public_key(),
+                now: Wall.now(),
+            };
+            check_envelope(&reply, peers).unwrap();
+            let fields = reply.value();
+            let clear = device
+                .open(
+                    &binding.instance_encryption_public_key,
+                    text(&fields["encapsulated_key"]),
+                    &sealed_associated_data(fields).unwrap(),
+                    &decode_base64(text(&fields["ciphertext"])).unwrap(),
+                )
+                .unwrap();
+            let answer = Message::parse(&clear).unwrap();
+            check_opened(&reply, &answer, peers).unwrap();
+            request.validate_exchange(&answer).unwrap();
+            writeln!(pipe, "{}", answer.value()).unwrap();
+        }
+        assert_eq!(next(), binding.instance_id);
+        writeln!(pipe, "stop").unwrap();
+    };
+    tokio::join!(resident, desktop);
     drop(producer);
     let counts: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM server_deployments WHERE state='enabled'),

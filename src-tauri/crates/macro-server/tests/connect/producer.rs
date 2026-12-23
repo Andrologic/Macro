@@ -837,3 +837,100 @@ fn a_session_refused_during_an_authorization_is_opened_again() {
     assert_eq!(bench.step().unwrap(), Step::Idle);
     assert_eq!(opened(&bench), 2);
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn resident_retries_sync_before_delivery_and_finishes_a_grant_on_shutdown() {
+    let mut bench = bench(&ALL);
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    bench.deliver(&grant(), |_| {});
+    let relay = bench.relay.clone();
+    relay.0.lock().unwrap().meanwhile = Some(Box::pin(async move {
+        stop.send(true).unwrap();
+    }));
+    let mut steps = vec![];
+    bench
+        .producer
+        .run(receiver, |outcome| {
+            steps.push(outcome);
+            if steps.len() == 1 {
+                let mut state = relay.0.lock().unwrap();
+                assert!(state.authorized.is_empty());
+                state.messages.push_back(page(0, 1, true));
+            }
+            assert!(steps.len() <= 2);
+        })
+        .await;
+    assert_eq!(steps, [Err(Code("unavailable")), Ok(Step::Answered)]);
+    assert_eq!(bench.store.0.lock().unwrap().sequence, 1);
+    assert_eq!(bench.commits(), 1);
+    assert_eq!(bench.opened()["result"]["receipt"]["state"], "applied");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn resident_rechecks_revocations_when_the_relay_closes_the_session() {
+    let mut bench = bench(&ALL);
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let relay = bench.relay.clone();
+    relay
+        .0
+        .lock()
+        .unwrap()
+        .messages
+        .extend([page(0, 1, true), page(1, 1, true)]);
+    let mut steps = vec![];
+    bench
+        .producer
+        .run(receiver, |outcome| {
+            steps.push(outcome);
+            match steps.len() {
+                1 => relay.0.lock().unwrap().expire_session = true,
+                2 => (),
+                3 => stop.send(true).unwrap(),
+                _ => panic!("poll after shutdown"),
+            }
+        })
+        .await;
+    assert_eq!(
+        steps,
+        [Ok(Step::Idle), Err(Code("unauthorized")), Ok(Step::Idle)]
+    );
+    assert_eq!(bench.store.0.lock().unwrap().sequence, 2);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn resident_syncs_again_if_publishing_rights_opens_a_new_session() {
+    let mut bench = bench(&ALL);
+    let granted = bench.ask(&grant())["result"]["receipt"]["result"].clone();
+    let mut published = valid("response-rights-publish").value().clone();
+    published["result"]["rights"] = granted;
+    bench
+        .clock
+        .0
+        .fetch_add(SESSION_MS - RENEW_MS - 1, Ordering::Relaxed);
+    {
+        let mut relay = bench.relay.0.lock().unwrap();
+        relay.calls.clear();
+        relay.latency = 1;
+        relay
+            .messages
+            .extend([page(0, 1, true), published, page(1, 1, true)]);
+    }
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let mut steps = 0;
+    bench
+        .producer
+        .run(receiver, |outcome| {
+            assert_eq!(outcome, Ok(Step::Idle));
+            steps += 1;
+            if steps == 2 {
+                stop.send(true).unwrap();
+            }
+        })
+        .await;
+    let relay = bench.relay.0.lock().unwrap();
+    assert_eq!(relay.calls.iter().filter(|path| *path == "poll").count(), 1);
+    assert_eq!(bench.store.0.lock().unwrap().sequence, 2);
+}
