@@ -76,6 +76,7 @@ struct Relay {
     generations: Arc<Mutex<Vec<String>>>,
     /// Time of each validation, by the relay's clock.
     validated: Arc<Mutex<Vec<i64>>>,
+    waiting: Option<Arc<tokio::sync::Notify>>,
     answers: mpsc::UnboundedSender<Value>,
 }
 
@@ -137,6 +138,10 @@ impl RelayTransport for Relay {
                         "complete": true, "revocations": revocations[after as usize..],
                     }
                 })
+            }
+            Route::Poll { .. } if self.waiting.is_some() => {
+                self.waiting.as_ref().unwrap().notify_one();
+                return std::future::pending().await;
             }
             Route::Poll { .. } => match self.deliveries.lock().unwrap().pop_front() {
                 Some(delivery) => delivery,
@@ -302,6 +307,7 @@ impl Site {
             revocations: Default::default(),
             generations: Default::default(),
             validated: Default::default(),
+            waiting: None,
             answers: answer,
         };
         let desktop = Desktop {
@@ -699,4 +705,50 @@ async fn another_association_key_or_setting_interrupts_nothing() {
     let pending = "SELECT count(*) FROM server_operations WHERE state = 'accepted'";
     assert_eq!(site.count(pending).await, 1);
     assert!(site.desktop.relay.generations.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_policy_replaced_before_start_sends_nothing() {
+    let site = Site::new().await;
+    let space = site.started().await;
+    let mut policy: Value =
+        serde_json::from_slice(&std::fs::read(site.policy_file()).unwrap()).unwrap();
+    policy["revision"] = 3.into();
+    std::fs::write(site.policy_file(), policy.to_string()).unwrap();
+    let (_stop, receiver) = watch::channel(false);
+    let result = space
+        .run(
+            receiver,
+            |_| panic!("unexpected delivery"),
+            |_| panic!("unexpected tick"),
+        )
+        .await;
+    assert_eq!(result, Err(Code("forbidden")));
+    assert!(site.desktop.relay.generations.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn closing_the_policy_interrupts_a_long_poll_without_waiting_for_connect() {
+    let mut site = Site::new().await;
+    let waiting = Arc::new(tokio::sync::Notify::new());
+    site.desktop.relay.waiting = Some(waiting.clone());
+    let space = site.started().await;
+    let (_stop, receiver) = watch::channel(false);
+    let resident = space.run(receiver, |_| {}, |_| {});
+    let suspend = async {
+        waiting.notified().await;
+        let mut policy: Value =
+            serde_json::from_slice(&std::fs::read(site.policy_file()).unwrap()).unwrap();
+        policy["admission"] = "closed".into();
+        policy["reason"] = "suspended".into();
+        std::fs::write(site.policy_file(), policy.to_string()).unwrap();
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(resident, suspend)
+    })
+    .await
+    .unwrap();
+    assert_eq!(result, Err(Code("forbidden")));
+    assert_eq!(site.desktop.relay.generations.lock().unwrap().len(), 1);
+    assert_eq!(site.count("SELECT count(*) FROM server_runs").await, 0);
 }

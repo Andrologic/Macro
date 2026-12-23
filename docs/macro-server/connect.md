@@ -478,6 +478,13 @@ serveur et les capacités qualifiées. Aucune valeur n’est fournie par défaut
 L’appelant fournit aussi le transport et l’importateur de `SealedSuite`. Le choix
 d’une bibliothèque HPKE de production reste ouvert.
 
+La boucle compare la politique locale à celle du démarrage avant chaque envoi,
+au retour du relais et chaque seconde pendant les attentes. Si le fichier est
+illisible, fermé ou remplacé par une autre révision, elle interrompt l’attente
+réseau, écarte la réponse et se termine avec `forbidden`. L’hôte doit rouvrir
+l’espace pour reprendre. Ce contrôle ne remplace ni la vérification à chaque
+départ ni l’arrêt du processus par l’hôte.
+
 **Limites.**
 
 - Sans mandat actif ou sans relais capable de fournir la preuve, les droits de
@@ -487,8 +494,6 @@ d’une bibliothèque HPKE de production reste ouvert.
   jusqu’à leur fin ou celle du processus. Le démarrage suivant les marque interrompues.
 - Un changement de modèle ou de connexion exige une nouvelle reprise, car le
   catalogue des publications n’est lu qu’une fois.
-- Une politique fermée pendant l’exécution bloque les départs et les nouveaux
-  horaires, mais pas les autres demandes. L’hôte doit arrêter le processus.
 - Les réceptions expirées sont purgées à la reprise et à chaque nouvelle
   publication, sans passage périodique.
 - Aucun signal de disponibilité n’est émis.

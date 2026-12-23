@@ -10,9 +10,7 @@
 //! - interrupt the runs of the engine when it stops. They go on until they end or
 //!   until the process does. The next start then marks them as interrupted;
 //! - follow a change of the models or of their connections. The catalogue of the
-//!   publications is read once, so such a change needs another start;
-//! - stop the loop when the host closes the admission. Departures and schedules
-//!   read the policy each time, but the host must stop the process.
+//!   publications is read once, so such a change needs another start.
 use super::{
     controls::SpaceControls,
     ensure,
@@ -27,7 +25,7 @@ use super::{
     sealed::SealedSuite,
     session::{RelayOrigin, Secret},
     store::SpaceInstanceStore,
-    transport::RelayTransport,
+    transport::{RelayReply, RelayRequest, RelayTransport, TransportError},
     Check, Code,
 };
 use crate::{
@@ -38,7 +36,7 @@ use crate::{
     deployment::{HostInspector, Launches, ModelAccess, Publications, Qualified},
     error::SpaceError,
     host::Kind,
-    policy::{AdmissionError, PolicyGate},
+    policy::{AdmissionError, Policy, PolicyGate},
     recovery::StartupReport,
     store::SpaceStore,
 };
@@ -125,9 +123,56 @@ impl From<Code> for ReopenError {
     }
 }
 
+/// Bind one running producer to the exact open policy admitted at startup.
+/// The planner still admits each departure separately under its database lock.
+struct AdmissionWatch {
+    gate: PolicyGate,
+    admitted: Policy,
+    closed: watch::Sender<bool>,
+}
+
+impl AdmissionWatch {
+    fn open(&self) -> bool {
+        if *self.closed.borrow() {
+            return false;
+        }
+        if self
+            .gate
+            .storage()
+            .is_ok_and(|policy| policy == self.admitted)
+        {
+            return true;
+        }
+        self.closed.send_replace(true);
+        false
+    }
+}
+
+struct AdmittedRelay<T> {
+    inner: T,
+    admission: Arc<AdmissionWatch>,
+}
+
+impl<T: RelayTransport + Sync> RelayTransport for AdmittedRelay<T> {
+    async fn send(&self, request: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
+        if !self.admission.open() {
+            return Err(TransportError::Offline);
+        }
+        let mut closed = self.admission.closed.subscribe();
+        tokio::select! {
+            biased;
+            _ = closed.wait_for(|done| *done) => Err(TransportError::Interrupted),
+            result = self.inner.send(request) => {
+                // In particular, never dispatch a delivery returned after closure.
+                if self.admission.open() { result } else { Err(TransportError::Interrupted) }
+            }
+        }
+    }
+}
+
 /// Producer with the services of a personal space.
 type PersonalProducer<T, H, C> = Producer<
-    T,
+    AdmittedRelay<T>,
     SpaceInstanceStore,
     H,
     C,
@@ -141,6 +186,7 @@ type PersonalProducer<T, H, C> = Producer<
 /// Associated personal space, ready to run. Nothing was sent to the relay yet.
 pub struct PersonalSpace<T, H, C> {
     producer: PersonalProducer<T, H, C>,
+    admission: Arc<AdmissionWatch>,
     launches: Arc<Launches<PersonalModels, C>>,
 }
 
@@ -185,7 +231,8 @@ where
         clock: C,
         import: impl FnOnce(&[u8; 32]) -> Check<H>,
     ) -> Result<(Self, StartupReport), ReopenError> {
-        let kind = admitted_kind(&policy, &store).await?;
+        let admitted = admitted_policy(&policy, &store).await?;
+        let kind = admitted.kind();
         ensure(kind == Kind::Owner, "capability_unavailable")?;
         let (instance, binding) =
             SpaceInstanceStore::resume(&store, &host.origin, &host.instance_id).await?;
@@ -210,8 +257,16 @@ where
             host.qualified.clone(),
         )
         .await?;
+        let admission = Arc::new(AdmissionWatch {
+            gate: policy.clone(),
+            admitted,
+            closed: watch::channel(false).0,
+        });
         let producer = Producer::new(
-            transport,
+            AdmittedRelay {
+                inner: transport,
+                admission: admission.clone(),
+            },
             instance.clone(),
             clock.clone(),
             Instance {
@@ -235,7 +290,14 @@ where
             .with_launches(SpaceLaunches::new(launches.clone(), instance.clone()))?
             .with_schedules(SpaceSchedules::new(launches.clone(), instance.clone()))?
             .with_controls(SpaceControls::new(launches.clone(), instance))?;
-        Ok((Self { producer, launches }, report))
+        Ok((
+            Self {
+                producer,
+                launches,
+                admission,
+            },
+            report,
+        ))
     }
 
     /// Functions that this space announces.
@@ -247,34 +309,58 @@ where
     /// or its sender disappears. A delivery or a pass already started ends first.
     ///
     /// See [`Producer::run_with_launches`] for the start without the relay. An
-    /// error means that the relay refused, or that its revocations could not be
-    /// read: no departure was started. `report` and `scheduled` receive every
-    /// outcome, and neither of them proves that the space is ready.
+    /// initial refusal or failed sync prevents startup. A later policy change
+    /// stops the loop with `forbidden`, even during a long poll.
+    /// Neither callback proves that the space is ready.
     pub async fn run(
         mut self,
-        stop: watch::Receiver<bool>,
+        mut stop: watch::Receiver<bool>,
         report: impl FnMut(Check<Step>),
         scheduled: impl FnMut(TickReport),
     ) -> Check {
-        self.producer
-            .run_with_launches(&self.launches, stop, report, scheduled)
-            .await
+        if *stop.borrow() || stop.has_changed().is_err() {
+            return Ok(());
+        }
+        ensure(self.admission.open(), "forbidden")?;
+        let (shutdown, receiver) = watch::channel(false);
+        let running = self
+            .producer
+            .run_with_launches(&self.launches, receiver, report, scheduled);
+        tokio::pin!(running);
+        let mut closed = self.admission.closed.subscribe();
+        let mut check = tokio::time::interval(std::time::Duration::from_secs(1));
+        let result = loop {
+            tokio::select! {
+                result = &mut running => break result,
+                _ = stop.wait_for(|done| *done) => {},
+                _ = closed.wait_for(|done| *done) => {},
+                // Also observe closure during transport backoff and long polls.
+                _ = check.tick() => if self.admission.open() { continue; },
+            }
+            shutdown.send_replace(true);
+            break running.await;
+        };
+        ensure(!*self.admission.closed.borrow(), "forbidden")?;
+        result
     }
 }
 
 /// Apply the rules of a departure without starting one: the database, its hold,
 /// the policy and the account that both must name.
-async fn admitted_kind(policy: &PolicyGate, store: &SpaceStore) -> Result<Kind, AdmissionError> {
+async fn admitted_policy(
+    policy: &PolicyGate,
+    store: &SpaceStore,
+) -> Result<Policy, AdmissionError> {
     let mut tx = store
         .pool()
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(SpaceError::from)?;
     let admission = policy.admit(&mut tx).await?;
-    let kind = admission.policy().kind();
+    let snapshot = admission.policy().clone();
     tx.commit().await.map_err(SpaceError::from)?;
     admission.confirm()?;
-    Ok(kind)
+    Ok(snapshot)
 }
 
 #[cfg(test)]

@@ -214,7 +214,7 @@ impl Policy {
 }
 
 /// Reads the policy of one locked space.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PolicyGate {
     context: SpaceContext,
     /// State directory of the host, which contains `spaces/<SpaceId>`.
