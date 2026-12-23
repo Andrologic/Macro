@@ -108,6 +108,46 @@ backup)
     root=$state/spaces/$a
     work=$(as "$a" mktemp -d /var/tmp/transfer.XXXXXXXX) || exit 1
     as "$a" sh -c 'umask 077; echo synthetic >"$1/config/receipt"' sh "$root" || exit 1
+    # Synthetic state of a stopped server. All SQLite files belong to its account.
+    as "$a" python3 -I - "$root" <<'PYTHON' || exit 1
+import os, sqlite3, sys
+from pathlib import Path
+os.umask(0o077)
+root = Path(sys.argv[1])
+folder = root / "data/agsdl-working-folders/run-live"
+folder.mkdir(parents=True)
+(folder / "report").write_text("before interruption")
+db = sqlite3.connect(root / "data/macro.db")
+db.execute("PRAGMA foreign_keys=ON")
+digest = "c" * 64
+artifact = "f" * 36
+with db:
+    db.execute("""UPDATE server_space SET hold='none', relay_origin='https://relay.example',
+        account_id='account-demo', instance_id='instance-source', rights_validated_at_ms=1""")
+    db.execute("INSERT INTO architect_projects (id,name) VALUES ('project','Synthetic')")
+    db.execute("""INSERT INTO architect_blueprints (id,project_id,name,artifact_id,storage_state)
+        VALUES ('blueprint','project','Synthetic',?,'draft')""", (artifact,))
+    db.execute("""INSERT INTO architect_versions
+        (blueprint_id,number,revision,artifact_id,storage_state,archive_sha256)
+        VALUES ('blueprint',1,1,?,'archive',?)""", (artifact,digest))
+    db.execute("""INSERT INTO architect_launch_schedules
+        (id,blueprint_id,number,settings_json,timing_json,next_at_ms,inflight_at_ms)
+        VALUES ('schedule','blueprint',1,'{}','{}',20,10)""")
+    db.execute("""INSERT INTO engine_flow030_runs VALUES
+        ('live','flow','snap','0','{}','{}','{"verdict":null,"stopping":false,"activations":[]}')""")
+    db.execute("""INSERT INTO engine_start030_requests VALUES
+        ('request-live','{}','live','flow','snap','0','{}','{}')""")
+    db.execute("""INSERT INTO engine_flow030_owners VALUES
+        ('live','flow','snap','0','0','generation','live',?)""", (digest,))
+    db.execute("""INSERT INTO architect_launch_runs VALUES
+        ('live','blueprint',1,?,NULL,?,1,'{}')""", (digest,str(folder)))
+    db.execute("INSERT INTO server_deployments VALUES ('deploy','system','enabled','active',1)")
+    db.execute("INSERT INTO server_deployment_revisions VALUES ('deploy',1,'blueprint',1,?,'{}')", (digest,))
+    db.execute("INSERT INTO server_runs VALUES ('live','deploy',1,NULL,5,NULL)")
+    db.execute("""INSERT INTO server_operations VALUES
+        ('lost','actor','run.start','target',?,'accepted',NULL,1)""", (digest,))
+db.close()
+PYTHON
     is "offline backup" 0 "$(code as "$a" "$server" backup --space-id "$a" --root "$root" --to "$work/copy")"
     as "$a" tar -C "$work" -cf - copy >backup.tar || exit 1
     ;;
@@ -123,9 +163,21 @@ restore)
     as "$a" tar -C "$work" -xf - <backup.tar || exit 1
     key=$(sha256sum "$state/keys/$a.cred")
     is "restore as target account" 0 "$(code as "$a" "$server" restore --space-id "$a" --root "$root" --from "$work/copy")"
+    is "restore reports unfinished work" 1 "$(grep -c '1 former instances, 1 interrupted runs, 1 uncertain operations' last.log)"
     is "configuration transferred" synthetic "$(as "$a" cat "$root/config/receipt")"
     is "target credential retained" yes "$([ "$key" = "$(sha256sum "$state/keys/$a.cred")" ] && echo yes || echo no)"
+    ;&
+restored)
+    root=$state/spaces/$a
     real_start "$a" 69
+    query() { as "$a" python3 -I sql.py "$root/data/macro.db" "$1"; }
+    is "one interrupted run" "[(1, 1)]" "$(query 'SELECT count(*), count(ended_at_ms) FROM server_runs')"
+    is "engine quarantine" "[('live',)]" "$(query 'SELECT system_id FROM engine_stop_quarantine')"
+    is "command without receipt" "[('unknown', 'OUTCOME_UNKNOWN')]" "$(query "SELECT state,json_extract(receipt_json,'$.code') FROM server_operations WHERE operation_id='lost'")"
+    is "old mandate revoked" "[('revoked',)]" "$(query 'SELECT mandate FROM server_deployments')"
+    is "deadline still reserved" "[(10, 20)]" "$(query 'SELECT inflight_at_ms,next_at_ms FROM architect_launch_schedules')"
+    is "new working folder" "[('$root/data/agsdl-working-folders/run-live',)]" "$(query 'SELECT working_folder FROM architect_launch_runs')"
+    is "previous report unchanged" "before interruption" "$(as "$a" cat "$root/data/agsdl-working-folders/run-live/report")"
     is "diagnosis after reopening" 1 "$(code diagnose_space "$a")"
     is "database bound to target" ok "$(awk '$2 == "sqlite.identity" {print $1}' last.log)"
     is "restore hold after reopening" 1 "$(grep -c '^defect .*association .*restored space waits' last.log)"

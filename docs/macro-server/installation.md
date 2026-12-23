@@ -381,8 +381,8 @@ Avec le paquet et l’image Ubuntu vérifiée de la recette Q4, exécuter
 bash dev/macro-server/system-test/run.sh --recovery dist/macro-server/macro-server_*_"$arch".deb "$image"
 ```
 
-Le 23 décembre 2026, les 39 contrôles ont réussi en 89 secondes sur ARM64
-avec le binaire de développement de `78c6ef165`. La première VM sauvegarde
+Le 23 décembre 2026, les 59 contrôles ont réussi en 179 secondes sur ARM64
+avec le binaire de développement de `75cffe97a`. La première VM sauvegarde
 son espace sous le compte Linux du propriétaire puis s’éteint. La seconde
 démarre sur un disque vierge. Le banc vérifie que les identifiants des
 machines et des espaces diffèrent. Seule la sauvegarde passe de l’une à l’autre.
@@ -392,6 +392,13 @@ Sur la cible, la restauration intervient après la préparation du compte,
 de configuration synthétique et vérifie que la clé de la cible reste identique.
 Le vrai service rouvre la base et rend 69. Le diagnostic confirme que la base
 appartient au nouvel espace et que la reprise attend une nouvelle association.
+
+La base source contient un état synthétique préparé sous le compte de l’espace.
+La commande de restauration signale une ancienne instance, un travail interrompu
+et une commande sans reçu. À la réouverture puis après redémarrage de la VM cible,
+le banc vérifie que le travail reste en quarantaine, que le mandat est révoqué
+et que la commande conserve `OUTCOME_UNKNOWN`. Il contrôle aussi la réservation
+de l’échéance, le nouveau chemin du dossier de travail et le contenu du rapport.
 
 Ces deux machines ne sont pas associées à Connect. La révocation de l’ancienne
 instance et le départ unique sont testés [séparément avec le relais local](../../dev/macro-server/relay/attestations.md#restauration-entre-deux-espaces).

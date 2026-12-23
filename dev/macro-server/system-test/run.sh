@@ -127,6 +127,11 @@ if "$recovery"; then
     phase restore
     [ "$source_space" != "$(guest sudo cat /opt/q4/spaces)" ] || exit 1
     [ "$failed" = 0 ] || exit 1
+    before=$(boot_id)
+    guest sudo systemctl reboot || true
+    wait_boot "$before"
+    phase restored
+    [ "$failed" = 0 ] || exit 1
     echo "Recovery between two machines passed (${SECONDS} s)."
     exit 0
 fi
