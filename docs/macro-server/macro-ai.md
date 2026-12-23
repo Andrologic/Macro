@@ -126,9 +126,27 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml -p macro-server --test 
 ```
 
 Le [service temporaire](../../dev/macro-server/relay/macroAi.ts) écoute sur
-`127.0.0.1` avec un certificat éphémère. Deux invités envoient le même
-identifiant d’appel. Chacun reçoit la réponse de son espace. Le premier
-rejoue sa demande.
+`127.0.0.1` avec un certificat éphémère. Deux espaces invités déploient le même
+système avec les mêmes identifiants locaux. Dans chaque espace, le vrai
+`Planner` traite deux échéances quotidiennes, les 11 et 12 janvier 2026 à
+8 h, heure de Paris. L’horloge est simulée. Le test vérifie qu’aucun départ
+n’a lieu une milliseconde avant chaque échéance.
+
+Le [lanceur de test](../../src-tauri/crates/macro-server/tests/macro_ai/planner.rs)
+vérifie l’autorisation, crée les lignes d’exécution et les lie à l’échéance
+dans une seule transaction. Le banc utilise l’identifiant renvoyé par le
+planificateur pour appeler Macro AI. Il écrit lui-même le verdict et le champ
+`results.report` à partir de la réponse HTTPS. Il n’exécute pas Argentic.
+
+Le premier matin, chaque invité reçoit un rapport qui identifie son espace
+et son appel, pour trois unités. Après chaque échéance, le test ferme et rouvre
+les deux bases et leurs coffres, recrée les planificateurs et vérifie les
+rapports et les mesures par exécution. Les passages répétés et la reprise
+ne créent qu’un départ et une exécution par échéance dans chaque espace.
+
+Le deuxième matin, les compteurs ont été renouvelés. Les deux invités
+envoient le même identifiant d’appel. Chacun reçoit la réponse de son espace.
+Le premier rejoue sa demande sans nouvelle consommation.
 
 Le service retient ensuite un appel de chaque compte. Une fois les deux arrivés,
 le test retire l’accès du premier, puis libère les réponses une par une avec des
@@ -139,7 +157,9 @@ mesures différentes.
 | Retiré | `MACRO_AI_WITHDRAWN`, réponse non transmise | Sa mesure remplace sa réservation. |
 | Autre | Sa propre réponse, après la fin de l’appel retiré | Réservation intacte jusqu’à sa mesure. |
 
-Le premier ne peut plus envoyer d’appel. Le second continue jusqu’au plafond.
+Le premier ne peut plus envoyer d’appel. Il conserve son rapport de la veille
+et termine la journée à cinq unités, sans nouveau rapport. Le second reçoit
+son nouveau rapport et continue jusqu’au plafond de sept unités.
 L’ordre dépend des signaux du test, sans délai d’attente fixe. Les routes `/held` et
 `/release` servent seulement à ce pilotage.
 

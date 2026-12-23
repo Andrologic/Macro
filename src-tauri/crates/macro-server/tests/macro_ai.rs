@@ -9,6 +9,8 @@ mod https;
 #[path = "support/installation.rs"]
 #[allow(dead_code, reason = "shared by every test target")]
 mod installation;
+#[path = "macro_ai/planner.rs"]
+mod planner;
 #[allow(dead_code, reason = "shared by every test target")]
 mod support;
 
@@ -245,16 +247,21 @@ fn request(id: &str, maximum: u64) -> CallRequest {
     }
 }
 
-impl Guest {
-    /// Associated space with one active run, but neither access nor limit.
-    async fn bare(installation: &Arc<Installation>, id: &'static str, kind: &str) -> Self {
-        installation.create(id);
-        installation.write_policy(id, &policy(id, kind, None));
-        let store = open_store(installation, id).await;
-        let hash = "a".repeat(64);
-        let artifact = "f".repeat(36);
-        let sql = format!(
-            "UPDATE server_space SET hold = 'none', relay_origin = '{RELAY}',
+async fn deployment(
+    installation: &Installation,
+    id: &str,
+    kind: &str,
+    mandate: Option<serde_json::Value>,
+) -> Arc<SpaceStore> {
+    let state = if mandate.is_some() { "active" } else { "none" };
+    let configuration = mandate.map_or_else(|| json!({}), |m| json!({"mandate": m}));
+    installation.create(id);
+    installation.write_policy(id, &policy(id, kind, None));
+    let store = open_store(installation, id).await;
+    let hash = "a".repeat(64);
+    let artifact = "f".repeat(36);
+    let sql = format!(
+        "UPDATE server_space SET hold = 'none', relay_origin = '{RELAY}',
                  account_id = 'account-{id}', instance_id = 'instance-{id}',
                  rights_validated_at_ms = 1;
              INSERT INTO architect_projects (id, name) VALUES ('project', 'Synthetic');
@@ -264,23 +271,40 @@ impl Guest {
                  (blueprint_id, number, revision, artifact_id, storage_state, archive_sha256)
                  VALUES ('blueprint', 1, 1, '{artifact}', 'archive', '{hash}');
              INSERT INTO server_deployments VALUES
-                 ('deployment', 'system', 'enabled', 'none', 1);
+                 ('deployment', 'system', 'enabled', '{state}', 1);
              INSERT INTO server_deployment_revisions VALUES
-                 ('deployment', 1, 'blueprint', 1, '{hash}', '{{}}');
-             INSERT INTO engine_flow030_runs VALUES
-                 ('run-1', 'flow', 'snap', '0', '{{}}', '{{}}',
+                 ('deployment', 1, 'blueprint', 1, '{hash}', '{configuration}');"
+    );
+    let mut tx = store.pool().begin().await.unwrap();
+    sqlx::raw_sql(AssertSqlSafe(sql))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    store
+}
+
+async fn insert_run(tx: &mut sqlx::SqliteConnection, run: &str, started: i64) {
+    let hash = "a".repeat(64);
+    let sql = format!(
+        "INSERT INTO engine_flow030_runs VALUES
+                 ('{run}', 'flow', 'snap', '0', '{{}}', '{{}}',
                   '{{\"verdict\":null,\"stopping\":false,\"activations\":[]}}');
              INSERT INTO engine_start030_requests VALUES
-                 ('request-1', '{{}}', 'run-1', 'flow', 'snap', '0', '{{}}', '{{}}');
+                 ('request-{run}', '{{}}', '{run}', 'flow', 'snap', '0', '{{}}', '{{}}');
              INSERT INTO architect_launch_runs VALUES
-                 ('run-1', 'blueprint', 1, '{hash}', NULL, '/synthetic', 0, '{{}}');
-             INSERT INTO server_runs VALUES ('run-1', 'deployment', 1, NULL, 1, NULL);"
-        );
+                 ('{run}', 'blueprint', 1, '{hash}', NULL, '/synthetic', 0, '{{}}');
+             INSERT INTO server_runs VALUES ('{run}', 'deployment', 1, NULL, {started}, NULL);"
+    );
+    sqlx::raw_sql(AssertSqlSafe(sql)).execute(tx).await.unwrap();
+}
+
+impl Guest {
+    /// Associated space with one active run, but neither access nor limit.
+    async fn bare(installation: &Arc<Installation>, id: &'static str, kind: &str) -> Self {
+        let store = deployment(installation, id, kind, None).await;
         let mut tx = store.pool().begin().await.unwrap();
-        sqlx::raw_sql(AssertSqlSafe(sql))
-            .execute(&mut *tx)
-            .await
-            .unwrap();
+        insert_run(&mut tx, "run-1", 1).await;
         tx.commit().await.unwrap();
         let clock = TestClock(Arc::new(AtomicI64::new(NOW)));
         let remote = Arc::new(Remote::default());

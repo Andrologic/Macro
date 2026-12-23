@@ -53,7 +53,7 @@ const server = Bun.serve({
       held.set(match[0], resolve);
       if (held.size === 2) bothHeld.resolve();
     });
-    return Response.json({ reply: match[0], units });
+    return Response.json({ reply: match[0] + '/' + body.id, units });
   },
 });
 console.log(JSON.stringify([server.port, tls.cert]));

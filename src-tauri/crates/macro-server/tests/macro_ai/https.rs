@@ -1,4 +1,5 @@
 //! Test-only adapter. No configurable address, public roots or real accounts.
+use super::planner::*;
 use super::*;
 use reqwest::{Client, Response};
 use std::io::{BufRead, BufReader};
@@ -99,35 +100,88 @@ impl MacroAiService for Local {
     }
 }
 
-async fn ready(
-    installation: &Arc<Installation>,
+struct Morning {
     id: &'static str,
-    service: Local,
-) -> Arc<MacroAi<Local, TestClock>> {
-    let Guest {
-        store, clock, ai, ..
-    } = Guest::bare(installation, id, "guest").await;
-    drop(ai);
-    let ai = MacroAi::open(store, service, clock).await.unwrap();
-    ai.provision(&command("open-test")).await.unwrap();
-    ai.set_limit(&command("limit-test"), 0, &limit(7))
-        .await
-        .unwrap();
-    ai
+    store: Arc<SpaceStore>,
+    ai: Arc<MacroAi<Local, TestClock>>,
+    clock: TestClock,
+    run: String,
 }
 
-async fn answered(ai: &Arc<MacroAi<Local, TestClock>>, id: &str, space: &str) {
-    let CallOutcome::Answered { body, units } = ai.call(request(id, 3)).await.unwrap() else {
-        panic!("no answer")
-    };
-    assert_eq!(body, space.as_bytes());
-    assert_eq!(units, Some(3));
-}
+impl Morning {
+    async fn first(installation: &Installation, id: &'static str, service: Local) -> Self {
+        let store = scheduled(installation, id).await;
+        let clock = TestClock(Arc::new(AtomicI64::new(FIRST - 1)));
+        let ai = MacroAi::open(store.clone(), service, clock.clone())
+            .await
+            .unwrap();
+        ai.provision(&command("open-test")).await.unwrap();
+        ai.set_limit(&command("limit-test"), 0, &limit(7))
+            .await
+            .unwrap();
+        let run = depart(&store, &clock, FIRST).await;
+        let morning = Self {
+            id,
+            store,
+            ai,
+            clock,
+            run,
+        };
+        let answer = morning.answered("first").await;
+        finish(&morning.store, &morning.run, Some(answer)).await;
+        morning
+    }
 
-/// Measured, reserved and missing units.
-async fn usage(ai: &Arc<MacroAi<Local, TestClock>>) -> (u64, u64, u64) {
-    let used = ai.consumption().await.unwrap().unwrap();
-    (used.measured_units, used.reserved_units, used.missing_units)
+    fn request(&self, id: &str) -> CallRequest {
+        CallRequest {
+            system_id: self.run.clone(),
+            ..request(id, 3)
+        }
+    }
+
+    async fn answered(&self, id: &str) -> Vec<u8> {
+        let CallOutcome::Answered { body, units } = self.ai.call(self.request(id)).await.unwrap()
+        else {
+            panic!("no answer")
+        };
+        assert_eq!(body, format!("{}/{id}", self.id).as_bytes());
+        assert_eq!(units, Some(3));
+        body
+    }
+
+    async fn restart(
+        self,
+        installation: &Installation,
+        service: Local,
+        expected: &[RunSummary],
+    ) -> Self {
+        let Self {
+            id,
+            store,
+            ai,
+            clock,
+            run,
+        } = self;
+        drop(ai);
+        Arc::try_unwrap(store).unwrap().close().await;
+        let store = open_store(installation, id).await;
+        let ai = MacroAi::open(store.clone(), service, clock.clone())
+            .await
+            .unwrap();
+        recovered(&store, &clock, expected).await;
+        Self {
+            id,
+            store,
+            ai,
+            clock,
+            run,
+        }
+    }
+
+    async fn usage(&self) -> (u64, u64, u64) {
+        let used = self.ai.consumption().await.unwrap().unwrap();
+        (used.measured_units, used.reserved_units, used.missing_units)
+    }
 }
 
 #[tokio::test]
@@ -168,28 +222,51 @@ async fn two_guests_over_https() {
             .unwrap(),
     };
     let installation = installation();
-    let a = ready(&installation, A, service.clone()).await;
-    let b = ready(&installation, B, service.clone()).await;
-    answered(&a, "same-id", A).await;
-    answered(&b, "same-id", B).await;
+    let (a, b) = tokio::join!(
+        Morning::first(&installation, A, service.clone()),
+        Morning::first(&installation, B, service.clone())
+    );
+    let mut a = a
+        .restart(
+            &installation,
+            service.clone(),
+            &[(FIRST, Some(format!("{A}/first")), 3)],
+        )
+        .await;
+    let mut b = b
+        .restart(
+            &installation,
+            service.clone(),
+            &[(FIRST, Some(format!("{B}/first")), 3)],
+        )
+        .await;
+    assert_eq!((a.usage().await, b.usage().await), ((3, 0, 0), (3, 0, 0)));
+    (a.run, b.run) = tokio::join!(
+        depart(&a.store, &a.clock, SECOND),
+        depart(&b.store, &b.clock, SECOND)
+    );
+    assert_eq!((a.usage().await, b.usage().await), ((0, 0, 0), (0, 0, 0)));
+    a.answered("same-id").await;
+    b.answered("same-id").await;
     assert!(matches!(
-        a.call(request("same-id", 3)).await.unwrap(),
+        a.ai.call(a.request("same-id")).await.unwrap(),
         CallOutcome::Replayed(_)
     ));
 
     // The first guest is withdrawn while the service holds a call of each one.
-    let [running_a, running_b] = [&a, &b].map(|ai| {
-        let ai = ai.clone();
-        tokio::spawn(async move { ai.call(request("held", 3)).await })
+    let [running_a, running_b] = [&a, &b].map(|guest| {
+        let ai = guest.ai.clone();
+        let held = guest.request("held");
+        tokio::spawn(async move { ai.call(held).await })
     });
     let held: Vec<String> =
         serde_json::from_slice(&service.control("held", json!({})).await).unwrap();
     let mut both = [A, B];
     both.sort_unstable();
     assert_eq!(held, both);
-    assert_eq!((usage(&a).await, usage(&b).await), ((3, 3, 0), (3, 3, 0)));
+    assert_eq!((a.usage().await, b.usage().await), ((3, 3, 0), (3, 3, 0)));
     assert!(
-        a.withdraw(&command("close-test"))
+        a.ai.withdraw(&command("close-test"))
             .await
             .unwrap()
             .service_confirmed
@@ -204,29 +281,47 @@ async fn two_guests_over_https() {
         Err(MacroAiError::Withdrawn)
     ));
     assert!(!running_b.is_finished());
-    assert_eq!((usage(&a).await, usage(&b).await), ((5, 0, 0), (3, 3, 0)));
+    assert_eq!((a.usage().await, b.usage().await), ((5, 0, 0), (3, 3, 0)));
     service
         .control("release", json!({"space": B, "units": 1}))
         .await;
-    assert_eq!(
-        running_b.await.unwrap().unwrap(),
-        CallOutcome::Answered {
-            body: B.as_bytes().to_vec(),
-            units: Some(1)
-        }
-    );
-    assert_eq!((usage(&a).await, usage(&b).await), ((5, 0, 0), (4, 0, 0)));
+    let CallOutcome::Answered { body, units } = running_b.await.unwrap().unwrap() else {
+        panic!("no answer")
+    };
+    assert_eq!(body, format!("{B}/held").as_bytes());
+    assert_eq!(units, Some(1));
+    assert_eq!((a.usage().await, b.usage().await), ((5, 0, 0), (4, 0, 0)));
 
     assert!(matches!(
-        a.call(request("second", 3)).await,
+        a.ai.call(a.request("second")).await,
         Err(MacroAiError::Withdrawn)
     ));
-    answered(&b, "second", B).await;
+    b.answered("second").await;
     assert!(matches!(
-        b.call(request("third", 3)).await,
+        b.ai.call(b.request("third")).await,
         Err(MacroAiError::LimitReached { .. })
     ));
-    assert_eq!((usage(&a).await, usage(&b).await), ((5, 0, 0), (7, 0, 0)));
+    assert_eq!((a.usage().await, b.usage().await), ((5, 0, 0), (7, 0, 0)));
+    finish(&a.store, &a.run, None).await;
+    finish(&b.store, &b.run, Some(body)).await;
+    let a = a
+        .restart(
+            &installation,
+            service.clone(),
+            &[(FIRST, Some(format!("{A}/first")), 3), (SECOND, None, 5)],
+        )
+        .await;
+    let b = b
+        .restart(
+            &installation,
+            service.clone(),
+            &[
+                (FIRST, Some(format!("{B}/first")), 3),
+                (SECOND, Some(format!("{B}/held")), 7),
+            ],
+        )
+        .await;
+    assert_eq!((a.usage().await, b.usage().await), ((5, 0, 0), (7, 0, 0)));
     drop(child.stdin.take());
     assert!(child.wait().unwrap().success());
 }
