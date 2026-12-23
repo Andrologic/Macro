@@ -227,7 +227,8 @@ export class ArchitectPublication {
       }
       const deployment = receipt.result.deployment;
       if (deployment.version !== version || receipt.result.mandate.space_id !== this.transport.space_id
-        || deployment.run_started !== false || deployment.schedule !== (request.body.expected_revision === null ? "none" : "preserved")) {
+        || deployment.run_started !== false
+        || (deployment.schedule !== "none" && !(request.body.expected_revision !== null && deployment.schedule === "preserved"))) {
         return { kind: "unknown" };
       }
       this.unresolved.delete(key.blueprintId);

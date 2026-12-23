@@ -13,7 +13,13 @@ const { plan } = ready.result;
 const key = { blueprintId: plan.source.system_id, number: plan.source.version };
 const { actor } = applied.result.receipt;
 
-async function setup() {
+async function setup(baseRevision: number | null = null) {
+  const prepared = structuredClone(ready);
+  const target = baseRevision === null ? null : { deployment_id: plan.deployment.deployment_id, revision: baseRevision };
+  if (target) {
+    Object.assign(prepared.result.plan.deployment, { base_revision: target.revision, next_revision: target.revision + 1 });
+    prepared.result.plan_sha256 = contract.planDigest(prepared.result.plan);
+  }
   const calls: Wire[] = [];
   const invalid: Wire[] = [];
   const journal: PublicationJournal = new Map();
@@ -29,7 +35,7 @@ async function setup() {
       result: { receipt: stored, replayed: retry.action === "replay" } };
     if (!contract.validateExchange(request, response).valid) invalid.push(response);
   }
-  let respond: (request: Wire) => Promise<Wire> = async () => ready;
+  let respond: (request: Wire) => Promise<Wire> = async () => prepared;
   const transport: PublicationTransport = {
     contract, capabilities, server: "Test", relayOrigin: "https://relay.example", ...actor,
     permissions: ["deployments.publish", "deployments.activate"], rights_generation: 1,
@@ -37,7 +43,7 @@ async function setup() {
     now: () => Date.parse(plan.prepared_at),
     id: () => ++sequence === 2 ? confirm.body.operation_id : `request-test-${sequence}`,
     describe: () => ({ configuration: prepare.body.configuration as ReturnType<PublicationTransport["describe"]>["configuration"],
-      requiresMessage: false, missing: [], target: null }),
+      requiresMessage: false, missing: [], target }),
     stage: async () => ({ publication_id: plan.publication_id, ...plan.version }),
     exchange: async request => {
       calls.push(structuredClone(request));
@@ -113,3 +119,22 @@ it("replays the exact confirmation once if the original arrives after not_found 
   expect(test.calls).toHaveLength(6);
   expect(test.invalid).toEqual([]);
 });
+
+for (const schedule of ["none", "preserved"]) {
+  it(`accepts an updated deployment with schedule ${schedule}`, async () => {
+    const test = await setup(1);
+    test.reply(async request => {
+      const response = structuredClone(applied);
+      const { receipt } = response.result;
+      receipt.parameters_sha256 = contract.parametersDigest(request);
+      receipt.result.plan_sha256 = request.body.plan_sha256;
+      receipt.result.mandate.plan_sha256 = request.body.plan_sha256;
+      receipt.result.mandate.deployment_revision = 2;
+      receipt.result.deployment.revision = 2;
+      receipt.result.deployment.schedule = schedule;
+      return response;
+    });
+    expect(await test.activate()).toEqual({ kind: "applied", suspended: false });
+    expect(test.invalid).toEqual([]);
+  });
+}
